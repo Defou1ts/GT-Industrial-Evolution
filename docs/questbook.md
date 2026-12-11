@@ -1,6 +1,4 @@
 # The Industrial Journey
-Twelve chapters: Mechanical Dawn; Eyes of Industry; Industrial Districts; Modular Manufacturing; Digital Industry; Industrial Computing; Rise of the Machines; Architects of Industry; Industrial Reliability; Beyond the Planet; Stellar Engineering; Industrial Singularity.
+12 chapters, 62 draft quests, 186 localized entries (English, Russian, German). Full original catalog migrated to questbook/parts. Stable UUIDv5 keys preserve identity across localization and source split. Read questbook/README.md for regeneration and validation.
 
-Target approximately 324 guided quests with EN/RU/DE and future languages. Each quest explains purpose, ingredients, assembly, setup, practice, troubleshooting and next steps. Stable IDs independent of translations. Item tasks only for registered content; milestone tasks require server-authenticated evidence. Never overwrite an existing BetterQuesting database blindly.
-
-A 62-quest draft and generator exist in the local development archive; they are not yet imported into this GitHub snapshot. BetterQuesting in-game validation is pending.
+Each quest explains purpose, ingredients, assembly, setup, practice, troubleshooting and next steps. Future releases expand toward approximately 324 guided quests. Existing BQ databases must not be overwritten. Custom event tasks require server-authenticated evidence. Seven item fragments are staging only and are not activated; in-game import and translation display are pending.
