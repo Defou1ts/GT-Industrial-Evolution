@@ -1,0 +1,8 @@
+item.gtie.data_transceiver.name=Daten-Transceiver
+item.gtie.control_processor.name=Steuerprozessor
+item.gtie.configuration_tool.name=Industrielles Konfigurationswerkzeug (Prototyp)
+tile.gtie.data_cable.name=Industrielles Datenkabel (Prototyp)
+gtie.diagnostic.denied=GTIE: Nur der Maschinenbesitzer darf die Diagnose lesen.
+gtie.diagnostic.unavailable=GTIE: Telemetrie nicht verfügbar.
+gtie.diagnostic.active=GTIE: AKTIV | %s / %s EU gespeichert
+gtie.diagnostic.idle=GTIE: LEERLAUF | %s / %s EU gespeichert
