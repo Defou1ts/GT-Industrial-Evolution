@@ -1,0 +1,119 @@
+package com.gtie.domain;
+
+import java.util.*;
+
+/** Server-thread confined, dependency-free network aggregate. Not a Forge mod. */
+public final class IndustrialNetwork {
+    public static final int MACHINE_LIMIT = 32, CABLE_LIMIT = 256, TERMINAL_LIMIT = 4;
+    public enum Kind { CONTROLLER, CABLE, SENSOR, TERMINAL }
+    public enum State { UNLOADED, DISCONNECTED, NO_POWER, WAITING, ACTIVE, IDLE, UNAVAILABLE }
+    public enum Face {
+        DOWN(0,-1,0), UP(0,1,0), NORTH(0,0,-1), SOUTH(0,0,1), WEST(-1,0,0), EAST(1,0,0);
+        final int dx,dy,dz;
+        Face(int dx,int dy,int dz){this.dx=dx;this.dy=dy;this.dz=dz;}
+        public int mask(){return 1 << ordinal();}
+        Face opposite(){return values()[ordinal() ^ 1];}
+    }
+    public static final class Pos {
+        public final int dimension,x,y,z;
+        public Pos(int dimension,int x,int y,int z){this.dimension=dimension;this.x=x;this.y=y;this.z=z;}
+        Pos adjacent(Face f){return new Pos(dimension,x+f.dx,y+f.dy,z+f.dz);}
+        @Override public boolean equals(Object obj){if(!(obj instanceof Pos))return false; Pos p=(Pos)obj;return dimension==p.dimension&&x==p.x&&y==p.y&&z==p.z;}
+        @Override public int hashCode(){return Objects.hash(dimension,x,y,z);}
+    }
+    public static final class Node {
+        public final UUID id; public final Kind kind; public final Pos pos; public final int faces;
+        public Node(UUID id, Kind kind, Pos pos, int faces){
+            this.id=Objects.requireNonNull(id);this.kind=Objects.requireNonNull(kind);this.pos=Objects.requireNonNull(pos);
+            if(faces<=0 || (faces&~63)!=0 || (kind==Kind.SENSOR && Integer.bitCount(faces)!=1))throw new IllegalArgumentException("Invalid face mask");
+            this.faces=faces;
+        }
+        boolean conducts(){return kind==Kind.CABLE || kind==Kind.CONTROLLER;}
+    }
+    public static final class Reading {
+        public final boolean active; public final long storedEU,capacityEU;
+        public Reading(boolean active,long storedEU,long capacityEU){
+            if(storedEU<0||capacityEU<0||storedEU>capacityEU)throw new IllegalArgumentException("Invalid energy reading");
+            this.active=active;this.storedEU=storedEU;this.capacityEU=capacityEU;
+        }
+    }
+    public static final class Snapshot {
+        public final State state; public final Reading reading; public final long tick;
+        Snapshot(State state,Reading reading,long tick){this.state=state;this.reading=reading;this.tick=tick;}
+    }
+    /** Must never load chunks or mutate the world. null means unsupported/unavailable. */
+    public interface TelemetryPort { Reading read(Node sensor); }
+    private final UUID id,owner;
+    private final Node controller;
+    private final Map<UUID,Node> nodes=new LinkedHashMap<>();
+    private final Map<Pos,Node> positions=new HashMap<>();
+    private final Set<UUID> loaded=new HashSet<>(),reachable=new HashSet<>();
+    private final Map<UUID,Snapshot> readings=new HashMap<>();
+    private final List<UUID> sensors=new ArrayList<>();
+    private int cursor; private boolean dirty=true,powered;
+    public IndustrialNetwork(UUID id,UUID owner,Node controller){
+        this.id=Objects.requireNonNull(id);this.owner=Objects.requireNonNull(owner);this.controller=Objects.requireNonNull(controller);
+        if(controller.kind!=Kind.CONTROLLER)throw new IllegalArgumentException("Controller required");
+        nodes.put(controller.id,controller);positions.put(controller.pos,controller);
+    }
+    public UUID id(){return id;} public UUID owner(){return owner;}
+    public boolean canEdit(UUID actor){return owner.equals(actor);}
+    public void bind(UUID actor,Node node){
+        checkOwner(actor);Objects.requireNonNull(node);
+        if(node.kind==Kind.CONTROLLER||node.pos.dimension!=controller.pos.dimension)throw new IllegalArgumentException("Wrong kind or dimension");
+        if(nodes.containsKey(node.id)||positions.containsKey(node.pos))throw new IllegalArgumentException("Duplicate ID or position");
+        int count=0; for(Node n:nodes.values())if(n.kind==node.kind)count++;
+        int limit=node.kind==Kind.SENSOR?MACHINE_LIMIT:node.kind==Kind.CABLE?CABLE_LIMIT:TERMINAL_LIMIT;
+        if(count>=limit)throw new IllegalStateException("Node limit reached");
+        nodes.put(node.id,node);positions.put(node.pos,node);if(node.kind==Kind.SENSOR)sensors.add(node.id);dirty=true;readings.clear();
+    }
+    public void unbind(UUID actor,UUID nodeId){
+        checkOwner(actor);if(controller.id.equals(nodeId))throw new IllegalArgumentException("Controller cannot be unbound");
+        Node node=nodes.remove(nodeId);if(node==null)return;
+        positions.remove(node.pos);loaded.remove(nodeId);readings.remove(nodeId);sensors.remove(nodeId);dirty=true;readings.clear();
+        if(cursor>=sensors.size())cursor=0;
+    }
+    private void checkOwner(UUID actor){if(!canEdit(actor))throw new SecurityException("Not network owner");}
+    /** Lifecycle adapter must validate block identity before calling. */
+    public void setLoaded(UUID nodeId,boolean value){
+        if(!nodes.containsKey(nodeId))throw new IllegalArgumentException("Unknown node");
+        boolean changed=value?loaded.add(nodeId):loaded.remove(nodeId);
+        if(changed){dirty=true;readings.clear();}
+    }
+    public void setPowered(boolean value){if(powered!=value){powered=value;readings.clear();}}
+    public List<Node> boundNodes(){return Collections.unmodifiableList(new ArrayList<>(nodes.values()));}
+    private void rebuild(){
+        if(!dirty)return;dirty=false;reachable.clear();
+        if(loaded.contains(controller.id)){
+            Deque<Node> q=new ArrayDeque<>();q.add(controller);reachable.add(controller.id);
+            while(!q.isEmpty()){
+                Node n=q.removeFirst();if(!n.conducts())continue;
+                for(Face f:Face.values()){
+                    if((n.faces&f.mask())==0)continue;Node other=positions.get(n.pos.adjacent(f));
+                    if(other!=null&&loaded.contains(other.id)&&(other.faces&f.opposite().mask())!=0&&reachable.add(other.id)&&other.conducts())q.addLast(other);
+                }
+            }
+        }
+        readings.keySet().retainAll(reachable);
+    }
+    public boolean connected(UUID id){rebuild();return reachable.contains(id);}
+    public Snapshot snapshot(UUID sensorId,long tick){
+        Node n=nodes.get(sensorId);if(n==null||n.kind!=Kind.SENSOR)throw new IllegalArgumentException("Not a sensor");
+        if(!loaded.contains(sensorId))return new Snapshot(State.UNLOADED,null,tick);
+        if(!connected(sensorId))return new Snapshot(State.DISCONNECTED,null,tick);
+        if(!powered)return new Snapshot(State.NO_POWER,null,tick);
+        Snapshot s=readings.get(sensorId);return s==null?new Snapshot(State.WAITING,null,tick):s;
+    }
+    /** Round-robin, at most budget sensors examined per invocation. Caller sets cadence. */
+    public int poll(long tick,int budget,TelemetryPort port){
+        if(budget<0)throw new IllegalArgumentException("Negative budget");Objects.requireNonNull(port);rebuild();
+        if(!powered||!loaded.contains(controller.id))return 0;
+        int reads=0,steps=Math.min(budget,sensors.size());
+        for(int i=0;i<steps;i++){
+            UUID sensor=sensors.get(cursor);cursor=(cursor+1)%sensors.size();if(!reachable.contains(sensor))continue;
+            Reading r=port.read(nodes.get(sensor));reads++;
+            readings.put(sensor,new Snapshot(r==null?State.UNAVAILABLE:r.active?State.ACTIVE:State.IDLE,r,tick));
+        }
+        return reads;
+    }
+}

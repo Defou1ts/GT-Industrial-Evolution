@@ -1,0 +1,2 @@
+# Backlog
+P0: pin official GTNH template and resolve dependencies; implement Forge bootstrap, controller, cables, cover, registry, persistence, GUI, recipes/textures, quest generator import, BetterQuesting tasks, dedicated server and release build. P1: districts, modular manufacturing, AE2 orders, computing, robotics, construction, wear, space and autonomy. Ideas: monitoring walls, bottleneck heatmaps, blueprint comparison and incident log.

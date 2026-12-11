@@ -17,6 +17,6 @@ GTIE takes players from mechanical industry to autonomous interplanetary factori
 ## Development
 The first target is Industrial Foundation: LV/MV monitoring covers, data cables, a controller and a terminal. The Java domain prototype is separate from Minecraft adapters. Game integration, recipes, textures and BetterQuesting import are pending.
 
-See [roadmap](docs/roadmap.md), [design](docs/game-design.md) and [quality gates](docs/qa.md). Source files will be added separately; CI status must be verified before claiming a release.
+See [roadmap](docs/roadmap.md), [design](docs/game-design.md) and [quality gates](docs/qa.md). The domain sources and tests are included. The full localized quest catalog and generated staging files are still pending transfer from the local development archive. CI status must be verified before claiming a release.
 
 License: not yet selected. No redistribution license is granted by this README.

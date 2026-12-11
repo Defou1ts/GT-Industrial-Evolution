@@ -1,0 +1,38 @@
+package com.gtie.domain;
+import java.util.*;
+import static com.gtie.domain.IndustrialNetwork.*;
+public final class IndustrialNetworkTest {
+    static int passed;
+    static void check(boolean b,String m){if(!b)throw new AssertionError(m);passed++;}
+    static void rejects(Class<? extends RuntimeException> cls,Runnable f){try{f.run();}catch(RuntimeException e){check(cls.isInstance(e),"Wrong exception: "+e);return;}throw new AssertionError("Expected "+cls);}
+    static Node node(Kind k,int x,int y,int d,int faces){return new Node(UUID.randomUUID(),k,new Pos(d,x,y,0),faces);}
+    public static void main(String[] args){
+        UUID owner=UUID.randomUUID(); Node c=node(Kind.CONTROLLER,0,64,0,63); IndustrialNetwork n=new IndustrialNetwork(UUID.randomUUID(),owner,c);
+        Node cable=node(Kind.CABLE,1,64,0,63), s=node(Kind.SENSOR,2,64,0,Face.WEST.mask()), t=node(Kind.TERMINAL,1,65,0,63);
+        rejects(SecurityException.class,()->n.bind(UUID.randomUUID(),cable));
+        n.bind(owner,cable);n.bind(owner,s);n.bind(owner,t);
+        rejects(IllegalArgumentException.class,()->n.bind(owner,node(Kind.CABLE,1,64,0,63)));
+        rejects(IllegalArgumentException.class,()->n.bind(owner,node(Kind.CABLE,1,64,1,63)));
+        check(n.snapshot(s.id,0).state==State.UNLOADED,"Initially unloaded");
+        for(Node a:n.boundNodes())n.setLoaded(a.id,true);
+        check(n.connected(s.id)&&n.connected(t.id),"Reachable endpoints");
+        check(n.snapshot(s.id,0).state==State.NO_POWER,"Unpowered");n.setPowered(true);
+        check(n.snapshot(s.id,0).state==State.WAITING,"No reading yet");
+        check(n.poll(1,1,a->new Reading(true,10,20))==1,"Poll count");
+        check(n.snapshot(s.id,1).state==State.ACTIVE&&n.snapshot(s.id,1).reading.storedEU==10,"Reading");
+        n.setLoaded(cable.id,false);check(n.snapshot(s.id,2).state==State.DISCONNECTED,"Broken path");
+        n.setLoaded(cable.id,true);check(n.snapshot(s.id,3).state==State.WAITING,"No stale reading after split");
+        n.poll(4,1,a->null);check(n.snapshot(s.id,4).state==State.UNAVAILABLE,"Unsupported telemetry");
+        n.setPowered(false);check(n.poll(5,1,a->{throw new AssertionError();})==0,"No read unpowered");n.setPowered(true);
+        Node behind=node(Kind.CABLE,3,64,0,63);n.bind(owner,behind);n.setLoaded(behind.id,true);check(!n.connected(behind.id),"Sensor is not a bridge");
+        Node wrong=node(Kind.SENSOR,1,63,0,Face.DOWN.mask());n.bind(owner,wrong);n.setLoaded(wrong.id,true);check(!n.connected(wrong.id),"Wrong orientation");
+        Node s2=node(Kind.SENSOR,0,65,0,Face.DOWN.mask());n.bind(owner,s2);n.setLoaded(s2.id,true);
+        Set<UUID> polled=new HashSet<>();for(int i=0;i<3;i++)check(n.poll(10+i,1,a->{polled.add(a.id);return new Reading(false,0,0);})<=1,"Budget");
+        check(polled.contains(s.id)&&polled.contains(s2.id),"Fair round robin");
+        n.unbind(owner,cable.id);check(!n.connected(s.id),"Unbind splits network");
+        rejects(IllegalArgumentException.class,()->n.unbind(owner,c.id));
+        for(int i=0;i<29;i++)n.bind(owner,node(Kind.SENSOR,100+i,64,0,Face.WEST.mask()));
+        rejects(IllegalStateException.class,()->n.bind(owner,node(Kind.SENSOR,200,64,0,Face.WEST.mask())));
+        System.out.println("PASS: "+passed+" assertions");
+    }
+}

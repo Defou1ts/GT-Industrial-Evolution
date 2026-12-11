@@ -1,0 +1,2 @@
+# Quality gates
+Run bash test.sh with JDK 21 to compile Java 8 bytecode and execute 22 network + 13 milestone assertions. CI is scoped to the pure domain prototype, not a Forge build. Require actual build, client and dedicated server startup, GT cover/energy/cable behavior, GUI permissions, chunk and restart behavior, recipes, BQ import/localization and regression testing before a game release. Keep a backup and test in a separate world. No claim of compatibility without game evidence.
