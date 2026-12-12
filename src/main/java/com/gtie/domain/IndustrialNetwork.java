@@ -92,6 +92,19 @@ public final class IndustrialNetwork {
         if(changed){dirty=true;readings.clear();}
     }
     public void setPowered(boolean value){if(powered!=value){powered=value;readings.clear();}}
+
+    /** Consume one tick from an externally supplied, bounded EU buffer.
+     * Caller owns the actual energy store and must persist the returned balance.
+     * No GT voltage, amperage or machine integration is implied.
+     */
+    public long consumePowerTick(long storedEU, long capacityEU, long demandEU) {
+        if (storedEU < 0 || capacityEU < 0 || storedEU > capacityEU || demandEU <= 0)
+            throw new IllegalArgumentException("Invalid controller energy budget");
+        boolean available = loaded.contains(controller.id) && storedEU >= demandEU;
+        setPowered(available);
+        return available ? storedEU - demandEU : storedEU;
+    }
+
     public List<Node> boundNodes(){return Collections.unmodifiableList(new ArrayList<>(nodes.values()));}
     private void rebuild(){
         if(!dirty)return;dirty=false;reachable.clear();
