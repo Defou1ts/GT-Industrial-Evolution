@@ -7,6 +7,7 @@
 - Lossless import of all 62 original quest drafts; generator and separate questbook CI.
 - Domain tests continue independently; JUnit adapter executes both existing suites in Gradle.
 - Replace wildcard imports flagged by Forge Checkstyle; verification pending.
+- Add a domain-only controller EU debit and power-state transition model with regression assertions; GT energy adapter and persistent buffer remain pending.
 - Runtime game integration and BQ import remain unfinished.
 
 ## 0.1.0-prealpha.3
