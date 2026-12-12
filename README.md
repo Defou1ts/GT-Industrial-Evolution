@@ -1,22 +1,16 @@
 # GregTech: Industrial Evolution (GTIE)
 
-Hardcore industrial engineering expansion for GregTech: New Horizons 2.9.0 (Minecraft 1.7.10).
+Hardcore industrial engineering expansion for GTNH 2.9.0 (Minecraft 1.7.10).
 
-**Status:** v0.1.0-prealpha.3 — source prototype, not an installable Minecraft mod. No Forge build or in-game integration tests have been completed.
-
-GTIE takes players from mechanical industry to autonomous interplanetary factories. It adds an independent progression branch without replacing original GTNH recipes or bypassing tiers.
+**Development branch: v0.1.0-prealpha.4. Experimental. Not a playable release.**
 
 ## Design pillars
-- Industrial control networks and districts
-- Modular manufacturing and AE2 production planning
-- Computing capacity, energy, logistics and equipment wear
-- Modular robots and blueprint construction
-- Planetary industry, autonomous expansion and Industrial Singularity
-- Guided quests with English, Russian and German localization
+Industrial networks and districts, modular manufacturing and AE2, computing and wear, robotics, blueprint construction, planetary industry and autonomous expansion.
 
 ## Development
-The first target is Industrial Foundation: LV/MV monitoring covers, data cables, a controller and a terminal. The Java domain prototype is separate from Minecraft adapters. Game integration, recipes, textures and BetterQuesting import are pending.
+- Pure Java network and milestone ledger: bash test.sh (JDK 21).
+- Experimental Forge build: Gradle 9.3.1 on JDK 25, gradle --no-daemon build. See [integration notes](docs/forge-integration.md). The diagnostic tool reads owner-authorized GT telemetry; registered prototype components and cable have no survival recipes or working data network yet.
+- Questbook: python3 tools/build_questbook.py. All 62 original EN/RU/DE drafts are committed under [questbook](questbook/README.md). CI generates an offline preview and staging fragments. No in-game BQ integration yet.
+- [Design](docs/game-design.md) · [Roadmap](docs/roadmap.md) · [QA gates](docs/qa.md)
 
-See [roadmap](docs/roadmap.md), [design](docs/game-design.md) and [quality gates](docs/qa.md). The domain sources and tests are included. The full localized quest catalog and generated staging files are still pending transfer from the local development archive. CI status must be verified before claiming a release.
-
-License: not yet selected. No redistribution license is granted by this README.
+Do not install untested experimental artifacts into a production world. License not yet selected.

@@ -1,6 +1,13 @@
 package com.gtie.domain;
-import java.util.*;
-import static com.gtie.domain.IndustrialNetwork.*;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.State;
 public final class IndustrialNetworkTest {
     static int passed;
     static void check(boolean b,String m){if(!b)throw new AssertionError(m);passed++;}

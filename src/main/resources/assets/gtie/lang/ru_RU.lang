@@ -1,0 +1,8 @@
+item.gtie.data_transceiver.name=Приёмопередатчик данных
+item.gtie.control_processor.name=Управляющий процессор
+item.gtie.configuration_tool.name=Промышленный инструмент настройки (прототип)
+tile.gtie.data_cable.name=Промышленный кабель данных (прототип)
+gtie.diagnostic.denied=GTIE: Диагностика доступна только владельцу станка.
+gtie.diagnostic.unavailable=GTIE: Телеметрия недоступна.
+gtie.diagnostic.active=GTIE: АКТИВЕН | %s / %s EU
+gtie.diagnostic.idle=GTIE: ПРОСТОЙ | %s / %s EU
