@@ -90,6 +90,10 @@ public final class IndustrialNetworkTest {
         rejects(IllegalArgumentException.class, () -> n.consumePowerTick(8193, 8192, 16));
         rejects(IllegalArgumentException.class, () -> n.consumePowerTick(-1, 8192, 16));
         rejects(IllegalArgumentException.class, () -> n.consumePowerTick(16, 8192, 0));
+        check(n.consumePowerTick(32, 8192, 16) == 16, "Powered before unload");
+        n.setLoaded(c.id, false);
+        n.setLoaded(c.id, true);
+        check(n.snapshot(s.id, 23).state == State.NO_POWER, "Unload revokes power without another tick");
         n.setLoaded(c.id, false);
         check(n.consumePowerTick(32, 8192, 16) == 32, "Unloaded controller consumes nothing");
         n.setLoaded(c.id, true);

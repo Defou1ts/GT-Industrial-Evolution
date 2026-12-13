@@ -7,8 +7,8 @@
 - Lossless import of all 62 original quest drafts; generator and separate questbook CI.
 - Domain tests continue independently; JUnit adapter executes both existing suites in Gradle.
 - DEV-001b applied GTNH Spotless to the committed sources and replaced automatic CI formatting with a strict check before packaging.
-- Add a domain-only controller EU debit and power-state transition model with regression assertions; GT energy adapter and persistent buffer remain pending.
 - NET-002a registers Industrial Controller MK I as a GregTech MV machine at ID 29300 with EN/RU/DE names. No survival recipe yet.
+- NET-002b connects GT input and persistence to the network power model (128 V, 1 A, 8192 EU, 16 EU/t). Added an opt-in dedicated test and cleared stale power on controller unload.
 - Runtime game integration and BQ import remain unfinished.
 
 ## 0.1.0-prealpha.3

@@ -214,6 +214,7 @@ public final class IndustrialNetwork {
     public void setLoaded(UUID nodeId, boolean value) {
         if (!nodes.containsKey(nodeId)) throw new IllegalArgumentException("Unknown node");
         boolean changed = value ? loaded.add(nodeId) : loaded.remove(nodeId);
+        if (!value && controller.id.equals(nodeId)) powered = false;
         if (changed) {
             dirty = true;
             readings.clear();

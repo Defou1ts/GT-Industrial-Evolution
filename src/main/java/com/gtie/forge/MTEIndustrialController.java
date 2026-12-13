@@ -1,11 +1,20 @@
 package com.gtie.forge;
 
+import java.util.UUID;
+
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+
 import gregtech.api.enums.Textures;
+import gregtech.api.enums.TierEU;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -20,6 +29,14 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     // Persisted by GT as mID. Never probe for a different slot on collision.
     static final int ID = 29300;
     static final String NAME = "gtie.industrial_controller.mk1";
+
+    static final long CAPACITY = 8192L;
+    static final long COST = 16L;
+    private static final String IDENTITY = "gtieController";
+    private UUID controllerId;
+    private NBTBase invalidIdentity;
+    private IndustrialNetwork network;
+    private long lastTick = Long.MIN_VALUE;
 
     MTEIndustrialController() {
         super(ID, NAME, "Industrial Controller MK I", VoltageIndex.MV, 0, new String[0]);
@@ -77,8 +94,124 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     }
 
     @Override
-    public void saveNBTData(NBTTagCompound tag) {}
+    public boolean isEnetInput() {
+        return true;
+    }
 
     @Override
-    public void loadNBTData(NBTTagCompound tag) {}
+    public boolean isInputFacing(ForgeDirection side) {
+        return side != ForgeDirection.UNKNOWN;
+    }
+
+    @Override
+    public long maxEUInput() {
+        return TierEU.MV;
+    }
+
+    @Override
+    public long maxEUStore() {
+        return CAPACITY;
+    }
+
+    @Override
+    public long maxAmperesIn() {
+        // GT admits the last packet even if only one EU fits. Reserve room for a full MV packet.
+        if (getBaseMetaTileEntity() == null) return 1;
+        long stored = getEUVar();
+        return invalidIdentity == null && stored >= 0 && stored <= CAPACITY - maxEUInput() ? 1 : 0;
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity tile, long tick) {
+        if (!tile.isServerSide() || tile != getBaseMetaTileEntity() || tile.getMetaTileEntity() != this) return;
+        if (tick == lastTick) return;
+        lastTick = tick;
+        boolean active = false;
+        if (tile.canAccessData() && !tile.isDead()
+            && tile.getWorld() != null
+            && tile.isAllowedToWork()
+            && invalidIdentity == null
+            && tile.getOwnerUuid() != null) {
+            if (network == null) attach(tile);
+            long stored = getEUVar(); // GT's public getStoredEU() masks over-capacity NBT.
+            if (network.canEdit(tile.getOwnerUuid()) && stored >= 0 && stored <= CAPACITY) {
+                long remaining = network.consumePowerTick(stored, CAPACITY, COST);
+                active = remaining < stored && tile.decreaseStoredEnergyUnits(COST, false) && getEUVar() == remaining;
+            }
+        }
+        if (!active && network != null) network.setPowered(false);
+        if (tile.isActive() != active) tile.setActive(active);
+    }
+
+    private void attach(IGregTechTileEntity tile) {
+        if (controllerId == null) {
+            controllerId = UUID.randomUUID();
+            markDirty();
+        }
+        Pos pos = new Pos(tile.getWorld().provider.dimensionId, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
+        // One network per MK I. Its root node is the stable network identity.
+        network = new IndustrialNetwork(
+            controllerId,
+            tile.getOwnerUuid(),
+            new Node(controllerId, Kind.CONTROLLER, pos, 63));
+        network.setLoaded(controllerId, true);
+    }
+
+    @Override
+    public void onTickFail(IGregTechTileEntity tile, long tick) {
+        if (tile.isServerSide()) stop();
+    }
+
+    @Override
+    public void onRemoval() {
+        stop();
+    }
+
+    @Override
+    public void onUnload() {
+        stop();
+    }
+
+    private void stop() {
+        if (network != null) {
+            network.setLoaded(controllerId, false);
+            network = null;
+        }
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile != null && tile.isServerSide() && tile.getMetaTileEntity() == this && tile.isActive()) {
+            tile.setActive(false);
+        }
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound tag) {
+        // GT serializes mStoredEnergy and mOwnerUuid. Never mirror EU or persist live network state here.
+        if (invalidIdentity != null) {
+            tag.setTag(IDENTITY, invalidIdentity.copy());
+        } else if (controllerId != null) {
+            NBTTagCompound identity = new NBTTagCompound();
+            identity.setInteger("version", 1);
+            identity.setLong("most", controllerId.getMostSignificantBits());
+            identity.setLong("least", controllerId.getLeastSignificantBits());
+            tag.setTag(IDENTITY, identity);
+        }
+    }
+
+    @Override
+    public void loadNBTData(NBTTagCompound tag) {
+        stop();
+        lastTick = Long.MIN_VALUE;
+        controllerId = null;
+        invalidIdentity = tag.getTag(IDENTITY);
+        if (invalidIdentity == null) return; // Uninitialized placement or a pre-identity prototype.
+        NBTTagCompound identity = tag.getCompoundTag(IDENTITY);
+        if (!identity.hasKey("version", 3) || identity.getInteger("version") != 1
+            || !identity.hasKey("most", 4)
+            || !identity.hasKey("least", 4)) return;
+        long most = identity.getLong("most");
+        long least = identity.getLong("least");
+        if (most == 0 && least == 0) return;
+        controllerId = new UUID(most, least);
+        invalidIdentity = null;
+    }
 }

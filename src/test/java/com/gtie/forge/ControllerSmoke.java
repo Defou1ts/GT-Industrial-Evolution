@@ -1,0 +1,204 @@
+package com.gtie.forge;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.UUID;
+
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLServerStartedEvent;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+import gregtech.api.GregTechAPI;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
+/** Test-only mod loaded by runServer -PgtieSmoke. Runs on real GT server ticks. */
+@Mod(modid = "gtiesmoke", name = "GTIE controller smoke test", version = "1", dependencies = "required-after:gtie")
+public final class ControllerSmoke {
+
+    private final String mode = System.getProperty("gtie.smoke", "");
+    private BaseMetaTileEntity tile;
+    private UUID owner;
+    private int ticks;
+
+    @Mod.EventHandler
+    public void place(FMLServerStartedEvent event) throws IOException {
+        MinecraftServer server = MinecraftServer.getServer();
+        require("127.0.0.1".equals(server.getHostname()) && "gtie-smoke".equals(server.getFolderName()), "test world");
+        WorldServer world = server.worldServerForDimension(0);
+        ChunkCoordinates spawn = world.getSpawnPoint();
+        int x = spawn.posX, y = 128, z = spawn.posZ;
+        require(world.blockExists(x, y, z), "loaded test position");
+        IMetaTileEntity prototype = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID];
+        require(prototype instanceof MTEIndustrialController, "registered controller");
+        ItemStack stack = prototype.getStackForm(1);
+        FakePlayer player = FakePlayerFactory.getMinecraft(world);
+        owner = player.getUniqueID();
+        boolean restore = "restore".equals(mode);
+        if (!restore) {
+            require(world.isAirBlock(x, y, z), "empty test position");
+            require(
+                ((ItemBlock) stack.getItem()).placeBlockAt(stack, player, world, x, y, z, 1, 0.5F, 0.5F, 0.5F, 0),
+                "placement");
+        }
+        tile = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
+        require(
+            tile.getMetaTileEntity() instanceof MTEIndustrialController && tile.getMetaTileEntity() != prototype,
+            "per-placement MTE");
+        require(tile.getInputVoltage() == 128 && tile.getEUCapacity() == 8192 && !tile.isEnetOutput(), "MV input");
+        if (restore) {
+            expect(false, 8176);
+            require(!tile.isAllowedToWork(), "restart must preserve disabled state");
+            require(
+                identity().toString()
+                    .equals(new String(Files.readAllBytes(Paths.get("controller.uuid")), StandardCharsets.UTF_8)),
+                "UUID changed across restart");
+        } else {
+            require(tile.getInputAmperage() == 1, "MV amperage");
+        }
+        require(
+            owner.equals(tile.getOwnerUuid()) && tile.getMetaTileEntity()
+                .isAccessAllowed(player),
+            "owner");
+        FMLCommonHandler.instance()
+            .bus()
+            .register(this);
+    }
+
+    @SubscribeEvent
+    public void tick(TickEvent.ServerTickEvent event) throws IOException {
+        if (event.phase != TickEvent.Phase.END || tile == null) return;
+        // GT initializes electric input faces after its first 20 ticks.
+        int step = ++ticks - 25;
+        if (step < 0) return;
+        if ("restore".equals(mode)) {
+            if (step == 0) {
+                expect(false, 8176);
+                tile.enableWorking();
+            } else {
+                expect(true, 8160);
+                finish(true);
+            }
+        } else if (step == 0) {
+            expect(false, 0);
+            require(tile.injectEnergyUnits(ForgeDirection.NORTH, 128, 2) == 1, "one MV amp");
+            require(tile.injectEnergyUnits(ForgeDirection.SOUTH, 128, 1) == 0, "shared input limit");
+        } else if (step <= 8) {
+            expect(true, 128 - 16 * step);
+            if (step == 1) roundTrip();
+        } else if (step == 9) {
+            expect(false, 0);
+            inject(15);
+        } else if (step == 10) {
+            expect(false, 15);
+            inject(1);
+        } else if (step == 11) {
+            expect(true, 0);
+            tile.disableWorking();
+            inject(128);
+        } else if (step == 12) {
+            expect(false, 128);
+            tile.enableWorking();
+            tile.setOwnerUuid(UUID.randomUUID());
+        } else if (step == 13) {
+            expect(false, 128);
+            tile.setOwnerUuid(owner);
+        } else if (step <= 85) {
+            // Net 112 EU per tick. The last full packet must take the store from 8064 to 8192.
+            expect(true, (step - 13) * 112);
+            inject(128);
+        } else {
+            expect(true, 8192 - 16);
+            require(tile.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 0, "no partial packet overflow");
+            boolean save = "save".equals(mode);
+            if (save) {
+                tile.disableWorking();
+                Files.write(
+                    Paths.get("controller.uuid"),
+                    identity().toString()
+                        .getBytes(StandardCharsets.UTF_8));
+            }
+            finish(!save);
+        }
+    }
+
+    private UUID identity() {
+        NBTTagCompound tag = new NBTTagCompound();
+        tile.writeToNBT(tag);
+        NBTTagCompound id = tag.getCompoundTag("gtieController");
+        require(id.getInteger("version") == 1, "controller schema");
+        return new UUID(id.getLong("most"), id.getLong("least"));
+    }
+
+    private void finish(boolean remove) throws IOException {
+        if (remove) {
+            tile.getWorld()
+                .setBlockToAir(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
+            require(tile.isDead(), "removal");
+        }
+        tile = null;
+        Files.createFile(Paths.get("controller.passed"));
+        System.out.println("GTIE PASS: controller smoke " + (mode.isEmpty() ? "single run" : mode));
+        MinecraftServer.getServer()
+            .initiateShutdown();
+    }
+
+    private void roundTrip() {
+        NBTTagCompound tag = new NBTTagCompound();
+        tile.writeToNBT(tag);
+        require(tag.hasKey("gtieController", 10) && tag.getLong("mStoredEnergy") == 112, "serialized GT buffer");
+        BaseMetaTileEntity copy = new BaseMetaTileEntity();
+        copy.readFromNBT(tag);
+        require(copy.getStoredEU() == 112 && !copy.isActive() && owner.equals(copy.getOwnerUuid()), "cold reload");
+        NBTTagCompound saved = new NBTTagCompound();
+        copy.writeToNBT(saved);
+        require(
+            tag.getTag("gtieController")
+                .equals(saved.getTag("gtieController")),
+            "stable identity");
+        tag.getCompoundTag("gtieController")
+            .setInteger("version", 999);
+        copy.readFromNBT(tag);
+        require(copy.getInputAmperage() == 0, "future schema stopped");
+        copy.writeToNBT(saved);
+        require(
+            saved.getCompoundTag("gtieController")
+                .getInteger("version") == 999,
+            "future data preserved");
+    }
+
+    private void inject(long voltage) {
+        require(tile.injectEnergyUnits(ForgeDirection.NORTH, voltage, 1) == 1, "packet " + voltage);
+    }
+
+    private void expect(boolean active, long energy) {
+        require(
+            tile.isActive() == active && tile.getStoredEU() == energy,
+            "tick " + ticks
+                + " expected "
+                + active
+                + "/"
+                + energy
+                + " got "
+                + tile.isActive()
+                + "/"
+                + tile.getStoredEU());
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError("GTIE smoke: " + message);
+    }
+}
