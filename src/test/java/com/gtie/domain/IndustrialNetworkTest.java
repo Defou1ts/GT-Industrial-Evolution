@@ -1,60 +1,105 @@
 package com.gtie.domain;
+
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+
 import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.State;
+
 public final class IndustrialNetworkTest {
+
     static int passed;
-    static void check(boolean b,String m){if(!b)throw new AssertionError(m);passed++;}
-    static void rejects(Class<? extends RuntimeException> cls,Runnable f){try{f.run();}catch(RuntimeException e){check(cls.isInstance(e),"Wrong exception: "+e);return;}throw new AssertionError("Expected "+cls);}
-    static Node node(Kind k,int x,int y,int d,int faces){return new Node(UUID.randomUUID(),k,new Pos(d,x,y,0),faces);}
-    public static void main(String[] args){
-        UUID owner=UUID.randomUUID(); Node c=node(Kind.CONTROLLER,0,64,0,63); IndustrialNetwork n=new IndustrialNetwork(UUID.randomUUID(),owner,c);
-        Node cable=node(Kind.CABLE,1,64,0,63), s=node(Kind.SENSOR,2,64,0,Face.WEST.mask()), t=node(Kind.TERMINAL,1,65,0,63);
-        rejects(SecurityException.class,()->n.bind(UUID.randomUUID(),cable));
-        n.bind(owner,cable);n.bind(owner,s);n.bind(owner,t);
-        rejects(IllegalArgumentException.class,()->n.bind(owner,node(Kind.CABLE,1,64,0,63)));
-        rejects(IllegalArgumentException.class,()->n.bind(owner,node(Kind.CABLE,1,64,1,63)));
-        check(n.snapshot(s.id,0).state==State.UNLOADED,"Initially unloaded");
-        for(Node a:n.boundNodes())n.setLoaded(a.id,true);
-        check(n.connected(s.id)&&n.connected(t.id),"Reachable endpoints");
-        check(n.snapshot(s.id,0).state==State.NO_POWER,"Unpowered");n.setPowered(true);
-        check(n.snapshot(s.id,0).state==State.WAITING,"No reading yet");
-        check(n.poll(1,1,a->new Reading(true,10,20))==1,"Poll count");
-        check(n.snapshot(s.id,1).state==State.ACTIVE&&n.snapshot(s.id,1).reading.storedEU==10,"Reading");
-        n.setLoaded(cable.id,false);check(n.snapshot(s.id,2).state==State.DISCONNECTED,"Broken path");
-        n.setLoaded(cable.id,true);check(n.snapshot(s.id,3).state==State.WAITING,"No stale reading after split");
-        n.poll(4,1,a->null);check(n.snapshot(s.id,4).state==State.UNAVAILABLE,"Unsupported telemetry");
-        n.setPowered(false);check(n.poll(5,1,a->{throw new AssertionError();})==0,"No read unpowered");n.setPowered(true);
-        Node behind=node(Kind.CABLE,3,64,0,63);n.bind(owner,behind);n.setLoaded(behind.id,true);check(!n.connected(behind.id),"Sensor is not a bridge");
-        Node wrong=node(Kind.SENSOR,1,63,0,Face.DOWN.mask());n.bind(owner,wrong);n.setLoaded(wrong.id,true);check(!n.connected(wrong.id),"Wrong orientation");
-        Node s2=node(Kind.SENSOR,0,65,0,Face.DOWN.mask());n.bind(owner,s2);n.setLoaded(s2.id,true);
-        Set<UUID> polled=new HashSet<>();for(int i=0;i<3;i++)check(n.poll(10+i,1,a->{polled.add(a.id);return new Reading(false,0,0);})<=1,"Budget");
-        check(polled.contains(s.id)&&polled.contains(s2.id),"Fair round robin");
-        check(n.consumePowerTick(15, 8192, 16)==15,"Insufficient EU is not consumed");
-        check(n.snapshot(s.id,20).state==State.NO_POWER,"Insufficient EU stops telemetry");
-        check(n.poll(20,1,a->{throw new AssertionError();})==0,"No phantom powered poll");
-        check(n.consumePowerTick(16,8192,16)==0,"Exact EU demand consumed");
-        check(n.snapshot(s.id,21).state==State.WAITING,"Recovery invalidates old reading");
-        check(n.consumePowerTick(0,8192,16)==0,"Empty buffer remains empty");
-        check(n.snapshot(s.id,22).state==State.NO_POWER,"Next tick stops");
-        rejects(IllegalArgumentException.class,()->n.consumePowerTick(8193,8192,16));
-        rejects(IllegalArgumentException.class,()->n.consumePowerTick(-1,8192,16));
-        rejects(IllegalArgumentException.class,()->n.consumePowerTick(16,8192,0));
-        n.setLoaded(c.id,false);
-        check(n.consumePowerTick(32,8192,16)==32,"Unloaded controller consumes nothing");
-        n.setLoaded(c.id,true);
-        check(n.snapshot(s.id,23).state==State.NO_POWER,"Reload does not restore power");
-        check(n.consumePowerTick(Long.MAX_VALUE,Long.MAX_VALUE,16)==Long.MAX_VALUE-16,"No overflow");
-        n.unbind(owner,cable.id);check(!n.connected(s.id),"Unbind splits network");
-        rejects(IllegalArgumentException.class,()->n.unbind(owner,c.id));
-        for(int i=0;i<29;i++)n.bind(owner,node(Kind.SENSOR,100+i,64,0,Face.WEST.mask()));
-        rejects(IllegalStateException.class,()->n.bind(owner,node(Kind.SENSOR,200,64,0,Face.WEST.mask())));
-        System.out.println("PASS: "+passed+" assertions");
+
+    static void check(boolean b, String m) {
+        if (!b) throw new AssertionError(m);
+        passed++;
+    }
+
+    static void rejects(Class<? extends RuntimeException> cls, Runnable f) {
+        try {
+            f.run();
+        } catch (RuntimeException e) {
+            check(cls.isInstance(e), "Wrong exception: " + e);
+            return;
+        }
+        throw new AssertionError("Expected " + cls);
+    }
+
+    static Node node(Kind k, int x, int y, int d, int faces) {
+        return new Node(UUID.randomUUID(), k, new Pos(d, x, y, 0), faces);
+    }
+
+    public static void main(String[] args) {
+        UUID owner = UUID.randomUUID();
+        Node c = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(UUID.randomUUID(), owner, c);
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63), s = node(Kind.SENSOR, 2, 64, 0, Face.WEST.mask()),
+            t = node(Kind.TERMINAL, 1, 65, 0, 63);
+        rejects(SecurityException.class, () -> n.bind(UUID.randomUUID(), cable));
+        n.bind(owner, cable);
+        n.bind(owner, s);
+        n.bind(owner, t);
+        rejects(IllegalArgumentException.class, () -> n.bind(owner, node(Kind.CABLE, 1, 64, 0, 63)));
+        rejects(IllegalArgumentException.class, () -> n.bind(owner, node(Kind.CABLE, 1, 64, 1, 63)));
+        check(n.snapshot(s.id, 0).state == State.UNLOADED, "Initially unloaded");
+        for (Node a : n.boundNodes()) n.setLoaded(a.id, true);
+        check(n.connected(s.id) && n.connected(t.id), "Reachable endpoints");
+        check(n.snapshot(s.id, 0).state == State.NO_POWER, "Unpowered");
+        n.setPowered(true);
+        check(n.snapshot(s.id, 0).state == State.WAITING, "No reading yet");
+        check(n.poll(1, 1, a -> new Reading(true, 10, 20)) == 1, "Poll count");
+        check(n.snapshot(s.id, 1).state == State.ACTIVE && n.snapshot(s.id, 1).reading.storedEU == 10, "Reading");
+        n.setLoaded(cable.id, false);
+        check(n.snapshot(s.id, 2).state == State.DISCONNECTED, "Broken path");
+        n.setLoaded(cable.id, true);
+        check(n.snapshot(s.id, 3).state == State.WAITING, "No stale reading after split");
+        n.poll(4, 1, a -> null);
+        check(n.snapshot(s.id, 4).state == State.UNAVAILABLE, "Unsupported telemetry");
+        n.setPowered(false);
+        check(n.poll(5, 1, a -> { throw new AssertionError(); }) == 0, "No read unpowered");
+        n.setPowered(true);
+        Node behind = node(Kind.CABLE, 3, 64, 0, 63);
+        n.bind(owner, behind);
+        n.setLoaded(behind.id, true);
+        check(!n.connected(behind.id), "Sensor is not a bridge");
+        Node wrong = node(Kind.SENSOR, 1, 63, 0, Face.DOWN.mask());
+        n.bind(owner, wrong);
+        n.setLoaded(wrong.id, true);
+        check(!n.connected(wrong.id), "Wrong orientation");
+        Node s2 = node(Kind.SENSOR, 0, 65, 0, Face.DOWN.mask());
+        n.bind(owner, s2);
+        n.setLoaded(s2.id, true);
+        Set<UUID> polled = new HashSet<>();
+        for (int i = 0; i < 3; i++) check(n.poll(10 + i, 1, a -> {
+            polled.add(a.id);
+            return new Reading(false, 0, 0);
+        }) <= 1, "Budget");
+        check(polled.contains(s.id) && polled.contains(s2.id), "Fair round robin");
+        check(n.consumePowerTick(15, 8192, 16) == 15, "Insufficient EU is not consumed");
+        check(n.snapshot(s.id, 20).state == State.NO_POWER, "Insufficient EU stops telemetry");
+        check(n.poll(20, 1, a -> { throw new AssertionError(); }) == 0, "No phantom powered poll");
+        check(n.consumePowerTick(16, 8192, 16) == 0, "Exact EU demand consumed");
+        check(n.snapshot(s.id, 21).state == State.WAITING, "Recovery invalidates old reading");
+        check(n.consumePowerTick(0, 8192, 16) == 0, "Empty buffer remains empty");
+        check(n.snapshot(s.id, 22).state == State.NO_POWER, "Next tick stops");
+        rejects(IllegalArgumentException.class, () -> n.consumePowerTick(8193, 8192, 16));
+        rejects(IllegalArgumentException.class, () -> n.consumePowerTick(-1, 8192, 16));
+        rejects(IllegalArgumentException.class, () -> n.consumePowerTick(16, 8192, 0));
+        n.setLoaded(c.id, false);
+        check(n.consumePowerTick(32, 8192, 16) == 32, "Unloaded controller consumes nothing");
+        n.setLoaded(c.id, true);
+        check(n.snapshot(s.id, 23).state == State.NO_POWER, "Reload does not restore power");
+        check(n.consumePowerTick(Long.MAX_VALUE, Long.MAX_VALUE, 16) == Long.MAX_VALUE - 16, "No overflow");
+        n.unbind(owner, cable.id);
+        check(!n.connected(s.id), "Unbind splits network");
+        rejects(IllegalArgumentException.class, () -> n.unbind(owner, c.id));
+        for (int i = 0; i < 29; i++) n.bind(owner, node(Kind.SENSOR, 100 + i, 64, 0, Face.WEST.mask()));
+        rejects(IllegalStateException.class, () -> n.bind(owner, node(Kind.SENSOR, 200, 64, 0, Face.WEST.mask())));
+        System.out.println("PASS: " + passed + " assertions");
     }
 }

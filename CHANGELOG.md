@@ -6,7 +6,7 @@
 - EN/RU/DE item and diagnostic localization.
 - Lossless import of all 62 original quest drafts; generator and separate questbook CI.
 - Domain tests continue independently; JUnit adapter executes both existing suites in Gradle.
-- Replace wildcard imports flagged by Forge Checkstyle; verification pending.
+- DEV-001b applied GTNH Spotless to the committed sources and documented local build requirements.
 - Add a domain-only controller EU debit and power-state transition model with regression assertions; GT energy adapter and persistent buffer remain pending.
 - Runtime game integration and BQ import remain unfinished.
 
