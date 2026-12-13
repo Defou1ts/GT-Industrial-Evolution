@@ -72,6 +72,17 @@ public final class DataCableTile extends TileEntity {
         return current != null && current.connected(nodeId);
     }
 
+    boolean unbind(UUID actor, IndustrialNetwork selected) {
+        if (owner == null || !owner.equals(actor)
+            || selected == null
+            || selected != network()
+            || !selected.canEdit(actor)
+            || worldObj == null
+            || loadedAt(worldObj, xCoord, yCoord, zCoord) != this) return false;
+        detach();
+        return true;
+    }
+
     private IndustrialNetwork network() {
         return link == null ? null : link.get();
     }

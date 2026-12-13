@@ -41,6 +41,8 @@ public final class IndustrialNetworkTest {
         Node first = node(Kind.CABLE, 1, 64, 0, 63), second = node(Kind.CABLE, 2, 64, 0, 63);
         check(!n.bindAdjacentCable(owner, owner, first), "Unloaded root");
         n.setLoaded(root.id, true);
+        long tick = 0;
+        n.beginTopologyTick(++tick);
         check(!n.bindAdjacentCable(other, owner, first), "Non-owner actor");
         check(!n.bindAdjacentCable(owner, other, first), "Foreign cable");
         check(!n.bindAdjacentCable(owner, null, first), "Ownerless cable");
@@ -73,10 +75,40 @@ public final class IndustrialNetworkTest {
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 4, 64, 0, 63)), "No extension through terminal");
         n.unbind(owner, terminal.id);
         for (int x = 3; x <= IndustrialNetwork.CABLE_LIMIT; x++) {
+            for (int i = 0; i < 10 && !n.topologyReady(); i++) n.beginTopologyTick(++tick);
             if (!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, x, 64, 0, 63)))
                 throw new AssertionError("Premature cable limit at " + x);
         }
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 257, 64, 0, 63)), "Cable cap");
+        Node tail = node(Kind.SENSOR, 257, 64, 0, Face.WEST.mask());
+        n.bind(owner, tail);
+        n.setLoaded(tail.id, true);
+        n.setPowered(true);
+        n.beginTopologyTick(++tick);
+        for (int i = 0; i < 100; i++) {
+            n.beginTopologyTick(tick);
+            if (n.connected(first.id) || n.topologyReady()) throw new AssertionError("Partial graph or budget reset");
+        }
+        check(n.poll(tick, 2, a -> { throw new AssertionError(); }) == 0, "No reads during rebuild");
+        for (int i = 1; i < 8; i++) n.beginTopologyTick(++tick);
+        check(!n.connected(tail.id), "256 visited conductors still leave the last cable pending");
+        n.beginTopologyTick(++tick);
+        check(n.connected(tail.id), "The ninth tick completes a 257-conductor path");
+        check(n.poll(tick, 1, a -> new Reading(true, 7, 8)) == 1, "Polling resumes after traversal");
+        n.setLoaded(second.id, false);
+        n.setLoaded(second.id, true);
+        n.beginTopologyTick(++tick);
+        check(!n.topologyReady() && n.snapshot(tail.id, tick).reading == null, "No stale sample during rebuild");
+        check(n.snapshot(tail.id, tick).state == State.WAITING, "Partial graph does not imply a broken path");
+        n.setLoaded(first.id, false);
+        n.beginTopologyTick(++tick);
+        check(n.topologyReady() && !n.connected(tail.id), "Split discards old frontier");
+        n.setLoaded(first.id, true);
+        n.beginTopologyTick(++tick);
+        n.setLoaded(root.id, false);
+        n.beginTopologyTick(++tick);
+        check(!n.topologyReady() && !n.connected(root.id), "Controller unload cancels partial traversal");
+        check(n.snapshot(tail.id, tick).state == State.DISCONNECTED, "Missing root is disconnected");
     }
 
     public static void main(String[] args) {
@@ -94,6 +126,7 @@ public final class IndustrialNetworkTest {
         rejects(IllegalArgumentException.class, () -> n.bind(owner, node(Kind.CABLE, 1, 64, 1, 63)));
         check(n.snapshot(s.id, 0).state == State.UNLOADED, "Initially unloaded");
         for (Node a : n.boundNodes()) n.setLoaded(a.id, true);
+        n.beginTopologyTick(0);
         check(n.connected(s.id) && n.connected(t.id), "Reachable endpoints");
         check(n.snapshot(s.id, 0).state == State.NO_POWER, "Unpowered");
         n.setPowered(true);
@@ -118,6 +151,7 @@ public final class IndustrialNetworkTest {
         n.setLoaded(wrong.id, true);
         check(!n.connected(wrong.id), "Wrong orientation");
         Node s2 = node(Kind.SENSOR, 0, 65, 0, Face.DOWN.mask());
+        n.beginTopologyTick(10);
         n.bind(owner, s2);
         n.setLoaded(s2.id, true);
         Set<UUID> polled = new HashSet<>();

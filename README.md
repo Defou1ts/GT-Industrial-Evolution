@@ -9,7 +9,7 @@ Industrial networks and districts, modular manufacturing and AE2, computing and 
 
 ## Development
 - Pure Java network and milestone ledger: bash test.sh (JDK 21).
-- Experimental Forge build: Gradle 9.3.1 on JDK 25, `gradle --no-daemon spotlessCheck build`. See [integration notes](docs/forge-integration.md). Industrial Controller MK I consumes real GT energy. See [dedicated tests](docs/qa.md). The diagnostic tool reads owner-authorized GT telemetry. Registered prototype components and cable have no survival recipes or working data network yet.
+- Experimental Forge build: Gradle 9.3.1 on JDK 25, `gradle --no-daemon spotlessCheck build`. See [integration notes](docs/forge-integration.md). Industrial Controller MK I consumes real GT energy. See [dedicated tests](docs/qa.md). Use the Configuration Tool to select your loaded MK I, then right-click adjacent data cables to bind them. Sneak-right-click a cable to unbind or a GT machine to read its status. Links are temporary. Survival recipes, monitoring covers and terminals are pending.
 - Questbook: python3 tools/build_questbook.py. All 62 original EN/RU/DE drafts are committed under [questbook](questbook/README.md). CI generates an offline preview and staging fragments. No in-game BQ integration yet.
 - [Design](docs/GDD-1.0.md) · [Roadmap](docs/development-roadmap-1.0.md) · [QA gates](docs/qa.md)
 

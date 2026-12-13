@@ -17,6 +17,7 @@ import java.util.UUID;
 public final class IndustrialNetwork {
 
     public static final int MACHINE_LIMIT = 32, CABLE_LIMIT = 256, TERMINAL_LIMIT = 4;
+    public static final int TOPOLOGY_BUDGET = 32;
 
     public enum Kind {
         CONTROLLER,
@@ -148,9 +149,12 @@ public final class IndustrialNetwork {
     private final Map<UUID, Node> nodes = new LinkedHashMap<>();
     private final Map<Pos, Node> positions = new HashMap<>();
     private final Set<UUID> loaded = new HashSet<>(), reachable = new HashSet<>();
+    private final Deque<Node> frontier = new ArrayDeque<>();
     private final Map<UUID, Snapshot> readings = new HashMap<>();
     private final List<UUID> sensors = new ArrayList<>();
     private int cursor;
+    private long topologyTick = Long.MIN_VALUE;
+    private int remaining;
     private boolean dirty = true, powered;
 
     public IndustrialNetwork(UUID id, UUID owner, Node controller) {
@@ -190,7 +194,7 @@ public final class IndustrialNetwork {
             || !controllerLoaded()
             || !canInsert(cable)
             || !hasRoom(Kind.CABLE)) return false;
-        rebuild();
+        if (!topologyReady()) return false;
         for (Face face : Face.values()) {
             Node other = reciprocalNeighbor(cable, face);
             if (other != null && other.conducts() && reachable.contains(other.id)) {
@@ -223,8 +227,7 @@ public final class IndustrialNetwork {
         nodes.put(node.id, node);
         positions.put(node.pos, node);
         if (node.kind == Kind.SENSOR) sensors.add(node.id);
-        dirty = true;
-        readings.clear();
+        invalidateTopology();
     }
 
     public void unbind(UUID actor, UUID nodeId) {
@@ -236,8 +239,7 @@ public final class IndustrialNetwork {
         loaded.remove(nodeId);
         readings.remove(nodeId);
         sensors.remove(nodeId);
-        dirty = true;
-        readings.clear();
+        invalidateTopology();
         if (cursor >= sensors.size()) cursor = 0;
     }
 
@@ -250,10 +252,7 @@ public final class IndustrialNetwork {
         if (!nodes.containsKey(nodeId)) throw new IllegalArgumentException("Unknown node");
         boolean changed = value ? loaded.add(nodeId) : loaded.remove(nodeId);
         if (!value && controller.id.equals(nodeId)) powered = false;
-        if (changed) {
-            dirty = true;
-            readings.clear();
-        }
+        if (changed) invalidateTopology();
     }
 
     public void setPowered(boolean value) {
@@ -288,38 +287,53 @@ public final class IndustrialNetwork {
         return other;
     }
 
-    private void rebuild() {
-        if (!dirty) return;
-        dirty = false;
+    private void invalidateTopology() {
+        dirty = true;
+        frontier.clear();
         reachable.clear();
-        if (loaded.contains(controller.id)) {
-            Deque<Node> q = new ArrayDeque<>();
-            q.add(controller);
+        readings.clear();
+    }
+
+    /** Called once per logical server tick. Queries and edits share the unspent part of this allowance. */
+    public void beginTopologyTick(long tick) {
+        if (tick <= topologyTick) return;
+        topologyTick = tick;
+        remaining = TOPOLOGY_BUDGET;
+        topologyReady();
+    }
+
+    /** Resume a dirty traversal without ever exposing a partially rebuilt component. */
+    public boolean topologyReady() {
+        if (!dirty) return true;
+        if (!controllerLoaded()) return false;
+        if (frontier.isEmpty()) {
+            frontier.add(controller);
             reachable.add(controller.id);
-            while (!q.isEmpty()) {
-                Node n = q.removeFirst();
-                if (!n.conducts()) continue;
-                for (Face f : Face.values()) {
-                    Node other = reciprocalNeighbor(n, f);
-                    if (other != null && loaded.contains(other.id) && reachable.add(other.id) && other.conducts())
-                        q.addLast(other);
-                }
+        }
+        while (remaining > 0 && !frontier.isEmpty()) {
+            remaining--;
+            Node n = frontier.removeFirst();
+            for (Face f : Face.values()) {
+                Node other = reciprocalNeighbor(n, f);
+                if (other != null && loaded.contains(other.id) && reachable.add(other.id) && other.conducts())
+                    frontier.addLast(other);
             }
         }
-        readings.keySet()
-            .retainAll(reachable);
+        dirty = !frontier.isEmpty();
+        return !dirty;
     }
 
     public boolean connected(UUID id) {
-        rebuild();
-        return reachable.contains(id);
+        return topologyReady() && reachable.contains(id);
     }
 
     public Snapshot snapshot(UUID sensorId, long tick) {
         Node n = nodes.get(sensorId);
         if (n == null || n.kind != Kind.SENSOR) throw new IllegalArgumentException("Not a sensor");
         if (!loaded.contains(sensorId)) return new Snapshot(State.UNLOADED, null, tick);
-        if (!connected(sensorId)) return new Snapshot(State.DISCONNECTED, null, tick);
+        if (!controllerLoaded()) return new Snapshot(State.DISCONNECTED, null, tick);
+        if (!topologyReady()) return new Snapshot(State.WAITING, null, tick);
+        if (!reachable.contains(sensorId)) return new Snapshot(State.DISCONNECTED, null, tick);
         if (!powered) return new Snapshot(State.NO_POWER, null, tick);
         Snapshot s = readings.get(sensorId);
         return s == null ? new Snapshot(State.WAITING, null, tick) : s;
@@ -329,8 +343,7 @@ public final class IndustrialNetwork {
     public int poll(long tick, int budget, TelemetryPort port) {
         if (budget < 0) throw new IllegalArgumentException("Negative budget");
         Objects.requireNonNull(port);
-        rebuild();
-        if (!powered || !loaded.contains(controller.id)) return 0;
+        if (!powered || !controllerLoaded() || !topologyReady()) return 0;
         int reads = 0, steps = Math.min(budget, sensors.size());
         for (int i = 0; i < steps; i++) {
             UUID sensor = sensors.get(cursor);

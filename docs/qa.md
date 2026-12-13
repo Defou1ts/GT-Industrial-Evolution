@@ -16,7 +16,7 @@ Run `gradle --console=plain runClient` on a graphical display. Check the registr
 
 Use a fresh `run/server/` and handle the Minecraft EULA in that directory only if you agree to it. Run `gradle --console=plain runServer`. For a missing `server.properties`, Gradle sets the bind to `127.0.0.1:25578` with online mode enabled. Existing files are preserved, so check them before launching and select a free port. Verify the effective bind address in the log, the registration line for ID 29300, tier 2 and side SERVER, then check the server reaches `Done` and accepts `stop`. Inspect logs for load errors. A development server does not cover the full pack or optional GTNL.
 
-## Controller and data cable smoke test
+## Controller, data cable and Configuration Tool smoke test
 
 Prepare a separate disposable `run/gtie-smoke/` directory and handle EULA acceptance there. Use these values in its `server.properties`, changing the port if occupied.
 
@@ -33,7 +33,9 @@ enable-query=false
 
 Run `gradle --console=plain runServer -PgtieSmoke`. The test mod places an MK I in loaded air above spawn, injects EU through the GT interface and checks real server ticks. It also places two cable blocks above the controller through the Forge item API. It removes all three blocks, writes a success marker and requests shutdown. Expect both `GTIE PASS: data cable` and `GTIE PASS: controller smoke`, followed by `BUILD SUCCESSFUL`. A failed test can leave a block behind. Use a new test world for retries. Only the opt-in task adds test classes to the launch classpath. No EULA, server settings or test mod ship in the JAR.
 
-Cable checks use the internal controller operation and two Forge fake players. They exercise ownership, dimension, reciprocal faces, a duplicated UUID, bad or future NBT, a gap, removal and explicit rejoin. A lookup 16,384 blocks away must reject the target, leave its chunk unloaded and preserve the loaded chunk count. This does not exercise the player tool or networked multiplayer.
+Cable checks use the internal controller operation and two Forge fake players. They exercise ownership, dimension, reciprocal faces, a duplicated UUID, bad or future NBT, a gap, removal and explicit rejoin. A lookup 16,384 blocks away must reject the target, leave its chunk unloaded and preserve the loaded chunk count. These checks cover the internal binding path, including during save and restore.
+
+In single-run mode also expect `GTIE PASS: tool authorization`. A separate fixture uses two Forge fake players and `ItemInWorldManager.activateBlockOrUseItem`, including the Forge event bus and held stack copies. It checks selection, diagnostics, cooldown, edit and range denial, protected interactions, explicit split/rejoin and replacement of the controller. The fixture prepares two non-spawn chunks in the disposable world. It requests a normal unload of the far cable chunk and checks that a binding attempt leaves that chunk absent. Hodgepodge 2.7.216 may protect newly generated terrain for 600 ticks. Waits vary by world. One run took 547 additional ticks. The fixture allows up to 640 additional ticks for the actual Forge unload event and requires a matching load event on restoration. Only the test fixture explicitly reloads the chunk to verify identity and rebind. Do not use a production world. Real networked players and third-party claims require further tests.
 
 For a real stop and restart, use two successive launches in the same test directory with the same mod version.
 

@@ -20,7 +20,7 @@ import com.mojang.authlib.GameProfile;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
-/** Exercises physical blocks through the internal topology API before the tool can issue bindings. */
+/** Exercises the controller API independently of the Configuration Tool interaction tests. */
 final class CableSmoke {
 
     private CableSmoke() {}

@@ -9,6 +9,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
+import net.minecraftforge.common.MinecraftForge;
 
 import org.apache.logging.log4j.LogManager;
 
@@ -38,6 +39,7 @@ public final class GtieMod {
             "configuration_tool",
             new ConfigurationTool().setTextureName("minecraft:compass")
                 .setMaxStackSize(1));
+        MinecraftForge.EVENT_BUS.register(configurationTool);
         dataCable = new DataCable().setBlockName("gtie.data_cable")
             .setBlockTextureName("minecraft:iron_block")
             .setHardness(3.0F)

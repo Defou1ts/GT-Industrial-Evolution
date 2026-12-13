@@ -31,6 +31,7 @@ public final class ControllerSmoke {
 
     private final String mode = System.getProperty("gtie.smoke", "");
     private BaseMetaTileEntity tile;
+    private ToolSmoke tool;
     private UUID owner;
     private int ticks;
 
@@ -80,7 +81,12 @@ public final class ControllerSmoke {
 
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent event) throws IOException {
-        if (event.phase != TickEvent.Phase.END || tile == null) return;
+        if (event.phase != TickEvent.Phase.END) return;
+        if (tool != null) {
+            if (tool.tick()) pass();
+            return;
+        }
+        if (tile == null) return;
         // GT initializes electric input faces after its first 20 ticks.
         int step = ++ticks - 25;
         if (step < 0) return;
@@ -145,12 +151,22 @@ public final class ControllerSmoke {
 
     private void finish(boolean remove) throws IOException {
         CableSmoke.exercise(tile, owner, mode);
+        WorldServer world = (WorldServer) tile.getWorld();
         if (remove) {
             tile.getWorld()
                 .setBlockToAir(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
             require(tile.isDead(), "removal");
         }
         tile = null;
+        if (mode.isEmpty()) {
+            tool = new ToolSmoke(world);
+            return;
+        }
+        pass();
+    }
+
+    private void pass() throws IOException {
+        tool = null;
         Files.createFile(Paths.get("controller.passed"));
         System.out.println("GTIE PASS: controller smoke " + (mode.isEmpty() ? "single run" : mode));
         MinecraftServer.getServer()

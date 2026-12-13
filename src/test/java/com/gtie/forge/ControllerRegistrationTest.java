@@ -29,18 +29,35 @@ public final class ControllerRegistrationTest {
 
     @Test
     public void machineNameIsLocalized() throws Exception {
-        String key = "gt.blockmachines." + MTEIndustrialController.NAME + ".name";
+        assertLocalized("gt.blockmachines." + MTEIndustrialController.NAME + ".name");
+    }
+
+    @Test
+    public void toolFeedbackIsLocalized() throws Exception {
+        assertLocalized(
+            "gtie.tool.selected",
+            "gtie.tool.select",
+            "gtie.tool.denied",
+            "gtie.tool.bound",
+            "gtie.tool.unbound",
+            "gtie.tool.rejected",
+            "gtie.tool.updating");
+    }
+
+    private void assertLocalized(String... keys) throws Exception {
         for (String locale : new String[] { "en_US", "ru_RU", "de_DE" }) {
             Properties names = new Properties();
             try (InputStream stream = getClass().getResourceAsStream("/assets/gtie/lang/" + locale + ".lang")) {
                 assertNotNull(locale, stream);
                 names.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
             }
-            assertFalse(
-                locale,
-                names.getProperty(key, "")
-                    .trim()
-                    .isEmpty());
+            for (String key : keys) {
+                assertFalse(
+                    locale + " " + key,
+                    names.getProperty(key, "")
+                        .trim()
+                        .isEmpty());
+            }
         }
     }
 }

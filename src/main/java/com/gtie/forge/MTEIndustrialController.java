@@ -141,24 +141,44 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             }
         }
         if (!active && network != null) network.setPowered(false);
+        if (network != null && tile.getWorld() != null) network.beginTopologyTick(
+            tile.getWorld()
+                .getTotalWorldTime());
         if (tile.isActive() != active) tile.setActive(active);
     }
 
     /** Server-side topology operation. Player interaction checks belong to the tool. */
     boolean bindCable(UUID actor, Pos pos) {
-        IGregTechTileEntity tile = getBaseMetaTileEntity();
-        if (network == null || !network.canEdit(actor)
-            || pos == null
-            || tile == null
-            || !tile.isServerSide()
-            || tile.isDead()
-            || !tile.canAccessData()
-            || tile.getMetaTileEntity() != this
-            || !network.canEdit(tile.getOwnerUuid())) return false;
-        World world = tile.getWorld();
-        if (world == null || world.provider.dimensionId != pos.dimension) return false;
-        DataCableTile cable = DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
+        DataCableTile cable = editableCable(actor, pos);
         return cable != null && cable.bind(actor, network);
+    }
+
+    boolean unbindCable(UUID actor, Pos pos) {
+        DataCableTile cable = editableCable(actor, pos);
+        return cable != null && cable.unbind(actor, network);
+    }
+
+    boolean canConfigure(UUID actor) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        return network != null && network.controllerLoaded()
+            && network.canEdit(actor)
+            && tile != null
+            && tile.isServerSide()
+            && !tile.isDead()
+            && tile.canAccessData()
+            && tile.getMetaTileEntity() == this
+            && network.canEdit(tile.getOwnerUuid());
+    }
+
+    boolean topologyReady() {
+        return network != null && network.topologyReady();
+    }
+
+    private DataCableTile editableCable(UUID actor, Pos pos) {
+        if (pos == null || !canConfigure(actor)) return null;
+        World world = getBaseMetaTileEntity().getWorld();
+        if (world == null || world.provider.dimensionId != pos.dimension) return null;
+        return DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
     }
 
     private void attach(IGregTechTileEntity tile) {
