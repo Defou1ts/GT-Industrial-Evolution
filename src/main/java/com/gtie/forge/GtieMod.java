@@ -28,7 +28,7 @@ import gregtech.api.GregTechAPI;
 public final class GtieMod {
 
     public static final String ID = "gtie";
-    public static Item dataTransceiver, controlProcessor, configurationTool;
+    public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
     public static Block dataCable;
 
     @Mod.EventHandler
@@ -39,7 +39,7 @@ public final class GtieMod {
             "configuration_tool",
             new ConfigurationTool().setTextureName("minecraft:compass")
                 .setMaxStackSize(1));
-        MinecraftForge.EVENT_BUS.register(configurationTool);
+        monitoringCover = registerItem("monitoring_cover", new MonitoringCoverItem().setTextureName("minecraft:clock"));
         dataCable = new DataCable().setBlockName("gtie.data_cable")
             .setBlockTextureName("minecraft:iron_block")
             .setHardness(3.0F)
@@ -53,6 +53,9 @@ public final class GtieMod {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        MonitoringCover.register(new ItemStack(monitoringCover));
+        LogManager.getLogger(ID)
+            .info("Registered gtie:monitoring_cover on {}", event.getSide());
         MTEIndustrialController controller = new MTEIndustrialController();
         if (GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID] != controller || controller.getStackForm(1)
             .getItemDamage() != MTEIndustrialController.ID) {
@@ -71,6 +74,7 @@ public final class GtieMod {
         item.setUnlocalizedName("gtie." + name)
             .setCreativeTab(CreativeTabs.tabMisc);
         GameRegistry.registerItem(item, name);
+        if (item instanceof ServerInteractionItem) MinecraftForge.EVENT_BUS.register(item);
         return item;
     }
 

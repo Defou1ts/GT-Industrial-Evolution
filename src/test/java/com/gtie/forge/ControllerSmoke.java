@@ -32,6 +32,7 @@ public final class ControllerSmoke {
     private final String mode = System.getProperty("gtie.smoke", "");
     private BaseMetaTileEntity tile;
     private ToolSmoke tool;
+    private CoverSmoke cover;
     private UUID owner;
     private int ticks;
 
@@ -74,6 +75,7 @@ public final class ControllerSmoke {
             owner.equals(tile.getOwnerUuid()) && tile.getMetaTileEntity()
                 .isAccessAllowed(player),
             "owner");
+        cover = new CoverSmoke(world, tile, player, mode);
         FMLCommonHandler.instance()
             .bus()
             .register(this);
@@ -90,6 +92,7 @@ public final class ControllerSmoke {
         // GT initializes electric input faces after its first 20 ticks.
         int step = ++ticks - 25;
         if (step < 0) return;
+        if (step == 0) cover.install();
         if ("restore".equals(mode)) {
             if (step == 0) {
                 expect(false, 8176);
@@ -150,6 +153,7 @@ public final class ControllerSmoke {
     }
 
     private void finish(boolean remove) throws IOException {
+        cover.finish();
         CableSmoke.exercise(tile, owner, mode);
         WorldServer world = (WorldServer) tile.getWorld();
         if (remove) {
@@ -202,6 +206,7 @@ public final class ControllerSmoke {
     }
 
     private void expect(boolean active, long energy) {
+        if (cover != null) cover.expect(active, energy);
         require(
             tile.isActive() == active && tile.getStoredEU() == energy,
             "tick " + ticks

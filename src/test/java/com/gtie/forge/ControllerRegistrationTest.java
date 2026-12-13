@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
@@ -10,7 +11,11 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
+import net.minecraftforge.common.util.ForgeDirection;
+
 import org.junit.Test;
+
+import com.gtie.domain.IndustrialNetwork.Face;
 
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.MetaTileEntityIDs;
@@ -30,6 +35,20 @@ public final class ControllerRegistrationTest {
     @Test
     public void machineNameIsLocalized() throws Exception {
         assertLocalized("gt.blockmachines." + MTEIndustrialController.NAME + ".name");
+    }
+
+    @Test
+    public void sensorMaskIdentifiesTheSameForgeFace() {
+        for (Face face : Face.values()) {
+            ForgeDirection direction = ForgeDirection.valueOf(face.name());
+            assertEquals(face.mask(), direction.flag);
+            assertEquals(direction, ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(face.mask())));
+        }
+    }
+
+    @Test
+    public void monitoringCoverIsLocalized() throws Exception {
+        assertLocalized("item.gtie.monitoring_cover.name");
     }
 
     @Test
