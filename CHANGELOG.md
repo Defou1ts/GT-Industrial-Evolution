@@ -9,6 +9,7 @@
 - DEV-001b applied GTNH Spotless to the committed sources and replaced automatic CI formatting with a strict check before packaging.
 - NET-002a registers Industrial Controller MK I as a GregTech MV machine at ID 29300 with EN/RU/DE names. No survival recipe yet.
 - NET-002b connects GT input and persistence to the network power model (128 V, 1 A, 8192 EU, 16 EU/t). Added an opt-in dedicated test and cleared stale power on controller unload.
+- Development launches now stage Forge mappings automatically for CoFHCore and NEI. Fresh development servers default to loopback.
 - Runtime game integration and BQ import remain unfinished.
 
 ## 0.1.0-prealpha.3

@@ -1,3 +1,6 @@
+import com.gtnewhorizons.retrofuturagradle.mcp.GenSrgMappingsTask
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 import java.time.Duration
 import java.util.Properties
 
@@ -12,6 +15,48 @@ dependencies {
 
 tasks.named<Test>("test") {
     useJUnit()
+}
+
+// CoFHCore and CodeChickenLib look in ../conf relative to the game directory.
+// Use exactly the same names as RFG's compiled Minecraft classes, including unmapped SRG names.
+val prepareLegacyMappings by tasks.registering {
+    val mappings = tasks.named<GenSrgMappingsTask>("generateForgeSrgMappings")
+    val tables = files(
+        mappings.flatMap { it.inputSrg },
+        mappings.flatMap { it.fieldsCsv },
+        mappings.flatMap { it.methodsCsv }
+    )
+    val conf = layout.projectDirectory.dir("run/conf")
+    inputs.files(tables)
+    doLast {
+        tables.forEach { table ->
+            val target = conf.file(table.name).asFile
+            if (target.exists()) {
+                check(target.readBytes().contentEquals(table.readBytes())) {
+                    "Different mappings in $target. Back up run/conf and let Gradle recreate it."
+                }
+            } else {
+                table.copyTo(target)
+            }
+        }
+    }
+}
+
+tasks.named("runClient") { dependsOn(prepareLegacyMappings) }
+tasks.named<JavaExec>("runServer") {
+    dependsOn(prepareLegacyMappings)
+    doFirst {
+        // RFG otherwise writes only online-mode and the first dev boot listens on every interface.
+        val properties = workingDir.resolve("server.properties").toPath()
+        if (Files.notExists(properties)) {
+            Files.createDirectories(properties.parent)
+            Files.write(
+                properties,
+                listOf("server-ip=127.0.0.1", "server-port=25578", "online-mode=true"),
+                StandardOpenOption.CREATE_NEW
+            )
+        }
+    }
 }
 
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
