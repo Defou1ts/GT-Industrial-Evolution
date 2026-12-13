@@ -195,6 +195,15 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             && GtTelemetryAdapter.ownedMachine(tile.getWorld(), network.controllerPosition(), actor) == tile;
     }
 
+    boolean serves(IndustrialNetwork expected) {
+        return network == expected && canConfigure(expected.owner());
+    }
+
+    boolean configureTerminal(UUID actor, TerminalTile terminal, boolean remove) {
+        if (!canConfigure(actor) || terminal.getWorldObj() != getBaseMetaTileEntity().getWorld()) return false;
+        return remove ? terminal.unbind(actor, network) : terminal.bind(actor, network);
+    }
+
     boolean configureSensor(UUID actor, Pos pos, ForgeDirection face, boolean remove) {
         return canConfigure(actor) && telemetry.configure(network, pos, face, remove);
     }

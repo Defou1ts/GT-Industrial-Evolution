@@ -87,9 +87,9 @@ final class GtTelemetryAdapter implements TelemetryPort {
     boolean restore(IndustrialNetwork network, Node expected) {
         Pos pos = expected.pos;
         if (!network.canEdit(owner) || world.provider.dimensionId != pos.dimension) return false;
-        if (expected.kind == Kind.CABLE) {
-            DataCableTile cable = DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
-            return cable != null && cable.restore(network, expected);
+        if (expected.kind == Kind.CABLE || expected.kind == Kind.TERMINAL) {
+            NetworkTile tile = NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, expected.kind);
+            return tile != null && tile.restore(network, expected);
         }
         if (expected.kind != Kind.SENSOR) return false;
         IGregTechTileEntity machine = ownedMachine(world, pos, owner);
@@ -98,15 +98,21 @@ final class GtTelemetryAdapter implements TelemetryPort {
             && ((MonitoringCover) machine.getCoverAtSide(side)).restore(network, expected);
     }
 
+    // Read-only terminal validation never changes membership or samples the machine.
+    IGregTechTileEntity verified(IndustrialNetwork network, Node sensor) {
+        IGregTechTileEntity machine = ownedMachine(world, sensor.pos, owner);
+        ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
+        return sensor.id.equals(installedId(machine, side))
+            && ((MonitoringCover) machine.getCoverAtSide(side)).linkedTo(network) ? machine : null;
+    }
+
     // Missing or replaced sensors can outlive the GT removal callbacks (e.g. direct block replacement).
     IGregTechTileEntity boundMachine(IndustrialNetwork network, Node sensor) {
         if (!network.canEdit(owner) || sensor == null
             || !network.isLoaded(sensor.id)
             || network.sensor(sensor.id) != sensor) return null;
-        IGregTechTileEntity machine = ownedMachine(world, sensor.pos, owner);
-        ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
-        if (sensor.id.equals(installedId(machine, side))
-            && ((MonitoringCover) machine.getCoverAtSide(side)).linkedTo(network)) return machine;
+        IGregTechTileEntity machine = verified(network, sensor);
+        if (machine != null) return machine;
         // A missed unload callback must not turn an absent chunk into a permanent deletion.
         if (world.blockExists(sensor.pos.x, sensor.pos.y, sensor.pos.z)) network.unbind(owner, sensor.id);
         else network.setLoaded(sensor.id, false);

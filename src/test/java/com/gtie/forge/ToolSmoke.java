@@ -43,6 +43,7 @@ public final class ToolSmoke {
     private final BaseMetaTileEntity controller;
     private final MTEIndustrialController root;
     private UUID sensorId;
+    private TerminalSmoke terminal;
     private int ticks, waiting, settle;
     private NBTTagCompound cableTag;
     private boolean unloaded, reloaded;
@@ -280,12 +281,25 @@ public final class ToolSmoke {
                 expect(State.IDLE);
                 System.out.println("GTIE PASS: chunk rejoin without tool, mismatched ports and foreign owner denied");
                 break;
+            case 89:
+                place(new ItemStack(GtieMod.terminal), x - 1);
+                click(owner, x - 1, false, "gtie.tool.terminal_bound");
+                break;
+            case 90:
+                terminal = new TerminalSmoke(
+                    owner,
+                    stranger,
+                    (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL));
+                terminal.checkPage(State.IDLE, machine());
+                break;
             case 93:
                 expect(State.IDLE);
                 controller.disableWorking();
                 break;
             case 94:
                 expect(State.NO_POWER);
+                terminal.checkPage(State.NO_POWER, machine());
+                terminal.unload();
                 controller.enableWorking();
                 break;
             case 96:
@@ -301,9 +315,13 @@ public final class ToolSmoke {
                 require(snapshot() == null, "replacement host inherited binding");
                 click(owner, x + 3, false, "gtie.tool.sensor_bound");
                 break;
+            case 124:
+                terminal.checkRejoin();
+                break;
             case 126:
                 expect(State.IDLE);
                 root.onUnload();
+                terminal.checkRevoked();
                 require(!far.connected() && snapshot() == null, "controller unload retained live state");
                 require(
                     world.setBlockToAir(x, Y, z) && !far.connected() && snapshot() == null,
@@ -324,7 +342,7 @@ public final class ToolSmoke {
                 require(machine().detachCover(ForgeDirection.WEST) != null, "cleanup cover");
                 System.out.println(
                     "GTIE PASS: server polling, protected sensor binding, split, owner, replacement and unload");
-                for (int i = 3; i >= 0; --i) require(world.setBlockToAir(x + i, Y, z), "cleanup");
+                for (int i = 3; i >= -1; --i) require(world.setBlockToAir(x + i, Y, z), "cleanup");
                 System.out.println(
                     "GTIE PASS: tool authorization, split/rejoin, chunk unload/reload and replacement, wait ticks "
                         + waiting);

@@ -392,11 +392,129 @@ public final class IndustrialNetworkTest {
             "Server stop discards recovery work");
     }
 
+    private static void terminalPages() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        Node terminal = node(Kind.TERMINAL, -1, 64, 0, 63);
+        n.setLoaded(root.id, true);
+        n.beginTopologyTick(1);
+        check(!n.bindAdjacentTerminal(owner, other, terminal), "Foreign terminal");
+        check(!n.bindAdjacentTerminal(other, owner, terminal), "Foreign actor");
+        check(!n.bindAdjacentTerminal(owner, owner, node(Kind.TERMINAL, 1, 64, 1, 63)), "Other dimension");
+        check(!n.bindAdjacentTerminal(owner, owner, node(Kind.TERMINAL, -2, 64, 0, 63)), "Gap");
+        check(n.bindAdjacentTerminal(owner, owner, terminal), "Terminal binds");
+        check(!n.bindAdjacentTerminal(owner, owner, node(Kind.TERMINAL, -2, 64, 0, 63)), "Endpoint cannot relay");
+        TerminalPage empty = TerminalPage.read(n, owner, terminal.id, 0, 1, a -> true);
+        check(empty.total == 0 && empty.rows.isEmpty() && TerminalPage.pages(0) == 1, "Empty page");
+        check(
+            TerminalProtocol.decode(new TerminalProtocol(1, 0, empty).encode()).page.rows.isEmpty(),
+            "Empty round trip");
+        for (int x = 1; x <= 32; x++) {
+            Node cable = node(Kind.CABLE, x, 64, 0, 63), sensor = node(Kind.SENSOR, x, 65, 0, Face.DOWN.mask());
+            n.bind(owner, cable);
+            n.bind(owner, sensor);
+            n.setLoaded(cable.id, true);
+            n.setLoaded(sensor.id, true);
+        }
+        for (int i = 0; i < 3; i++) {
+            n.beginTopologyTick(2 + i * 2);
+            n.beginTopologyTick(3 + i * 2);
+            check(n.bindAdjacentTerminal(owner, owner, node(Kind.TERMINAL, i, 63, 0, 63)), "Four terminals allowed");
+        }
+        n.beginTopologyTick(8);
+        n.beginTopologyTick(9);
+        check(!n.bindAdjacentTerminal(owner, owner, node(Kind.TERMINAL, 3, 63, 0, 63)), "Fifth denied");
+        n.setPowered(true);
+        n.poll(10, 2, a -> new Reading(true, Long.MAX_VALUE - 2, Long.MAX_VALUE));
+        check(TerminalPage.read(n, other, terminal.id, 0, 10, a -> true) == null, "Private view");
+        check(TerminalPage.read(n, owner, root.id, 0, 10, a -> true) == null, "Wrong endpoint");
+        check(
+            TerminalPage.read(n, owner, terminal.id, -1, 10, a -> true) == null
+                && TerminalPage.read(n, owner, terminal.id, 2, 10, a -> true) == null,
+            "Page bounds");
+        int[] calls = { 0 };
+        TerminalPage first = TerminalPage.read(n, owner, terminal.id, 0, 10, a -> {
+            calls[0]++;
+            return true;
+        });
+        check(
+            calls[0] == 16 && first.rows.size() == 16
+                && first.total == 32
+                && first.rows.get(0).x == 1
+                && first.rows.get(0).face == 0
+                && first.rows.get(2).state == State.WAITING,
+            "Bounded first page");
+        rejects(UnsupportedOperationException.class, first.rows::clear);
+        TerminalPage second = TerminalPage.read(n, owner, terminal.id, 1, 10, a -> true);
+        check(second.rows.get(0).x == 17 && second.rows.get(15).x == 32, "Second page");
+        byte[] packet = new TerminalProtocol(42, 1, first).encode();
+        TerminalProtocol decoded = TerminalProtocol.decode(packet);
+        check(
+            packet.length == 498 && packet.length <= 16384
+                && decoded.nonce == 42
+                && decoded.sequence == 1
+                && decoded.page.rows.get(0).stored == Long.MAX_VALUE - 2
+                && decoded.page.rows.get(0).capacity == Long.MAX_VALUE,
+            "Packet bounds and 64-bit EU");
+        byte[] request = decoded.request(1);
+        check(request.length == 17 && TerminalProtocol.requestedPage(request, 42, 1, 32) == 1, "Navigate");
+        check(decoded.request(-1) == null && decoded.request(2) == null && decoded.request(0) == null, "Client bounds");
+        check(
+            TerminalProtocol.requestedPage(request, 41, 1, 32) == -1
+                && TerminalProtocol.requestedPage(request, 42, 2, 32) == -1
+                && TerminalProtocol.requestedPage(request, 42, 1, 16) == -1,
+            "Wrong session, replay and page shrink");
+        check(
+            TerminalProtocol.requestedPage(new byte[16], 42, 1, 32) == -1
+                && TerminalProtocol.requestedPage(new byte[18], 42, 1, 32) == -1,
+            "Request size");
+        request[16] = -1;
+        check(TerminalProtocol.requestedPage(request, 42, 1, 32) == -1, "Malformed page");
+        check(
+            TerminalProtocol.decode(new byte[16385]) == null
+                && TerminalProtocol.decode(java.util.Arrays.copyOf(packet, 497)) == null,
+            "Malformed response size");
+        for (int offset : new int[] { 8, 16, 17, 22, 30, 31, 32, 40 }) {
+            byte[] bad = packet.clone();
+            bad[offset] = -1;
+            check(TerminalProtocol.decode(bad) == null, "Bad field " + offset);
+        }
+        packet[31] = (byte) State.STALE.ordinal();
+        check(TerminalProtocol.decode(packet) == null, "No values for stale rows");
+        TerminalPage.Row lost = TerminalPage.read(n, owner, terminal.id, 0, 10, a -> false).rows.get(0);
+        check(lost.state == State.UNAVAILABLE && lost.stored == -1 && lost.capacity == -1, "Recheck before display");
+        check(
+            TerminalPage.read(n, owner, terminal.id, 0, 10, a -> { throw new IllegalStateException(); }).rows
+                .get(0).state == State.UNAVAILABLE,
+            "Host error");
+        TerminalPage.Row stale = TerminalPage.read(n, owner, terminal.id, 0, 111, a -> true).rows.get(0);
+        check(
+            stale.state == State.STALE && stale.stored == -1 && first.rows.get(0).state == State.ACTIVE,
+            "Stale and immutable");
+        n.setPowered(false);
+        check(
+            TerminalPage.read(n, owner, terminal.id, 0, 112, a -> true).rows.get(0).state == State.NO_POWER,
+            "Power loss");
+        while (n.sensorCount() > 17) n.unbind(owner, n.sensorAt(17).id);
+        n.setLoaded(n.sensorAt(16).id, false);
+        n.beginTopologyTick(113);
+        n.beginTopologyTick(114);
+        TerminalPage tail = TerminalPage.read(n, owner, terminal.id, 1, 114, a -> { throw new AssertionError(); });
+        check(
+            tail.rows.size() == 1 && tail.rows.get(0).state == State.UNLOADED
+                && TerminalProtocol.decode(new TerminalProtocol(42, 2, tail).encode()).page.rows.size() == 1,
+            "Offline partial page");
+        n.setLoaded(terminal.id, false);
+        check(TerminalPage.read(n, owner, terminal.id, 0, 115, a -> true) == null, "Unloaded terminal");
+    }
+
     public static void main(String[] args) {
         coldRejoin();
         recoveryBudgets();
         registryReservations();
         liveCables();
+        terminalPages();
         sensorFaces();
         sampling();
         scheduler();

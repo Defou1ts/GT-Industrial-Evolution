@@ -1,0 +1,144 @@
+package com.gtie.forge;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.FakePlayerFactory;
+
+import com.cleanroommc.modularui.api.RecipeViewerSettings;
+import com.cleanroommc.modularui.screen.ModularContainer;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.ModularSyncManager;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widget.WidgetTree;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalPage.Row;
+import com.gtie.domain.TerminalProtocol;
+
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
+/** GuiManager skips fake players. Construct its server container without opening a network connection. */
+final class TerminalSmoke {
+
+    private final EntityPlayerMP owner;
+    private final TerminalTile tile;
+    private TerminalSession session;
+    private final ModularContainer container;
+
+    TerminalSmoke(EntityPlayerMP owner, EntityPlayerMP stranger, TerminalTile tile) {
+        this.owner = owner;
+        this.tile = tile;
+        require(tile != null && tile.connected(), "connected terminal");
+        session = TerminalSession.open(owner, tile);
+        require(session != null && TerminalSession.open(stranger, tile) == null, "owner only");
+        TerminalUI factory = TerminalUI.INSTANCE;
+        require(!factory.canInteractWith(owner, factory.readGuiData(owner, null)), "forged opening");
+        TerminalUI.Opening opening = new TerminalUI.Opening(owner, session);
+        UISettings settings = new UISettings(RecipeViewerSettings.DUMMY);
+        settings.defaultCanInteractWith(factory, opening);
+        ModularSyncManager manager = new ModularSyncManager(false);
+        PanelSyncManager sync = new PanelSyncManager(manager, true);
+        ModularPanel panel = factory.createPanel(opening, sync, settings);
+        WidgetTree.collectSyncValues(sync, panel);
+        container = factory.createContainer();
+        container.construct(owner, manager, settings, panel.getName(), opening);
+        require(container.canInteractWith(owner), "owner container");
+        require(!container.canInteractWith(stranger), "foreign container");
+        require(container.inventorySlots.isEmpty(), "read-only server container");
+        require(session.update(stranger, GtieMod.TELEMETRY.tick(), null) == null, "foreign viewer");
+    }
+
+    void checkPage(State state, BaseMetaTileEntity machine) {
+        long tick = GtieMod.TELEMETRY.tick();
+        TerminalProtocol data = TerminalProtocol.decode(session.update(owner, tick, null));
+        require(data != null && data.page.total == 1 && data.page.index == 0, "first page");
+        Row row = data.page.rows.get(0);
+        require(
+            row.state == state && row.x == machine.xCoord
+                && row.y == machine.yCoord
+                && row.z == machine.zCoord
+                && row.face == 4,
+            "macerator position and state");
+        require(
+            state == State.IDLE ? row.stored == machine.getStoredEU() && row.capacity == machine.getEUCapacity()
+                : row.stored == -1 && row.capacity == -1,
+            "cached values and power loss");
+        require(session.update(owner, tick, null) == null, "duplicate update");
+    }
+
+    void unload() {
+        tile.onChunkUnload();
+        require(!container.canInteractWith(owner) && TerminalSession.open(owner, tile) == null, "terminal unload");
+    }
+
+    void checkRejoin() {
+        require(tile.connected() && !container.canInteractWith(owner), "rejoin must revoke old window");
+        session = TerminalSession.open(owner, tile);
+        require(session != null, "reopen");
+        owner.capabilities.allowEdit = false;
+        require(!session.valid(owner), "lost edit permission");
+        owner.capabilities.allowEdit = true;
+        session = TerminalSession.open(owner, tile);
+        double x = owner.posX, y = owner.posY, z = owner.posZ;
+        owner.setPosition(tile.xCoord + 8.5, tile.yCoord + 0.5, tile.zCoord + 0.5);
+        require(session != null && session.valid(owner), "eight blocks");
+        owner.setPosition(tile.xCoord + 8.51, tile.yCoord + 0.5, tile.zCoord + 0.5);
+        require(!session.valid(owner), "out of range");
+        owner.setPosition(x, y, z);
+        require(!session.valid(owner), "return cannot resurrect session");
+        session = TerminalSession.open(owner, tile);
+        require(session != null, "before controller unload");
+    }
+
+    void checkRevoked() {
+        require(!session.valid(owner) && TerminalSession.open(owner, tile) == null, "controller unload");
+        System.out
+            .println("GTIE PASS: terminal container, ownership, cached EU, power loss, distance, unload and rejoin");
+    }
+
+    static void restart(BaseMetaTileEntity base, String mode) throws IOException {
+        WorldServer world = (WorldServer) base.getWorld();
+        EntityPlayerMP player = FakePlayerFactory.getMinecraft(world);
+        MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
+        int x = base.xCoord - 1, y = base.yCoord, z = base.zCoord;
+        Path id = Paths.get("terminal.uuid");
+        if ("save".equals(mode)) {
+            ItemStack item = new ItemStack(GtieMod.terminal);
+            require(
+                world.blockExists(x, y, z) && world.isAirBlock(x, y, z)
+                    && ((ItemBlock) item.getItem()).placeBlockAt(item, player, world, x, y, z, 1, 0.5F, 0.5F, 0.5F, 0),
+                "terminal placement");
+        }
+        TerminalTile tile = (TerminalTile) NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL);
+        require(tile != null && tile.ownedBy(player.getUniqueID()), "terminal owner");
+        String expected = tile.nodeId()
+            .toString();
+        if ("save".equals(mode)) {
+            require(root.configureTerminal(player.getUniqueID(), tile, false), "declare terminal");
+            Files.write(id, expected.getBytes(StandardCharsets.UTF_8));
+        } else {
+            require(expected.equals(new String(Files.readAllBytes(id), StandardCharsets.UTF_8)), "terminal UUID");
+            if ("migrate".equals(mode)) {
+                require(
+                    tile.network() == null && root.configureTerminal(player.getUniqueID(), tile, false),
+                    "legacy terminal opt-in");
+            }
+            require(tile.connected(), "terminal restart");
+            require(world.setBlockToAir(x, y, z), "terminal cleanup");
+        }
+        System.out.println("GTIE PASS: terminal " + mode);
+    }
+
+    private static void require(boolean ok, String test) {
+        if (!ok) throw new AssertionError("GTIE terminal smoke: " + test);
+    }
+}

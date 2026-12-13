@@ -36,7 +36,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         float hitZ) {
         TileEntity tile = world.getTileEntity(pos.x, pos.y, pos.z);
         MTEIndustrialController root = controller(tile);
-        boolean cable = tile instanceof DataCableTile;
+        boolean endpoint = tile instanceof NetworkTile;
         IGregTechTileEntity machine = tile instanceof IGregTechTileEntity ? (IGregTechTileEntity) tile : null;
         ForgeDirection clicked = ForgeDirection.getOrientation(side);
         // A cable hides the cover. Use GT's edge/corner grid on a visible side of the host.
@@ -45,7 +45,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             && face != ForgeDirection.UNKNOWN
             && machine.getCoverAtSide(face) instanceof MonitoringCover;
         boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
-        if (root == null && !cable && !diagnostic && !sensor) return false;
+        if (root == null && !endpoint && !diagnostic && !sensor) return false;
 
         Session session = sessions.computeIfAbsent(player, ignored -> new Session());
         long now = world.getTotalWorldTime();
@@ -73,6 +73,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
             || !selected.canConfigure(actor)) {
             session.selection = null;
             return tell(player, "gtie.tool.select");
+        }
+        if (tile instanceof TerminalTile) {
+            boolean remove = player.isSneaking();
+            if (!remove && !selected.topologyReady()) return tell(player, "gtie.tool.updating");
+            if (!selected.configureTerminal(actor, (TerminalTile) tile, remove))
+                return tell(player, "gtie.tool.terminal_rejected");
+            return tell(player, remove ? "gtie.tool.terminal_unbound" : "gtie.tool.terminal_bound");
         }
         if (sensor) {
             boolean remove = player.isSneaking();

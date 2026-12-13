@@ -218,6 +218,10 @@ public final class IndustrialNetwork {
         return sensor != null && sensor.kind == Kind.SENSOR && bindAdjacent(actor, machineOwner, sensor);
     }
 
+    public boolean bindAdjacentTerminal(UUID actor, UUID placedBy, Node terminal) {
+        return terminal != null && terminal.kind == Kind.TERMINAL && bindAdjacent(actor, placedBy, terminal);
+    }
+
     private boolean bindAdjacent(UUID actor, UUID placedBy, Node node) {
         if (!canEdit(actor) || !canEdit(placedBy) || !controllerLoaded()) return false;
         Node existing = nodes.get(node.id);
@@ -251,7 +255,7 @@ public final class IndustrialNetwork {
             && (registry == null || registry.accepts(this, node));
     }
 
-    Node node(UUID id) {
+    public Node node(UUID id) {
         return nodes.get(id);
     }
 
@@ -270,7 +274,7 @@ public final class IndustrialNetwork {
     }
 
     private void queueRejoin(Node node) {
-        if (node.kind == Kind.CABLE || node.kind == Kind.SENSOR) pending.put(node, 0L);
+        if (node.kind != Kind.CONTROLLER) pending.put(node, 0L);
     }
 
     int rejoinBudget(long tick) {
@@ -304,6 +308,10 @@ public final class IndustrialNetwork {
     public Node sensor(UUID id) {
         Node node = nodes.get(id);
         return node != null && node.kind == Kind.SENSOR ? node : null;
+    }
+
+    Node sensorAt(int index) {
+        return nodes.get(sensors.get(index));
     }
 
     public int sensorCount() {

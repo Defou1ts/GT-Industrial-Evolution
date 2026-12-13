@@ -76,11 +76,12 @@ public final class ControllerSmoke {
             } else {
                 require(
                     network != null && network.boundNodes()
-                        .size() == 4,
+                        .size() == 5,
                     "missing declared network");
                 for (Node member : network.boundNodes())
                     require(!network.isLoaded(member.id), "member revived on restart");
-                System.out.println("GTIE PASS: offline controller, two cables and macerator sensor before first tick");
+                System.out.println(
+                    "GTIE PASS: offline controller, terminal, two cables and macerator sensor before first tick");
             }
             expect(false, 8176);
             require(!tile.isAllowedToWork(), "restart must preserve disabled state");
@@ -189,6 +190,7 @@ public final class ControllerSmoke {
 
     private void finish(boolean remove) throws IOException {
         if (restore) cover.checkRecoveredSensor();
+        if (!mode.isEmpty()) TerminalSmoke.restart(tile, mode);
         CableSmoke.exercise(tile, owner, mode);
         cover.finish();
         WorldServer world = (WorldServer) tile.getWorld();
@@ -197,7 +199,7 @@ public final class ControllerSmoke {
         require(
             registry.find(owner, root)
                 .boundNodes()
-                .size() == (remove ? 1 : 4),
+                .size() == (remove ? 1 : 5),
             "declared membership count");
         require(registry.find(UUID.randomUUID(), root) == null, "foreign network");
         if (remove) {

@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Properties;
 
 import net.minecraftforge.common.util.ForgeDirection;
@@ -16,6 +17,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import org.junit.Test;
 
 import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.State;
 
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.MetaTileEntityIDs;
@@ -64,6 +66,25 @@ public final class ControllerRegistrationTest {
             "gtie.tool.sensor_unbound",
             "gtie.tool.sensor_rejected",
             "gtie.tool.updating");
+    }
+
+    @Test
+    public void terminalIsLocalized() throws Exception {
+        assertLocalized(
+            "tile.gtie.industrial_terminal.name",
+            "gtie.tool.terminal_bound",
+            "gtie.tool.terminal_unbound",
+            "gtie.tool.terminal_rejected",
+            "gtie.terminal.denied",
+            "gtie.terminal.position",
+            "gtie.terminal.state",
+            "gtie.terminal.energy",
+            "gtie.terminal.empty",
+            "gtie.terminal.page");
+        for (Face face : Face.values()) assertLocalized("gtie.terminal.face." + face.ordinal());
+        for (State state : State.values()) assertLocalized(
+            "gtie.terminal." + state.name()
+                .toLowerCase(Locale.ROOT));
     }
 
     private void assertLocalized(String... keys) throws Exception {

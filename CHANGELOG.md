@@ -16,6 +16,7 @@
 - NET-004b connects individual sensor faces to live cable paths via the GT side grid. Powered controllers share a bounded round-robin queue. Stale values and failed reads no longer expose old samples. Added EN/RU/DE feedback.
 - DATA-001a stores declared MV network members and owners in versioned WorldSavedData. Duplicate UUIDs, occupied faces and malformed or unsupported registries fail closed. Members start offline on load.
 - DATA-001b automatically verifies declared cables and monitoring covers after restart or chunk reload. Recovery is bounded separately from telemetry. Missing chunks, changed ports and foreign hosts stay offline. Pre-registry v1 identities require explicit binding by the owner.
+- GUI-001a adds the Industrial Terminal MK I. Bind it with the Configuration Tool to view owner-only, read-only pages of 16 sensors in EN/RU/DE. The server checks range, access and live links and hides unavailable EU values. Declared terminals rejoin after reload.
 - Runtime game integration and BQ import remain unfinished.
 
 ## 0.1.0-prealpha.3

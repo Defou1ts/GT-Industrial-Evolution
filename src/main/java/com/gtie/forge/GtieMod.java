@@ -5,6 +5,7 @@ import net.minecraft.block.material.Material;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
@@ -13,6 +14,8 @@ import net.minecraftforge.common.MinecraftForge;
 
 import org.apache.logging.log4j.LogManager;
 
+import com.cleanroommc.modularui.factory.GuiManager;
+import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.TelemetryScheduler;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -30,12 +33,12 @@ import gregtech.api.GregTechAPI;
     name = "GregTech: Industrial Evolution",
     version = "0.1.0-prealpha.4",
     acceptedMinecraftVersions = "[1.7.10]",
-    dependencies = "required-after:gregtech")
+    dependencies = "required-after:gregtech;required-after:modularui2")
 public final class GtieMod {
 
     public static final String ID = "gtie";
     public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
-    public static Block dataCable;
+    public static Block dataCable, terminal;
     static final TelemetryScheduler TELEMETRY = new TelemetryScheduler();
 
     @SubscribeEvent
@@ -58,15 +61,22 @@ public final class GtieMod {
             new ConfigurationTool().setTextureName("minecraft:compass")
                 .setMaxStackSize(1));
         monitoringCover = registerItem("monitoring_cover", new MonitoringCoverItem().setTextureName("minecraft:clock"));
-        dataCable = new DataCable().setBlockName("gtie.data_cable")
+        dataCable = new NetworkBlock(false).setBlockName("gtie.data_cable")
             .setBlockTextureName("minecraft:iron_block")
             .setHardness(3.0F)
             .setResistance(10.0F)
             .setCreativeTab(CreativeTabs.tabRedstone);
         GameRegistry.registerBlock(dataCable, "data_cable");
         GameRegistry.registerTileEntity(DataCableTile.class, "gtie:data_cable");
+        terminal = new NetworkBlock(true).setBlockName("gtie.industrial_terminal")
+            .setBlockTextureName("minecraft:daylight_detector_top")
+            .setHardness(3.0F)
+            .setResistance(10.0F)
+            .setCreativeTab(CreativeTabs.tabRedstone);
+        GameRegistry.registerBlock(terminal, "industrial_terminal");
+        GameRegistry.registerTileEntity(TerminalTile.class, "gtie:industrial_terminal");
         event.getModLog()
-            .info("GTIE prealpha.4: diagnostic tool and data cable tile registered; no survival recipes");
+            .info("Registered gtie:industrial_terminal on {}", event.getSide());
     }
 
     @Mod.EventHandler
@@ -74,6 +84,7 @@ public final class GtieMod {
         FMLCommonHandler.instance()
             .bus()
             .register(this);
+        GuiManager.registerFactory(TerminalUI.INSTANCE);
         MonitoringCover.register(new ItemStack(monitoringCover));
         LogManager.getLogger(ID)
             .info("Registered gtie:monitoring_cover on {}", event.getSide());
@@ -99,10 +110,13 @@ public final class GtieMod {
         return item;
     }
 
-    private static final class DataCable extends Block {
+    private static final class NetworkBlock extends Block {
 
-        private DataCable() {
+        private final boolean screen;
+
+        private NetworkBlock(boolean screen) {
             super(Material.iron);
+            this.screen = screen;
             setHarvestLevel("pickaxe", 1);
         }
 
@@ -113,13 +127,27 @@ public final class GtieMod {
 
         @Override
         public TileEntity createTileEntity(World world, int metadata) {
-            return new DataCableTile();
+            return screen ? new TerminalTile() : new DataCableTile();
+        }
+
+        @Override
+        public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hitX,
+            float hitY, float hitZ) {
+            if (!screen || player.isSneaking()
+                || (player.getHeldItem() != null && player.getHeldItem()
+                    .getItem() == configurationTool))
+                return false;
+            if (!world.isRemote && player instanceof EntityPlayerMP) {
+                TerminalTile tile = (TerminalTile) NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL);
+                TerminalUI.INSTANCE.open((EntityPlayerMP) player, tile);
+            }
+            return true;
         }
 
         @Override
         public void onBlockPlacedBy(World world, int x, int y, int z, EntityLivingBase placer, ItemStack stack) {
             if (world.isRemote || !(placer instanceof EntityPlayer)) return;
-            DataCableTile tile = DataCableTile.loadedAt(world, x, y, z);
+            NetworkTile tile = NetworkTile.loadedAt(world, x, y, z, screen ? Kind.TERMINAL : Kind.CABLE);
             if (tile != null) tile.initialize(placer.getUniqueID());
         }
     }
