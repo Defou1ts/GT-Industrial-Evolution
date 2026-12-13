@@ -36,7 +36,7 @@ final class CableSmoke {
         Pos b = new Pos(a.dimension, a.x, a.y + 1, a.z);
         Path ids = Paths.get("cables.uuid");
         DataCableTile first, second;
-        if ("restore".equals(mode)) {
+        if ("restore".equals(mode) || "migrate".equals(mode)) {
             first = cable(world, a);
             second = cable(world, b);
             String expected = new String(Files.readAllBytes(ids), StandardCharsets.UTF_8);
@@ -47,10 +47,10 @@ final class CableSmoke {
                 network != null && registry.find(owner, new Node(second.nodeId(), Kind.CABLE, b, 63)) == network,
                 "registry UUIDs");
             require(
-                network.controllerLoaded() && !network.isLoaded(first.nodeId()) && !network.isLoaded(second.nodeId()),
-                "only root reactivated");
-            require(!first.connected() && !second.connected(), "no saved live links");
-            require(controller.bindCable(owner, a) && controller.bindCable(owner, b) && second.connected(), "rebind");
+                network.controllerLoaded() && network.isLoaded(first.nodeId()) && network.isLoaded(second.nodeId()),
+                "cable recovery");
+            require(first.connected() && second.connected(), "recovered cable path");
+            require(!controller.bindCable(owner, a) && !controller.bindCable(owner, b), "already connected");
         } else {
             FakePlayer player = FakePlayerFactory.getMinecraft(world);
             FakePlayer stranger = FakePlayerFactory.get(world, new GameProfile(UUID.randomUUID(), "[GTIE-Test]"));
@@ -96,6 +96,13 @@ final class CableSmoke {
         NBTTagCompound original = new NBTTagCompound();
         second.writeToNBT(original);
         NBTTagCompound test = (NBTTagCompound) original.copy();
+        test.removeTag("gtieCable");
+        second.readFromNBT(test);
+        require(second.nodeId() == null && !controller.bindCable(owner, pos), "legacy unowned cable claimed");
+        NBTTagCompound unowned = new NBTTagCompound();
+        second.writeToNBT(unowned);
+        require(!unowned.hasKey("gtieCable"), "legacy cable assigned an identity");
+        test = (NBTTagCompound) original.copy();
         NBTTagCompound data = test.getCompoundTag("gtieCable");
         data.setLong(
             "nodeMost",

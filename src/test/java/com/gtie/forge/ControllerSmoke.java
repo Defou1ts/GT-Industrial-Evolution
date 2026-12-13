@@ -36,6 +36,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class ControllerSmoke {
 
     private final String mode = System.getProperty("gtie.smoke", "");
+    private final boolean migrate = "migrate".equals(mode);
+    private final boolean restore = migrate || "restore".equals(mode);
     private BaseMetaTileEntity tile;
     private ToolSmoke tool;
     private CoverSmoke cover;
@@ -55,7 +57,6 @@ public final class ControllerSmoke {
         ItemStack stack = prototype.getStackForm(1);
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
         owner = player.getUniqueID();
-        boolean restore = "restore".equals(mode);
         if (!restore) {
             require(world.isAirBlock(x, y, z), "empty test position");
             require(
@@ -70,12 +71,17 @@ public final class ControllerSmoke {
         if (restore) {
             IndustrialNetwork network = NetworkSavedData.get(world)
                 .find(owner, rootNode());
-            require(
-                network != null && network.boundNodes()
-                    .size() == 3,
-                "missing declared network");
-            for (Node member : network.boundNodes()) require(!network.isLoaded(member.id), "member revived on restart");
-            System.out.println("GTIE PASS: offline controller and two declared cables before first tick");
+            if (migrate) {
+                require(network == null, "expected pre-registry identities only");
+            } else {
+                require(
+                    network != null && network.boundNodes()
+                        .size() == 4,
+                    "missing declared network");
+                for (Node member : network.boundNodes())
+                    require(!network.isLoaded(member.id), "member revived on restart");
+                System.out.println("GTIE PASS: offline controller, two cables and macerator sensor before first tick");
+            }
             expect(false, 8176);
             require(!tile.isAllowedToWork(), "restart must preserve disabled state");
             require(tile.getInputAmperage() == 0, "unverified identity accepting EU");
@@ -108,13 +114,22 @@ public final class ControllerSmoke {
         int step = ++ticks - 25;
         if (step < 0) return;
         if (step == 0) cover.install();
-        if ("restore".equals(mode)) {
+        if (restore) {
             if (step == 0) {
                 expect(false, 8176);
                 tile.enableWorking();
             } else {
-                expect(true, 8160);
-                finish(true);
+                expect(true, 8176 - 16L * step);
+                if (migrate && step == 12) {
+                    IndustrialNetwork network = NetworkSavedData.get(tile.getWorld())
+                        .find(owner, rootNode());
+                    require(
+                        network.boundNodes()
+                            .size() == 1,
+                        "legacy tiles implicitly claimed");
+                    cover.bindLegacyChain();
+                }
+                if (!migrate || step == 13) finish(true);
             }
         } else if (step == 0) {
             expect(false, 0);
@@ -173,15 +188,16 @@ public final class ControllerSmoke {
     }
 
     private void finish(boolean remove) throws IOException {
-        cover.finish();
+        if (restore) cover.checkRecoveredSensor();
         CableSmoke.exercise(tile, owner, mode);
+        cover.finish();
         WorldServer world = (WorldServer) tile.getWorld();
         NetworkRegistry registry = NetworkSavedData.get(world);
         Node root = rootNode();
         require(
             registry.find(owner, root)
                 .boundNodes()
-                .size() == (remove ? 1 : 3),
+                .size() == (remove ? 1 : 4),
             "declared membership count");
         require(registry.find(UUID.randomUUID(), root) == null, "foreign network");
         if (remove) {

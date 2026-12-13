@@ -50,6 +50,15 @@ final class MonitoringCover extends Cover {
         return true;
     }
 
+    // The adapter has checked the loaded GT host, its owner, face and installed UUID.
+    boolean restore(IndustrialNetwork network, Node expected) {
+        IndustrialNetwork old = link == null ? null : link.get();
+        if ((old != null && linkedTo(old)) || network.sensor(nodeId) != expected) return false;
+        binding = expected;
+        link = new WeakReference<>(network);
+        return true;
+    }
+
     boolean unbind(UUID actor, IndustrialNetwork network) {
         return network.canEdit(actor) && removeDeclaration(network);
     }

@@ -84,6 +84,20 @@ final class GtTelemetryAdapter implements TelemetryPort {
             : cover.bind(owner, network, new Node(id, Kind.SENSOR, pos, side.flag));
     }
 
+    boolean restore(IndustrialNetwork network, Node expected) {
+        Pos pos = expected.pos;
+        if (!network.canEdit(owner) || world.provider.dimensionId != pos.dimension) return false;
+        if (expected.kind == Kind.CABLE) {
+            DataCableTile cable = DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
+            return cable != null && cable.restore(network, expected);
+        }
+        if (expected.kind != Kind.SENSOR) return false;
+        IGregTechTileEntity machine = ownedMachine(world, pos, owner);
+        ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(expected.faces));
+        return expected.id.equals(installedId(machine, side))
+            && ((MonitoringCover) machine.getCoverAtSide(side)).restore(network, expected);
+    }
+
     // Missing or replaced sensors can outlive the GT removal callbacks (e.g. direct block replacement).
     IGregTechTileEntity boundMachine(IndustrialNetwork network, Node sensor) {
         if (!network.canEdit(owner) || sensor == null

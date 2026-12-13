@@ -280,7 +280,121 @@ public final class IndustrialNetworkTest {
         check(registry.remove(other, west) && registry.find(other, west) == null, "Endpoint removal");
     }
 
+    private static void coldRejoin() {
+        UUID owner = UUID.randomUUID();
+        NetworkRegistry registry = new NetworkRegistry(() -> {});
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63);
+        Node sensor = node(Kind.SENSOR, 2, 64, 0, Face.WEST.mask());
+        IndustrialNetwork network = registry.create(owner, root);
+        network.bind(owner, sensor); // The host is available before its cable.
+        network.bind(owner, cable);
+        TelemetryScheduler scheduler = new TelemetryScheduler();
+        scheduler.beginTick();
+        scheduler.submitRejoin(network, n -> { throw new AssertionError("No controller"); });
+        scheduler.finishTick();
+        registry.activate(owner, root);
+        network.setPowered(true);
+        network.beginTopologyTick(2);
+        scheduler.beginTick();
+        scheduler.submitRejoin(network, n -> n == sensor);
+        scheduler.submit(network, n -> { throw new AssertionError("Read across a gap"); });
+        check(
+            scheduler.finishTick() == 0 && network.snapshot(sensor.id, 2).state == State.DISCONNECTED,
+            "Disconnected host");
+        for (int i = 1; i < IndustrialNetwork.RETRY_DELAY; i++) {
+            scheduler.beginTick();
+            scheduler.submitRejoin(network, n -> { throw new AssertionError("Early retry"); });
+            scheduler.finishTick();
+        }
+        scheduler.beginTick();
+        network.beginTopologyTick(scheduler.tick());
+        scheduler.submitRejoin(network, n -> n == cable);
+        scheduler.submit(network, n -> new Reading(true, 2, 3));
+        check(
+            scheduler.finishTick() == 1 && network.snapshot(sensor.id, scheduler.tick()).state == State.ACTIVE,
+            "Fresh read on cable return");
+        network.deactivate();
+        check(network.snapshot(sensor.id, scheduler.tick()).reading == null, "No reading during root unload");
+        registry.activate(owner, root);
+        scheduler.beginTick();
+        network.beginTopologyTick(scheduler.tick());
+        scheduler.submitRejoin(network, n -> {
+            if (n == sensor) throw new IllegalStateException("Unavailable host");
+            return true;
+        });
+        scheduler.finishTick();
+        check(network.connected(cable.id) && !network.isLoaded(sensor.id), "One failure cannot revive or block peers");
+        network.deactivate();
+        registry.activate(owner, root);
+        scheduler.beginTick();
+        scheduler.submitRejoin(network, n -> { throw new AssertionError("Unbound or cancelled"); });
+        network.unbind(owner, sensor.id);
+        registry.remove(owner, root);
+        scheduler.finishTick();
+        check(
+            !network.controllerLoaded() && !network.isLoaded(cable.id) && registry.find(owner, cable) == null,
+            "Cancelled on removal");
+    }
+
+    private static void recoveryBudgets() {
+        TelemetryScheduler scheduler = new TelemetryScheduler();
+        IndustrialNetwork[] networks = new IndustrialNetwork[17];
+        for (int i = 0; i < networks.length; i++) {
+            IndustrialNetwork n = networks[i] = poweredPair(i);
+            for (int j = 0; j < 16; j++) n.bind(n.owner(), node(Kind.CABLE, j, 65, i, 63));
+        }
+        Set<UUID> seen = new HashSet<>();
+        for (int t = 0; t < 6; t++) {
+            scheduler.beginTick();
+            int before = seen.size();
+            for (IndustrialNetwork n : networks) {
+                int[] visits = { 0 };
+                scheduler.submitRejoin(n, node -> { throw new AssertionError("Duplicate rejoin request"); });
+                scheduler.submitRejoin(n, node -> {
+                    if (++visits[0] > 8 || !seen.add(node.id)) throw new AssertionError("Repeated or excess lookup");
+                    return true;
+                });
+            }
+            scheduler.finishTick();
+            scheduler.finishTick();
+            check(seen.size() - before <= 64, "Global verification budget");
+        }
+        check(seen.size() == networks.length * 16, "Stable submission order cannot starve a network");
+        for (IndustrialNetwork n : networks) {
+            n.deactivate();
+            n.setLoaded(n.id(), true);
+        }
+        scheduler.beginTick();
+        int[] attempted = { 0 };
+        for (IndustrialNetwork n : networks) scheduler.submitRejoin(n, node -> {
+            attempted[0]++;
+            return false;
+        });
+        scheduler.finishTick();
+        check(attempted[0] == 64, "Failed verifications consume global budget");
+        scheduler.beginTick();
+        scheduler.finishTick();
+        check(attempted[0] == 64, "Dropped submissions cannot run next tick");
+        IndustrialNetwork pending = networks[16];
+        scheduler.beginTick();
+        scheduler.submitRejoin(pending, node -> { throw new AssertionError("Cancelled request"); });
+        scheduler.cancel(pending);
+        scheduler.finishTick();
+        scheduler.beginTick();
+        scheduler.submitRejoin(pending, node -> { throw new AssertionError("Stopped request"); });
+        scheduler.clear();
+        scheduler.finishTick();
+        check(
+            !pending.isLoaded(
+                pending.boundNodes()
+                    .get(1).id),
+            "Server stop discards recovery work");
+    }
+
     public static void main(String[] args) {
+        coldRejoin();
+        recoveryBudgets();
         registryReservations();
         liveCables();
         sensorFaces();

@@ -67,6 +67,15 @@ public final class DataCableTile extends TileEntity {
         return true;
     }
 
+    // Called only for a declared member resolved by loadedAt in the controller's world.
+    boolean restore(IndustrialNetwork network, Node expected) {
+        if (nodeId == null || !network.canEdit(owner) || !expected.matches(node())) return false;
+        IndustrialNetwork previous = network();
+        if (previous != null && previous.isLoaded(nodeId)) return false;
+        link = new WeakReference<>(network);
+        return true;
+    }
+
     boolean connected() {
         IndustrialNetwork current = network();
         return current != null && current.connected(nodeId);

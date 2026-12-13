@@ -12,12 +12,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Server-thread confined, dependency-free network aggregate. Not a Forge mod. */
 public final class IndustrialNetwork {
 
     public static final int MACHINE_LIMIT = 32, CABLE_LIMIT = 256, TERMINAL_LIMIT = 4;
     public static final int TOPOLOGY_BUDGET = 32;
+    static final int REJOIN_PER_TICK = 8, RETRY_DELAY = 10;
 
     public static final int READS_PER_TICK = 2, MAX_SAMPLE_AGE = 100;
 
@@ -110,7 +112,7 @@ public final class IndustrialNetwork {
             this.faces = faces;
         }
 
-        boolean matches(Node other) {
+        public boolean matches(Node other) {
             return other != null && id.equals(other.id)
                 && kind == other.kind
                 && pos.equals(other.pos)
@@ -162,6 +164,8 @@ public final class IndustrialNetwork {
     private final NetworkRegistry registry;
     private final Set<UUID> loaded = new HashSet<>(), reachable = new HashSet<>();
     private final Deque<Node> frontier = new ArrayDeque<>();
+    // Only declared, offline endpoints. Retry order is independent of placement and chunk load order.
+    private final Map<Node, Long> pending = new LinkedHashMap<>();
     private final Map<UUID, Snapshot> readings = new HashMap<>();
     private final List<UUID> sensors = new ArrayList<>();
     private int cursor;
@@ -232,6 +236,10 @@ public final class IndustrialNetwork {
         return false;
     }
 
+    public Pos controllerPosition() {
+        return controller.pos;
+    }
+
     public boolean controllerLoaded() {
         return loaded.contains(controller.id);
     }
@@ -254,9 +262,43 @@ public final class IndustrialNetwork {
     /** Keep declared members, but never carry a live reading, power or reachability across controller unload. */
     public void deactivate() {
         loaded.clear();
+        pending.clear();
+        for (Node node : nodes.values()) queueRejoin(node);
         powered = false;
         cursor = 0;
         invalidateTopology();
+    }
+
+    private void queueRejoin(Node node) {
+        if (node.kind == Kind.CABLE || node.kind == Kind.SENSOR) pending.put(node, 0L);
+    }
+
+    int rejoinBudget(long tick) {
+        if (!controllerLoaded() || pending.isEmpty()
+            || pending.values()
+                .iterator()
+                .next() > tick)
+            return 0;
+        return Math.min(REJOIN_PER_TICK, pending.size());
+    }
+
+    /** Verify identity only. Loaded members still need a complete reciprocal path before polling. */
+    void rejoin(long tick, int budget, Predicate<Node> verify) {
+        for (int i = 0; i < budget && rejoinBudget(tick) > 0; i++) {
+            Node node = pending.keySet()
+                .iterator()
+                .next();
+            pending.remove(node);
+            // Charge failed lookups too. Keep a retry scheduled even if a mod's tile throws.
+            pending.put(node, tick + RETRY_DELAY);
+            boolean matches;
+            try {
+                matches = verify.test(node);
+            } catch (RuntimeException unavailable) {
+                continue;
+            }
+            if (matches && controllerLoaded() && nodes.get(node.id) == node) setLoaded(node.id, true);
+        }
     }
 
     public Node sensor(UUID id) {
@@ -278,6 +320,7 @@ public final class IndustrialNetwork {
     private void insert(Node node) {
         nodes.put(node.id, node);
         positions.add(node);
+        queueRejoin(node);
         if (registry != null) registry.added(this, node);
         if (node.kind == Kind.SENSOR) sensors.add(node.id);
         invalidateTopology();
@@ -289,6 +332,7 @@ public final class IndustrialNetwork {
         Node node = nodes.remove(nodeId);
         if (node == null) return;
         positions.remove(node);
+        pending.remove(node);
         if (registry != null) registry.removed(this, node);
         loaded.remove(nodeId);
         readings.remove(nodeId);
@@ -306,7 +350,11 @@ public final class IndustrialNetwork {
         if (!nodes.containsKey(nodeId)) throw new IllegalArgumentException("Unknown node");
         boolean changed = value ? loaded.add(nodeId) : loaded.remove(nodeId);
         if (!value && controller.id.equals(nodeId)) powered = false;
-        if (changed) invalidateTopology();
+        if (!changed) return;
+        Node node = nodes.get(nodeId);
+        if (value) pending.remove(node);
+        else queueRejoin(node);
+        invalidateTopology();
     }
 
     public void setPowered(boolean value) {

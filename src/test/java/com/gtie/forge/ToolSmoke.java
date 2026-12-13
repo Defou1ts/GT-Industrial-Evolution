@@ -43,7 +43,8 @@ public final class ToolSmoke {
     private final BaseMetaTileEntity controller;
     private final MTEIndustrialController root;
     private UUID sensorId;
-    private int ticks, waiting;
+    private int ticks, waiting, settle;
+    private NBTTagCompound cableTag;
     private boolean unloaded, reloaded;
     private boolean denyItem, denyBlock;
 
@@ -100,6 +101,10 @@ public final class ToolSmoke {
         // actual Forge event, without requesting or touching the chunk while the unload is queued.
         if (ticks >= 45 && ticks < 125 && controller.getStoredEU() < 128) {
             require(controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "network power");
+        }
+        if (settle > 0) {
+            settle--;
+            return false;
         }
         if (ticks == 80 && !unloaded) {
             require(++waiting <= 640, "no chunk unload event");
@@ -239,6 +244,7 @@ public final class ToolSmoke {
                     !root.bindCable(owner.getUniqueID(), new Pos(world.provider.dimensionId, x + 2, Y, z))
                         && !world.blockExists(x + 2, Y, z),
                     "unloaded cable not fetched");
+                settle = 12; // Allow a full retry interval with the chunk still absent.
                 break;
             case 85:
                 require(!world.blockExists(x + 2, Y, z), "unexpected chunk reload");
@@ -249,12 +255,30 @@ public final class ToolSmoke {
                 require(farId.equals(far.nodeId()), "changed UUID after reload");
                 require(!far.connected(), "cold link after chunk reload");
                 require(reloaded, "missing chunk load event");
-                click(owner, x + 2, false, "gtie.tool.bound");
-                require(far.connected(), "explicit rebind after chunk reload");
                 require(sensorId.equals(cover().nodeId()) && snapshot() == null, "cold sensor after reload");
+                machine().setOwnerUuid(stranger.getUniqueID());
+                cableTag = new NBTTagCompound();
+                far.writeToNBT(cableTag);
+                NBTTagCompound changed = (NBTTagCompound) cableTag.copy();
+                // Still conducts east-west, but its persisted mask no longer matches the declaration.
+                changed.getCompoundTag("gtieCable")
+                    .setInteger("faces", ForgeDirection.WEST.flag | ForgeDirection.EAST.flag);
+                far.readFromNBT(changed);
+                settle = 12;
                 break;
-            case 89:
-                click(owner, x + 3, false, "gtie.tool.sensor_bound");
+            case 86:
+                require(!far.connected() && snapshot() == null, "rejoined altered ports or foreign sensor");
+                far.readFromNBT(cableTag);
+                settle = 12;
+                break;
+            case 87:
+                require(far.connected() && snapshot() == null, "automatic cable rejoin or host owner check");
+                machine().setOwnerUuid(owner.getUniqueID());
+                settle = 12;
+                break;
+            case 88:
+                expect(State.IDLE);
+                System.out.println("GTIE PASS: chunk rejoin without tool, mismatched ports and foreign owner denied");
                 break;
             case 93:
                 expect(State.IDLE);
@@ -279,7 +303,11 @@ public final class ToolSmoke {
                 break;
             case 126:
                 expect(State.IDLE);
-                require(world.setBlockToAir(x, Y, z) && !far.connected() && snapshot() == null, "controller removal");
+                root.onUnload();
+                require(!far.connected() && snapshot() == null, "controller unload retained live state");
+                require(
+                    world.setBlockToAir(x, Y, z) && !far.connected() && snapshot() == null,
+                    "cold controller removal");
                 require(
                     NetworkSavedData.get(world)
                         .find(

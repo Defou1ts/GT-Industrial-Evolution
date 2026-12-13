@@ -20,6 +20,8 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.Snapshot;
+import com.gtie.domain.IndustrialNetwork.State;
 import com.mojang.authlib.GameProfile;
 
 import gregtech.api.covers.CoverRegistry;
@@ -40,7 +42,7 @@ final class CoverSmoke {
     private final long[] timings = new long[100];
     private int samples;
     private ChatComponentTranslation feedback;
-    private Node sensor;
+    private Node sensor, remote;
     private BaseMetaTileEntity macerator;
 
     CoverSmoke(WorldServer world, BaseMetaTileEntity controller, FakePlayer placer, String mode) {
@@ -56,31 +58,51 @@ final class CoverSmoke {
         };
         adapter = new GtTelemetryAdapter(world, owner.getUniqueID());
         pos = new Pos(world.provider.dimensionId, controller.xCoord, controller.yCoord, controller.zCoord);
-        if (!mode.isEmpty()) return;
-        int x = pos.x + 48;
-        require(world.blockExists(x, pos.y, pos.z) && world.isAirBlock(x, pos.y, pos.z), "free macerator position");
+        int x = mode.isEmpty() ? pos.x + 48 : pos.x;
+        int y = mode.isEmpty() ? pos.y : pos.y + 3;
+        require(world.blockExists(x, y, pos.z), "loaded macerator position");
+        if ("restore".equals(mode) || "migrate".equals(mode)) {
+            macerator = (BaseMetaTileEntity) world.getTileEntity(x, y, pos.z);
+            require(macerator != null, "missing saved macerator");
+            return;
+        }
+        require(world.isAirBlock(x, y, pos.z), "free macerator position");
         ItemStack stack = ItemList.Machine_MV_Macerator.get(1L);
         require(
-            ((ItemBlock) stack.getItem()).placeBlockAt(stack, owner, world, x, pos.y, pos.z, 1, 0.5F, 0.5F, 0.5F, 0),
+            ((ItemBlock) stack.getItem()).placeBlockAt(stack, owner, world, x, y, pos.z, 1, 0.5F, 0.5F, 0.5F, 0),
             "GT macerator placement");
-        macerator = (BaseMetaTileEntity) world.getTileEntity(x, pos.y, pos.z);
+        macerator = (BaseMetaTileEntity) world.getTileEntity(x, y, pos.z);
     }
 
     void install() throws IOException {
         require(CoverRegistry.isCover(new ItemStack(GtieMod.monitoringCover)), "registered item");
-        if ("restore".equals(mode)) {
+        if ("restore".equals(mode) || "migrate".equals(mode)) {
             sensor = adapter.sensorAt(pos, INPUT);
             require(
                 sensor != null && sensor.id.toString()
                     .equals(new String(Files.readAllBytes(Paths.get("cover.uuid")), StandardCharsets.UTF_8)),
                 "identity after restart");
+            remote = adapter.sensorAt(new Pos(pos.dimension, pos.x, pos.y + 3, pos.z), ForgeDirection.DOWN);
+            require(
+                remote != null && remote.id.toString()
+                    .equals(new String(Files.readAllBytes(Paths.get("remote.uuid")), StandardCharsets.UTF_8)),
+                "saved bound cover identity");
+            require(
+                ((MTEIndustrialController) controller.getMetaTileEntity())
+                    .sensorSnapshot(owner.getUniqueID(), remote.id) == null,
+                "sample before restart verification");
             return;
         }
         require(adapter.sensorAt(pos, INPUT) == null, "bare face");
         click(owner, controller, INPUT, 1);
         sensor = adapter.sensorAt(pos, INPUT);
         require(sensor != null && sensor.faces == INPUT.flag, "controller input face");
-        if (macerator != null) exerciseMachine();
+        if (mode.isEmpty()) exerciseMachine();
+        else {
+            click(owner, macerator, ForgeDirection.DOWN, 1);
+            remote = adapter.sensorAt(new Pos(pos.dimension, pos.x, pos.y + 3, pos.z), ForgeDirection.DOWN);
+            require(remote != null, "macerator sensor placement");
+        }
     }
 
     void expect(boolean active, long energy) {
@@ -232,9 +254,52 @@ final class CoverSmoke {
             "exactly one cover returned");
     }
 
+    void bindLegacyChain() {
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        UUID actor = owner.getUniqueID();
+        Pos first = new Pos(pos.dimension, pos.x, pos.y + 1, pos.z);
+        Pos second = new Pos(pos.dimension, pos.x, pos.y + 2, pos.z);
+        require(
+            root.sensorSnapshot(actor, remote.id) == null && !root.bindCable(UUID.randomUUID(), first),
+            "unauthorized legacy access");
+        require(
+            root.bindCable(actor, first) && root.bindCable(actor, second)
+                && root.configureSensor(actor, remote.pos, ForgeDirection.DOWN, false),
+            "owner could not restore legacy declarations");
+        require(
+            root.sensorSnapshot(actor, remote.id).state == State.WAITING,
+            "stale reading immediately after manual migration");
+    }
+
+    void checkRecoveredSensor() {
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        Snapshot snapshot = root.sensorSnapshot(owner.getUniqueID(), remote.id);
+        require(
+            snapshot != null && snapshot.state == State.IDLE
+                && snapshot.reading != null
+                && snapshot.reading.capacityEU == macerator.getEUCapacity()
+                && snapshot.reading.storedEU == macerator.getStoredEU()
+                && snapshot.tick == GtieMod.TELEMETRY.tick(),
+            "new macerator reading after recovery");
+        require(root.sensorSnapshot(UUID.randomUUID(), remote.id) == null, "foreign restored sample");
+        System.out.println(
+            "migrate".equals(mode) ? "GTIE PASS: pre-registry v1 identities, explicit owner binding, fresh reading"
+                : "GTIE PASS: automatic cold rejoin and fresh macerator reading");
+        detach(macerator, ForgeDirection.DOWN);
+        require(world.setBlockToAir(remote.pos.x, remote.pos.y, remote.pos.z), "cleanup macerator");
+    }
+
     void finish() throws IOException {
         if (mode.isEmpty()) checkDiagnostic();
         if ("save".equals(mode)) {
+            MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+            require(
+                root.configureSensor(owner.getUniqueID(), remote.pos, ForgeDirection.DOWN, false),
+                "declare sensor before stop");
+            Files.write(
+                Paths.get("remote.uuid"),
+                remote.id.toString()
+                    .getBytes(StandardCharsets.UTF_8));
             Files.write(
                 Paths.get("cover.uuid"),
                 sensor.id.toString()

@@ -155,8 +155,15 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             tile.getWorld()
                 .getTotalWorldTime());
         if (tile.isActive() != active) tile.setActive(active);
-        if (active && network.sensorCount() > 0) {
-            IndustrialNetwork current = network;
+        IndustrialNetwork current = network;
+        if (current != null && tile.isAllowedToWork()) {
+            GtieMod.TELEMETRY.submitRejoin(
+                current,
+                member -> network == current && canConfigure(current.owner())
+                    && tile.isAllowedToWork()
+                    && telemetry.restore(current, member));
+        }
+        if (active && current.sensorCount() > 0) {
             GtieMod.TELEMETRY.submit(current, sensor -> {
                 if (network != current || !canConfigure(current.owner())) {
                     current.setPowered(false);
@@ -184,10 +191,8 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             && network.canEdit(actor)
             && tile != null
             && tile.isServerSide()
-            && !tile.isDead()
-            && tile.canAccessData()
             && tile.getMetaTileEntity() == this
-            && network.canEdit(tile.getOwnerUuid());
+            && GtTelemetryAdapter.ownedMachine(tile.getWorld(), network.controllerPosition(), actor) == tile;
     }
 
     boolean configureSensor(UUID actor, Pos pos, ForgeDirection face, boolean remove) {

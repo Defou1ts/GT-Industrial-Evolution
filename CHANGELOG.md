@@ -14,7 +14,8 @@
 - NET-003b connects the Configuration Tool to server-authorized cable binding and unbinding. Added EN/RU/DE feedback, chunk unload checks and a shared traversal budget of 32 conductors per controller tick.
 - NET-004a registers the LV Monitoring Cover in GregTech. Server-side readings require a loaded machine, the owner and the installed sensor UUID on the requested face. Added EN/RU/DE names and a dedicated machine test.
 - NET-004b connects individual sensor faces to live cable paths via the GT side grid. Powered controllers share a bounded round-robin queue. Stale values and failed reads no longer expose old samples. Added EN/RU/DE feedback.
-- DATA-001a stores declared MV network members and owners in versioned WorldSavedData. Duplicate UUIDs, occupied faces and malformed or unsupported registries fail closed. After restart, members start offline and require explicit verification and rebind. Migration and automatic recovery are pending.
+- DATA-001a stores declared MV network members and owners in versioned WorldSavedData. Duplicate UUIDs, occupied faces and malformed or unsupported registries fail closed. Members start offline on load.
+- DATA-001b automatically verifies declared cables and monitoring covers after restart or chunk reload. Recovery is bounded separately from telemetry. Missing chunks, changed ports and foreign hosts stay offline. Pre-registry v1 identities require explicit binding by the owner.
 - Runtime game integration and BQ import remain unfinished.
 
 ## 0.1.0-prealpha.3

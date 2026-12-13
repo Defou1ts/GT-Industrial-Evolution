@@ -64,7 +64,7 @@ tasks.named<JavaExec>("runServer") {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    require(mode in listOf("", "save", "restore")) { "Use -PgtieSmoke, -PgtieSmoke=save or -PgtieSmoke=restore" }
+    require(mode in listOf("", "save", "restore", "migrate")) { "Use -PgtieSmoke or set it to save, restore or migrate" }
     val smokeDir = file("run/gtie-smoke")
     val passed = smokeDir.resolve("controller.passed")
     tasks.named<JavaExec>("runServer") {
@@ -78,6 +78,11 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
             check(settings.getProperty("server-ip") == "127.0.0.1" &&
                 settings.getProperty("level-name") == "gtie-smoke") {
                 "The GTIE smoke test requires a loopback-only disposable gtie-smoke world"
+            }
+            if (mode == "migrate") {
+                check(Files.notExists(smokeDir.resolve("gtie-smoke/data/gtie_networks.dat").toPath())) {
+                    "Migration smoke requires a disposable copy without a registry"
+                }
             }
             check(!passed.exists() || passed.delete()) { "Cannot reset the GTIE smoke result" }
         }
