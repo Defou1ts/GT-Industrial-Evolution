@@ -6,3 +6,4 @@ gtie.diagnostic.denied=GTIE: Only the machine owner may read this diagnostic.
 gtie.diagnostic.unavailable=GTIE: Telemetry unavailable.
 gtie.diagnostic.active=GTIE: ACTIVE | %s / %s EU stored
 gtie.diagnostic.idle=GTIE: IDLE | %s / %s EU stored
+gt.blockmachines.gtie.industrial_controller.mk1.name=Industrial Controller MK I

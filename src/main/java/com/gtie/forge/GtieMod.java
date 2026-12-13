@@ -5,11 +5,14 @@ import net.minecraft.block.material.Material;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.item.Item;
 
+import org.apache.logging.log4j.LogManager;
+
 import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
+import gregtech.api.GregTechAPI;
 
-/** Initial registration slice. No controller energy or cover simulation yet. */
 @Mod(
     modid = GtieMod.ID,
     name = "GregTech: Industrial Evolution",
@@ -38,6 +41,22 @@ public final class GtieMod {
         GameRegistry.registerBlock(dataCable, "data_cable");
         event.getModLog()
             .info("GTIE prealpha.4: diagnostic tool and passive cable registered; no survival recipes");
+    }
+
+    @Mod.EventHandler
+    public void init(FMLInitializationEvent event) {
+        MTEIndustrialController controller = new MTEIndustrialController();
+        if (GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID] != controller || controller.getStackForm(1)
+            .getItemDamage() != MTEIndustrialController.ID) {
+            throw new IllegalStateException("GTIE controller registration mismatch");
+        }
+        LogManager.getLogger(ID)
+            .info(
+                "Registered {} at GT MTE ID {} (tier {}, {})",
+                controller.getMetaName(),
+                MTEIndustrialController.ID,
+                controller.mTier,
+                event.getSide());
     }
 
     private static Item registerItem(String name, Item item) {

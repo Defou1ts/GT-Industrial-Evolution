@@ -6,3 +6,4 @@ gtie.diagnostic.denied=GTIE: Nur der Maschinenbesitzer darf die Diagnose lesen.
 gtie.diagnostic.unavailable=GTIE: Telemetrie nicht verfügbar.
 gtie.diagnostic.active=GTIE: AKTIV | %s / %s EU gespeichert
 gtie.diagnostic.idle=GTIE: LEERLAUF | %s / %s EU gespeichert
+gt.blockmachines.gtie.industrial_controller.mk1.name=Industriesteuerung MK I

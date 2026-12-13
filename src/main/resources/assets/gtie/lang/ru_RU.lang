@@ -6,3 +6,4 @@ gtie.diagnostic.denied=GTIE: Диагностика доступна тольк�
 gtie.diagnostic.unavailable=GTIE: Телеметрия недоступна.
 gtie.diagnostic.active=GTIE: АКТИВЕН | %s / %s EU
 gtie.diagnostic.idle=GTIE: ПРОСТОЙ | %s / %s EU
+gt.blockmachines.gtie.industrial_controller.mk1.name=Промышленный контроллер MK I
