@@ -177,14 +177,49 @@ public final class IndustrialNetwork {
     public void bind(UUID actor, Node node) {
         checkOwner(actor);
         Objects.requireNonNull(node);
-        if (node.kind == Kind.CONTROLLER || node.pos.dimension != controller.pos.dimension)
-            throw new IllegalArgumentException("Wrong kind or dimension");
-        if (nodes.containsKey(node.id) || positions.containsKey(node.pos))
-            throw new IllegalArgumentException("Duplicate ID or position");
+        if (!canInsert(node)) throw new IllegalArgumentException("Invalid kind, dimension, duplicate ID or position");
+        if (!hasRoom(node.kind)) throw new IllegalStateException("Node limit reached");
+        insert(node);
+    }
+
+    /** Explicit live placement. The caller resolves the tile and its owner from a loaded server world. */
+    public boolean bindAdjacentCable(UUID actor, UUID placedBy, Node cable) {
+        if (!canEdit(actor) || !canEdit(placedBy)
+            || cable == null
+            || cable.kind != Kind.CABLE
+            || !controllerLoaded()
+            || !canInsert(cable)
+            || !hasRoom(Kind.CABLE)) return false;
+        rebuild();
+        for (Face face : Face.values()) {
+            Node other = reciprocalNeighbor(cable, face);
+            if (other != null && other.conducts() && reachable.contains(other.id)) {
+                insert(cable);
+                loaded.add(cable.id);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean controllerLoaded() {
+        return loaded.contains(controller.id);
+    }
+
+    private boolean canInsert(Node node) {
+        return node.kind != Kind.CONTROLLER && node.pos.dimension == controller.pos.dimension
+            && !nodes.containsKey(node.id)
+            && !positions.containsKey(node.pos);
+    }
+
+    private boolean hasRoom(Kind kind) {
         int count = 0;
-        for (Node n : nodes.values()) if (n.kind == node.kind) count++;
-        int limit = node.kind == Kind.SENSOR ? MACHINE_LIMIT : node.kind == Kind.CABLE ? CABLE_LIMIT : TERMINAL_LIMIT;
-        if (count >= limit) throw new IllegalStateException("Node limit reached");
+        for (Node n : nodes.values()) if (n.kind == kind) count++;
+        int limit = kind == Kind.SENSOR ? MACHINE_LIMIT : kind == Kind.CABLE ? CABLE_LIMIT : TERMINAL_LIMIT;
+        return count < limit;
+    }
+
+    private void insert(Node node) {
         nodes.put(node.id, node);
         positions.put(node.pos, node);
         if (node.kind == Kind.SENSOR) sensors.add(node.id);
@@ -245,6 +280,14 @@ public final class IndustrialNetwork {
         return Collections.unmodifiableList(new ArrayList<>(nodes.values()));
     }
 
+    private Node reciprocalNeighbor(Node node, Face face) {
+        if ((node.faces & face.mask()) == 0) return null;
+        Node other = positions.get(node.pos.adjacent(face));
+        if (other == null || (other.faces & face.opposite()
+            .mask()) == 0) return null;
+        return other;
+    }
+
     private void rebuild() {
         if (!dirty) return;
         dirty = false;
@@ -257,13 +300,9 @@ public final class IndustrialNetwork {
                 Node n = q.removeFirst();
                 if (!n.conducts()) continue;
                 for (Face f : Face.values()) {
-                    if ((n.faces & f.mask()) == 0) continue;
-                    Node other = positions.get(n.pos.adjacent(f));
-                    if (other != null && loaded.contains(other.id)
-                        && (other.faces & f.opposite()
-                            .mask()) != 0
-                        && reachable.add(other.id)
-                        && other.conducts()) q.addLast(other);
+                    Node other = reciprocalNeighbor(n, f);
+                    if (other != null && loaded.contains(other.id) && reachable.add(other.id) && other.conducts())
+                        q.addLast(other);
                 }
             }
         }

@@ -3,7 +3,12 @@ package com.gtie.forge;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.creativetab.CreativeTabs;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.World;
 
 import org.apache.logging.log4j.LogManager;
 
@@ -39,8 +44,9 @@ public final class GtieMod {
             .setResistance(10.0F)
             .setCreativeTab(CreativeTabs.tabRedstone);
         GameRegistry.registerBlock(dataCable, "data_cable");
+        GameRegistry.registerTileEntity(DataCableTile.class, "gtie:data_cable");
         event.getModLog()
-            .info("GTIE prealpha.4: diagnostic tool and passive cable registered; no survival recipes");
+            .info("GTIE prealpha.4: diagnostic tool and data cable tile registered; no survival recipes");
     }
 
     @Mod.EventHandler
@@ -71,6 +77,23 @@ public final class GtieMod {
         private DataCable() {
             super(Material.iron);
             setHarvestLevel("pickaxe", 1);
+        }
+
+        @Override
+        public boolean hasTileEntity(int metadata) {
+            return true;
+        }
+
+        @Override
+        public TileEntity createTileEntity(World world, int metadata) {
+            return new DataCableTile();
+        }
+
+        @Override
+        public void onBlockPlacedBy(World world, int x, int y, int z, EntityLivingBase placer, ItemStack stack) {
+            if (world.isRemote || !(placer instanceof EntityPlayer)) return;
+            DataCableTile tile = DataCableTile.loadedAt(world, x, y, z);
+            if (tile != null) tile.initialize(placer.getUniqueID());
         }
     }
 }

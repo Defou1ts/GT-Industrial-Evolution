@@ -34,7 +34,53 @@ public final class IndustrialNetworkTest {
         return new Node(UUID.randomUUID(), k, new Pos(d, x, y, 0), faces);
     }
 
+    private static void liveCables() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, Face.EAST.mask());
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        Node first = node(Kind.CABLE, 1, 64, 0, 63), second = node(Kind.CABLE, 2, 64, 0, 63);
+        check(!n.bindAdjacentCable(owner, owner, first), "Unloaded root");
+        n.setLoaded(root.id, true);
+        check(!n.bindAdjacentCable(other, owner, first), "Non-owner actor");
+        check(!n.bindAdjacentCable(owner, other, first), "Foreign cable");
+        check(!n.bindAdjacentCable(owner, null, first), "Ownerless cable");
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 1, 63)), "Wrong dimension");
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 65, 0, 63)), "Diagonal");
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, -1, 64, 0, 63)), "Closed root face");
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, Face.EAST.mask())), "Closed cable face");
+        check(!n.bindAdjacentCable(owner, owner, second), "Gap");
+        check(
+            n.boundNodes()
+                .size() == 1,
+            "Rejected cables do not mutate the graph");
+        check(n.bindAdjacentCable(owner, owner, first), "Adjacent first cable");
+        check(!n.bindAdjacentCable(owner, owner, new Node(first.id, Kind.CABLE, second.pos, 63)), "Duplicate UUID");
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, 63)), "Occupied position");
+        check(n.bindAdjacentCable(owner, owner, second) && n.connected(second.id), "Cable chain");
+        Node third = node(Kind.CABLE, 3, 64, 0, 63);
+        n.setLoaded(first.id, false);
+        check(!n.connected(second.id) && !n.bindAdjacentCable(owner, owner, third), "Disconnected segment");
+        n.setLoaded(first.id, true);
+        check(n.connected(second.id), "Rejoin");
+        n.unbind(owner, first.id);
+        Node stub = node(Kind.CABLE, 1, 64, 0, Face.WEST.mask());
+        check(n.bindAdjacentCable(owner, owner, stub) && !n.connected(second.id), "One-sided join stays split");
+        n.unbind(owner, stub.id);
+        check(n.bindAdjacentCable(owner, owner, first) && n.connected(second.id), "Restored reciprocal link");
+        Node terminal = node(Kind.TERMINAL, 3, 64, 0, 63);
+        n.bind(owner, terminal);
+        n.setLoaded(terminal.id, true);
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 4, 64, 0, 63)), "No extension through terminal");
+        n.unbind(owner, terminal.id);
+        for (int x = 3; x <= IndustrialNetwork.CABLE_LIMIT; x++) {
+            if (!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, x, 64, 0, 63)))
+                throw new AssertionError("Premature cable limit at " + x);
+        }
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 257, 64, 0, 63)), "Cable cap");
+    }
+
     public static void main(String[] args) {
+        liveCables();
         UUID owner = UUID.randomUUID();
         Node c = node(Kind.CONTROLLER, 0, 64, 0, 63);
         IndustrialNetwork n = new IndustrialNetwork(UUID.randomUUID(), owner, c);

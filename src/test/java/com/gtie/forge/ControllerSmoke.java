@@ -144,6 +144,7 @@ public final class ControllerSmoke {
     }
 
     private void finish(boolean remove) throws IOException {
+        CableSmoke.exercise(tile, owner, mode);
         if (remove) {
             tile.getWorld()
                 .setBlockToAir(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());

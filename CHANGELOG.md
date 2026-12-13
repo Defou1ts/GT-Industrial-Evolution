@@ -10,6 +10,7 @@
 - NET-002a registers Industrial Controller MK I as a GregTech MV machine at ID 29300 with EN/RU/DE names. No survival recipe yet.
 - NET-002b connects GT input and persistence to the network power model (128 V, 1 A, 8192 EU, 16 EU/t). Added an opt-in dedicated test and cleared stale power on controller unload.
 - Development launches now stage Forge mappings automatically for CoFHCore and NEI. Fresh development servers default to loopback.
+- NET-003a adds non-ticking data cables with owner UUID, node UUID and reciprocal ports. The dedicated test covers explicit binding, split/rejoin and cold restart. Player binding and persistent network membership are pending.
 - Runtime game integration and BQ import remain unfinished.
 
 ## 0.1.0-prealpha.3

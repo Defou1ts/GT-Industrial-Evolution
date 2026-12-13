@@ -16,7 +16,7 @@ Run `gradle --console=plain runClient` on a graphical display. Check the registr
 
 Use a fresh `run/server/` and handle the Minecraft EULA in that directory only if you agree to it. Run `gradle --console=plain runServer`. For a missing `server.properties`, Gradle sets the bind to `127.0.0.1:25578` with online mode enabled. Existing files are preserved, so check them before launching and select a free port. Verify the effective bind address in the log, the registration line for ID 29300, tier 2 and side SERVER, then check the server reaches `Done` and accepts `stop`. Inspect logs for load errors. A development server does not cover the full pack or optional GTNL.
 
-## Controller smoke test
+## Controller and data cable smoke test
 
 Prepare a separate disposable `run/gtie-smoke/` directory and handle EULA acceptance there. Use these values in its `server.properties`, changing the port if occupied.
 
@@ -31,13 +31,15 @@ enable-rcon=false
 enable-query=false
 ```
 
-Run `gradle --console=plain runServer -PgtieSmoke`. The test mod places an MK I in loaded air above spawn, injects EU through the GT interface and checks real server ticks. It removes its block, writes a success marker and requests shutdown. Expect `GTIE PASS` and `BUILD SUCCESSFUL`. A failed test can leave a block behind. Use a new test world for retries. Only the opt-in task adds test classes to the launch classpath. No EULA, server settings or test mod ship in the JAR.
+Run `gradle --console=plain runServer -PgtieSmoke`. The test mod places an MK I in loaded air above spawn, injects EU through the GT interface and checks real server ticks. It also places two cable blocks above the controller through the Forge item API. It removes all three blocks, writes a success marker and requests shutdown. Expect both `GTIE PASS: data cable` and `GTIE PASS: controller smoke`, followed by `BUILD SUCCESSFUL`. A failed test can leave a block behind. Use a new test world for retries. Only the opt-in task adds test classes to the launch classpath. No EULA, server settings or test mod ship in the JAR.
 
-For a real stop and restart, use two successive launches in the same test directory.
+Cable checks use the internal controller operation and two Forge fake players. They exercise ownership, dimension, reciprocal faces, a duplicated UUID, bad or future NBT, a gap, removal and explicit rejoin. A lookup 16,384 blocks away must reject the target, leave its chunk unloaded and preserve the loaded chunk count. This does not exercise the player tool or networked multiplayer.
+
+For a real stop and restart, use two successive launches in the same test directory with the same mod version.
 
 ```sh
 gradle --console=plain runServer -PgtieSmoke=save
 gradle --console=plain runServer -PgtieSmoke=restore
 ```
 
-The first process leaves the machine disabled with 8176 EU and records its UUID for comparison. The second checks the UUID, owner, disabled state and untouched balance after a cold start. It enables the machine for one tick, expects 8160 EU and removes the test block. Neither mode binds to the normal dev world.
+The first process leaves the machine disabled with 8176 EU and records its UUID and both cable UUIDs for comparison. The second checks the UUID, owner, disabled state and untouched balance after a cold start. It enables the machine for one tick, expects 8160 EU and verifies both cable IDs. The cables must start disconnected and rebind to the same owner before cleanup. Neither mode binds to the normal dev world.

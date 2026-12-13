@@ -6,6 +6,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork;
@@ -141,6 +142,23 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         }
         if (!active && network != null) network.setPowered(false);
         if (tile.isActive() != active) tile.setActive(active);
+    }
+
+    /** Server-side topology operation. Player interaction checks belong to the tool. */
+    boolean bindCable(UUID actor, Pos pos) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (network == null || !network.canEdit(actor)
+            || pos == null
+            || tile == null
+            || !tile.isServerSide()
+            || tile.isDead()
+            || !tile.canAccessData()
+            || tile.getMetaTileEntity() != this
+            || !network.canEdit(tile.getOwnerUuid())) return false;
+        World world = tile.getWorld();
+        if (world == null || world.provider.dimensionId != pos.dimension) return false;
+        DataCableTile cable = DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
+        return cable != null && cable.bind(actor, network);
     }
 
     private void attach(IGregTechTileEntity tile) {
