@@ -43,6 +43,8 @@ The polling fixture links an MK I to an MV macerator through two cables crossing
 
 `bash test.sh` also exercises a shared queue of 97 simulated networks with 194 sensors, duplicate and missed submissions, a stopped server and a sensor that throws. Check that the 64-slot global cap, two-slot network cap and age boundary at 100/101 ticks hold. This stress test covers domain behavior only.
 
+`NetworkSavedDataTest` uses Minecraft NBT and a temporary save directory. It checks cold decode, rejected duplicate UUIDs and positions, unsupported schemas, wrong field and list types, and a truncated file. Minecraft logs the expected bad input during these negative tests. The damaged file must remain byte-identical after `MapStorage.saveAllData`. The single-run fixture also copies only the root identity into another MK I. It must refuse input and configuration without disturbing the original. Check that the far cable and cover remain declared but offline during chunk unload, and that root removal releases its reservations.
+
 For a real stop and restart, use two successive launches in the same test directory with the same mod version.
 
 ```sh
@@ -50,4 +52,4 @@ gradle --console=plain runServer -PgtieSmoke=save
 gradle --console=plain runServer -PgtieSmoke=restore
 ```
 
-The first process leaves the machine disabled with 8176 EU and records the controller, cover and both cable UUIDs for comparison. The second checks the controller and cover UUIDs, owner, disabled state and untouched balance after a cold start. It enables the machine for one tick, expects 8160 EU and verifies both cable IDs. The cables must start disconnected and rebind to the same owner before cleanup. Neither mode binds to the normal dev world.
+The first process leaves the machine disabled with 8176 EU and records the controller, cover and both cable UUIDs for comparison. The second checks the controller and cover UUIDs, owner, disabled state and untouched balance after a cold start. Before the first tick it must find exactly the controller and both bound cables in the registry, all offline. The cover on the controller in this fixture is installed but unbound. It enables the machine for one tick, expects 8160 EU and verifies both cable IDs. Only the controller may then be marked loaded. The two declared cable IDs must match their actual positions, start disconnected and rebind to the same owner before cleanup. Neither mode binds to the normal dev world.

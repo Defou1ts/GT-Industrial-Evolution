@@ -214,7 +214,74 @@ public final class IndustrialNetworkTest {
         check(scheduler.finishTick() == 0, "Server stop");
     }
 
+    private static void registryReservations() {
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID(), zero = new UUID(0, 0);
+        Node a = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node b = node(Kind.CONTROLLER, 4, 64, 0, 63);
+        Node c = node(Kind.CONTROLLER, 0, 64, -1, 63);
+        rejects(IllegalArgumentException.class, () -> registry.create(zero, a));
+        rejects(IllegalArgumentException.class, () -> registry.create(owner, new Node(zero, a.kind, a.pos, 63)));
+        rejects(IllegalArgumentException.class, () -> registry.create(owner, node(Kind.CONTROLLER, 0, 256, 0, 63)));
+        rejects(IllegalArgumentException.class, () -> registry.create(owner, node(Kind.CONTROLLER, 0, 64, 0, 1)));
+        IndustrialNetwork first = registry.activate(owner, a), second = registry.create(other, b);
+        IndustrialNetwork third = registry.create(owner, c);
+        check(registry.activate(owner, a) == null, "Live controller double activation");
+        rejects(IllegalArgumentException.class, () -> registry.create(owner, a));
+        rejects(IllegalArgumentException.class, () -> registry.create(other, node(Kind.CONTROLLER, 0, 64, 0, 63)));
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63);
+        Node west = node(Kind.SENSOR, 2, 64, 0, Face.WEST.mask());
+        Node east = node(Kind.SENSOR, 2, 64, 0, Face.EAST.mask());
+        first.bind(owner, cable);
+        first.bind(owner, west);
+        second.bind(other, east);
+        rejects(IllegalArgumentException.class, () -> second.bind(other, node(Kind.SENSOR, 2, 64, 0, west.faces)));
+        rejects(IllegalArgumentException.class, () -> second.bind(other, node(Kind.CABLE, 2, 64, 0, 63)));
+        rejects(
+            IllegalArgumentException.class,
+            () -> third.bind(owner, new Node(cable.id, Kind.CABLE, new Pos(-1, 1, 64, 0), 63)));
+        rejects(
+            IllegalArgumentException.class,
+            () -> first.bind(owner, new Node(b.id, Kind.CABLE, new Pos(0, 3, 64, 0), 63)));
+        check(!registry.remove(other, west) && !registry.remove(other, a), "Foreign removal");
+        check(
+            registry.find(owner, west) == first && registry.find(other, east) == second,
+            "Independent face reservations");
+        check(edits[0] == 6, "Rejected operations never dirty registry");
+        first.beginTopologyTick(1);
+        check(!first.bindAdjacentSensor(owner, owner, west), "Cannot revive a sensor across a gap");
+        check(!first.bindAdjacentCable(owner, other, cable), "Foreign cable cannot revive");
+        check(!first.bindAdjacentCable(owner, owner, new Node(cable.id, cable.kind, cable.pos, 48)), "Wrong ports");
+        check(
+            first.bindAdjacentCable(owner, owner, cable) && first.bindAdjacentSensor(owner, owner, west),
+            "Cold explicit links");
+        first.setPowered(true);
+        check(first.poll(1, 2, n -> new Reading(true, 10, 20)) == 1, "Live before unload");
+        first.deactivate();
+        check(first.snapshot(west.id, 2).state == State.UNLOADED && !first.isLoaded(cable.id), "All offline");
+        check(
+            registry.activate(other, a) == null
+                && registry.activate(owner, new Node(a.id, a.kind, new Pos(0, 5, 64, 0), 63)) == null,
+            "No transfer");
+        check(registry.activate(owner, a) == first, "Reactivate exact controller");
+        first.beginTopologyTick(2);
+        check(first.bindAdjacentCable(owner, owner, cable) && first.bindAdjacentSensor(owner, owner, west), "Rejoin");
+        check(first.snapshot(west.id, 2).state == State.NO_POWER && edits[0] == 6, "Cold power and no rewrite");
+        first.setPowered(true);
+        check(first.snapshot(west.id, 2).state == State.WAITING, "No saved reading");
+        check(
+            registry.remove(owner, a) && !first.controllerLoaded() && registry.find(owner, west) == null,
+            "Release members");
+        check(registry.find(other, east) == second, "Other reservation preserved");
+        second.bind(other, west);
+        first.unbind(owner, west.id);
+        check(registry.find(other, west) == second, "Stale graph cannot release reassigned id");
+        check(registry.remove(other, west) && registry.find(other, west) == null, "Endpoint removal");
+    }
+
     public static void main(String[] args) {
+        registryReservations();
         liveCables();
         sensorFaces();
         sampling();

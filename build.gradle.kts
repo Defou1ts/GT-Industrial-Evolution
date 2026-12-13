@@ -15,6 +15,8 @@ dependencies {
 
 tasks.named<Test>("test") {
     useJUnit()
+    // Legacy Minecraft initializes a relative logs/ directory even in the NBT tests.
+    workingDir(layout.buildDirectory)
 }
 
 // CoFHCore and CodeChickenLib look in ../conf relative to the game directory.

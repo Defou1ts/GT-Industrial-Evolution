@@ -14,6 +14,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
+import com.gtie.domain.NetworkRegistry;
 
 import gregtech.api.enums.Textures;
 import gregtech.api.enums.TierEU;
@@ -121,7 +122,9 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         // GT admits the last packet even if only one EU fits. Reserve room for a full MV packet.
         if (getBaseMetaTileEntity() == null) return 1;
         long stored = getEUVar();
-        return invalidIdentity == null && stored >= 0 && stored <= CAPACITY - maxEUInput() ? 1 : 0;
+        // A persisted identity must first match the server registry, even if the tile starts disabled.
+        if (invalidIdentity != null || (controllerId != null && network == null)) return 0;
+        return stored >= 0 && stored <= CAPACITY - maxEUInput() ? 1 : 0;
     }
 
     @Override
@@ -131,9 +134,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         lastTick = tick;
         if (network != null && !network.canEdit(tile.getOwnerUuid())) {
             // Revoke every live link without transferring the running network to a different owner.
-            GtieMod.TELEMETRY.cancel(network);
-            network.setLoaded(controllerId, false);
-            if (tile.isActive()) tile.setActive(false);
+            stop();
             return;
         }
         boolean active = false;
@@ -144,7 +145,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             && tile.getOwnerUuid() != null) {
             if (network == null || !network.controllerLoaded()) attach(tile);
             long stored = getEUVar(); // GT's public getStoredEU() masks over-capacity NBT.
-            if (network.canEdit(tile.getOwnerUuid()) && stored >= 0 && stored <= CAPACITY) {
+            if (network != null && network.canEdit(tile.getOwnerUuid()) && stored >= 0 && stored <= CAPACITY) {
                 long remaining = network.consumePowerTick(stored, CAPACITY, COST);
                 active = remaining < stored && tile.decreaseStoredEnergyUnits(COST, false) && getEUVar() == remaining;
             }
@@ -215,14 +216,14 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             controllerId = UUID.randomUUID();
             markDirty();
         }
+        NetworkRegistry registry = NetworkSavedData.get(tile.getWorld());
+        network = registry == null ? null : registry.activate(tile.getOwnerUuid(), root(tile));
+        if (network != null) telemetry = new GtTelemetryAdapter(tile.getWorld(), network.owner());
+    }
+
+    private Node root(IGregTechTileEntity tile) {
         Pos pos = new Pos(tile.getWorld().provider.dimensionId, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
-        // One network per MK I. Its root node is the stable network identity.
-        network = new IndustrialNetwork(
-            controllerId,
-            tile.getOwnerUuid(),
-            new Node(controllerId, Kind.CONTROLLER, pos, 63));
-        network.setLoaded(controllerId, true);
-        telemetry = new GtTelemetryAdapter(tile.getWorld(), network.owner());
+        return new Node(controllerId, Kind.CONTROLLER, pos, 63);
     }
 
     @Override
@@ -232,6 +233,16 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     @Override
     public void onRemoval() {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (controllerId != null && tile != null && tile.getMetaTileEntity() == this) {
+            NetworkRegistry registry = NetworkSavedData.get(tile.getWorld());
+            if (registry != null) {
+                Node root = root(tile);
+                IndustrialNetwork stored = registry.find(tile.getOwnerUuid(), root);
+                if (stored != null && (stored == network || !stored.controllerLoaded()))
+                    registry.remove(tile.getOwnerUuid(), root);
+            }
+        }
         stop();
     }
 
@@ -243,7 +254,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     private void stop() {
         if (network != null) {
             GtieMod.TELEMETRY.cancel(network);
-            network.setLoaded(controllerId, false);
+            network.deactivate();
             telemetry = null;
             network = null;
         }

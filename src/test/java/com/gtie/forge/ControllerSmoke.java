@@ -16,6 +16,12 @@ import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.NetworkRegistry;
+
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
@@ -62,8 +68,17 @@ public final class ControllerSmoke {
             "per-placement MTE");
         require(tile.getInputVoltage() == 128 && tile.getEUCapacity() == 8192 && !tile.isEnetOutput(), "MV input");
         if (restore) {
+            IndustrialNetwork network = NetworkSavedData.get(world)
+                .find(owner, rootNode());
+            require(
+                network != null && network.boundNodes()
+                    .size() == 3,
+                "missing declared network");
+            for (Node member : network.boundNodes()) require(!network.isLoaded(member.id), "member revived on restart");
+            System.out.println("GTIE PASS: offline controller and two declared cables before first tick");
             expect(false, 8176);
             require(!tile.isAllowedToWork(), "restart must preserve disabled state");
+            require(tile.getInputAmperage() == 0, "unverified identity accepting EU");
             require(
                 identity().toString()
                     .equals(new String(Files.readAllBytes(Paths.get("controller.uuid")), StandardCharsets.UTF_8)),
@@ -152,14 +167,28 @@ public final class ControllerSmoke {
         return new UUID(id.getLong("most"), id.getLong("least"));
     }
 
+    private Node rootNode() {
+        Pos pos = new Pos(tile.getWorld().provider.dimensionId, tile.xCoord, tile.yCoord, tile.zCoord);
+        return new Node(identity(), Kind.CONTROLLER, pos, 63);
+    }
+
     private void finish(boolean remove) throws IOException {
         cover.finish();
         CableSmoke.exercise(tile, owner, mode);
         WorldServer world = (WorldServer) tile.getWorld();
+        NetworkRegistry registry = NetworkSavedData.get(world);
+        Node root = rootNode();
+        require(
+            registry.find(owner, root)
+                .boundNodes()
+                .size() == (remove ? 1 : 3),
+            "declared membership count");
+        require(registry.find(UUID.randomUUID(), root) == null, "foreign network");
         if (remove) {
             tile.getWorld()
                 .setBlockToAir(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
             require(tile.isDead(), "removal");
+            require(registry.find(owner, root) == null, "controller reservation leaked");
         }
         tile = null;
         if (mode.isEmpty()) {

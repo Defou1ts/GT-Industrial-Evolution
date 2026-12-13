@@ -2,7 +2,6 @@ package com.gtie.domain;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -111,6 +110,13 @@ public final class IndustrialNetwork {
             this.faces = faces;
         }
 
+        boolean matches(Node other) {
+            return other != null && id.equals(other.id)
+                && kind == other.kind
+                && pos.equals(other.pos)
+                && faces == other.faces;
+        }
+
         boolean conducts() {
             return kind == Kind.CABLE || kind == Kind.CONTROLLER;
         }
@@ -152,7 +158,8 @@ public final class IndustrialNetwork {
     private final UUID id, owner;
     private final Node controller;
     private final Map<UUID, Node> nodes = new LinkedHashMap<>();
-    private final Map<Pos, Node[]> positions = new HashMap<>();
+    private final NodeIndex positions = new NodeIndex();
+    private final NetworkRegistry registry;
     private final Set<UUID> loaded = new HashSet<>(), reachable = new HashSet<>();
     private final Deque<Node> frontier = new ArrayDeque<>();
     private final Map<UUID, Snapshot> readings = new HashMap<>();
@@ -165,12 +172,17 @@ public final class IndustrialNetwork {
     private boolean dirty = true, powered;
 
     public IndustrialNetwork(UUID id, UUID owner, Node controller) {
+        this(id, owner, controller, null);
+    }
+
+    IndustrialNetwork(UUID id, UUID owner, Node controller, NetworkRegistry registry) {
+        this.registry = registry;
         this.id = Objects.requireNonNull(id);
         this.owner = Objects.requireNonNull(owner);
         this.controller = Objects.requireNonNull(controller);
         if (controller.kind != Kind.CONTROLLER) throw new IllegalArgumentException("Controller required");
         nodes.put(controller.id, controller);
-        index(controller);
+        positions.add(controller);
     }
 
     public UUID id() {
@@ -203,14 +215,17 @@ public final class IndustrialNetwork {
     }
 
     private boolean bindAdjacent(UUID actor, UUID placedBy, Node node) {
-        if (!canEdit(actor) || !canEdit(placedBy) || !controllerLoaded() || !canInsert(node) || !hasRoom(node.kind))
-            return false;
+        if (!canEdit(actor) || !canEdit(placedBy) || !controllerLoaded()) return false;
+        Node existing = nodes.get(node.id);
+        if (existing != null) {
+            if (loaded.contains(node.id) || !existing.matches(node)) return false;
+        } else if (!canInsert(node) || !hasRoom(node.kind)) return false;
         if (!topologyReady()) return false;
         for (Face face : Face.values()) {
             Node other = reciprocalNeighbor(node, face);
             if (other != null && other.conducts() && reachable.contains(other.id)) {
-                insert(node);
-                loaded.add(node.id);
+                if (existing == null) insert(node);
+                setLoaded(node.id, true);
                 return true;
             }
         }
@@ -222,26 +237,26 @@ public final class IndustrialNetwork {
     }
 
     private boolean canInsert(Node node) {
-        if (node.kind == Kind.CONTROLLER || node.pos.dimension != controller.pos.dimension
-            || nodes.containsKey(node.id)) return false;
-        Node[] slots = positions.get(node.pos);
-        return slots == null || (node.kind == Kind.SENSOR && slots[Integer.numberOfTrailingZeros(node.faces)] == null);
+        return node.kind != Kind.CONTROLLER && node.pos.dimension == controller.pos.dimension
+            && !nodes.containsKey(node.id)
+            && positions.available(node)
+            && (registry == null || registry.accepts(this, node));
     }
 
-    // A block reserves the entire position. Sensors on a GT host occupy independent face slots.
-    private void index(Node node) {
-        Node[] slots = positions.computeIfAbsent(node.pos, ignored -> new Node[6]);
-        if (node.kind == Kind.SENSOR) slots[Integer.numberOfTrailingZeros(node.faces)] = node;
-        else Arrays.fill(slots, node);
+    Node node(UUID id) {
+        return nodes.get(id);
     }
 
-    private void unindex(Node node) {
-        if (node.kind == Kind.SENSOR) {
-            Node[] slots = positions.get(node.pos);
-            slots[Integer.numberOfTrailingZeros(node.faces)] = null;
-            for (Node other : slots) if (other != null) return;
-        }
-        positions.remove(node.pos);
+    public boolean isLoaded(UUID id) {
+        return loaded.contains(id);
+    }
+
+    /** Keep declared members, but never carry a live reading, power or reachability across controller unload. */
+    public void deactivate() {
+        loaded.clear();
+        powered = false;
+        cursor = 0;
+        invalidateTopology();
     }
 
     public Node sensor(UUID id) {
@@ -262,7 +277,8 @@ public final class IndustrialNetwork {
 
     private void insert(Node node) {
         nodes.put(node.id, node);
-        index(node);
+        positions.add(node);
+        if (registry != null) registry.added(this, node);
         if (node.kind == Kind.SENSOR) sensors.add(node.id);
         invalidateTopology();
     }
@@ -272,7 +288,8 @@ public final class IndustrialNetwork {
         if (controller.id.equals(nodeId)) throw new IllegalArgumentException("Controller cannot be unbound");
         Node node = nodes.remove(nodeId);
         if (node == null) return;
-        unindex(node);
+        positions.remove(node);
+        if (registry != null) registry.removed(this, node);
         loaded.remove(nodeId);
         readings.remove(nodeId);
         sensors.remove(nodeId);
@@ -318,10 +335,8 @@ public final class IndustrialNetwork {
 
     private Node reciprocalNeighbor(Node node, Face face) {
         if ((node.faces & face.mask()) == 0) return null;
-        Node[] slots = positions.get(node.pos.adjacent(face));
-        if (slots == null) return null;
         Face opposite = face.opposite();
-        Node other = slots[opposite.ordinal()];
+        Node other = positions.at(node.pos.adjacent(face), opposite);
         return other == null || (other.faces & opposite.mask()) == 0 ? null : other;
     }
 

@@ -86,12 +86,16 @@ final class GtTelemetryAdapter implements TelemetryPort {
 
     // Missing or replaced sensors can outlive the GT removal callbacks (e.g. direct block replacement).
     IGregTechTileEntity boundMachine(IndustrialNetwork network, Node sensor) {
-        if (!network.canEdit(owner) || sensor == null || network.sensor(sensor.id) != sensor) return null;
+        if (!network.canEdit(owner) || sensor == null
+            || !network.isLoaded(sensor.id)
+            || network.sensor(sensor.id) != sensor) return null;
         IGregTechTileEntity machine = ownedMachine(world, sensor.pos, owner);
         ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
         if (sensor.id.equals(installedId(machine, side))
             && ((MonitoringCover) machine.getCoverAtSide(side)).linkedTo(network)) return machine;
-        network.unbind(owner, sensor.id);
+        // A missed unload callback must not turn an absent chunk into a permanent deletion.
+        if (world.blockExists(sensor.pos.x, sensor.pos.y, sensor.pos.z)) network.unbind(owner, sensor.id);
+        else network.setLoaded(sensor.id, false);
         return null;
     }
 

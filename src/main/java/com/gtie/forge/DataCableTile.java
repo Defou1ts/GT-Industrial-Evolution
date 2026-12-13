@@ -12,8 +12,9 @@ import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.NetworkRegistry;
 
-/** Passive server-side node. Only identity and ports survive a world reload. */
+/** Passive server-side node. The save registry owns membership. */
 public final class DataCableTile extends TileEntity {
 
     private static final String DATA = "gtieCable";
@@ -22,7 +23,7 @@ public final class DataCableTile extends TileEntity {
     private UUID nodeId, owner;
     private int faces;
     private NBTBase invalidData;
-    // The controller owns the ephemeral graph. A cable must not keep an abandoned network alive.
+    // Never keep an abandoned network alive.
     private WeakReference<IndustrialNetwork> link;
 
     @Override
@@ -60,9 +61,8 @@ public final class DataCableTile extends TileEntity {
     boolean bind(UUID actor, IndustrialNetwork network) {
         if (nodeId == null || worldObj == null || loadedAt(worldObj, xCoord, yCoord, zCoord) != this) return false;
         IndustrialNetwork previous = network();
-        if (previous != null && previous.controllerLoaded()) return false;
-        Pos pos = new Pos(worldObj.provider.dimensionId, xCoord, yCoord, zCoord);
-        if (!network.bindAdjacentCable(actor, owner, new Node(nodeId, Kind.CABLE, pos, faces))) return false;
+        if (previous != null && previous.isLoaded(nodeId)) return false;
+        if (!network.bindAdjacentCable(actor, owner, node())) return false;
         link = new WeakReference<>(network);
         return true;
     }
@@ -75,11 +75,13 @@ public final class DataCableTile extends TileEntity {
     boolean unbind(UUID actor, IndustrialNetwork selected) {
         if (owner == null || !owner.equals(actor)
             || selected == null
-            || selected != network()
             || !selected.canEdit(actor)
             || worldObj == null
             || loadedAt(worldObj, xCoord, yCoord, zCoord) != this) return false;
-        detach();
+        NetworkRegistry registry = NetworkSavedData.get(worldObj);
+        if (registry == null || registry.find(actor, node()) != selected) return false;
+        selected.unbind(actor, nodeId);
+        link = null;
         return true;
     }
 
@@ -87,21 +89,30 @@ public final class DataCableTile extends TileEntity {
         return link == null ? null : link.get();
     }
 
-    private void detach() {
+    private Node node() {
+        Pos pos = new Pos(worldObj.provider.dimensionId, xCoord, yCoord, zCoord);
+        return new Node(nodeId, Kind.CABLE, pos, faces);
+    }
+
+    private void unload() {
         IndustrialNetwork current = network();
         link = null;
-        if (current != null) current.unbind(owner, nodeId);
+        if (current != null && current.isLoaded(nodeId)) current.setLoaded(nodeId, false);
     }
 
     @Override
     public void invalidate() {
-        detach();
+        unload();
+        if (nodeId != null && !isInvalid()) {
+            NetworkRegistry registry = NetworkSavedData.get(worldObj);
+            if (registry != null) registry.remove(owner, node());
+        }
         super.invalidate();
     }
 
     @Override
     public void onChunkUnload() {
-        detach();
+        unload();
         super.onChunkUnload();
     }
 
@@ -124,7 +135,7 @@ public final class DataCableTile extends TileEntity {
 
     @Override
     public void readFromNBT(NBTTagCompound tag) {
-        detach();
+        unload();
         super.readFromNBT(tag);
         nodeId = owner = null;
         faces = 0;

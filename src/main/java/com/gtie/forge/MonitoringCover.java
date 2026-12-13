@@ -11,7 +11,10 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.NetworkRegistry;
 
 import gregtech.api.covers.CoverContext;
 import gregtech.api.covers.CoverPlacer;
@@ -30,7 +33,9 @@ final class MonitoringCover extends Cover {
     private Node binding;
 
     boolean linkedTo(IndustrialNetwork network) {
-        return binding != null && link.get() == network && network.sensor(binding.id) == binding;
+        return binding != null && link.get() == network
+            && network.isLoaded(binding.id)
+            && network.sensor(binding.id) == binding;
     }
 
     boolean bind(UUID actor, IndustrialNetwork network, Node sensor) {
@@ -38,40 +43,49 @@ final class MonitoringCover extends Cover {
         BaseMetaTileEntity host = (BaseMetaTileEntity) getTile();
         if (host.getCoverAtSide(getSide()) != this || !actor.equals(host.getOwnerUuid())) return false;
         IndustrialNetwork old = link == null ? null : link.get();
-        if (old != null && old.controllerLoaded() && linkedTo(old) && old.canEdit(actor)) return false;
-        detach();
+        if (old != null && linkedTo(old)) return false;
         if (!network.bindAdjacentSensor(actor, host.getOwnerUuid(), sensor)) return false;
-        binding = sensor;
+        binding = network.sensor(sensor.id);
         link = new WeakReference<>(network);
         return true;
     }
 
     boolean unbind(UUID actor, IndustrialNetwork network) {
-        if (!network.canEdit(actor) || !linkedTo(network)) return false;
-        detach();
-        return true;
+        return network.canEdit(actor) && removeDeclaration(network);
     }
 
-    private void detach() {
+    private boolean removeDeclaration(IndustrialNetwork selected) {
+        if (nodeId == null || !(getTile() instanceof BaseMetaTileEntity)) return false;
+        BaseMetaTileEntity host = (BaseMetaTileEntity) getTile();
+        NetworkRegistry registry = NetworkSavedData.get(host.getWorld());
+        if (registry == null || getSide() == ForgeDirection.UNKNOWN) return false;
+        Pos pos = new Pos(host.getWorld().provider.dimensionId, host.xCoord, host.yCoord, host.zCoord);
+        Node sensor = new Node(nodeId, Kind.SENSOR, pos, getSide().flag);
+        if (selected != null && registry.find(host.getOwnerUuid(), sensor) != selected) return false;
+        unload();
+        return registry.remove(host.getOwnerUuid(), sensor);
+    }
+
+    private void unload() {
         IndustrialNetwork network = link == null ? null : link.get();
-        if (network != null && linkedTo(network)) network.unbind(network.owner(), binding.id);
+        if (network != null && linkedTo(network)) network.setLoaded(binding.id, false);
         link = null;
         binding = null;
     }
 
     @Override
     public void onCoverRemoval() {
-        detach();
+        removeDeclaration(null);
     }
 
     @Override
     public void onCoverUnload() {
-        detach();
+        unload();
     }
 
     @Override
     public void onBaseTEDestroyed() {
-        detach();
+        removeDeclaration(null);
     }
 
     static void register(ItemStack item) {
@@ -126,7 +140,7 @@ final class MonitoringCover extends Cover {
 
     @Override
     protected void readDataFromNbt(NBTBase raw) {
-        detach();
+        unload();
         nodeId = null;
         invalidData = raw.copy();
         if (!(raw instanceof NBTTagCompound)) return;

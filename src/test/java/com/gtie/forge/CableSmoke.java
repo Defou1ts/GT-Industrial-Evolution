@@ -14,8 +14,12 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
 
+import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.NetworkRegistry;
 import com.mojang.authlib.GameProfile;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -37,6 +41,14 @@ final class CableSmoke {
             second = cable(world, b);
             String expected = new String(Files.readAllBytes(ids), StandardCharsets.UTF_8);
             require(expected.equals(first.nodeId() + "/" + second.nodeId()), "changed UUIDs after restart");
+            NetworkRegistry registry = NetworkSavedData.get(world);
+            IndustrialNetwork network = registry.find(owner, new Node(first.nodeId(), Kind.CABLE, a, 63));
+            require(
+                network != null && registry.find(owner, new Node(second.nodeId(), Kind.CABLE, b, 63)) == network,
+                "registry UUIDs");
+            require(
+                network.controllerLoaded() && !network.isLoaded(first.nodeId()) && !network.isLoaded(second.nodeId()),
+                "only root reactivated");
             require(!first.connected() && !second.connected(), "no saved live links");
             require(controller.bindCable(owner, a) && controller.bindCable(owner, b) && second.connected(), "rebind");
         } else {

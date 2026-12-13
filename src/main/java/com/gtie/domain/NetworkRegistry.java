@@ -1,0 +1,104 @@
+package com.gtie.domain;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+/** Save-wide identity and spatial reservations. Contains no world, player, tile or chunk references. */
+public final class NetworkRegistry {
+
+    private final Map<UUID, IndustrialNetwork> roots = new LinkedHashMap<>();
+    private final Map<UUID, IndustrialNetwork> members = new HashMap<>();
+    private final NodeIndex positions = new NodeIndex();
+    private final Runnable changed;
+
+    public NetworkRegistry(Runnable changed) {
+        this.changed = Objects.requireNonNull(changed);
+    }
+
+    public Collection<IndustrialNetwork> networks() {
+        return Collections.unmodifiableCollection(roots.values());
+    }
+
+    /** Strict creation for decoding. Even an identical second root is a duplicate. */
+    public IndustrialNetwork create(UUID owner, Node root) {
+        if (!valid(owner) || root.kind != Kind.CONTROLLER || root.faces != 63 || !available(root))
+            throw new IllegalArgumentException("Invalid or duplicate controller");
+        IndustrialNetwork network = new IndustrialNetwork(root.id, owner, root, this);
+        roots.put(root.id, network);
+        added(network, root);
+        return network;
+    }
+
+    /** Resolve an exact registration only. A copied UUID never moves a reservation. */
+    public IndustrialNetwork find(UUID owner, Node node) {
+        IndustrialNetwork network = members.get(node.id);
+        return network != null && network.canEdit(owner) && node.matches(network.node(node.id)) ? network : null;
+    }
+
+    public IndustrialNetwork activate(UUID owner, Node root) {
+        if (!valid(owner) || root.kind != Kind.CONTROLLER || root.faces != 63) return null;
+        IndustrialNetwork network = find(owner, root);
+        if (network == null) {
+            if (!available(root)) return null;
+            network = create(owner, root);
+        }
+        if (network.controllerLoaded()) return null;
+        network.setLoaded(root.id, true);
+        return network;
+    }
+
+    public boolean remove(UUID owner, Node node) {
+        IndustrialNetwork network = find(owner, node);
+        if (network == null) return false;
+        if (node.kind == Kind.CONTROLLER) {
+            network.deactivate();
+            for (Node member : network.boundNodes()) removed(network, member);
+            roots.remove(network.id());
+        } else {
+            network.unbind(owner, node.id);
+        }
+        return true;
+    }
+
+    boolean accepts(IndustrialNetwork network, Node node) {
+        return roots.get(network.id()) == network && available(node);
+    }
+
+    void added(IndustrialNetwork network, Node node) {
+        members.put(node.id, network);
+        positions.add(node);
+        changed.run();
+    }
+
+    void removed(IndustrialNetwork network, Node node) {
+        if (members.remove(node.id, network)) {
+            positions.remove(node);
+            changed.run();
+        }
+    }
+
+    private boolean available(Node node) {
+        Pos p = node.pos;
+        return valid(node.id) && p.y >= 0
+            && p.y < 256
+            && p.x >= -30000000
+            && p.x < 30000000
+            && p.z >= -30000000
+            && p.z < 30000000
+            && !members.containsKey(node.id)
+            && positions.available(node);
+    }
+
+    private static boolean valid(UUID id) {
+        return id != null && (id.getMostSignificantBits() != 0 || id.getLeastSignificantBits() != 0);
+    }
+}

@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.IChatComponent;
@@ -14,6 +15,9 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
@@ -103,6 +107,14 @@ public final class ToolSmoke {
         }
         switch (++ticks) {
             case 25:
+                // Copy only the identity into a freshly placed second MK I. No live graph may be transferred.
+                NBTTagCompound original = new NBTTagCompound();
+                root.saveNBTData(original);
+                require(original.hasKey("gtieController", 10), "missing original identity");
+                place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x - 1);
+                BaseMetaTileEntity duplicate = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
+                duplicate.getMetaTileEntity()
+                    .loadNBTData(original);
                 installSensor();
                 click(stranger, x, false, "gtie.tool.denied");
                 click(owner, x, false, "gtie.tool.selected");
@@ -110,6 +122,15 @@ public final class ToolSmoke {
                 require(!near.connected(), "rate limit");
                 break;
             case 29:
+                BaseMetaTileEntity copy = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
+                require(
+                    !copy.isActive() && copy.getInputAmperage() == 0
+                        && !((MTEIndustrialController) copy.getMetaTileEntity()).canConfigure(owner.getUniqueID()),
+                    "duplicate root accepted");
+                require(
+                    world.setBlockToAir(x - 1, Y, z) && root.canConfigure(owner.getUniqueID()),
+                    "duplicate removal damaged original");
+                System.out.println("GTIE PASS: duplicate controller denied and original retained");
                 click(stranger, x + 1, false, "gtie.tool.select");
                 click(owner, x, true, "gtie.diagnostic.idle");
                 break;
@@ -199,6 +220,19 @@ public final class ToolSmoke {
             case 81:
                 require(!world.blockExists(x + 2, Y, z), "far chunk still loaded");
                 require(!far.connected(), "absent chunk still connected");
+                Node cable = new Node(farId, Kind.CABLE, new Pos(world.provider.dimensionId, x + 2, Y, z), 63);
+                Node sensor = new Node(
+                    sensorId,
+                    Kind.SENSOR,
+                    new Pos(world.provider.dimensionId, x + 3, Y, z),
+                    ForgeDirection.WEST.flag);
+                IndustrialNetwork declared = NetworkSavedData.get(world)
+                    .find(owner.getUniqueID(), cable);
+                require(
+                    declared != null && declared == NetworkSavedData.get(world)
+                        .find(owner.getUniqueID(), sensor),
+                    "lost declarations on unload");
+                require(!declared.isLoaded(farId) && !declared.isLoaded(sensorId), "live reservations after unload");
                 require(near.connected(), "near cable also disconnected");
                 require(snapshot() == null && !world.blockExists(x + 3, Y, z), "unloaded sensor");
                 require(
@@ -246,6 +280,13 @@ public final class ToolSmoke {
             case 126:
                 expect(State.IDLE);
                 require(world.setBlockToAir(x, Y, z) && !far.connected() && snapshot() == null, "controller removal");
+                require(
+                    NetworkSavedData.get(world)
+                        .find(
+                            owner.getUniqueID(),
+                            new Node(farId, Kind.CABLE, new Pos(world.provider.dimensionId, x + 2, Y, z), 63))
+                        == null,
+                    "leaked cable reservation");
                 placeController();
                 break;
             case 151:
