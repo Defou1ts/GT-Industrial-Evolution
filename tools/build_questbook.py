@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Build and validate GTIE quest content. Exports are staging files, never installed automatically."""
+import base64, csv, html, json, re, uuid
+from pathlib import Path
+from collections import Counter
+ROOT=Path(__file__).resolve().parents[1]
+LOCALES=('en_US','ru_RU','de_DE')
+TIERS={s:i for i,s in enumerate('Steam LV MV HV EV IV LuV ZPM UV UHV UEV UIV UMV UXV'.split())}
+NAMESPACE=uuid.UUID('f618e25f-8cd2-4199-82c4-5c0ba4be459e')
+KEY=re.compile(r'^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$')
+def require(ok,msg):
+    if not ok: raise ValueError(msg)
+def read(path):
+    return list(csv.reader((line for line in path.read_text(encoding='utf-8').splitlines() if line.strip() and not line.startswith('#')),delimiter='|',quoting=csv.QUOTE_NONE))
+def uid(key):return uuid.uuid5(NAMESPACE,key)
+def idparts(key):
+    b=uid(key).bytes
+    return {'questIDHigh:4':int.from_bytes(b[:8],'big',signed=True),'questIDLow:4':int.from_bytes(b[8:],'big',signed=True)}
+def stack(id,count=1):return {'Count:3':count,'Damage:2':0,'OreDict:8':'','id:8':id}
+def save(path,obj):
+    path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+def load():
+    chapters={}; quests={}
+    for r in read(ROOT/'questbook/chapters.tsv'):
+        require(len(r)==5,f'bad chapter: {r}'); k,t,*names=r
+        require(KEY.fullmatch(k) and k not in chapters,f'duplicate/invalid chapter {k}')
+        require(all(names),f'missing chapter translation {k}')
+        chapters[k]={'key':k,'tier':t,'titles':dict(zip(LOCALES,names))}
+    parts=sorted((ROOT/'questbook/parts').glob('*.tsv'))
+    require(bool(parts),'missing quest catalog')
+    for r in [row for part in parts for row in read(part)]:
+        require(len(r)==10,f'bad quest: {r[:4]}'); k,t,parents,obj,*texts=r
+        require(KEY.fullmatch(k) and '.' in k and k not in quests,f'duplicate/invalid key {k}')
+        require(k.split('.')[0] in chapters and t in TIERS,f'bad tier/chapter {k}')
+        kind,target,count=obj.split(':'); count=int(count)
+        require(kind in ('item','event') and KEY.fullmatch(target) and 0<count<=1000000,f'bad objective {k}')
+        require(all(x.strip() for x in texts),f'missing translation {k}')
+        quests[k]={'key':k,'uuid':str(uid('quest/'+k)),'chapter':k.split('.')[0],'tier':t,'requires':parents.split(',') if parents else [],'objective':{'kind':kind,'target':target,'count':count},'texts':{lang:{'title':texts[i*2],'description':texts[i*2+1]} for i,lang in enumerate(LOCALES)}}
+    seen=set(); visiting=set()
+    def visit(k):
+        require(k in quests,f'unknown prerequisite {k}')
+        require(k not in visiting,f'cycle at {k}')
+        if k in seen:return
+        visiting.add(k)
+        for p in quests[k]['requires']:
+            visit(p);require(TIERS[quests[p]['tier']]<=TIERS[quests[k]['tier']],f'tier inversion {p} -> {k}')
+        visiting.remove(k);seen.add(k)
+    for k in quests:visit(k)
+    require(len({q['uuid'] for q in quests.values()})==len(quests),'UUID collision')
+    require(set(q['chapter'] for q in quests.values())==set(chapters),'empty chapter')
+    return chapters,quests
+
+def main():
+    chapters,quests=load();out=ROOT/'generated';out.mkdir(exist_ok=True)
+    save(out/'questbook.json',{'schema':1,'status':'development_draft','chapters':list(chapters.values()),'quests':list(quests.values())})
+    for locale in LOCALES:
+        lines=[]
+        for k,c in chapters.items():lines.append(f'gtie.chapter.{k}.name={c["titles"][locale]}')
+        for k,q in quests.items():
+            lines.extend(f'gtie.quest.{k}.{s}={q["texts"][locale][field]}' for s,field in [('name','title'),('desc','description')])
+        path=out/'lang'/f'{locale}.lang';path.parent.mkdir(exist_ok=True);path.write_text('\n'.join(lines)+'\n',encoding='utf-8')
+    # Retrieval fragments are STAGING ONLY: proposed registry names, not an installable quest database.
+    for k,q in quests.items():
+        obj=q['objective']
+        if obj['kind']!='item':continue
+        icon=stack('gtie:'+obj['target']);task={'autoConsume:1':0,'consume:1':0,'groupDetect:1':0,'ignoreNBT:1':1,'index:3':0,'partialMatch:1':1,'requireOnlyOneItem:1':0,'requiredItems:9':{'0:10':stack('gtie:'+obj['target'],obj['count'])},'taskID:8':'bq_standard:retrieval'}
+        data={'preRequisites:9':{f'{i}:10':idparts('quest/'+p) for i,p in enumerate(q['requires'])},'properties:10':{'betterquesting:10':{'name:8':f'gtie.quest.{k}.name','desc:8':f'gtie.quest.{k}.desc','icon:10':icon,'autoClaim:1':0,'countAsQuest:1':1,'globalShare:1':0,'isMain:1':1,'isSilent:1':0,'lockedProgress:1':0,'questLogic:8':'AND','taskLogic:8':'AND','repeatTime:3':-1,'simultaneous:1':0,'visibility:8':'NORMAL'}},**idparts('quest/'+k),'tasks:9':{'0:10':task},'rewards:9':{}}
+        suffix=base64.b64encode(uid('quest/'+k).bytes).decode().replace('/','_').replace('+','-')
+        save(out/'bq-staging'/f'{k}-{suffix}.json',data)
+    counts=Counter(q['chapter'] for q in quests.values())
+    parts=['<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GTIE Questbook preview</title><style>body{font:16px system-ui;background:#111b23;color:#e5edf1;max-width:900px;margin:auto;padding:20px}section{border-top:1px solid #465663;margin-top:24px}details{background:#1b2933;margin:10px 0;padding:14px;border-radius:8px}summary{cursor:pointer;font-weight:650}small{color:#a7bac5}select{font:inherit;padding:8px}p{line-height:1.55}.lang{display:none}.lang.ru_RU{display:block}</style><h1>GTIE Questbook</h1><p>'+str(len(quests))+' quests • development preview / черновик / Entwicklungsentwurf</p><label>Language <select id="lang"><option value="ru_RU">Русский</option><option value="en_US">English</option><option value="de_DE">Deutsch</option></select></label>']
+    esc=html.escape
+    for lang in LOCALES:
+        parts.append(f'<main class="lang {lang}">')
+        for k,c in chapters.items():
+            parts.append(f'<section><h2>{esc(c["titles"][lang])} <small>{esc(c["tier"])} · {counts[k]}</small></h2>')
+            for q in quests.values():
+                if q['chapter']!=k:continue
+                t=q['texts'][lang];pre=', '.join(quests[p]['texts'][lang]['title'] for p in q['requires']) or '—';o=q['objective']
+                parts.append(f'<details><summary>{esc(t["title"])} <small>· {q["tier"]}</small></summary><p>{esc(t["description"])}</p><small>Prerequisites / Условия / Voraussetzungen: {esc(pre)}<br>Objective: {esc(o["target"])} × {o["count"]} ({o["kind"]})</small></details>')
+            parts.append('</section>')
+        parts.append('</main>')
+    parts.append('<script>document.getElementById("lang").onchange=function(){document.querySelectorAll(".lang").forEach(e=>e.style.display=e.classList.contains(this.value)?"block":"none")}</script></html>')
+    (out/'questbook-preview.html').write_text('\n'.join(parts),encoding='utf-8')
+    print(f'PASS: {len(chapters)} chapters, {len(quests)} quests, {len(LOCALES)} languages, {len(quests)*len(LOCALES)} localized quest entries, acyclic prerequisites, stable unique IDs')
+    print('BQ staging retrieval fragments:',sum(q['objective']['kind']=='item' for q in quests.values()))
+if __name__=='__main__':main()

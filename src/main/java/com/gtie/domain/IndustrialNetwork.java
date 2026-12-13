@@ -1,6 +1,17 @@
 package com.gtie.domain;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 /** Server-thread confined, dependency-free network aggregate. Not a Forge mod. */
 public final class IndustrialNetwork {
@@ -81,6 +92,19 @@ public final class IndustrialNetwork {
         if(changed){dirty=true;readings.clear();}
     }
     public void setPowered(boolean value){if(powered!=value){powered=value;readings.clear();}}
+
+    /** Consume one tick from an externally supplied, bounded EU buffer.
+     * Caller owns the actual energy store and must persist the returned balance.
+     * No GT voltage, amperage or machine integration is implied.
+     */
+    public long consumePowerTick(long storedEU, long capacityEU, long demandEU) {
+        if (storedEU < 0 || capacityEU < 0 || storedEU > capacityEU || demandEU <= 0)
+            throw new IllegalArgumentException("Invalid controller energy budget");
+        boolean available = loaded.contains(controller.id) && storedEU >= demandEU;
+        setPowered(available);
+        return available ? storedEU - demandEU : storedEU;
+    }
+
     public List<Node> boundNodes(){return Collections.unmodifiableList(new ArrayList<>(nodes.values()));}
     private void rebuild(){
         if(!dirty)return;dirty=false;reachable.clear();

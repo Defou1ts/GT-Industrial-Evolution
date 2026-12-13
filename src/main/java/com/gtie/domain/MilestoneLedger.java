@@ -1,6 +1,12 @@
 package com.gtie.domain;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 /** Server-side, owner-scoped quest evidence. No client or BQ integration yet.
  * Observations store a high-water mark, not accumulated samples. Completion

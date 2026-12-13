@@ -1,6 +1,13 @@
 package com.gtie.domain;
-import java.util.*;
-import static com.gtie.domain.IndustrialNetwork.*;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.State;
 public final class IndustrialNetworkTest {
     static int passed;
     static void check(boolean b,String m){if(!b)throw new AssertionError(m);passed++;}
@@ -29,6 +36,21 @@ public final class IndustrialNetworkTest {
         Node s2=node(Kind.SENSOR,0,65,0,Face.DOWN.mask());n.bind(owner,s2);n.setLoaded(s2.id,true);
         Set<UUID> polled=new HashSet<>();for(int i=0;i<3;i++)check(n.poll(10+i,1,a->{polled.add(a.id);return new Reading(false,0,0);})<=1,"Budget");
         check(polled.contains(s.id)&&polled.contains(s2.id),"Fair round robin");
+        check(n.consumePowerTick(15, 8192, 16)==15,"Insufficient EU is not consumed");
+        check(n.snapshot(s.id,20).state==State.NO_POWER,"Insufficient EU stops telemetry");
+        check(n.poll(20,1,a->{throw new AssertionError();})==0,"No phantom powered poll");
+        check(n.consumePowerTick(16,8192,16)==0,"Exact EU demand consumed");
+        check(n.snapshot(s.id,21).state==State.WAITING,"Recovery invalidates old reading");
+        check(n.consumePowerTick(0,8192,16)==0,"Empty buffer remains empty");
+        check(n.snapshot(s.id,22).state==State.NO_POWER,"Next tick stops");
+        rejects(IllegalArgumentException.class,()->n.consumePowerTick(8193,8192,16));
+        rejects(IllegalArgumentException.class,()->n.consumePowerTick(-1,8192,16));
+        rejects(IllegalArgumentException.class,()->n.consumePowerTick(16,8192,0));
+        n.setLoaded(c.id,false);
+        check(n.consumePowerTick(32,8192,16)==32,"Unloaded controller consumes nothing");
+        n.setLoaded(c.id,true);
+        check(n.snapshot(s.id,23).state==State.NO_POWER,"Reload does not restore power");
+        check(n.consumePowerTick(Long.MAX_VALUE,Long.MAX_VALUE,16)==Long.MAX_VALUE-16,"No overflow");
         n.unbind(owner,cable.id);check(!n.connected(s.id),"Unbind splits network");
         rejects(IllegalArgumentException.class,()->n.unbind(owner,c.id));
         for(int i=0;i<29;i++)n.bind(owner,node(Kind.SENSOR,100+i,64,0,Face.WEST.mask()));
