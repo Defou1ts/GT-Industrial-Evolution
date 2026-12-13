@@ -111,8 +111,114 @@ public final class IndustrialNetworkTest {
         check(n.snapshot(tail.id, tick).state == State.DISCONNECTED, "Missing root is disconnected");
     }
 
+    private static void sensorFaces() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        Node west = node(Kind.SENSOR, 1, 64, 0, Face.WEST.mask());
+        Node top = node(Kind.SENSOR, 1, 64, 0, Face.UP.mask());
+        n.setLoaded(root.id, true);
+        n.beginTopologyTick(1);
+        check(!n.bindAdjacentSensor(other, owner, west), "Other actor");
+        check(!n.bindAdjacentSensor(owner, other, west), "Other machine");
+        check(!n.bindAdjacentSensor(owner, owner, top), "No neighbor on sensor face");
+        check(n.bindAdjacentSensor(owner, owner, west), "Sensor next to root");
+        check(!n.bindAdjacentSensor(owner, owner, node(Kind.SENSOR, 1, 64, 0, west.faces)), "Duplicate face");
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, 63)), "Host is occupied");
+        check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 2, 64, 0, 63)), "Sensor is not a conductor");
+        Node upper = node(Kind.CABLE, 1, 65, 0, 63);
+        check(
+            n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 0, 65, 0, 63))
+                && n.bindAdjacentCable(owner, owner, upper)
+                && n.bindAdjacentSensor(owner, owner, top),
+            "Second face");
+        check(n.connected(west.id) && n.connected(top.id), "Independent paths");
+        n.unbind(owner, upper.id);
+        check(n.connected(west.id) && !n.connected(top.id), "Faces do not bridge");
+        n.unbind(owner, west.id);
+        check(n.sensorCount() == 1 && n.sensor(top.id) == top, "Sibling remains");
+        rejects(IllegalArgumentException.class, () -> n.bind(owner, node(Kind.TERMINAL, 1, 64, 0, 63)));
+        n.unbind(owner, top.id);
+        check(n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, 63)), "Last slot released");
+    }
+
+    private static IndustrialNetwork poweredPair(int dimension) {
+        UUID owner = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, dimension, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        n.setLoaded(root.id, true);
+        n.beginTopologyTick(1);
+        n.bindAdjacentSensor(owner, owner, node(Kind.SENSOR, 1, 64, dimension, Face.WEST.mask()));
+        n.bindAdjacentSensor(owner, owner, node(Kind.SENSOR, -1, 64, dimension, Face.EAST.mask()));
+        n.setPowered(true);
+        return n;
+    }
+
+    private static void sampling() {
+        IndustrialNetwork n = poweredPair(0);
+        Node a = n.boundNodes()
+            .get(1),
+            b = n.boundNodes()
+                .get(2);
+        Reading reading = new Reading(true, 1, 2);
+        check(n.poll(1, 100, sensor -> reading) == 2, "Pair sampled");
+        check(n.poll(1, 2, sensor -> { throw new AssertionError(); }) == 0, "Same tick cannot renew budget");
+        check(n.snapshot(a.id, 101).state == State.ACTIVE, "Age 100 valid");
+        check(
+            n.snapshot(a.id, 102).state == State.STALE && n.snapshot(a.id, 102).reading == null
+                && n.snapshot(a.id, 102).tick == 1,
+            "Age 101 hides the value");
+        check(n.poll(102, 2, sensor -> {
+            if (sensor == a) throw new IllegalStateException("failing machine");
+            return reading;
+        }) == 2, "Failure costs budget");
+        check(
+            n.snapshot(a.id, 102).state == State.ERROR && n.snapshot(a.id, 102).reading == null
+                && n.snapshot(b.id, 102).state == State.ACTIVE,
+            "Failed port isolated");
+        n.poll(103, 2, sensor -> reading);
+        check(n.snapshot(a.id, 103).state == State.ACTIVE, "Good sample recovers");
+        n.poll(104, 2, sensor -> {
+            n.unbind(n.owner(), sensor.id);
+            return reading;
+        });
+        check(n.sensorCount() == 1 && n.snapshot(b.id, 104).state == State.WAITING, "Detach cancels batch");
+    }
+
+    private static void scheduler() {
+        IndustrialNetwork[] networks = new IndustrialNetwork[97];
+        for (int i = 0; i < networks.length; ++i) networks[i] = poweredPair(i);
+        TelemetryScheduler scheduler = new TelemetryScheduler();
+        Set<UUID> seen = new HashSet<>();
+        for (int i = 0; i < 4; ++i) {
+            scheduler.beginTick();
+            for (IndustrialNetwork network : networks) {
+                scheduler.submit(network, node -> { throw new AssertionError("duplicate submission"); });
+                scheduler.submit(network, node -> {
+                    seen.add(node.id);
+                    return null;
+                });
+            }
+            check(scheduler.finishTick() == 64 && scheduler.finishTick() == 0, "One global budget");
+        }
+        check(seen.size() == 194, "Every sensor served despite constant submission order");
+        scheduler.beginTick();
+        check(scheduler.finishTick() == 0, "No current tick submission, no reads");
+        scheduler.beginTick();
+        scheduler.submit(networks[0], node -> { throw new AssertionError("unloaded controller"); });
+        scheduler.cancel(networks[0]);
+        check(scheduler.finishTick() == 0, "Cancellation");
+        scheduler.beginTick();
+        scheduler.submit(networks[1], node -> { throw new AssertionError("server stopped"); });
+        scheduler.clear();
+        check(scheduler.finishTick() == 0, "Server stop");
+    }
+
     public static void main(String[] args) {
         liveCables();
+        sensorFaces();
+        sampling();
+        scheduler();
         UUID owner = UUID.randomUUID();
         Node c = node(Kind.CONTROLLER, 0, 64, 0, 63);
         IndustrialNetwork n = new IndustrialNetwork(UUID.randomUUID(), owner, c);

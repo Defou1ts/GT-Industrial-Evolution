@@ -13,9 +13,15 @@ import net.minecraftforge.common.MinecraftForge;
 
 import org.apache.logging.log4j.LogManager;
 
+import com.gtie.domain.TelemetryScheduler;
+
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStoppedEvent;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import gregtech.api.GregTechAPI;
 
@@ -30,6 +36,18 @@ public final class GtieMod {
     public static final String ID = "gtie";
     public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
     public static Block dataCable;
+    static final TelemetryScheduler TELEMETRY = new TelemetryScheduler();
+
+    @SubscribeEvent
+    public void serverTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) TELEMETRY.beginTick();
+        else TELEMETRY.finishTick();
+    }
+
+    @Mod.EventHandler
+    public void stopped(FMLServerStoppedEvent event) {
+        TELEMETRY.clear();
+    }
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -53,6 +71,9 @@ public final class GtieMod {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
+        FMLCommonHandler.instance()
+            .bus()
+            .register(this);
         MonitoringCover.register(new ItemStack(monitoringCover));
         LogManager.getLogger(ID)
             .info("Registered gtie:monitoring_cover on {}", event.getSide());

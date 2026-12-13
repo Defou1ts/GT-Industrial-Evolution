@@ -13,6 +13,7 @@ import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Snapshot;
 
 import gregtech.api.enums.Textures;
 import gregtech.api.enums.TierEU;
@@ -37,6 +38,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     private UUID controllerId;
     private NBTBase invalidIdentity;
     private IndustrialNetwork network;
+    private GtTelemetryAdapter telemetry;
     private long lastTick = Long.MIN_VALUE;
 
     MTEIndustrialController() {
@@ -127,13 +129,20 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         if (!tile.isServerSide() || tile != getBaseMetaTileEntity() || tile.getMetaTileEntity() != this) return;
         if (tick == lastTick) return;
         lastTick = tick;
+        if (network != null && !network.canEdit(tile.getOwnerUuid())) {
+            // Revoke every live link without transferring the running network to a different owner.
+            GtieMod.TELEMETRY.cancel(network);
+            network.setLoaded(controllerId, false);
+            if (tile.isActive()) tile.setActive(false);
+            return;
+        }
         boolean active = false;
         if (tile.canAccessData() && !tile.isDead()
             && tile.getWorld() != null
             && tile.isAllowedToWork()
             && invalidIdentity == null
             && tile.getOwnerUuid() != null) {
-            if (network == null) attach(tile);
+            if (network == null || !network.controllerLoaded()) attach(tile);
             long stored = getEUVar(); // GT's public getStoredEU() masks over-capacity NBT.
             if (network.canEdit(tile.getOwnerUuid()) && stored >= 0 && stored <= CAPACITY) {
                 long remaining = network.consumePowerTick(stored, CAPACITY, COST);
@@ -145,6 +154,16 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             tile.getWorld()
                 .getTotalWorldTime());
         if (tile.isActive() != active) tile.setActive(active);
+        if (active && network.sensorCount() > 0) {
+            IndustrialNetwork current = network;
+            GtieMod.TELEMETRY.submit(current, sensor -> {
+                if (network != current || !canConfigure(current.owner())) {
+                    current.setPowered(false);
+                    return null;
+                }
+                return telemetry.readBound(current, sensor);
+            });
+        }
     }
 
     /** Server-side topology operation. Player interaction checks belong to the tool. */
@@ -170,6 +189,16 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             && network.canEdit(tile.getOwnerUuid());
     }
 
+    boolean configureSensor(UUID actor, Pos pos, ForgeDirection face, boolean remove) {
+        return canConfigure(actor) && telemetry.configure(network, pos, face, remove);
+    }
+
+    /** Authorize even cached values against the live host before exposing a snapshot. */
+    Snapshot sensorSnapshot(UUID actor, UUID id) {
+        if (!canConfigure(actor) || telemetry.boundMachine(network, network.sensor(id)) == null) return null;
+        return network.snapshot(id, GtieMod.TELEMETRY.tick());
+    }
+
     boolean topologyReady() {
         return network != null && network.topologyReady();
     }
@@ -193,6 +222,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             tile.getOwnerUuid(),
             new Node(controllerId, Kind.CONTROLLER, pos, 63));
         network.setLoaded(controllerId, true);
+        telemetry = new GtTelemetryAdapter(tile.getWorld(), network.owner());
     }
 
     @Override
@@ -212,7 +242,9 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     private void stop() {
         if (network != null) {
+            GtieMod.TELEMETRY.cancel(network);
             network.setLoaded(controllerId, false);
+            telemetry = null;
             network = null;
         }
         IGregTechTileEntity tile = getBaseMetaTileEntity();

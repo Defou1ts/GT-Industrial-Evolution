@@ -12,7 +12,8 @@
 - Development launches now stage Forge mappings automatically for CoFHCore and NEI. Fresh development servers default to loopback.
 - NET-003a adds non-ticking data cables with owner UUID, node UUID and reciprocal ports. The dedicated test covers explicit binding, split/rejoin and cold restart. Network membership is still transient.
 - NET-003b connects the Configuration Tool to server-authorized cable binding and unbinding. Added EN/RU/DE feedback, chunk unload checks and a shared traversal budget of 32 conductors per controller tick.
-- NET-004a registers the LV Monitoring Cover in GregTech. Server-side readings require a loaded machine, the owner and the installed sensor UUID on the requested face. Added EN/RU/DE names and a dedicated machine test. Network sampling is pending.
+- NET-004a registers the LV Monitoring Cover in GregTech. Server-side readings require a loaded machine, the owner and the installed sensor UUID on the requested face. Added EN/RU/DE names and a dedicated machine test.
+- NET-004b connects individual sensor faces to live cable paths via the GT side grid. Powered controllers share a bounded round-robin queue. Stale values and failed reads no longer expose old samples. Added EN/RU/DE feedback.
 - Runtime game integration and BQ import remain unfinished.
 
 ## 0.1.0-prealpha.3

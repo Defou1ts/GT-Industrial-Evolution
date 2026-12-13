@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import java.lang.ref.WeakReference;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -8,6 +9,9 @@ import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
+
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Node;
 
 import gregtech.api.covers.CoverContext;
 import gregtech.api.covers.CoverPlacer;
@@ -22,6 +26,53 @@ final class MonitoringCover extends Cover {
 
     private UUID nodeId;
     private NBTBase invalidData;
+    private WeakReference<IndustrialNetwork> link;
+    private Node binding;
+
+    boolean linkedTo(IndustrialNetwork network) {
+        return binding != null && link.get() == network && network.sensor(binding.id) == binding;
+    }
+
+    boolean bind(UUID actor, IndustrialNetwork network, Node sensor) {
+        if (sensor == null || !sensor.id.equals(nodeId) || !(getTile() instanceof BaseMetaTileEntity)) return false;
+        BaseMetaTileEntity host = (BaseMetaTileEntity) getTile();
+        if (host.getCoverAtSide(getSide()) != this || !actor.equals(host.getOwnerUuid())) return false;
+        IndustrialNetwork old = link == null ? null : link.get();
+        if (old != null && old.controllerLoaded() && linkedTo(old) && old.canEdit(actor)) return false;
+        detach();
+        if (!network.bindAdjacentSensor(actor, host.getOwnerUuid(), sensor)) return false;
+        binding = sensor;
+        link = new WeakReference<>(network);
+        return true;
+    }
+
+    boolean unbind(UUID actor, IndustrialNetwork network) {
+        if (!network.canEdit(actor) || !linkedTo(network)) return false;
+        detach();
+        return true;
+    }
+
+    private void detach() {
+        IndustrialNetwork network = link == null ? null : link.get();
+        if (network != null && linkedTo(network)) network.unbind(network.owner(), binding.id);
+        link = null;
+        binding = null;
+    }
+
+    @Override
+    public void onCoverRemoval() {
+        detach();
+    }
+
+    @Override
+    public void onCoverUnload() {
+        detach();
+    }
+
+    @Override
+    public void onBaseTEDestroyed() {
+        detach();
+    }
 
     static void register(ItemStack item) {
         CoverPlacer placer = CoverPlacer.builder()
@@ -75,6 +126,7 @@ final class MonitoringCover extends Cover {
 
     @Override
     protected void readDataFromNbt(NBTBase raw) {
+        detach();
         nodeId = null;
         invalidData = raw.copy();
         if (!(raw instanceof NBTTagCompound)) return;

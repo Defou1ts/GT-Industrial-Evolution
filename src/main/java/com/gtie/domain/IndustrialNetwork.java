@@ -2,6 +2,7 @@ package com.gtie.domain;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
@@ -19,6 +20,8 @@ public final class IndustrialNetwork {
     public static final int MACHINE_LIMIT = 32, CABLE_LIMIT = 256, TERMINAL_LIMIT = 4;
     public static final int TOPOLOGY_BUDGET = 32;
 
+    public static final int READS_PER_TICK = 2, MAX_SAMPLE_AGE = 100;
+
     public enum Kind {
         CONTROLLER,
         CABLE,
@@ -33,7 +36,9 @@ public final class IndustrialNetwork {
         WAITING,
         ACTIVE,
         IDLE,
-        UNAVAILABLE
+        UNAVAILABLE,
+        ERROR,
+        STALE
     }
 
     public enum Face {
@@ -147,12 +152,14 @@ public final class IndustrialNetwork {
     private final UUID id, owner;
     private final Node controller;
     private final Map<UUID, Node> nodes = new LinkedHashMap<>();
-    private final Map<Pos, Node> positions = new HashMap<>();
+    private final Map<Pos, Node[]> positions = new HashMap<>();
     private final Set<UUID> loaded = new HashSet<>(), reachable = new HashSet<>();
     private final Deque<Node> frontier = new ArrayDeque<>();
     private final Map<UUID, Snapshot> readings = new HashMap<>();
     private final List<UUID> sensors = new ArrayList<>();
     private int cursor;
+    private long pollTick = Long.MIN_VALUE;
+    private int pollRemaining;
     private long topologyTick = Long.MIN_VALUE;
     private int remaining;
     private boolean dirty = true, powered;
@@ -163,7 +170,7 @@ public final class IndustrialNetwork {
         this.controller = Objects.requireNonNull(controller);
         if (controller.kind != Kind.CONTROLLER) throw new IllegalArgumentException("Controller required");
         nodes.put(controller.id, controller);
-        positions.put(controller.pos, controller);
+        index(controller);
     }
 
     public UUID id() {
@@ -188,18 +195,22 @@ public final class IndustrialNetwork {
 
     /** Explicit live placement. The caller resolves the tile and its owner from a loaded server world. */
     public boolean bindAdjacentCable(UUID actor, UUID placedBy, Node cable) {
-        if (!canEdit(actor) || !canEdit(placedBy)
-            || cable == null
-            || cable.kind != Kind.CABLE
-            || !controllerLoaded()
-            || !canInsert(cable)
-            || !hasRoom(Kind.CABLE)) return false;
+        return cable != null && cable.kind == Kind.CABLE && bindAdjacent(actor, placedBy, cable);
+    }
+
+    public boolean bindAdjacentSensor(UUID actor, UUID machineOwner, Node sensor) {
+        return sensor != null && sensor.kind == Kind.SENSOR && bindAdjacent(actor, machineOwner, sensor);
+    }
+
+    private boolean bindAdjacent(UUID actor, UUID placedBy, Node node) {
+        if (!canEdit(actor) || !canEdit(placedBy) || !controllerLoaded() || !canInsert(node) || !hasRoom(node.kind))
+            return false;
         if (!topologyReady()) return false;
         for (Face face : Face.values()) {
-            Node other = reciprocalNeighbor(cable, face);
+            Node other = reciprocalNeighbor(node, face);
             if (other != null && other.conducts() && reachable.contains(other.id)) {
-                insert(cable);
-                loaded.add(cable.id);
+                insert(node);
+                loaded.add(node.id);
                 return true;
             }
         }
@@ -211,9 +222,35 @@ public final class IndustrialNetwork {
     }
 
     private boolean canInsert(Node node) {
-        return node.kind != Kind.CONTROLLER && node.pos.dimension == controller.pos.dimension
-            && !nodes.containsKey(node.id)
-            && !positions.containsKey(node.pos);
+        if (node.kind == Kind.CONTROLLER || node.pos.dimension != controller.pos.dimension
+            || nodes.containsKey(node.id)) return false;
+        Node[] slots = positions.get(node.pos);
+        return slots == null || (node.kind == Kind.SENSOR && slots[Integer.numberOfTrailingZeros(node.faces)] == null);
+    }
+
+    // A block reserves the entire position. Sensors on a GT host occupy independent face slots.
+    private void index(Node node) {
+        Node[] slots = positions.computeIfAbsent(node.pos, ignored -> new Node[6]);
+        if (node.kind == Kind.SENSOR) slots[Integer.numberOfTrailingZeros(node.faces)] = node;
+        else Arrays.fill(slots, node);
+    }
+
+    private void unindex(Node node) {
+        if (node.kind == Kind.SENSOR) {
+            Node[] slots = positions.get(node.pos);
+            slots[Integer.numberOfTrailingZeros(node.faces)] = null;
+            for (Node other : slots) if (other != null) return;
+        }
+        positions.remove(node.pos);
+    }
+
+    public Node sensor(UUID id) {
+        Node node = nodes.get(id);
+        return node != null && node.kind == Kind.SENSOR ? node : null;
+    }
+
+    public int sensorCount() {
+        return sensors.size();
     }
 
     private boolean hasRoom(Kind kind) {
@@ -225,7 +262,7 @@ public final class IndustrialNetwork {
 
     private void insert(Node node) {
         nodes.put(node.id, node);
-        positions.put(node.pos, node);
+        index(node);
         if (node.kind == Kind.SENSOR) sensors.add(node.id);
         invalidateTopology();
     }
@@ -235,7 +272,7 @@ public final class IndustrialNetwork {
         if (controller.id.equals(nodeId)) throw new IllegalArgumentException("Controller cannot be unbound");
         Node node = nodes.remove(nodeId);
         if (node == null) return;
-        positions.remove(node.pos);
+        unindex(node);
         loaded.remove(nodeId);
         readings.remove(nodeId);
         sensors.remove(nodeId);
@@ -281,10 +318,11 @@ public final class IndustrialNetwork {
 
     private Node reciprocalNeighbor(Node node, Face face) {
         if ((node.faces & face.mask()) == 0) return null;
-        Node other = positions.get(node.pos.adjacent(face));
-        if (other == null || (other.faces & face.opposite()
-            .mask()) == 0) return null;
-        return other;
+        Node[] slots = positions.get(node.pos.adjacent(face));
+        if (slots == null) return null;
+        Face opposite = face.opposite();
+        Node other = slots[opposite.ordinal()];
+        return other == null || (other.faces & opposite.mask()) == 0 ? null : other;
     }
 
     private void invalidateTopology() {
@@ -336,24 +374,38 @@ public final class IndustrialNetwork {
         if (!reachable.contains(sensorId)) return new Snapshot(State.DISCONNECTED, null, tick);
         if (!powered) return new Snapshot(State.NO_POWER, null, tick);
         Snapshot s = readings.get(sensorId);
-        return s == null ? new Snapshot(State.WAITING, null, tick) : s;
+        if (s == null) return new Snapshot(State.WAITING, null, tick);
+        if (s.reading != null && (tick < s.tick || tick - s.tick > MAX_SAMPLE_AGE))
+            return new Snapshot(State.STALE, null, s.tick);
+        return s;
     }
 
-    /** Round-robin, at most budget sensors examined per invocation. Caller sets cadence. */
+    /** Each examined slot spends budget, including disconnected and failing sensors. */
     public int poll(long tick, int budget, TelemetryPort port) {
         if (budget < 0) throw new IllegalArgumentException("Negative budget");
         Objects.requireNonNull(port);
-        if (!powered || !controllerLoaded() || !topologyReady()) return 0;
-        int reads = 0, steps = Math.min(budget, sensors.size());
+        if (tick < pollTick || !powered || !controllerLoaded() || !topologyReady()) return 0;
+        if (tick > pollTick) {
+            pollTick = tick;
+            pollRemaining = READS_PER_TICK;
+        }
+        int reads = 0, steps = Math.min(Math.min(budget, sensors.size()), pollRemaining);
+        pollRemaining -= steps;
         for (int i = 0; i < steps; i++) {
             UUID sensor = sensors.get(cursor);
             cursor = (cursor + 1) % sensors.size();
             if (!reachable.contains(sensor)) continue;
-            Reading r = port.read(nodes.get(sensor));
             reads++;
-            readings.put(
-                sensor,
-                new Snapshot(r == null ? State.UNAVAILABLE : r.active ? State.ACTIVE : State.IDLE, r, tick));
+            Snapshot result;
+            try {
+                Reading r = port.read(nodes.get(sensor));
+                result = new Snapshot(r == null ? State.UNAVAILABLE : r.active ? State.ACTIVE : State.IDLE, r, tick);
+            } catch (RuntimeException unavailable) {
+                result = new Snapshot(State.ERROR, null, tick);
+            }
+            // A lifecycle callback or failed live identity check can detach the sensor during a read.
+            if (dirty || !powered || !reachable.contains(sensor)) break;
+            readings.put(sensor, result);
         }
         return reads;
     }

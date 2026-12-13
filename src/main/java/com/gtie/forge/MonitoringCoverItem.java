@@ -19,7 +19,8 @@ final class MonitoringCoverItem extends ServerInteractionItem {
     }
 
     @Override
-    boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side) {
+    boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side, float hitX, float hitY,
+        float hitZ) {
         if (!player.isSneaking() || !(world.getTileEntity(pos.x, pos.y, pos.z) instanceof BaseMetaTileEntity))
             return false;
         if (!editable(player, world, pos, side, stack)

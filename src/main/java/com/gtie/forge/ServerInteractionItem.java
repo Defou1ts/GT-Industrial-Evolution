@@ -67,10 +67,12 @@ public abstract class ServerInteractionItem extends Item {
             || !(player.getDistanceSq(x + 0.5, y + 0.5, z + 0.5) <= RANGE_SQUARED)
             || !world.blockExists(x, y, z)) return true;
 
-        return useOnServer(stack, player, world, new Pos(player.dimension, x, y, z), side);
+        if (!(hitX >= 0 && hitX <= 1 && hitY >= 0 && hitY <= 1 && hitZ >= 0 && hitZ <= 1)) return true;
+        return useOnServer(stack, player, world, new Pos(player.dimension, x, y, z), side, hitX, hitY, hitZ);
     }
 
-    abstract boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side);
+    abstract boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side, float hitX,
+        float hitY, float hitZ);
 
     static boolean editable(EntityPlayer player, World world, Pos pos, int side, ItemStack stack) {
         return pos.dimension == world.provider.dimensionId && world.blockExists(pos.x, pos.y, pos.z)

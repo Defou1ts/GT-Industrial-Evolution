@@ -15,6 +15,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.util.GTUtility;
 
 /** Selection stays on the logical server. Item NBT never identifies or authorizes a network. */
 public final class ConfigurationTool extends ServerInteractionItem {
@@ -31,12 +32,20 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     @Override
-    boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side) {
+    boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side, float hitX, float hitY,
+        float hitZ) {
         TileEntity tile = world.getTileEntity(pos.x, pos.y, pos.z);
         MTEIndustrialController root = controller(tile);
         boolean cable = tile instanceof DataCableTile;
-        boolean diagnostic = player.isSneaking() && tile instanceof IGregTechTileEntity;
-        if (root == null && !cable && !diagnostic) return false;
+        IGregTechTileEntity machine = tile instanceof IGregTechTileEntity ? (IGregTechTileEntity) tile : null;
+        ForgeDirection clicked = ForgeDirection.getOrientation(side);
+        // A cable hides the cover. Use GT's edge/corner grid on a visible side of the host.
+        ForgeDirection face = GTUtility.determineWrenchingSide(clicked, hitX, hitY, hitZ);
+        boolean sensor = machine != null && root == null
+            && face != ForgeDirection.UNKNOWN
+            && machine.getCoverAtSide(face) instanceof MonitoringCover;
+        boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
+        if (root == null && !cable && !diagnostic && !sensor) return false;
 
         Session session = sessions.computeIfAbsent(player, ignored -> new Session());
         long now = world.getTotalWorldTime();
@@ -44,7 +53,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.nextUse = now + INTERVAL;
         if (root != null && !diagnostic) session.selection = null;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
-        if (diagnostic) return diagnose(player, world, (IGregTechTileEntity) tile, pos, side);
+        if (diagnostic) return diagnose(player, world, machine, pos, side);
+        if (sensor && (!player.getUniqueID()
+            .equals(machine.getOwnerUuid()) || !editable(player, world, pos, face.ordinal(), stack)))
+            return tell(player, "gtie.tool.denied");
         UUID actor = player.getUniqueID();
         if (root != null) {
             if (!root.canConfigure(actor)) return tell(player, "gtie.tool.denied");
@@ -61,6 +73,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
             || !selected.canConfigure(actor)) {
             session.selection = null;
             return tell(player, "gtie.tool.select");
+        }
+        if (sensor) {
+            boolean remove = player.isSneaking();
+            if (!remove && !selected.topologyReady()) return tell(player, "gtie.tool.updating");
+            if (!selected.configureSensor(actor, pos, face, remove)) return tell(player, "gtie.tool.sensor_rejected");
+            return tell(player, remove ? "gtie.tool.sensor_unbound" : "gtie.tool.sensor_bound");
         }
         if (player.isSneaking()) {
             return tell(player, selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");

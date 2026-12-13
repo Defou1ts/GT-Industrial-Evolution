@@ -10,16 +10,20 @@ import net.minecraft.util.IChatComponent;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Snapshot;
+import com.gtie.domain.IndustrialNetwork.State;
 import com.mojang.authlib.GameProfile;
 
 import cpw.mods.fml.common.eventhandler.Event.Result;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 /** Single-run fixture. Only this disposable test explicitly prepares and reloads its two non-spawn chunks. */
@@ -32,6 +36,9 @@ public final class ToolSmoke {
     private final DataCableTile near;
     private DataCableTile far;
     private final UUID farId;
+    private final BaseMetaTileEntity controller;
+    private final MTEIndustrialController root;
+    private UUID sensorId;
     private int ticks, waiting;
     private boolean unloaded, reloaded;
     private boolean denyItem, denyBlock;
@@ -48,6 +55,9 @@ public final class ToolSmoke {
         owner.setPosition(x + 0.5, Y + 1, z + 0.5);
         stranger.setPosition(x + 0.5, Y + 1, z + 0.5);
         placeController();
+        controller = (BaseMetaTileEntity) world.getTileEntity(x, Y, z);
+        root = (MTEIndustrialController) controller.getMetaTileEntity();
+        place(ItemList.Machine_MV_Macerator.get(1L), x + 3);
         place(new ItemStack(GtieMod.dataCable), x + 1);
         place(new ItemStack(GtieMod.dataCable), x + 2);
         near = DataCableTile.loadedAt(world, x + 1, Y, z);
@@ -84,12 +94,16 @@ public final class ToolSmoke {
     boolean tick() {
         // Hodgepodge can defer an unload for 600 ticks after terrain generation. Wait for the
         // actual Forge event, without requesting or touching the chunk while the unload is queued.
-        if (ticks == 52 && !unloaded) {
+        if (ticks >= 45 && ticks < 125 && controller.getStoredEU() < 128) {
+            require(controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "network power");
+        }
+        if (ticks == 80 && !unloaded) {
             require(++waiting <= 640, "no chunk unload event");
             return false;
         }
         switch (++ticks) {
             case 25:
+                installSensor();
                 click(stranger, x, false, "gtie.tool.denied");
                 click(owner, x, false, "gtie.tool.selected");
                 click(owner, x + 1, false, null);
@@ -104,6 +118,9 @@ public final class ToolSmoke {
                 click(owner, x + 1, false, "gtie.tool.denied");
                 owner.capabilities.allowEdit = true;
                 require(!near.connected(), "edit protection");
+                break;
+            case 34:
+                click(stranger, x + 3, false, "gtie.tool.denied");
                 break;
             case 37:
                 denyItem = true;
@@ -121,30 +138,75 @@ public final class ToolSmoke {
                 require(near.connected() && far.connected(), "tool connection");
                 break;
             case 45:
+                denyItem = true;
+                click(owner, x + 3, false, null);
+                denyItem = false;
+                click(owner, x + 3, false, "gtie.tool.sensor_bound");
+                expect(State.NO_POWER);
+                break;
+            case 48:
+                expect(State.IDLE);
+                require(root.sensorSnapshot(stranger.getUniqueID(), sensorId) == null, "foreign snapshot");
+                break;
+            case 49:
                 denyBlock = true;
                 click(owner, x + 1, true, null);
                 denyBlock = false;
                 require(near.connected(), "Forge block denial");
                 click(owner, x + 1, true, "gtie.tool.unbound");
                 require(!near.connected() && !far.connected(), "explicit split");
-                break;
-            case 49:
-                click(owner, x + 1, false, "gtie.tool.bound");
-                require(far.connected(), "tool rejoin");
-                world.theChunkProviderServer.unloadChunksIfNotNearSpawn((x + 2) >> 4, z >> 4);
+                expect(State.DISCONNECTED);
                 break;
             case 53:
+                click(owner, x + 1, false, "gtie.tool.bound");
+                require(far.connected(), "tool rejoin");
+                expect(State.WAITING);
+                break;
+            case 55:
+                expect(State.IDLE);
+                machine().setOwnerUuid(stranger.getUniqueID());
+                break;
+            case 56:
+                require(snapshot() == null, "owner changed");
+                machine().setOwnerUuid(owner.getUniqueID());
+                require(snapshot() == null, "no implicit transfer");
+                break;
+            case 57:
+                click(owner, x + 3, false, "gtie.tool.sensor_bound");
+                break;
+            case 61:
+                expect(State.IDLE);
+                click(owner, x + 3, true, "gtie.tool.sensor_unbound");
+                require(snapshot() == null, "explicit sensor unbind");
+                break;
+            case 65:
+                click(owner, x + 3, false, "gtie.tool.sensor_bound");
+                break;
+            case 69:
+                expect(State.IDLE);
+                require(machine().detachCover(ForgeDirection.WEST) != null && snapshot() == null, "sensor removal");
+                UUID previous = sensorId;
+                installSensor();
+                require(!previous.equals(sensorId) && snapshot() == null, "replacement sensor");
+                break;
+            case 73:
+                click(owner, x + 3, false, "gtie.tool.sensor_bound");
+                break;
+            case 77:
+                expect(State.IDLE);
+                world.theChunkProviderServer.unloadChunksIfNotNearSpawn((x + 2) >> 4, z >> 4);
+                break;
+            case 81:
                 require(!world.blockExists(x + 2, Y, z), "far chunk still loaded");
                 require(!far.connected(), "absent chunk still connected");
                 require(near.connected(), "near cable also disconnected");
-                MTEIndustrialController root = (MTEIndustrialController) ((BaseMetaTileEntity) world
-                    .getTileEntity(x, Y, z)).getMetaTileEntity();
+                require(snapshot() == null && !world.blockExists(x + 3, Y, z), "unloaded sensor");
                 require(
                     !root.bindCable(owner.getUniqueID(), new Pos(world.provider.dimensionId, x + 2, Y, z))
                         && !world.blockExists(x + 2, Y, z),
                     "unloaded cable not fetched");
                 break;
-            case 57:
+            case 85:
                 require(!world.blockExists(x + 2, Y, z), "unexpected chunk reload");
                 world.theChunkProviderServer.loadChunk((x + 2) >> 4, z >> 4);
                 require(world.blockExists(x + 2, Y, z), "fixture did not reload");
@@ -155,14 +217,45 @@ public final class ToolSmoke {
                 require(reloaded, "missing chunk load event");
                 click(owner, x + 2, false, "gtie.tool.bound");
                 require(far.connected(), "explicit rebind after chunk reload");
-                require(world.setBlockToAir(x, Y, z) && !far.connected(), "controller removal");
+                require(sensorId.equals(cover().nodeId()) && snapshot() == null, "cold sensor after reload");
+                break;
+            case 89:
+                click(owner, x + 3, false, "gtie.tool.sensor_bound");
+                break;
+            case 93:
+                expect(State.IDLE);
+                controller.disableWorking();
+                break;
+            case 94:
+                expect(State.NO_POWER);
+                controller.enableWorking();
+                break;
+            case 96:
+                expect(State.IDLE);
+                require(world.setBlockToAir(x + 3, Y, z), "remove monitored host");
+                break;
+            case 98:
+                require(snapshot() == null, "missing host still reported");
+                place(ItemList.Machine_MV_Macerator.get(1L), x + 3);
+                break;
+            case 123:
+                installSensor();
+                require(snapshot() == null, "replacement host inherited binding");
+                click(owner, x + 3, false, "gtie.tool.sensor_bound");
+                break;
+            case 126:
+                expect(State.IDLE);
+                require(world.setBlockToAir(x, Y, z) && !far.connected() && snapshot() == null, "controller removal");
                 placeController();
                 break;
-            case 82:
+            case 151:
                 click(owner, x + 1, false, "gtie.tool.select");
                 require(!near.connected(), "replaced controller invalidates selection");
                 MinecraftForge.EVENT_BUS.unregister(this);
-                for (int i = 2; i >= 0; --i) require(world.setBlockToAir(x + i, Y, z), "cleanup");
+                require(machine().detachCover(ForgeDirection.WEST) != null, "cleanup cover");
+                System.out.println(
+                    "GTIE PASS: server polling, protected sensor binding, split, owner, replacement and unload");
+                for (int i = 3; i >= 0; --i) require(world.setBlockToAir(x + i, Y, z), "cleanup");
                 System.out.println(
                     "GTIE PASS: tool authorization, split/rejoin, chunk unload/reload and replacement, wait ticks "
                         + waiting);
@@ -173,12 +266,51 @@ public final class ToolSmoke {
         return false;
     }
 
+    private BaseMetaTileEntity machine() {
+        require(world.blockExists(x + 3, Y, z), "machine chunk");
+        return (BaseMetaTileEntity) world.getTileEntity(x + 3, Y, z);
+    }
+
+    private MonitoringCover cover() {
+        return (MonitoringCover) machine().getCoverAtSide(ForgeDirection.WEST);
+    }
+
+    private void installSensor() {
+        ItemStack tool = owner.getHeldItem();
+        ItemStack item = new ItemStack(GtieMod.monitoringCover);
+        owner.inventory.mainInventory[owner.inventory.currentItem] = item;
+        owner.setSneaking(true);
+        // The west face is hidden by a cable. Click the west edge of the top face.
+        owner.theItemInWorldManager.activateBlockOrUseItem(owner, world, item, x + 3, Y, z, 1, 0.125F, 1, 0.5F);
+        owner.inventory.mainInventory[owner.inventory.currentItem] = tool;
+        sensorId = cover().nodeId();
+        require(item.stackSize == 0 && sensorId != null, "sensor installation");
+    }
+
+    private Snapshot snapshot() {
+        return root.sensorSnapshot(owner.getUniqueID(), sensorId);
+    }
+
+    private void expect(State state) {
+        Snapshot sample = snapshot();
+        require(
+            sample != null && sample.state == state,
+            "tick " + ticks + " expected " + state + " got " + (sample == null ? "none" : sample.state));
+        if (state == State.IDLE) {
+            require(
+                sample.reading != null && sample.reading.storedEU == machine().getStoredEU()
+                    && sample.reading.capacityEU == machine().getEUCapacity()
+                    && GtieMod.TELEMETRY.tick() - sample.tick <= 1,
+                "live macerator telemetry");
+        } else require(sample.reading == null, "stale value");
+    }
+
     private void click(Tester player, int target, boolean sneak, String expected) {
         player.last = null;
         player.setSneaking(sneak);
         ItemStack held = player.getHeldItem();
         boolean handled = player.theItemInWorldManager
-            .activateBlockOrUseItem(player, world, held, target, Y, z, 1, 0.5F, 0.5F, 0.5F);
+            .activateBlockOrUseItem(player, world, held, target, Y, z, 1, target == x + 3 ? 0.125F : 0.5F, 1, 0.5F);
         require(
             handled && java.util.Objects.equals(expected, player.last),
             "tick " + ticks + " expected " + expected + " got " + player.last);

@@ -6,6 +6,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -72,6 +73,31 @@ final class GtTelemetryAdapter implements TelemetryPort {
         IGregTechTileEntity machine = ownedMachine(world, sensor.pos, owner);
         ForgeDirection face = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
         return sensor.id.equals(installedId(machine, face)) ? sample(machine) : null;
+    }
+
+    boolean configure(IndustrialNetwork network, Pos pos, ForgeDirection side, boolean remove) {
+        IGregTechTileEntity machine = ownedMachine(world, pos, owner);
+        UUID id = installedId(machine, side);
+        if (id == null || !network.canEdit(owner)) return false;
+        MonitoringCover cover = (MonitoringCover) machine.getCoverAtSide(side);
+        return remove ? cover.unbind(owner, network)
+            : cover.bind(owner, network, new Node(id, Kind.SENSOR, pos, side.flag));
+    }
+
+    // Missing or replaced sensors can outlive the GT removal callbacks (e.g. direct block replacement).
+    IGregTechTileEntity boundMachine(IndustrialNetwork network, Node sensor) {
+        if (!network.canEdit(owner) || sensor == null || network.sensor(sensor.id) != sensor) return null;
+        IGregTechTileEntity machine = ownedMachine(world, sensor.pos, owner);
+        ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
+        if (sensor.id.equals(installedId(machine, side))
+            && ((MonitoringCover) machine.getCoverAtSide(side)).linkedTo(network)) return machine;
+        network.unbind(owner, sensor.id);
+        return null;
+    }
+
+    Reading readBound(IndustrialNetwork network, Node sensor) {
+        IGregTechTileEntity machine = boundMachine(network, sensor);
+        return machine == null ? null : sample(machine);
     }
 
     // Preserve owner-only hand diagnostics on bare machines without granting network access.

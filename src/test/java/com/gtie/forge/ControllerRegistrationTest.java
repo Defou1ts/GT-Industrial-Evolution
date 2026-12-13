@@ -60,6 +60,9 @@ public final class ControllerRegistrationTest {
             "gtie.tool.bound",
             "gtie.tool.unbound",
             "gtie.tool.rejected",
+            "gtie.tool.sensor_bound",
+            "gtie.tool.sensor_unbound",
+            "gtie.tool.sensor_rejected",
             "gtie.tool.updating");
     }
 
