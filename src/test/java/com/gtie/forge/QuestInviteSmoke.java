@@ -63,18 +63,22 @@ final class QuestInviteSmoke {
                 "missing reward");
         } else {
             require(parties.size() == 0 && !quests.containsKey(PAPER), "unexpected existing content");
-            paper = quests.createNew(PAPER);
-            paper.setProperty(NativeProps.NAME, "Invitation fixture");
-            TaskRetrieval retrieval = new TaskRetrieval();
-            retrieval.requiredItems.add(new BigItemStack(new ItemStack(Items.apple)));
-            paper.getTasks()
-                .add(0, retrieval);
-            RewardItem reward = new RewardItem();
-            reward.items.add(new BigItemStack(new ItemStack(Items.paper)));
-            paper.getRewards()
-                .add(0, reward);
-            SaveLoadHandler.INSTANCE.markDirty();
+            paper = createPaperQuest(PAPER, new RewardItem());
         }
+    }
+
+    static IQuest createPaperQuest(UUID id, RewardItem reward) {
+        IQuest quest = QuestDatabase.INSTANCE.createNew(id);
+        quest.setProperty(NativeProps.NAME, "Invitation fixture");
+        TaskRetrieval retrieval = new TaskRetrieval();
+        retrieval.requiredItems.add(new BigItemStack(new ItemStack(Items.apple)));
+        quest.getTasks()
+            .add(0, retrieval);
+        reward.items.add(new BigItemStack(new ItemStack(Items.paper)));
+        quest.getRewards()
+            .add(0, reward);
+        SaveLoadHandler.INSTANCE.markDirty();
+        return quest;
     }
 
     void tick(int step, MTEIndustrialController machine) {
@@ -135,16 +139,14 @@ final class QuestInviteSmoke {
         }
     }
 
-    private void submit(EntityPlayerMP player, UUID id, ItemStack input) {
-        IQuest quest = quests.get(id);
-        require(
-            quest.isUnlocked(player.getUniqueID()) && quest.canSubmit(player)
-                && player.inventory.getStackInSlot(0) == null,
-            "submission gate");
-        player.inventory.setInventorySlotContents(0, input.copy());
+    static void submit(EntityPlayerMP player, UUID id, ItemStack input) {
+        IQuest quest = QuestDatabase.INSTANCE.get(id);
+        int slot = player.inventory.getFirstEmptyStack();
+        require(quest.isUnlocked(player.getUniqueID()) && quest.canSubmit(player) && slot >= 0, "submission gate");
+        player.inventory.setInventorySlotContents(slot, input.copy());
         NetQuestAction.detectQuest(Collections.singleton(id), player);
-        require(ItemStack.areItemStacksEqual(input, player.inventory.getStackInSlot(0)), "consumed input");
-        player.inventory.setInventorySlotContents(0, null);
+        require(ItemStack.areItemStacksEqual(input, player.inventory.getStackInSlot(slot)), "consumed input");
+        player.inventory.setInventorySlotContents(slot, null);
         quest.update(player);
     }
 

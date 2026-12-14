@@ -80,3 +80,11 @@ BQ stores quest completion separately from task progress. [EventHandler.onPlayer
 **Open reward risk on BQ 3.8.92-GTNH.** If the joining player alone had claimed a reward, the party has no completion to copy back. A separate disposable test with `syncQuestRewards=false` observed that the player kept the item, lost the claim record and could qualify again after leaving and repeating the task. The check stopped at `canClaim=true`. No second item was requested.
 
 The generator checks all fragments before writing them. The test importer checks the raw reward list before loading either registry. All twelve network fragments must remain reward-free until one-time delivery survives a party reset. The single paper reward belongs to an unrelated synthetic test quest outside the network line. No pack defaults or BQ settings are changed.
+
+### Player receipt experiment
+
+Only the [receipt smoke modes](qa.md#betterquesting-player-receipts) register `gtiesmoke:paper`. On BQ 3.8.92-GTNH, [QuestInstance.canClaimBasically](https://github.com/GTNewHorizons/BetterQuesting/blob/17d5f92f74144594c2890babc051c52032b7ec40/src/main/java/betterquesting/questing/QuestInstance.java) can return true again after a party reset. Both claim actions check each reward. The test reward checks the live quest, personal retrieval, player identity, inventory space and receipt again in [claimReward0](https://github.com/GTNewHorizons/BetterQuesting/blob/17d5f92f74144594c2890babc051c52032b7ec40/src/main/java/bq_standard/rewards/RewardItem.java) before delegating to BQ.
+
+The server reserves one synthetic quest per player in `ForgeData.PlayerPersisted.gtiesmoke:paper`. The compound contains version 1, the player UUID and the quest UUID. Any existing entry or malformed parent blocks delivery. Minecraft saves the receipt and inventory in the same player file. Forge copies `PlayerPersisted` when cloning the player after death. BQ may continue to show an unclaimed completion because it has its own state.
+
+This test does not change standard BQ rewards. A lost or rolled-back player file can remove the receipt. An interruption between reservation and delivery could also strand a claim. Keep gameplay rewards disabled pending recovery and real multiplayer tests.

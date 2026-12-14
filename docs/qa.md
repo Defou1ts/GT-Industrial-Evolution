@@ -74,7 +74,7 @@ The domain suite also checks sensor-first recovery, missing and cancelled submis
 
 ## BetterQuesting tasks
 
-Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save`, `quest-merge`, `quest-party` and `quest-invite` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
+Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save`, `quest-merge`, `quest-party`, `quest-invite` and `quest-receipt` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
 
 Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five network events](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail.
 
@@ -162,6 +162,20 @@ python3 tools/check_quest_party.py
 4. For a separate [claim reset check](questbook.md#invitation-claims), use another disposable world. Give only the solo guest the synthetic completion and claim, with the leader's network quests as sync evidence. Check the guest's completion record, claim flag and item count after accepting. After leaving, repeat the detection and inspect `canClaim` without requesting a second payout. Reopened eligibility blocks one-time reward acceptance.
 
 These checks omit connected clients, invitation packets and real player inventory persistence. Never run them on a pack save.
+
+## BetterQuesting player receipts
+
+Use another fresh disposable loopback world with no connections, default inventory rules and reward sync disabled. The two modes register a [test-only paper reward](questbook.md#player-receipt-experiment). Save a copy of the stopped world between commands if you need to repeat the restore.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt-restore
+```
+
+1. The guest detects an apple. A full inventory must block the first claim without reserving the reward. After clearing the test stacks, allow one paper. The builder has seven network completions and no paper quest completion.
+2. Accept the invitation. Check that BQ erased the guest's claim while the paper remained. After sync, leave and detect again. Require BQ basic eligibility and reject ordinary, forced-choice and direct reward retries. A control with the same UUID and no player data must qualify. Never submit a claim for that control.
+3. Write and read the guest through Minecraft's player file handler. Repeat the checks on restart, then clone the guest with an empty inventory through the respawn path. The clone must keep the receipt and receive zero paper. The builder can independently earn and save one paper. The test profiles participate in synchronous detection without a network login.
+4. On stopped copies, check that a missing guest file, the wrong restore mode or repeating the first command prevents boot. Restore the original copy before the valid run. Never use pack saves.
 
 ## Network sprites and translations
 

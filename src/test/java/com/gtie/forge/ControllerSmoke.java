@@ -24,6 +24,7 @@ import com.gtie.domain.NetworkRegistry;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
+import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -46,6 +47,11 @@ public final class ControllerSmoke {
     private QuestWorldSmoke questWorld;
     private UUID owner;
     private int ticks;
+
+    @Mod.EventHandler
+    public void postInit(FMLPostInitializationEvent event) {
+        if (Boolean.getBoolean("gtie.questReceipt")) QuestReceiptSmoke.register();
+    }
 
     @Mod.EventHandler
     public void place(FMLServerStartedEvent event) throws IOException {
