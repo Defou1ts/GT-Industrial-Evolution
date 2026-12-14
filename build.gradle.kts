@@ -74,10 +74,18 @@ tasks.named<JavaExec>("runServer") {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore")
+    val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore",
+        "quest-seed", "quest-merge", "quest-reload")
     require(mode in modes) { "Use -PgtieSmoke or set it to ${modes.drop(1)}" }
-    val questWorld = mode == "quest-save" || mode == "quest-restore"
-    val stage = mode == "quests" || mode == "quest-save"
+    val populated = mode == "quest-merge" || mode == "quest-reload"
+    val questWorld = mode == "quest-save" || mode == "quest-restore" || populated
+    val stage = mode == "quests" || mode == "quest-save" || mode == "quest-merge"
+    val controllerMode = when (mode) {
+        "quests" -> ""
+        "quest-save", "quest-merge" -> "save"
+        "quest-restore", "quest-reload" -> "restore"
+        else -> mode
+    }
     if (stage) {
         val stageQuests by tasks.registering(Exec::class) {
             commandLine("python3", "tools/build_questbook.py")
@@ -89,14 +97,16 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     }
     val smokeDir = file("run/gtie-smoke")
     val world = smokeDir.resolve("gtie-smoke").toPath()
-    val questMarker = world.resolve("gtie-quest-save.passed")
+    val seed = smokeDir.resolve("quest-seed").toPath()
+    val questMarker = world.resolve(if (populated) "gtie-quest-merge.passed" else "gtie-quest-save.passed")
     val passed = smokeDir.resolve("controller.passed")
     tasks.named<JavaExec>("runServer") {
         classpath(sourceSets.test.get().output)
         workingDir(smokeDir)
-        if (stage || questWorld) classpath(questSmokeClasspath)
+        if (mode == "quests" || mode.startsWith("quest-")) classpath(questSmokeClasspath)
         if (questWorld) systemProperty("gtie.questWorld", "true")
-        systemProperty("gtie.smoke", if (mode == "quests") "" else mode.removePrefix("quest-"))
+        if (populated) systemProperty("gtie.populated", "true")
+        systemProperty("gtie.smoke", controllerMode)
         timeout.set(Duration.ofMinutes(10))
         doFirst {
             val settings = Properties()
@@ -105,17 +115,34 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                 settings.getProperty("level-name") == "gtie-smoke") {
                 "The GTIE smoke test requires a loopback-only disposable gtie-smoke world"
             }
-            if (stage) {
+            if (stage || mode == "quest-seed") {
                 check(Files.notExists(world, LinkOption.NOFOLLOW_LINKS)) {
                     "Quest smoke requires a fresh disposable world"
                 }
             }
-            if (mode == "quest-restore") {
+            if (mode == "quest-seed") {
+                check(Files.notExists(seed, LinkOption.NOFOLLOW_LINKS)) { "Preserve the previous quest-seed first" }
+            }
+            if (mode == "quest-merge") {
+                check(Files.isDirectory(seed, LinkOption.NOFOLLOW_LINKS) &&
+                    Files.isRegularFile(seed.resolve("gtie-quest-seed.passed"), LinkOption.NOFOLLOW_LINKS)) {
+                    "Quest merge requires a successful disposable quest-seed"
+                }
+                // Copy only the stopped fixture into a fresh world. Never follow links or replace a file.
+                Files.walk(seed).use { paths ->
+                    paths.forEach { source ->
+                        check(Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) ||
+                            Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) { "Unexpected seed entry" }
+                        Files.copy(source, world.resolve(seed.relativize(source)), LinkOption.NOFOLLOW_LINKS)
+                    }
+                }
+            }
+            if (mode == "quest-restore" || mode == "quest-reload") {
                 check(Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(questMarker, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(world.resolve("betterquesting/QuestDatabase.json")) &&
                     Files.isDirectory(world.resolve("betterquesting/QuestProgress"))) {
-                    "Quest restore requires a successful quest-save in this disposable world"
+                    "Quest restore requires a successful matching save in this disposable world"
                 }
             }
             if (mode == "migrate") {
@@ -127,7 +154,11 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         }
         doLast {
             check(passed.isFile) { "The GTIE controller smoke test did not complete. Inspect the server log." }
-            if (mode == "quest-save") Files.createFile(questMarker)
+            if (mode == "quest-seed") {
+                Files.createFile(world.resolve("gtie-quest-seed.passed"))
+                Files.move(world, seed)
+            }
+            if (mode == "quest-save" || mode == "quest-merge") Files.createFile(questMarker)
         }
     }
 }

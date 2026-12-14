@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 
 import build_questbook as book
+import check_quest_merge as merge
 
 
 EXPECTED_EVENTS = {
@@ -216,3 +217,42 @@ class QuestExportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unexpected staged quests'):
             book.stage_quests(self.chapters, self.quests, self.out)
         self.assertEqual('{}', extra.read_text(encoding='utf-8'))
+
+
+class SavedQuestTest(unittest.TestCase):
+    def test_reindexing_is_safe_but_duplicate_uuid_is_not(self):
+        line = {'questLineIDHigh:4': -1, 'questLineIDLow:4': 7, 'order:3': 1}
+        original = merge.by_uuid({'0:10': line}, 'questLineID')
+        moved = merge.by_uuid({'2:10': line}, 'questLineID')
+        self.assertEqual([read_id(line, 'questLineID')], list(moved))
+        merge.preserved(original, moved, 'line')
+        with self.assertRaisesRegex(ValueError, 'duplicate questLineID'):
+            merge.by_uuid({'0:10': line, '1:10': dict(line)}, 'questLineID')
+        with self.assertRaisesRegex(ValueError, 'original line'):
+            merge.preserved(original, merge.by_uuid({'2:10': {**line, 'order:3': 0}}, 'questLineID'), 'line')
+
+    def test_missing_or_changed_progress(self):
+        def record(count):
+            return merge.by_uuid({'0:10': {'questIDHigh:4': 3, 'questIDLow:4': 2,
+                                           'tasks:9': {'0:10': {'userProgress:9': {'0:10': {'data:11': [count]}}}}}})
+
+        original = record(1)
+        for changed in ({}, record(0), record(2)):
+            with self.assertRaisesRegex(ValueError, 'original progress'):
+                merge.preserved(original, changed, 'progress')
+
+    def test_saved_retrieval_requires_the_same_owner_at_every_level(self):
+        completion = {'uuid:8': 'owner'}
+        task = {'completeUsers:9': {'0:8': 'owner'}, 'userProgress:9': {'0:10': {'uuid:8': 'owner', 'data:11': [1]}}}
+        row = {'completed:9': {'0:10': completion}, 'tasks:9': {'0:10': task}}
+        merge.check_credit(row, 'owner', True)
+        for field, key in ((completion, 'uuid:8'), (task['completeUsers:9'], '0:8'),
+                           (task['userProgress:9']['0:10'], 'uuid:8')):
+            field[key] = 'other'
+            with self.assertRaises(ValueError):
+                merge.check_credit(row, 'owner', True)
+            field[key] = 'owner'
+        row['completed:9'].clear()
+        task['completeUsers:9'].clear()
+        with self.assertRaisesRegex(ValueError, 'unexpected retrieval progress'):
+            merge.check_credit(row, 'owner', False)

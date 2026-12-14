@@ -59,6 +59,13 @@ public final class ControllerSmoke {
         require(prototype instanceof MTEIndustrialController, "registered controller");
         ItemStack stack = prototype.getStackForm(1);
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
+        if ("quest-seed".equals(mode)) {
+            PopulatedQuestSmoke.seed(player);
+            FMLCommonHandler.instance()
+                .bus()
+                .register(this);
+            return;
+        }
         String staging = System.getProperty("gtie.questStaging");
         if (Boolean.getBoolean("gtie.questWorld")) {
             questWorld = new QuestWorldSmoke(player, restore, staging);
@@ -118,6 +125,10 @@ public final class ControllerSmoke {
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent event) throws IOException {
         if (event.phase != TickEvent.Phase.END) return;
+        if ("quest-seed".equals(mode)) {
+            if (++ticks == 1) pass();
+            return;
+        }
         if (recipes != null || tool != null) {
             if (recipes != null && recipes.tick()) recipes = null;
             if (tool != null && tool.tick()) tool = null;

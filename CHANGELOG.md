@@ -27,7 +27,8 @@
 - QUEST-001a adds `network.diagnose` in EN/RU/DE. Show a real cable split on the owner's terminal, then recover a fresh reading from the same loaded sensor. Added checks for hidden rows, replacement cables, chunk unloads and unauthorized claims.
 - QUEST-001a stages the twelfth network quest, `network.expand`, in EN/RU/DE. Eight distinct machines must report to the same powered MK I. Extra covers on a machine and cached readings from a former owner cannot earn credit.
 - QUEST-001b generates the localized Eyes of Industry line and adds opt-in `quest-save` and `quest-restore` checks. A disposable server world preserves seven completions and unlocks telemetry after a fresh connection and terminal retrieval. No automatic installation.
-- Full-pack Survival progression, existing-world BQ integration, further milestones, teams and reward checks remain pending.
+- QUEST-001b tests an append to a copy of a populated BetterQuesting world. It checks line order, duplicate imports, conflicting IDs and preservation of completed and partial progress for two test players across restart.
+- Full-pack Survival progression, historical saves, further milestones, teams and reward checks remain pending.
 
 ## 0.1.0-prealpha.3
 - Industrial network and milestone ledger, domain tests, design and CI.

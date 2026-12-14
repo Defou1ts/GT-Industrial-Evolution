@@ -74,7 +74,7 @@ The domain suite also checks sensor-first recovery, missing and cancelled submis
 
 ## BetterQuesting tasks
 
-Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. Both `quests` and `quest-save` need Python on the server launch path. Normal smoke and production launches do not require BQ.
+Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save` and `quest-merge` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
 
 Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five network events](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail.
 
@@ -106,6 +106,26 @@ gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-restore
 3. Compare the two saved `betterquesting/QuestDatabase.json` and `QuestProgress/<uuid>.json` snapshots. Check unchanged line membership and seven original completion records, then two new records for connection and terminal. Repeating `quest-save` against an existing world or `quest-restore` without the marker must fail before Minecraft starts.
 
 `QuestWorldSmoke` uses the registered listeners. It registers a quest cache for the Forge fake player and invokes BQ's `IQuest.update` after checking unlock, submission and task completion, following the passive check in `EventHandler.onLivingUpdate`. This does not exercise real login, client synchronization, the automatic check interval or a party. Use fresh worlds for independent tests. Never run these modes on a production save.
+
+## Populated BetterQuesting world
+
+This separate test uses synthetic Standard Expansion quests and two Forge fake players. Use the same loopback setup. Preserve previous fixtures while the server is stopped. Start with neither `gtie-smoke` nor `quest-seed` inside the smoke directory. Do not supply an external save.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-seed
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-merge
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-reload
+python3 tools/check_quest_merge.py
+```
+
+1. Seed creates a new, empty test world, adds Orchard before Woodshop and saves two players. The owner has two apples and one of four sticks credited. The other player has one of two apples credited. After clean shutdown Gradle marks the world and moves it to the unused sibling `quest-seed`.
+2. Merge requires a marked seed and an absent destination. It copies the stopped world without following links. Only the copy is launched. Four detached conflict cases must leave their targets unchanged. Expect two original quests and lines on load, followed by one appended network line, seven network completions and an unchanged retry.
+3. Reload requires the merge marker. It must load fourteen quests in three lines without the generator, verify both original players and unlock telemetry after connection and terminal retrieval. The ordinary `quest-restore` mode must refuse this copy. Repeating `quest-merge` with the destination present must also fail before startup.
+4. Run the read-only comparison after shutdown. It indexes saved records by UUID and checks the original definitions, line order, settings, player records and nine network completions for the owner only. Preserve both fixtures before repeating the test.
+
+For a separate development client check, read the stopped copy's `betterquesting/QuestDatabase.json` with BQ's `NBTConverter` into detached quest and line registries at the main menu. Supply the staged language files as a resource domain. After each EN/RU/DE reload verify fourteen quests, the Orchard, Woodshop and Eyes of Industry order, the network translations, five event labels and fifteen prerequisite links.
+
+This covers a populated development save. Test historical GTNH pack backups, real logins, parties and rewards separately. BQ's `ParticipantInfo` skips party sharing for Forge fake players.
 
 ## Network sprites and translations
 
