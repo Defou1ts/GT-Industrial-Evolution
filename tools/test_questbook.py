@@ -10,6 +10,7 @@ from unittest.mock import patch
 import build_questbook as book
 import check_quest_merge as merge
 import check_quest_party as party
+import check_quest_telemetry as telemetry
 
 
 EXPECTED_EVENTS = {
@@ -272,6 +273,57 @@ class SavedQuestTest(unittest.TestCase):
         task['completeUsers:9'].clear()
         with self.assertRaisesRegex(ValueError, 'unexpected retrieval progress'):
             merge.check_credit(row, 'owner', False)
+
+
+class SavedTelemetryTest(unittest.TestCase):
+    def snapshot(self, observed):
+        player = party.BUILDER
+        pending = {'network.diagnose', 'network.expand'}
+        if not observed:
+            pending.update(('network.connect', 'network.terminal', 'network.telemetry'))
+        quests, entries, progress = {}, {}, {}
+        for i, key in enumerate(book.STAGED):
+            qid = book.uid('quest/' + key)
+            quests[qid] = {'rewards:9': {}}
+            entries[f'{i}:10'] = book.idparts('quest/' + key)
+            task_id = 'gtie:' + EXPECTED_EVENTS[key][0] if key in EXPECTED_EVENTS else 'bq_standard:retrieval'
+            users, completed = {}, {}
+            if key not in pending:
+                completed['0:10'] = {'uuid:8': player, 'timestamp:4': 100 + i, 'claimed:1': 0}
+                users['0:8'] = player
+            progress[qid] = {'completed:9': completed,
+                             'tasks:9': {'0:10': {'taskID:8': task_id, 'completeUsers:9': users}}}
+        lines = {book.uid(book.LINE_KEY): {'quests:9': entries}}
+        return {'build:8': '3.8.92-GTNH'}, quests, lines, {player: progress}
+
+    def setUp(self):
+        self.before, self.after, self.final = self.snapshot(False), self.snapshot(True), self.snapshot(True)
+        self.event = self.after[3][party.BUILDER][book.uid('quest/network.telemetry')]
+
+    def verify(self):
+        with patch.object(telemetry, 'read_world', side_effect=[self.before, self.after, self.final]):
+            telemetry.verify(Path('saved'), Path('restored'), Path('verified'))
+
+    def test_only_three_new_completions(self):
+        self.verify()
+        self.before[3][party.BUILDER][party.POWER]['completed:9']['0:10']['timestamp:4'] += 1
+        with self.assertRaisesRegex(ValueError, 'earlier or pending progress'):
+            self.verify()
+
+    def test_no_foreign_or_substituted_telemetry_task(self):
+        task = self.event['tasks:9']['0:10']
+        task['completeUsers:9']['0:8'] = party.GUEST
+        with self.assertRaisesRegex(ValueError, 'task ownership'):
+            self.verify()
+        task['completeUsers:9']['0:8'] = party.BUILDER
+        task['taskID:8'] = 'gtie:sensors_connected'
+        with self.assertRaisesRegex(ValueError, 'wrong saved task'):
+            self.verify()
+
+    def test_reload_cannot_overwrite_completion_time(self):
+        self.event['completed:9']['0:10']['timestamp:4'] += 1
+        with self.assertRaisesRegex(ValueError, 'changed on verification'):
+            self.verify()
 
 
 class SavedPartyTest(unittest.TestCase):

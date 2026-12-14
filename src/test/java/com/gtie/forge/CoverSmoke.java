@@ -271,6 +271,10 @@ final class CoverSmoke {
             "stale reading immediately after manual migration");
     }
 
+    BaseMetaTileEntity macerator() {
+        return macerator;
+    }
+
     void checkRecoveredSensor() {
         MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
         Snapshot snapshot = root.sensorSnapshot(owner.getUniqueID(), remote.id);

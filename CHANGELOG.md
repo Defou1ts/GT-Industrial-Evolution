@@ -32,6 +32,7 @@
 - QUEST-001b checks invitation revocation, joining, leaving, rejoining and claim state across restart. BQ 3.8.92 can reopen eligibility after a solo claim is reset on joining. GTIE staging and test import reject rewards until one-time delivery is safe.
 - QUEST-001b adds a test-only player receipt for one synthetic paper reward. Dedicated checks cover inventory capacity, party reset, repeated requests, player file reload, restart, respawn and independent claims by two profiles. Gameplay quests remain reward-free.
 - QUEST-001b tests interrupted grants before and after inventory insertion. A separate world journal blocks duplicate paper on retry, restart and player-only rollback. Uncertain grants remain locked. The experiment does not enable payouts in the network chapter.
+- QUEST-001b checks telemetry from a covered MV macerator in the owner's restored terminal with the registered BetterQuesting listener. A third launch and a read-only snapshot check verify ten owner completions, unchanged timestamps and no foreign task credit.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

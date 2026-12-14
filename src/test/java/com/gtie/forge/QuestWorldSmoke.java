@@ -1,6 +1,8 @@
 package com.gtie.forge;
 
 import static com.gtie.forge.NetworkMilestone.CONNECT;
+import static com.gtie.forge.NetworkMilestone.DIAGNOSE;
+import static com.gtie.forge.NetworkMilestone.EXPAND;
 import static com.gtie.forge.NetworkMilestone.POWER;
 import static com.gtie.forge.NetworkMilestone.TELEMETRY;
 import static com.gtie.forge.QuestChapter.LINE;
@@ -12,7 +14,11 @@ import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
+
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.mojang.authlib.GameProfile;
 
 import betterquesting.api.api.ApiReference;
 import betterquesting.api.api.QuestingAPI;
@@ -26,8 +32,9 @@ import betterquesting.questing.QuestDatabase;
 import betterquesting.questing.QuestLineDatabase;
 import betterquesting.storage.QuestSettings;
 import gregtech.api.GregTechAPI;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 
-/** Test-only live BQ progression across two dedicated launches. Never load pack defaults. */
+/** Test-only live BQ progression across dedicated launches. Never load pack defaults. */
 final class QuestWorldSmoke {
 
     static final UUID TRANSCEIVER = UUID.fromString("8a43c3eb-ca87-5498-8af9-2450ae862d23");
@@ -44,16 +51,17 @@ final class QuestWorldSmoke {
     private final FakePlayer player;
     private final UUID owner;
     private final boolean populated = Boolean.getBoolean("gtie.populated");
-    private final UUID foreign = populated ? PopulatedQuestSmoke.OTHER : UUID.randomUUID();
+    private final UUID foreign = populated ? PopulatedQuestSmoke.OTHER : new UUID(4, 7);
+    private TelemetrySmoke telemetry;
     private QuestChapter retry;
     private final QuestPartySmoke party;
     private final QuestInviteSmoke invite;
     private final QuestReceiptSmoke receipt;
     private final boolean restore;
 
-    QuestWorldSmoke(FakePlayer player, boolean restore, String staging) {
+    QuestWorldSmoke(FakePlayer player, String mode, String staging) {
         this.player = player;
-        this.restore = restore;
+        restore = !"save".equals(mode);
         owner = player.getUniqueID();
         check(owner.equals(QuestingAPI.getQuestingUUID(player)), "player identity");
         check(
@@ -71,6 +79,11 @@ final class QuestWorldSmoke {
             return;
         }
         party = null;
+        if ("quest-verify".equals(mode)) {
+            checkTelemetry();
+            System.out.println("GTIE PASS: BQ world reloaded ten owner completions, diagnosis unlocked");
+            return;
+        }
         checkProgress(restore);
         // Forge fake players never join the world, so register the cache used by the BQ Detect action.
         String cache = QuestCache.LOC_QUEST_CACHE.toString();
@@ -149,11 +162,16 @@ final class QuestWorldSmoke {
     }
 
     private void checkProgress(boolean saved) {
+        checkProgress(saved, false);
+    }
+
+    private void checkProgress(boolean saved, boolean observed) {
         if (populated) PopulatedQuestSmoke.verify(owner);
         for (UUID id : lines.get(LINE)
             .keySet()) {
             IQuest q = quests.get(id);
-            boolean done = saved && SAVED.contains(id);
+            boolean done = (saved && SAVED.contains(id))
+                || (observed && (TELEMETRY.parents.contains(id) || TELEMETRY.quest.equals(id)));
             check(
                 q.isComplete(owner) == done && q.getTasks()
                     .getValue(0)
@@ -172,6 +190,36 @@ final class QuestWorldSmoke {
                 && !quests.get(CONNECT.quest)
                     .isUnlocked(foreign),
             "connection unlock");
+    }
+
+    private void checkTelemetry() {
+        checkProgress(true, true);
+        check(
+            quests.get(DIAGNOSE.quest)
+                .isUnlocked(owner)
+                && !quests.get(DIAGNOSE.quest)
+                    .isUnlocked(foreign)
+                && !quests.get(EXPAND.quest)
+                    .isUnlocked(owner),
+            "diagnosis gate");
+    }
+
+    boolean observeTelemetry(int step, BaseMetaTileEntity controller, BaseMetaTileEntity macerator) {
+        if (!Boolean.getBoolean("gtie.questTelemetry")) return true;
+        if (step == 1) {
+            WorldServer world = (WorldServer) controller.getWorld();
+            TerminalTile terminal = (TerminalTile) NetworkTile
+                .loadedAt(world, controller.xCoord - 1, controller.yCoord, controller.zCoord, Kind.TERMINAL);
+            check(terminal != null, "restored terminal");
+            FakePlayer stranger = new FakePlayer(world, new GameProfile(foreign, "GTIE-Other"));
+            player.setPosition(terminal.xCoord + 0.5, terminal.yCoord + 1, terminal.zCoord + 0.5);
+            stranger.setPosition(player.posX, player.posY, player.posZ);
+            telemetry = TelemetrySmoke.live(player, stranger, terminal, macerator);
+        }
+        if (!telemetry.tick()) return false;
+        checkTelemetry();
+        System.out.println("GTIE PASS: BQ world observed recipe, ten owner completions, diagnosis unlocked");
+        return true;
     }
 
     void tick(int step, MTEIndustrialController machine) {

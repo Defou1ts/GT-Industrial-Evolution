@@ -94,16 +94,25 @@ For a separate development client check, supply the three generated `bq-lang` fi
 
 ## Live BetterQuesting restart
 
-Use the same isolated server settings. Start with no world folder, back up any previous fixture while stopped and keep the same working directory and mod version for both runs.
+Use the same isolated server settings. Start with no world folder, back up any previous fixture while stopped and keep the same working directory and mod version for all three runs. Copy each snapshot only after a successful shutdown.
 
 ```sh
+set -e
+snapshots=$(mktemp -d)
+world=run/gtie-smoke/gtie-smoke
 gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-save
+cp -R "$world" "$snapshots/saved"
 gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-restore
+cp -R "$world" "$snapshots/restored"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-verify
+python3 tools/check_quest_telemetry.py "$snapshots/saved" "$snapshots/restored" "$world"
 ```
 
 1. The first command requires a new world and empty live BQ registries. Check one line with twelve quests, fifteen prerequisite links and edit mode off. The fake owner uses Detect with non-consuming inventory stacks. An early controller and a debit before the controller retrieval must fail. Six retrievals and the next paid tick should unlock connection. BQ must save seven completions for one UUID. Keep the disabled controller, cables, terminal, macerator and the fixture identity files for the second launch.
 2. Restore requires the successful save marker inside the test world and the BQ database and progress directory. It does not run the generator. Require seven task and quest completions before enabling the controller. A fresh cable sample must complete connection. Telemetry must remain locked until the terminal retrieval and remain locked for another UUID. Expect the automatic cold rejoin marker and a clean shutdown.
-3. Compare the two saved `betterquesting/QuestDatabase.json` and `QuestProgress/<uuid>.json` snapshots. Check unchanged line membership and seven original completion records, then two new records for connection and terminal. Repeating `quest-save` against an existing world or `quest-restore` without the marker must fail before Minecraft starts.
+3. During restore, require the same physical macerator and its DOWN sensor in the owner's server terminal. The fake stranger at the same distance must be denied. Process one quartz block into four Nether Quartz dusts using 128 V packets through the GT API. Check net EU and duration at recipe completion and the MK I debit on each tick. Hide the ACTIVE row, restore it during processing and wait for IDLE after output. Only the owner earns telemetry. A repeated page must preserve the completion time. The terminal timing measures local send and decode including the server observation, excluding network transport and client rendering.
+4. `quest-verify` reloads the saved BQ registries without importing or running the recipe again. Require ten owner tasks and completions. Diagnosis should be unlocked and incomplete. Expansion stays locked. The read-only script compares settings, definitions, line membership and player records by UUID. Only connection, terminal and telemetry may change on restore. Verification must preserve all progress including timestamps.
+5. On stopped copies, try `quest-verify` before the successful restore and `quest-restore` again after it. Both must fail before Minecraft launches and preserve the world byte for byte. A repeated save or restore without a matching save marker must also fail.
 
 `QuestWorldSmoke` uses the registered listeners. It registers a quest cache for the Forge fake player and invokes BQ's `IQuest.update` after checking unlock, submission and task completion, following the passive check in `EventHandler.onLivingUpdate`. This does not exercise real login, client synchronization, the automatic check interval or a party. Use fresh worlds for independent tests. Never run these modes on a production save.
 

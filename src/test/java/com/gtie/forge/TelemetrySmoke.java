@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.AbstractMap;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -26,24 +27,37 @@ import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.util.GTOreDictUnificator;
 
-/** Observe a real MV macerator through the owner's server container and the detached BQ import. */
+/** Observe a real MV macerator through the owner's server container in either BQ fixture. */
 final class TelemetrySmoke {
 
+    private static final int TIMEOUT = 340;
+    private final long[] pageNanos = new long[TIMEOUT / TerminalSession.INTERVAL];
+    private int pages;
     private final FakePlayer player;
     private final UUID owner, foreign;
     private final BaseMetaTileEntity tile;
     private final MTEBasicMachine machine;
     private final TerminalSmoke terminal;
+    private final ForgeDirection face;
     private final Map<UUID, IQuest> worldQuests;
     private final IQuest quest;
     private final ITask task;
     private final BiConsumer<MTEIndustrialController, UUID> original;
     private int ticks, start, duration, eut, supplied, activePages, events;
-    private boolean output, credited;
+    private boolean output;
+    private long creditedAt;
     private byte[] request;
 
-    TelemetrySmoke(FakePlayer player, FakePlayer stranger, TerminalTile endpoint, BaseMetaTileEntity tile,
-        QuestDatabase imported, Map<UUID, IQuest> worldQuests) {
+    static TelemetrySmoke live(FakePlayer player, FakePlayer stranger, TerminalTile endpoint, BaseMetaTileEntity tile) {
+        // Use only the registered listener and the prerequisites earned in this world.
+        IQuest liveQuest = QuestDatabase.INSTANCE.get(NetworkMilestone.TELEMETRY.quest);
+        check(liveQuest.isUnlocked(player.getUniqueID()) && liveQuest.canSubmit(player), "live prerequisites");
+        liveQuest.detect(player);
+        return new TelemetrySmoke(player, stranger, endpoint, tile, ForgeDirection.DOWN, liveQuest, null);
+    }
+
+    private TelemetrySmoke(FakePlayer player, FakePlayer stranger, TerminalTile endpoint, BaseMetaTileEntity tile,
+        ForgeDirection face, IQuest quest, Map<UUID, IQuest> worldQuests) {
         this.player = player;
         owner = player.getUniqueID();
         foreign = stranger.getUniqueID();
@@ -51,10 +65,11 @@ final class TelemetrySmoke {
         machine = (MTEBasicMachine) tile.getMetaTileEntity();
         check(machine.getRecipeMap() == RecipeMaps.maceratorRecipes && tile.getStoredEU() == 0, "fresh macerator");
         terminal = new TerminalSmoke(player, stranger, endpoint);
+        this.face = face;
         this.worldQuests = worldQuests;
 
         NetworkMilestone event = NetworkMilestone.TELEMETRY;
-        quest = imported.get(event.quest);
+        this.quest = quest;
         check(
             quest.getRequirements()
                 .equals(event.parents)
@@ -66,6 +81,23 @@ final class TelemetrySmoke {
         task = quest.getTasks()
             .getValue(0);
         check(task instanceof NetworkQuestTask && event.task.equals(task.getFactoryID()), "task factory");
+        check(!task.isComplete(owner) && !quest.isComplete(owner) && !task.isComplete(foreign), "premature credit");
+        original = event.listener;
+        check(original != null, "missing listener");
+    }
+
+    TelemetrySmoke(FakePlayer player, FakePlayer stranger, TerminalTile endpoint, BaseMetaTileEntity tile,
+        QuestDatabase imported, Map<UUID, IQuest> worldQuests) {
+        this(
+            player,
+            stranger,
+            endpoint,
+            tile,
+            ForgeDirection.WEST,
+            imported.get(NetworkMilestone.TELEMETRY.quest),
+            worldQuests);
+        check(imported != QuestDatabase.INSTANCE && worldQuests != null, "expected detached import");
+        NetworkMilestone event = NetworkMilestone.TELEMETRY;
         for (UUID id : event.parents) {
             IQuest parent = imported.get(id);
             if (!parent.isComplete(owner)) parent.setComplete(owner, System.currentTimeMillis());
@@ -73,8 +105,6 @@ final class TelemetrySmoke {
         }
         task.detect(new ParticipantInfo(player), new AbstractMap.SimpleImmutableEntry<>(event.quest, quest));
         check(!task.isComplete(owner), "manual detection");
-        original = event.listener;
-        check(original != null, "missing listener");
         BiConsumer<MTEIndustrialController, UUID> listener = NetworkQuestTask.listener(imported, event);
         event.listener = (controller, actor) -> {
             check(owner.equals(actor) && output && activePages >= 2 && ++events == 1, "early or duplicate event");
@@ -93,7 +123,7 @@ final class TelemetrySmoke {
     }
 
     boolean tick() {
-        check(++ticks <= 340, "recipe timeout");
+        check(++ticks <= TIMEOUT, "recipe timeout");
         if (ticks == 17) tile.setInventorySlotContents(machine.getInputSlot(), new ItemStack(Blocks.quartz_block));
         if (machine.mMaxProgresstime > 0 && start == 0) {
             start = ticks;
@@ -123,7 +153,9 @@ final class TelemetrySmoke {
     }
 
     private boolean observe() {
+        long before = System.nanoTime();
         TerminalProtocol data = terminal.page(player, request);
+        pageNanos[pages++] = System.nanoTime() - before;
         check(data != null, "missing page");
         if (request != null && data.sequence == 1) {
             check(data.page.total == 0 && !task.isComplete(owner) && !output, "hidden running machine");
@@ -139,7 +171,7 @@ final class TelemetrySmoke {
         check(
             row.x == tile.xCoord && row.y == tile.yCoord
                 && row.z == tile.zCoord
-                && row.face == 4
+                && row.face == face.ordinal()
                 && row.hasReading()
                 && row.stored == tile.getStoredEU()
                 && row.capacity == tile.getEUCapacity(),
@@ -152,16 +184,38 @@ final class TelemetrySmoke {
             check(!task.isComplete(owner), "early credit");
             return false;
         }
-        check(events == 1 && task.isComplete(owner) && !task.isComplete(foreign), "owner credit");
-        if (!credited) {
-            credited = true;
+        check(activePages >= 2 && task.isComplete(owner) && !task.isComplete(foreign), "owner credit");
+        if (worldQuests == null) {
+            check(
+                NetworkMilestone.TELEMETRY.listener == original
+                    && quest == QuestDatabase.INSTANCE.get(NetworkMilestone.TELEMETRY.quest),
+                "live listener and quest");
+        } else check(events == 1, "detached event count");
+        if (creditedAt == 0) {
+            check(!quest.isComplete(owner) && quest.canSubmit(player), "pending quest update");
             quest.update(player);
             check(quest.isComplete(owner) && !quest.isComplete(foreign), "quest update");
+            creditedAt = quest.getCompletionInfo(owner)
+                .getLong("timestamp");
+            check(creditedAt > 0, "completion time");
             return false;
         }
-        NetworkMilestone.TELEMETRY.listener = original;
+        check(
+            quest.getCompletionInfo(owner)
+                .getLong("timestamp") == creditedAt && !quest.canSubmit(player),
+            "duplicate completion");
+        if (worldQuests != null) {
+            NetworkMilestone.TELEMETRY.listener = original;
+            check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world database");
+        }
         player.openContainer = player.inventoryContainer;
-        check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world database");
+        Arrays.sort(pageNanos, 0, pages);
+        System.out.println(
+            "GTIE terminal send and decode nanos, pages " + pages
+                + ", median "
+                + pageNanos[pages / 2]
+                + ", p95 "
+                + pageNanos[(pages * 95 - 1) / 100]);
         System.out.println(
             "GTIE PASS: BQ network.telemetry ACTIVE -> IDLE, owner, filter, " + eut
                 + " EU/t for "

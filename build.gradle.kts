@@ -74,7 +74,7 @@ tasks.named<JavaExec>("runServer") {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore",
+    val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore", "quest-verify",
         "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
         "quest-invite", "quest-invite-restore", "quest-receipt", "quest-receipt-restore", "quest-receipt-rollback")
     require(mode in modes) { "Use -PgtieSmoke or set it to ${modes.drop(1)}" }
@@ -83,7 +83,8 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val invite = mode == "quest-invite" || mode == "quest-invite-restore"
     val rollback = mode == "quest-receipt-rollback"
     val receipt = mode == "quest-receipt" || mode == "quest-receipt-restore" || rollback
-    val questWorld = mode == "quest-save" || mode == "quest-restore" || populated || party || invite || receipt
+    val verify = mode == "quest-verify"
+    val questWorld = mode == "quest-save" || mode == "quest-restore" || verify || populated || party || invite || receipt
     val controllerMode = when (mode) {
         "quests" -> ""
         "quest-save", "quest-merge", "quest-party", "quest-invite", "quest-receipt" -> "save"
@@ -104,6 +105,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val smokeDir = file("run/gtie-smoke")
     val world = smokeDir.resolve("gtie-smoke").toPath()
     val seed = smokeDir.resolve("quest-seed").toPath()
+    val telemetryMarker = world.resolve("gtie-quest-telemetry.passed")
     val questMarker = world.resolve(when {
         populated -> "gtie-quest-merge.passed"
         party -> "gtie-quest-party.passed"
@@ -117,6 +119,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         workingDir(smokeDir)
         if (mode == "quests" || mode.startsWith("quest-")) classpath(questSmokeClasspath)
         if (questWorld) systemProperty("gtie.questWorld", "true")
+        if (mode == "quest-restore") systemProperty("gtie.questTelemetry", "true")
         if (populated) systemProperty("gtie.populated", "true")
         if (party) systemProperty("gtie.questParty", "true")
         if (invite) systemProperty("gtie.questInvite", "true")
@@ -153,13 +156,22 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                     }
                 }
             }
-            if (questWorld && controllerMode == "restore") {
+            if (questWorld && (controllerMode == "restore" || verify)) {
                 check(Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(questMarker, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(world.resolve("betterquesting/QuestDatabase.json")) &&
                     Files.isDirectory(world.resolve("betterquesting/QuestProgress")) &&
                     (!(party || invite || receipt) || Files.isRegularFile(world.resolve("betterquesting/QuestingParties.json")))) {
                     "Quest restore requires a successful matching save in this disposable world"
+                }
+                if (verify) {
+                    check(Files.isRegularFile(telemetryMarker, LinkOption.NOFOLLOW_LINKS)) {
+                        "Quest verification requires a successful quest-restore"
+                    }
+                } else if (mode == "quest-restore") {
+                    check(Files.notExists(telemetryMarker, LinkOption.NOFOLLOW_LINKS)) {
+                        "Telemetry already tested in this copy. Use quest-verify"
+                    }
                 }
                 if (receipt) {
                     val guest = world.resolve("playerdata/00000000-0000-0004-0000-000000000004.dat")
@@ -187,6 +199,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                 Files.move(world, seed)
             }
             if (questWorld && controllerMode == "save") Files.createFile(questMarker)
+            if (mode == "quest-restore") Files.createFile(telemetryMarker)
         }
     }
 }

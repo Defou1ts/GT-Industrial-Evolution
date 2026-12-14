@@ -74,7 +74,11 @@ public final class ControllerSmoke {
         }
         String staging = System.getProperty("gtie.questStaging");
         if (Boolean.getBoolean("gtie.questWorld")) {
-            questWorld = new QuestWorldSmoke(player, restore, staging);
+            questWorld = new QuestWorldSmoke(player, mode, staging);
+            if ("quest-verify".equals(mode)) {
+                pass();
+                return;
+            }
         } else if (staging != null) {
             quests = QuestSmoke.verify(
                 player,
@@ -163,6 +167,7 @@ public final class ControllerSmoke {
                         "legacy tiles implicitly claimed");
                     cover.bindLegacyChain();
                 }
+                if (questWorld != null && !questWorld.observeTelemetry(step, tile, cover.macerator())) return;
                 if (!migrate || step == 13) finish(true);
             }
         } else if (step == 0) {
