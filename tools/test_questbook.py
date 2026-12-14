@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 import build_questbook as book
 import check_quest_merge as merge
@@ -210,6 +211,20 @@ class QuestExportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unstaged prerequisite'):
             book.validate_catalog(self.quests)
 
+    def test_unsafe_reward_aborts_before_any_fragment_is_written(self):
+        original = book.quest_fragment
+
+        def unsafe(quest):
+            fragment = original(quest)
+            if quest['key'] == 'network.expand':
+                fragment['rewards:9'] = {'0:10': {'rewardID:8': 'bq_standard:item'}}
+            return fragment
+
+        with patch.object(book, 'quest_fragment', unsafe):
+            with self.assertRaisesRegex(ValueError, 'unsafe BQ reward on network.expand'):
+                book.stage_quests(self.chapters, self.quests, self.out)
+        self.assertEqual([], list(self.out.rglob('*.json')))
+
     def test_stale_fragment_is_rejected_and_preserved(self):
         directory = self.out / 'bq-staging'
         directory.mkdir()
@@ -291,3 +306,40 @@ class SavedPartyTest(unittest.TestCase):
             leader['completed:9']['0:10'][key] = value
             with self.assertRaisesRegex(ValueError, 'invalid synchronized quest'):
                 party.check_shared_power(owner, leader)
+
+    def test_invitation_marks_guest_claimed_without_changing_owner(self):
+        owner = self.power(party.BUILDER, True)
+        guest = self.power(party.GUEST, False)
+        with self.assertRaisesRegex(ValueError, 'incorrect invite completion or claim'):
+            party.check_invited_credit(owner, guest, False)
+        guest['completed:9']['0:10']['claimed:1'] = 1
+        party.check_invited_credit(owner, guest, False)
+        with self.assertRaisesRegex(ValueError, 'unexpected owner claim'):
+            party.check_invited_credit(owner, guest, True)
+        owner['completed:9']['0:10']['claimed:1'] = 1
+        party.check_invited_credit(owner, guest, True)
+        guest['completed:9']['0:10']['timestamp:4'] += 1
+        with self.assertRaisesRegex(ValueError, 'incorrect invite completion or claim'):
+            party.check_invited_credit(owner, guest, True)
+
+    def test_invitation_cannot_preserve_partial_or_transfer_personal_tasks(self):
+        owner = self.power(party.BUILDER, True)
+        guest = self.power(party.GUEST, False)
+        guest['completed:9']['0:10']['claimed:1'] = 1
+        task = guest['tasks:9']['0:10']
+        for key, value in (('completeUsers:9', {'0:8': party.GUEST}),
+                           ('userProgress:9', {'0:10': {'uuid:8': party.GUEST, 'data:11': [1]}})):
+            task[key] = value
+            with self.assertRaisesRegex(ValueError, 'stale or transferred'):
+                party.check_invited_credit(owner, guest, False)
+            task[key] = {}
+
+    def test_ambiguous_or_missing_party_save_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            world = Path(tmp)
+            with self.assertRaisesRegex(ValueError, 'one party fixture marker'):
+                party.verify(world)
+            for mode in ('invite', 'party'):
+                (world / f'gtie-quest-{mode}.passed').touch()
+            with self.assertRaisesRegex(ValueError, 'one party fixture marker'):
+                party.verify(world)

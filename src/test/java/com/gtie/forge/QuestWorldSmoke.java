@@ -47,6 +47,7 @@ final class QuestWorldSmoke {
     private final UUID foreign = populated ? PopulatedQuestSmoke.OTHER : UUID.randomUUID();
     private QuestChapter retry;
     private final QuestPartySmoke party;
+    private final QuestInviteSmoke invite;
     private final boolean restore;
 
     QuestWorldSmoke(FakePlayer player, boolean restore, String staging) {
@@ -61,6 +62,7 @@ final class QuestWorldSmoke {
         check(restore == (staging == null), "restore must not see staged files");
         if (populated) PopulatedQuestSmoke.verify(owner);
         if (!restore) install(new File(staging));
+        invite = Boolean.getBoolean("gtie.questInvite") ? new QuestInviteSmoke(player, restore) : null;
         checkLine();
         if (Boolean.getBoolean("gtie.questParty")) {
             party = new QuestPartySmoke(player, restore);
@@ -95,7 +97,7 @@ final class QuestWorldSmoke {
         int previous = populated ? 2 : 0;
         IQuestLine line = lines.get(LINE);
         check(
-            quests.size() == previous + 12 && lines.size() == previous + 1
+            quests.size() == previous + 12 + (invite == null ? 0 : 1) && lines.size() == previous + 1
                 && line != null
                 && lines.getOrderIndex(LINE) == previous,
             "line count and order");
@@ -175,6 +177,7 @@ final class QuestWorldSmoke {
             party.tick(step, machine);
             return;
         }
+        if (invite != null) invite.tick(step, machine);
         if (restore) {
             if (step == 0) checkProgress(true);
             if (step == 1) {

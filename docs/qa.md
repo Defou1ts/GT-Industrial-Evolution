@@ -74,7 +74,7 @@ The domain suite also checks sensor-first recovery, missing and cancelled submis
 
 ## BetterQuesting tasks
 
-Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save`, `quest-merge` and `quest-party` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
+Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save`, `quest-merge`, `quest-party` and `quest-invite` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
 
 Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five network events](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail.
 
@@ -145,6 +145,23 @@ python3 tools/check_quest_party.py
 For a separate client check, load the saved chapter and party into detached registries at the main menu. Use `QuestDatabase.readProgressFromNBT` with merge disabled on the builder, leader and builder files in that order. After each switch ensure no task or quest remains credited to the previous profile. Expect eight completed quests and eight tasks for the builder, seven completed quests and six tasks for the leader. Repeat after each language reload.
 
 This exercises [BQ party semantics](questbook.md#party-progress) with the live database and synthetic server players. It omits network login, the automatic quest update interval, client packets, invitations, membership changes and reward delivery.
+
+## BetterQuesting invitations
+
+Use a fresh disposable loopback world and no connected players. Back up previous fixtures while stopped. Keep the default development reward settings. This test uses BQ's server methods directly with synthetic profiles. The separate test quest offers one paper for detecting an apple. No GTIE quest has a reward.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-invite
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-invite-restore
+python3 tools/check_quest_party.py
+```
+
+1. The controller owner completes seven network quests. Verify one paper after a valid claim, repeated requests and a forced-choice request. The solo guest has a completed transceiver task and one of eight cables. Revoking an invite must preserve both. Accept a new invite, reject its replay and verify that BQ resets the guest's task progress.
+2. BQ syncs on a worker. The test polls for the copied claim flags before removing the guest through `IParty.kickUser`, the membership operation used for leaving. Check claims outside the party and rejoin with a new invitation. At the normal save boundary both players have eight completed quests. Only the owner has machine access and personal task credit.
+3. Before the first powered poll after restart, verify roles, task ownership, timestamps and rejection of repeated claims with empty inventories. After a fresh connection and terminal retrieval expect ten owner completions and eight guest completions. The verifier also rejects missing or ambiguous world markers. Both `quest-party-restore` and a second `quest-invite` must reject this world before boot.
+4. For a separate [claim reset check](questbook.md#invitation-claims), use another disposable world. Give only the solo guest the synthetic completion and claim, with the leader's network quests as sync evidence. Check the guest's completion record, claim flag and item count after accepting. After leaving, repeat the detection and inspect `canClaim` without requesting a second payout. Reopened eligibility blocks one-time reward acceptance.
+
+These checks omit connected clients, invitation packets and real player inventory persistence. Never run them on a pack save.
 
 ## Network sprites and translations
 

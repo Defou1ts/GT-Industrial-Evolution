@@ -73,7 +73,7 @@ final class QuestPartySmoke {
         checkProgress(restore);
     }
 
-    private static EntityPlayerMP player(WorldServer world, UUID id, String name) {
+    static EntityPlayerMP player(WorldServer world, UUID id, String name) {
         EntityPlayerMP player = new EntityPlayerMP(
             MinecraftServer.getServer(),
             world,

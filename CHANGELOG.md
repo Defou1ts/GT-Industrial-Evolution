@@ -29,7 +29,8 @@
 - QUEST-001b generates the localized Eyes of Industry line and adds opt-in `quest-save` and `quest-restore` checks. A disposable server world preserves seven completions and unlocks telemetry after a fresh connection and terminal retrieval. No automatic installation.
 - QUEST-001b tests an append to a copy of a populated BetterQuesting world. It checks line order, duplicate imports, conflicting IDs and preservation of completed and partial progress for two test players across restart.
 - QUEST-001b adds `quest-party` and `quest-party-restore` tests. BQ can share the power quest while the machine owner's task credit and controller permissions stay personal. A read-only check verifies both profiles after restart.
-- Full-pack Survival progression, historical saves, further milestones, live multiplayer, party changes and reward checks remain pending.
+- QUEST-001b checks invitation revocation, joining, leaving, rejoining and claim state across restart. BQ 3.8.92 can reopen eligibility after a solo claim is reset on joining. GTIE staging and test import reject rewards until one-time delivery is safe.
+- Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3
 - Industrial network and milestone ledger, domain tests, design and CI.

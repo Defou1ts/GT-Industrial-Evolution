@@ -58,6 +58,10 @@ final class QuestSmoke {
             String name = file.getName();
             String suffix = "-" + UuidConverter.encodeUuid(id) + ".json";
             check(name.endsWith(suffix), "UUID in " + name);
+            // Check the raw list before BQ can load the fragment into a live registry.
+            check(
+                tag.hasKey("rewards", 9) && ((NBTTagList) tag.getTag("rewards")).tagCount() == 0,
+                "unsafe BQ reward in " + name);
             check(keys.put(id, name.substring(0, name.length() - suffix.length())) == null, "duplicate quest UUID");
             tags.appendTag(tag);
         }

@@ -75,15 +75,17 @@ tasks.named<JavaExec>("runServer") {
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
     val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore",
-        "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore")
+        "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
+        "quest-invite", "quest-invite-restore")
     require(mode in modes) { "Use -PgtieSmoke or set it to ${modes.drop(1)}" }
     val populated = mode == "quest-merge" || mode == "quest-reload"
     val party = mode == "quest-party" || mode == "quest-party-restore"
-    val questWorld = mode == "quest-save" || mode == "quest-restore" || populated || party
+    val invite = mode == "quest-invite" || mode == "quest-invite-restore"
+    val questWorld = mode == "quest-save" || mode == "quest-restore" || populated || party || invite
     val controllerMode = when (mode) {
         "quests" -> ""
-        "quest-save", "quest-merge", "quest-party" -> "save"
-        "quest-restore", "quest-reload", "quest-party-restore" -> "restore"
+        "quest-save", "quest-merge", "quest-party", "quest-invite" -> "save"
+        "quest-restore", "quest-reload", "quest-party-restore", "quest-invite-restore" -> "restore"
         else -> mode
     }
     val stage = mode == "quests" || (questWorld && controllerMode == "save")
@@ -102,6 +104,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val questMarker = world.resolve(when {
         populated -> "gtie-quest-merge.passed"
         party -> "gtie-quest-party.passed"
+        invite -> "gtie-quest-invite.passed"
         else -> "gtie-quest-save.passed"
     })
     val passed = smokeDir.resolve("controller.passed")
@@ -112,6 +115,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         if (questWorld) systemProperty("gtie.questWorld", "true")
         if (populated) systemProperty("gtie.populated", "true")
         if (party) systemProperty("gtie.questParty", "true")
+        if (invite) systemProperty("gtie.questInvite", "true")
         systemProperty("gtie.smoke", controllerMode)
         timeout.set(Duration.ofMinutes(10))
         doFirst {
@@ -148,7 +152,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                     Files.isRegularFile(questMarker, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(world.resolve("betterquesting/QuestDatabase.json")) &&
                     Files.isDirectory(world.resolve("betterquesting/QuestProgress")) &&
-                    (!party || Files.isRegularFile(world.resolve("betterquesting/QuestingParties.json")))) {
+                    (!(party || invite) || Files.isRegularFile(world.resolve("betterquesting/QuestingParties.json")))) {
                     "Quest restore requires a successful matching save in this disposable world"
                 }
             }
