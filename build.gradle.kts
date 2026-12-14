@@ -76,17 +76,19 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
     val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore",
         "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
-        "quest-invite", "quest-invite-restore", "quest-receipt", "quest-receipt-restore")
+        "quest-invite", "quest-invite-restore", "quest-receipt", "quest-receipt-restore", "quest-receipt-rollback")
     require(mode in modes) { "Use -PgtieSmoke or set it to ${modes.drop(1)}" }
     val populated = mode == "quest-merge" || mode == "quest-reload"
     val party = mode == "quest-party" || mode == "quest-party-restore"
     val invite = mode == "quest-invite" || mode == "quest-invite-restore"
-    val receipt = mode == "quest-receipt" || mode == "quest-receipt-restore"
+    val rollback = mode == "quest-receipt-rollback"
+    val receipt = mode == "quest-receipt" || mode == "quest-receipt-restore" || rollback
     val questWorld = mode == "quest-save" || mode == "quest-restore" || populated || party || invite || receipt
     val controllerMode = when (mode) {
         "quests" -> ""
         "quest-save", "quest-merge", "quest-party", "quest-invite", "quest-receipt" -> "save"
-        "quest-restore", "quest-reload", "quest-party-restore", "quest-invite-restore", "quest-receipt-restore" -> "restore"
+        "quest-restore", "quest-reload", "quest-party-restore", "quest-invite-restore",
+        "quest-receipt-restore", "quest-receipt-rollback" -> "restore"
         else -> mode
     }
     val stage = mode == "quests" || (questWorld && controllerMode == "save")
@@ -119,6 +121,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         if (party) systemProperty("gtie.questParty", "true")
         if (invite) systemProperty("gtie.questInvite", "true")
         if (receipt) systemProperty("gtie.questReceipt", "true")
+        if (rollback) systemProperty("gtie.questRollback", "true")
         systemProperty("gtie.smoke", controllerMode)
         timeout.set(Duration.ofMinutes(10))
         doFirst {
@@ -162,6 +165,11 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                     val guest = world.resolve("playerdata/00000000-0000-0004-0000-000000000004.dat")
                     check(Files.isRegularFile(guest, LinkOption.NOFOLLOW_LINKS) && Files.size(guest) > 0) {
                         "Receipt restore requires the saved guest profile"
+                    }
+                    val before = world.resolve("gtie-guest-before.dat")
+                    check(Files.isRegularFile(before, LinkOption.NOFOLLOW_LINKS) && Files.size(before) > 0 &&
+                        (Files.mismatch(guest, before) == -1L) == rollback) {
+                        "Receipt mode must match the guest snapshot in a copy of the journal fixture"
                     }
                 }
             }

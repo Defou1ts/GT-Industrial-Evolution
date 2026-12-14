@@ -165,17 +165,31 @@ These checks omit connected clients, invitation packets and real player inventor
 
 ## BetterQuesting player receipts
 
-Use another fresh disposable loopback world with no connections, default inventory rules and reward sync disabled. The two modes register a [test-only paper reward](questbook.md#player-receipt-experiment). Save a copy of the stopped world between commands if you need to repeat the restore.
+Use a fresh disposable loopback world with no connections, default inventory rules and reward sync disabled. These modes register a [test-only paper reward](questbook.md#player-receipt-experiment). After the first command stops, back up the whole world, including the journal files. Use separate copies of that backup for normal restore and rollback. Older fixtures lack the pre-claim snapshot and need a new test world.
 
 ```sh
 gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt
+# Back up the stopped world here.
 gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt-restore
 ```
 
 1. The guest detects an apple. A full inventory must block the first claim without reserving the reward. After clearing the test stacks, allow one paper. The builder has seven network completions and no paper quest completion.
-2. Accept the invitation. Check that BQ erased the guest's claim while the paper remained. After sync, leave and detect again. Require BQ basic eligibility and reject ordinary, forced-choice and direct reward retries. A control with the same UUID and no player data must qualify. Never submit a claim for that control.
+2. Accept the invitation. Check that BQ erased the guest's claim while the paper remained. After sync, leave and detect again. Require BQ basic eligibility and reject ordinary, forced-choice and direct reward retries. On a control with the same UUID but empty player data, the profile check alone must allow a retry and the journal must veto it.
 3. Write and read the guest through Minecraft's player file handler. Repeat the checks on restart, then clone the guest with an empty inventory through the respawn path. The clone must keep the receipt and receive zero paper. The builder can independently earn and save one paper. The test profiles participate in synchronous detection without a network login.
 4. On stopped copies, check that a missing guest file, the wrong restore mode or repeating the first command prevents boot. Restore the original copy before the valid run. Never use pack saves.
+
+### Interrupted delivery and rollback
+
+The save run also interrupts two synthetic claims through the BQ reward callback. One stops after reservation and keeps its earlier player file. The other stops after inventory insertion and saves the resulting player file. Both must remain unclaimed in BQ and reject retries before and after restart. Check the stopped files against these expectations.
+
+| Test profile | Paper count after normal restore | Journal state |
+|---|---:|---|
+| GTIEBefore | 0 | PENDING |
+| GTIEAfter | 1 | PENDING |
+| GTIEReceipt | 1 | ISSUED |
+| GTIEBuilder | 1 | ISSUED |
+
+For a player-only rollback, use a separate stopped copy of the first save at `run/gtie-smoke/gtie-smoke`. Move its `playerdata/00000000-0000-0004-0000-000000000004.dat` aside and copy the world's `gtie-guest-before.dat` to that filename. Leave BQ, the journal and other profiles intact. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt-rollback`. Only GTIEReceipt changes to zero paper. Its journal must still read ISSUED. The normal restore must reject the rolled-back copy and rollback mode must reject the untouched copy before launch.
 
 ## Network sprites and translations
 
