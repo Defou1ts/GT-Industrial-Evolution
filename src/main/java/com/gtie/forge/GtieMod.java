@@ -21,6 +21,7 @@ import com.gtie.domain.TelemetryScheduler;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
+import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -77,6 +78,13 @@ public final class GtieMod {
         GameRegistry.registerTileEntity(TerminalTile.class, "gtie:industrial_terminal");
         event.getModLog()
             .info("Registered gtie:industrial_terminal on {}", event.getSide());
+    }
+
+    @Mod.EventHandler
+    public void postInit(FMLPostInitializationEvent event) {
+        NetworkRecipes.register();
+        LogManager.getLogger(ID)
+            .info("Registered seven GTIE assembler recipes on {}", event.getSide());
     }
 
     @Mod.EventHandler

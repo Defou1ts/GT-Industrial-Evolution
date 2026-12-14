@@ -54,6 +54,15 @@ public final class ControllerRegistrationTest {
     }
 
     @Test
+    public void remainingAssemblerOutputsAreLocalized() throws Exception {
+        assertLocalized(
+            "item.gtie.data_transceiver.name",
+            "item.gtie.control_processor.name",
+            "item.gtie.configuration_tool.name",
+            "tile.gtie.data_cable.name");
+    }
+
+    @Test
     public void toolFeedbackIsLocalized() throws Exception {
         assertLocalized(
             "gtie.tool.selected",

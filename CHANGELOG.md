@@ -7,7 +7,7 @@
 - Lossless import of all 62 original quest drafts; generator and separate questbook CI.
 - Domain tests continue independently; JUnit adapter executes both existing suites in Gradle.
 - DEV-001b applied GTNH Spotless to the committed sources and replaced automatic CI formatting with a strict check before packaging.
-- NET-002a registers Industrial Controller MK I as a GregTech MV machine at ID 29300 with EN/RU/DE names. No survival recipe yet.
+- NET-002a registers Industrial Controller MK I as a GregTech MV machine at ID 29300 with EN/RU/DE names.
 - NET-002b connects GT input and persistence to the network power model (128 V, 1 A, 8192 EU, 16 EU/t). Added an opt-in dedicated test and cleared stale power on controller unload.
 - Development launches now stage Forge mappings automatically for CoFHCore and NEI. Fresh development servers default to loopback.
 - NET-003a adds non-ticking data cables with owner UUID, node UUID and reciprocal ports. The dedicated test covers explicit binding, split/rejoin and cold restart.
@@ -18,7 +18,8 @@
 - DATA-001b automatically verifies declared cables and monitoring covers after restart or chunk reload. Recovery is bounded separately from telemetry. Missing chunks, changed ports and foreign hosts stay offline. Pre-registry v1 identities require explicit binding by the owner.
 - GUI-001a adds the Industrial Terminal MK I. Bind it with the Configuration Tool to view owner-only, read-only pages of 16 sensors in EN/RU/DE. The server checks range, access and live links and hides unavailable EU values. Declared terminals rejoin after reload.
 - GUI-001b adds server-side coordinate search and state filters across all 32 sensors, status hints in EN/RU/DE and a warning that hides readings after five seconds without updates. Rapid edits share one outstanding request.
-- Runtime game integration and BQ import remain unfinished.
+- CONTENT-001a adds four LV and three MV Assembler recipes. Select circuit 11 for the Monitoring Cover and 12 for the Configuration Tool. Both settings are reusable. The dedicated smoke test now exercises actual GT assemblers.
+- Full-pack Survival progression and BQ import remain unverified.
 
 ## 0.1.0-prealpha.3
 - Industrial network and milestone ledger, domain tests, design and CI.

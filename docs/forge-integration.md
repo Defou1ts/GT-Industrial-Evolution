@@ -1,7 +1,7 @@
 # Forge integration prealpha.4
 Initial integration only. Build configuration based on GTNH ExampleMod1.7.10's settings convention 2.0.20 and Gradle 9.3.1. The four direct dev dependencies match the [official 2.9.0 manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.0.json) checked on 2026-12-13. These are GT5-Unofficial 5.09.54.265, GTNHLib 0.11.54, ModularUI2 2.3.94-1.7.10 and StructureLib 1.4.47. The Gradle runtime classpath can differ from the full pack. No automatic publishing.
 
-Registers four items, non-ticking data cable and terminal tiles and the MK I controller. Sneak-right-click a supported GregTech machine as its owner with the configuration tool to view active/idle and stored EU. Missing/invalid readings remain unavailable. Uses existing vanilla textures temporarily. The tool also edits owner-scoped cable connections. Survival recipes and BQ integration are pending.
+Registers four items, non-ticking data cable and terminal tiles and the MK I controller. Sneak-right-click a supported GregTech machine as its owner with the configuration tool to view active/idle and stored EU. Missing/invalid readings remain unavailable. Uses existing vanilla textures temporarily. The tool also edits owner-scoped cable connections. See CONTENT-001a for the Assembler recipes. BQ integration is pending.
 
 Core CI compiles the pure domain. Forge CI checks formatting, tests and packages the mod. Run the dedicated [smoke test](qa.md) separately. Do not put experimental artifacts into a production world.
 
@@ -84,3 +84,21 @@ The client uses ModularUI2 2.3.94-1.7.10 `TextFieldWidget` with a local value, a
 The original 17-byte navigation request and 498-byte response limit remain unchanged. A query uses the same nonce and next sequence followed by a negative length tag, a state selector (0 for all, otherwise ordinal + 1) and 0–32 ASCII bytes. The complete query is 18–50 bytes before framing. The tag prevents a truncated query being interpreted as navigation. The callback retains one message. The server tick rechecks authority and validates length, sequence, state and characters. The coordinate match is a literal substring of X Y Z with single spaces. Only digits, spaces and a minus sign are accepted.
 
 A query change starts on page one. The server filters up to 32 declarations before pagination, skipping coordinate misses and checking the live identity of loaded matches before applying the state filter. An unfiltered page still checks at most 16. Both paths read cached samples, skip world access for offline sensors and send at most 16 rows. A shrinking result clamps navigation to its last page. Searches and filter choices are per opening. No registry, NBT or machine settings change.
+
+## CONTENT-001a
+
+All seven recipes use the existing GT Assembler. Each row is one batch at its native tier. No fluid is required. Leave the circuit selector empty unless indicated.
+
+| Output | Consumable inputs | Selector | EU/t | Ticks | EU per batch |
+| --- | --- | --- | ---: | ---: | ---: |
+| 2 Data Transceivers | 1 LV circuit, 4 fine copper wires, 1 steel plate | — | 30 | 100 | 3000 |
+| 8 Data Cables | 4 bare 1x copper wires, 2 rubber plates, 1 transceiver | — | 30 | 80 | 2400 |
+| 1 Monitoring Cover | 1 LV sensor, 1 transceiver, 2 steel plates | 11 | 30 | 120 | 3600 |
+| 1 Configuration Tool | 1 LV circuit, 1 LV sensor, 1 transceiver, 2 steel plates | 12 | 30 | 160 | 4800 |
+| 1 Control Processor | 2 MV circuits, 2 aluminium plates, 4 fine copper wires | — | 120 | 200 | 24000 |
+| 1 Industrial Controller MK I | 1 MV hull, 2 processors, 2 transceivers, 1 MV sensor, 2 insulated 1x copper cables | — | 120 | 400 | 48000 |
+| 1 Industrial Terminal MK I | 1 MV hull, 1 processor, 2 transceivers, 2 glass plates | — | 120 | 200 | 24000 |
+
+The cover consumes a subset of the tool ingredients. GT accepts extra items in the input slots. To avoid ambiguous matches, select 11 or 12 in the machine's configuration slot. These are zero-count GT integrated circuits. The tool still consumes its separate LV circuit. The selector settings are a technical default. On the development classpath, setting 1 also matched three unrelated 7 EU/t recipes with null outputs. Keep the unique-match check in the dedicated test. Ingredient quantities, EU/t and times follow GDD section 16.
+
+`NetworkRecipes` registers during FML post-initialization after GregTech. The pinned GT5 sources above define the Assembler in `RecipeMaps.assemblerRecipes`, with six LV and nine MV input slots in `LoaderMetaTileEntities`. `MaterialsInit` names the LV and MV circuit materials Basic and Good. The adapter follows GT's `AssemblerRecipes` with `GTOreDictUnificator`, `ItemList`, `TierEU.RECIPE_LV` and `TierEU.RECIPE_MV`. `GTUtility.getIntegratedCircuit` supplies selectors. A missing ingredient or rejected recipe aborts registration. No original recipe, registry ID or save schema changes. The controller output remains GT's machine stack with metadata 29300.

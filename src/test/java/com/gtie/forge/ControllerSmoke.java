@@ -40,6 +40,7 @@ public final class ControllerSmoke {
     private final boolean restore = migrate || "restore".equals(mode);
     private BaseMetaTileEntity tile;
     private ToolSmoke tool;
+    private RecipeSmoke recipes;
     private CoverSmoke cover;
     private UUID owner;
     private int ticks;
@@ -106,8 +107,10 @@ public final class ControllerSmoke {
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent event) throws IOException {
         if (event.phase != TickEvent.Phase.END) return;
-        if (tool != null) {
-            if (tool.tick()) pass();
+        if (recipes != null || tool != null) {
+            if (recipes != null && recipes.tick()) recipes = null;
+            if (tool != null && tool.tick()) tool = null;
+            if (recipes == null && tool == null) pass();
             return;
         }
         if (tile == null) return;
@@ -210,6 +213,8 @@ public final class ControllerSmoke {
         }
         tile = null;
         if (mode.isEmpty()) {
+            // An empty WorldServer stops ticking machines after 1200 ticks. Overlap the chunk unload wait.
+            recipes = new RecipeSmoke(world);
             tool = new ToolSmoke(world);
             return;
         }
@@ -217,7 +222,6 @@ public final class ControllerSmoke {
     }
 
     private void pass() throws IOException {
-        tool = null;
         Files.createFile(Paths.get("controller.passed"));
         System.out.println("GTIE PASS: controller smoke " + (mode.isEmpty() ? "single run" : mode));
         MinecraftServer.getServer()
