@@ -1,8 +1,5 @@
 package com.gtie.forge;
 
-import java.util.UUID;
-import java.util.function.BiConsumer;
-
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
@@ -49,19 +46,6 @@ public final class GtieMod {
     public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
     public static Block dataCable, terminal;
     static final TelemetryScheduler TELEMETRY = new TelemetryScheduler();
-    static BiConsumer<MTEIndustrialController, UUID> controllerPowered;
-
-    static void onControllerPowered(MTEIndustrialController machine, UUID owner) {
-        if (controllerPowered == null) return;
-        try {
-            controllerPowered.accept(machine, owner);
-        } catch (RuntimeException | LinkageError failure) {
-            // An optional integration must not interrupt GT after payment or spam every server tick.
-            controllerPowered = null;
-            LogManager.getLogger(ID)
-                .error("Disabled the BetterQuesting power listener until restart", failure);
-        }
-    }
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
@@ -102,7 +86,7 @@ public final class GtieMod {
     public void postInit(FMLPostInitializationEvent event) {
         NetworkRecipes.register();
         if (Loader.isModLoaded("betterquesting") && Loader.isModLoaded("bq_standard")) {
-            controllerPowered = ControllerPowerTask.register();
+            NetworkQuestTask.register();
         }
         LogManager.getLogger(ID)
             .info("Registered seven GTIE assembler recipes on {}", event.getSide());

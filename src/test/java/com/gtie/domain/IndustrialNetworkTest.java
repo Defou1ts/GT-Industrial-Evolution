@@ -185,6 +185,58 @@ public final class IndustrialNetworkTest {
         check(n.sensorCount() == 1 && n.snapshot(b.id, 104).state == State.WAITING, "Detach cancels batch");
     }
 
+    private static void cableSamples() {
+        UUID owner = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        n.setLoaded(root.id, true);
+        n.beginTopologyTick(1);
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63);
+        Node first = node(Kind.SENSOR, 2, 64, 0, Face.WEST.mask());
+        Node second = node(Kind.SENSOR, 1, 65, 0, Face.DOWN.mask());
+        check(
+            n.bindAdjacentCable(owner, owner, cable) && n.bindAdjacentSensor(owner, owner, first)
+                && n.bindAdjacentSensor(owner, owner, second),
+            "Two sensors on a cable");
+        class Port implements IndustrialNetwork.TelemetryPort {
+
+            int batches;
+            IndustrialNetwork.TelemetryPort source = sensor -> new Reading(false, 0, 128);
+
+            @Override
+            public Reading read(Node sensor) {
+                return source.read(sensor);
+            }
+
+            @Override
+            public void onCableSample() {
+                batches++;
+            }
+        }
+        Port port = new Port();
+        check(poweredPair(0).poll(1, 2, port) == 2 && port.batches == 0, "Direct neighbors have no data cable");
+        check(n.poll(1, 2, port) == 0 && port.batches == 0, "No unpowered sample");
+        n.setPowered(true);
+        check(n.poll(2, 2, port) == 2 && port.batches == 1, "One notification per accepted cable batch");
+        check(n.poll(2, 2, port) == 0 && port.batches == 1, "No duplicate poll or cached credit");
+        n.setLoaded(cable.id, false);
+        check(n.poll(3, 2, port) == 0 && port.batches == 1, "Split cable has no sample");
+        n.setLoaded(cable.id, true);
+        port.source = sensor -> {
+            if (sensor == first) throw new IllegalStateException("read failed");
+            return null;
+        };
+        check(n.poll(4, 2, port) == 2 && port.batches == 1, "Errors and unavailable samples are not evidence");
+        port.source = sensor -> {
+            if (sensor == second) n.setLoaded(cable.id, false);
+            return new Reading(true, 1, 2);
+        };
+        check(n.poll(5, 2, port) == 2 && port.batches == 1, "Invalidation during the batch discards evidence");
+        n.setLoaded(cable.id, true);
+        port.source = sensor -> sensor == first ? null : new Reading(true, 1, 2);
+        check(n.poll(6, 2, port) == 2 && port.batches == 2, "One fresh sample on rejoin suffices");
+    }
+
     private static void scheduler() {
         IndustrialNetwork[] networks = new IndustrialNetwork[97];
         for (int i = 0; i < networks.length; ++i) networks[i] = poweredPair(i);
@@ -614,6 +666,7 @@ public final class IndustrialNetworkTest {
         terminalPages();
         sensorFaces();
         sampling();
+        cableSamples();
         scheduler();
         UUID owner = UUID.randomUUID();
         Node c = node(Kind.CONTROLLER, 0, 64, 0, 63);

@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.UUID;
+import java.util.function.IntConsumer;
 
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -35,6 +36,7 @@ public final class ToolSmoke {
 
     private final WorldServer world;
     private final Tester owner, stranger;
+    private final IntConsumer questStep;
     private final int x, z;
     private static final int Y = 128;
     private final DataCableTile near;
@@ -49,7 +51,7 @@ public final class ToolSmoke {
     private boolean unloaded, reloaded;
     private boolean denyItem, denyBlock;
 
-    ToolSmoke(WorldServer world) {
+    ToolSmoke(WorldServer world, QuestSmoke quests) {
         this.world = world;
         ChunkCoordinates spawn = world.getSpawnPoint();
         x = ((spawn.posX >> 4) + 32) * 16 + 14;
@@ -58,6 +60,7 @@ public final class ToolSmoke {
         world.theChunkProviderServer.loadChunk((x + 2) >> 4, z >> 4);
         owner = new Tester(world, "GTIE-Owner");
         stranger = new Tester(world, "GTIE-Other");
+        questStep = quests == null ? null : quests.verifyConnection(owner, stranger);
         owner.setPosition(x + 0.5, Y + 1, z + 0.5);
         stranger.setPosition(x + 0.5, Y + 1, z + 0.5);
         placeController();
@@ -111,7 +114,9 @@ public final class ToolSmoke {
             require(++waiting <= 640, "no chunk unload event");
             return false;
         }
-        switch (++ticks) {
+        ticks++;
+        if (questStep != null) questStep.accept(ticks);
+        switch (ticks) {
             case 25:
                 // Copy only the identity into a freshly placed second MK I. No live graph may be transferred.
                 NBTTagCompound original = new NBTTagCompound();

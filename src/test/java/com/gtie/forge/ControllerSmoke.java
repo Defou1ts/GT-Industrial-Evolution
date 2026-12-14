@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.UUID;
-import java.util.function.IntConsumer;
 
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -43,7 +42,7 @@ public final class ControllerSmoke {
     private ToolSmoke tool;
     private RecipeSmoke recipes;
     private CoverSmoke cover;
-    private IntConsumer questStep;
+    private QuestSmoke quests;
     private UUID owner;
     private int ticks;
 
@@ -60,7 +59,7 @@ public final class ControllerSmoke {
         ItemStack stack = prototype.getStackForm(1);
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
         String staging = System.getProperty("gtie.questStaging");
-        if (staging != null) questStep = QuestSmoke.verify(
+        if (staging != null) quests = QuestSmoke.verify(
             player,
             Paths.get(staging)
                 .toFile());
@@ -124,7 +123,7 @@ public final class ControllerSmoke {
         // GT initializes electric input faces after its first 20 ticks.
         int step = ++ticks - 25;
         if (step < 0) return;
-        if (questStep != null) questStep.accept(step);
+        if (quests != null) quests.powerStep.accept(step);
         if (step == 0) cover.install();
         if (restore) {
             if (step == 0) {
@@ -223,7 +222,7 @@ public final class ControllerSmoke {
         if (mode.isEmpty()) {
             // An empty WorldServer stops ticking machines after 1200 ticks. Overlap the chunk unload wait.
             recipes = new RecipeSmoke(world);
-            tool = new ToolSmoke(world);
+            tool = new ToolSmoke(world, quests);
             return;
         }
         pass();

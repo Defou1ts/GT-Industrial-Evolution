@@ -29,8 +29,13 @@ RETRIEVALS = {
     'network.controller': ('industrial_controller', 1, 'gregtech:gt.blockmachines', 29300),
     'network.terminal': ('industrial_terminal', 1, 'gtie:industrial_terminal', 0),
 }
-POWER = 'network.power'
-STAGED = (*RETRIEVALS, POWER)
+# The same target also occurs in later drafts. Only these exact single-event quests are supported.
+# Values are (server event, icon retrieval, prerequisites).
+EVENTS = {
+    'network.power': ('controller_powered', 'network.controller', ['network.controller']),
+    'network.connect': ('sensors_connected', 'network.cover', ['network.power', 'network.cover', 'network.cable']),
+}
+STAGED = (*RETRIEVALS, *EVENTS)
 
 
 def validate_catalog(quests):
@@ -49,10 +54,10 @@ def validate_catalog(quests):
         require(len(parents) == len(set(parents)) and set(parents) <= items,
                 f'duplicate or unstaged prerequisite for {key}')
 
-    power = quests[POWER]
-    require(power['objective'] == {'kind': 'event', 'target': 'controller_powered', 'count': 1},
-            f'wrong event objective {POWER}')
-    require(power['requires'] == ['network.controller'], f'wrong prerequisite for {POWER}')
+    for key, (target, _, parents) in EVENTS.items():
+        require(quests[key]['objective'] == {'kind': 'event', 'target': target, 'count': 1},
+                f'wrong event objective {key}')
+        require(quests[key]['requires'] == parents, f'wrong prerequisite for {key}')
 
 
 def bq_uuid(key):
@@ -61,13 +66,13 @@ def bq_uuid(key):
 
 def quest_fragment(quest):
     key = quest['key']
-    _, count, registry, damage = RETRIEVALS['network.controller' if key == POWER else key]
+    _, count, registry, damage = RETRIEVALS[EVENTS[key][1] if key in EVENTS else key]
 
     def stack(amount):
         return {'Count:3': amount, 'Damage:2': damage, 'OreDict:8': '', 'id:8': registry}
 
-    if key == POWER:
-        task = {'taskID:8': 'gtie:controller_powered', 'index:3': 0}
+    if key in EVENTS:
+        task = {'taskID:8': 'gtie:' + EVENTS[key][0], 'index:3': 0}
     else:
         task = {
             'taskID:8': 'bq_standard:retrieval', 'index:3': 0,
@@ -171,5 +176,5 @@ def main():
     (out/'questbook-preview.html').write_text('\n'.join(parts),encoding='utf-8')
     print(f'PASS: {len(chapters)} chapters, {len(quests)} quests, {len(LOCALES)} languages, {len(quests)*len(LOCALES)} localized quest entries, acyclic prerequisites, stable unique IDs')
     print('BQ staging retrieval fragments:',sum(q['objective']['kind']=='item' for q in quests.values()))
-    print('BQ staging event fragments:', len(STAGED) - len(RETRIEVALS))
+    print('BQ staging event fragments:', len(EVENTS))
 if __name__=='__main__':main()

@@ -22,6 +22,7 @@
 - CONTENT-001b adds ten original sprites for all seven network outputs, including installed covers and active and idle controller faces. Removed the prototype suffix from the cable and tool names in EN/RU/DE. Added resource and translation tests. See [art provenance](docs/forge-integration.md#content-001b).
 - QUEST-001a pins all 62 original quest UUIDs and maps seven network retrievals to real stacks. Fixed the controller icon and target to use GT machine metadata 29300. Added BQ UUID translations for EN/RU/DE, questbook CI regression tests and a dedicated import test in a separate database.
 - QUEST-001a adds the optional BetterQuesting task `gtie:controller_powered` and stages `network.power` in EN/RU/DE. Only a server-confirmed MK I debit after the owner's controller prerequisite counts. Manual checks give no credit.
+- QUEST-001a adds `network.connect` in EN/RU/DE. A fresh reading through a data cable advances the owner's task after all three prerequisites. The optional BQ adapter isolates failures per milestone. Added tests for split paths, wrong owners, replacement and rejoin.
 - Full-pack Survival progression, live BQ installation, further milestones, teams and reward checks remain pending.
 
 ## 0.1.0-prealpha.3

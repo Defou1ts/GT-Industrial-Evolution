@@ -155,6 +155,9 @@ public final class IndustrialNetwork {
     public interface TelemetryPort {
 
         Reading read(Node sensor);
+
+        /** At most once per poll, after accepting a fresh sample via a reciprocal cable path. */
+        default void onCableSample() {}
     }
 
     private final UUID id, owner;
@@ -462,14 +465,16 @@ public final class IndustrialNetwork {
         }
         int reads = 0, steps = Math.min(Math.min(budget, sensors.size()), pollRemaining);
         pollRemaining -= steps;
+        boolean cableSample = false;
         for (int i = 0; i < steps; i++) {
             UUID sensor = sensors.get(cursor);
             cursor = (cursor + 1) % sensors.size();
             if (!reachable.contains(sensor)) continue;
             reads++;
+            Node node = nodes.get(sensor);
             Snapshot result;
             try {
-                Reading r = port.read(nodes.get(sensor));
+                Reading r = port.read(node);
                 result = new Snapshot(r == null ? State.UNAVAILABLE : r.active ? State.ACTIVE : State.IDLE, r, tick);
             } catch (RuntimeException unavailable) {
                 result = new Snapshot(State.ERROR, null, tick);
@@ -477,7 +482,13 @@ public final class IndustrialNetwork {
             // A lifecycle callback or failed live identity check can detach the sensor during a read.
             if (dirty || !powered || !reachable.contains(sensor)) break;
             readings.put(sensor, result);
+            if (!cableSample && result.reading != null) {
+                // Sensors have exactly one port. A direct connection to the controller has no cable.
+                Node neighbor = reciprocalNeighbor(node, Face.values()[Integer.numberOfTrailingZeros(node.faces)]);
+                cableSample = neighbor != null && neighbor.kind == Kind.CABLE;
+            }
         }
+        if (cableSample && !dirty && powered) port.onCableSample();
         return reads;
     }
 }

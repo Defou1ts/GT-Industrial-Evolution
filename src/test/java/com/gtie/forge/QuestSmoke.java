@@ -34,7 +34,19 @@ final class QuestSmoke {
     private static final UUID POWER = UUID.fromString("fa12b7d3-71df-53de-9561-979929cf128b");
     private static final UUID CONTROLLER = UUID.fromString("a42d25ad-ebd5-53e8-8609-29fb00307d35");
 
-    static IntConsumer verify(FakePlayer player, File staging) {
+    private static final UUID CONNECT = UUID.fromString("4620ae9a-8822-5beb-a49c-2b3101de322c");
+
+    private final QuestDatabase imported;
+    private final Map<UUID, IQuest> worldQuests;
+    final IntConsumer powerStep;
+
+    private QuestSmoke(QuestDatabase imported, ParticipantInfo actor, Map<UUID, IQuest> worldQuests) {
+        this.imported = imported;
+        this.worldQuests = worldQuests;
+        powerStep = verifyPower(imported, actor, worldQuests);
+    }
+
+    static QuestSmoke verify(FakePlayer player, File staging) {
         Map<String, ItemStack> expected = new HashMap<>();
         expected.put("network.transceiver", new ItemStack(GtieMod.dataTransceiver, 2));
         expected.put("network.cable", new ItemStack(GtieMod.dataCable, 8));
@@ -45,7 +57,7 @@ final class QuestSmoke {
         expected.put("network.terminal", new ItemStack(GtieMod.terminal));
 
         File[] files = staging.listFiles((dir, name) -> name.endsWith(".json"));
-        check(files != null && files.length == expected.size() + 1, "staging file count");
+        check(files != null && files.length == expected.size() + 2, "staging file count");
         NBTTagList tags = new NBTTagList();
         Map<UUID, String> keys = new HashMap<>();
         Map<UUID, IQuest> worldQuests = new HashMap<>(QuestDatabase.INSTANCE);
@@ -61,12 +73,16 @@ final class QuestSmoke {
         }
         QuestDatabase imported = new QuestDatabase();
         imported.readFromNBT(tags, false);
-        check(imported.size() == expected.size() + 1, "import count");
+        check(imported.size() == expected.size() + 2, "import count");
         ParticipantInfo actor = new ParticipantInfo(player);
         for (Map.Entry<UUID, IQuest> entry : imported.entrySet()) {
             String key = keys.get(entry.getKey());
             if ("network.power".equals(key)) {
                 check(POWER.equals(entry.getKey()), "power UUID");
+                continue;
+            }
+            if ("network.connect".equals(key)) {
+                check(CONNECT.equals(entry.getKey()), "connection UUID");
                 continue;
             }
             ItemStack stack = expected.remove(key);
@@ -110,7 +126,7 @@ final class QuestSmoke {
         }
         check(expected.isEmpty(), "missing retrieval");
         check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world quest database");
-        return verifyPower(imported, actor, worldQuests);
+        return new QuestSmoke(imported, actor, worldQuests);
     }
 
     private static IntConsumer verifyPower(QuestDatabase imported, ParticipantInfo actor,
@@ -137,14 +153,18 @@ final class QuestSmoke {
             "power icon");
         ITask task = power.getTasks()
             .getValue(0);
-        check(task instanceof ControllerPowerTask, "power task registration");
-        BiConsumer<MTEIndustrialController, UUID> original = GtieMod.controllerPowered;
+        check(
+            task instanceof NetworkQuestTask && task.getFactoryID()
+                .equals(NetworkMilestone.POWER.task),
+            "power task registration");
+        BiConsumer<MTEIndustrialController, UUID> original = NetworkMilestone.POWER.listener;
         check(original != null, "missing power listener");
         // Route the same server callback to the detached import for this test only.
-        BiConsumer<MTEIndustrialController, UUID> listener = ControllerPowerTask.listener(imported);
+        BiConsumer<MTEIndustrialController, UUID> listener = NetworkQuestTask
+            .listener(imported, NetworkMilestone.POWER);
         UUID foreign = UUID.randomUUID();
         int[] debits = { 0 };
-        GtieMod.controllerPowered = (machine, owner) -> {
+        NetworkMilestone.POWER.listener = (machine, owner) -> {
             check(owner.equals(actor.UUID), "foreign debit");
             debits[0]++;
             if (debits[0] == 2) {
@@ -174,7 +194,7 @@ final class QuestSmoke {
                 // Re-arm before empty, short, disabled and foreign-owner ticks.
                 task.resetUser(actor.UUID);
             } else if (step == 14) {
-                GtieMod.controllerPowered = original;
+                NetworkMilestone.POWER.listener = original;
                 NBTTagCompound saved = task.writeProgressToNBT(new NBTTagCompound(), null);
                 check(
                     saved.getTagList("completeUsers", 8)
@@ -188,6 +208,102 @@ final class QuestSmoke {
                 check(power.isComplete(actor.UUID) && !power.isComplete(foreign), "BQ completion pass");
                 check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world quest database");
                 System.out.println("GTIE PASS: BQ network.power owner, prerequisite, paid ticks, reset and NBT");
+            }
+        };
+    }
+
+    /** Follow ToolSmoke's real server ticks. Only the prerequisites are seeded for its two fake players. */
+    IntConsumer verifyConnection(FakePlayer player, FakePlayer stranger) {
+        IQuest quest = imported.get(CONNECT);
+        UUID owner = player.getUniqueID(), foreign = stranger.getUniqueID();
+        check(
+            quest != null && quest.getRequirements()
+                .equals(NetworkMilestone.CONNECT.parents)
+                && quest.getTasks()
+                    .size() == 1
+                && quest.getRewards()
+                    .size() == 0,
+            "connection task and parents");
+        checkStack(quest.getProperty(NativeProps.ICON), new ItemStack(GtieMod.monitoringCover), 1, "connection icon");
+        ITask task = quest.getTasks()
+            .getValue(0);
+        check(
+            task instanceof NetworkQuestTask && task.getFactoryID()
+                .equals(NetworkMilestone.CONNECT.task),
+            "connection task registration");
+        for (UUID id : quest.getRequirements()) {
+            imported.get(id)
+                .setComplete(owner, System.currentTimeMillis());
+            imported.get(id)
+                .setComplete(foreign, System.currentTimeMillis());
+        }
+        task.detect(new ParticipantInfo(player), new AbstractMap.SimpleImmutableEntry<>(CONNECT, quest));
+        check(!task.isComplete(owner), "manual detection credited connection");
+
+        BiConsumer<MTEIndustrialController, UUID> original = NetworkMilestone.CONNECT.listener;
+        check(original != null, "missing connection listener");
+        BiConsumer<MTEIndustrialController, UUID> listener = NetworkQuestTask
+            .listener(imported, NetworkMilestone.CONNECT);
+        int[] samples = { 0 };
+        NetworkMilestone.CONNECT.listener = (machine, actor) -> {
+            check(owner.equals(actor), "different controller owner");
+            if (samples[0]++ == 0) {
+                listener.accept(machine, foreign);
+                check(!task.isComplete(foreign), "foreign connection");
+                for (UUID id : quest.getRequirements()) {
+                    IQuest prerequisite = imported.get(id);
+                    prerequisite.resetUser(owner, true);
+                    listener.accept(machine, owner);
+                    check(!task.isComplete(owner), "credited without prerequisite " + id);
+                    prerequisite.setComplete(owner, System.currentTimeMillis());
+                }
+            }
+            listener.accept(machine, actor);
+        };
+        return tick -> {
+            switch (tick) {
+                case 46: // bound without controller power
+                case 53: // cable split
+                case 57: // foreign machine
+                case 65: // sensor unbound
+                case 73: // replaced cover
+                case 85: // still unloaded
+                case 86: // mismatched ports
+                case 87: // foreign machine on rejoin
+                case 94: // disabled
+                case 123: // replacement host
+                    check(!task.isComplete(owner), "unexpected connection at " + tick);
+                    break;
+                case 48:
+                case 55:
+                case 61:
+                case 69:
+                case 77:
+                case 88:
+                case 93:
+                case 96:
+                    check(task.isComplete(owner), "missing live connection at " + tick);
+                    break;
+                case 126:
+                    NetworkMilestone.CONNECT.listener = original;
+                    check(task.isComplete(owner) && !task.isComplete(foreign), "connection recovery");
+                    check(
+                        task.writeProgressToNBT(new NBTTagCompound(), null)
+                            .getTagList("completeUsers", 8)
+                            .tagCount() == 1,
+                        "duplicate connection credit");
+                    quest.update(player);
+                    check(quest.isComplete(owner) && !quest.isComplete(foreign), "connection quest update");
+                    check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world quest database");
+                    System.out
+                        .println("GTIE PASS: BQ network.connect prerequisites, owner, split, unload and recovery");
+                    break;
+                default:
+                    break;
+            }
+            // Clear prior success just before each invalidation, including the actual unload after the wait.
+            if (tick == 49 || tick == 55 || tick == 61 || tick == 69 || tick == 81 || tick == 93 || tick == 96) {
+                task.resetUser(owner);
             }
         };
     }

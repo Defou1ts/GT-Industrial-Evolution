@@ -13,7 +13,9 @@ import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
+import com.gtie.domain.IndustrialNetwork.TelemetryPort;
 import com.gtie.domain.NetworkRegistry;
 
 import gregtech.api.enums.Textures;
@@ -161,7 +163,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         if (tile.isActive() != active) tile.setActive(active);
         IndustrialNetwork current = network;
         // Only a verified debit may advance the owner's quest. A stored active flag is insufficient.
-        if (active) GtieMod.onControllerPowered(this, current.owner());
+        if (active) NetworkMilestone.POWER.fire(this, current.owner());
         if (current != null && tile.isAllowedToWork()) {
             GtieMod.TELEMETRY.submitRejoin(
                 current,
@@ -170,12 +172,23 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
                     && telemetry.restore(current, member));
         }
         if (active && current.sensorCount() > 0) {
-            GtieMod.TELEMETRY.submit(current, sensor -> {
-                if (network != current || !canConfigure(current.owner())) {
-                    current.setPowered(false);
-                    return null;
+            GtieMod.TELEMETRY.submit(current, new TelemetryPort() {
+
+                @Override
+                public Reading read(Node sensor) {
+                    if (network != current || !canConfigure(current.owner())) {
+                        current.setPowered(false);
+                        return null;
+                    }
+                    return telemetry.readBound(current, sensor);
                 }
-                return telemetry.readBound(current, sensor);
+
+                @Override
+                public void onCableSample() {
+                    if (network == current && tile.isAllowedToWork()) {
+                        NetworkMilestone.CONNECT.fire(MTEIndustrialController.this, current.owner());
+                    }
+                }
             });
         }
     }

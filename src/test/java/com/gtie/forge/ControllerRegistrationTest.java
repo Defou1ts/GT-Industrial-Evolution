@@ -37,27 +37,34 @@ public final class ControllerRegistrationTest {
     }
 
     @Test
-    public void machineAndPowerTaskAreLocalized() throws Exception {
-        assertLocalized("gt.blockmachines." + MTEIndustrialController.NAME + ".name", "gtie.task.controller_powered");
+    public void machineAndNetworkTasksAreLocalized() throws Exception {
+        assertLocalized(
+            "gt.blockmachines." + MTEIndustrialController.NAME + ".name",
+            "gtie.task.controller_powered",
+            "gtie.task.sensors_connected");
     }
 
     @Test
     public void brokenQuestListenerIsIsolatedAfterPayment() {
-        assertNull(GtieMod.controllerPowered);
+        assertNull(NetworkMilestone.POWER.listener);
         UUID owner = UUID.randomUUID();
         int[] calls = { 0 };
         try {
-            GtieMod.controllerPowered = (machine, id) -> {
+            NetworkMilestone.CONNECT.listener = (machine, id) -> calls[0]++;
+            NetworkMilestone.POWER.listener = (machine, id) -> {
                 assertEquals(owner, id);
                 calls[0]++;
                 throw new IllegalStateException("test listener failure");
             };
-            GtieMod.onControllerPowered(null, owner);
-            GtieMod.onControllerPowered(null, owner);
+            NetworkMilestone.POWER.fire(null, owner);
+            NetworkMilestone.POWER.fire(null, owner);
             assertEquals(1, calls[0]);
-            assertNull(GtieMod.controllerPowered);
+            NetworkMilestone.CONNECT.fire(null, owner);
+            assertEquals(2, calls[0]);
+            assertNull(NetworkMilestone.POWER.listener);
         } finally {
-            GtieMod.controllerPowered = null;
+            NetworkMilestone.POWER.listener = null;
+            NetworkMilestone.CONNECT.listener = null;
         }
     }
 

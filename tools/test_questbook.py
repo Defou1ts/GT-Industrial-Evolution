@@ -24,9 +24,9 @@ class QuestExportTest(unittest.TestCase):
     def test_importable_stacks_and_links(self):
         book.stage_quests(self.quests, self.out)
         files = list((self.out / 'bq-staging').glob('*.json'))
-        self.assertEqual(8, len(files))
+        self.assertEqual(9, len(files))
         self.assertEqual({q['key'] for q in self.quests.values() if q['objective']['kind'] == 'item'}
-                         | {'network.power'}, {path.name.split('-', 1)[0] for path in files})
+                         | {'network.power', 'network.connect'}, {path.name.split('-', 1)[0] for path in files})
         for path in files:
             key = path.name.split('-', 1)[0]
             draft = self.quests[key]
@@ -40,6 +40,13 @@ class QuestExportTest(unittest.TestCase):
             props = data['properties:10']['betterquesting:10']
             self.assertEqual(draft['texts']['en_US']['title'], props['name:8'])
             self.assertEqual(draft['texts']['en_US']['description'], props['desc:8'])
+            if key == 'network.connect':
+                self.assertEqual({'taskID:8': 'gtie:sensors_connected', 'index:3': 0}, task)
+                self.assertEqual(['network.power', 'network.cover', 'network.cable'], draft['requires'])
+                self.assertEqual((0, 0, -1), (props.get('isGlobal:1', 0), props['globalShare:1'], props['repeatTime:3']))
+                self.assertEqual({'id:8': 'gtie:monitoring_cover', 'Damage:2': 0,
+                                  'Count:3': 1, 'OreDict:8': ''}, props['icon:10'])
+                continue
             if key == 'network.power':
                 self.assertEqual({'taskID:8': 'gtie:controller_powered', 'index:3': 0}, task)
                 self.assertEqual(['network.controller'], draft['requires'])
@@ -63,10 +70,10 @@ class QuestExportTest(unittest.TestCase):
         book.stage_quests(self.quests, self.out)
         for locale in ('en_US', 'ru_RU', 'de_DE'):
             lines = (self.out / 'bq-lang' / f'{locale}.lang').read_text(encoding='utf-8').splitlines()
-            self.assertEqual(16, len(lines))
+            self.assertEqual(18, len(lines))
             translated = dict(line.split('=', 1) for line in lines)
             for q in self.quests.values():
-                if q['objective']['kind'] != 'item' and q['key'] != 'network.power':
+                if q['objective']['kind'] != 'item' and q['key'] not in ('network.power', 'network.connect'):
                     continue
                 suffix = base64.urlsafe_b64encode(uuid.UUID(q['uuid']).bytes).decode().rstrip('=')
                 for prop, field in [('name', 'title'), ('desc', 'description')]:
@@ -101,6 +108,20 @@ class QuestExportTest(unittest.TestCase):
         for parents in ([], ['network.terminal'], ['network.controller', 'network.cable']):
             event['requires'] = parents
             with self.assertRaisesRegex(ValueError, 'wrong prerequisite for network.power'):
+                book.validate_catalog(self.quests)
+
+    def test_connect_requires_all_three_parents_and_exactly_one_sensor(self):
+        event = self.quests['network.connect']
+        original = event['objective']
+        for objective in (self.quests['network.expand']['objective'], self.quests['network.power']['objective']):
+            event['objective'] = objective
+            with self.assertRaisesRegex(ValueError, 'wrong event objective network.connect'):
+                book.validate_catalog(self.quests)
+        event['objective'] = original
+        parents = event['requires']
+        for parent in parents:
+            event['requires'] = [key for key in parents if key != parent]
+            with self.assertRaisesRegex(ValueError, 'wrong prerequisite for network.connect'):
                 book.validate_catalog(self.quests)
 
     def test_no_unavailable_prerequisite(self):

@@ -24,56 +24,60 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
 /** Optional BQ adapter. BQ owns per-player task persistence and the normal quest completion pass. */
-final class ControllerPowerTask extends TaskBase {
+final class NetworkQuestTask extends TaskBase {
 
-    private static final ResourceLocation ID = new ResourceLocation(GtieMod.ID, "controller_powered");
-    private static final UUID POWER = UUID.fromString("fa12b7d3-71df-53de-9561-979929cf128b");
-    private static final UUID CONTROLLER = UUID.fromString("a42d25ad-ebd5-53e8-8609-29fb00307d35");
+    private final NetworkMilestone milestone;
 
-    static BiConsumer<MTEIndustrialController, UUID> register() {
-        QuestingAPI.getAPI(ApiReference.TASK_REG)
-            .register(new Factory());
-        return listener(QuestingAPI.getAPI(ApiReference.QUEST_DB));
+    private NetworkQuestTask(NetworkMilestone milestone) {
+        this.milestone = milestone;
     }
 
-    static BiConsumer<MTEIndustrialController, UUID> listener(IQuestDatabase database) {
+    static void register() {
+        for (NetworkMilestone event : NetworkMilestone.values()) {
+            QuestingAPI.getAPI(ApiReference.TASK_REG)
+                .register(new Factory(event));
+            event.listener = listener(QuestingAPI.getAPI(ApiReference.QUEST_DB), event);
+        }
+    }
+
+    static BiConsumer<MTEIndustrialController, UUID> listener(IQuestDatabase database, NetworkMilestone event) {
         return (machine, owner) -> {
-            IQuest quest = database.get(POWER);
+            IQuest quest = database.get(event.quest);
             if (quest == null || quest.getTasks()
                 .size() != 1) return;
             ITask task = quest.getTasks()
                 .getValue(0);
-            if (!(task instanceof ControllerPowerTask) || task.isComplete(owner)) return;
-            // Bind this event to the original owner-scoped quest and its exact prerequisite.
-            if (quest.getRequirements()
-                .size() != 1
-                || !quest.getRequirements()
-                    .contains(CONTROLLER)
+            if (!(task instanceof NetworkQuestTask) || ((NetworkQuestTask) task).milestone != event
+                || task.isComplete(owner)) return;
+            // Reject copied tasks, altered prerequisites and non-personal progress.
+            if (!event.parents.equals(quest.getRequirements())
                 || quest.getProperty(NativeProps.LOGIC_QUEST) != EnumLogic.AND
                 || quest.getProperty(NativeProps.LOGIC_TASK) != EnumLogic.AND
                 || quest.getProperty(NativeProps.GLOBAL)
                 || quest.getProperty(NativeProps.GLOBAL_SHARE)
                 || quest.getProperty(NativeProps.REPEAT_TIME) >= 0
                 || quest.isComplete(owner)) return;
-            IQuest parent = database.get(CONTROLLER);
-            if (parent == null || parent.getProperty(NativeProps.GLOBAL) || !parent.isComplete(owner)) return;
+            for (UUID id : event.parents) {
+                IQuest parent = database.get(id);
+                if (parent == null || parent.getProperty(NativeProps.GLOBAL) || !parent.isComplete(owner)) return;
+            }
             if (machine.canConfigure(owner)) task.setComplete(owner);
         };
     }
 
     @Override
     public ResourceLocation getFactoryID() {
-        return ID;
+        return milestone.task;
     }
 
     @Override
     public String getUnlocalisedName() {
-        return "gtie.task.controller_powered";
+        return "gtie.task." + milestone.task.getResourcePath();
     }
 
     @Override
     public void detect(ParticipantInfo participant, Map.Entry<UUID, IQuest> quest) {
-        // Deliberately inert. A Detect request carries no evidence of paid power.
+        // Deliberately inert. A Detect request carries no server evidence.
     }
 
     @Override
@@ -100,14 +104,20 @@ final class ControllerPowerTask extends TaskBase {
     // The pinned TASK_REG type still requires IFactoryData in 3.8.92-GTNH.
     private static final class Factory implements IFactoryData<ITask, NBTTagCompound> {
 
+        private final NetworkMilestone milestone;
+
+        Factory(NetworkMilestone milestone) {
+            this.milestone = milestone;
+        }
+
         @Override
         public ResourceLocation getRegistryName() {
-            return ID;
+            return milestone.task;
         }
 
         @Override
         public ITask createNew() {
-            return new ControllerPowerTask();
+            return new NetworkQuestTask(milestone);
         }
 
         @Override
