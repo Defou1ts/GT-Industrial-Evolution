@@ -106,7 +106,7 @@ final class MonitoringCover extends Cover {
             .build();
         CoverRegistry.registerCover(
             item,
-            TextureFactory.of(Textures.BlockIcons.OVERLAY_ACTIVITYDETECTOR),
+            TextureFactory.of(Textures.BlockIcons.custom(GtieMod.ID, "gtie/monitoring_cover")),
             MonitoringCover::new,
             placer);
         if (CoverRegistry.getCoverPlacer(item) != placer)

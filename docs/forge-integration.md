@@ -1,13 +1,13 @@
 # Forge integration prealpha.4
 Initial integration only. Build configuration based on GTNH ExampleMod1.7.10's settings convention 2.0.20 and Gradle 9.3.1. The four direct dev dependencies match the [official 2.9.0 manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.0.json) checked on 2026-12-13. These are GT5-Unofficial 5.09.54.265, GTNHLib 0.11.54, ModularUI2 2.3.94-1.7.10 and StructureLib 1.4.47. The Gradle runtime classpath can differ from the full pack. No automatic publishing.
 
-Registers four items, non-ticking data cable and terminal tiles and the MK I controller. Sneak-right-click a supported GregTech machine as its owner with the configuration tool to view active/idle and stored EU. Missing/invalid readings remain unavailable. Uses existing vanilla textures temporarily. The tool also edits owner-scoped cable connections. See CONTENT-001a for the Assembler recipes. BQ integration is pending.
+Registers four items, non-ticking data cable and terminal tiles and the MK I controller. Sneak-right-click a supported GregTech machine as its owner with the configuration tool to view active/idle and stored EU. Missing/invalid readings remain unavailable. See [CONTENT-001b](#content-001b) for sprite sources. The tool also edits owner-scoped cable connections. See CONTENT-001a for the Assembler recipes. BQ integration is pending.
 
 Core CI compiles the pure domain. Forge CI checks formatting, tests and packages the mod. Run the dedicated [smoke test](qa.md) separately. Do not put experimental artifacts into a production world.
 
 ## NET-002a
 
-[GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing and screen use existing GT textures.
+[GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
 
 29300 is a GTIE save-format choice. It is outside GT reserved ranges and the pinned `MetaTileEntityIDs` enum. GT rejects an occupied slot. Never dynamically renumber a world on conflict. Recheck the full pack and add-ons before distribution. No claim of a global ID allocation.
 
@@ -37,7 +37,7 @@ An MK I grants at most 32 conductor expansions per world tick. Queries and edits
 
 ## NET-004a
 
-The LV Monitoring Cover uses the existing quest target `gtie:monitoring_cover`. The clock item icon and the GT activity detector overlay are temporary references to existing assets. No textures are bundled. Sneak-right-click a free face of an owned GT machine. The server checks the actual Forge click and edit rights through the same superclass as the Configuration Tool. The client sends the normal interaction packet and leaves placement to the server.
+The LV Monitoring Cover uses the existing quest target `gtie:monitoring_cover`. The inventory item and installed cover use separate GTIE sprites. Sneak-right-click a free face of an owned GT machine. The server checks the actual Forge click and edit rights through the same superclass as the Configuration Tool. The client sends the normal interaction packet and leaves placement to the server.
 
 GT5-Unofficial 5.09.54.265 selects the effective side in `BaseMetaTileEntity.onRightclick`. The GTIE `CoverPlacer` predicate requires a free machine face. GT checks the host's placement rules, attaches one cover, handles stack consumption and returns the item on removal. The passive cover allows the same energy, item, fluid and redstone traffic as an uncovered face. Host restrictions still apply. No redstone output, extra tick loop, GUI or client telemetry is added.
 
@@ -71,7 +71,7 @@ No NBT version change. For a backed-up v1 test world from before the registry, a
 
 ## GUI-001a — Industrial Terminal MK I
 
-`gtie:industrial_terminal` is a passive endpoint. The terminal and cable share placement, unload, removal and identity validation. Their NBT keys are distinct (`gtieTerminal` and `gtieCable`, both v1). The save registry already supports terminal declarations. The tool binds a maximum of four per MK I and never traverses a terminal. The daylight detector texture is provisional.
+`gtie:industrial_terminal` is a passive endpoint. The terminal and cable share placement, unload, removal and identity validation. Their NBT keys are distinct (`gtieTerminal` and `gtieCable`, both v1). The save registry already supports terminal declarations. The tool binds a maximum of four per MK I and never traverses a terminal. The four horizontal sides show a screen. The top and bottom show vents.
 
 ModularUI2 2.3.94-1.7.10 uses `GuiManager` and `UIFactory` for both local activations and client opening requests. Only a server block interaction supplies an authorized opening. Wire data cannot select a target. Each server container checks the living player, world, owner, edit rights, distance to the block center, exact tile, membership, binding and connected MK I. Loss of access invalidates that opening. Registering an empty `PlayerSlotGroup` prevents the default 36 inventory slots. The panel has no machine actions. Client widgets live in `TerminalView`.
 
@@ -102,3 +102,22 @@ All seven recipes use the existing GT Assembler. Each row is one batch at its na
 The cover consumes a subset of the tool ingredients. GT accepts extra items in the input slots. To avoid ambiguous matches, select 11 or 12 in the machine's configuration slot. These are zero-count GT integrated circuits. The tool still consumes its separate LV circuit. The selector settings are a technical default. On the development classpath, setting 1 also matched three unrelated 7 EU/t recipes with null outputs. Keep the unique-match check in the dedicated test. Ingredient quantities, EU/t and times follow GDD section 16.
 
 `NetworkRecipes` registers during FML post-initialization after GregTech. The pinned GT5 sources above define the Assembler in `RecipeMaps.assemblerRecipes`, with six LV and nine MV input slots in `LoaderMetaTileEntities`. `MaterialsInit` names the LV and MV circuit materials Basic and Good. The adapter follows GT's `AssemblerRecipes` with `GTOreDictUnificator`, `ItemList`, `TierEU.RECIPE_LV` and `TierEU.RECIPE_MV`. `GTUtility.getIntegratedCircuit` supplies selectors. A missing ingredient or rejected recipe aborts registration. No original recipe, registry ID or save schema changes. The controller output remains GT's machine stack with metadata 29300.
+
+## CONTENT-001b
+
+### Artwork provenance
+
+Codex authored all ten [GTIE sprites](../src/main/resources/assets/gtie/textures/) for this project on 2026-12-14. Each was drawn from scratch as a 16×16 character grid with a custom steel, copper and cyan palette. A local Java ImageIO writer mapped each character to one RGBA pixel. The lossless PNGs are the editable assets. No external artwork, tracing, model files or third-party textures were imported. No separate license is assigned here.
+
+| Path relative to `assets/gtie/textures/` | Use |
+| --- | --- |
+| `items/data_transceiver.png` | Opposing signal arrows and contacts |
+| `items/control_processor.png` | Socketed chip with an exposed die |
+| `items/configuration_tool.png` | Two-prong probe with a copper grip |
+| `items/monitoring_cover.png` | Sensor lens in inventory |
+| `blocks/data_cable.png` | Shielded data port on all six faces |
+| `blocks/industrial_terminal.png`, `blocks/terminal_vent.png` | Screen on sides and vent on top and bottom |
+| `blocks/gtie/monitoring_cover.png` | Installed sensor on the host face |
+| `blocks/gtie/controller.png`, `blocks/gtie/controller_active.png` | Dim and lit front panels over the GT MV casing |
+
+Forge handles the item and block atlases. Only client methods register and select the terminal vent. GT5-Unofficial 5.09.54.265 exposes `Textures.BlockIcons.custom(domain, path)`. Its `GTCustomBlockIconContainer.create` caches by path alone, so keep the extra `gtie/` prefix on the three GT icons. Register them at initialization before atlas stitching. The controller selects its panel from GT's existing active flag. The paintable casing still comes from `MACHINE_CASINGS` at runtime. The cable and terminal motifs are static and convey no live readings. No added ticks, packets, facing metadata or save changes.

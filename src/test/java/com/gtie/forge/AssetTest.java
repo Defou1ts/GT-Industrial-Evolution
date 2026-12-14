@@ -1,0 +1,100 @@
+package com.gtie.forge;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import java.awt.image.BufferedImage;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+import javax.imageio.ImageIO;
+
+import org.junit.Test;
+
+/** Validate the same resources Gradle puts on the game classpath, without starting a client. */
+public final class AssetTest {
+
+    @Test
+    public void networkSpritesAreDistinctAndHaveTheRightTransparency() throws IOException {
+        Set<String> pixels = new HashSet<>();
+        for (String item : new String[] { "data_transceiver", "configuration_tool", "monitoring_cover",
+            "control_processor" }) checkSprite(pixels, "items/" + item, true);
+        for (String block : new String[] { "data_cable", "industrial_terminal", "terminal_vent" })
+            checkSprite(pixels, "blocks/" + block, false);
+        for (String overlay : new String[] { "controller", "controller_active", "monitoring_cover" })
+            checkSprite(pixels, "blocks/gtie/" + overlay, true);
+    }
+
+    private static void checkSprite(Set<String> seen, String name, boolean cutout) throws IOException {
+        try (InputStream stream = resource("textures/" + name + ".png")) {
+            BufferedImage image = ImageIO.read(stream);
+            assertNotNull(name, image);
+            assertEquals(name, 16, image.getWidth());
+            assertEquals(name, 16, image.getHeight());
+            int[] pixels = image.getRGB(0, 0, 16, 16, null, 0, 16);
+            int opaque = 0;
+            for (int pixel : pixels) {
+                int alpha = pixel >>> 24;
+                assertTrue(name, alpha == 0 || alpha == 255);
+                if (alpha == 255) opaque++;
+            }
+            assertTrue(name, opaque > 0);
+            assertEquals(name, cutout, opaque < pixels.length);
+            assertTrue("Duplicate sprite " + name, seen.add(Arrays.toString(pixels)));
+        }
+    }
+
+    @Test
+    public void languageFilesAgreeAndPreserveMessageArguments() throws IOException {
+        Set<String> english = keys("en_US");
+        assertEquals(english, keys("ru_RU"));
+        assertEquals(english, keys("de_DE"));
+    }
+
+    private static Set<String> keys(String locale) throws IOException {
+        Set<String> keys = new HashSet<>();
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(resource("lang/" + locale + ".lang"), StandardCharsets.UTF_8.newDecoder()))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                int split = line.indexOf('=');
+                assertTrue(locale + " " + line, split > 0);
+                String key = line.substring(0, split);
+                String message = line.substring(split + 1);
+                String label = locale + " " + key;
+                assertTrue("Duplicate " + label, keys.add(key));
+                assertFalse(
+                    label,
+                    message.trim()
+                        .isEmpty());
+                int arguments = 0;
+                if (key.equals("gtie.terminal.page")) arguments = 3;
+                if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")) arguments = 2;
+                String[] values = new String[arguments];
+                for (int i = 0; i < arguments; i++) values[i] = "<arg" + i + ">";
+                String rendered = String.format(Locale.ROOT, message, (Object[]) values);
+                for (String value : values) {
+                    assertTrue(label, rendered.contains(value));
+                    assertEquals(label, rendered.indexOf(value), rendered.lastIndexOf(value));
+                }
+            }
+        }
+        return keys;
+    }
+
+    private static InputStream resource(String name) {
+        InputStream stream = AssetTest.class.getResourceAsStream("/assets/gtie/" + name);
+        assertNotNull(name, stream);
+        return stream;
+    }
+}

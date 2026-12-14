@@ -65,6 +65,10 @@ public final class ControllerRegistrationTest {
     @Test
     public void toolFeedbackIsLocalized() throws Exception {
         assertLocalized(
+            "gtie.diagnostic.denied",
+            "gtie.diagnostic.unavailable",
+            "gtie.diagnostic.active",
+            "gtie.diagnostic.idle",
             "gtie.tool.selected",
             "gtie.tool.select",
             "gtie.tool.denied",

@@ -36,6 +36,10 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     static final long CAPACITY = 8192L;
     static final long COST = 16L;
     private static final String IDENTITY = "gtieController";
+    // Register once before atlas stitching. GT caches custom icons by path alone.
+    private static final ITexture OFF = TextureFactory.of(Textures.BlockIcons.custom(GtieMod.ID, "gtie/controller"));
+    private static final ITexture ON = TextureFactory
+        .of(Textures.BlockIcons.custom(GtieMod.ID, "gtie/controller_active"));
     private UUID controllerId;
     private NBTBase invalidIdentity;
     private IndustrialNetwork network;
@@ -94,7 +98,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         boolean active, boolean redstone) {
         ITexture casing = Textures.BlockIcons.MACHINE_CASINGS[mTier][color + 1];
         if (side != facing) return new ITexture[] { casing };
-        return new ITexture[] { casing, TextureFactory.of(Textures.BlockIcons.OVERLAY_SCREEN) };
+        return new ITexture[] { casing, active ? ON : OFF };
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
+import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -9,6 +10,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 
@@ -27,6 +29,8 @@ import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
 
 @Mod(
@@ -55,22 +59,19 @@ public final class GtieMod {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        dataTransceiver = registerItem("data_transceiver", new Item().setTextureName("minecraft:repeater"));
-        controlProcessor = registerItem("control_processor", new Item().setTextureName("minecraft:comparator"));
-        configurationTool = registerItem(
-            "configuration_tool",
-            new ConfigurationTool().setTextureName("minecraft:compass")
-                .setMaxStackSize(1));
-        monitoringCover = registerItem("monitoring_cover", new MonitoringCoverItem().setTextureName("minecraft:clock"));
+        dataTransceiver = registerItem("data_transceiver", new Item());
+        controlProcessor = registerItem("control_processor", new Item());
+        configurationTool = registerItem("configuration_tool", new ConfigurationTool().setMaxStackSize(1));
+        monitoringCover = registerItem("monitoring_cover", new MonitoringCoverItem());
         dataCable = new NetworkBlock(false).setBlockName("gtie.data_cable")
-            .setBlockTextureName("minecraft:iron_block")
+            .setBlockTextureName(ID + ":data_cable")
             .setHardness(3.0F)
             .setResistance(10.0F)
             .setCreativeTab(CreativeTabs.tabRedstone);
         GameRegistry.registerBlock(dataCable, "data_cable");
         GameRegistry.registerTileEntity(DataCableTile.class, "gtie:data_cable");
         terminal = new NetworkBlock(true).setBlockName("gtie.industrial_terminal")
-            .setBlockTextureName("minecraft:daylight_detector_top")
+            .setBlockTextureName(ID + ":industrial_terminal")
             .setHardness(3.0F)
             .setResistance(10.0F)
             .setCreativeTab(CreativeTabs.tabRedstone);
@@ -112,6 +113,7 @@ public final class GtieMod {
 
     private static Item registerItem(String name, Item item) {
         item.setUnlocalizedName("gtie." + name)
+            .setTextureName(ID + ":" + name)
             .setCreativeTab(CreativeTabs.tabMisc);
         GameRegistry.registerItem(item, name);
         if (item instanceof ServerInteractionItem) MinecraftForge.EVENT_BUS.register(item);
@@ -121,11 +123,26 @@ public final class GtieMod {
     private static final class NetworkBlock extends Block {
 
         private final boolean screen;
+        @SideOnly(Side.CLIENT)
+        private IIcon vent;
 
         private NetworkBlock(boolean screen) {
             super(Material.iron);
             this.screen = screen;
             setHarvestLevel("pickaxe", 1);
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public void registerBlockIcons(IIconRegister icons) {
+            super.registerBlockIcons(icons);
+            if (screen) vent = icons.registerIcon(ID + ":terminal_vent");
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public IIcon getIcon(int side, int meta) {
+            return screen && (side == 0 || side == 1) ? vent : blockIcon;
         }
 
         @Override
