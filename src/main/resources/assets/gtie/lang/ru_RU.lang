@@ -64,3 +64,4 @@ gtie.task.controller_powered=Подай питание на MK I
 gtie.task.sensors_connected=Подключи датчик кабелем данных
 gtie.task.telemetry_seen=Проследи за работой станка до завершения рецепта
 gtie.task.disconnect_recovered=Найди и устрани разрыв сети
+gtie.task.eight_machines_connected=Подключи восемь станков одновременно

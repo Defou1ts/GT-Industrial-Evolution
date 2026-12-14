@@ -410,6 +410,85 @@ public final class IndustrialNetworkTest {
         check(changing.recoveries == 0, "Invalidated batch cannot credit repair");
     }
 
+    private static void distinctMachines() {
+        UUID owner = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        n.setLoaded(root.id, true);
+        Node[] cables = new Node[9];
+        Node[] hosts = new Node[8];
+        cables[0] = node(Kind.CABLE, 0, 65, 0, 63);
+        for (int i = 1; i <= 8; i++) {
+            cables[i] = node(Kind.CABLE, i, 64, 0, 63);
+            hosts[i - 1] = node(Kind.SENSOR, i, 65, 0, Face.DOWN.mask());
+        }
+        for (Node cable : cables) {
+            n.bind(owner, cable);
+            n.setLoaded(cable.id, true);
+        }
+        for (int i = 0; i < 7; i++) {
+            n.bind(owner, hosts[i]);
+            n.setLoaded(hosts[i].id, true);
+        }
+        Node duplicate = node(Kind.SENSOR, 1, 65, 0, Face.WEST.mask());
+        n.bind(owner, duplicate);
+        n.setLoaded(duplicate.id, true);
+        n.beginTopologyTick(1);
+        n.setPowered(true);
+        IndustrialNetwork.TelemetryPort read = a -> new Reading(a == hosts[7], 12, 128);
+        for (int tick = 1; tick <= 4; tick++) check(n.poll(tick, 8, read) == 2, "Expansion respects polling budget");
+        check(
+            !n.hasReportingMachines(owner, 4, 8, a -> { throw new AssertionError(); }),
+            "Two faces on one host cannot supply the eighth position");
+        check(n.hasReportingMachines(owner, 4, 7, a -> true), "Seven simultaneous hosts");
+        check(n.bindAdjacentSensor(owner, owner, hosts[7]), "Eighth machine binding");
+        for (int tick = 5; tick <= 8; tick++) {
+            n.beginTopologyTick(tick);
+            n.poll(tick, 2, read);
+            check(!n.hasReportingMachines(owner, tick, 8, a -> true), "An unsampled declaration cannot count");
+        }
+        n.poll(9, 2, read);
+        Set<Pos> checked = new HashSet<>();
+        check(
+            n.hasReportingMachines(owner, 9, 8, a -> checked.add(a.pos)) && checked.size() == 8,
+            "Eight live hosts, one identity check per valid position");
+        check(n.hasReportingMachines(owner, 9, 8, a -> a != hosts[0]), "Second valid face can represent its host");
+        check(!n.hasReportingMachines(owner, 9, 8, a -> a != hosts[1]), "Changed host invalidates a cached reading");
+        check(!n.hasReportingMachines(owner, 9, 8, a -> {
+            if (a == hosts[7]) throw new IllegalStateException("missing host");
+            return true;
+        }), "Failed identity check cannot grant credit");
+        check(!n.hasReportingMachines(UUID.randomUUID(), 9, 8, a -> { throw new AssertionError(); }), "Foreign owner");
+        check(!n.hasReportingMachines(owner, 0, 8, a -> true), "Future samples");
+        check(!n.hasReportingMachines(owner, 110, 8, a -> true), "Stale samples");
+        check(n.poll(9, 2, read) == 0, "Counting cannot refresh or reset polling slots");
+
+        for (int tick = 10; tick <= 14; tick++) n.poll(tick, 2, a -> a == hosts[7] ? null : read.read(a));
+        check(!n.hasReportingMachines(owner, 14, 8, a -> true), "A failed sensor replaces its previous reading");
+        for (int tick = 15; tick <= 19; tick++) n.poll(tick, 2, read);
+        check(n.hasReportingMachines(owner, 19, 8, a -> true), "Fresh readings after recovery");
+        n.setPowered(false);
+        check(!n.hasReportingMachines(owner, 19, 8, a -> true), "No unpowered expansion");
+        n.setPowered(true);
+        check(!n.hasReportingMachines(owner, 20, 8, a -> true), "Power cycle cannot retain success");
+        n.setLoaded(cables[8].id, false);
+        for (int tick = 21; tick <= 25; tick++) {
+            n.beginTopologyTick(tick);
+            n.poll(tick, 2, read);
+        }
+        check(!n.hasReportingMachines(owner, 25, 8, a -> true), "Split excludes disconnected hosts");
+        n.setLoaded(cables[8].id, true);
+        for (int tick = 26; tick <= 30; tick++) {
+            n.beginTopologyTick(tick);
+            n.poll(tick, 2, read);
+        }
+        check(n.hasReportingMachines(owner, 30, 8, a -> true), "Rejoined branch has fresh data");
+        check(!n.hasReportingMachines(owner, 30, 8, a -> {
+            n.setLoaded(hosts[0].id, false);
+            return true;
+        }), "Unload during identity checks discards the count");
+    }
+
     private static void scheduler() {
         IndustrialNetwork[] networks = new IndustrialNetwork[97];
         for (int i = 0; i < networks.length; ++i) networks[i] = poweredPair(i);
@@ -906,6 +985,7 @@ public final class IndustrialNetworkTest {
         sampling();
         cableSamples();
         cableRecovery();
+        distinctMachines();
         scheduler();
         UUID owner = UUID.randomUUID();
         Node c = node(Kind.CONTROLLER, 0, 64, 0, 63);

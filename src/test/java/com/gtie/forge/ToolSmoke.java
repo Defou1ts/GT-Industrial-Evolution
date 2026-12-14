@@ -41,6 +41,7 @@ public final class ToolSmoke {
     private final IntConsumer questStep;
     private final QuestSmoke quests;
     private TelemetrySmoke telemetry;
+    private ExpansionSmoke expansion;
     private IntConsumer diagnosis;
     private int repairTick;
     private byte[] idleFilter;
@@ -124,7 +125,14 @@ public final class ToolSmoke {
         if (diagnosis != null) {
             exerciseRepair(++repairTick);
             diagnosis.accept(repairTick);
-            if (repairTick == 18) diagnosis = null;
+            if (repairTick == 18) {
+                diagnosis = null;
+                expansion = quests.beginExpansion(owner, stranger, controller);
+            }
+            return false;
+        }
+        if (expansion != null) {
+            if (expansion.tick()) expansion = null;
             return false;
         }
         if (settle > 0) {

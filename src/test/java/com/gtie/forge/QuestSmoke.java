@@ -58,7 +58,9 @@ final class QuestSmoke {
         expected.put("network.terminal", new ItemStack(GtieMod.terminal));
 
         File[] files = staging.listFiles((dir, name) -> name.endsWith(".json"));
-        check(files != null && files.length == expected.size() + 4, "staging file count");
+        check(
+            files != null && files.length == expected.size() + NetworkMilestone.values().length,
+            "staging file count");
         NBTTagList tags = new NBTTagList();
         Map<UUID, String> keys = new HashMap<>();
         Map<UUID, IQuest> worldQuests = new HashMap<>(QuestDatabase.INSTANCE);
@@ -74,7 +76,7 @@ final class QuestSmoke {
         }
         QuestDatabase imported = new QuestDatabase();
         imported.readFromNBT(tags, false);
-        check(imported.size() == expected.size() + 4, "import count");
+        check(imported.size() == expected.size() + NetworkMilestone.values().length, "import count");
         ParticipantInfo actor = new ParticipantInfo(player);
         for (Map.Entry<UUID, IQuest> entry : imported.entrySet()) {
             String key = keys.get(entry.getKey());
@@ -102,6 +104,16 @@ final class QuestSmoke {
                     entry.getValue()
                         .getProperty(NativeProps.ICON),
                     new ItemStack(GtieMod.dataCable),
+                    1,
+                    key);
+                continue;
+            }
+            if ("network.expand".equals(key)) {
+                check(NetworkMilestone.EXPAND.quest.equals(entry.getKey()), "expansion UUID");
+                checkStack(
+                    entry.getValue()
+                        .getProperty(NativeProps.ICON),
+                    new ItemStack(GtieMod.monitoringCover),
                     1,
                     key);
                 continue;
@@ -389,6 +401,10 @@ final class QuestSmoke {
             System.out
                 .println("GTIE PASS: BQ network.diagnose hidden split, cable replacement, owner and fresh sample");
         };
+    }
+
+    ExpansionSmoke beginExpansion(FakePlayer player, FakePlayer stranger, BaseMetaTileEntity controller) {
+        return new ExpansionSmoke(player, stranger, controller, imported, worldQuests);
     }
 
     private static void completeRetrieval(QuestDatabase quests, IQuest quest, ParticipantInfo actor) {

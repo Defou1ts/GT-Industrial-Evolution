@@ -64,3 +64,4 @@ gtie.task.controller_powered=Power your MK I
 gtie.task.sensors_connected=Connect a sensor by data cable
 gtie.task.telemetry_seen=Watch the recipe run and finish
 gtie.task.disconnect_recovered=Find and repair a broken data link
+gtie.task.eight_machines_connected=Connect eight machines at once

@@ -3,6 +3,7 @@
 import base64, csv, html, json, re, uuid
 from pathlib import Path
 from collections import Counter
+from typing import NamedTuple
 ROOT=Path(__file__).resolve().parents[1]
 LOCALES=('en_US','ru_RU','de_DE')
 TIERS={s:i for i,s in enumerate('Steam LV MV HV EV IV LuV ZPM UV UHV UEV UIV UMV UXV'.split())}
@@ -29,13 +30,24 @@ RETRIEVALS = {
     'network.controller': ('industrial_controller', 1, 'gregtech:gt.blockmachines', 29300),
     'network.terminal': ('industrial_terminal', 1, 'gtie:industrial_terminal', 0),
 }
-# The same target also occurs in later drafts. Only these exact single-event quests are supported.
-# Values are (server event, icon retrieval, prerequisites).
+
+
+class Event(NamedTuple):
+    target: str
+    icon: str
+    parents: list
+    count: int = 1
+    task: str = ''
+
+
+# The one- and eight-host objectives share a catalog target. BQ needs a distinct factory per task.
 EVENTS = {
-    'network.power': ('controller_powered', 'network.controller', ['network.controller']),
-    'network.connect': ('sensors_connected', 'network.cover', ['network.power', 'network.cover', 'network.cable']),
-    'network.telemetry': ('telemetry_seen', 'network.terminal', ['network.connect', 'network.terminal']),
-    'network.diagnose': ('disconnect_recovered', 'network.cable', ['network.telemetry']),
+    'network.power': Event('controller_powered', 'network.controller', ['network.controller']),
+    'network.connect': Event('sensors_connected', 'network.cover', ['network.power', 'network.cover', 'network.cable']),
+    'network.telemetry': Event('telemetry_seen', 'network.terminal', ['network.connect', 'network.terminal']),
+    'network.diagnose': Event('disconnect_recovered', 'network.cable', ['network.telemetry']),
+    'network.expand': Event('sensors_connected', 'network.cover', ['network.diagnose'],
+                            count=8, task='eight_machines_connected'),
 }
 STAGED = (*RETRIEVALS, *EVENTS)
 
@@ -56,10 +68,10 @@ def validate_catalog(quests):
         require(len(parents) == len(set(parents)) and set(parents) <= items,
                 f'duplicate or unstaged prerequisite for {key}')
 
-    for key, (target, _, parents) in EVENTS.items():
-        require(quests[key]['objective'] == {'kind': 'event', 'target': target, 'count': 1},
+    for key, event in EVENTS.items():
+        require(quests[key]['objective'] == {'kind': 'event', 'target': event.target, 'count': event.count},
                 f'wrong event objective {key}')
-        require(quests[key]['requires'] == parents, f'wrong prerequisite for {key}')
+        require(quests[key]['requires'] == event.parents, f'wrong prerequisite for {key}')
 
 
 def bq_uuid(key):
@@ -68,13 +80,14 @@ def bq_uuid(key):
 
 def quest_fragment(quest):
     key = quest['key']
-    _, count, registry, damage = RETRIEVALS[EVENTS[key][1] if key in EVENTS else key]
+    event = EVENTS.get(key)
+    _, count, registry, damage = RETRIEVALS[event.icon if event else key]
 
     def stack(amount):
         return {'Count:3': amount, 'Damage:2': damage, 'OreDict:8': '', 'id:8': registry}
 
-    if key in EVENTS:
-        task = {'taskID:8': 'gtie:' + EVENTS[key][0], 'index:3': 0}
+    if event:
+        task = {'taskID:8': 'gtie:' + (event.task or event.target), 'index:3': 0}
     else:
         task = {
             'taskID:8': 'bq_standard:retrieval', 'index:3': 0,

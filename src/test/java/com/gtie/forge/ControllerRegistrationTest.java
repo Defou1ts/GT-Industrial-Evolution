@@ -43,7 +43,8 @@ public final class ControllerRegistrationTest {
             "gtie.task.controller_powered",
             "gtie.task.sensors_connected",
             "gtie.task.telemetry_seen",
-            "gtie.task.disconnect_recovered");
+            "gtie.task.disconnect_recovered",
+            "gtie.task.eight_machines_connected");
     }
 
     @Test

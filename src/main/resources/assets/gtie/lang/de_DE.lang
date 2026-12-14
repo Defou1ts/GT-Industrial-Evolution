@@ -64,3 +64,4 @@ gtie.task.controller_powered=MK I mit Strom versorgen
 gtie.task.sensors_connected=Sensor per Datenkabel verbinden
 gtie.task.telemetry_seen=Rezept bis zum Ende beobachten
 gtie.task.disconnect_recovered=Datenleitung prüfen und reparieren
+gtie.task.eight_machines_connected=Acht Maschinen gleichzeitig verbinden

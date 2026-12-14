@@ -25,6 +25,7 @@
 - QUEST-001a adds `network.connect` in EN/RU/DE. A fresh reading through a data cable advances the owner's task after all three prerequisites. The optional BQ adapter isolates failures per milestone. Added tests for split paths, wrong owners, replacement and rejoin.
 - QUEST-001a stages `network.telemetry` in EN/RU/DE. The owner's terminal must show a running recipe and then an idle sample for the same sensor. Added coverage for hidden rows, stalled machines, permissions and a real MV macerator cycle.
 - QUEST-001a adds `network.diagnose` in EN/RU/DE. Show a real cable split on the owner's terminal, then recover a fresh reading from the same loaded sensor. Added checks for hidden rows, replacement cables, chunk unloads and unauthorized claims.
+- QUEST-001a stages the twelfth network quest, `network.expand`, in EN/RU/DE. Eight distinct machines must report to the same powered MK I. Extra covers on a machine and cached readings from a former owner cannot earn credit.
 - Full-pack Survival progression, live BQ installation, further milestones, teams and reward checks remain pending.
 
 ## 0.1.0-prealpha.3

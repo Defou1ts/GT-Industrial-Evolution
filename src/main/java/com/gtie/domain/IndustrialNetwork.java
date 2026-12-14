@@ -500,6 +500,36 @@ public final class IndustrialNetwork {
         return s;
     }
 
+    /** Count current host positions, never accumulated visits or multiple faces of one machine. */
+    public boolean hasReportingMachines(UUID actor, long tick, int required, Predicate<Node> verify) {
+        if (!canEdit(actor) || !powered || dirty || !controllerLoaded() || required < 1 || readings.size() < required)
+            return false;
+        // Check cached evidence first. A sparse or duplicate-only network needs no extra world lookups.
+        Set<Pos> candidates = new HashSet<>();
+        for (UUID id : sensors) {
+            if (snapshot(id, tick).reading != null) candidates.add(nodes.get(id).pos);
+        }
+        if (candidates.size() < required) return false;
+        int verified = 0;
+        for (UUID id : sensors) {
+            Node sensor = nodes.get(id);
+            if (!candidates.contains(sensor.pos) || snapshot(id, tick).reading == null) continue;
+            // Cached EU can outlive a host owner change. Verify only identity here, without another poll.
+            boolean valid;
+            try {
+                valid = verify.test(sensor);
+            } catch (RuntimeException unavailable) {
+                valid = false;
+            }
+            if (dirty || !powered) return false;
+            if (valid) {
+                candidates.remove(sensor.pos);
+                if (++verified == required) return true;
+            }
+        }
+        return false;
+    }
+
     /** Each examined slot spends budget, including disconnected and failing sensors. */
     public int poll(long tick, int budget, TelemetryPort port) {
         if (budget < 0) throw new IllegalArgumentException("Negative budget");

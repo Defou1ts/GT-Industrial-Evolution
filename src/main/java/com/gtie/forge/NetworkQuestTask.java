@@ -61,7 +61,9 @@ final class NetworkQuestTask extends TaskBase {
                 IQuest parent = database.get(id);
                 if (parent == null || parent.getProperty(NativeProps.GLOBAL) || !parent.isComplete(owner)) return;
             }
-            if (machine.canConfigure(owner)) task.setComplete(owner);
+            if (!machine.canConfigure(owner)) return;
+            if (event == NetworkMilestone.EXPAND && !machine.hasExpandedNetwork(owner)) return;
+            task.setComplete(owner);
         };
     }
 

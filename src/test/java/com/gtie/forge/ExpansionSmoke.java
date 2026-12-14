@@ -1,0 +1,214 @@
+package com.gtie.forge;
+
+import java.util.AbstractMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.TerminalPage.Row;
+import com.gtie.domain.TerminalProtocol;
+
+import betterquesting.api.questing.IQuest;
+import betterquesting.api.questing.tasks.ITask;
+import betterquesting.api2.utils.ParticipantInfo;
+import betterquesting.questing.QuestDatabase;
+import gregtech.api.covers.CoverPlacer;
+import gregtech.api.covers.CoverRegistry;
+import gregtech.api.enums.ItemList;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
+/** Extend the repaired network with a branch in the already loaded controller chunk. */
+final class ExpansionSmoke {
+
+    private final FakePlayer player, stranger;
+    private final UUID owner, foreign;
+    private final BaseMetaTileEntity controller;
+    private final MTEIndustrialController root;
+    private final World world;
+    private final BaseMetaTileEntity[] hosts = new BaseMetaTileEntity[7];
+    private final Map<UUID, IQuest> worldQuests;
+    private final IQuest quest, parent;
+    private final ITask task;
+    private final BiConsumer<MTEIndustrialController, UUID> original;
+    private NBTTagCompound progress;
+    private int step;
+
+    ExpansionSmoke(FakePlayer player, FakePlayer stranger, BaseMetaTileEntity controller, QuestDatabase imported,
+        Map<UUID, IQuest> worldQuests) {
+        this.player = player;
+        this.stranger = stranger;
+        owner = player.getUniqueID();
+        foreign = stranger.getUniqueID();
+        this.controller = controller;
+        root = (MTEIndustrialController) controller.getMetaTileEntity();
+        world = controller.getWorld();
+        this.worldQuests = worldQuests;
+        NetworkMilestone event = NetworkMilestone.EXPAND;
+        quest = imported.get(event.quest);
+        parent = imported.get(NetworkMilestone.DIAGNOSE.quest);
+        check(parent.isComplete(owner) && !parent.isComplete(foreign), "diagnosis prerequisite");
+        check(
+            quest.getRequirements()
+                .equals(event.parents)
+                && quest.getTasks()
+                    .size() == 1
+                && quest.getRewards()
+                    .size() == 0,
+            "expansion fragment");
+        task = quest.getTasks()
+            .getValue(0);
+        check(
+            task instanceof NetworkQuestTask && event.task.equals(task.getFactoryID())
+                && !event.task.equals(NetworkMilestone.CONNECT.task),
+            "distinct expansion task");
+        task.detect(new ParticipantInfo(player), new AbstractMap.SimpleImmutableEntry<>(event.quest, quest));
+        check(!task.isComplete(owner), "manual detection");
+        original = event.listener;
+        check(original != null, "missing listener");
+        event.listener = NetworkQuestTask.listener(imported, event);
+    }
+
+    boolean tick() {
+        step++;
+        if (step <= 8) {
+            Pos cable = cable(step);
+            place(new ItemStack(GtieMod.dataCable), cable);
+            check(root.bindCable(owner, cable), "bind branch");
+            if (step <= 7) {
+                Pos pos = new Pos(cable.dimension, cable.x, cable.y + 1, cable.z);
+                place(ItemList.Machine_MV_Macerator.get(1), pos);
+                hosts[step - 1] = (BaseMetaTileEntity) world.getTileEntity(pos.x, pos.y, pos.z);
+            }
+        }
+        // Give each GT host time to initialize. Connect six machines, then a second face of the first.
+        if (step >= 26 && step <= 31) install(hosts[step - 26], ForgeDirection.DOWN);
+        if (step == 32) install(hosts[0], ForgeDirection.SOUTH);
+        if (step <= 48) check(!task.isComplete(owner), "premature expansion");
+        switch (step) {
+            case 40:
+                checkTerminal(7);
+                check(!root.hasExpandedNetwork(owner), "duplicate face");
+                progress = parent.writeProgressToNBT(new NBTTagCompound(), null);
+                parent.resetUser(owner, true);
+                install(hosts[6], ForgeDirection.DOWN);
+                check(!root.hasExpandedNetwork(owner), "unsampled eighth machine");
+                break;
+            case 48:
+                checkTerminal(8);
+                check(root.hasExpandedNetwork(owner), "eight fresh readings while locked");
+                parent.setComplete(foreign, System.currentTimeMillis());
+                NetworkMilestone.EXPAND.listener.accept(root, foreign);
+                check(!task.isComplete(foreign), "foreign owner");
+                parent.readProgressFromNBT(progress, false);
+                check(parent.isComplete(owner) && !parent.isComplete(foreign), "restore diagnosis");
+                // Change ownership between polls while the cache still contains nine valid EU readings.
+                hosts[6].setOwnerUuid(foreign);
+                NetworkMilestone.EXPAND.listener.accept(root, owner);
+                check(!task.isComplete(owner), "cached foreign host");
+                hosts[6].setOwnerUuid(owner);
+                break;
+            case 53:
+                check(task.isComplete(owner), "live expansion");
+                task.resetUser(owner);
+                check(root.unbindCable(owner, cable(7)), "split the last machine");
+                break;
+            case 61:
+                check(!root.hasExpandedNetwork(owner) && !task.isComplete(owner), "split credited");
+                check(root.bindCable(owner, cable(7)), "restore branch");
+                controller.disableWorking();
+                break;
+            case 64:
+                check(!task.isComplete(owner) && !root.hasExpandedNetwork(owner), "unpowered expansion");
+                controller.enableWorking();
+                break;
+            case 74:
+                NetworkMilestone.EXPAND.listener = original;
+                check(task.isComplete(owner) && !task.isComplete(foreign), "powered recovery");
+                check(
+                    task.writeProgressToNBT(new NBTTagCompound(), null)
+                        .getTagList("completeUsers", 8)
+                        .tagCount() == 1,
+                    "duplicate credit");
+                quest.update(player);
+                check(quest.isComplete(owner) && !quest.isComplete(foreign), "personal quest completion");
+                check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world database");
+                // setBlockToAir skips GT's getDrops hook. Detach each cover before removing its host.
+                check(hosts[0].detachCover(ForgeDirection.SOUTH) != null, "remove extra cover");
+                for (BaseMetaTileEntity host : hosts) {
+                    check(host.detachCover(ForgeDirection.DOWN) != null, "remove cover");
+                    check(world.setBlockToAir(host.xCoord, host.yCoord, host.zCoord), "remove host");
+                }
+                for (int i = 8; i > 0; i--) {
+                    Pos p = cable(i);
+                    check(world.setBlockToAir(p.x, p.y, p.z), "remove branch");
+                }
+                check(
+                    terminal().network()
+                        .sensorCount() == 1,
+                    "restore original sensor count");
+                System.out.println("GTIE PASS: BQ network.expand eight MV hosts, nine covers, split, owner and power");
+                return true;
+            default:
+                break;
+        }
+        return false;
+    }
+
+    private Pos cable(int index) {
+        // The eighth cable above the controller touches the south face of the first new machine.
+        return new Pos(
+            world.provider.dimensionId,
+            controller.xCoord,
+            controller.yCoord + (index == 8 ? 1 : 0),
+            controller.zCoord - (index == 8 ? 0 : index));
+    }
+
+    private void place(ItemStack stack, Pos p) {
+        check(
+            world.blockExists(p.x, p.y, p.z) && world.isAirBlock(p.x, p.y, p.z)
+                && ((ItemBlock) stack.getItem())
+                    .placeBlockAt(stack, player, world, p.x, p.y, p.z, 1, 0.5F, 0.5F, 0.5F, 0),
+            "placement in loaded chunk");
+    }
+
+    private void install(BaseMetaTileEntity host, ForgeDirection side) {
+        ItemStack item = new ItemStack(GtieMod.monitoringCover);
+        CoverPlacer placer = CoverRegistry.getCoverPlacer(item);
+        check(placer.isCoverPlaceable(side, item, host), "cover face");
+        placer.placeCover(player, item, host, side);
+        Pos p = new Pos(world.provider.dimensionId, host.xCoord, host.yCoord, host.zCoord);
+        check(root.configureSensor(owner, p, side, false), "bind sensor");
+    }
+
+    private TerminalTile terminal() {
+        return (TerminalTile) NetworkTile
+            .loadedAt(world, controller.xCoord - 1, controller.yCoord, controller.zCoord, Kind.TERMINAL);
+    }
+
+    private void checkTerminal(int count) {
+        TerminalProtocol data = new TerminalSmoke(player, stranger, terminal()).page(player, null);
+        player.openContainer = player.inventoryContainer;
+        check(data != null && data.page.total == count + 1, "terminal sensor count");
+        Set<Pos> positions = new HashSet<>();
+        for (Row row : data.page.rows) {
+            check(row.hasReading(), "terminal EU");
+            positions.add(new Pos(world.provider.dimensionId, row.x, row.y, row.z));
+        }
+        check(positions.size() == count, "terminal host count");
+    }
+
+    private void check(boolean ok, String reason) {
+        if (!ok) throw new AssertionError("GTIE expansion step " + step + ": " + reason);
+    }
+}

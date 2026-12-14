@@ -37,6 +37,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     static final long CAPACITY = 8192L;
     static final long COST = 16L;
+    private static final int EXPANSION_SIZE = 8;
     private static final String IDENTITY = "gtieController";
     // Register once before atlas stitching. GT caches custom icons by path alone.
     private static final ITexture OFF = TextureFactory.of(Textures.BlockIcons.custom(GtieMod.ID, "gtie/controller"));
@@ -187,6 +188,10 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
                 public void onCableSample() {
                     if (network == current && tile.isAllowedToWork()) {
                         NetworkMilestone.CONNECT.fire(MTEIndustrialController.this, current.owner());
+                        // At most six hosts can be direct neighbors. An eight-host network always has a cable.
+                        if (current.sensorCount() >= EXPANSION_SIZE) {
+                            NetworkMilestone.EXPAND.fire(MTEIndustrialController.this, current.owner());
+                        }
                     }
                 }
 
@@ -219,6 +224,17 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             && tile.isServerSide()
             && tile.getMetaTileEntity() == this
             && GtTelemetryAdapter.ownedMachine(tile.getWorld(), network.controllerPosition(), actor) == tile;
+    }
+
+    /** Called only for an unlocked, unfinished expansion task after a paid cable sample. */
+    boolean hasExpandedNetwork(UUID actor) {
+        IndustrialNetwork current = network;
+        return current != null && getBaseMetaTileEntity().isAllowedToWork()
+            && current.hasReportingMachines(
+                actor,
+                GtieMod.TELEMETRY.tick(),
+                EXPANSION_SIZE,
+                sensor -> telemetry.verified(current, sensor) != null);
     }
 
     boolean serves(IndustrialNetwork expected) {

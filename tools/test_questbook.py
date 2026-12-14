@@ -15,6 +15,7 @@ EXPECTED_EVENTS = {
                         'gtie:monitoring_cover', 0),
     'network.telemetry': ('telemetry_seen', ['network.connect', 'network.terminal'], 'gtie:industrial_terminal', 0),
     'network.diagnose': ('disconnect_recovered', ['network.telemetry'], 'gtie:data_cable', 0),
+    'network.expand': ('eight_machines_connected', ['network.diagnose'], 'gtie:monitoring_cover', 0),
 }
 
 
@@ -33,7 +34,7 @@ class QuestExportTest(unittest.TestCase):
     def test_importable_stacks_and_links(self):
         book.stage_quests(self.quests, self.out)
         files = list((self.out / 'bq-staging').glob('*.json'))
-        self.assertEqual(11, len(files))
+        self.assertEqual(12, len(files))
         self.assertEqual({q['key'] for q in self.quests.values() if q['objective']['kind'] == 'item'}
                          | EXPECTED_EVENTS.keys(), {path.name.split('-', 1)[0] for path in files})
         for path in files:
@@ -72,7 +73,7 @@ class QuestExportTest(unittest.TestCase):
         book.stage_quests(self.quests, self.out)
         for locale in ('en_US', 'ru_RU', 'de_DE'):
             lines = (self.out / 'bq-lang' / f'{locale}.lang').read_text(encoding='utf-8').splitlines()
-            self.assertEqual(22, len(lines))
+            self.assertEqual(24, len(lines))
             translated = dict(line.split('=', 1) for line in lines)
             for q in self.quests.values():
                 if q['objective']['kind'] != 'item' and q['key'] not in EXPECTED_EVENTS:
@@ -147,6 +148,20 @@ class QuestExportTest(unittest.TestCase):
         for target, count in [('telemetry_seen', 1), ('disconnect_recovered', 2)]:
             event['objective'].update(target=target, count=count)
             with self.assertRaisesRegex(ValueError, 'wrong event objective network.diagnose'):
+                book.validate_catalog(self.quests)
+
+    def test_expansion_is_eight_sensors_after_diagnosis(self):
+        event = self.quests['network.expand']
+        self.assertEqual({'kind': 'event', 'target': 'sensors_connected', 'count': 8}, event['objective'])
+        for parents in ([], ['network.connect'], ['network.diagnose', 'network.terminal']):
+            event['requires'] = parents
+            with self.assertRaisesRegex(ValueError, 'wrong prerequisite for network.expand'):
+                book.validate_catalog(self.quests)
+        event['requires'] = ['network.diagnose']
+        for target, count in [('sensors_connected', 1), ('sensors_connected', 7),
+                              ('sensors_connected', 9), ('eight_machines_connected', 8)]:
+            event['objective'].update(target=target, count=count)
+            with self.assertRaisesRegex(ValueError, 'wrong event objective network.expand'):
                 book.validate_catalog(self.quests)
 
     def test_no_unavailable_prerequisite(self):

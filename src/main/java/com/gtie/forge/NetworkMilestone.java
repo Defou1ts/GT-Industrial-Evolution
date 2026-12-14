@@ -18,7 +18,8 @@ enum NetworkMilestone {
         "30087614-1369-5d05-b48d-b27fc7e1f147", "a85e73b3-fc02-5f8f-8c1f-8d515f695a8e"),
     TELEMETRY("telemetry_seen", "7136a535-ef0b-5b0f-a462-ef16eca712c1", "4620ae9a-8822-5beb-a49c-2b3101de322c",
         "233390d5-d4fa-5c84-ab8d-7a9416cef1f8"),
-    DIAGNOSE("disconnect_recovered", "40ba83c8-a233-5fa4-b283-c937c19e6af4", "7136a535-ef0b-5b0f-a462-ef16eca712c1");
+    DIAGNOSE("disconnect_recovered", "40ba83c8-a233-5fa4-b283-c937c19e6af4", "7136a535-ef0b-5b0f-a462-ef16eca712c1"),
+    EXPAND("eight_machines_connected", "34a33d8a-67ae-53be-9458-d6b039b84fa6", "40ba83c8-a233-5fa4-b283-c937c19e6af4");
 
     final ResourceLocation task;
     final UUID quest;
