@@ -47,6 +47,23 @@ final class QuestSmoke {
         powerStep = verifyPower(imported, actor, worldQuests);
     }
 
+    static NBTTagList readFragments(File staging, Map<UUID, String> keys, int count) {
+        File[] files = staging.listFiles((dir, name) -> name.endsWith(".json"));
+        check(files != null && files.length == count, "staging file count");
+        NBTTagList tags = new NBTTagList();
+        for (File file : files) {
+            NBTTagCompound tag = NBTConverter
+                .JSONtoNBT_Object(JsonHelper.ReadFromFile(file), new NBTTagCompound(), true);
+            UUID id = NBTConverter.UuidValueType.QUEST.readId(tag);
+            String name = file.getName();
+            String suffix = "-" + UuidConverter.encodeUuid(id) + ".json";
+            check(name.endsWith(suffix), "UUID in " + name);
+            check(keys.put(id, name.substring(0, name.length() - suffix.length())) == null, "duplicate quest UUID");
+            tags.appendTag(tag);
+        }
+        return tags;
+    }
+
     static QuestSmoke verify(FakePlayer player, File staging) {
         Map<String, ItemStack> expected = new HashMap<>();
         expected.put("network.transceiver", new ItemStack(GtieMod.dataTransceiver, 2));
@@ -57,23 +74,9 @@ final class QuestSmoke {
         expected.put("network.controller", GregTechAPI.METATILEENTITIES[29300].getStackForm(1));
         expected.put("network.terminal", new ItemStack(GtieMod.terminal));
 
-        File[] files = staging.listFiles((dir, name) -> name.endsWith(".json"));
-        check(
-            files != null && files.length == expected.size() + NetworkMilestone.values().length,
-            "staging file count");
-        NBTTagList tags = new NBTTagList();
         Map<UUID, String> keys = new HashMap<>();
         Map<UUID, IQuest> worldQuests = new HashMap<>(QuestDatabase.INSTANCE);
-        for (File file : files) {
-            NBTTagCompound tag = NBTConverter
-                .JSONtoNBT_Object(JsonHelper.ReadFromFile(file), new NBTTagCompound(), true);
-            UUID id = NBTConverter.UuidValueType.QUEST.readId(tag);
-            String name = file.getName();
-            String suffix = "-" + UuidConverter.encodeUuid(id) + ".json";
-            check(name.endsWith(suffix), "UUID in " + name);
-            keys.put(id, name.substring(0, name.length() - suffix.length()));
-            tags.appendTag(tag);
-        }
+        NBTTagList tags = readFragments(staging, keys, expected.size() + NetworkMilestone.values().length);
         QuestDatabase imported = new QuestDatabase();
         imported.readFromNBT(tags, false);
         check(imported.size() == expected.size() + NetworkMilestone.values().length, "import count");

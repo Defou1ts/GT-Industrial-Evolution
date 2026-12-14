@@ -51,4 +51,12 @@ The server distinguishes removal or explicit unbinding from an unavailable cable
 
 Keep eight distinct machines reporting to one powered MK I at the same time. Two covers on the same block use two sensor slots but count as one machine. After a successful cable poll the server checks current ACTIVE or IDLE readings and verifies the loaded hosts, owners and cover identities. Direct neighbors also count. A disconnected, stale or unavailable reading cannot contribute. After a split, restore connectivity and wait for fresh readings. No cumulative count is saved.
 
-The other 50 drafts stay out of BQ until their events have authoritative evidence. There is no live quest line or automatic install. Never use `QuestCommandDefaults.load` to merge fragments into an existing pack. It clears the current quest database.
+The other 50 drafts stay out of BQ until their events have authoritative evidence. The mod does not install quests automatically. Never use `QuestCommandDefaults.load` to merge fragments into an existing pack. It clears the current quest database.
+
+## QUEST-001b
+
+The network line uses the original **Eyes of Industry** title and LV–MV tier from `chapters.tsv`. Its UUID `03f2026b-4a3c-581d-a487-af400cb897db` comes from UUIDv5 with the existing namespace and the key `chapter/network`. The twelve entries in `generated/bq-lines/` reference the existing quest UUIDs. Their positions follow prerequisites from left to right. The line uses the MK I icon and 24-pixel entries. Its name and tier use the `betterquesting.questline.<uuid>.name` and `.desc` keys in each staged language file.
+
+The [two-launch test](qa.md#live-betterquesting-restart) uses the live registries of a new disposable server world. In [BQ 3.8.92-GTNH](https://github.com/GTNewHorizons/BetterQuesting/tree/17d5f92f74144594c2890babc051c52032b7ec40/src/main/java/betterquesting), `QuestLineDatabase` reads the signed `questLineIDHigh` and `questLineIDLow` halves and order. `QuestLine` reads the entries by quest ID. The fixture requires empty quest and line databases, imports with merge enabled and calls `SaveLoadHandler.markDirty()` for the new definitions. BQ handles player progress and shutdown saves. The second process loads only the saved world. Neither mode writes pack defaults.
+
+This checks the live registry and persisted progression through `network.connect` and `network.terminal`. The later three events have separate detached tests. Existing pack saves, real player sessions, teams, provenance and one-time rewards still need verification. Staged quests contain no rewards.

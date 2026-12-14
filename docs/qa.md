@@ -74,7 +74,7 @@ The domain suite also checks sensor-first recovery, missing and cancelled submis
 
 ## BetterQuesting tasks
 
-Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. Only this mode needs Python on the server launch path. Normal smoke and production launches do not require BQ.
+Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. Both `quests` and `quest-save` need Python on the server launch path. Normal smoke and production launches do not require BQ.
 
 Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five network events](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail.
 
@@ -90,7 +90,22 @@ Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five n
 
 Check that the saved quest database, lines and player progress are empty and run ordinary smoke without BQ. Live unlocks, quest screens, provenance, teams and rewards need separate tests.
 
-For a separate development client check, supply the three generated `bq-lang` files under a temporary resource domain's `lang/` directory. Load the twelve fragments into a separate database. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Verify all fifteen prerequisite links and resolve all five event tasks' `getUnlocalisedName()` with `QuestTranslation.translate` in all three languages. Do not copy the staging directory over any world's defaults.
+For a separate development client check, supply the three generated `bq-lang` files under a temporary resource domain's `lang/` directory. Load the twelve fragments and the network line into separate quest and line databases. Require the same twelve IDs in both. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Verify all fifteen prerequisite links and resolve all five event tasks' `getUnlocalisedName()` with `QuestTranslation.translate` in all three languages. Resolve the two line keys with `QuestTranslation.translateQuestLineName` and `translateQuestLineDescription` and compare them with the title and tier in `chapters.tsv`. Do not copy the staging directory over any world's defaults.
+
+## Live BetterQuesting restart
+
+Use the same isolated server settings. Start with no world folder, back up any previous fixture while stopped and keep the same working directory and mod version for both runs.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-save
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-restore
+```
+
+1. The first command requires a new world and empty live BQ registries. Check one line with twelve quests, fifteen prerequisite links and edit mode off. The fake owner uses Detect with non-consuming inventory stacks. An early controller and a debit before the controller retrieval must fail. Six retrievals and the next paid tick should unlock connection. BQ must save seven completions for one UUID. Keep the disabled controller, cables, terminal, macerator and the fixture identity files for the second launch.
+2. Restore requires the successful save marker inside the test world and the BQ database and progress directory. It does not run the generator. Require seven task and quest completions before enabling the controller. A fresh cable sample must complete connection. Telemetry must remain locked until the terminal retrieval and remain locked for another UUID. Expect the automatic cold rejoin marker and a clean shutdown.
+3. Compare the two saved `betterquesting/QuestDatabase.json` and `QuestProgress/<uuid>.json` snapshots. Check unchanged line membership and seven original completion records, then two new records for connection and terminal. Repeating `quest-save` against an existing world or `quest-restore` without the marker must fail before Minecraft starts.
+
+`QuestWorldSmoke` uses the registered listeners. It registers a quest cache for the Forge fake player and invokes BQ's `IQuest.update` after checking unlock, submission and task completion, following the passive check in `EventHandler.onLivingUpdate`. This does not exercise real login, client synchronization, the automatic check interval or a party. Use fresh worlds for independent tests. Never run these modes on a production save.
 
 ## Network sprites and translations
 

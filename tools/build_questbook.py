@@ -14,9 +14,10 @@ def require(ok,msg):
 def read(path):
     return list(csv.reader((line for line in path.read_text(encoding='utf-8').splitlines() if line.strip() and not line.startswith('#')),delimiter='|',quoting=csv.QUOTE_NONE))
 def uid(key):return uuid.uuid5(NAMESPACE,key)
-def idparts(key):
+def idparts(key, field='questID'):
     b=uid(key).bytes
-    return {'questIDHigh:4':int.from_bytes(b[:8],'big',signed=True),'questIDLow:4':int.from_bytes(b[8:],'big',signed=True)}
+    return {f'{field}High:4': int.from_bytes(b[:8], 'big', signed=True),
+            f'{field}Low:4': int.from_bytes(b[8:], 'big', signed=True)}
 
 
 # The catalog target is a stable design key. Only these retrievals have registered stacks.
@@ -50,6 +51,17 @@ EVENTS = {
                             count=8, task='eight_machines_connected'),
 }
 STAGED = (*RETRIEVALS, *EVENTS)
+LINE_KEY = 'chapter/network'
+# Coordinates in BQ's 24-pixel cells. Keep a lane for each prerequisite branch.
+NETWORK_LAYOUT = {
+    'network.transceiver': (0, 3),
+    'network.cable': (2, 0), 'network.cover': (2, 2),
+    'network.tool': (2, 4), 'network.processor': (2, 6),
+    'network.controller': (4, 5),
+    'network.power': (6, 4), 'network.terminal': (6, 6),
+    'network.connect': (8, 2), 'network.telemetry': (10, 4),
+    'network.diagnose': (12, 4), 'network.expand': (14, 4),
+}
 
 
 def validate_catalog(quests):
@@ -110,13 +122,39 @@ def quest_fragment(quest):
     }
 
 
-def stage_quests(quests, out):
+def network_line(chapter, fragments):
+    require(set(NETWORK_LAYOUT) == fragments.keys(), 'missing or unexpected network line member')
+    require(len(set(NETWORK_LAYOUT.values())) == len(NETWORK_LAYOUT), 'overlapping network line entries')
+    return {
+        **idparts(LINE_KEY, 'questLineID'), 'order:3': 0,
+        'properties:10': {'betterquesting:10': {
+            'name:8': chapter['titles']['en_US'], 'desc:8': chapter['tier'],
+            'icon:10': fragments['network.controller']['properties:10']['betterquesting:10']['icon:10'],
+            'visibility:8': 'NORMAL',
+        }},
+        'quests:9': {
+            f'{i}:10': {**idparts('quest/' + key), 'x:3': x * 24, 'y:3': y * 24,
+                        'sizeX:3': 24, 'sizeY:3': 24}
+            for i, (key, (x, y)) in enumerate(NETWORK_LAYOUT.items())
+        },
+    }
+
+
+def stage_quests(chapters, quests, out):
     directory = out / 'bq-staging'
     files = {key: directory / f'{key}-{bq_uuid(key)}.json' for key in STAGED}
     extra = set(directory.rglob('*.json')) - set(files.values())
     require(not extra, f'unexpected staged quests, move aside before regenerating: {sorted(extra)}')
+    chapter = chapters['network']
+    line_id = base64.urlsafe_b64encode(uid(LINE_KEY).bytes).decode('ascii')
+    line_file = out / 'bq-lines' / f'network-{line_id}.json'
+    extra = set(line_file.parent.rglob('*.json')) - {line_file}
+    require(not extra, f'unexpected staged lines, move aside before regenerating: {sorted(extra)}')
+    fragments = {key: quest_fragment(quests[key]) for key in STAGED}
+    line = network_line(chapter, fragments)
     for key, path in files.items():
-        save(path, quest_fragment(quests[key]))
+        save(path, fragments[key])
+    save(line_file, line)
     languages = out / 'bq-lang'
     languages.mkdir(exist_ok=True)
     for locale in LOCALES:
@@ -127,6 +165,9 @@ def stage_quests(quests, out):
             for suffix, field in [('name', 'title'), ('desc', 'description')]:
                 value = texts[field].replace('%', '%%')
                 lines.append(f'{prefix}.{suffix}={value}')
+        prefix = 'betterquesting.questline.' + line_id.rstrip('=')
+        lines.append(f"{prefix}.name=" + chapter['titles'][locale].replace('%', '%%'))
+        lines.append(f"{prefix}.desc=" + chapter['tier'].replace('%', '%%'))
         (languages / f'{locale}.lang').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
@@ -173,7 +214,7 @@ def main():
         for k,q in quests.items():
             lines.extend(f'gtie.quest.{k}.{s}={q["texts"][locale][field]}' for s,field in [('name','title'),('desc','description')])
         path=out/'lang'/f'{locale}.lang';path.parent.mkdir(exist_ok=True);path.write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    stage_quests(quests, out)
+    stage_quests(chapters, quests, out)
     counts=Counter(q['chapter'] for q in quests.values())
     parts=['<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GTIE Questbook preview</title><style>body{font:16px system-ui;background:#111b23;color:#e5edf1;max-width:900px;margin:auto;padding:20px}section{border-top:1px solid #465663;margin-top:24px}details{background:#1b2933;margin:10px 0;padding:14px;border-radius:8px}summary{cursor:pointer;font-weight:650}small{color:#a7bac5}select{font:inherit;padding:8px}p{line-height:1.55}.lang{display:none}.lang.ru_RU{display:block}</style><h1>GTIE Questbook</h1><p>'+str(len(quests))+' quests • development preview / черновик / Entwicklungsentwurf</p><label>Language <select id="lang"><option value="ru_RU">Русский</option><option value="en_US">English</option><option value="de_DE">Deutsch</option></select></label>']
     esc=html.escape
@@ -192,4 +233,5 @@ def main():
     print(f'PASS: {len(chapters)} chapters, {len(quests)} quests, {len(LOCALES)} languages, {len(quests)*len(LOCALES)} localized quest entries, acyclic prerequisites, stable unique IDs')
     print('BQ staging retrieval fragments:',sum(q['objective']['kind']=='item' for q in quests.values()))
     print('BQ staging event fragments:', len(EVENTS))
+    print('BQ network line entries:', len(NETWORK_LAYOUT))
 if __name__=='__main__':main()

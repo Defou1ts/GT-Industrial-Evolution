@@ -1,5 +1,6 @@
 import com.gtnewhorizons.retrofuturagradle.mcp.GenSrgMappingsTask
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.StandardOpenOption
 import java.time.Duration
 import java.util.Properties
@@ -8,7 +9,7 @@ plugins {
     id("com.gtnewhorizons.gtnhconvention")
 }
 
-// Compile the optional task and fixture against the pack version. Only the quests smoke adds BQ at runtime.
+// Compile the optional task and fixture against the pack version. Only quest smoke modes add BQ at runtime.
 val questSmokeClasspath by configurations.creating {
     isCanBeConsumed = false
     isTransitive = false
@@ -73,26 +74,29 @@ tasks.named<JavaExec>("runServer") {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    require(mode in listOf("", "save", "restore", "migrate", "quests")) {
-        "Use -PgtieSmoke or set it to save, restore, migrate or quests"
-    }
-    val quests = mode == "quests"
-    if (quests) {
+    val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore")
+    require(mode in modes) { "Use -PgtieSmoke or set it to ${modes.drop(1)}" }
+    val questWorld = mode == "quest-save" || mode == "quest-restore"
+    val stage = mode == "quests" || mode == "quest-save"
+    if (stage) {
         val stageQuests by tasks.registering(Exec::class) {
             commandLine("python3", "tools/build_questbook.py")
         }
         tasks.named<JavaExec>("runServer") {
             dependsOn(stageQuests)
-            classpath(questSmokeClasspath)
             systemProperty("gtie.questStaging", file("generated/bq-staging").absolutePath)
         }
     }
     val smokeDir = file("run/gtie-smoke")
+    val world = smokeDir.resolve("gtie-smoke").toPath()
+    val questMarker = world.resolve("gtie-quest-save.passed")
     val passed = smokeDir.resolve("controller.passed")
     tasks.named<JavaExec>("runServer") {
         classpath(sourceSets.test.get().output)
         workingDir(smokeDir)
-        systemProperty("gtie.smoke", if (quests) "" else mode)
+        if (stage || questWorld) classpath(questSmokeClasspath)
+        if (questWorld) systemProperty("gtie.questWorld", "true")
+        systemProperty("gtie.smoke", if (mode == "quests") "" else mode.removePrefix("quest-"))
         timeout.set(Duration.ofMinutes(10))
         doFirst {
             val settings = Properties()
@@ -101,9 +105,17 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                 settings.getProperty("level-name") == "gtie-smoke") {
                 "The GTIE smoke test requires a loopback-only disposable gtie-smoke world"
             }
-            if (quests) {
-                check(Files.notExists(smokeDir.resolve("gtie-smoke").toPath())) {
+            if (stage) {
+                check(Files.notExists(world, LinkOption.NOFOLLOW_LINKS)) {
                     "Quest smoke requires a fresh disposable world"
+                }
+            }
+            if (mode == "quest-restore") {
+                check(Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS) &&
+                    Files.isRegularFile(questMarker, LinkOption.NOFOLLOW_LINKS) &&
+                    Files.isRegularFile(world.resolve("betterquesting/QuestDatabase.json")) &&
+                    Files.isDirectory(world.resolve("betterquesting/QuestProgress"))) {
+                    "Quest restore requires a successful quest-save in this disposable world"
                 }
             }
             if (mode == "migrate") {
@@ -115,6 +127,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         }
         doLast {
             check(passed.isFile) { "The GTIE controller smoke test did not complete. Inspect the server log." }
+            if (mode == "quest-save") Files.createFile(questMarker)
         }
     }
 }

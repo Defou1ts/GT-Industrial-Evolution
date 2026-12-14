@@ -43,6 +43,7 @@ public final class ControllerSmoke {
     private RecipeSmoke recipes;
     private CoverSmoke cover;
     private QuestSmoke quests;
+    private QuestWorldSmoke questWorld;
     private UUID owner;
     private int ticks;
 
@@ -59,10 +60,14 @@ public final class ControllerSmoke {
         ItemStack stack = prototype.getStackForm(1);
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
         String staging = System.getProperty("gtie.questStaging");
-        if (staging != null) quests = QuestSmoke.verify(
-            player,
-            Paths.get(staging)
-                .toFile());
+        if (Boolean.getBoolean("gtie.questWorld")) {
+            questWorld = new QuestWorldSmoke(player, restore, staging);
+        } else if (staging != null) {
+            quests = QuestSmoke.verify(
+                player,
+                Paths.get(staging)
+                    .toFile());
+        }
         owner = player.getUniqueID();
         if (!restore) {
             require(world.isAirBlock(x, y, z), "empty test position");
@@ -124,6 +129,7 @@ public final class ControllerSmoke {
         int step = ++ticks - 25;
         if (step < 0) return;
         if (quests != null) quests.powerStep.accept(step);
+        if (questWorld != null) questWorld.tick(step);
         if (step == 0) cover.install();
         if (restore) {
             if (step == 0) {

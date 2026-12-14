@@ -19,20 +19,20 @@ EXPECTED_EVENTS = {
 }
 
 
-def read_id(tag):
-    data = b''.join(tag[f'questID{part}:4'].to_bytes(8, 'big', signed=True) for part in ('High', 'Low'))
+def read_id(tag, field='questID'):
+    data = b''.join(tag[f'{field}{part}:4'].to_bytes(8, 'big', signed=True) for part in ('High', 'Low'))
     return uuid.UUID(bytes=data)
 
 
 class QuestExportTest(unittest.TestCase):
     def setUp(self):
-        _, self.quests = book.load()
+        self.chapters, self.quests = book.load()
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
 
     def test_importable_stacks_and_links(self):
-        book.stage_quests(self.quests, self.out)
+        book.stage_quests(self.chapters, self.quests, self.out)
         files = list((self.out / 'bq-staging').glob('*.json'))
         self.assertEqual(12, len(files))
         self.assertEqual({q['key'] for q in self.quests.values() if q['objective']['kind'] == 'item'}
@@ -70,11 +70,15 @@ class QuestExportTest(unittest.TestCase):
             self.assertEqual({'0:10': {**icon, 'Count:3': obj['count']}}, task['requiredItems:9'])
 
     def test_uuid_translations(self):
-        book.stage_quests(self.quests, self.out)
+        book.stage_quests(self.chapters, self.quests, self.out)
         for locale in ('en_US', 'ru_RU', 'de_DE'):
             lines = (self.out / 'bq-lang' / f'{locale}.lang').read_text(encoding='utf-8').splitlines()
-            self.assertEqual(24, len(lines))
+            self.assertEqual(26, len(lines))
             translated = dict(line.split('=', 1) for line in lines)
+            prefix = 'betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w'
+            chapter = self.chapters['network']
+            self.assertEqual(chapter['titles'][locale], translated[prefix + '.name'] % ())
+            self.assertEqual(chapter['tier'], translated[prefix + '.desc'] % ())
             for q in self.quests.values():
                 if q['objective']['kind'] != 'item' and q['key'] not in EXPECTED_EVENTS:
                     continue
@@ -82,6 +86,41 @@ class QuestExportTest(unittest.TestCase):
                 for prop, field in [('name', 'title'), ('desc', 'description')]:
                     text = translated[f'betterquesting.quest.{suffix}.{prop}']
                     self.assertEqual(q['texts'][locale][field], text % ())
+
+    def test_network_line(self):
+        book.stage_quests(self.chapters, self.quests, self.out)
+        files = list((self.out / 'bq-lines').glob('*.json'))
+        self.assertEqual(['network-A_ICa0o8WB2kh69ADLiX2w==.json'], [f.name for f in files])
+        line = json.loads(files[0].read_text(encoding='utf-8'))
+        self.assertEqual('03f2026b-4a3c-581d-a487-af400cb897db', str(read_id(line, 'questLineID')))
+        self.assertEqual(0, line['order:3'])
+        props = line['properties:10']['betterquesting:10']
+        self.assertEqual('Eyes of Industry', props['name:8'])
+        self.assertEqual('LV–MV', props['desc:8'])
+        self.assertEqual(29300, props['icon:10']['Damage:2'])
+        entries = line['quests:9']
+        self.assertEqual([f'{i}:10' for i in range(12)], list(entries))
+        positions = {}
+        for entry in entries.values():
+            self.assertEqual((24, 24), (entry['sizeX:3'], entry['sizeY:3']))
+            x, y = entry['x:3'], entry['y:3']
+            for px, py in positions.values():
+                self.assertTrue(abs(x - px) >= 24 or abs(y - py) >= 24)
+            positions[str(read_id(entry))] = (x, y)
+        network = [q for q in self.quests.values() if q['chapter'] == 'network']
+        self.assertEqual({q['uuid'] for q in network}, positions.keys())
+        for quest in network:
+            for parent in quest['requires']:
+                self.assertLess(positions[self.quests[parent]['uuid']][0], positions[quest['uuid']][0])
+
+    def test_stale_line_prevents_partial_generation(self):
+        stale = self.out / 'bq-lines' / 'old.json'
+        stale.parent.mkdir()
+        stale.write_text('preserve', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'unexpected staged lines'):
+            book.stage_quests(self.chapters, self.quests, self.out)
+        self.assertFalse((self.out / 'bq-staging').exists())
+        self.assertEqual('preserve', stale.read_text(encoding='utf-8'))
 
     def test_missing_or_renumbered_draft(self):
         self.quests['network.power']['uuid'] = str(uuid.UUID(int=0))
@@ -175,5 +214,5 @@ class QuestExportTest(unittest.TestCase):
         extra = directory / 'old.json'
         extra.write_text('{}', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'unexpected staged quests'):
-            book.stage_quests(self.quests, self.out)
+            book.stage_quests(self.chapters, self.quests, self.out)
         self.assertEqual('{}', extra.read_text(encoding='utf-8'))
