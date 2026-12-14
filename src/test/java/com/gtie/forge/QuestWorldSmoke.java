@@ -30,15 +30,14 @@ import gregtech.api.GregTechAPI;
 /** Test-only live BQ progression across two dedicated launches. Never load pack defaults. */
 final class QuestWorldSmoke {
 
-    private static final UUID TRANSCEIVER = UUID.fromString("8a43c3eb-ca87-5498-8af9-2450ae862d23");
-    private static final UUID TOOL = UUID.fromString("b85aaa8b-c25c-569d-9c50-5eb7ebf5347a");
-    private static final UUID PROCESSOR = UUID.fromString("17d06940-e48e-5ca9-a98a-981a2fd8726d");
-    private static final UUID CONTROLLER = UUID.fromString("a42d25ad-ebd5-53e8-8609-29fb00307d35");
-    private static final UUID COVER = UUID.fromString("30087614-1369-5d05-b48d-b27fc7e1f147");
-    private static final UUID CABLE = UUID.fromString("a85e73b3-fc02-5f8f-8c1f-8d515f695a8e");
+    static final UUID TRANSCEIVER = UUID.fromString("8a43c3eb-ca87-5498-8af9-2450ae862d23");
+    static final UUID TOOL = UUID.fromString("b85aaa8b-c25c-569d-9c50-5eb7ebf5347a");
+    static final UUID PROCESSOR = UUID.fromString("17d06940-e48e-5ca9-a98a-981a2fd8726d");
+    static final UUID CONTROLLER = UUID.fromString("a42d25ad-ebd5-53e8-8609-29fb00307d35");
+    static final UUID COVER = UUID.fromString("30087614-1369-5d05-b48d-b27fc7e1f147");
+    static final UUID CABLE = UUID.fromString("a85e73b3-fc02-5f8f-8c1f-8d515f695a8e");
     private static final UUID TERMINAL = UUID.fromString("233390d5-d4fa-5c84-ab8d-7a9416cef1f8");
-    private static final List<UUID> SAVED = Arrays
-        .asList(TRANSCEIVER, TOOL, PROCESSOR, CONTROLLER, POWER.quest, COVER, CABLE);
+    static final List<UUID> SAVED = Arrays.asList(TRANSCEIVER, TOOL, PROCESSOR, CONTROLLER, POWER.quest, COVER, CABLE);
 
     private final QuestDatabase quests = QuestDatabase.INSTANCE;
     private final QuestLineDatabase lines = QuestLineDatabase.INSTANCE;
@@ -47,6 +46,7 @@ final class QuestWorldSmoke {
     private final boolean populated = Boolean.getBoolean("gtie.populated");
     private final UUID foreign = populated ? PopulatedQuestSmoke.OTHER : UUID.randomUUID();
     private QuestChapter retry;
+    private final QuestPartySmoke party;
     private final boolean restore;
 
     QuestWorldSmoke(FakePlayer player, boolean restore, String staging) {
@@ -62,6 +62,11 @@ final class QuestWorldSmoke {
         if (populated) PopulatedQuestSmoke.verify(owner);
         if (!restore) install(new File(staging));
         checkLine();
+        if (Boolean.getBoolean("gtie.questParty")) {
+            party = new QuestPartySmoke(player, restore);
+            return;
+        }
+        party = null;
         checkProgress(restore);
         // Forge fake players never join the world, so register the cache used by the BQ Detect action.
         String cache = QuestCache.LOC_QUEST_CACHE.toString();
@@ -165,7 +170,11 @@ final class QuestWorldSmoke {
             "connection unlock");
     }
 
-    void tick(int step) {
+    void tick(int step, MTEIndustrialController machine) {
+        if (party != null) {
+            party.tick(step, machine);
+            return;
+        }
         if (restore) {
             if (step == 0) checkProgress(true);
             if (step == 1) {

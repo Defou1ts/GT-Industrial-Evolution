@@ -74,7 +74,7 @@ The domain suite also checks sensor-first recovery, missing and cancelled submis
 
 ## BetterQuesting tasks
 
-Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save` and `quest-merge` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
+Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save`, `quest-merge` and `quest-party` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
 
 Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five network events](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail.
 
@@ -126,6 +126,25 @@ python3 tools/check_quest_merge.py
 For a separate development client check, read the stopped copy's `betterquesting/QuestDatabase.json` with BQ's `NBTConverter` into detached quest and line registries at the main menu. Supply the staged language files as a resource domain. After each EN/RU/DE reload verify fourteen quests, the Orchard, Woodshop and Eyes of Industry order, the network translations, five event labels and fifteen prerequisite links.
 
 This covers a populated development save. Test historical GTNH pack backups, real logins, parties and rewards separately. BQ's `ParticipantInfo` skips party sharing for Forge fake players.
+
+## BetterQuesting party ownership
+
+Use the isolated loopback setup above with no connected players and no world directory. Preserve previous test worlds while the server is stopped. These modes use their own save marker. Do not run them on pack saves.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-party
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-party-restore
+python3 tools/check_quest_party.py
+```
+
+1. The machine owner is a BQ member. The other player leads the party. The normal Forge placement fixture supplies the machine owner's UUID. Two synthetic `EntityPlayerMP` instances with distinct profiles participate in BQ. The fixture adds them to the empty server player list only during synchronous retrieval checks and removes them in a `finally` block.
+2. The builder runs Detect against six stacks held by the leader. Require both players to complete each retrieval without consuming the items. After the next paid tick only the builder has the power task and quest. Detect and passing the leader UUID to the listener must both fail to earn credit. The fixture invokes BQ's party sync directly after removing both profiles from the active list. By the save boundary both players must have the power quest with the same timestamp. Only the builder may have the task and controller access.
+3. Restore loads the marked world, parties and progress without staging. Both players qualify for the connection quest. The first fresh cabled reading credits only the builder. Verify the stopped save with the Python command above. Expect eight completed quests for the builder and seven for the leader, including the shared power quest. Run this check before another party sync.
+4. A repeated `quest-party` or a normal `quest-restore` against a party world must fail before boot. Compare the stopped save against a backup after these negative checks.
+
+For a separate client check, load the saved chapter and party into detached registries at the main menu. Use `QuestDatabase.readProgressFromNBT` with merge disabled on the builder, leader and builder files in that order. After each switch ensure no task or quest remains credited to the previous profile. Expect eight completed quests and eight tasks for the builder, seven completed quests and six tasks for the leader. Repeat after each language reload.
+
+This exercises [BQ party semantics](questbook.md#party-progress) with the live database and synthetic server players. It omits network login, the automatic quest update interval, client packets, invitations, membership changes and reward delivery.
 
 ## Network sprites and translations
 

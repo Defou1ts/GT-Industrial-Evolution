@@ -8,6 +8,7 @@ from pathlib import Path
 
 import build_questbook as book
 import check_quest_merge as merge
+import check_quest_party as party
 
 
 EXPECTED_EVENTS = {
@@ -256,3 +257,37 @@ class SavedQuestTest(unittest.TestCase):
         task['completeUsers:9'].clear()
         with self.assertRaisesRegex(ValueError, 'unexpected retrieval progress'):
             merge.check_credit(row, 'owner', False)
+
+
+class SavedPartyTest(unittest.TestCase):
+    @staticmethod
+    def power(player, earned):
+        info = {'uuid:8': player, 'timestamp:4': 4000, 'claimed:1': 0}
+        task = {'taskID:8': 'gtie:controller_powered', 'completeUsers:9': {'0:8': player} if earned else {}}
+        return {'completed:9': {'0:10': info}, 'tasks:9': {'0:10': task}}
+
+    def test_sync_copies_the_quest_without_machine_evidence(self):
+        owner = self.power(party.BUILDER, True)
+        leader = self.power(party.LEADER, False)
+        party.check_shared_power(owner, leader)
+        with self.assertRaisesRegex(ValueError, 'power task shared'):
+            party.check_shared_power(owner, self.power(party.LEADER, True))
+        with self.assertRaisesRegex(ValueError, 'task ownership mismatch'):
+            party.check_shared_power(self.power(party.BUILDER, False), leader)
+
+    def test_sync_requires_the_power_task_for_both_players(self):
+        for player in (party.BUILDER, party.LEADER):
+            owner = self.power(party.BUILDER, True)
+            leader = self.power(party.LEADER, False)
+            changed = owner if player == party.BUILDER else leader
+            changed['tasks:9']['0:10']['taskID:8'] = 'gtie:sensors_connected'
+            with self.assertRaisesRegex(ValueError, 'invalid power task'):
+                party.check_shared_power(owner, leader)
+
+    def test_sync_preserves_completion_time_and_claim_state(self):
+        owner = self.power(party.BUILDER, True)
+        for key, value in (('timestamp:4', 4001), ('uuid:8', party.BUILDER), ('claimed:1', 1)):
+            leader = self.power(party.LEADER, False)
+            leader['completed:9']['0:10'][key] = value
+            with self.assertRaisesRegex(ValueError, 'invalid synchronized quest'):
+                party.check_shared_power(owner, leader)

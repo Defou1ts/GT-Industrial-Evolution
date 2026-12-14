@@ -75,17 +75,18 @@ tasks.named<JavaExec>("runServer") {
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
     val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore",
-        "quest-seed", "quest-merge", "quest-reload")
+        "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore")
     require(mode in modes) { "Use -PgtieSmoke or set it to ${modes.drop(1)}" }
     val populated = mode == "quest-merge" || mode == "quest-reload"
-    val questWorld = mode == "quest-save" || mode == "quest-restore" || populated
-    val stage = mode == "quests" || mode == "quest-save" || mode == "quest-merge"
+    val party = mode == "quest-party" || mode == "quest-party-restore"
+    val questWorld = mode == "quest-save" || mode == "quest-restore" || populated || party
     val controllerMode = when (mode) {
         "quests" -> ""
-        "quest-save", "quest-merge" -> "save"
-        "quest-restore", "quest-reload" -> "restore"
+        "quest-save", "quest-merge", "quest-party" -> "save"
+        "quest-restore", "quest-reload", "quest-party-restore" -> "restore"
         else -> mode
     }
+    val stage = mode == "quests" || (questWorld && controllerMode == "save")
     if (stage) {
         val stageQuests by tasks.registering(Exec::class) {
             commandLine("python3", "tools/build_questbook.py")
@@ -98,7 +99,11 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val smokeDir = file("run/gtie-smoke")
     val world = smokeDir.resolve("gtie-smoke").toPath()
     val seed = smokeDir.resolve("quest-seed").toPath()
-    val questMarker = world.resolve(if (populated) "gtie-quest-merge.passed" else "gtie-quest-save.passed")
+    val questMarker = world.resolve(when {
+        populated -> "gtie-quest-merge.passed"
+        party -> "gtie-quest-party.passed"
+        else -> "gtie-quest-save.passed"
+    })
     val passed = smokeDir.resolve("controller.passed")
     tasks.named<JavaExec>("runServer") {
         classpath(sourceSets.test.get().output)
@@ -106,6 +111,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         if (mode == "quests" || mode.startsWith("quest-")) classpath(questSmokeClasspath)
         if (questWorld) systemProperty("gtie.questWorld", "true")
         if (populated) systemProperty("gtie.populated", "true")
+        if (party) systemProperty("gtie.questParty", "true")
         systemProperty("gtie.smoke", controllerMode)
         timeout.set(Duration.ofMinutes(10))
         doFirst {
@@ -137,11 +143,12 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                     }
                 }
             }
-            if (mode == "quest-restore" || mode == "quest-reload") {
+            if (questWorld && controllerMode == "restore") {
                 check(Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(questMarker, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(world.resolve("betterquesting/QuestDatabase.json")) &&
-                    Files.isDirectory(world.resolve("betterquesting/QuestProgress"))) {
+                    Files.isDirectory(world.resolve("betterquesting/QuestProgress")) &&
+                    (!party || Files.isRegularFile(world.resolve("betterquesting/QuestingParties.json")))) {
                     "Quest restore requires a successful matching save in this disposable world"
                 }
             }
@@ -158,7 +165,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                 Files.createFile(world.resolve("gtie-quest-seed.passed"))
                 Files.move(world, seed)
             }
-            if (mode == "quest-save" || mode == "quest-merge") Files.createFile(questMarker)
+            if (questWorld && controllerMode == "save") Files.createFile(questMarker)
         }
     }
 }

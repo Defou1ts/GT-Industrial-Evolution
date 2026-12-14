@@ -140,7 +140,7 @@ public final class ControllerSmoke {
         int step = ++ticks - 25;
         if (step < 0) return;
         if (quests != null) quests.powerStep.accept(step);
-        if (questWorld != null) questWorld.tick(step);
+        if (questWorld != null) questWorld.tick(step, (MTEIndustrialController) tile.getMetaTileEntity());
         if (step == 0) cover.install();
         if (restore) {
             if (step == 0) {
