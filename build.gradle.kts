@@ -8,7 +8,7 @@ plugins {
     id("com.gtnewhorizons.gtnhconvention")
 }
 
-// Compile the optional BQ fixture in CI. Only the quests smoke loads it on a server.
+// Compile the optional task and fixture against the pack version. Only the quests smoke adds BQ at runtime.
 val questSmokeClasspath by configurations.creating {
     isCanBeConsumed = false
     isTransitive = false
@@ -18,6 +18,7 @@ val questSmokeClasspath by configurations.creating {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     questSmokeClasspath("com.github.GTNewHorizons:BetterQuesting:3.8.92-GTNH:dev")
+    compileOnly(files(questSmokeClasspath))
     testCompileOnly(files(questSmokeClasspath))
 }
 

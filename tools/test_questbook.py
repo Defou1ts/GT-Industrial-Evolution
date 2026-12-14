@@ -1,4 +1,4 @@
-"""Regression checks for the seven retrievals exported to GTNH BetterQuesting."""
+"""Regression checks for the quests exported to GTNH BetterQuesting."""
 import base64
 import json
 import tempfile
@@ -14,7 +14,7 @@ def read_id(tag):
     return uuid.UUID(bytes=data)
 
 
-class RetrievalTest(unittest.TestCase):
+class QuestExportTest(unittest.TestCase):
     def setUp(self):
         _, self.quests = book.load()
         tmp = tempfile.TemporaryDirectory()
@@ -22,9 +22,11 @@ class RetrievalTest(unittest.TestCase):
         self.out = Path(tmp.name)
 
     def test_importable_stacks_and_links(self):
-        book.stage_retrievals(self.quests, self.out)
+        book.stage_quests(self.quests, self.out)
         files = list((self.out / 'bq-staging').glob('*.json'))
-        self.assertEqual(7, len(files))
+        self.assertEqual(8, len(files))
+        self.assertEqual({q['key'] for q in self.quests.values() if q['objective']['kind'] == 'item'}
+                         | {'network.power'}, {path.name.split('-', 1)[0] for path in files})
         for path in files:
             key = path.name.split('-', 1)[0]
             draft = self.quests[key]
@@ -35,11 +37,18 @@ class RetrievalTest(unittest.TestCase):
             self.assertEqual({}, data['rewards:9'])
             self.assertEqual(['0:10'], list(data['tasks:9']))
             task = data['tasks:9']['0:10']
-            self.assertEqual('bq_standard:retrieval', task['taskID:8'])
-            self.assertEqual((0, 0), (task['autoConsume:1'], task['consume:1']))
             props = data['properties:10']['betterquesting:10']
             self.assertEqual(draft['texts']['en_US']['title'], props['name:8'])
             self.assertEqual(draft['texts']['en_US']['description'], props['desc:8'])
+            if key == 'network.power':
+                self.assertEqual({'taskID:8': 'gtie:controller_powered', 'index:3': 0}, task)
+                self.assertEqual(['network.controller'], draft['requires'])
+                self.assertEqual((0, 0, -1), (props.get('isGlobal:1', 0), props['globalShare:1'], props['repeatTime:3']))
+                self.assertEqual({'id:8': 'gregtech:gt.blockmachines', 'Damage:2': 29300,
+                                  'Count:3': 1, 'OreDict:8': ''}, props['icon:10'])
+                continue
+            self.assertEqual('bq_standard:retrieval', task['taskID:8'])
+            self.assertEqual((0, 0), (task['autoConsume:1'], task['consume:1']))
             obj = draft['objective']
             self.assertEqual('item', obj['kind'])
             if key == 'network.controller':
@@ -51,13 +60,13 @@ class RetrievalTest(unittest.TestCase):
             self.assertEqual({'0:10': {**icon, 'Count:3': obj['count']}}, task['requiredItems:9'])
 
     def test_uuid_translations(self):
-        book.stage_retrievals(self.quests, self.out)
+        book.stage_quests(self.quests, self.out)
         for locale in ('en_US', 'ru_RU', 'de_DE'):
             lines = (self.out / 'bq-lang' / f'{locale}.lang').read_text(encoding='utf-8').splitlines()
-            self.assertEqual(14, len(lines))
+            self.assertEqual(16, len(lines))
             translated = dict(line.split('=', 1) for line in lines)
             for q in self.quests.values():
-                if q['objective']['kind'] != 'item':
+                if q['objective']['kind'] != 'item' and q['key'] != 'network.power':
                     continue
                 suffix = base64.urlsafe_b64encode(uuid.UUID(q['uuid']).bytes).decode().rstrip('=')
                 for prop, field in [('name', 'title'), ('desc', 'description')]:
@@ -81,6 +90,19 @@ class RetrievalTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'network.processor'):
             book.validate_catalog(self.quests)
 
+    def test_power_event_is_bound_to_one_objective(self):
+        event = self.quests['network.power']
+        for field, value in [('target', 'sensors_connected'), ('count', 2)]:
+            original = event['objective'][field]
+            event['objective'][field] = value
+            with self.assertRaisesRegex(ValueError, 'wrong event objective network.power'):
+                book.validate_catalog(self.quests)
+            event['objective'][field] = original
+        for parents in ([], ['network.terminal'], ['network.controller', 'network.cable']):
+            event['requires'] = parents
+            with self.assertRaisesRegex(ValueError, 'wrong prerequisite for network.power'):
+                book.validate_catalog(self.quests)
+
     def test_no_unavailable_prerequisite(self):
         self.quests['network.terminal']['requires'].append('network.power')
         with self.assertRaisesRegex(ValueError, 'unstaged prerequisite'):
@@ -92,5 +114,5 @@ class RetrievalTest(unittest.TestCase):
         extra = directory / 'old.json'
         extra.write_text('{}', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'unexpected staged quests'):
-            book.stage_retrievals(self.quests, self.out)
+            book.stage_quests(self.quests, self.out)
         self.assertEqual('{}', extra.read_text(encoding='utf-8'))

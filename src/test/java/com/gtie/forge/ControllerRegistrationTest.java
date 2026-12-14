@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.InputStream;
@@ -11,6 +12,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.UUID;
 
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -35,8 +37,28 @@ public final class ControllerRegistrationTest {
     }
 
     @Test
-    public void machineNameIsLocalized() throws Exception {
-        assertLocalized("gt.blockmachines." + MTEIndustrialController.NAME + ".name");
+    public void machineAndPowerTaskAreLocalized() throws Exception {
+        assertLocalized("gt.blockmachines." + MTEIndustrialController.NAME + ".name", "gtie.task.controller_powered");
+    }
+
+    @Test
+    public void brokenQuestListenerIsIsolatedAfterPayment() {
+        assertNull(GtieMod.controllerPowered);
+        UUID owner = UUID.randomUUID();
+        int[] calls = { 0 };
+        try {
+            GtieMod.controllerPowered = (machine, id) -> {
+                assertEquals(owner, id);
+                calls[0]++;
+                throw new IllegalStateException("test listener failure");
+            };
+            GtieMod.onControllerPowered(null, owner);
+            GtieMod.onControllerPowered(null, owner);
+            assertEquals(1, calls[0]);
+            assertNull(GtieMod.controllerPowered);
+        } finally {
+            GtieMod.controllerPowered = null;
+        }
     }
 
     @Test

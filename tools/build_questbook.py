@@ -29,6 +29,8 @@ RETRIEVALS = {
     'network.controller': ('industrial_controller', 1, 'gregtech:gt.blockmachines', 29300),
     'network.terminal': ('industrial_terminal', 1, 'gtie:industrial_terminal', 0),
 }
+POWER = 'network.power'
+STAGED = (*RETRIEVALS, POWER)
 
 
 def validate_catalog(quests):
@@ -47,23 +49,31 @@ def validate_catalog(quests):
         require(len(parents) == len(set(parents)) and set(parents) <= items,
                 f'duplicate or unstaged prerequisite for {key}')
 
+    power = quests[POWER]
+    require(power['objective'] == {'kind': 'event', 'target': 'controller_powered', 'count': 1},
+            f'wrong event objective {POWER}')
+    require(power['requires'] == ['network.controller'], f'wrong prerequisite for {POWER}')
+
 
 def bq_uuid(key):
     return base64.urlsafe_b64encode(uid('quest/' + key).bytes).decode('ascii')
 
 
-def retrieval_fragment(quest):
+def quest_fragment(quest):
     key = quest['key']
-    _, count, registry, damage = RETRIEVALS[key]
+    _, count, registry, damage = RETRIEVALS['network.controller' if key == POWER else key]
 
     def stack(amount):
         return {'Count:3': amount, 'Damage:2': damage, 'OreDict:8': '', 'id:8': registry}
 
-    task = {
-        'taskID:8': 'bq_standard:retrieval', 'index:3': 0,
-        'autoConsume:1': 0, 'consume:1': 0, 'groupDetect:1': 0, 'requireOnlyOneItem:1': 0,
-        'ignoreNBT:1': 1, 'partialMatch:1': 1, 'requiredItems:9': {'0:10': stack(count)},
-    }
+    if key == POWER:
+        task = {'taskID:8': 'gtie:controller_powered', 'index:3': 0}
+    else:
+        task = {
+            'taskID:8': 'bq_standard:retrieval', 'index:3': 0,
+            'autoConsume:1': 0, 'consume:1': 0, 'groupDetect:1': 0, 'requireOnlyOneItem:1': 0,
+            'ignoreNBT:1': 1, 'partialMatch:1': 1, 'requiredItems:9': {'0:10': stack(count)},
+        }
     # BQ 3.8.92 reads UUID translation keys and otherwise displays these values literally.
     english = quest['texts']['en_US']
     properties = {
@@ -80,18 +90,18 @@ def retrieval_fragment(quest):
     }
 
 
-def stage_retrievals(quests, out):
+def stage_quests(quests, out):
     directory = out / 'bq-staging'
-    files = {key: directory / f'{key}-{bq_uuid(key)}.json' for key in RETRIEVALS}
+    files = {key: directory / f'{key}-{bq_uuid(key)}.json' for key in STAGED}
     extra = set(directory.rglob('*.json')) - set(files.values())
     require(not extra, f'unexpected staged quests, move aside before regenerating: {sorted(extra)}')
     for key, path in files.items():
-        save(path, retrieval_fragment(quests[key]))
+        save(path, quest_fragment(quests[key]))
     languages = out / 'bq-lang'
     languages.mkdir(exist_ok=True)
     for locale in LOCALES:
         lines = []
-        for key in RETRIEVALS:
+        for key in STAGED:
             prefix = 'betterquesting.quest.' + bq_uuid(key).rstrip('=')
             texts = quests[key]['texts'][locale]
             for suffix, field in [('name', 'title'), ('desc', 'description')]:
@@ -143,7 +153,7 @@ def main():
         for k,q in quests.items():
             lines.extend(f'gtie.quest.{k}.{s}={q["texts"][locale][field]}' for s,field in [('name','title'),('desc','description')])
         path=out/'lang'/f'{locale}.lang';path.parent.mkdir(exist_ok=True);path.write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    stage_retrievals(quests, out)
+    stage_quests(quests, out)
     counts=Counter(q['chapter'] for q in quests.values())
     parts=['<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GTIE Questbook preview</title><style>body{font:16px system-ui;background:#111b23;color:#e5edf1;max-width:900px;margin:auto;padding:20px}section{border-top:1px solid #465663;margin-top:24px}details{background:#1b2933;margin:10px 0;padding:14px;border-radius:8px}summary{cursor:pointer;font-weight:650}small{color:#a7bac5}select{font:inherit;padding:8px}p{line-height:1.55}.lang{display:none}.lang.ru_RU{display:block}</style><h1>GTIE Questbook</h1><p>'+str(len(quests))+' quests • development preview / черновик / Entwicklungsentwurf</p><label>Language <select id="lang"><option value="ru_RU">Русский</option><option value="en_US">English</option><option value="de_DE">Deutsch</option></select></label>']
     esc=html.escape
@@ -161,4 +171,5 @@ def main():
     (out/'questbook-preview.html').write_text('\n'.join(parts),encoding='utf-8')
     print(f'PASS: {len(chapters)} chapters, {len(quests)} quests, {len(LOCALES)} languages, {len(quests)*len(LOCALES)} localized quest entries, acyclic prerequisites, stable unique IDs')
     print('BQ staging retrieval fragments:',sum(q['objective']['kind']=='item' for q in quests.values()))
+    print('BQ staging event fragments:', len(STAGED) - len(RETRIEVALS))
 if __name__=='__main__':main()

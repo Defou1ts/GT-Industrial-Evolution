@@ -1,17 +1,23 @@
 package com.gtie.forge;
 
 import java.io.File;
+import java.util.AbstractMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.FakePlayer;
 
+import betterquesting.api.api.ApiReference;
+import betterquesting.api.api.QuestingAPI;
 import betterquesting.api.properties.NativeProps;
 import betterquesting.api.questing.IQuest;
+import betterquesting.api.questing.tasks.ITask;
 import betterquesting.api.utils.BigItemStack;
 import betterquesting.api.utils.JsonHelper;
 import betterquesting.api.utils.NBTConverter;
@@ -25,7 +31,10 @@ import gregtech.api.enums.ItemList;
 /** Opt-in dedicated test. Never load defaults or import into the world's QuestDatabase.INSTANCE. */
 final class QuestSmoke {
 
-    static void verify(FakePlayer player, File staging) {
+    private static final UUID POWER = UUID.fromString("fa12b7d3-71df-53de-9561-979929cf128b");
+    private static final UUID CONTROLLER = UUID.fromString("a42d25ad-ebd5-53e8-8609-29fb00307d35");
+
+    static IntConsumer verify(FakePlayer player, File staging) {
         Map<String, ItemStack> expected = new HashMap<>();
         expected.put("network.transceiver", new ItemStack(GtieMod.dataTransceiver, 2));
         expected.put("network.cable", new ItemStack(GtieMod.dataCable, 8));
@@ -36,7 +45,7 @@ final class QuestSmoke {
         expected.put("network.terminal", new ItemStack(GtieMod.terminal));
 
         File[] files = staging.listFiles((dir, name) -> name.endsWith(".json"));
-        check(files != null && files.length == expected.size(), "staging file count");
+        check(files != null && files.length == expected.size() + 1, "staging file count");
         NBTTagList tags = new NBTTagList();
         Map<UUID, String> keys = new HashMap<>();
         Map<UUID, IQuest> worldQuests = new HashMap<>(QuestDatabase.INSTANCE);
@@ -52,10 +61,14 @@ final class QuestSmoke {
         }
         QuestDatabase imported = new QuestDatabase();
         imported.readFromNBT(tags, false);
-        check(imported.size() == expected.size(), "import count");
+        check(imported.size() == expected.size() + 1, "import count");
         ParticipantInfo actor = new ParticipantInfo(player);
         for (Map.Entry<UUID, IQuest> entry : imported.entrySet()) {
             String key = keys.get(entry.getKey());
+            if ("network.power".equals(key)) {
+                check(POWER.equals(entry.getKey()), "power UUID");
+                continue;
+            }
             ItemStack stack = expected.remove(key);
             check(stack != null, "unknown or duplicate " + key);
             IQuest quest = entry.getValue();
@@ -95,7 +108,95 @@ final class QuestSmoke {
             check(task.isComplete(actor.UUID) && ItemStack.areItemStacksEqual(stack, supplied), "detection " + key);
             System.out.println("GTIE PASS: BQ " + key + " " + stack);
         }
+        check(expected.isEmpty(), "missing retrieval");
         check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world quest database");
+        return verifyPower(imported, actor, worldQuests);
+    }
+
+    private static IntConsumer verifyPower(QuestDatabase imported, ParticipantInfo actor,
+        Map<UUID, IQuest> worldQuests) {
+        IQuest power = imported.get(POWER);
+        IQuest parent = imported.get(CONTROLLER);
+        check(
+            power != null && parent != null
+                && power.getRequirements()
+                    .size() == 1
+                && power.getRequirements()
+                    .contains(CONTROLLER),
+            "power prerequisite");
+        check(
+            power.getTasks()
+                .size() == 1
+                && power.getRewards()
+                    .size() == 0,
+            "power tasks and rewards");
+        checkStack(
+            power.getProperty(NativeProps.ICON),
+            GregTechAPI.METATILEENTITIES[29300].getStackForm(1),
+            1,
+            "power icon");
+        ITask task = power.getTasks()
+            .getValue(0);
+        check(task instanceof ControllerPowerTask, "power task registration");
+        BiConsumer<MTEIndustrialController, UUID> original = GtieMod.controllerPowered;
+        check(original != null, "missing power listener");
+        // Route the same server callback to the detached import for this test only.
+        BiConsumer<MTEIndustrialController, UUID> listener = ControllerPowerTask.listener(imported);
+        UUID foreign = UUID.randomUUID();
+        int[] debits = { 0 };
+        GtieMod.controllerPowered = (machine, owner) -> {
+            check(owner.equals(actor.UUID), "foreign debit");
+            debits[0]++;
+            if (debits[0] == 2) {
+                // Even with the prerequisite, a different UUID cannot claim this machine's debit.
+                parent.setComplete(foreign, System.currentTimeMillis());
+                listener.accept(machine, foreign);
+                check(!task.isComplete(foreign), "foreign claim");
+                power.setProperty(NativeProps.GLOBAL, true);
+                listener.accept(machine, owner);
+                power.setProperty(NativeProps.GLOBAL, false);
+                check(!task.isComplete(owner), "global quest credited");
+            }
+            listener.accept(machine, owner);
+        };
+        return step -> {
+            if (step > 14) return;
+            int expected = Math.min(step, 8) + (step >= 11 ? 1 : 0) + (step == 14 ? 1 : 0);
+            check(debits[0] == expected, "paid ticks at " + step);
+            boolean earned = (step >= 2 && step <= 8) || step == 11 || step == 14;
+            check(task.isComplete(actor.UUID) == earned, "power task at " + step);
+            if (step == 1) {
+                // The first debit occurred while still locked. Finish the already detected retrieval chain.
+                completeRetrieval(imported, parent, actor);
+                task.detect(actor, new AbstractMap.SimpleImmutableEntry<>(POWER, power));
+                check(!task.isComplete(actor.UUID), "manual detection credited power");
+            } else if (step == 8 || step == 11) {
+                // Re-arm before empty, short, disabled and foreign-owner ticks.
+                task.resetUser(actor.UUID);
+            } else if (step == 14) {
+                GtieMod.controllerPowered = original;
+                NBTTagCompound saved = task.writeProgressToNBT(new NBTTagCompound(), null);
+                check(
+                    saved.getTagList("completeUsers", 8)
+                        .tagCount() == 1,
+                    "unexpected power credit");
+                ITask restored = QuestingAPI.getAPI(ApiReference.TASK_REG)
+                    .createNew(task.getFactoryID());
+                restored.readProgressFromNBT(saved, false);
+                check(restored.isComplete(actor.UUID) && !restored.isComplete(foreign), "power progress NBT");
+                power.update(actor.PLAYER);
+                check(power.isComplete(actor.UUID) && !power.isComplete(foreign), "BQ completion pass");
+                check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world quest database");
+                System.out.println("GTIE PASS: BQ network.power owner, prerequisite, paid ticks, reset and NBT");
+            }
+        };
+    }
+
+    private static void completeRetrieval(QuestDatabase quests, IQuest quest, ParticipantInfo actor) {
+        if (quest.isComplete(actor.UUID)) return;
+        for (UUID id : quest.getRequirements()) completeRetrieval(quests, quests.get(id), actor);
+        quest.update(actor.PLAYER);
+        check(quest.isComplete(actor.UUID), "retrieval prerequisite completion");
     }
 
     private static void checkStack(BigItemStack actual, ItemStack wanted, int count, String key) {

@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.UUID;
+import java.util.function.IntConsumer;
 
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -42,6 +43,7 @@ public final class ControllerSmoke {
     private ToolSmoke tool;
     private RecipeSmoke recipes;
     private CoverSmoke cover;
+    private IntConsumer questStep;
     private UUID owner;
     private int ticks;
 
@@ -58,7 +60,7 @@ public final class ControllerSmoke {
         ItemStack stack = prototype.getStackForm(1);
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
         String staging = System.getProperty("gtie.questStaging");
-        if (staging != null) QuestSmoke.verify(
+        if (staging != null) questStep = QuestSmoke.verify(
             player,
             Paths.get(staging)
                 .toFile());
@@ -122,6 +124,7 @@ public final class ControllerSmoke {
         // GT initializes electric input faces after its first 20 ticks.
         int step = ++ticks - 25;
         if (step < 0) return;
+        if (questStep != null) questStep.accept(step);
         if (step == 0) cover.install();
         if (restore) {
             if (step == 0) {

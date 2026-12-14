@@ -72,13 +72,15 @@ For a separate migration check, while stopped, make a disposable copy of the smo
 
 The domain suite also checks sensor-first recovery, missing and cancelled submissions, failures, retry timing and independent limits with 17 networks and 272 offline cables.
 
-## BetterQuesting retrievals
+## BetterQuesting tasks
 
 Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. Only this mode needs Python on the server launch path. Normal smoke and production launches do not require BQ.
 
-Expect seven `GTIE PASS: BQ` lines for the [mapped stacks](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail. Inspect the saved world database for unintended changes. This does not test live quest unlocks, a GUI, provenance, teams or rewards.
+Expect eight `GTIE PASS: BQ` lines covering the [seven mapped stacks and MK I power](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail.
 
-For a separate development client check, supply the three generated `bq-lang` files under a temporary resource domain's `lang/` directory. Load the seven fragments into a separate database. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Do not copy the staging directory over any world's defaults.
+`GTIE PASS: BQ network.power` requires a real server tick and the owner's completed controller retrieval. The fixture redirects the power listener to the detached database and calls BQ's update on detected prerequisites after the first debit. That first debit and manual Detect must leave the task incomplete. Reject a second UUID with the same prerequisite and a global quest. Check repeated paid ticks and reset the test task before checking an empty buffer, 15 EU, a disabled controller and a foreign tile owner. Verify the exact 16 EU debit, completion after recovery, the task NBT round trip and BQ quest update. Check the saved quest database, lines and progress for empty entries and run ordinary smoke without BQ. Live unlocks, quest screens, provenance, teams and rewards need separate tests.
+
+For a separate development client check, supply the three generated `bq-lang` files under a temporary resource domain's `lang/` directory. Load the eight fragments into a separate database. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Verify all eight prerequisite links and resolve the power task's `getUnlocalisedName()` with `QuestTranslation.translate` in all three languages. Do not copy the staging directory over any world's defaults.
 
 ## Network sprites and translations
 

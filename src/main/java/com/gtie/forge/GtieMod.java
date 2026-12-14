@@ -1,5 +1,8 @@
 package com.gtie.forge;
 
+import java.util.UUID;
+import java.util.function.BiConsumer;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
@@ -21,6 +24,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.TelemetryScheduler;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
@@ -38,13 +42,26 @@ import gregtech.api.GregTechAPI;
     name = "GregTech: Industrial Evolution",
     version = "0.1.0-prealpha.4",
     acceptedMinecraftVersions = "[1.7.10]",
-    dependencies = "required-after:gregtech;required-after:modularui2")
+    dependencies = "required-after:gregtech;required-after:modularui2;after:betterquesting;after:bq_standard")
 public final class GtieMod {
 
     public static final String ID = "gtie";
     public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
     public static Block dataCable, terminal;
     static final TelemetryScheduler TELEMETRY = new TelemetryScheduler();
+    static BiConsumer<MTEIndustrialController, UUID> controllerPowered;
+
+    static void onControllerPowered(MTEIndustrialController machine, UUID owner) {
+        if (controllerPowered == null) return;
+        try {
+            controllerPowered.accept(machine, owner);
+        } catch (RuntimeException | LinkageError failure) {
+            // An optional integration must not interrupt GT after payment or spam every server tick.
+            controllerPowered = null;
+            LogManager.getLogger(ID)
+                .error("Disabled the BetterQuesting power listener until restart", failure);
+        }
+    }
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
@@ -84,6 +101,9 @@ public final class GtieMod {
     @Mod.EventHandler
     public void postInit(FMLPostInitializationEvent event) {
         NetworkRecipes.register();
+        if (Loader.isModLoaded("betterquesting") && Loader.isModLoaded("bq_standard")) {
+            controllerPowered = ControllerPowerTask.register();
+        }
         LogManager.getLogger(ID)
             .info("Registered seven GTIE assembler recipes on {}", event.getSide());
     }

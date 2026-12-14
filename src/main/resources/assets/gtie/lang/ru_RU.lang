@@ -60,3 +60,4 @@ gtie.terminal.help.idle=Простой. Проверьте сырьё и мес�
 gtie.terminal.help.unavailable=Проверьте владельца станка и датчик.
 gtie.terminal.help.error=Сбой опроса. Проверьте станок и журнал сервера.
 gtie.terminal.help.stale=Данные устарели. Проверьте датчик и нагрузку сервера.
+gtie.task.controller_powered=Подай питание на MK I

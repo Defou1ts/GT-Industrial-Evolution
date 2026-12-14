@@ -60,3 +60,4 @@ gtie.terminal.help.idle=Machine idle. Check inputs and output space.
 gtie.terminal.help.unavailable=Check machine ownership and the cover.
 gtie.terminal.help.error=Sensor read failed. Check the machine and server log.
 gtie.terminal.help.stale=Reading expired. Check the sensor and server load.
+gtie.task.controller_powered=Power your MK I

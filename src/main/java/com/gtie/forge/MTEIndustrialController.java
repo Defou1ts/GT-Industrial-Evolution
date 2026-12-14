@@ -160,6 +160,8 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
                 .getTotalWorldTime());
         if (tile.isActive() != active) tile.setActive(active);
         IndustrialNetwork current = network;
+        // Only a verified debit may advance the owner's quest. A stored active flag is insufficient.
+        if (active) GtieMod.onControllerPowered(this, current.owner());
         if (current != null && tile.isAllowedToWork()) {
             GtieMod.TELEMETRY.submitRejoin(
                 current,
