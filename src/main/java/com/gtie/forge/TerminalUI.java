@@ -121,8 +121,8 @@ final class TerminalUI implements UIFactory<GuiData> {
             if (session == null || !session.due(tick)) return;
             EntityPlayer viewer = getSyncManager().getPlayer();
             if (viewer.openContainer != getSyncManager().getContainer()) return;
-            byte[] bytes = session.update(viewer, tick, pending.getAndSet(null));
-            if (bytes != null) syncToClient(PAGE, buf -> buf.writeBytes(bytes));
+            session
+                .send(viewer, tick, pending.getAndSet(null), bytes -> syncToClient(PAGE, buf -> buf.writeBytes(bytes)));
         }
 
         @Override

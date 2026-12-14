@@ -1,11 +1,13 @@
 package com.gtie.forge;
 
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.world.World;
 
+import com.cleanroommc.modularui.screen.ModularContainer;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -33,6 +35,7 @@ final class TerminalSession {
     private TerminalQuery query = TerminalQuery.ALL;
     private int page;
     private boolean closed;
+    private final TerminalPage.Observation observation = new TerminalPage.Observation();
 
     private TerminalSession(EntityPlayerMP player, TerminalTile tile, IndustrialNetwork network,
         MTEIndustrialController root) {
@@ -89,8 +92,10 @@ final class TerminalSession {
         return !closed && tick >= nextUpdate;
     }
 
-    byte[] update(EntityPlayer viewer, long tick, byte[] request) {
-        if (!due(tick) || !valid(viewer)) return null;
+    void send(EntityPlayer viewer, long tick, byte[] request, Consumer<byte[]> sender) {
+        if (!due(tick) || !valid(viewer) || !(viewer.openContainer instanceof ModularContainer)) return;
+        Object opening = ((ModularContainer) viewer.openContainer).getGuiData();
+        if (!(opening instanceof TerminalUI.Opening) || ((TerminalUI.Opening) opening).session != this) return;
         nextUpdate = tick + INTERVAL;
         int total = network.sensorCount();
         TerminalQuery selection = TerminalProtocol.requestedQuery(request, nonce, sequence);
@@ -113,8 +118,11 @@ final class TerminalSession {
             tick,
             sensor -> adapter.verified(network, sensor) != null,
             query);
-        if (snapshot == null) return null;
+        if (snapshot == null) return;
         page = snapshot.index;
-        return new TerminalProtocol(nonce, sequence, snapshot).encode();
+        sender.accept(new TerminalProtocol(nonce, sequence, snapshot).encode());
+        if (NetworkMilestone.TELEMETRY.listener != null && observation.sent(snapshot)) {
+            NetworkMilestone.TELEMETRY.fire(root, player.getUniqueID());
+        }
     }
 }

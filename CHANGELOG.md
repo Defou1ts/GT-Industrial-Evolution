@@ -23,6 +23,7 @@
 - QUEST-001a pins all 62 original quest UUIDs and maps seven network retrievals to real stacks. Fixed the controller icon and target to use GT machine metadata 29300. Added BQ UUID translations for EN/RU/DE, questbook CI regression tests and a dedicated import test in a separate database.
 - QUEST-001a adds the optional BetterQuesting task `gtie:controller_powered` and stages `network.power` in EN/RU/DE. Only a server-confirmed MK I debit after the owner's controller prerequisite counts. Manual checks give no credit.
 - QUEST-001a adds `network.connect` in EN/RU/DE. A fresh reading through a data cable advances the owner's task after all three prerequisites. The optional BQ adapter isolates failures per milestone. Added tests for split paths, wrong owners, replacement and rejoin.
+- QUEST-001a stages `network.telemetry` in EN/RU/DE. The owner's terminal must show a running recipe and then an idle sample for the same sensor. Added coverage for hidden rows, stalled machines, permissions and a real MV macerator cycle.
 - Full-pack Survival progression, live BQ installation, further milestones, teams and reward checks remain pending.
 
 ## 0.1.0-prealpha.3

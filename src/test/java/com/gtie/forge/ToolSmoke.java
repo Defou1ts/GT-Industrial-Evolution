@@ -37,6 +37,8 @@ public final class ToolSmoke {
     private final WorldServer world;
     private final Tester owner, stranger;
     private final IntConsumer questStep;
+    private final QuestSmoke quests;
+    private TelemetrySmoke telemetry;
     private final int x, z;
     private static final int Y = 128;
     private final DataCableTile near;
@@ -60,6 +62,7 @@ public final class ToolSmoke {
         world.theChunkProviderServer.loadChunk((x + 2) >> 4, z >> 4);
         owner = new Tester(world, "GTIE-Owner");
         stranger = new Tester(world, "GTIE-Other");
+        this.quests = quests;
         questStep = quests == null ? null : quests.verifyConnection(owner, stranger);
         owner.setPosition(x + 0.5, Y + 1, z + 0.5);
         stranger.setPosition(x + 0.5, Y + 1, z + 0.5);
@@ -105,6 +108,10 @@ public final class ToolSmoke {
         // actual Forge event, without requesting or touching the chunk while the unload is queued.
         if (ticks >= 45 && ticks < 125 && controller.getStoredEU() < 128) {
             require(controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "network power");
+        }
+        if (telemetry != null) {
+            if (telemetry.tick()) telemetry = null;
+            return false;
         }
         if (settle > 0) {
             settle--;
@@ -226,6 +233,20 @@ public final class ToolSmoke {
                 break;
             case 77:
                 expect(State.IDLE);
+                place(new ItemStack(GtieMod.terminal), x - 1);
+                click(owner, x - 1, false, "gtie.tool.terminal_bound");
+                break;
+            case 78:
+                // Run the recipe while the chunks are young. A later autosave can unload this playerless area.
+                if (quests != null) {
+                    telemetry = quests.beginTelemetry(
+                        owner,
+                        stranger,
+                        (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL),
+                        machine());
+                }
+                break;
+            case 79:
                 world.theChunkProviderServer.unloadChunksIfNotNearSpawn((x + 2) >> 4, z >> 4);
                 break;
             case 81:
@@ -285,10 +306,6 @@ public final class ToolSmoke {
             case 88:
                 expect(State.IDLE);
                 System.out.println("GTIE PASS: chunk rejoin without tool, mismatched ports and foreign owner denied");
-                break;
-            case 89:
-                place(new ItemStack(GtieMod.terminal), x - 1);
-                click(owner, x - 1, false, "gtie.tool.terminal_bound");
                 break;
             case 90:
                 terminal = new TerminalSmoke(

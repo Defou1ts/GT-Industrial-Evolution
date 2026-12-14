@@ -540,6 +540,70 @@ public final class IndustrialNetworkTest {
         check(feed.visible(5600).page == reduced && !feed.interrupted(5600), "Resume on live update");
     }
 
+    private static void terminalRecipeObservation() {
+        IndustrialNetwork n = poweredPair(0);
+        UUID owner = n.owner();
+        Node terminal = node(Kind.TERMINAL, 0, 65, 0, 63);
+        check(n.bindAdjacentTerminal(owner, owner, terminal), "Observation terminal");
+        Node first = n.sensorAt(0);
+        Reading running = new Reading(true, 48, 64, 2, 8);
+        Reading idle = new Reading(false, 32, 64, 0, 0);
+        Reading stall = new Reading(false, 0, 64, -100, 8);
+        java.util.function.LongFunction<TerminalPage> page = tick -> TerminalPage
+            .read(n, owner, terminal.id, 0, tick, a -> true);
+        n.poll(1, 2, sensor -> sensor == first ? running : null);
+        TerminalPage active = page.apply(1);
+        TerminalPage hidden = TerminalPage
+            .read(n, owner, terminal.id, 0, 1, a -> true, TerminalQuery.of("", State.IDLE));
+        TerminalPage failed = TerminalPage.read(n, owner, terminal.id, 0, 1, a -> false);
+        TerminalPage stale = page.apply(102);
+        TerminalPage decoded = TerminalProtocol.decode(new TerminalProtocol(1, 0, active).encode()).page;
+        check(active.rows.get(0).state == State.ACTIVE && hidden.rows.isEmpty(), "Only displayed samples count");
+        n.poll(2, 2, sensor -> sensor == first ? idle : null);
+        TerminalPage ended = page.apply(2);
+        TerminalPage.Observation seen = new TerminalPage.Observation();
+        check(
+            !seen.sent(ended) && !seen.sent(active) && seen.sent(ended) && !seen.sent(ended),
+            "One visible transition");
+        for (TerminalPage invalid : new TerminalPage[] { hidden, failed, stale, decoded }) {
+            check(!seen.sent(invalid) && !seen.sent(ended), "No hidden, failed, stale or wire evidence");
+            check(!seen.sent(active) && !seen.sent(invalid) && !seen.sent(ended), "Interrupted observation clears");
+        }
+        check(!seen.sent(active) && !new TerminalPage.Observation().sent(ended), "Separate windows");
+        n.poll(3, 2, sensor -> sensor == first ? stall : idle);
+        TerminalPage interrupted = page.apply(3);
+        n.poll(4, 2, sensor -> new Reading(true, 1, 2));
+        TerminalPage unknown = page.apply(4);
+        n.poll(5, 2, sensor -> new Reading(true, 1, 2, 0, 0));
+        TerminalPage cleared = page.apply(5);
+        n.poll(6, 2, sensor -> idle);
+        TerminalPage later = page.apply(6);
+        check(!seen.sent(interrupted) && !seen.sent(later), "A stall or another sensor cannot finish the recipe");
+        check(!seen.sent(unknown) && !seen.sent(later), "ACTIVE alone cannot establish recipe processing");
+        check(!seen.sent(active) && !seen.sent(cleared), "GT completion tick may still show ACTIVE");
+        check(seen.sent(later), "Next IDLE after GT clears the activity flag");
+        n.poll(7, 2, sensor -> running);
+        check(!seen.sent(page.apply(7)) && !seen.sent(ended), "Replayed older IDLE");
+        n.setPowered(false);
+        TerminalPage noPower = page.apply(8);
+        n.setPowered(true);
+        n.poll(9, 2, sensor -> new Reading(true, 1, 2, 0, 8));
+        TerminalPage starting = page.apply(9);
+        n.poll(10, 2, sensor -> idle);
+        check(!seen.sent(active) && !seen.sent(noPower) && !seen.sent(page.apply(10)), "Power loss clears observation");
+        check(!seen.sent(starting) && !seen.sent(page.apply(10)), "Zero progress cannot start an observation");
+        n.poll(108, 2, sensor -> idle);
+        check(!seen.sent(active) && !seen.sent(page.apply(108)), "Expired observation cannot bridge a long gap");
+        n.poll(109, 2, sensor -> sensor == first ? running : null);
+        check(!seen.sent(page.apply(109)), "First sensor is processing");
+        n.unbind(owner, first.id);
+        check(
+            n.bindAdjacentSensor(owner, owner, new Node(UUID.randomUUID(), Kind.SENSOR, first.pos, first.faces)),
+            "Replaced sensor");
+        n.poll(110, 2, sensor -> idle);
+        check(!seen.sent(page.apply(110)), "No credit across replaced sensor");
+    }
+
     private static void terminalPages() {
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
@@ -664,6 +728,7 @@ public final class IndustrialNetworkTest {
         registryReservations();
         liveCables();
         terminalPages();
+        terminalRecipeObservation();
         sensorFaces();
         sampling();
         cableSamples();

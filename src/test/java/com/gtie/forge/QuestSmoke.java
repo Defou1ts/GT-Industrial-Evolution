@@ -27,6 +27,7 @@ import betterquesting.questing.QuestDatabase;
 import bq_standard.tasks.TaskRetrieval;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.ItemList;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 /** Opt-in dedicated test. Never load defaults or import into the world's QuestDatabase.INSTANCE. */
 final class QuestSmoke {
@@ -57,7 +58,7 @@ final class QuestSmoke {
         expected.put("network.terminal", new ItemStack(GtieMod.terminal));
 
         File[] files = staging.listFiles((dir, name) -> name.endsWith(".json"));
-        check(files != null && files.length == expected.size() + 2, "staging file count");
+        check(files != null && files.length == expected.size() + 3, "staging file count");
         NBTTagList tags = new NBTTagList();
         Map<UUID, String> keys = new HashMap<>();
         Map<UUID, IQuest> worldQuests = new HashMap<>(QuestDatabase.INSTANCE);
@@ -73,7 +74,7 @@ final class QuestSmoke {
         }
         QuestDatabase imported = new QuestDatabase();
         imported.readFromNBT(tags, false);
-        check(imported.size() == expected.size() + 2, "import count");
+        check(imported.size() == expected.size() + 3, "import count");
         ParticipantInfo actor = new ParticipantInfo(player);
         for (Map.Entry<UUID, IQuest> entry : imported.entrySet()) {
             String key = keys.get(entry.getKey());
@@ -83,6 +84,16 @@ final class QuestSmoke {
             }
             if ("network.connect".equals(key)) {
                 check(CONNECT.equals(entry.getKey()), "connection UUID");
+                continue;
+            }
+            if ("network.telemetry".equals(key)) {
+                check(NetworkMilestone.TELEMETRY.quest.equals(entry.getKey()), "telemetry UUID");
+                checkStack(
+                    entry.getValue()
+                        .getProperty(NativeProps.ICON),
+                    new ItemStack(GtieMod.terminal),
+                    1,
+                    key);
                 continue;
             }
             ItemStack stack = expected.remove(key);
@@ -302,10 +313,19 @@ final class QuestSmoke {
                     break;
             }
             // Clear prior success just before each invalidation, including the actual unload after the wait.
-            if (tick == 49 || tick == 55 || tick == 61 || tick == 69 || tick == 81 || tick == 93 || tick == 96) {
+            if (tick == 81) quest.resetUser(owner, true); // The recipe fixture completed the connection quest.
+            if (tick == 49 || tick == 55 || tick == 61 || tick == 69 || tick == 93 || tick == 96) {
                 task.resetUser(owner);
             }
         };
+    }
+
+    TelemetrySmoke beginTelemetry(FakePlayer owner, FakePlayer stranger, TerminalTile terminal,
+        BaseMetaTileEntity machine) {
+        IQuest connection = imported.get(CONNECT);
+        connection.update(owner);
+        check(connection.isComplete(owner.getUniqueID()), "connection not complete");
+        return new TelemetrySmoke(owner, stranger, terminal, machine, imported, worldQuests);
     }
 
     private static void completeRetrieval(QuestDatabase quests, IQuest quest, ParticipantInfo actor) {

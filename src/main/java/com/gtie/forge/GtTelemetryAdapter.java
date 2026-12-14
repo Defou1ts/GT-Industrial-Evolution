@@ -14,6 +14,7 @@ import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.TelemetryPort;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.common.covers.Cover;
 
@@ -72,7 +73,7 @@ final class GtTelemetryAdapter implements TelemetryPort {
         if (sensor == null || sensor.kind != Kind.SENSOR) return null;
         IGregTechTileEntity machine = ownedMachine(world, sensor.pos, owner);
         ForgeDirection face = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
-        return sensor.id.equals(installedId(machine, face)) ? sample(machine) : null;
+        return sensor.id.equals(installedId(machine, face)) ? sample(machine, false) : null;
     }
 
     boolean configure(IndustrialNetwork network, Pos pos, ForgeDirection side, boolean remove) {
@@ -121,7 +122,7 @@ final class GtTelemetryAdapter implements TelemetryPort {
 
     Reading readBound(IndustrialNetwork network, Node sensor) {
         IGregTechTileEntity machine = boundMachine(network, sensor);
-        return machine == null ? null : sample(machine);
+        return machine == null ? null : sample(machine, NetworkMilestone.TELEMETRY.listener != null);
     }
 
     // Preserve owner-only hand diagnostics on bare machines without granting network access.
@@ -129,13 +130,23 @@ final class GtTelemetryAdapter implements TelemetryPort {
         IGregTechTileEntity machine = ownedMachine(world, pos, owner);
         if (machine == null || side == null || side == ForgeDirection.UNKNOWN) return null;
         if (machine.getCoverAtSide(side) instanceof MonitoringCover && installedId(machine, side) == null) return null;
-        return sample(machine);
+        return sample(machine, false);
     }
 
-    private static Reading sample(IGregTechTileEntity machine) {
+    private static Reading sample(IGregTechTileEntity machine, boolean includeRecipe) {
         long capacity = machine.getEUCapacity();
         long stored = machine.getStoredEU();
         if (capacity < 0 || stored < 0 || stored > capacity) return null;
-        return new Reading(machine.isActive(), stored, capacity);
+        boolean active = machine.isActive();
+        if (includeRecipe && machine.getMetaTileEntity() instanceof RecipeMapWorkable) {
+            try {
+                if (((RecipeMapWorkable) machine.getMetaTileEntity()).getRecipeMap() != null) {
+                    return new Reading(active, stored, capacity, machine.getProgress(), machine.getMaxProgress());
+                }
+            } catch (RuntimeException unsupported) {
+                // Optional recipe evidence must never hide a valid energy reading.
+            }
+        }
+        return new Reading(active, stored, capacity);
     }
 }

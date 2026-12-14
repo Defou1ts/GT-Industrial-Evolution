@@ -56,12 +56,19 @@ final class TerminalSmoke {
         require(container.canInteractWith(owner), "owner container");
         require(!container.canInteractWith(stranger), "foreign container");
         require(container.inventorySlots.isEmpty(), "read-only server container");
-        require(session.update(stranger, GtieMod.TELEMETRY.tick(), null) == null, "foreign viewer");
+        require(page(owner, null) == null, "non-current container");
+        owner.openContainer = container;
+        require(page(stranger, null) == null, "foreign viewer");
+    }
+
+    TerminalProtocol page(EntityPlayerMP viewer, byte[] request) {
+        byte[][] result = new byte[1][];
+        session.send(viewer, GtieMod.TELEMETRY.tick(), request, bytes -> result[0] = bytes);
+        return TerminalProtocol.decode(result[0]);
     }
 
     void checkPage(State state, BaseMetaTileEntity machine) {
-        long tick = GtieMod.TELEMETRY.tick();
-        TerminalProtocol data = TerminalProtocol.decode(session.update(owner, tick, filter));
+        TerminalProtocol data = page(owner, filter);
         require(data != null && data.page.total == 1 && data.page.index == 0, "first page");
         Row row = data.page.rows.get(0);
         require(
@@ -84,11 +91,12 @@ final class TerminalSmoke {
     }
 
     void rejectEarlyUpdate() {
-        require(session.update(owner, GtieMod.TELEMETRY.tick(), filter) == null, "duplicate or early update");
+        require(page(owner, filter) == null, "duplicate or early update");
     }
 
     void unload() {
         tile.onChunkUnload();
+        owner.openContainer = owner.inventoryContainer;
         require(!container.canInteractWith(owner) && TerminalSession.open(owner, tile) == null, "terminal unload");
     }
 

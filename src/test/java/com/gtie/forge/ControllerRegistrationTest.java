@@ -41,7 +41,8 @@ public final class ControllerRegistrationTest {
         assertLocalized(
             "gt.blockmachines." + MTEIndustrialController.NAME + ".name",
             "gtie.task.controller_powered",
-            "gtie.task.sensors_connected");
+            "gtie.task.sensors_connected",
+            "gtie.task.telemetry_seen");
     }
 
     @Test

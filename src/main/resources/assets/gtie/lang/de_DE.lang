@@ -62,3 +62,4 @@ gtie.terminal.help.error=Lesefehler. Maschine und Serverlog prüfen.
 gtie.terminal.help.stale=Messwert veraltet. Sensor und Serverlast prüfen.
 gtie.task.controller_powered=MK I mit Strom versorgen
 gtie.task.sensors_connected=Sensor per Datenkabel verbinden
+gtie.task.telemetry_seen=Rezept bis zum Ende beobachten

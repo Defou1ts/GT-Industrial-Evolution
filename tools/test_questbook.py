@@ -9,6 +9,14 @@ from pathlib import Path
 import build_questbook as book
 
 
+EXPECTED_EVENTS = {
+    'network.power': ('controller_powered', ['network.controller'], 'gregtech:gt.blockmachines', 29300),
+    'network.connect': ('sensors_connected', ['network.power', 'network.cover', 'network.cable'],
+                        'gtie:monitoring_cover', 0),
+    'network.telemetry': ('telemetry_seen', ['network.connect', 'network.terminal'], 'gtie:industrial_terminal', 0),
+}
+
+
 def read_id(tag):
     data = b''.join(tag[f'questID{part}:4'].to_bytes(8, 'big', signed=True) for part in ('High', 'Low'))
     return uuid.UUID(bytes=data)
@@ -24,9 +32,9 @@ class QuestExportTest(unittest.TestCase):
     def test_importable_stacks_and_links(self):
         book.stage_quests(self.quests, self.out)
         files = list((self.out / 'bq-staging').glob('*.json'))
-        self.assertEqual(9, len(files))
+        self.assertEqual(10, len(files))
         self.assertEqual({q['key'] for q in self.quests.values() if q['objective']['kind'] == 'item'}
-                         | {'network.power', 'network.connect'}, {path.name.split('-', 1)[0] for path in files})
+                         | EXPECTED_EVENTS.keys(), {path.name.split('-', 1)[0] for path in files})
         for path in files:
             key = path.name.split('-', 1)[0]
             draft = self.quests[key]
@@ -40,19 +48,12 @@ class QuestExportTest(unittest.TestCase):
             props = data['properties:10']['betterquesting:10']
             self.assertEqual(draft['texts']['en_US']['title'], props['name:8'])
             self.assertEqual(draft['texts']['en_US']['description'], props['desc:8'])
-            if key == 'network.connect':
-                self.assertEqual({'taskID:8': 'gtie:sensors_connected', 'index:3': 0}, task)
-                self.assertEqual(['network.power', 'network.cover', 'network.cable'], draft['requires'])
+            if key in EXPECTED_EVENTS:
+                target, parents, item, meta = EXPECTED_EVENTS[key]
+                self.assertEqual({'taskID:8': 'gtie:' + target, 'index:3': 0}, task)
+                self.assertEqual(parents, draft['requires'])
                 self.assertEqual((0, 0, -1), (props.get('isGlobal:1', 0), props['globalShare:1'], props['repeatTime:3']))
-                self.assertEqual({'id:8': 'gtie:monitoring_cover', 'Damage:2': 0,
-                                  'Count:3': 1, 'OreDict:8': ''}, props['icon:10'])
-                continue
-            if key == 'network.power':
-                self.assertEqual({'taskID:8': 'gtie:controller_powered', 'index:3': 0}, task)
-                self.assertEqual(['network.controller'], draft['requires'])
-                self.assertEqual((0, 0, -1), (props.get('isGlobal:1', 0), props['globalShare:1'], props['repeatTime:3']))
-                self.assertEqual({'id:8': 'gregtech:gt.blockmachines', 'Damage:2': 29300,
-                                  'Count:3': 1, 'OreDict:8': ''}, props['icon:10'])
+                self.assertEqual({'id:8': item, 'Damage:2': meta, 'Count:3': 1, 'OreDict:8': ''}, props['icon:10'])
                 continue
             self.assertEqual('bq_standard:retrieval', task['taskID:8'])
             self.assertEqual((0, 0), (task['autoConsume:1'], task['consume:1']))
@@ -70,10 +71,10 @@ class QuestExportTest(unittest.TestCase):
         book.stage_quests(self.quests, self.out)
         for locale in ('en_US', 'ru_RU', 'de_DE'):
             lines = (self.out / 'bq-lang' / f'{locale}.lang').read_text(encoding='utf-8').splitlines()
-            self.assertEqual(18, len(lines))
+            self.assertEqual(20, len(lines))
             translated = dict(line.split('=', 1) for line in lines)
             for q in self.quests.values():
-                if q['objective']['kind'] != 'item' and q['key'] not in ('network.power', 'network.connect'):
+                if q['objective']['kind'] != 'item' and q['key'] not in EXPECTED_EVENTS:
                     continue
                 suffix = base64.urlsafe_b64encode(uuid.UUID(q['uuid']).bytes).decode().rstrip('=')
                 for prop, field in [('name', 'title'), ('desc', 'description')]:
@@ -123,6 +124,17 @@ class QuestExportTest(unittest.TestCase):
             event['requires'] = [key for key in parents if key != parent]
             with self.assertRaisesRegex(ValueError, 'wrong prerequisite for network.connect'):
                 book.validate_catalog(self.quests)
+
+    def test_telemetry_requires_the_terminal_and_connection(self):
+        event = self.quests['network.telemetry']
+        for parents in (['network.connect'], ['network.terminal'], ['network.power', 'network.terminal']):
+            event['requires'] = parents
+            with self.assertRaisesRegex(ValueError, 'wrong prerequisite for network.telemetry'):
+                book.validate_catalog(self.quests)
+        event['requires'] = ['network.connect', 'network.terminal']
+        event['objective']['target'] = 'sensors_connected'
+        with self.assertRaisesRegex(ValueError, 'wrong event objective network.telemetry'):
+            book.validate_catalog(self.quests)
 
     def test_no_unavailable_prerequisite(self):
         self.quests['network.terminal']['requires'].append('network.power')

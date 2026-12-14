@@ -128,13 +128,21 @@ public final class IndustrialNetwork {
 
         public final boolean active;
         public final long storedEU, capacityEU;
+        final boolean processing, cleared;
 
         public Reading(boolean active, long storedEU, long capacityEU) {
+            this(active, storedEU, capacityEU, -1, -1);
+        }
+
+        /** Only verified recipe machines supply progress. Negative progress can indicate an energy stall. */
+        public Reading(boolean active, long storedEU, long capacityEU, int progress, int maximum) {
             if (storedEU < 0 || capacityEU < 0 || storedEU > capacityEU)
                 throw new IllegalArgumentException("Invalid energy reading");
             this.active = active;
             this.storedEU = storedEU;
             this.capacityEU = capacityEU;
+            processing = active && progress > 0 && progress < maximum;
+            cleared = progress == 0 && maximum == 0;
         }
     }
 

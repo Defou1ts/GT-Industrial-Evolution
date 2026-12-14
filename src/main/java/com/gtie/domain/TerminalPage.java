@@ -2,7 +2,9 @@ package com.gtie.domain;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -23,8 +25,18 @@ public final class TerminalPage {
         public final int x, y, z, face;
         public final State state;
         public final long stored, capacity;
+        // Only the server's selected rows carry evidence. Decoding a packet cannot reconstruct it.
+        private final Node sensor;
+        private final Snapshot sample;
 
         Row(int x, int y, int z, int face, State state, long stored, long capacity) {
+            this(x, y, z, face, state, stored, capacity, null, null);
+        }
+
+        private Row(int x, int y, int z, int face, State state, long stored, long capacity, Node sensor,
+            Snapshot sample) {
+            this.sensor = sensor;
+            this.sample = sample;
             this.x = x;
             this.y = y;
             this.z = z;
@@ -36,6 +48,33 @@ public final class TerminalPage {
 
         public boolean hasReading() {
             return state == State.ACTIVE || state == State.IDLE;
+        }
+    }
+
+    /** One authorized opening. Only sensors visible on successive sent pages can complete an observation. */
+    public static final class Observation {
+
+        private Map<Node, Long> running = new IdentityHashMap<>();
+
+        public boolean sent(TerminalPage page) {
+            Map<Node, Long> next = new IdentityHashMap<>();
+            boolean finished = false;
+            for (Row row : page.rows) {
+                if (!row.hasReading() || row.sample == null || row.sample.reading == null) continue;
+                Long start = running.get(row.sensor);
+                long tick = row.sample.tick;
+                if (row.sample.reading.processing) {
+                    next.put(row.sensor, tick);
+                } else if (start != null && row.sample.reading.cleared
+                    && tick > start
+                    && tick - start <= IndustrialNetwork.MAX_SAMPLE_AGE) {
+                        // GT resets progress on completion and can keep ACTIVE until the following tick.
+                        if (row.state == State.ACTIVE) next.put(row.sensor, start);
+                        else finished = true;
+                    }
+            }
+            running = next;
+            return finished;
         }
     }
 
@@ -88,7 +127,9 @@ public final class TerminalPage {
                     Integer.numberOfTrailingZeros(sensor.faces),
                     state,
                     valid && sample.reading != null ? sample.reading.storedEU : -1,
-                    valid && sample.reading != null ? sample.reading.capacityEU : -1));
+                    valid && sample.reading != null ? sample.reading.capacityEU : -1,
+                    sensor,
+                    valid ? sample : null));
         }
         if (!filtered) return new TerminalPage(index, count, rows);
         int total = rows.size();

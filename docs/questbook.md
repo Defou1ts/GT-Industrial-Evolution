@@ -17,13 +17,13 @@ The [GTNH 2.9.0 manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/blo
 
 Each fragment uses signed 64-bit UUID halves for quests and prerequisites. `UuidConverter.encodeUuid` retains Base64 URL padding in filenames. `QuestTranslation` uses unpadded `betterquesting.quest.<uuid>.name` and `.desc` keys and falls back to the literal English property. Preserve the full catalog's `gtie.quest.*` keys separately.
 
-The [dedicated check](qa.md#betterquesting-tasks) loads nine fragments into a separate in-memory database. The seven retrievals check possession without consuming items. They cannot establish crafting provenance.
+The [dedicated check](qa.md#betterquesting-tasks) loads ten fragments into a separate in-memory database. The seven retrievals check possession without consuming items. They cannot establish crafting provenance.
 
 ### MK I power event
 
 `network.power` retains UUID `fa12b7d3-71df-53de-9561-979929cf128b` and requires `network.controller`. Its only task is `gtie:controller_powered` in slot 0. The generator rejects changes to the target, count or prerequisite. The task title uses the GTIE language files. Keep the event tied to the actual server debit even when the MK I is already active.
 
-With BetterQuesting and Standard Expansion loaded, GTIE registers both optional tasks through `ApiReference.TASK_REG` during post-init. The pinned registry requires `IFactoryData` despite its deprecation. The listener looks up the quest by UUID in `ApiReference.QUEST_DB` after a successful 16 EU tick. It checks the prerequisite for the current owner, rejects shared or repeatable power quests, and rechecks the live controller before marking that owner's task complete. Repeated ticks skip completed tasks. Manual Detect does nothing. A listener exception disables only that milestone until restart.
+With BetterQuesting and Standard Expansion loaded, GTIE registers three optional tasks through `ApiReference.TASK_REG` during post-init. The pinned registry requires `IFactoryData` despite its deprecation. The listener looks up the quest by UUID in `ApiReference.QUEST_DB` after a successful 16 EU tick. It checks the prerequisite for the current owner, rejects shared or repeatable power quests, and rechecks the live controller before marking that owner's task complete. Repeated ticks skip completed tasks. Manual Detect does nothing. A listener exception disables only that milestone until restart.
 
 BQ's `TaskBase` persists completion UUIDs and marks changes dirty. BQ handles the subsequent quest update. GTIE stores no extra progress in the tile or world registry. There are no rewards in these fragments. Test live progression, teams, restart and rewards separately under QUEST-001b.
 
@@ -33,4 +33,10 @@ BQ's `TaskBase` persists completion UUIDs and marks changes dirty. BQ handles th
 
 The paid controller submits the ordinary bounded poll. GTIE validates the live controller, host, cover UUID, face and ownership. A successful batch signals the listener once after accepting readings, provided the graph stayed valid and powered. This adds no second machine poll or chunk load. BQ checks the task identity, exact prerequisites and owner just as for power. The separate eight-sensor objective in `network.expand` stays excluded.
 
-The other 53 drafts stay out of BQ until their events have authoritative evidence. There is no live quest line or automatic install. Never use `QuestCommandDefaults.load` to merge fragments into an existing pack. It clears the current quest database.
+### Terminal telemetry
+
+`network.telemetry` keeps UUID `7136a535-ef0b-5b0f-a462-ef16eca712c1` and requires `network.connect` and `network.terminal`. It uses the terminal icon and a single `gtie:telemetry_seen` task. Keep the same sensor visible in the same owner window during a recipe and until the machine goes idle. A powered controller and an open terminal alone give no credit.
+
+The server counts a page after handing it to ModularUI. An ACTIVE row must include valid EU values and positive recipe progress below the maximum. A later IDLE sample must show both progress counters at zero within 100 ticks of the last running sample. GT can stay ACTIVE for the tick that clears the counters. Changing the page or filter to hide the row, losing access, or displaying an invalid reading interrupts the observation. No progress flags or sensor identities travel over the wire. This measures what the server sent. It cannot certify rendering, a player's attention or the output of an arbitrary third-party machine.
+
+The other 52 drafts stay out of BQ until their events have authoritative evidence. There is no live quest line or automatic install. Never use `QuestCommandDefaults.load` to merge fragments into an existing pack. It clears the current quest database.

@@ -62,3 +62,4 @@ gtie.terminal.help.error=Сбой опроса. Проверьте станок 
 gtie.terminal.help.stale=Данные устарели. Проверьте датчик и нагрузку сервера.
 gtie.task.controller_powered=Подай питание на MK I
 gtie.task.sensors_connected=Подключи датчик кабелем данных
+gtie.task.telemetry_seen=Проследи за работой станка до завершения рецепта

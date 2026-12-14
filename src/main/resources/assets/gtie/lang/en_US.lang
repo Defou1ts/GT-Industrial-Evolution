@@ -62,3 +62,4 @@ gtie.terminal.help.error=Sensor read failed. Check the machine and server log.
 gtie.terminal.help.stale=Reading expired. Check the sensor and server load.
 gtie.task.controller_powered=Power your MK I
 gtie.task.sensors_connected=Connect a sensor by data cable
+gtie.task.telemetry_seen=Watch the recipe run and finish
