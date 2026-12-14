@@ -1,7 +1,7 @@
 # Quality gates
 
 - Use JDK 21 for `bash test.sh` (Java 8 bytecode). The Gradle JUnit suite also invokes both domain suites.
-- Run `python3 tools/build_questbook.py` for the offline quest catalog. Verify actual BetterQuesting import and translations separately.
+- Run `python3 -m unittest discover -s tools` and `python3 tools/build_questbook.py` for the offline quest catalog. Verify actual BetterQuesting import and translations separately.
 - Use Gradle 9.3.1 on JDK 25 with GTNHGradle 2.0.20. There is no wrapper. Allow toolchain provisioning and provide writable Gradle and Maven caches. In a read-only home, set `GRADLE_USER_HOME` and point the JVM's `user.home` at a writable scratch directory for the Eclipse formatter.
 - Run `gradle --no-daemon spotlessCheck build` on a clean checkout. To correct violations locally use `gradle --no-daemon spotlessApply`, inspect the diff and commit it. CI checks committed sources directly.
 - Keep the development server isolated under `run/` with a new world, a loopback bind and a separate port. Never commit its settings, EULA, logs or saves. Back up existing worlds before any migration test.
@@ -71,6 +71,14 @@ The first process leaves the machine disabled with 8176 EU and records the IDs o
 For a separate migration check, while stopped, make a disposable copy of the smoke world immediately after `save` and keep the fixture UUID files. Run `restore` on the original test fixture first. In the disposable copy only, move `data/gtie_networks.dat` aside, retain the v1 tiles and use that copy as the isolated smoke world. Run `gradle --console=plain runServer -PgtieSmoke=migrate`. The task refuses a present registry. It must create only the matching root, leave existing nodes unclaimed, reject a foreign binding, accept the owner's explicit path and deliver a fresh reading. This simulates pre-registry v1 data. Never remove a registry from a real world. Crash recovery and migration from actual historic pack saves require separate backed-up tests.
 
 The domain suite also checks sensor-first recovery, missing and cancelled submissions, failures, retry timing and independent limits with 17 networks and 272 offline cables.
+
+## BetterQuesting retrievals
+
+Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. Only this mode needs Python on the server launch path. Normal smoke and production launches do not require BQ.
+
+Expect seven `GTIE PASS: BQ` lines for the [mapped stacks](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail. Inspect the saved world database for unintended changes. This does not test live quest unlocks, a GUI, provenance, teams or rewards.
+
+For a separate development client check, supply the three generated `bq-lang` files under a temporary resource domain's `lang/` directory. Load the seven fragments into a separate database. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Do not copy the staging directory over any world's defaults.
 
 ## Network sprites and translations
 

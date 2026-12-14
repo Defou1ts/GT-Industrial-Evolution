@@ -8,9 +8,17 @@ plugins {
     id("com.gtnewhorizons.gtnhconvention")
 }
 
+// Compile the optional BQ fixture in CI. Only the quests smoke loads it on a server.
+val questSmokeClasspath by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 // Keep the dependency-free test.sh entrypoints and execute the same assertions in Gradle.
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    questSmokeClasspath("com.github.GTNewHorizons:BetterQuesting:3.8.92-GTNH:dev")
+    testCompileOnly(files(questSmokeClasspath))
 }
 
 tasks.named<Test>("test") {
@@ -64,13 +72,26 @@ tasks.named<JavaExec>("runServer") {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    require(mode in listOf("", "save", "restore", "migrate")) { "Use -PgtieSmoke or set it to save, restore or migrate" }
+    require(mode in listOf("", "save", "restore", "migrate", "quests")) {
+        "Use -PgtieSmoke or set it to save, restore, migrate or quests"
+    }
+    val quests = mode == "quests"
+    if (quests) {
+        val stageQuests by tasks.registering(Exec::class) {
+            commandLine("python3", "tools/build_questbook.py")
+        }
+        tasks.named<JavaExec>("runServer") {
+            dependsOn(stageQuests)
+            classpath(questSmokeClasspath)
+            systemProperty("gtie.questStaging", file("generated/bq-staging").absolutePath)
+        }
+    }
     val smokeDir = file("run/gtie-smoke")
     val passed = smokeDir.resolve("controller.passed")
     tasks.named<JavaExec>("runServer") {
         classpath(sourceSets.test.get().output)
         workingDir(smokeDir)
-        systemProperty("gtie.smoke", mode)
+        systemProperty("gtie.smoke", if (quests) "" else mode)
         timeout.set(Duration.ofMinutes(10))
         doFirst {
             val settings = Properties()
@@ -78,6 +99,11 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
             check(settings.getProperty("server-ip") == "127.0.0.1" &&
                 settings.getProperty("level-name") == "gtie-smoke") {
                 "The GTIE smoke test requires a loopback-only disposable gtie-smoke world"
+            }
+            if (quests) {
+                check(Files.notExists(smokeDir.resolve("gtie-smoke").toPath())) {
+                    "Quest smoke requires a fresh disposable world"
+                }
             }
             if (mode == "migrate") {
                 check(Files.notExists(smokeDir.resolve("gtie-smoke/data/gtie_networks.dat").toPath())) {

@@ -20,7 +20,8 @@
 - GUI-001b adds server-side coordinate search and state filters across all 32 sensors, status hints in EN/RU/DE and a warning that hides readings after five seconds without updates. Rapid edits share one outstanding request.
 - CONTENT-001a adds four LV and three MV Assembler recipes. Select circuit 11 for the Monitoring Cover and 12 for the Configuration Tool. Both settings are reusable. The dedicated smoke test now exercises actual GT assemblers.
 - CONTENT-001b adds ten original sprites for all seven network outputs, including installed covers and active and idle controller faces. Removed the prototype suffix from the cable and tool names in EN/RU/DE. Added resource and translation tests. See [art provenance](docs/forge-integration.md#content-001b).
-- Full-pack Survival progression and BQ import remain unverified.
+- QUEST-001a pins all 62 original quest UUIDs and maps seven network retrievals to real stacks. Fixed the controller icon and target to use GT machine metadata 29300. Added BQ UUID translations for EN/RU/DE, questbook CI regression tests and a dedicated import test in a separate database.
+- Full-pack Survival progression, live BQ installation, event tasks and reward checks remain pending.
 
 ## 0.1.0-prealpha.3
 - Industrial network and milestone ledger, domain tests, design and CI.

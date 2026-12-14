@@ -57,6 +57,11 @@ public final class ControllerSmoke {
         require(prototype instanceof MTEIndustrialController, "registered controller");
         ItemStack stack = prototype.getStackForm(1);
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
+        String staging = System.getProperty("gtie.questStaging");
+        if (staging != null) QuestSmoke.verify(
+            player,
+            Paths.get(staging)
+                .toFile());
         owner = player.getUniqueID();
         if (!restore) {
             require(world.isAirBlock(x, y, z), "empty test position");

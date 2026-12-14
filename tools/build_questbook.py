@@ -16,7 +16,90 @@ def uid(key):return uuid.uuid5(NAMESPACE,key)
 def idparts(key):
     b=uid(key).bytes
     return {'questIDHigh:4':int.from_bytes(b[:8],'big',signed=True),'questIDLow:4':int.from_bytes(b[8:],'big',signed=True)}
-def stack(id,count=1):return {'Count:3':count,'Damage:2':0,'OreDict:8':'','id:8':id}
+
+
+# The catalog target is a stable design key. Only these retrievals have registered stacks.
+# Values are (target, required count, registry name, metadata). A quest may require several batches.
+RETRIEVALS = {
+    'network.transceiver': ('data_transceiver', 2, 'gtie:data_transceiver', 0),
+    'network.cable': ('data_cable', 8, 'gtie:data_cable', 0),
+    'network.cover': ('monitoring_cover', 1, 'gtie:monitoring_cover', 0),
+    'network.tool': ('configuration_tool', 1, 'gtie:configuration_tool', 0),
+    'network.processor': ('control_processor', 2, 'gtie:control_processor', 0),
+    'network.controller': ('industrial_controller', 1, 'gregtech:gt.blockmachines', 29300),
+    'network.terminal': ('industrial_terminal', 1, 'gtie:industrial_terminal', 0),
+}
+
+
+def validate_catalog(quests):
+    original = read(ROOT / 'questbook/ids.tsv')
+    require(len(original) == len(dict(original)) == 62, 'invalid original quest ID list')
+    for key, expected in original:
+        require(key in quests and quests[key]['uuid'] == expected, f'missing or changed quest ID {key}')
+
+    items = {key for key, quest in quests.items() if quest['objective']['kind'] == 'item'}
+    require(items == RETRIEVALS.keys(), f'unsupported or missing retrievals: {sorted(items ^ RETRIEVALS.keys())}')
+    for key, (target, count, _, _) in RETRIEVALS.items():
+        quest = quests[key]
+        obj = quest['objective']
+        require((obj['target'], obj['count']) == (target, count), f'wrong retrieval objective {key}')
+        parents = quest['requires']
+        require(len(parents) == len(set(parents)) and set(parents) <= items,
+                f'duplicate or unstaged prerequisite for {key}')
+
+
+def bq_uuid(key):
+    return base64.urlsafe_b64encode(uid('quest/' + key).bytes).decode('ascii')
+
+
+def retrieval_fragment(quest):
+    key = quest['key']
+    _, count, registry, damage = RETRIEVALS[key]
+
+    def stack(amount):
+        return {'Count:3': amount, 'Damage:2': damage, 'OreDict:8': '', 'id:8': registry}
+
+    task = {
+        'taskID:8': 'bq_standard:retrieval', 'index:3': 0,
+        'autoConsume:1': 0, 'consume:1': 0, 'groupDetect:1': 0, 'requireOnlyOneItem:1': 0,
+        'ignoreNBT:1': 1, 'partialMatch:1': 1, 'requiredItems:9': {'0:10': stack(count)},
+    }
+    # BQ 3.8.92 reads UUID translation keys and otherwise displays these values literally.
+    english = quest['texts']['en_US']
+    properties = {
+        'name:8': english['title'], 'desc:8': english['description'], 'icon:10': stack(1),
+        'autoClaim:1': 0, 'countAsQuest:1': 1, 'globalShare:1': 0, 'isMain:1': 1,
+        'isSilent:1': 0, 'lockedProgress:1': 0, 'questLogic:8': 'AND', 'taskLogic:8': 'AND',
+        'repeatTime:3': -1, 'simultaneous:1': 0, 'visibility:8': 'NORMAL',
+    }
+    return {
+        **idparts('quest/' + key),
+        'preRequisites:9': {f'{i}:10': idparts('quest/' + p) for i, p in enumerate(quest['requires'])},
+        'properties:10': {'betterquesting:10': properties},
+        'tasks:9': {'0:10': task}, 'rewards:9': {},
+    }
+
+
+def stage_retrievals(quests, out):
+    directory = out / 'bq-staging'
+    files = {key: directory / f'{key}-{bq_uuid(key)}.json' for key in RETRIEVALS}
+    extra = set(directory.rglob('*.json')) - set(files.values())
+    require(not extra, f'unexpected staged quests, move aside before regenerating: {sorted(extra)}')
+    for key, path in files.items():
+        save(path, retrieval_fragment(quests[key]))
+    languages = out / 'bq-lang'
+    languages.mkdir(exist_ok=True)
+    for locale in LOCALES:
+        lines = []
+        for key in RETRIEVALS:
+            prefix = 'betterquesting.quest.' + bq_uuid(key).rstrip('=')
+            texts = quests[key]['texts'][locale]
+            for suffix, field in [('name', 'title'), ('desc', 'description')]:
+                value = texts[field].replace('%', '%%')
+                lines.append(f'{prefix}.{suffix}={value}')
+        (languages / f'{locale}.lang').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
 def save(path,obj):
     path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 def load():
@@ -48,6 +131,7 @@ def load():
     for k in quests:visit(k)
     require(len({q['uuid'] for q in quests.values()})==len(quests),'UUID collision')
     require(set(q['chapter'] for q in quests.values())==set(chapters),'empty chapter')
+    validate_catalog(quests)
     return chapters,quests
 
 def main():
@@ -59,14 +143,7 @@ def main():
         for k,q in quests.items():
             lines.extend(f'gtie.quest.{k}.{s}={q["texts"][locale][field]}' for s,field in [('name','title'),('desc','description')])
         path=out/'lang'/f'{locale}.lang';path.parent.mkdir(exist_ok=True);path.write_text('\n'.join(lines)+'\n',encoding='utf-8')
-    # Retrieval fragments are STAGING ONLY: proposed registry names, not an installable quest database.
-    for k,q in quests.items():
-        obj=q['objective']
-        if obj['kind']!='item':continue
-        icon=stack('gtie:'+obj['target']);task={'autoConsume:1':0,'consume:1':0,'groupDetect:1':0,'ignoreNBT:1':1,'index:3':0,'partialMatch:1':1,'requireOnlyOneItem:1':0,'requiredItems:9':{'0:10':stack('gtie:'+obj['target'],obj['count'])},'taskID:8':'bq_standard:retrieval'}
-        data={'preRequisites:9':{f'{i}:10':idparts('quest/'+p) for i,p in enumerate(q['requires'])},'properties:10':{'betterquesting:10':{'name:8':f'gtie.quest.{k}.name','desc:8':f'gtie.quest.{k}.desc','icon:10':icon,'autoClaim:1':0,'countAsQuest:1':1,'globalShare:1':0,'isMain:1':1,'isSilent:1':0,'lockedProgress:1':0,'questLogic:8':'AND','taskLogic:8':'AND','repeatTime:3':-1,'simultaneous:1':0,'visibility:8':'NORMAL'}},**idparts('quest/'+k),'tasks:9':{'0:10':task},'rewards:9':{}}
-        suffix=base64.b64encode(uid('quest/'+k).bytes).decode().replace('/','_').replace('+','-')
-        save(out/'bq-staging'/f'{k}-{suffix}.json',data)
+    stage_retrievals(quests, out)
     counts=Counter(q['chapter'] for q in quests.values())
     parts=['<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GTIE Questbook preview</title><style>body{font:16px system-ui;background:#111b23;color:#e5edf1;max-width:900px;margin:auto;padding:20px}section{border-top:1px solid #465663;margin-top:24px}details{background:#1b2933;margin:10px 0;padding:14px;border-radius:8px}summary{cursor:pointer;font-weight:650}small{color:#a7bac5}select{font:inherit;padding:8px}p{line-height:1.55}.lang{display:none}.lang.ru_RU{display:block}</style><h1>GTIE Questbook</h1><p>'+str(len(quests))+' quests • development preview / черновик / Entwicklungsentwurf</p><label>Language <select id="lang"><option value="ru_RU">Русский</option><option value="en_US">English</option><option value="de_DE">Deutsch</option></select></label>']
     esc=html.escape
