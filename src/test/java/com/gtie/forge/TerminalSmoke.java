@@ -81,6 +81,10 @@ final class TerminalSmoke {
             state == State.IDLE ? row.stored == machine.getStoredEU() && row.capacity == machine.getEUCapacity()
                 : row.stored == -1 && row.capacity == -1,
             "cached values and power loss");
+        if (state == State.DISCONNECTED) {
+            rejectEarlyUpdate();
+            return;
+        }
         if (filter == null) {
             filter = data.request(TerminalQuery.of(row.x + " " + row.y + " " + row.z, State.NO_POWER));
         } else {

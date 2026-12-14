@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
 
+import com.gtie.domain.IndustrialNetwork.CableBreak;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
@@ -28,13 +29,15 @@ public final class TerminalPage {
         // Only the server's selected rows carry evidence. Decoding a packet cannot reconstruct it.
         private final Node sensor;
         private final Snapshot sample;
+        private final CableBreak cableBreak;
 
         Row(int x, int y, int z, int face, State state, long stored, long capacity) {
-            this(x, y, z, face, state, stored, capacity, null, null);
+            this(x, y, z, face, state, stored, capacity, null, null, null);
         }
 
         private Row(int x, int y, int z, int face, State state, long stored, long capacity, Node sensor,
-            Snapshot sample) {
+            Snapshot sample, CableBreak cableBreak) {
+            this.cableBreak = cableBreak;
             this.sensor = sensor;
             this.sample = sample;
             this.x = x;
@@ -48,6 +51,13 @@ public final class TerminalPage {
 
         public boolean hasReading() {
             return state == State.ACTIVE || state == State.IDLE;
+        }
+    }
+
+    /** Record only verified, visible splits after sending this page. The owner may close the GUI to repair. */
+    public void recordDisconnections() {
+        for (Row row : rows) {
+            if (row.cableBreak != null) row.cableBreak.observed(row.sample.tick);
         }
     }
 
@@ -129,7 +139,8 @@ public final class TerminalPage {
                     valid && sample.reading != null ? sample.reading.storedEU : -1,
                     valid && sample.reading != null ? sample.reading.capacityEU : -1,
                     sensor,
-                    valid ? sample : null));
+                    valid ? sample : null,
+                    state == State.DISCONNECTED ? network.cableBreak(sensor) : null));
         }
         if (!filtered) return new TerminalPage(index, count, rows);
         int total = rows.size();

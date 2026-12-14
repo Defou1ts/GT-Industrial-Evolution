@@ -42,7 +42,8 @@ public final class ControllerRegistrationTest {
             "gt.blockmachines." + MTEIndustrialController.NAME + ".name",
             "gtie.task.controller_powered",
             "gtie.task.sensors_connected",
-            "gtie.task.telemetry_seen");
+            "gtie.task.telemetry_seen",
+            "gtie.task.disconnect_recovered");
     }
 
     @Test

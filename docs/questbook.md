@@ -17,13 +17,13 @@ The [GTNH 2.9.0 manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/blo
 
 Each fragment uses signed 64-bit UUID halves for quests and prerequisites. `UuidConverter.encodeUuid` retains Base64 URL padding in filenames. `QuestTranslation` uses unpadded `betterquesting.quest.<uuid>.name` and `.desc` keys and falls back to the literal English property. Preserve the full catalog's `gtie.quest.*` keys separately.
 
-The [dedicated check](qa.md#betterquesting-tasks) loads ten fragments into a separate in-memory database. The seven retrievals check possession without consuming items. They cannot establish crafting provenance.
+The [dedicated check](qa.md#betterquesting-tasks) loads eleven fragments into a separate in-memory database. The seven retrievals check possession without consuming items. They cannot establish crafting provenance.
 
 ### MK I power event
 
 `network.power` retains UUID `fa12b7d3-71df-53de-9561-979929cf128b` and requires `network.controller`. Its only task is `gtie:controller_powered` in slot 0. The generator rejects changes to the target, count or prerequisite. The task title uses the GTIE language files. Keep the event tied to the actual server debit even when the MK I is already active.
 
-With BetterQuesting and Standard Expansion loaded, GTIE registers three optional tasks through `ApiReference.TASK_REG` during post-init. The pinned registry requires `IFactoryData` despite its deprecation. The listener looks up the quest by UUID in `ApiReference.QUEST_DB` after a successful 16 EU tick. It checks the prerequisite for the current owner, rejects shared or repeatable power quests, and rechecks the live controller before marking that owner's task complete. Repeated ticks skip completed tasks. Manual Detect does nothing. A listener exception disables only that milestone until restart.
+With BetterQuesting and Standard Expansion loaded, GTIE registers four optional tasks through `ApiReference.TASK_REG` during post-init. The pinned registry requires `IFactoryData` despite its deprecation. The listener looks up the quest by UUID in `ApiReference.QUEST_DB` after a successful 16 EU tick. It checks the prerequisite for the current owner, rejects shared or repeatable power quests, and rechecks the live controller before marking that owner's task complete. Repeated ticks skip completed tasks. Manual Detect does nothing. A listener exception disables only that milestone until restart.
 
 BQ's `TaskBase` persists completion UUIDs and marks changes dirty. BQ handles the subsequent quest update. GTIE stores no extra progress in the tile or world registry. There are no rewards in these fragments. Test live progression, teams, restart and rewards separately under QUEST-001b.
 
@@ -39,4 +39,10 @@ The paid controller submits the ordinary bounded poll. GTIE validates the live c
 
 The server counts a page after handing it to ModularUI. An ACTIVE row must include valid EU values and positive recipe progress below the maximum. A later IDLE sample must show both progress counters at zero within 100 ticks of the last running sample. GT can stay ACTIVE for the tick that clears the counters. Changing the page or filter to hide the row, losing access, or displaying an invalid reading interrupts the observation. No progress flags or sensor identities travel over the wire. This measures what the server sent. It cannot certify rendering, a player's attention or the output of an arbitrary third-party machine.
 
-The other 52 drafts stay out of BQ until their events have authoritative evidence. There is no live quest line or automatic install. Never use `QuestCommandDefaults.load` to merge fragments into an existing pack. It clears the current quest database.
+### Cable diagnosis
+
+`network.diagnose` keeps UUID `40ba83c8-a233-5fa4-b283-c937c19e6af4`, requires `network.telemetry` and uses the Data Cable icon. Its only task is `gtie:disconnect_recovered`. Disconnect a live cable from the powered network. Leave the machine loaded and find its DISCONNECTED row in the terminal. Close the window, restore the cable and bind it if necessary. The next successful poll of that sensor over a restored cable route completes the task for the owner.
+
+The server distinguishes removal or explicit unbinding from an unavailable cable chunk. A filtered row, another machine's reading, a replacement sensor or a manual check cannot establish the repair. The observation is temporary. Power loss, controller or cable unload, or unloading the observed sensor cancels it. If interrupted, repeat the break and observation. BQ checks the completed prerequisite at recovery. The GTIE network saves no diagnostic progress.
+
+The other 51 drafts stay out of BQ until their events have authoritative evidence. There is no live quest line or automatic install. Never use `QuestCommandDefaults.load` to merge fragments into an existing pack. It clears the current quest database.

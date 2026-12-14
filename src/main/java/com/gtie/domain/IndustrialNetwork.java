@@ -166,6 +166,25 @@ public final class IndustrialNetwork {
 
         /** At most once per poll, after accepting a fresh sample via a reciprocal cable path. */
         default void onCableSample() {}
+
+        /** A fresh sample followed an explicit cable break seen on the owner's terminal. */
+        default void onCableRecovery() {}
+    }
+
+    /** One transient token per affected sensor. Old pages cannot arm a new break. */
+    static final class CableBreak {
+
+        private long seenAt = -1;
+
+        void observed(long tick) {
+            if (seenAt < 0) seenAt = tick;
+        }
+    }
+
+    private final Map<UUID, CableBreak> cableBreaks = new HashMap<>();
+
+    CableBreak cableBreak(Node sensor) {
+        return cableBreaks.get(sensor.id);
     }
 
     private final UUID id, owner;
@@ -276,6 +295,7 @@ public final class IndustrialNetwork {
 
     /** Keep declared members, but never carry a live reading, power or reachability across controller unload. */
     public void deactivate() {
+        cableBreaks.clear();
         loaded.clear();
         pending.clear();
         for (Node node : nodes.values()) queueRejoin(node);
@@ -350,6 +370,13 @@ public final class IndustrialNetwork {
         if (controller.id.equals(nodeId)) throw new IllegalArgumentException("Controller cannot be unbound");
         Node node = nodes.remove(nodeId);
         if (node == null) return;
+        // Use the last complete traversal. Only a removed, live cable can cause a qualifying split.
+        if (node.kind == Kind.CABLE && powered && !dirty && reachable.contains(nodeId)) {
+            for (UUID sensor : sensors) {
+                if (reachable.contains(sensor)) cableBreaks.put(sensor, new CableBreak());
+            }
+        }
+        cableBreaks.remove(nodeId);
         positions.remove(node);
         pending.remove(node);
         if (registry != null) registry.removed(this, node);
@@ -372,13 +399,19 @@ public final class IndustrialNetwork {
         if (!changed) return;
         Node node = nodes.get(nodeId);
         if (value) pending.remove(node);
-        else queueRejoin(node);
+        else {
+            // A chunk going offline cannot demonstrate physical damage or its repair.
+            if (node.kind == Kind.SENSOR) cableBreaks.remove(nodeId);
+            else if (node.conducts()) cableBreaks.clear();
+            queueRejoin(node);
+        }
         invalidateTopology();
     }
 
     public void setPowered(boolean value) {
         if (powered != value) {
             powered = value;
+            if (!powered) cableBreaks.clear();
             readings.clear();
         }
     }
@@ -440,6 +473,11 @@ public final class IndustrialNetwork {
             }
         }
         dirty = !frontier.isEmpty();
+        if (!dirty && !cableBreaks.isEmpty()) {
+            // An alternate path or a repair before the terminal showed the split gives no evidence.
+            cableBreaks.entrySet()
+                .removeIf(e -> e.getValue().seenAt < 0 && reachable.contains(e.getKey()));
+        }
         return !dirty;
     }
 
@@ -473,7 +511,7 @@ public final class IndustrialNetwork {
         }
         int reads = 0, steps = Math.min(Math.min(budget, sensors.size()), pollRemaining);
         pollRemaining -= steps;
-        boolean cableSample = false;
+        boolean cableSample = false, recovered = false;
         for (int i = 0; i < steps; i++) {
             UUID sensor = sensors.get(cursor);
             cursor = (cursor + 1) % sensors.size();
@@ -490,13 +528,21 @@ public final class IndustrialNetwork {
             // A lifecycle callback or failed live identity check can detach the sensor during a read.
             if (dirty || !powered || !reachable.contains(sensor)) break;
             readings.put(sensor, result);
-            if (!cableSample && result.reading != null) {
+            if (result.reading == null) continue;
+            CableBreak previous = cableBreaks.get(sensor);
+            if (!cableSample || previous != null) {
                 // Sensors have exactly one port. A direct connection to the controller has no cable.
                 Node neighbor = reciprocalNeighbor(node, Face.values()[Integer.numberOfTrailingZeros(node.faces)]);
-                cableSample = neighbor != null && neighbor.kind == Kind.CABLE;
+                if (neighbor == null || neighbor.kind != Kind.CABLE) continue;
+                cableSample = true;
+                if (previous != null && previous.seenAt >= 0 && tick > previous.seenAt) {
+                    cableBreaks.remove(sensor);
+                    recovered = true;
+                }
             }
         }
         if (cableSample && !dirty && powered) port.onCableSample();
+        if (recovered && !dirty && powered) port.onCableRecovery();
         return reads;
     }
 }

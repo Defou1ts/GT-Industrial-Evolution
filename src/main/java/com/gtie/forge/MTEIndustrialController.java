@@ -189,6 +189,13 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
                         NetworkMilestone.CONNECT.fire(MTEIndustrialController.this, current.owner());
                     }
                 }
+
+                @Override
+                public void onCableRecovery() {
+                    if (network == current && tile.isAllowedToWork()) {
+                        NetworkMilestone.DIAGNOSE.fire(MTEIndustrialController.this, current.owner());
+                    }
+                }
             });
         }
     }

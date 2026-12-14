@@ -35,6 +35,7 @@ EVENTS = {
     'network.power': ('controller_powered', 'network.controller', ['network.controller']),
     'network.connect': ('sensors_connected', 'network.cover', ['network.power', 'network.cover', 'network.cable']),
     'network.telemetry': ('telemetry_seen', 'network.terminal', ['network.connect', 'network.terminal']),
+    'network.diagnose': ('disconnect_recovered', 'network.cable', ['network.telemetry']),
 }
 STAGED = (*RETRIEVALS, *EVENTS)
 

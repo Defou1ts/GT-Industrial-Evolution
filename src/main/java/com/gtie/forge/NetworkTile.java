@@ -131,11 +131,12 @@ abstract class NetworkTile extends TileEntity {
 
     @Override
     public void invalidate() {
-        unload();
+        // Remove a matched declaration while its live path is still known. A chunk unload only detaches.
         if (nodeId != null && !isInvalid()) {
             NetworkRegistry registry = NetworkSavedData.get(worldObj);
             if (registry != null) registry.remove(owner, node());
         }
+        unload();
         super.invalidate();
     }
 

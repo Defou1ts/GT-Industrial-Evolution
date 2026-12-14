@@ -237,6 +237,179 @@ public final class IndustrialNetworkTest {
         check(n.poll(6, 2, port) == 2 && port.batches == 2, "One fresh sample on rejoin suffices");
     }
 
+    private static void cableRecovery() {
+        class Line implements IndustrialNetwork.TelemetryPort {
+
+            final UUID owner = UUID.randomUUID();
+            final Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+            final IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+            final Node terminal = node(Kind.TERMINAL, -1, 64, 0, 63);
+            final Node near = node(Kind.CABLE, 1, 64, 0, 63);
+            final Node far = node(Kind.CABLE, 2, 64, 0, 63);
+            final Node first = node(Kind.SENSOR, 3, 64, 0, Face.WEST.mask());
+            final Node second = node(Kind.SENSOR, 2, 65, 0, Face.DOWN.mask());
+            int recoveries;
+            IndustrialNetwork.TelemetryPort source = sensor -> new Reading(false, 32, 128);
+
+            Line() {
+                n.setLoaded(root.id, true);
+                for (Node member : new Node[] { terminal, near, far, first, second }) {
+                    n.bind(owner, member);
+                    n.setLoaded(member.id, true);
+                }
+                n.beginTopologyTick(1);
+                n.setPowered(true);
+                n.poll(1, 2, this);
+            }
+
+            TerminalPage page() {
+                return TerminalPage.read(n, owner, terminal.id, 0, 2, a -> true);
+            }
+
+            TerminalPage cut() {
+                n.unbind(owner, near.id);
+                return page();
+            }
+
+            void repair() {
+                n.bindAdjacentCable(owner, owner, near);
+                n.poll(3, 2, this);
+            }
+
+            @Override
+            public Reading read(Node sensor) {
+                return source.read(sensor);
+            }
+
+            @Override
+            public void onCableRecovery() {
+                recoveries++;
+            }
+        }
+        Line line = new Line();
+        TerminalPage broken = line.cut();
+        check(broken.rows.size() == 2 && broken.rows.get(0).state == State.DISCONNECTED, "Cable split on owner page");
+        broken.recordDisconnections();
+        broken.recordDisconnections();
+        check(line.recoveries == 0, "Observation alone gives no credit");
+        line.repair();
+        line.n.poll(4, 2, line);
+        check(line.recoveries == 1, "One recovery for two valid readings, no duplicate");
+
+        line = new Line();
+        broken = line.cut();
+        check(TerminalPage.read(line.n, UUID.randomUUID(), line.terminal.id, 0, 2, a -> true) == null, "Private split");
+        TerminalProtocol.decode(new TerminalProtocol(1, 0, broken).encode()).page.recordDisconnections();
+        TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 2, a -> false)
+            .recordDisconnections();
+        TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 2, a -> true, TerminalQuery.of("", State.IDLE))
+            .recordDisconnections();
+        line.repair();
+        check(line.recoveries == 0, "Wire, hidden, failed verification and unsent pages cannot arm repair");
+        line.cut();
+        broken.recordDisconnections();
+        line.n.bindAdjacentCable(line.owner, line.owner, line.near);
+        line.n.poll(4, 2, line);
+        check(line.recoveries == 0, "Old page cannot arm a later break");
+
+        line = new Line();
+        line.cut();
+        TerminalPage
+            .read(line.n, line.owner, line.terminal.id, 0, 2, a -> true, TerminalQuery.of("3 64 0", State.DISCONNECTED))
+            .recordDisconnections();
+        Node target = line.first;
+        line.source = sensor -> sensor == target ? null : new Reading(false, 0, 128);
+        line.repair();
+        check(line.recoveries == 0, "Only the displayed sensor can recover");
+        line.source = sensor -> { throw new IllegalStateException("failed poll"); };
+        line.n.poll(4, 2, line);
+        check(line.recoveries == 0, "Error is not recovery");
+        line.source = sensor -> new Reading(true, 1, 128);
+        line.n.poll(5, 2, line);
+        check(line.recoveries == 1, "Fresh ACTIVE reading after failure");
+
+        line = new Line();
+        line.n.setLoaded(line.near.id, false);
+        broken = line.page();
+        check(broken.rows.get(0).state == State.DISCONNECTED, "Unloaded transit chunk can also show DISCONNECTED");
+        broken.recordDisconnections();
+        line.n.setLoaded(line.near.id, true);
+        line.n.poll(3, 2, line);
+        check(line.recoveries == 0, "Reload is not cable repair");
+
+        line = new Line();
+        line.n.setPowered(false);
+        line.page()
+            .recordDisconnections();
+        line.cut()
+            .recordDisconnections();
+        line.n.setPowered(true);
+        line.repair();
+        check(line.recoveries == 0, "No unpowered evidence");
+
+        line = new Line();
+        line.cut()
+            .recordDisconnections();
+        line.n.setPowered(false);
+        line.n.setPowered(true);
+        line.repair();
+        check(line.recoveries == 0, "Loss of power interrupts observation");
+
+        line = new Line();
+        line.cut()
+            .recordDisconnections();
+        line.n.setLoaded(line.first.id, false);
+        line.page()
+            .recordDisconnections();
+        line.n.setLoaded(line.first.id, true);
+        line.n.unbind(line.owner, line.second.id);
+        line.n.bind(line.owner, new Node(line.second.id, Kind.SENSOR, line.second.pos, line.second.faces));
+        line.n.setLoaded(line.second.id, true);
+        line.repair();
+        check(line.recoveries == 0, "Unload and replaced sensor cannot inherit observations");
+
+        line = new Line();
+        for (int x = 0; x <= 2; x++) {
+            Node bypass = node(Kind.CABLE, x, 63, 0, 63);
+            line.n.bind(line.owner, bypass);
+            line.n.setLoaded(bypass.id, true);
+        }
+        line.n.beginTopologyTick(2);
+        broken = line.cut();
+        check(broken.rows.get(0).state == State.WAITING, "Removing a redundant cable leaves a live route");
+        broken.recordDisconnections();
+        line.repair();
+        check(line.recoveries == 0, "Bypass is not a repair");
+
+        line = new Line();
+        line.n.setLoaded(line.far.id, false);
+        line.n.beginTopologyTick(2);
+        line.cut()
+            .recordDisconnections();
+        line.n.setLoaded(line.far.id, true);
+        line.repair();
+        check(line.recoveries == 0, "Already disconnected sensors cannot inherit an unrelated break");
+
+        line = new Line();
+        line.cut()
+            .recordDisconnections();
+        line.n.bindAdjacentCable(line.owner, line.owner, line.near);
+        line.n.poll(2, 2, line);
+        check(line.recoveries == 0, "Require a reading later than the owner page");
+        line.n.poll(3, 2, line);
+        check(line.recoveries == 1, "A later polling tick confirms recovery");
+
+        Line changing = new Line();
+        changing.cut()
+            .recordDisconnections();
+        changing.source = sensor -> {
+            if (sensor == changing.second) changing.n.setLoaded(changing.far.id, false);
+            return new Reading(false, 32, 128);
+        };
+        changing.repair();
+        check(changing.recoveries == 0, "Invalidated batch cannot credit repair");
+    }
+
     private static void scheduler() {
         IndustrialNetwork[] networks = new IndustrialNetwork[97];
         for (int i = 0; i < networks.length; ++i) networks[i] = poweredPair(i);
@@ -732,6 +905,7 @@ public final class IndustrialNetworkTest {
         sensorFaces();
         sampling();
         cableSamples();
+        cableRecovery();
         scheduler();
         UUID owner = UUID.randomUUID();
         Node c = node(Kind.CONTROLLER, 0, 64, 0, 63);

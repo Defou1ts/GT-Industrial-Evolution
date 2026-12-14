@@ -14,6 +14,7 @@ EXPECTED_EVENTS = {
     'network.connect': ('sensors_connected', ['network.power', 'network.cover', 'network.cable'],
                         'gtie:monitoring_cover', 0),
     'network.telemetry': ('telemetry_seen', ['network.connect', 'network.terminal'], 'gtie:industrial_terminal', 0),
+    'network.diagnose': ('disconnect_recovered', ['network.telemetry'], 'gtie:data_cable', 0),
 }
 
 
@@ -32,7 +33,7 @@ class QuestExportTest(unittest.TestCase):
     def test_importable_stacks_and_links(self):
         book.stage_quests(self.quests, self.out)
         files = list((self.out / 'bq-staging').glob('*.json'))
-        self.assertEqual(10, len(files))
+        self.assertEqual(11, len(files))
         self.assertEqual({q['key'] for q in self.quests.values() if q['objective']['kind'] == 'item'}
                          | EXPECTED_EVENTS.keys(), {path.name.split('-', 1)[0] for path in files})
         for path in files:
@@ -71,7 +72,7 @@ class QuestExportTest(unittest.TestCase):
         book.stage_quests(self.quests, self.out)
         for locale in ('en_US', 'ru_RU', 'de_DE'):
             lines = (self.out / 'bq-lang' / f'{locale}.lang').read_text(encoding='utf-8').splitlines()
-            self.assertEqual(20, len(lines))
+            self.assertEqual(22, len(lines))
             translated = dict(line.split('=', 1) for line in lines)
             for q in self.quests.values():
                 if q['objective']['kind'] != 'item' and q['key'] not in EXPECTED_EVENTS:
@@ -135,6 +136,18 @@ class QuestExportTest(unittest.TestCase):
         event['objective']['target'] = 'sensors_connected'
         with self.assertRaisesRegex(ValueError, 'wrong event objective network.telemetry'):
             book.validate_catalog(self.quests)
+
+    def test_diagnose_requires_telemetry_and_one_recovery(self):
+        event = self.quests['network.diagnose']
+        for parents in ([], ['network.connect'], ['network.telemetry', 'network.cable']):
+            event['requires'] = parents
+            with self.assertRaisesRegex(ValueError, 'wrong prerequisite for network.diagnose'):
+                book.validate_catalog(self.quests)
+        event['requires'] = ['network.telemetry']
+        for target, count in [('telemetry_seen', 1), ('disconnect_recovered', 2)]:
+            event['objective'].update(target=target, count=count)
+            with self.assertRaisesRegex(ValueError, 'wrong event objective network.diagnose'):
+                book.validate_catalog(self.quests)
 
     def test_no_unavailable_prerequisite(self):
         self.quests['network.terminal']['requires'].append('network.power')

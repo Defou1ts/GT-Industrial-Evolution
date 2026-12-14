@@ -58,7 +58,7 @@ final class QuestSmoke {
         expected.put("network.terminal", new ItemStack(GtieMod.terminal));
 
         File[] files = staging.listFiles((dir, name) -> name.endsWith(".json"));
-        check(files != null && files.length == expected.size() + 3, "staging file count");
+        check(files != null && files.length == expected.size() + 4, "staging file count");
         NBTTagList tags = new NBTTagList();
         Map<UUID, String> keys = new HashMap<>();
         Map<UUID, IQuest> worldQuests = new HashMap<>(QuestDatabase.INSTANCE);
@@ -74,7 +74,7 @@ final class QuestSmoke {
         }
         QuestDatabase imported = new QuestDatabase();
         imported.readFromNBT(tags, false);
-        check(imported.size() == expected.size() + 3, "import count");
+        check(imported.size() == expected.size() + 4, "import count");
         ParticipantInfo actor = new ParticipantInfo(player);
         for (Map.Entry<UUID, IQuest> entry : imported.entrySet()) {
             String key = keys.get(entry.getKey());
@@ -92,6 +92,16 @@ final class QuestSmoke {
                     entry.getValue()
                         .getProperty(NativeProps.ICON),
                     new ItemStack(GtieMod.terminal),
+                    1,
+                    key);
+                continue;
+            }
+            if ("network.diagnose".equals(key)) {
+                check(NetworkMilestone.DIAGNOSE.quest.equals(entry.getKey()), "diagnosis UUID");
+                checkStack(
+                    entry.getValue()
+                        .getProperty(NativeProps.ICON),
+                    new ItemStack(GtieMod.dataCable),
                     1,
                     key);
                 continue;
@@ -326,6 +336,59 @@ final class QuestSmoke {
         connection.update(owner);
         check(connection.isComplete(owner.getUniqueID()), "connection not complete");
         return new TelemetrySmoke(owner, stranger, terminal, machine, imported, worldQuests);
+    }
+
+    IntConsumer verifyDiagnosis(FakePlayer player, FakePlayer stranger) {
+        NetworkMilestone event = NetworkMilestone.DIAGNOSE;
+        UUID owner = player.getUniqueID(), foreign = stranger.getUniqueID();
+        IQuest quest = imported.get(event.quest);
+        IQuest parent = imported.get(NetworkMilestone.TELEMETRY.quest);
+        check(parent.isComplete(owner) && !parent.isComplete(foreign), "observed recipe prerequisite");
+        check(
+            quest.getRequirements()
+                .equals(event.parents)
+                && quest.getTasks()
+                    .size() == 1
+                && quest.getRewards()
+                    .size() == 0,
+            "diagnosis task and parent");
+        ITask task = quest.getTasks()
+            .getValue(0);
+        check(
+            task instanceof NetworkQuestTask && task.getFactoryID()
+                .equals(event.task),
+            "diagnosis task factory");
+        task.detect(new ParticipantInfo(player), new AbstractMap.SimpleImmutableEntry<>(event.quest, quest));
+        check(!task.isComplete(owner), "manual diagnosis");
+        BiConsumer<MTEIndustrialController, UUID> original = event.listener;
+        check(original != null, "missing diagnosis listener");
+        BiConsumer<MTEIndustrialController, UUID> listener = NetworkQuestTask.listener(imported, event);
+        int[] events = { 0 };
+        event.listener = (controller, actor) -> {
+            check(owner.equals(actor) && ++events[0] == 1, "wrong owner or duplicate recovery");
+            // Exercise both denial paths and restore the actual result of the macerator test.
+            NBTTagCompound progress = parent.writeProgressToNBT(new NBTTagCompound(), null);
+            parent.setComplete(foreign, System.currentTimeMillis());
+            listener.accept(controller, foreign);
+            check(!task.isComplete(foreign), "foreign recovery");
+            parent.resetUser(owner, true);
+            listener.accept(controller, owner);
+            check(!task.isComplete(owner), "recovery without telemetry");
+            parent.readProgressFromNBT(progress, false);
+            check(parent.isComplete(owner) && !parent.isComplete(foreign), "telemetry progress restore");
+            listener.accept(controller, actor);
+        };
+        return step -> {
+            if (step <= 14) check(events[0] == 0 && !task.isComplete(owner), "early recovery at " + step);
+            if (step != 18) return;
+            event.listener = original;
+            check(events[0] == 1 && task.isComplete(owner) && !task.isComplete(foreign), "missing recovery");
+            quest.update(player);
+            check(quest.isComplete(owner) && !quest.isComplete(foreign), "diagnosis quest update");
+            check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world database");
+            System.out
+                .println("GTIE PASS: BQ network.diagnose hidden split, cable replacement, owner and fresh sample");
+        };
     }
 
     private static void completeRetrieval(QuestDatabase quests, IQuest quest, ParticipantInfo actor) {

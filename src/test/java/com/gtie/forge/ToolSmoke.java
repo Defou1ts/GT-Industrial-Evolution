@@ -22,6 +22,8 @@ import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalProtocol;
+import com.gtie.domain.TerminalQuery;
 import com.mojang.authlib.GameProfile;
 
 import cpw.mods.fml.common.eventhandler.Event.Result;
@@ -39,9 +41,12 @@ public final class ToolSmoke {
     private final IntConsumer questStep;
     private final QuestSmoke quests;
     private TelemetrySmoke telemetry;
+    private IntConsumer diagnosis;
+    private int repairTick;
+    private byte[] idleFilter;
     private final int x, z;
     private static final int Y = 128;
-    private final DataCableTile near;
+    private DataCableTile near;
     private DataCableTile far;
     private final UUID farId;
     private final BaseMetaTileEntity controller;
@@ -110,7 +115,16 @@ public final class ToolSmoke {
             require(controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "network power");
         }
         if (telemetry != null) {
-            if (telemetry.tick()) telemetry = null;
+            if (telemetry.tick()) {
+                telemetry = null;
+                diagnosis = quests.verifyDiagnosis(owner, stranger);
+            }
+            return false;
+        }
+        if (diagnosis != null) {
+            exerciseRepair(++repairTick);
+            diagnosis.accept(repairTick);
+            if (repairTick == 18) diagnosis = null;
             return false;
         }
         if (settle > 0) {
@@ -308,10 +322,7 @@ public final class ToolSmoke {
                 System.out.println("GTIE PASS: chunk rejoin without tool, mismatched ports and foreign owner denied");
                 break;
             case 90:
-                terminal = new TerminalSmoke(
-                    owner,
-                    stranger,
-                    (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL));
+                terminal = openTerminal();
                 terminal.checkPage(State.IDLE, machine());
                 break;
             case 91:
@@ -378,6 +389,59 @@ public final class ToolSmoke {
                 break;
         }
         return false;
+    }
+
+    private TerminalSmoke openTerminal() {
+        return new TerminalSmoke(
+            owner,
+            stranger,
+            (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL));
+    }
+
+    /** The first split stays hidden. Only the second, observed physical break should count. */
+    private void exerciseRepair(int step) {
+        switch (step) {
+            case 1:
+                terminal = openTerminal();
+                TerminalProtocol all = terminal.page(owner, null);
+                require(all != null && all.page.rows.get(0).state == State.IDLE, "before repair");
+                idleFilter = all.request(TerminalQuery.of("", State.IDLE));
+                click(owner, x + 1, true, "gtie.tool.unbound");
+                break;
+            case 5:
+                expect(State.DISCONNECTED);
+                TerminalProtocol hidden = terminal.page(owner, idleFilter);
+                require(hidden != null && hidden.page.total == 0, "filtered split");
+                owner.openContainer = owner.inventoryContainer;
+                click(owner, x + 1, false, "gtie.tool.bound");
+                break;
+            case 9:
+                expect(State.IDLE);
+                require(world.setBlockToAir(x + 1, Y, z), "break a live cable");
+                break;
+            case 10:
+                expect(State.DISCONNECTED);
+                terminal = openTerminal();
+                terminal.checkPage(State.DISCONNECTED, machine());
+                owner.openContainer = owner.inventoryContainer;
+                break;
+            case 12:
+                UUID removed = near.nodeId();
+                place(new ItemStack(GtieMod.dataCable), x + 1);
+                near = DataCableTile.loadedAt(world, x + 1, Y, z);
+                require(near != null && !removed.equals(near.nodeId()) && !near.connected(), "unbound replacement");
+                break;
+            case 14:
+                expect(State.DISCONNECTED);
+                click(owner, x + 1, false, "gtie.tool.bound");
+                expect(State.WAITING);
+                break;
+            case 18:
+                expect(State.IDLE);
+                break;
+            default:
+                break;
+        }
     }
 
     private BaseMetaTileEntity machine() {
