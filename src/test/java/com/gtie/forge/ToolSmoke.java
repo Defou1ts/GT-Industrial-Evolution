@@ -292,7 +292,12 @@ public final class ToolSmoke {
                     (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL));
                 terminal.checkPage(State.IDLE, machine());
                 break;
+            case 91:
+            case 92:
+                terminal.rejectEarlyUpdate();
+                break;
             case 93:
+                terminal.rejectEarlyUpdate();
                 expect(State.IDLE);
                 controller.disableWorking();
                 break;

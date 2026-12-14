@@ -392,6 +392,102 @@ public final class IndustrialNetworkTest {
             "Server stop discards recovery work");
     }
 
+    private static void terminalFilters(IndustrialNetwork network, UUID owner, UUID endpoint, TerminalPage full) {
+        TerminalQuery match = TerminalQuery.of("  32   65 0 ", State.WAITING);
+        TerminalPage hit = TerminalPage.read(network, owner, endpoint, 0, 10, a -> true, match);
+        check(hit.total == 1 && hit.rows.get(0).x == 32, "Search includes sensors beyond first page");
+        check(
+            TerminalPage.read(network, owner, endpoint, 0, 10, a -> true, TerminalQuery.of("32", State.ACTIVE)).total
+                == 0,
+            "Combined search and status");
+        int[] visits = { 0 };
+        TerminalPage tail = TerminalPage.read(network, owner, endpoint, 1, 10, a -> {
+            visits[0]++;
+            return true;
+        }, TerminalQuery.of("", State.WAITING));
+        check(
+            tail.total == 30 && tail.index == 1
+                && tail.rows.size() == 14
+                && tail.rows.get(0).x == 19
+                && visits[0] == 32,
+            "Filter before pagination, bounded checks");
+        TerminalPage reduced = TerminalPage
+            .read(network, owner, endpoint, 1, 10, a -> true, TerminalQuery.of("", State.ACTIVE));
+        check(reduced.index == 0 && reduced.total == 2, "Adjust shrinking page");
+        check(
+            TerminalPage.read(network, owner, endpoint, 0, 10, a -> false, TerminalQuery.of("", State.ACTIVE)).total
+                == 0,
+            "Filter uses verified state");
+        check(
+            TerminalPage.read(network, owner, endpoint, 0, 111, a -> true, TerminalQuery.of("", State.STALE)).total
+                == 2,
+            "Expired readings filter");
+        check(
+            TerminalPage.read(network, UUID.randomUUID(), endpoint, 0, 10, a -> { throw new AssertionError(); }, match)
+                == null,
+            "Unauthorized filter");
+        check(
+            TerminalQuery.of("-44  65", null)
+                .matches(new Pos(0, -44, 65, 3)),
+            "Negative coordinate");
+        check(
+            TerminalQuery.of(".*", null) == null && TerminalQuery.of("1\n2", null) == null
+                && TerminalQuery.of(null, null) == null,
+            "Only literal coordinates");
+        String boundary = "12345678901234567890123456789012";
+        check(TerminalQuery.of(boundary + "3", null) == null, "Query text cap");
+        TerminalProtocol initial = new TerminalProtocol(17, 0, full);
+        byte[] bytes = initial.request(TerminalQuery.of(boundary, State.STALE));
+        check(
+            bytes.length == 50 && TerminalProtocol.requestedQuery(bytes, 17, 0).coordinates.equals(boundary),
+            "Maximum query length");
+        check(
+            TerminalProtocol.requestedQuery(bytes, 18, 0) == null
+                && TerminalProtocol.requestedQuery(bytes, 17, 1) == null,
+            "Foreign and replayed filter");
+        for (int i = 0; i < bytes.length; i++) {
+            byte[] truncated = java.util.Arrays.copyOf(bytes, i);
+            if (TerminalProtocol.requestedQuery(truncated, 17, 0) != null
+                || TerminalProtocol.requestedPage(truncated, 17, 0, 32) != -1)
+                throw new AssertionError("Truncated query accepted at " + i);
+        }
+        check(TerminalProtocol.requestedQuery(java.util.Arrays.copyOf(bytes, 51), 17, 0) == null, "Oversized query");
+        bytes[17] = 127;
+        check(TerminalProtocol.requestedQuery(bytes, 17, 0) == null, "Unknown state");
+        bytes[17] = 0;
+        bytes[18] = (byte) 0xff;
+        check(TerminalProtocol.requestedQuery(bytes, 17, 0) == null, "Non-ASCII payload");
+        TerminalFeed feed = new TerminalFeed();
+        feed.receive(initial, 0);
+        feed.select(match);
+        check(feed.visible(0) == null && feed.request(1, 0) == null, "Hide old page while changing filters");
+        check(match.equals(TerminalProtocol.requestedQuery(feed.request(0, 0), 17, 0)), "Request selected filter");
+        feed.select(TerminalQuery.of("99", null));
+        feed.select(TerminalQuery.ALL);
+        feed.receive(initial, 50);
+        check(feed.request(0, 250) == null && feed.visible(250) == null, "Coalesce edits until acknowledgement");
+        feed.receive(new TerminalProtocol(17, 1, hit), 300);
+        check(
+            feed.visible(300) == null
+                && TerminalQuery.ALL.equals(TerminalProtocol.requestedQuery(feed.request(0, 300), 17, 1)),
+            "Discard superseded result and reset");
+        TerminalProtocol reset = new TerminalProtocol(17, 2, full);
+        feed.receive(reset, 350);
+        check(
+            feed.visible(350) == reset && feed.request(1, 499) == null && feed.request(1, 500) != null,
+            "Five per second cap");
+        feed.receive(new TerminalProtocol(17, 3, tail), 550);
+        feed.receive(new TerminalProtocol(18, 3, full), 5400);
+        feed.receive(reset, 5401);
+        check(
+            feed.visible(5549).page == tail && feed.visible(5550) == null
+                && feed.interrupted(5550)
+                && feed.request(-1, 5550) == null,
+            "Interrupted channel hides data, replays do not refresh it");
+        feed.receive(new TerminalProtocol(17, 3, reduced), 5600);
+        check(feed.visible(5600).page == reduced && !feed.interrupted(5600), "Resume on live update");
+    }
+
     private static void terminalPages() {
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
@@ -448,6 +544,7 @@ public final class IndustrialNetworkTest {
         rejects(UnsupportedOperationException.class, first.rows::clear);
         TerminalPage second = TerminalPage.read(n, owner, terminal.id, 1, 10, a -> true);
         check(second.rows.get(0).x == 17 && second.rows.get(15).x == 32, "Second page");
+        terminalFilters(n, owner, terminal.id, first);
         byte[] packet = new TerminalProtocol(42, 1, first).encode();
         TerminalProtocol decoded = TerminalProtocol.decode(packet);
         check(

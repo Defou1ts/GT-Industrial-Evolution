@@ -51,16 +51,26 @@ public final class TerminalPage {
 
     public static TerminalPage read(IndustrialNetwork network, UUID actor, UUID terminal, int index, long tick,
         Predicate<Node> verify) {
+        return read(network, actor, terminal, index, tick, verify, TerminalQuery.ALL);
+    }
+
+    public static TerminalPage read(IndustrialNetwork network, UUID actor, UUID terminal, int index, long tick,
+        Predicate<Node> verify, TerminalQuery query) {
         Node endpoint = network.node(terminal);
-        int total = network.sensorCount();
+        int count = network.sensorCount();
         if (!network.canEdit(actor) || endpoint == null
             || endpoint.kind != Kind.TERMINAL
             || index < 0
-            || index >= pages(total)
+            || index >= pages(count)
             || !network.connected(terminal)) return null;
-        List<Row> rows = new ArrayList<>(SIZE);
-        for (int i = index * SIZE; i < Math.min((index + 1) * SIZE, total); i++) {
+        // Unfiltered views only verify the displayed page. A filter runs before pagination over at most 32 members.
+        boolean filtered = !TerminalQuery.ALL.equals(query);
+        List<Row> rows = new ArrayList<>(filtered ? count : SIZE);
+        int start = filtered ? 0 : index * SIZE;
+        int end = filtered ? count : Math.min(start + SIZE, count);
+        for (int i = start; i < end; i++) {
             Node sensor = network.sensorAt(i);
+            if (!query.matches(sensor.pos)) continue;
             Snapshot sample = network.snapshot(sensor.id, tick);
             boolean valid;
             try {
@@ -68,16 +78,21 @@ public final class TerminalPage {
             } catch (RuntimeException unavailable) {
                 valid = false;
             }
+            State state = valid ? sample.state : State.UNAVAILABLE;
+            if (query.state != null && query.state != state) continue;
             rows.add(
                 new Row(
                     sensor.pos.x,
                     sensor.pos.y,
                     sensor.pos.z,
                     Integer.numberOfTrailingZeros(sensor.faces),
-                    valid ? sample.state : State.UNAVAILABLE,
+                    state,
                     valid && sample.reading != null ? sample.reading.storedEU : -1,
                     valid && sample.reading != null ? sample.reading.capacityEU : -1));
         }
-        return new TerminalPage(index, total, rows);
+        if (!filtered) return new TerminalPage(index, count, rows);
+        int total = rows.size();
+        int page = Math.min(index, pages(total) - 1);
+        return new TerminalPage(page, total, rows.subList(page * SIZE, Math.min((page + 1) * SIZE, total)));
     }
 }

@@ -23,6 +23,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
+import com.gtie.domain.TerminalQuery;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
@@ -33,6 +34,7 @@ final class TerminalSmoke {
     private final TerminalTile tile;
     private TerminalSession session;
     private final ModularContainer container;
+    private byte[] filter;
 
     TerminalSmoke(EntityPlayerMP owner, EntityPlayerMP stranger, TerminalTile tile) {
         this.owner = owner;
@@ -59,7 +61,7 @@ final class TerminalSmoke {
 
     void checkPage(State state, BaseMetaTileEntity machine) {
         long tick = GtieMod.TELEMETRY.tick();
-        TerminalProtocol data = TerminalProtocol.decode(session.update(owner, tick, null));
+        TerminalProtocol data = TerminalProtocol.decode(session.update(owner, tick, filter));
         require(data != null && data.page.total == 1 && data.page.index == 0, "first page");
         Row row = data.page.rows.get(0);
         require(
@@ -72,7 +74,17 @@ final class TerminalSmoke {
             state == State.IDLE ? row.stored == machine.getStoredEU() && row.capacity == machine.getEUCapacity()
                 : row.stored == -1 && row.capacity == -1,
             "cached values and power loss");
-        require(session.update(owner, tick, null) == null, "duplicate update");
+        if (filter == null) {
+            filter = data.request(TerminalQuery.of(row.x + " " + row.y + " " + row.z, State.NO_POWER));
+        } else {
+            require(data.sequence == 1 && state == State.NO_POWER, "filtered power event");
+            System.out.println("GTIE PASS: coordinate and state query after four ticks, no intervening sends");
+        }
+        rejectEarlyUpdate();
+    }
+
+    void rejectEarlyUpdate() {
+        require(session.update(owner, GtieMod.TELEMETRY.tick(), filter) == null, "duplicate or early update");
     }
 
     void unload() {

@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
@@ -11,10 +12,12 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
+import com.gtie.domain.TerminalQuery;
 import com.gtie.forge.TerminalUI.PageSync;
 
 import cpw.mods.fml.relauncher.Side;
@@ -25,22 +28,107 @@ final class TerminalView {
 
     private static final int INK = 0xff192936, TEXT = 0xffdae8ed, CYAN = 0xff75deed;
 
+    private static final State[] STATES = State.values();
+
     private TerminalView() {}
+
+    private static final class Search extends TextFieldWidget {
+
+        private final PageSync sync;
+        private String previous = "";
+        private String language;
+
+        Search(PageSync sync) {
+            this.sync = sync;
+            setMaxLength(TerminalQuery.MAX_LENGTH);
+            setPattern(Pattern.compile("[0-9 -]*"));
+            autoUpdateOnChange(true);
+            refreshHint();
+            tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.search_help")));
+        }
+
+        private void refreshHint() {
+            language = Minecraft.getMinecraft().gameSettings.language;
+            hintText(I18n.format("gtie.terminal.search"));
+        }
+
+        @Override
+        public void onUpdate() {
+            super.onUpdate();
+            if (!language.equals(Minecraft.getMinecraft().gameSettings.language)) refreshHint();
+            String text = getText();
+            if (!previous.equals(text)) {
+                previous = text;
+                sync.feed.select(TerminalQuery.of(text, sync.feed.query().state));
+            }
+            sync.navigate(0);
+        }
+
+        boolean clearFilter() {
+            handler.clear();
+            getStringValue().setStringValue("");
+            previous = "";
+            sync.feed.select(TerminalQuery.ALL);
+            return true;
+        }
+    }
+
+    private static boolean cycle(PageSync sync, int button) {
+        if (button != 0 && button != 1) return false;
+        TerminalQuery q = sync.feed.query();
+        int old = q.state == null ? 0 : q.state.ordinal() + 1;
+        int next = Math.floorMod(old + (button == 0 ? 1 : -1), STATES.length + 1);
+        sync.feed.select(TerminalQuery.of(q.coordinates, next == 0 ? null : STATES[next - 1]));
+        return true;
+    }
+
+    private static String filter(PageSync sync) {
+        State state = sync.feed.query().state;
+        return I18n.format(
+            "gtie.terminal." + (state == null ? "all"
+                : state.name()
+                    .toLowerCase(Locale.ROOT)));
+    }
+
+    private static String message(PageSync sync) {
+        if (sync.feed.interrupted(PageSync.now())) return I18n.format("gtie.terminal.interrupted");
+        TerminalProtocol current = sync.display();
+        if (current == null) return I18n.format("gtie.terminal.updating");
+        if (current.page.total != 0) return "";
+        return I18n
+            .format(TerminalQuery.ALL.equals(sync.feed.query()) ? "gtie.terminal.empty" : "gtie.terminal.no_matches");
+    }
 
     static void populate(ModularPanel panel, PageSync sync) {
         panel.child(ButtonWidget.panelCloseButton());
         panel.child(label(IKey.lang("tile.gtie.industrial_terminal.name"), 8, 5, 265, INK));
+        Search search = new Search(sync);
+        panel.child(
+            search.pos(6, 17)
+                .size(136, 16));
+        panel.child(
+            new ButtonWidget<>().pos(145, 17)
+                .size(132, 16)
+                .overlay(IKey.dynamic(() -> filter(sync)))
+                .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.filter_help")))
+                .onMousePressed(button -> cycle(sync, button)));
+        panel.child(
+            new ButtonWidget<>().pos(279, 17)
+                .size(25, 16)
+                .overlay(IKey.str("x"))
+                .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.reset")))
+                .onMousePressed(button -> button == 0 && search.clearFilter()));
         panel.child(
             new Rectangle().color(0xff10212b)
                 .asWidget()
-                .pos(5, 18)
+                .pos(5, 36)
                 .size(300, 176));
-        panel.child(label(IKey.lang("gtie.terminal.position"), 10, 20, 132, CYAN));
-        panel.child(label(IKey.lang("gtie.terminal.state"), 145, 20, 76, CYAN));
-        panel.child(label(IKey.lang("gtie.terminal.energy"), 218, 20, 82, CYAN).textAlign(Alignment.CenterRight));
+        panel.child(label(IKey.lang("gtie.terminal.position"), 10, 38, 132, CYAN));
+        panel.child(label(IKey.lang("gtie.terminal.state"), 145, 38, 76, CYAN));
+        panel.child(label(IKey.lang("gtie.terminal.energy"), 218, 38, 82, CYAN).textAlign(Alignment.CenterRight));
         for (int i = 0; i < TerminalPage.SIZE; i++) {
             final int slot = i;
-            int y = 32 + i * 10;
+            int y = 50 + i * 10;
             if (i % 2 == 0) panel.child(
                 new Rectangle().color(0xff1c3440)
                     .asWidget()
@@ -48,28 +136,27 @@ final class TerminalView {
                     .size(298, 10));
             panel.child(label(IKey.dynamic(() -> position(row(sync, slot))), 10, y, 133, TEXT));
             panel.child(
-                label(IKey.dynamic(() -> status(row(sync, slot))), 145, y, 75, TEXT)
-                    .color(() -> color(row(sync, slot))));
+                label(IKey.dynamic(() -> status(row(sync, slot))), 145, y, 75, TEXT).color(() -> color(row(sync, slot)))
+                    .tooltipDynamic(t -> {
+                        Row current = row(sync, slot);
+                        if (current != null) t.addLine(
+                            IKey.lang(
+                                "gtie.terminal.help." + current.state.name()
+                                    .toLowerCase(Locale.ROOT)));
+                    })
+                    .tooltipAutoUpdate(true));
             panel.child(
                 label(IKey.dynamic(() -> energy(row(sync, slot))), 219, y, 81, TEXT).textAlign(Alignment.CenterRight));
         }
+        panel.child(label(IKey.dynamic(() -> message(sync)), 10, 120, 290, TEXT).textAlign(Alignment.Center));
+        panel.child(label(IKey.dynamic(() -> page(sync.display())), 36, 218, 238, INK).textAlign(Alignment.Center));
         panel.child(
-            label(
-                IKey.dynamic(
-                    () -> sync.display != null && sync.display.page.total == 0 ? I18n.format("gtie.terminal.empty")
-                        : ""),
-                10,
-                102,
-                290,
-                TEXT).textAlign(Alignment.Center));
-        panel.child(label(IKey.dynamic(() -> page(sync.display)), 36, 198, 238, INK).textAlign(Alignment.Center));
-        panel.child(
-            new ButtonWidget<>().pos(6, 197)
+            new ButtonWidget<>().pos(6, 215)
                 .size(26, 16)
                 .overlay(IKey.str("<"))
                 .onMousePressed(button -> button == 0 && sync.navigate(-1)));
         panel.child(
-            new ButtonWidget<>().pos(278, 197)
+            new ButtonWidget<>().pos(278, 215)
                 .size(26, 16)
                 .overlay(IKey.str(">"))
                 .onMousePressed(button -> button == 0 && sync.navigate(1)));
@@ -101,7 +188,7 @@ final class TerminalView {
     }
 
     private static Row row(PageSync sync, int slot) {
-        TerminalProtocol current = sync.display;
+        TerminalProtocol current = sync.display();
         return current == null || slot >= current.page.rows.size() ? null : current.page.rows.get(slot);
     }
 

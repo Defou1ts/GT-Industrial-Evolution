@@ -11,6 +11,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalProtocol;
+import com.gtie.domain.TerminalQuery;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
@@ -29,6 +30,7 @@ final class TerminalSession {
     private final long nonce = UUID.randomUUID()
         .getMostSignificantBits();
     private long nextUpdate, sequence;
+    private TerminalQuery query = TerminalQuery.ALL;
     private int page;
     private boolean closed;
 
@@ -91,8 +93,14 @@ final class TerminalSession {
         if (!due(tick) || !valid(viewer)) return null;
         nextUpdate = tick + INTERVAL;
         int total = network.sensorCount();
-        int requested = TerminalProtocol.requestedPage(request, nonce, sequence, total);
-        if (requested >= 0) {
+        TerminalQuery selection = TerminalProtocol.requestedQuery(request, nonce, sequence);
+        // A valid navigation may arrive after the set shrinks. Acknowledge it and clamp to the last live page.
+        int requested = TerminalProtocol.requestedPage(request, nonce, sequence, IndustrialNetwork.MACHINE_LIMIT);
+        if (selection != null) {
+            query = selection;
+            page = 0;
+            sequence++;
+        } else if (requested >= 0) {
             page = requested;
             sequence++;
         }
@@ -103,7 +111,10 @@ final class TerminalSession {
             tile.nodeId(),
             page,
             tick,
-            sensor -> adapter.verified(network, sensor) != null);
-        return snapshot == null ? null : new TerminalProtocol(nonce, sequence, snapshot).encode();
+            sensor -> adapter.verified(network, sensor) != null,
+            query);
+        if (snapshot == null) return null;
+        page = snapshot.index;
+        return new TerminalProtocol(nonce, sequence, snapshot).encode();
     }
 }

@@ -17,6 +17,7 @@ import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.cleanroommc.modularui.widgets.slot.PlayerSlotGroup;
+import com.gtie.domain.TerminalFeed;
 import com.gtie.domain.TerminalProtocol;
 
 import cpw.mods.fml.relauncher.Side;
@@ -74,7 +75,7 @@ final class TerminalUI implements UIFactory<GuiData> {
 
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
-        ModularPanel panel = ModularPanel.defaultPanel("gtie_terminal", 310, 218);
+        ModularPanel panel = ModularPanel.defaultPanel("gtie_terminal", 310, 236);
         PageSync sync = new PageSync(data instanceof Opening ? ((Opening) data).session : null);
         // An explicit empty group prevents ModularUI from auto-binding all 36 player slots.
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
@@ -91,23 +92,25 @@ final class TerminalUI implements UIFactory<GuiData> {
 
     static final class PageSync extends SyncHandler<PageSync> {
 
-        private static final int PAGE = 1, NAVIGATE = 2;
+        private static final int PAGE = 1, REQUEST = 2;
         private final TerminalSession session;
         private final AtomicReference<byte[]> pending = new AtomicReference<>();
-        volatile TerminalProtocol display;
+        final TerminalFeed feed;
 
         PageSync(TerminalSession session) {
             this.session = session;
+            this.feed = session == null ? new TerminalFeed() : null;
             allowC2S();
         }
 
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             // No world access on the packet callback. Bound the mailbox even under repeated input.
-            if (session == null || id != NAVIGATE
-                || buffer.readableBytes() != TerminalProtocol.REQUEST_BYTES
+            if (session == null || id != REQUEST
+                || buffer.readableBytes() < TerminalProtocol.REQUEST_BYTES
+                || buffer.readableBytes() > TerminalProtocol.MAX_REQUEST_BYTES
                 || pending.get() != null) return;
-            byte[] message = new byte[TerminalProtocol.REQUEST_BYTES];
+            byte[] message = new byte[buffer.readableBytes()];
             buffer.readBytes(message);
             pending.compareAndSet(null, message);
         }
@@ -128,19 +131,24 @@ final class TerminalUI implements UIFactory<GuiData> {
             if (id != PAGE || buffer.readableBytes() > TerminalProtocol.MAX_BYTES) return;
             byte[] bytes = new byte[buffer.readableBytes()];
             buffer.readBytes(bytes);
-            TerminalProtocol next = TerminalProtocol.decode(bytes);
-            TerminalProtocol old = display;
-            if (next != null && (old == null || (old.nonce == next.nonce && next.sequence >= old.sequence)))
-                display = next;
+            feed.receive(TerminalProtocol.decode(bytes), now());
+        }
+
+        @SideOnly(Side.CLIENT)
+        static long now() {
+            return System.nanoTime() / 1000000L;
+        }
+
+        @SideOnly(Side.CLIENT)
+        TerminalProtocol display() {
+            return feed.visible(now());
         }
 
         @SideOnly(Side.CLIENT)
         boolean navigate(int delta) {
-            TerminalProtocol current = display;
-            if (current == null) return false;
-            byte[] bytes = current.request(current.page.index + delta);
+            byte[] bytes = feed.request(delta, now());
             if (bytes == null) return false;
-            syncToServer(NAVIGATE, buf -> buf.writeBytes(bytes));
+            syncToServer(REQUEST, buf -> buf.writeBytes(bytes));
             return true;
         }
     }

@@ -80,11 +80,21 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.state",
             "gtie.terminal.energy",
             "gtie.terminal.empty",
-            "gtie.terminal.page");
+            "gtie.terminal.page",
+            "gtie.terminal.search",
+            "gtie.terminal.search_help",
+            "gtie.terminal.filter_help",
+            "gtie.terminal.all",
+            "gtie.terminal.reset",
+            "gtie.terminal.interrupted",
+            "gtie.terminal.updating",
+            "gtie.terminal.no_matches");
         for (Face face : Face.values()) assertLocalized("gtie.terminal.face." + face.ordinal());
-        for (State state : State.values()) assertLocalized(
-            "gtie.terminal." + state.name()
-                .toLowerCase(Locale.ROOT));
+        for (State state : State.values()) {
+            String name = state.name()
+                .toLowerCase(Locale.ROOT);
+            assertLocalized("gtie.terminal." + name, "gtie.terminal.help." + name);
+        }
     }
 
     private void assertLocalized(String... keys) throws Exception {

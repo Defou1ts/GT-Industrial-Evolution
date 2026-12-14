@@ -1,16 +1,19 @@
 package com.gtie.domain;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
 
-/** Fixed-width GTIE payload inside ModularUI's per-player, per-window sync channel. */
+/** Bounded GTIE payload inside ModularUI's per-player, per-window sync channel. */
 public final class TerminalProtocol {
 
     public static final int REQUEST_BYTES = 17;
+    private static final int QUERY_HEADER = REQUEST_BYTES + 1;
+    public static final int MAX_REQUEST_BYTES = QUERY_HEADER + TerminalQuery.MAX_LENGTH;
     private static final int HEADER = 18, ROW_BYTES = 30;
     public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES;
     private static final State[] STATES = State.values();
@@ -25,7 +28,9 @@ public final class TerminalProtocol {
     }
 
     public byte[] request(int target) {
-        if (target < 0 || target >= TerminalPage.pages(page.total) || target == page.index) return null;
+        if (sequence == Long.MAX_VALUE || target < 0
+            || target >= TerminalPage.pages(page.total)
+            || target == page.index) return null;
         return ByteBuffer.allocate(REQUEST_BYTES)
             .putLong(nonce)
             .putLong(sequence + 1)
@@ -39,6 +44,32 @@ public final class TerminalProtocol {
         if (input.getLong() != nonce || input.getLong() != sequence + 1) return -1;
         int index = input.get();
         return index >= 0 && index < TerminalPage.pages(total) ? index : -1;
+    }
+
+    /** A negative length tag keeps truncated queries distinct from ordinary navigation. */
+    public byte[] request(TerminalQuery query) {
+        if (query == null || sequence == Long.MAX_VALUE) return null;
+        byte[] text = query.coordinates.getBytes(StandardCharsets.US_ASCII);
+        return ByteBuffer.allocate(QUERY_HEADER + text.length)
+            .putLong(nonce)
+            .putLong(sequence + 1)
+            .put((byte) (-1 - text.length))
+            .put((byte) (query.state == null ? 0 : query.state.ordinal() + 1))
+            .put(text)
+            .array();
+    }
+
+    public static TerminalQuery requestedQuery(byte[] request, long nonce, long sequence) {
+        if (request == null || request.length < QUERY_HEADER
+            || request.length > MAX_REQUEST_BYTES
+            || sequence == Long.MAX_VALUE) return null;
+        ByteBuffer input = ByteBuffer.wrap(request);
+        if (input.getLong() != nonce || input.getLong() != sequence + 1) return null;
+        int length = -1 - input.get(), state = input.get();
+        if (length != input.remaining() || state < 0 || state > STATES.length) return null;
+        return TerminalQuery.of(
+            new String(request, QUERY_HEADER, length, StandardCharsets.US_ASCII),
+            state == 0 ? null : STATES[state - 1]);
     }
 
     public byte[] encode() {
