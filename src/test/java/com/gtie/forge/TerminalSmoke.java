@@ -11,6 +11,7 @@ import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.api.RecipeViewerSettings;
 import com.cleanroommc.modularui.screen.ModularContainer;
@@ -68,6 +69,10 @@ final class TerminalSmoke {
     }
 
     void checkPage(State state, BaseMetaTileEntity machine) {
+        checkPage(state, machine, ForgeDirection.WEST);
+    }
+
+    void checkPage(State state, BaseMetaTileEntity machine, ForgeDirection face) {
         TerminalProtocol data = page(owner, filter);
         require(data != null && data.page.total == 1 && data.page.index == 0, "first page");
         Row row = data.page.rows.get(0);
@@ -75,7 +80,7 @@ final class TerminalSmoke {
             row.state == state && row.x == machine.xCoord
                 && row.y == machine.yCoord
                 && row.z == machine.zCoord
-                && row.face == 4,
+                && row.face == face.ordinal(),
             "macerator position and state");
         require(
             state == State.IDLE ? row.stored == machine.getStoredEU() && row.capacity == machine.getEUCapacity()

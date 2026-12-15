@@ -116,6 +116,23 @@ python3 tools/check_quest_telemetry.py "$snapshots/saved" "$snapshots/restored" 
 
 `QuestWorldSmoke` uses the registered listeners. It registers a quest cache for the Forge fake player and invokes BQ's `IQuest.update` after checking unlock, submission and task completion, following the passive check in `EventHandler.onLivingUpdate`. This does not exercise real login, client synchronization, the automatic check interval or a party. Use fresh worlds for independent tests. Never run these modes on a production save.
 
+### Live cable diagnosis
+
+Use two copies of the same successful `quest-save` to compare telemetry alone with telemetry followed by a repair. After the three launches above, keep the same fixture UUID files in the working directory. Move the stopped control aside and restore the seven-completion snapshot into the empty location.
+
+```sh
+mv "$world" "$snapshots/control"
+cp -R "$snapshots/saved" "$world"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-repair
+cp -R "$world" "$snapshots/repaired"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-repair-verify
+python3 tools/check_quest_telemetry.py --repair "$snapshots/saved" "$snapshots/repaired" "$world"
+```
+
+1. Require the ten telemetry completions first. Manual Detect must leave diagnosis incomplete. The owner selects the powered MK I with the Configuration Tool, unbinds the first vertical cable and filters the terminal to IDLE. The disconnected row must be hidden. Rebinding and polling must leave diagnosis incomplete.
+2. Remove the connected cable block. Check that only the owner can open the terminal and see the original macerator's DOWN face as DISCONNECTED with no EU values. Close the window. The replacement cable must have a new UUID and stay disconnected until explicitly bound. WAITING must give no credit. Require a fresh IDLE reading from the original sensor before the owner's task completes. Subsequent polls must preserve its timestamp.
+3. Require eleven owner tasks and completions after restart. Expansion must be unlocked for the owner alone and incomplete. The offline check requires the seven original records unchanged, exactly four new completions and no changes on verification. The control still requires ten. Applying the other branch's verifier or repeating a restore on either finished copy must fail before boot. Compare each stopped copy byte for byte after a rejected launch.
+
 ## Populated BetterQuesting world
 
 This separate test uses synthetic Standard Expansion quests and two Forge fake players. Use the same loopback setup. Preserve previous fixtures while the server is stopped. Start with neither `gtie-smoke` nor `quest-seed` inside the smoke directory. Do not supply an external save.

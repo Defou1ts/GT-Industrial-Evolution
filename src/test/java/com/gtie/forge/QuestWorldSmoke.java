@@ -8,7 +8,9 @@ import static com.gtie.forge.NetworkMilestone.TELEMETRY;
 import static com.gtie.forge.QuestChapter.LINE;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -52,7 +54,12 @@ final class QuestWorldSmoke {
     private final UUID owner;
     private final boolean populated = Boolean.getBoolean("gtie.populated");
     private final UUID foreign = populated ? PopulatedQuestSmoke.OTHER : new UUID(4, 7);
+    private final boolean testRepair = Boolean.getBoolean("gtie.questRepair");
     private TelemetrySmoke telemetry;
+    private TerminalTile terminal;
+    private FakePlayer stranger;
+    RepairSmoke repair;
+    private long diagnosisTime;
     private QuestChapter retry;
     private final QuestPartySmoke party;
     private final QuestInviteSmoke invite;
@@ -80,8 +87,10 @@ final class QuestWorldSmoke {
         }
         party = null;
         if ("quest-verify".equals(mode)) {
-            checkTelemetry();
-            System.out.println("GTIE PASS: BQ world reloaded ten owner completions, diagnosis unlocked");
+            checkTelemetry(testRepair);
+            System.out.println(
+                "GTIE PASS: BQ world reloaded " + (testRepair ? "eleven owner completions, expansion unlocked"
+                    : "ten owner completions, diagnosis unlocked"));
             return;
         }
         checkProgress(restore);
@@ -162,16 +171,15 @@ final class QuestWorldSmoke {
     }
 
     private void checkProgress(boolean saved) {
-        checkProgress(saved, false);
+        checkProgress(saved ? SAVED : Collections.emptyList());
     }
 
-    private void checkProgress(boolean saved, boolean observed) {
+    private void checkProgress(List<UUID> completed) {
         if (populated) PopulatedQuestSmoke.verify(owner);
         for (UUID id : lines.get(LINE)
             .keySet()) {
             IQuest q = quests.get(id);
-            boolean done = (saved && SAVED.contains(id))
-                || (observed && (TELEMETRY.parents.contains(id) || TELEMETRY.quest.equals(id)));
+            boolean done = completed.contains(id);
             check(
                 q.isComplete(owner) == done && q.getTasks()
                     .getValue(0)
@@ -186,39 +194,86 @@ final class QuestWorldSmoke {
         }
         check(
             quests.get(CONNECT.quest)
-                .isUnlocked(owner) == saved
+                .isUnlocked(owner) == completed.contains(CABLE)
                 && !quests.get(CONNECT.quest)
                     .isUnlocked(foreign),
             "connection unlock");
     }
 
-    private void checkTelemetry() {
-        checkProgress(true, true);
+    private void checkTelemetry(boolean repaired) {
+        List<UUID> completed = new ArrayList<>(SAVED);
+        completed.addAll(TELEMETRY.parents);
+        completed.add(TELEMETRY.quest);
+        if (repaired) completed.add(DIAGNOSE.quest);
+        checkProgress(completed);
         check(
             quests.get(DIAGNOSE.quest)
                 .isUnlocked(owner)
                 && !quests.get(DIAGNOSE.quest)
                     .isUnlocked(foreign)
+                && quests.get(EXPAND.quest)
+                    .isUnlocked(owner) == repaired
                 && !quests.get(EXPAND.quest)
-                    .isUnlocked(owner),
+                    .isUnlocked(foreign),
             "diagnosis gate");
     }
 
     boolean observeTelemetry(int step, BaseMetaTileEntity controller, BaseMetaTileEntity macerator) {
         if (!Boolean.getBoolean("gtie.questTelemetry")) return true;
+        if (repair != null) return observeRepair();
         if (step == 1) {
             WorldServer world = (WorldServer) controller.getWorld();
-            TerminalTile terminal = (TerminalTile) NetworkTile
+            terminal = (TerminalTile) NetworkTile
                 .loadedAt(world, controller.xCoord - 1, controller.yCoord, controller.zCoord, Kind.TERMINAL);
             check(terminal != null, "restored terminal");
-            FakePlayer stranger = new FakePlayer(world, new GameProfile(foreign, "GTIE-Other"));
+            stranger = new FakePlayer(world, new GameProfile(foreign, "GTIE-Other"));
             player.setPosition(terminal.xCoord + 0.5, terminal.yCoord + 1, terminal.zCoord + 0.5);
             stranger.setPosition(player.posX, player.posY, player.posZ);
             telemetry = TelemetrySmoke.live(player, stranger, terminal, macerator);
         }
         if (!telemetry.tick()) return false;
-        checkTelemetry();
+        checkTelemetry(false);
         System.out.println("GTIE PASS: BQ world observed recipe, ten owner completions, diagnosis unlocked");
+        if (testRepair) {
+            quests.get(DIAGNOSE.quest)
+                .detect(player);
+            checkTelemetry(false);
+            repair = new RepairSmoke(player, stranger, terminal, controller, macerator);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean observeRepair() {
+        boolean finished = repair.tick();
+        IQuest quest = quests.get(DIAGNOSE.quest);
+        boolean recovered = repair.recovered();
+        check(
+            quest.getTasks()
+                .getValue(0)
+                .isComplete(owner) == recovered
+                && !quest.getTasks()
+                    .getValue(0)
+                    .isComplete(foreign),
+            "diagnosis must match the fresh owner reading");
+        if (!recovered) {
+            check(!quest.isComplete(owner) && !finished, "early diagnosis");
+            return false;
+        }
+        if (diagnosisTime == 0) {
+            complete(DIAGNOSE.quest);
+            diagnosisTime = quest.getCompletionInfo(owner)
+                .getLong("timestamp");
+            check(diagnosisTime > 0, "diagnosis timestamp");
+        }
+        check(
+            quest.getCompletionInfo(owner)
+                .getLong("timestamp") == diagnosisTime,
+            "repeated diagnosis");
+        if (!finished) return false;
+        checkTelemetry(true);
+        System.out.println(
+            "GTIE PASS: BQ world hidden split ignored, replacement and fresh reading, eleven owner completions");
         return true;
     }
 

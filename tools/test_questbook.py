@@ -276,9 +276,11 @@ class SavedQuestTest(unittest.TestCase):
 
 
 class SavedTelemetryTest(unittest.TestCase):
-    def snapshot(self, observed):
+    def snapshot(self, observed, repaired=False):
         player = party.BUILDER
-        pending = {'network.diagnose', 'network.expand'}
+        pending = {'network.expand'}
+        if not repaired:
+            pending.add('network.diagnose')
         if not observed:
             pending.update(('network.connect', 'network.terminal', 'network.telemetry'))
         quests, entries, progress = {}, {}, {}
@@ -300,9 +302,33 @@ class SavedTelemetryTest(unittest.TestCase):
         self.before, self.after, self.final = self.snapshot(False), self.snapshot(True), self.snapshot(True)
         self.event = self.after[3][party.BUILDER][book.uid('quest/network.telemetry')]
 
-    def verify(self):
+    def verify(self, repair=False):
         with patch.object(telemetry, 'read_world', side_effect=[self.before, self.after, self.final]):
-            telemetry.verify(Path('saved'), Path('restored'), Path('verified'))
+            telemetry.verify(Path('saved'), Path('restored'), Path('verified'), repair)
+
+    def test_repair_requires_diagnosis_only_in_the_repair_branch(self):
+        with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
+            self.verify(repair=True)
+        self.after, self.final = self.snapshot(True, True), self.snapshot(True, True)
+        self.verify(repair=True)
+        with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
+            self.verify()
+        self.final = self.snapshot(True)
+        with self.assertRaisesRegex(ValueError, 'changed on verification'):
+            self.verify(repair=True)
+
+    def test_repair_rejects_foreign_task_and_premature_expansion(self):
+        self.after, self.final = self.snapshot(True, True), self.snapshot(True, True)
+        records = self.after[3][party.BUILDER]
+        diagnosis = records[book.uid('quest/network.diagnose')]
+        users = diagnosis['tasks:9']['0:10']['completeUsers:9']
+        users['0:8'] = party.GUEST
+        with self.assertRaisesRegex(ValueError, 'task ownership'):
+            self.verify(repair=True)
+        users['0:8'] = party.BUILDER
+        records[book.uid('quest/network.expand')]['completed:9'] = diagnosis['completed:9']
+        with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
+            self.verify(repair=True)
 
     def test_only_three_new_completions(self):
         self.verify()

@@ -229,7 +229,7 @@ public final class ControllerSmoke {
     private void finish(boolean remove) throws IOException {
         if (restore) cover.checkRecoveredSensor();
         if (!mode.isEmpty()) TerminalSmoke.restart(tile, mode);
-        CableSmoke.exercise(tile, owner, mode);
+        CableSmoke.exercise(tile, owner, mode, questWorld == null ? null : questWorld.repair);
         cover.finish();
         WorldServer world = (WorldServer) tile.getWorld();
         NetworkRegistry registry = NetworkSavedData.get(world);

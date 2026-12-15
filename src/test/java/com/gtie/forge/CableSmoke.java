@@ -29,7 +29,7 @@ final class CableSmoke {
 
     private CableSmoke() {}
 
-    static void exercise(BaseMetaTileEntity tile, UUID owner, String mode) throws IOException {
+    static void exercise(BaseMetaTileEntity tile, UUID owner, String mode, RepairSmoke repair) throws IOException {
         WorldServer world = (WorldServer) tile.getWorld();
         MTEIndustrialController controller = (MTEIndustrialController) tile.getMetaTileEntity();
         Pos a = new Pos(world.provider.dimensionId, tile.xCoord, tile.yCoord + 1, tile.zCoord);
@@ -40,7 +40,8 @@ final class CableSmoke {
             first = cable(world, a);
             second = cable(world, b);
             String expected = new String(Files.readAllBytes(ids), StandardCharsets.UTF_8);
-            require(expected.equals(first.nodeId() + "/" + second.nodeId()), "changed UUIDs after restart");
+            UUID original = repair == null ? first.nodeId() : repair.originalId(first);
+            require(expected.equals(original + "/" + second.nodeId()), "changed UUIDs after restart");
             NetworkRegistry registry = NetworkSavedData.get(world);
             IndustrialNetwork network = registry.find(owner, new Node(first.nodeId(), Kind.CABLE, a, 63));
             require(
@@ -131,7 +132,7 @@ final class CableSmoke {
         second.readFromNBT(original);
     }
 
-    private static DataCableTile place(WorldServer world, FakePlayer player, Pos pos) {
+    static DataCableTile place(WorldServer world, FakePlayer player, Pos pos) {
         require(world.blockExists(pos.x, pos.y, pos.z) && world.isAirBlock(pos.x, pos.y, pos.z), "empty position");
         ItemStack stack = new ItemStack(GtieMod.dataCable);
         require(
@@ -141,13 +142,13 @@ final class CableSmoke {
         return cable(world, pos);
     }
 
-    private static DataCableTile cable(WorldServer world, Pos pos) {
+    static DataCableTile cable(WorldServer world, Pos pos) {
         DataCableTile tile = DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
         require(tile != null && !tile.canUpdate() && tile.nodeId() != null, "initialized non-ticking cable");
         return tile;
     }
 
-    private static void remove(WorldServer world, Pos pos, DataCableTile tile) {
+    static void remove(WorldServer world, Pos pos, DataCableTile tile) {
         require(world.setBlockToAir(pos.x, pos.y, pos.z) && tile.isInvalid() && !tile.connected(), "cable removal");
     }
 
