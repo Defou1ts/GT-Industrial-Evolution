@@ -107,6 +107,7 @@ public final class SurvivalClientSmoke {
     private final SurvivalInterruptionSmoke interruption = Boolean.getBoolean("gtie.survivalInterrupt")
         ? new SurvivalInterruptionSmoke()
         : null;
+    private final SurvivalStaleSmoke stale = Boolean.getBoolean("gtie.survivalStale") ? new SurvivalStaleSmoke() : null;
     private int livePages, activePages, finishedPages;
     private boolean lostPower;
 
@@ -139,6 +140,12 @@ public final class SurvivalClientSmoke {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void beforePlayers(TickEvent.ServerTickEvent event) {
         if (interruption != null && event.phase == TickEvent.Phase.START) interruption.beforePlayers();
+    }
+
+    // The loaded controller already submitted this tick. Run before GtieMod finishes the polling queue.
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public void beforePolling(TickEvent.ServerTickEvent event) {
+        if (stale != null && event.phase == TickEvent.Phase.END) stale.beforePolling();
     }
 
     @SubscribeEvent
@@ -190,7 +197,7 @@ public final class SurvivalClientSmoke {
             confirmed = 0;
             System.out.println("GTIE Survival: supplied MV macerator and five stacks to integrated owner");
         }
-        if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick();
+        if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick(stale);
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
         check(stacks(player, clicks), "server counts after " + ACTIONS[confirmed]);
@@ -237,6 +244,7 @@ public final class SurvivalClientSmoke {
                 "authorized server terminal");
             if (ACTIONS[confirmed] == Action.OPEN_SENSOR) {
                 if (interruption != null) interruption.attach(player);
+                if (stale != null) stale.attach(terminal.network());
                 if (PAGES) branch = new SurvivalPageNetwork(player, base, terminal);
                 else power = new SurvivalPowerSmoke(
                     player,
@@ -357,6 +365,10 @@ public final class SurvivalClientSmoke {
         check(page.page.total == 1 && page.page.rows.size() == 1, "one sensor");
         Row row = page.page.rows.get(0);
         check(row.x == x && row.y == Y && row.z == z + 1 && row.face == ForgeDirection.NORTH.ordinal(), "north sensor");
+        if (stale != null && page != lastReading && stale.observe(window, page, lastReading)) {
+            verifyLabels(window, row);
+            return false;
+        }
         if (row.hasReading()) {
             // Frames can reuse one decoded response until the next four-tick update.
             if (page != lastReading) {
@@ -382,6 +394,7 @@ public final class SurvivalClientSmoke {
         if (livePages == 0) return false;
         check(livePages >= 2, "repeated powered updates");
         if (SurvivalPowerSmoke.RECIPE) check(finishedPages >= 2, "missing completed recipe updates");
+        if (stale != null) check(stale.recovered(), "missing recovery after stale sample");
         if (interruption != null) check(interruption.recovered(), "missing live recovery after interruption");
         if (filter != null) check(filter.restored(), "missing active reading after search reset");
         lostPower = true;
@@ -451,6 +464,7 @@ public final class SurvivalClientSmoke {
                 .findSyncHandlerNullable("telemetry", 0);
             TerminalProtocol page = sync == null ? null : sync.display();
             if (page == null) {
+                check(stale == null || !powerRequested, "lost terminal updates during polling test");
                 if (interruption != null && powerRequested) {
                     check(
                         window == sensorWindow && window.inventorySlots == container
@@ -496,6 +510,7 @@ public final class SurvivalClientSmoke {
                 "return to main menu after shutdown");
             if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
             if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
+            if (stale != null) Files.createFile(Paths.get("survival-stale.passed"));
             if (interruption != null) Files.createFile(Paths.get("survival-interrupt.passed"));
             if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
             Files.createFile(Paths.get("survival-client.passed"));

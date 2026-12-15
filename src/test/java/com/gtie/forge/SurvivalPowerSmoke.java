@@ -57,7 +57,7 @@ final class SurvivalPowerSmoke {
         source = (MTEBasicBatteryBuffer) buffer.getMetaTileEntity();
     }
 
-    boolean tick() {
+    boolean tick(SurvivalStaleSmoke stale) {
         check(++ticks < (RECIPE ? 360 : 120), "timeout");
         check(player.openContainer == window && window.canInteractWith(player), "same authorized terminal");
         // Finish charging before activation. No more machine input is allowed during processing.
@@ -97,13 +97,18 @@ final class SurvivalPowerSmoke {
             .sensorSnapshot(player.getUniqueID(), sensor);
         if (active) {
             check(++paid <= PACKETS * 8 && stopped == 0, "unexpected active tick");
-            check(
-                sample != null && sample.state == (machine.isActive() ? State.ACTIVE : State.IDLE)
-                    && sample.tick == GtieMod.TELEMETRY.tick()
-                    && sample.reading != null
-                    && sample.reading.storedEU == machine.getStoredEU()
-                    && sample.reading.capacityEU == machine.getEUCapacity(),
-                "fresh paid reading");
+            if (stale != null && stale.deferred()) {
+                stale.checkDeferred(sample, machine);
+            } else {
+                check(
+                    sample != null && sample.state == (machine.isActive() ? State.ACTIVE : State.IDLE)
+                        && sample.tick == GtieMod.TELEMETRY.tick()
+                        && sample.reading != null
+                        && sample.reading.storedEU == machine.getStoredEU()
+                        && sample.reading.capacityEU == machine.getEUCapacity(),
+                    "fresh paid reading");
+                if (stale != null) stale.afterFresh(paid, sample);
+            }
         } else {
             check(
                 previous < 16 && sample != null && sample.state == State.NO_POWER && sample.reading == null,

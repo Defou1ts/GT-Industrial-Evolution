@@ -111,10 +111,10 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 // Drive the local player's normal use key in a fresh single-player world.
 if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
     val mode = providers.gradleProperty("gtieSurvivalClient").get()
-    require(mode in listOf("", "true", "recipe", "filter", "pages", "interrupt")) {
-        "Use -PgtieSurvivalClient or set it to recipe, filter, pages or interrupt"
+    require(mode in listOf("", "true", "recipe", "filter", "pages", "interrupt", "stale")) {
+        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt or stale"
     }
-    val recipe = mode == "recipe" || mode == "filter" || mode == "interrupt"
+    val recipe = mode in listOf("recipe", "filter", "interrupt", "stale")
     require(!providers.gradleProperty("gtieQuestClient").isPresent && !providers.gradleProperty("gtieSmoke").isPresent) {
         "Run the Survival client separately from other smoke modes"
     }
@@ -126,6 +126,7 @@ if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
         systemProperty("gtie.survivalFilter", (mode == "filter").toString())
         systemProperty("gtie.survivalPages", (mode == "pages").toString())
         systemProperty("gtie.survivalInterrupt", (mode == "interrupt").toString())
+        systemProperty("gtie.survivalStale", (mode == "stale").toString())
         systemProperty("java.awt.headless", "false")
         systemProperty("org.lwjgl.opengl.Display.allowSoftwareOpenGL", "true")
         timeout.set(Duration.ofMinutes(10))
@@ -135,12 +136,14 @@ if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
         val filterPassed = directory.resolve("survival-filter.passed")
         val pagesPassed = directory.resolve("survival-pages.passed")
         val interruptPassed = directory.resolve("survival-interrupt.passed")
+        val stalePassed = directory.resolve("survival-stale.passed")
         doFirst {
             check(!Files.isSymbolicLink(directory) &&
                 Files.notExists(directory.resolve("saves"), LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(filterPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(pagesPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(interruptPassed, LinkOption.NOFOLLOW_LINKS) &&
+                Files.notExists(stalePassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(recipePassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(passed, LinkOption.NOFOLLOW_LINKS)) {
                 "Preserve the previous Survival client directory before running again"
@@ -153,6 +156,7 @@ if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
                 (mode != "filter" || Files.isRegularFile(filterPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "pages" || Files.isRegularFile(pagesPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "interrupt" || Files.isRegularFile(interruptPassed, LinkOption.NOFOLLOW_LINKS)) &&
+                (mode != "stale" || Files.isRegularFile(stalePassed, LinkOption.NOFOLLOW_LINKS)) &&
                 Files.isRegularFile(world.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS) &&
                 Files.isRegularFile(world.resolve("data/gtie_networks.dat"), LinkOption.NOFOLLOW_LINKS)) {
                 "The GTIE Survival client did not complete. Inspect the client log."
