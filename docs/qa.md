@@ -93,6 +93,24 @@ Use the [isolated Survival client](#survival-client-placement) with a fresh dire
 
 As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All seven modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
 
+### Cold restart of a Survival quest world
+
+Stop the [quest client](#live-survival-quest-line) and set `fixture` to the absolute path of its preserved **client directory** with all three success markers. Use the same local profile. Keep the generated EN/RU/DE resources from that run, or recreate them with `python3 tools/build_questbook.py`. This mode copies only the world. It does not stage or import quests. Use a fresh `run/gtie-quest-restart` directory, optionally with a regular `options.txt` containing e.g. `lang:de_DE`. Change languages between runs to check navigation with existing progress.
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
+    gradle --no-daemon --console=plain runClient "-PgtieQuestRestart=$fixture"
+python3 tools/check_quest_telemetry.py --restart \
+    "$fixture/saves/gtie-survival" run/gtie-quest-restart/saves/gtie-survival
+```
+
+1. Record source file hashes before launch. Require an empty live quest registry before opening the copy. Compare the owner, inventory and ten positive, unclaimed completion timestamps before login, during play and after Save and Quit.
+2. Require fresh inventory scans at ticks 1 and 205. At tick 270 all four nodes must have rejoined with their original IDs. The owner's MK I must be inactive at 0 EU. The sensor must show `NO_POWER` without a reading. Diagnosis must be available and expansion locked.
+3. Check the rendered line for twelve buttons and ten completions. Require `GTIE PASS: BQ cold restart`, `quest-restart.passed` and the offline comparison of quest definitions and progress by UUID. Compare source hashes and the two `data/gtie_networks.dat` files.
+4. A repeat run must refuse to overwrite the destination. Also try a recipe fixture without BQ, a linked source and a conflicting smoke mode. Check that source hashes still match. Move any previous destination aside while stopped. Test timestamp tampering only on another disposable copy.
+
+This checks a reward-free chapter with supplied items on the integrated server. It cannot establish payout safety or remote login behavior.
+
 ## Controller, Monitoring Cover, cable and Configuration Tool smoke test
 
 Prepare a separate disposable `run/gtie-smoke/` directory and handle EULA acceptance there. Use these values in its `server.properties`, changing the port if occupied.

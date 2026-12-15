@@ -56,6 +56,8 @@ public final class ControllerSmoke {
         if (Boolean.getBoolean("gtie.questReceipt")) QuestReceiptSmoke.register();
         if (event.getSide()
             .isClient() && Boolean.getBoolean("gtie.survivalClient")) SurvivalClientSmoke.register();
+        if (event.getSide()
+            .isClient() && Boolean.getBoolean("gtie.questRestart")) QuestRestartSmoke.register();
         String snapshots = System.getProperty("gtie.questSnapshots");
         if (event.getSide()
             .isClient() && snapshots != null) {

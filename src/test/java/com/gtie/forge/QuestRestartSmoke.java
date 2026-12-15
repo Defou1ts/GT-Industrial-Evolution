@@ -1,0 +1,210 @@
+package com.gtie.forge;
+
+import static com.gtie.forge.SurvivalClientSmoke.check;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.WorldSettings;
+import net.minecraftforge.common.MinecraftForge;
+
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.NetworkRegistry;
+
+import betterquesting.api.api.QuestingAPI;
+import betterquesting.api.properties.NativeProps;
+import betterquesting.api.questing.IQuest;
+import betterquesting.questing.QuestDatabase;
+import betterquesting.storage.QuestSettings;
+import bq_standard.handlers.EventHandler;
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+
+/** Cold client on Gradle's private copy. Never install a chapter, give items or set progress. */
+@SideOnly(Side.CLIENT)
+public final class QuestRestartSmoke {
+
+    private static final String WORLD = "gtie-survival";
+    private static final Path SAVE = Paths.get("saves", WORLD);
+    private final SurvivalQuestSmoke book = new SurvivalQuestSmoke();
+    private UUID owner;
+    private NBTTagList inventory;
+    private IndustrialNetwork network;
+    private Map<UUID, Long> timestamps;
+    private int menuTicks, clientTicks, serverTicks;
+    private boolean started, done;
+    private volatile boolean verified;
+
+    static void register() {
+        QuestRestartSmoke test = new QuestRestartSmoke();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(test);
+        MinecraftForge.EVENT_BUS.register(test.book);
+    }
+
+    @SubscribeEvent
+    public void client(TickEvent.ClientTickEvent event) throws IOException {
+        if (event.phase != TickEvent.Phase.END || done) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!started) {
+            if (!(mc.currentScreen instanceof GuiMainMenu) || mc.theWorld != null || ++menuTicks < 60) return;
+            check(QuestDatabase.INSTANCE.isEmpty(), "empty BQ before cold start");
+            checkSave(mc.gameSettings.language);
+            started = true;
+            mc.gameSettings.pauseOnLostFocus = false;
+            mc.gameSettings.showInventoryAchievementHint = false;
+            mc.launchIntegratedServer(WORLD, WORLD, null);
+            return;
+        }
+        check(++clientTicks < 900, "quest restart timeout");
+        if (!verified || mc.thePlayer == null || mc.theWorld == null) return;
+        check(
+            owner.equals(mc.thePlayer.getUniqueID()) && !mc.playerController.isInCreativeMode(),
+            "local Survival owner");
+        if (!book.reopen(mc, owner)) return;
+        check(inventory.equals(mc.thePlayer.inventory.writeToNBT(new NBTTagList())), "client inventory changed");
+        done = true;
+        MinecraftServer integrated = mc.getIntegratedServer();
+        mc.theWorld.sendQuittingDisconnectingPacket();
+        mc.loadWorld(null);
+        mc.displayGuiScreen(new GuiMainMenu());
+        check(integrated.isServerStopped() && mc.theWorld == null, "quest restart shutdown");
+        checkSave(mc.gameSettings.language);
+        Files.createFile(Paths.get("quest-restart.passed"));
+        System.out.println("GTIE PASS: BQ cold restart, ten original timestamps, same owner, inventory and network");
+        mc.shutdown();
+    }
+
+    @SubscribeEvent
+    public void server(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || verified) return;
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || server.getConfigurationManager().playerEntityList.isEmpty()) return;
+        check(
+            server.isSinglePlayer() && WORLD.equals(server.getFolderName())
+                && server.getConfigurationManager().playerEntityList.size() == 1,
+            "isolated quest restart");
+        EntityPlayerMP player = server.getConfigurationManager().playerEntityList.get(0);
+        check(
+            owner.equals(player.getUniqueID()) && owner.equals(QuestingAPI.getQuestingUUID(player))
+                && player.theItemInWorldManager.getGameType() == WorldSettings.GameType.SURVIVAL
+                && player.dimension == 0
+                && !QuestSettings.INSTANCE.getProperty(NativeProps.EDIT_MODE),
+            "restored owner");
+        // Cover the 200-tick cache refresh and the next 60-tick passive completion pass.
+        serverTicks++;
+        if (serverTicks == 1 || serverTicks == 205) EventHandler.schedulePlayerInventoryCheck(player);
+        if (serverTicks == 1 || serverTicks % 60 == 0 || serverTicks == 270) {
+            check(inventory.equals(player.inventory.writeToNBT(new NBTTagList())), "server inventory changed");
+            QuestClientSmoke.verifyProgress(QuestDatabase.INSTANCE, owner, 10, "live restart");
+            check(timestamps.equals(credits(QuestDatabase.INSTANCE)), "changed live credit");
+        }
+        if (serverTicks != 270) return;
+        IndustrialNetwork live = checkNetwork(NetworkSavedData.get(player.worldObj));
+        IGregTechTileEntity tile = GtTelemetryAdapter.ownedMachine(player.worldObj, live.controllerPosition(), owner);
+        check(
+            tile != null && tile.getMetaTileEntity() instanceof MTEIndustrialController
+                && ((MTEIndustrialController) tile.getMetaTileEntity()).serves(live)
+                && !tile.isActive()
+                && tile.getStoredEU() == 0,
+            "restored MK I owner and safe stop");
+        for (Node node : live.boundNodes()) {
+            check(live.isLoaded(node.id) && live.connected(node.id), "automatic rejoin " + node.kind);
+            if (node.kind == IndustrialNetwork.Kind.SENSOR) {
+                IndustrialNetwork.Snapshot sample = live.snapshot(node.id, GtieMod.TELEMETRY.tick());
+                check(sample.state == IndustrialNetwork.State.NO_POWER && sample.reading == null, "cold sensor");
+            }
+        }
+        check(
+            QuestDatabase.INSTANCE.get(NetworkMilestone.DIAGNOSE.quest)
+                .isUnlocked(owner)
+                && !QuestDatabase.INSTANCE.get(NetworkMilestone.EXPAND.quest)
+                    .isUnlocked(owner),
+            "restored unlocks");
+        System.out.println("GTIE BQ restart: four nodes rejoined, NO_POWER, unchanged credits after 270 ticks");
+        verified = true;
+    }
+
+    private void checkSave(String locale) throws IOException {
+        NBTTagCompound player = read("level.dat").getCompoundTag("Data")
+            .getCompoundTag("Player");
+        UUID id = new UUID(player.getLong("UUIDMost"), player.getLong("UUIDLeast"));
+        NBTTagList items = player.getTagList("Inventory", 10);
+        check(
+            items.tagCount() > 0 && items.equals(read("playerdata/" + id + ".dat").getTagList("Inventory", 10)),
+            "matching saved inventories");
+        if (!started) {
+            owner = id;
+            inventory = items;
+        }
+        check(owner.equals(id) && inventory.equals(items), "saved owner or inventory changed");
+        NetworkSavedData data = new NetworkSavedData(NetworkSavedData.KEY);
+        data.readFromNBT(read("data/gtie_networks.dat").getCompoundTag("data"));
+        IndustrialNetwork saved = checkNetwork(data.registry());
+        if (!started) network = saved;
+        Path directory = SAVE.resolve("betterquesting");
+        QuestDatabase db = QuestClientSmoke.readChapter(directory, locale);
+        QuestClientSmoke.readProgress(db, directory, owner, 10);
+        Map<UUID, Long> current = credits(db);
+        if (!started) timestamps = current;
+        check(timestamps.equals(current), "changed saved credit");
+    }
+
+    private IndustrialNetwork checkNetwork(NetworkRegistry registry) {
+        check(
+            registry != null && registry.networks()
+                .size() == 1,
+            "one saved network");
+        IndustrialNetwork current = registry.networks()
+            .iterator()
+            .next();
+        check(
+            owner.equals(current.owner()) && current.boundNodes()
+                .size() == 4 && current.sensorCount() == 1,
+            "saved network owner and membership");
+        if (network != null) {
+            for (Node original : network.boundNodes())
+                check(original.matches(current.node(original.id)), "changed saved node " + original.kind);
+        }
+        return current;
+    }
+
+    private Map<UUID, Long> credits(QuestDatabase db) {
+        Map<UUID, Long> result = new HashMap<>();
+        for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
+            NBTTagCompound credit = entry.getValue()
+                .getCompletionInfo(owner);
+            if (credit == null) continue;
+            // hasClaimed() always returns true for reward-free quests in BQ 3.8.92.
+            check(!credit.getBoolean("claimed") && credit.getLong("timestamp") > 0, "unexpected saved claim");
+            result.put(entry.getKey(), credit.getLong("timestamp"));
+        }
+        check(result.size() == 10, "ten original credits");
+        return result;
+    }
+
+    private static NBTTagCompound read(String name) throws IOException {
+        try (InputStream input = Files.newInputStream(SAVE.resolve(name))) {
+            return CompressedStreamTools.readCompressed(input);
+        }
+    }
+}

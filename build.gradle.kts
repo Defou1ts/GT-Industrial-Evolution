@@ -75,12 +75,14 @@ val stageQuests by tasks.registering(Exec::class) {
     commandLine("python3", "tools/build_questbook.py")
 }
 
-// Only the two opt-in quest clients load the generated translations under the test mod's resource root.
+// Only opt-in quest clients load translations under the test mod's resource root.
+val questRestart = providers.gradleProperty("gtieQuestRestart")
 val survivalQuests = providers.gradleProperty("gtieSurvivalClient").orNull == "quests"
-if (survivalQuests || providers.gradleProperty("gtieQuestClient").isPresent) {
+if (questRestart.isPresent || survivalQuests || providers.gradleProperty("gtieQuestClient").isPresent) {
     val fixture = layout.buildDirectory.dir("quest-client")
     val prepareQuestClient by tasks.registering(Sync::class) {
-        dependsOn(stageQuests, tasks.testClasses)
+        dependsOn(tasks.testClasses)
+        if (!questRestart.isPresent) dependsOn(stageQuests)
         from(sourceSets.test.get().output)
         from("generated/bq-lang") { into("assets/gtiesmoke/lang") }
         into(fixture)
@@ -88,6 +90,55 @@ if (survivalQuests || providers.gradleProperty("gtieQuestClient").isPresent) {
     tasks.named<JavaExec>("runClient") {
         dependsOn(prepareQuestClient)
         classpath(questSmokeClasspath, fixture)
+    }
+}
+
+// Never open the supplied world in place. Only copy a completed Survival quest fixture to a fresh client.
+if (questRestart.isPresent) {
+    require(listOf("gtieQuestClient", "gtieSurvivalClient", "gtieSmoke").none { providers.gradleProperty(it).isPresent }) {
+        "Run the quest restart separately from other smoke modes"
+    }
+    val source = file(questRestart.get()).toPath()
+    val target = file("run/gtie-quest-restart").toPath()
+    val languages = file("generated/bq-lang").toPath()
+    tasks.named<JavaExec>("runClient") {
+        workingDir(target.toFile())
+        systemProperty("gtie.questRestart", "true")
+        systemProperty("java.awt.headless", "false")
+        systemProperty("org.lwjgl.opengl.Display.allowSoftwareOpenGL", "true")
+        timeout.set(Duration.ofMinutes(10))
+        val passed = target.resolve("quest-restart.passed")
+        doFirst {
+            val world = source.resolve("saves/gtie-survival")
+            check(listOf("survival-quests", "survival-client", "survival-recipe").all {
+                Files.isRegularFile(source.resolve("$it.passed"), LinkOption.NOFOLLOW_LINKS)
+            } && world.toRealPath() == world && listOf("level.dat", "data/gtie_networks.dat",
+                "betterquesting/QuestDatabase.json").all {
+                Files.isRegularFile(world.resolve(it), LinkOption.NOFOLLOW_LINKS)
+            }) { "Supply a stopped, successful Survival quest client directory" }
+            check(listOf("en_US", "ru_RU", "de_DE").all { Files.isRegularFile(languages.resolve("$it.lang")) }) {
+                "Generate the quest translations before restarting"
+            }
+            check(!target.startsWith(source) && !source.startsWith(target) &&
+                target.parent.toRealPath() == target.parent && !Files.isSymbolicLink(target)) {
+                "Use separate, non-linked quest directories"
+            }
+            Files.createDirectories(target)
+            check(Files.list(target).use { files -> files.allMatch {
+                it.fileName.toString() == "options.txt" && Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS)
+            } }) { "Preserve the previous quest restart directory before running again" }
+            val copy = Files.createDirectory(target.resolve("saves")).resolve("gtie-survival")
+            Files.walk(world).use { paths ->
+                paths.forEach { path ->
+                    check(Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) ||
+                        Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) { "Unexpected quest world link or file" }
+                    Files.copy(path, copy.resolve(world.relativize(path)), LinkOption.NOFOLLOW_LINKS)
+                }
+            }
+        }
+        doLast {
+            check(Files.isRegularFile(passed, LinkOption.NOFOLLOW_LINKS)) { "Quest restart did not complete" }
+        }
     }
 }
 

@@ -306,6 +306,51 @@ class SavedTelemetryTest(unittest.TestCase):
         with patch.object(telemetry, 'read_world', side_effect=[self.before, self.after, self.final]):
             telemetry.verify(Path('saved'), Path('restored'), Path('verified'), repair, expand)
 
+    def restart(self, player=party.BUILDER, extra=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            worlds = [Path(tmp) / name for name in ('source', 'copy')]
+            for world in worlds:
+                (world / 'playerdata').mkdir(parents=True)
+                (world / 'playerdata' / (player + '.dat')).touch()
+            if extra:
+                (worlds[1] / 'playerdata' / (party.GUEST + '.dat')).touch()
+            with patch.object(telemetry, 'read_world', side_effect=[self.after, self.final]):
+                telemetry.verify_restart(*worlds)
+
+    def test_client_restart_uses_local_owner(self):
+        with self.assertRaisesRegex(ValueError, 'solo owner'):
+            self.restart(party.GUEST)
+        for snapshot in (self.after, self.final):
+            records = snapshot[3].pop(party.BUILDER)
+            snapshot[3][party.GUEST] = records
+            for row in records.values():
+                if row['completed:9']:
+                    row['completed:9']['0:10']['uuid:8'] = party.GUEST
+                    row['tasks:9']['0:10']['completeUsers:9']['0:8'] = party.GUEST
+        self.restart(party.GUEST)
+
+    def test_client_restart_rejects_another_profile(self):
+        with self.assertRaisesRegex(ValueError, 'single local player'):
+            self.restart(extra=True)
+
+    def test_client_restart_rejects_recredit_and_definition_changes(self):
+        self.restart()
+        self.final[3][party.BUILDER][party.POWER]['completed:9']['0:10']['timestamp:4'] += 1
+        with self.assertRaisesRegex(ValueError, 'changed BQ'):
+            self.restart()
+        self.final = self.snapshot(True)
+        self.final[1][party.POWER]['rewards:9'] = {'0:10': {}}
+        with self.assertRaisesRegex(ValueError, 'changed BQ'):
+            self.restart()
+
+    def test_client_restart_rejects_identical_claims_and_in_place_input(self):
+        for snapshot in (self.after, self.final):
+            snapshot[3][party.BUILDER][party.POWER]['completed:9']['0:10']['claimed:1'] = 1
+        with self.assertRaisesRegex(ValueError, 'owner claim'):
+            self.restart()
+        with self.assertRaisesRegex(ValueError, 'use a copy'):
+            telemetry.verify_restart(Path('source'), Path('source/../source'))
+
     def test_repair_requires_diagnosis_only_in_the_repair_branch(self):
         with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
             self.verify(repair=True)

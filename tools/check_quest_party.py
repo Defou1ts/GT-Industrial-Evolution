@@ -25,8 +25,8 @@ def check_shared_power(builder, leader):
     require(tasks['0:10']['completeUsers:9'] == {}, 'power task shared with party leader')
 
 
-def check_owner_credit(owner, rewarded):
-    check_credit(owner, BUILDER, True)
+def check_owner_credit(owner, rewarded, player=BUILDER):
+    check_credit(owner, player, True)
     earned = owner['completed:9']['0:10']
     require(earned['timestamp:4'] > 0 and earned['claimed:1'] == int(rewarded), 'unexpected owner claim')
     return earned

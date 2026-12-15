@@ -141,12 +141,27 @@ public final class SurvivalQuestSmoke {
         return inspect(client, true);
     }
 
+    boolean reopen(Minecraft client, UUID restoredOwner) throws IOException {
+        owner = restoredOwner;
+        if (screen == null) {
+            open(client);
+            // A cold client with completions has no selected chapter. Use BQ's normal quest navigation.
+            screen.navigateToQuest(DIAGNOSE.quest);
+            return false;
+        }
+        return inspect(client, true);
+    }
+
+    private void open(Minecraft client) {
+        check(owner.equals(QuestingAPI.getQuestingUUID(client.thePlayer)), "client quest owner");
+        screen = new GuiQuestLines(null);
+        drawn = false;
+        client.displayGuiScreen(screen);
+    }
+
     private boolean inspect(Minecraft client, boolean finished) throws IOException {
         if (screen == null) {
-            check(owner.equals(QuestingAPI.getQuestingUUID(client.thePlayer)), "client quest owner");
-            screen = new GuiQuestLines(null);
-            drawn = false;
-            client.displayGuiScreen(screen);
+            open(client);
             return false;
         }
         check(client.currentScreen == screen, "live quest screen");
