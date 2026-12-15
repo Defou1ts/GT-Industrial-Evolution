@@ -91,6 +91,14 @@ public final class SurvivalClientSmoke {
     private int menuTicks, clientTicks, sent, visible;
     private boolean started, emptyChecked, done;
     private long emptyNonce;
+    // Only the two handshakes cross threads. The server owns the circuit and the client owns the GUI.
+    private volatile boolean powerRequested, depleted;
+    private SurvivalPowerSmoke power;
+    private GuiContainerWrapper sensorWindow;
+    private long sensorNonce;
+    private TerminalProtocol lastReading;
+    private int livePages;
+    private boolean lostPower;
 
     static void register() {
         SurvivalClientSmoke test = new SurvivalClientSmoke();
@@ -166,6 +174,7 @@ public final class SurvivalClientSmoke {
             confirmed = 0;
             System.out.println("GTIE Survival: supplied MV macerator and five stacks to integrated owner");
         }
+        if (powerRequested && !depleted) depleted = power.tick();
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
         check(stacks(player, clicks), "server counts after " + ACTIONS[confirmed]);
@@ -210,6 +219,11 @@ public final class SurvivalClientSmoke {
                     && player.openContainer.canInteractWith(player)
                     && player.openContainer.inventorySlots.isEmpty(),
                 "authorized server terminal");
+            if (ACTIONS[confirmed] == Action.OPEN_SENSOR) power = new SurvivalPowerSmoke(
+                player,
+                base,
+                (BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1),
+                sensor);
         }
         System.out.println("GTIE Survival: server confirmed " + ACTIONS[confirmed]);
         confirmed = clicks;
@@ -253,7 +267,7 @@ public final class SurvivalClientSmoke {
     }
 
     // Read the live widget bindings as well as the packet. A missing reading must never render as zero EU.
-    private void verifyLabels(GuiContainerWrapper window, boolean empty) {
+    private void verifyLabels(GuiContainerWrapper window, State expected) {
         List<String> labels = new ArrayList<>();
         for (IWidget child : window.getScreen()
             .getMainPanel()
@@ -265,9 +279,12 @@ public final class SurvivalClientSmoke {
                 labels.add(EnumChatFormatting.getTextWithoutFormattingCodes(text));
             }
         }
-        check(labels.contains(translated("empty")) == empty, "empty network message");
-        if (empty) return;
-        int status = labels.indexOf(translated("no_power"));
+        check(labels.contains(translated("empty")) == (expected == null), "empty network message");
+        if (expected == null) return;
+        int status = labels.indexOf(translated(expected == State.IDLE ? "idle" : "no_power"));
+        String energy = expected == State.IDLE
+            ? SurvivalPowerSmoke.MACHINE_EU + " / " + SurvivalPowerSmoke.MACHINE_CAPACITY
+            : "";
         String position = x + " " + Y + " " + (z + 1) + " " + translated("face." + ForgeDirection.NORTH.ordinal());
         check(
             status > 0 && status + 1 < labels.size()
@@ -276,8 +293,68 @@ public final class SurvivalClientSmoke {
                     .replaceAll(" +", " ")
                     .equals(position)
                 && labels.get(status + 1)
-                    .isEmpty(),
-            "sensor position, localized status and blank energy cell");
+                    .equals(energy),
+            "sensor position, localized status and energy for " + expected);
+    }
+
+    private boolean observePower(GuiContainerWrapper window, TerminalProtocol page) {
+        if (sensorWindow == null) {
+            sensorWindow = window;
+            sensorNonce = page.nonce;
+        }
+        check(
+            window == sensorWindow && page.nonce == sensorNonce
+                && page.nonce != emptyNonce
+                && page.page.total == 1
+                && page.page.rows.size() == 1,
+            "same sensor window");
+        Row row = page.page.rows.get(0);
+        check(row.x == x && row.y == Y && row.z == z + 1 && row.face == ForgeDirection.NORTH.ordinal(), "north sensor");
+        if (row.state == State.IDLE) {
+            check(
+                powerRequested && !lostPower
+                    && row.hasReading()
+                    && row.stored == SurvivalPowerSmoke.MACHINE_EU
+                    && row.capacity == SurvivalPowerSmoke.MACHINE_CAPACITY,
+                "live macerator EU");
+            // Frames can reuse one decoded response until the next four-tick update.
+            if (page != lastReading) {
+                verifyLabels(window, State.IDLE);
+                lastReading = page;
+                livePages++;
+            }
+            return false;
+        }
+        check(
+            row.state == State.NO_POWER && !row.hasReading() && row.stored == -1 && row.capacity == -1,
+            "no reading while unpowered");
+        if (!powerRequested) {
+            if (++visible < 20) return false;
+            verifyLabels(window, State.NO_POWER);
+            visible = 0;
+            powerRequested = true;
+            return false;
+        }
+        if (livePages == 0) return false;
+        check(livePages >= 2, "repeated powered updates");
+        lostPower = true;
+        verifyLabels(window, State.NO_POWER);
+        if (!depleted || ++visible < 20) return false;
+        System.out.println(
+            "GTIE Survival: same window NO_POWER -> IDLE (" + livePages + " updates) -> NO_POWER, EU hidden again");
+        System.out.println(
+            "GTIE Survival: " + Minecraft.getMinecraft().gameSettings.language
+                + " "
+                + translated("no_power")
+                + " -> "
+                + translated("idle")
+                + " "
+                + SurvivalPowerSmoke.MACHINE_EU
+                + " / "
+                + SurvivalPowerSmoke.MACHINE_CAPACITY
+                + " -> "
+                + translated("no_power"));
+        return true;
     }
 
     @SubscribeEvent
@@ -320,7 +397,7 @@ public final class SurvivalClientSmoke {
             if (!emptyChecked) {
                 check(page.page.total == 0 && page.page.rows.isEmpty(), "empty client page");
                 if (++visible < 20) return;
-                verifyLabels(window, true);
+                verifyLabels(window, null);
                 emptyNonce = page.nonce;
                 mc.thePlayer.closeScreen();
                 emptyChecked = true;
@@ -328,19 +405,7 @@ public final class SurvivalClientSmoke {
                 System.out.println("GTIE Survival: empty page confirmed");
                 return;
             }
-            check(page.nonce != emptyNonce && page.page.total == 1 && page.page.rows.size() == 1, "new sensor page");
-            Row row = page.page.rows.get(0);
-            check(
-                row.x == x && row.y == Y
-                    && row.z == z + 1
-                    && row.face == ForgeDirection.NORTH.ordinal()
-                    && row.state == State.NO_POWER
-                    && !row.hasReading()
-                    && row.stored == -1
-                    && row.capacity == -1,
-                "north sensor without EU reading");
-            if (++visible < 20) return;
-            verifyLabels(window, false);
+            if (!observePower(window, page)) return;
             check(
                 mc.theWorld.getTileEntity(x - 1, Y, z) instanceof BaseMetaTileEntity
                     && ((BaseMetaTileEntity) mc.theWorld.getTileEntity(x - 1, Y, z)).getMetaTileID()
@@ -359,8 +424,8 @@ public final class SurvivalClientSmoke {
                 integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
                 "return to main menu after shutdown");
             Files.createFile(Paths.get("survival-client.passed"));
-            System.out.println(
-                "GTIE PASS: Survival client, ten interactions, owner, cover consumed, north sensor NO_POWER, EU hidden");
+            System.out
+                .println("GTIE PASS: Survival client, ten interactions, owner, cover consumed, live EU and safe stop");
             mc.shutdown();
             return;
         }
