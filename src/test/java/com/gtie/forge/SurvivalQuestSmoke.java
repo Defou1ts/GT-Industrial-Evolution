@@ -51,6 +51,7 @@ public final class SurvivalQuestSmoke {
 
     private final QuestDatabase db = QuestDatabase.INSTANCE;
     private final QuestLineDatabase lines = QuestLineDatabase.INSTANCE;
+    private final SurvivalKitSmoke kit = SurvivalClientSmoke.KIT ? new SurvivalKitSmoke() : null;
     private UUID owner;
     private volatile boolean installed, seen, complete;
     private int ticks, wait;
@@ -70,8 +71,9 @@ public final class SurvivalQuestSmoke {
 
     boolean retrieved(EntityPlayerMP player) {
         if (!seen) return false;
+        if (kit != null && !kit.equipmentReady(player, db)) return false;
         check(++ticks <= 540, "waiting for seven BQ retrievals");
-        if (ticks == 1) {
+        if (ticks == 1 && kit == null) {
             check(
                 player.inventory.getStackInSlot(9) == null && player.inventory.getStackInSlot(10) == null,
                 "empty component slots");
@@ -95,10 +97,12 @@ public final class SurvivalQuestSmoke {
                     .isComplete(owner),
                 "early event " + event);
         }
-        check(
-            count == 7
-                && ItemStack
-                    .areItemStacksEqual(player.inventory.getStackInSlot(9), new ItemStack(GtieMod.dataTransceiver, 2))
+        check(count == 7, "exactly seven retrievals");
+        if (kit != null) {
+            original = QuestClientSmoke.credits(db, owner, 7);
+            kit.verifyRetrievals(player, original);
+        } else check(
+            ItemStack.areItemStacksEqual(player.inventory.getStackInSlot(9), new ItemStack(GtieMod.dataTransceiver, 2))
                 && ItemStack.areItemStacksEqual(
                     player.inventory.getStackInSlot(10),
                     new ItemStack(GtieMod.controlProcessor, 2)),
@@ -171,7 +175,7 @@ public final class SurvivalQuestSmoke {
                 && db.get(EXPAND.quest)
                     .isUnlocked(owner) == SurvivalClientSmoke.REPAIR,
             "next unlock");
-        if (SurvivalClientSmoke.REPAIR) {
+        if (SurvivalClientSmoke.REPAIR || kit != null) {
             completed = QuestClientSmoke.credits(db, owner, EXPECTED);
             check(
                 completed.entrySet()
@@ -191,6 +195,7 @@ public final class SurvivalQuestSmoke {
     }
 
     boolean beforePlacement(Minecraft client) throws IOException {
+        if (seen && kit != null && client.thePlayer != null) kit.observe(client.thePlayer);
         if (seen || !installed) return false;
         if (client.thePlayer != null && (client.currentScreen == null || client.currentScreen == screen)
             && inspect(client, false)) seen = true;
@@ -272,11 +277,20 @@ public final class SurvivalQuestSmoke {
         return null;
     }
 
+    byte[] assemblyBalances() {
+        return kit == null ? new byte[0] : kit.balances();
+    }
+
     void verifySave(Path directory, String locale) throws IOException {
         QuestDatabase saved = QuestClientSmoke.readChapter(directory, locale);
         QuestClientSmoke.readProgress(saved, directory, owner, EXPECTED);
-        if (SurvivalClientSmoke.REPAIR) {
+        if (SurvivalClientSmoke.REPAIR || kit != null)
             check(completed.equals(QuestClientSmoke.credits(saved, owner, EXPECTED)), "changed saved credits");
+        if (kit != null) {
+            System.out.println("GTIE PASS: BQ Survival kit, seven crafted retrievals and ten saved completions");
+            return;
+        }
+        if (SurvivalClientSmoke.REPAIR) {
             System.out.println(
                 SurvivalClientSmoke.EXPAND ? "GTIE PASS: BQ expansion, eleven original timestamps and eighth host"
                     : "GTIE PASS: BQ repair, ten original timestamps and diagnosis, expansion pending");

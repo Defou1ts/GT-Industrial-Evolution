@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,7 @@ public final class QuestRestartSmoke {
     private final SurvivalQuestSmoke book = new SurvivalQuestSmoke();
     private UUID owner;
     private NBTTagList inventory;
+    private byte[] balances;
     private List<Node> expectedNodes;
     private Map<UUID, Long> timestamps;
     private int menuTicks, clientTicks, serverTicks;
@@ -72,6 +74,7 @@ public final class QuestRestartSmoke {
             if (!(mc.currentScreen instanceof GuiMainMenu) || mc.theWorld != null || ++menuTicks < 60) return;
             check(QuestDatabase.INSTANCE.isEmpty(), "empty BQ before cold start");
             checkSave(mc.gameSettings.language);
+            if (SurvivalClientSmoke.KIT) balances = Files.readAllBytes(Paths.get("assembly.eu"));
             started = true;
             mc.gameSettings.pauseOnLostFocus = false;
             mc.gameSettings.showInventoryAchievementHint = false;
@@ -125,6 +128,14 @@ public final class QuestRestartSmoke {
                 "changed live credit");
         }
         if (serverTicks != 270) return;
+        if (SurvivalClientSmoke.KIT) {
+            check(SurvivalClientSmoke.deployedStacks(player), "restored crafted inventory");
+            RecipeSmoke kit = new RecipeSmoke(player, RecipeSmoke.Mode.DEPLOYED);
+            kit.verifyCollected();
+            check(Arrays.equals(balances, kit.balances()), "changed Assembler balances");
+            System.out
+                .println("GTIE BQ restart: seven owned Assemblers, unchanged EU, selectors and one spare transceiver");
+        }
         IndustrialNetwork live = checkNetwork(NetworkSavedData.get(player.worldObj), owner, expectedNodes);
         IGregTechTileEntity tile = GtTelemetryAdapter.ownedMachine(player.worldObj, live.controllerPosition(), owner);
         check(

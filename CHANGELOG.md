@@ -53,6 +53,7 @@
 - QUEST-001b and QA-001a added a cold client restart on a private copy of a Survival quest world. The test checks the original owner's inventory, ten completion timestamps, rendered chapter, MK I and four network nodes after reload. The offline checker now compares two stopped client saves by UUID.
 - QUEST-001b and QA-001a added a Survival client repair test. The owner sees a localized cable fault, replaces and binds the cable, then recovers the live reading. The stopped save must contain the replacement and exactly one additional quest completion.
 - QUEST-001b and QA-001a added a Survival expansion test after cable repair. Eight sensors on seven hosts must leave the quest pending. A fresh reading from the eighth machine completes the line. Cold restarts check ten, eleven or twelve owner completions, the rejoined nodes and machine energy on separate copies.
+- CONTENT-001a, QUEST-001b and QA-001a added a Survival client test that builds the network from seven GT Assembler outputs. It checks component transfers through the owner's inventory, quest credit, placement and all seven Assembler balances after restart.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

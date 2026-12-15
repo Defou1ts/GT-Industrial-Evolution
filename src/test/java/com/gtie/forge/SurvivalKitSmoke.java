@@ -1,0 +1,132 @@
+package com.gtie.forge;
+
+import static com.gtie.forge.QuestWorldSmoke.PROCESSOR;
+import static com.gtie.forge.QuestWorldSmoke.TRANSCEIVER;
+import static com.gtie.forge.RecipeSmoke.PROCESSORS;
+import static com.gtie.forge.RecipeSmoke.TRANSCEIVERS;
+import static com.gtie.forge.SurvivalClientSmoke.check;
+
+import java.util.Arrays;
+import java.util.Map;
+import java.util.UUID;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
+
+import betterquesting.api.questing.IQuest;
+import betterquesting.questing.QuestDatabase;
+import bq_standard.handlers.EventHandler;
+
+/** Run the two GT assembly stages around real, non-consuming BQ inventory scans. */
+final class SurvivalKitSmoke {
+
+    private enum Stage {
+        PARTS,
+        RETRIEVAL,
+        EQUIPMENT,
+        DELIVERED
+    }
+
+    private Stage stage = Stage.PARTS;
+    private RecipeSmoke recipes;
+    private int ticks;
+    private byte[] balances;
+    private Map<UUID, Long> firstCredits;
+    private volatile boolean sawParts;
+
+    // Client thread only. Do not advance production before the owner receives both actual stacks.
+    void observe(EntityPlayer player) {
+        if (!sawParts && hasParts(player)) {
+            System.out.println("GTIE Survival kit: owner received eight transceivers and three processors");
+            sawParts = true;
+        }
+    }
+
+    private static boolean hasParts(EntityPlayer player) {
+        return ItemStack.areItemStacksEqual(
+            player.inventory.getStackInSlot(TRANSCEIVERS),
+            new ItemStack(GtieMod.dataTransceiver, 8))
+            && ItemStack.areItemStacksEqual(
+                player.inventory.getStackInSlot(PROCESSORS),
+                new ItemStack(GtieMod.controlProcessor, 3));
+    }
+
+    static boolean spareOnly(EntityPlayer player) {
+        return ItemStack
+            .areItemStacksEqual(player.inventory.getStackInSlot(TRANSCEIVERS), new ItemStack(GtieMod.dataTransceiver))
+            && player.inventory.getStackInSlot(PROCESSORS) == null;
+    }
+
+    // Server thread only. No GTIE item is supplied by the fixture.
+    boolean equipmentReady(EntityPlayerMP player, QuestDatabase db) {
+        if (stage == Stage.DELIVERED) return true;
+        UUID owner = player.getUniqueID();
+        ticks++;
+        if (ticks % 20 == 1) EventHandler.schedulePlayerInventoryCheck(player);
+        for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
+            if (stage != Stage.PARTS && (entry.getKey()
+                .equals(TRANSCEIVER)
+                || entry.getKey()
+                    .equals(PROCESSOR)))
+                continue;
+            IQuest quest = entry.getValue();
+            check(
+                !quest.isComplete(owner) && !quest.getTasks()
+                    .getValue(0)
+                    .isComplete(owner),
+                "credit before collecting " + entry.getKey());
+        }
+        switch (stage) {
+            case PARTS:
+                if (recipes == null) recipes = new RecipeSmoke(player, RecipeSmoke.Mode.KIT);
+                check(
+                    player.inventory.getStackInSlot(TRANSCEIVERS) == null
+                        && player.inventory.getStackInSlot(PROCESSORS) == null,
+                    "empty parts slots during production");
+                if (!recipes.craftParts(ticks)) return false;
+                recipes.collectParts();
+                player.inventoryContainer.detectAndSendChanges();
+                stage = Stage.RETRIEVAL;
+                break;
+            case RETRIEVAL:
+                check(ticks <= 540 && hasParts(player), "missing or consumed intermediates");
+                if (!sawParts || !db.get(TRANSCEIVER)
+                    .isComplete(owner)
+                    || !db.get(PROCESSOR)
+                        .isComplete(owner))
+                    return false;
+                firstCredits = QuestClientSmoke.credits(db, owner, 2);
+                System.out.println("GTIE Survival kit: two retrievals before routing, all eleven items retained");
+                stage = Stage.EQUIPMENT;
+                break;
+            case EQUIPMENT:
+                boolean finished = recipes.craftEquipment(ticks);
+                // All five jobs take their inputs on the same tick.
+                check(ticks < RecipeSmoke.INPUT_TICK ? hasParts(player) : spareOnly(player), "intermediate balance");
+                if (!finished) return false;
+                SurvivalClientSmoke.equip(player, recipes.collectEquipment());
+                balances = recipes.balances();
+                stage = Stage.DELIVERED;
+                break;
+            default:
+                throw new AssertionError(stage);
+        }
+        ticks = 0;
+        return stage == Stage.DELIVERED;
+    }
+
+    byte[] balances() {
+        return balances.clone();
+    }
+
+    void verifyRetrievals(EntityPlayerMP player, Map<UUID, Long> credits) {
+        check(
+            stage == Stage.DELIVERED && credits.entrySet()
+                .containsAll(firstCredits.entrySet()) && spareOnly(player),
+            "changed part credits or remaining items");
+        recipes.verifyCollected();
+        check(Arrays.equals(balances, recipes.balances()), "Assembler energy changed while waiting for BQ");
+        System.out.println("GTIE Survival kit: seven retrievals, one spare transceiver and no extra outputs");
+    }
+}

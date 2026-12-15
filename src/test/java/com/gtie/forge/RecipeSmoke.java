@@ -9,11 +9,12 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.world.WorldServer;
-import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -35,13 +36,25 @@ final class RecipeSmoke {
         DEPLOYED
     }
 
+    static final int TRANSCEIVERS = 9, PROCESSORS = 10, INPUT_TICK = 41;
+    private static final int LV_BATCHES = 4, MV_BATCHES = 3;
     private final Mode mode;
+    private final InventoryPlayer inventory;
     private final Job transceivers, processors, cables, cover, tool, controller, terminal;
     private final Job[] jobs;
     private int ticks, partsReady;
 
     RecipeSmoke(WorldServer world, Mode mode) {
+        this(world, mode, null);
+    }
+
+    RecipeSmoke(EntityPlayerMP owner, Mode mode) {
+        this((WorldServer) owner.worldObj, mode, owner);
+    }
+
+    private RecipeSmoke(WorldServer world, Mode mode, EntityPlayerMP owner) {
         this.mode = mode;
+        inventory = owner == null ? null : owner.inventory;
         // Use concrete LV/MV circuits as well as literal ore keys independent of registration.
         transceivers = new Job(
             new ItemStack(GtieMod.dataTransceiver, 2),
@@ -100,7 +113,7 @@ final class RecipeSmoke {
             ore("plateGlass", 2));
         jobs = new Job[] { transceivers, cables, cover, tool, processors, controller, terminal };
         ChunkCoordinates spawn = world.getSpawnPoint();
-        FakePlayer player = FakePlayerFactory.getMinecraft(world);
+        EntityPlayerMP player = owner == null ? FakePlayerFactory.getMinecraft(world) : owner;
         for (int i = 0; i < jobs.length; i++) jobs[i].attach(world, player, spawn.posX + 2 * i, 144, spawn.posZ);
     }
 
@@ -118,15 +131,48 @@ final class RecipeSmoke {
         }
         if (mode == Mode.KIT && partsReady == 0) {
             // Run both tiers concurrently. Empty worlds pause tile ticks after 1200 ticks.
-            boolean lv = transceivers.tick(ticks, 4);
-            boolean mv = processors.tick(ticks, 3);
-            if (lv && mv) partsReady = ticks;
+            if (craftParts(ticks)) partsReady = ticks;
             return false;
         }
-        boolean done = true;
-        for (Job job : jobs) done &= job.tick(ticks - partsReady, 1);
+        boolean done = craftEquipment(ticks - partsReady);
         if (mode == Mode.KIT && done) verifyKit();
         return done;
+    }
+
+    boolean craftParts(int tick) {
+        boolean lv = transceivers.tick(tick, LV_BATCHES);
+        boolean mv = processors.tick(tick, MV_BATCHES);
+        return lv && mv;
+    }
+
+    boolean craftEquipment(int tick) {
+        boolean done = true;
+        for (Job job : jobs) done &= job.tick(tick, 1);
+        return done;
+    }
+
+    void collectParts() {
+        transceivers.check(
+            inventory.getStackInSlot(TRANSCEIVERS) == null && inventory.getStackInSlot(PROCESSORS) == null,
+            "occupied parts slots");
+        inventory.setInventorySlotContents(TRANSCEIVERS, transceivers.extract(LV_BATCHES));
+        inventory.setInventorySlotContents(PROCESSORS, processors.extract(MV_BATCHES));
+    }
+
+    // Hotbar order in the integrated Survival fixture. Only remove completed GT output stacks.
+    ItemStack[] collectEquipment() {
+        System.out.println("GTIE kit cost: " + verifyCost());
+        ItemStack[] kit = { cover.extract(), controller.extract(), cables.extract(), terminal.extract(),
+            tool.extract() };
+        verifyCollected();
+        return kit;
+    }
+
+    void verifyCollected() {
+        for (Job job : jobs) {
+            job.check(job.machine.mMaxProgresstime == 0 && job.machine.mEUt == 0, "unfinished kit");
+            job.verifyInventory(null);
+        }
     }
 
     KitDeploymentSmoke deploy() {
@@ -146,18 +192,21 @@ final class RecipeSmoke {
         return terminal.tile;
     }
 
-    private void verifyKit() throws IOException {
+    byte[] balances() {
         long[] remaining = new long[jobs.length];
-        for (int i = 0; i < jobs.length; i++) {
-            Job job = jobs[i];
+        for (int i = 0; i < jobs.length; i++) remaining[i] = jobs[i].tile.getStoredEU();
+        return Arrays.toString(remaining)
+            .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private void verifyKit() throws IOException {
+        for (Job job : jobs) {
             job.check(job.machine.mMaxProgresstime == 0 && job.machine.mEUt == 0, "still running");
             if (job == transceivers) job.verifyInventory(new ItemStack(GtieMod.dataTransceiver));
             else if (job == processors || mode == Mode.DEPLOYED) job.verifyInventory(null);
             else job.verifyInventory(job.output);
-            remaining[i] = job.tile.getStoredEU();
         }
-        byte[] balances = Arrays.toString(remaining)
-            .getBytes(StandardCharsets.UTF_8);
+        byte[] balances = balances();
         if (mode == Mode.VERIFY || mode == Mode.DEPLOYED) {
             String marker = mode == Mode.DEPLOYED ? "gtie-kit-deployed.passed" : "gtie-kit.passed";
             if (!Arrays.equals(balances, Files.readAllBytes(Paths.get("gtie-smoke", marker)))) {
@@ -166,22 +215,26 @@ final class RecipeSmoke {
             if (ticks == 25) System.out.println("GTIE PASS: restored kit, seven inventories and EU balances");
             return;
         }
+        String cost = verifyCost();
+        // Gradle promotes this record to a marker only after the server has stopped successfully.
+        Files.write(Paths.get("gtie-smoke", "gtie-kit.eu"), balances, StandardOpenOption.CREATE_NEW);
+        System.out.println(
+            "GTIE PASS: network kit, 8 cables, cover, tool, controller, terminal, 1 spare transceiver, " + cost
+                + ", parts at "
+                + partsReady
+                + ", finished at "
+                + ticks);
+    }
+
+    private String verifyCost() {
         long lv = 0, mv = 0;
         for (Job job : jobs) {
+            job.check(job.finished, "incomplete kit");
             if (job.voltage == 32) lv += job.spent();
             else mv += job.spent();
         }
         if (lv != 22800 || mv != 144000) throw new AssertionError("GTIE kit EU: LV " + lv + ", MV " + mv);
-        // Gradle promotes this record to a marker only after the server has stopped successfully.
-        Files.write(Paths.get("gtie-smoke", "gtie-kit.eu"), balances, StandardOpenOption.CREATE_NEW);
-        System.out.println(
-            "GTIE PASS: network kit, 8 cables, cover, tool, controller, terminal, 1 spare transceiver, " + lv
-                + " LV EU, "
-                + mv
-                + " MV EU, parts at "
-                + partsReady
-                + ", finished at "
-                + ticks);
+        return lv + " LV EU, " + mv + " MV EU";
     }
 
     private final class Job {
@@ -233,7 +286,7 @@ final class RecipeSmoke {
             }
         }
 
-        void attach(WorldServer world, FakePlayer player, int x, int y, int z) {
+        void attach(WorldServer world, EntityPlayerMP player, int x, int y, int z) {
             check(world.blockExists(x, y, z), "loaded position");
             if (mode == Mode.KIT || mode == Mode.SINGLE) {
                 check(world.isAirBlock(x, y, z), "empty position");
@@ -253,15 +306,22 @@ final class RecipeSmoke {
         }
 
         private ItemStack extract() {
-            ItemStack result = tile.decrStackSize(machine.getOutputSlot(), output.stackSize);
-            check(ItemStack.areItemStacksEqual(output, result), "wrong kit output");
+            return extract(1);
+        }
+
+        private ItemStack extract(int batches) {
+            ItemStack expected = output.copy();
+            expected.stackSize *= batches;
+            ItemStack result = tile.decrStackSize(machine.getOutputSlot(), expected.stackSize);
+            check(ItemStack.areItemStacksEqual(expected, result), "wrong kit output");
             verifyInventory(null);
             return result;
         }
 
         private ItemStack take(ItemStack required) {
             check(finished, "premature transfer");
-            ItemStack stack = tile.decrStackSize(machine.getOutputSlot(), required.stackSize);
+            ItemStack stack = inventory == null ? tile.decrStackSize(machine.getOutputSlot(), required.stackSize)
+                : inventory.decrStackSize(this == transceivers ? TRANSCEIVERS : PROCESSORS, required.stackSize);
             check(ItemStack.areItemStacksEqual(required, stack), "short or wrong intermediate");
             return stack;
         }
@@ -295,7 +355,7 @@ final class RecipeSmoke {
             if (now < 25) return false;
             check(now <= duration * batches + 60, "timed out");
             // Wait for input faces to initialize, then precharge with 16 native packets.
-            if (now == 41) {
+            if (now == INPUT_TICK) {
                 int slot = machine.getInputSlot();
                 for (ItemStack input : inputs) {
                     tile.setInventorySlotContents(

@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -55,6 +56,7 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 @SideOnly(Side.CLIENT)
 public final class SurvivalClientSmoke {
 
+    static final boolean KIT = "kit".equals(System.getProperty("gtie.questProfile"));
     static final boolean EXPAND = "expand".equals(System.getProperty("gtie.questProfile"));
     static final boolean REPAIR = EXPAND || "repair".equals(System.getProperty("gtie.questProfile"));
     private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
@@ -208,15 +210,16 @@ public final class SurvivalClientSmoke {
             ((BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1)).setFrontFacing(ForgeDirection.SOUTH);
             for (int slot = COVER; slot <= TOOL; slot++)
                 check(player.inventory.getStackInSlot(slot) == null, "empty supply slot");
-            player.inventory.setInventorySlotContents(COVER, new ItemStack(GtieMod.monitoringCover));
-            player.inventory.setInventorySlotContents(MK, controller());
-            player.inventory.setInventorySlotContents(CABLE, new ItemStack(GtieMod.dataCable, 8));
-            player.inventory.setInventorySlotContents(TERMINAL, new ItemStack(GtieMod.terminal));
-            player.inventory.setInventorySlotContents(TOOL, new ItemStack(GtieMod.configurationTool));
-            player.inventoryContainer.detectAndSendChanges();
+            if (!KIT) {
+                equip(
+                    player,
+                    new ItemStack[] { new ItemStack(GtieMod.monitoringCover), controller(),
+                        new ItemStack(GtieMod.dataCable, 8), new ItemStack(GtieMod.terminal),
+                        new ItemStack(GtieMod.configurationTool) });
+                System.out.println("GTIE Survival: supplied MV macerator and five stacks to integrated owner");
+            }
             if (quests == null) confirmed = 0;
             else quests.install(player);
-            System.out.println("GTIE Survival: supplied MV macerator and five stacks to integrated owner");
         }
         if (quests != null && serverTicks >= 50 && confirmed < 0 && quests.retrieved(player)) {
             check(stacks(player, 0), "equipment after BQ retrievals");
@@ -307,7 +310,21 @@ public final class SurvivalClientSmoke {
         return GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
     }
 
+    static void equip(EntityPlayerMP player, ItemStack[] items) {
+        check(items.length == TOOL - COVER + 1, "five kit outputs");
+        for (int slot = COVER; slot <= TOOL; slot++) {
+            check(player.inventory.getStackInSlot(slot) == null, "occupied kit slot");
+            player.inventory.setInventorySlotContents(slot, items[slot - COVER]);
+        }
+        player.inventoryContainer.detectAndSendChanges();
+    }
+
+    static boolean deployedStacks(EntityPlayer player) {
+        return stacks(player, ACTIONS.length);
+    }
+
     private static boolean stacks(EntityPlayer player, int count) {
+        if (KIT && !SurvivalKitSmoke.spareOnly(player)) return false;
         int cables = count <= Action.PLACE_CABLE.ordinal() ? 8 : count > Action.REPLACE.ordinal() ? 6 : 7;
         return ItemStack.areItemStacksEqual(
             count > Action.INSTALL.ordinal() ? null : new ItemStack(GtieMod.monitoringCover),
@@ -503,7 +520,7 @@ public final class SurvivalClientSmoke {
                 new WorldSettings(42L, WorldSettings.GameType.SURVIVAL, false, false, WorldType.FLAT));
             return;
         }
-        check(++clientTicks < (REPAIR ? 1500 : 1200), "timeout sent=" + sent + " confirmed=" + confirmed);
+        check(++clientTicks < (KIT ? 2900 : REPAIR ? 1500 : 1200), "timeout sent=" + sent + " confirmed=" + confirmed);
         if (quests != null && quests.beforePlacement(mc)) return;
         if (reviewing) {
             if (quests.review(mc)) finish(mc);
@@ -608,7 +625,10 @@ public final class SurvivalClientSmoke {
         if (repair != null) repair.verifySave(owner);
         if (quests != null) {
             quests.verifySave(Paths.get("saves", WORLD, "betterquesting"), mc.gameSettings.language);
-            Files.createFile(Paths.get("survival-" + System.getProperty("gtie.questProfile") + ".passed"));
+            Files.write(
+                Paths.get("survival-" + System.getProperty("gtie.questProfile") + ".passed"),
+                quests.assemblyBalances(),
+                StandardOpenOption.CREATE_NEW);
         }
         if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
         if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
