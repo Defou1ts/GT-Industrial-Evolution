@@ -37,6 +37,8 @@ In Forge 10.13.4.1614, `ItemInWorldManager.activateBlockOrUseItem` posts `Player
 
 An MK I grants at most 32 conductor expansions per world tick. Queries and edits share that allowance. A rebuild resumes from its frontier, and another topology change invalidates the frontier, reachability and readings. Until a traversal finishes, loaded sensors return WAITING without an old reading, polling is suppressed and new bindings wait for a retry. Controller and cable unload revoke live connectivity. A chunk reload preserves node identity. See DATA-001b for verification. The budget is per controller. Global telemetry scheduling belongs to NET-004b.
 
+The [crafted kit check](qa.md#deploying-a-crafted-kit) exercises the same Forge entry point for placement and tool clicks. GT5-Unofficial 5.09.54.265 `ItemMachines.placeBlockAt` reads the MTE ID from the stack and assigns the placing player's UUID. The monitoring item uses the south edge of the top face to reach the side behind the cable via `GTUtility.determineWrenchingSide`. The owner and visitor pass the same tool between them. The terminal and sensor must both deny the visitor.
+
 ## NET-004a
 
 The LV Monitoring Cover uses the existing quest target `gtie:monitoring_cover`. The inventory item and installed cover use separate GTIE sprites. Sneak-right-click a free face of an owned GT machine. The server checks the actual Forge click and edit rights through the same superclass as the Configuration Tool. The client sends the normal interaction packet and leaves placement to the server.

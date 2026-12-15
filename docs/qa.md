@@ -74,7 +74,7 @@ The domain suite also checks sensor-first recovery, missing and cancelled submis
 
 ## Network kit
 
-Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. Neither kit mode adds BetterQuesting.
+Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. The kit modes run without BetterQuesting.
 
 1. Start with no world at `run/gtie-smoke/gtie-smoke`. Run `gradle --console=plain runServer -PgtieSmoke=kit`. The fixture places four LV and three MV Assemblers at Y=144 above spawn. It supplies non-GTIE ingredients, selector settings and native voltage packets through GT's tile API. No player mines the materials or wires the machines.
 2. The first two machines run four transceiver and three processor batches concurrently. The remaining five receive only the intermediates extracted from the first two machines. Each working tick must debit the specified EU and every batch must increase its output at the expected tick. Require seven `GTIE PASS: assembler` lines, `GTIE PASS: network kit`, `GTIE PASS: controller smoke kit` and a successful shutdown. The two stages must finish before the empty world's 1200-tick pause.
@@ -88,6 +88,18 @@ Use the [isolated server settings](#controller-monitoring-cover-cable-and-config
 Expect eight Data Cables, one Monitoring Cover, one Configuration Tool, one MK I controller (GT metadata 29300), one terminal and one spare transceiver. The processor output and all consumable inputs must be empty. Selector slots retain 11 and 12 with count zero. Check all remaining slots for unexpected items.
 
 For negative controls, try `kit` on an existing world and `kit-verify` on an unmarked test world. Both must fail before launch. On a separate copy of a successful kit, reduce only the cable output from eight to seven. Verification must fail on the cable slot without creating a new `controller.passed`. Never modify a real save for this test.
+
+## Deploying a crafted kit
+
+Preserve the stopped [network kit](#network-kit). Put a disposable copy with its `gtie-kit.passed` in the isolated server's world directory. Check the loopback port and run `gradle --console=plain runServer -PgtieSmoke=kit-deploy`. This consumes five Assembler outputs. Start from a new copy for every attempt, including after a failure.
+
+1. Require both inventory and EU checks before extraction. The owner places the MK I, one cable and the terminal on supplied supports. The Monitoring Cover goes on the south face of the MV Assembler that made the terminal. The spare transceiver stays in its LV Assembler.
+2. A second Forge fake player must fail to select the MK I with the crafted tool. The owner uses the same tool to select the controller and bind the cable, sensor and terminal. Both players use Survival interaction managers. Only the owner may read the server container.
+3. Start without power. Supply a lithium cell with 2814 EU to an adjacent MV battery buffer. Expect a fresh idle reading, no values after unbinding the cable and fresh values after rebinding it. Five 128 EU packets buy 40 active ticks. Require five subsequent ticks without readings, 0 EU in the MK I, 2122 EU in the buffer and an empty cell. The owner retains seven cables and the tool. The visitor retains nothing.
+
+Require `GTIE PASS: restored kit`, `GTIE PASS: deployed crafted kit`, `GTIE PASS: controller smoke kit-deploy` and successful shutdown. Gradle then renames the balance record to `gtie-kit-deployed.passed`. A second deployment on this world must fail before launch. On a separate copy with only seven cables in the output, expect failure before extraction. Move stopped worlds aside before other tests.
+
+The fixture transfers stacks directly into the owner's inventory and supplies the supports, buffer and cell. It exercises Forge interactions and the server side of ModularUI2. Test resource acquisition, inventory transfers through a GUI and connected players separately.
 
 ## Physical MV power
 

@@ -42,6 +42,7 @@ public final class ControllerSmoke {
     private BaseMetaTileEntity tile;
     private ToolSmoke tool;
     private RecipeSmoke recipes;
+    private KitDeploymentSmoke deployment;
     private CoverSmoke cover;
     private PowerSmoke power;
     private QuestSmoke quests;
@@ -73,7 +74,8 @@ public final class ControllerSmoke {
         require(prototype instanceof MTEIndustrialController, "registered controller");
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
         if ("kit".equals(mode)) recipes = new RecipeSmoke(world, RecipeSmoke.Mode.KIT);
-        if ("kit-verify".equals(mode)) recipes = new RecipeSmoke(world, RecipeSmoke.Mode.VERIFY);
+        if ("kit-verify".equals(mode) || "kit-deploy".equals(mode))
+            recipes = new RecipeSmoke(world, RecipeSmoke.Mode.VERIFY);
         if (recipes != null || "quest-seed".equals(mode)) {
             if ("quest-seed".equals(mode)) PopulatedQuestSmoke.seed(player);
             FMLCommonHandler.instance()
@@ -148,6 +150,12 @@ public final class ControllerSmoke {
         if (event.phase != TickEvent.Phase.END) return;
         if ("quest-seed".equals(mode)) {
             if (++ticks == 1) pass();
+            return;
+        }
+        if ("kit-deploy".equals(mode)) {
+            if (deployment == null) {
+                if (recipes.tick()) deployment = recipes.deploy();
+            } else if (deployment.tick()) pass();
             return;
         }
         if (recipes != null || tool != null) {

@@ -35,7 +35,7 @@ final class RecipeSmoke {
     }
 
     private final Mode mode;
-    private final Job transceivers, processors;
+    private final Job transceivers, processors, cables, cover, tool, controller, terminal;
     private final Job[] jobs;
     private int ticks, partsReady;
 
@@ -56,49 +56,48 @@ final class RecipeSmoke {
             ItemList.Circuit_Integrated_Good.get(2),
             ore("plateAluminium", 2),
             ore("wireFineCopper", 4));
-        jobs = new Job[] { transceivers,
-            new Job(
-                new ItemStack(GtieMod.dataCable, 8),
-                30,
-                80,
-                ore("wireGt01Copper", 4),
-                ore("plateRubber", 2),
-                new ItemStack(GtieMod.dataTransceiver)),
-            new Job(
-                new ItemStack(GtieMod.monitoringCover),
-                30,
-                120,
-                ItemList.Sensor_LV.get(1),
-                new ItemStack(GtieMod.dataTransceiver),
-                ore("plateSteel", 2),
-                GTUtility.getIntegratedCircuit(11)),
-            new Job(
-                new ItemStack(GtieMod.configurationTool),
-                30,
-                160,
-                ore("circuitBasic", 1),
-                ItemList.Sensor_LV.get(1),
-                new ItemStack(GtieMod.dataTransceiver),
-                ore("plateSteel", 2),
-                GTUtility.getIntegratedCircuit(12)),
-            processors,
-            new Job(
-                GregTechAPI.METATILEENTITIES[29300].getStackForm(1),
-                120,
-                400,
-                ItemList.Hull_MV.get(1),
-                new ItemStack(GtieMod.controlProcessor, 2),
-                new ItemStack(GtieMod.dataTransceiver, 2),
-                ItemList.Sensor_MV.get(1),
-                ore("cableGt01Copper", 2)),
-            new Job(
-                new ItemStack(GtieMod.terminal),
-                120,
-                200,
-                ItemList.Hull_MV.get(1),
-                new ItemStack(GtieMod.controlProcessor),
-                new ItemStack(GtieMod.dataTransceiver, 2),
-                ore("plateGlass", 2)) };
+        cables = new Job(
+            new ItemStack(GtieMod.dataCable, 8),
+            30,
+            80,
+            ore("wireGt01Copper", 4),
+            ore("plateRubber", 2),
+            new ItemStack(GtieMod.dataTransceiver));
+        cover = new Job(
+            new ItemStack(GtieMod.monitoringCover),
+            30,
+            120,
+            ItemList.Sensor_LV.get(1),
+            new ItemStack(GtieMod.dataTransceiver),
+            ore("plateSteel", 2),
+            GTUtility.getIntegratedCircuit(11));
+        tool = new Job(
+            new ItemStack(GtieMod.configurationTool),
+            30,
+            160,
+            ore("circuitBasic", 1),
+            ItemList.Sensor_LV.get(1),
+            new ItemStack(GtieMod.dataTransceiver),
+            ore("plateSteel", 2),
+            GTUtility.getIntegratedCircuit(12));
+        controller = new Job(
+            GregTechAPI.METATILEENTITIES[29300].getStackForm(1),
+            120,
+            400,
+            ItemList.Hull_MV.get(1),
+            new ItemStack(GtieMod.controlProcessor, 2),
+            new ItemStack(GtieMod.dataTransceiver, 2),
+            ItemList.Sensor_MV.get(1),
+            ore("cableGt01Copper", 2));
+        terminal = new Job(
+            new ItemStack(GtieMod.terminal),
+            120,
+            200,
+            ItemList.Hull_MV.get(1),
+            new ItemStack(GtieMod.controlProcessor),
+            new ItemStack(GtieMod.dataTransceiver, 2),
+            ore("plateGlass", 2));
+        jobs = new Job[] { transceivers, cables, cover, tool, processors, controller, terminal };
         ChunkCoordinates spawn = world.getSpawnPoint();
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
         for (int i = 0; i < jobs.length; i++) jobs[i].attach(world, player, spawn.posX + 2 * i, 144, spawn.posZ);
@@ -127,6 +126,17 @@ final class RecipeSmoke {
         for (Job job : jobs) done &= job.tick(ticks - partsReady, 1);
         if (mode == Mode.KIT && done) verifyKit();
         return done;
+    }
+
+    KitDeploymentSmoke deploy() {
+        if (mode != Mode.VERIFY || ticks != 25) throw new AssertionError("Verify the stopped kit first");
+        return new KitDeploymentSmoke(
+            terminal.tile,
+            controller.extract(),
+            cables.extract(),
+            terminal.extract(),
+            cover.extract(),
+            tool.extract());
     }
 
     private void verifyKit() throws IOException {
@@ -232,6 +242,13 @@ final class RecipeSmoke {
                 "missing or foreign assembler");
             machine = (MTEBasicMachine) tile.getMetaTileEntity();
             check(machine.getRecipeMap() == assemblerRecipes && tile.getInputVoltage() == voltage, "assembler tier");
+        }
+
+        private ItemStack extract() {
+            ItemStack result = tile.decrStackSize(machine.getOutputSlot(), output.stackSize);
+            check(ItemStack.areItemStacksEqual(output, result), "wrong kit output");
+            verifyInventory(null);
+            return result;
         }
 
         private ItemStack take(ItemStack required) {

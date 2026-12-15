@@ -111,7 +111,7 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    val modes = listOf("", "power", "kit", "kit-verify", "save", "restore", "migrate",
+    val modes = listOf("", "power", "kit", "kit-verify", "kit-deploy", "save", "restore", "migrate",
         "quests", "quest-save", "quest-restore", "quest-verify",
         "quest-repair", "quest-repair-verify", "quest-expand", "quest-expand-verify",
         "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
@@ -145,6 +145,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val smokeDir = file("run/gtie-smoke")
     val world = smokeDir.resolve("gtie-smoke").toPath()
     val kitMarker = world.resolve("gtie-kit.passed")
+    val deployedKit = world.resolve("gtie-kit-deployed.passed")
     val seed = smokeDir.resolve("quest-seed").toPath()
     val telemetryMarker = world.resolve("gtie-quest-telemetry.passed")
     val repairMarker = world.resolve("gtie-quest-repair.passed")
@@ -190,9 +191,10 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                     "GTIE smoke mode $mode requires a fresh disposable world"
                 }
             }
-            if (mode == "kit-verify") {
+            if (mode == "kit-verify" || mode == "kit-deploy") {
                 check(Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(world.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS) &&
+                    Files.notExists(deployedKit, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(kitMarker, LinkOption.NOFOLLOW_LINKS) && Files.size(kitMarker) in 1L..128L) {
                     "Kit verification requires a completed disposable kit world"
                 }
@@ -254,6 +256,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         doLast {
             check(passed.isFile) { "The GTIE controller smoke test did not complete. Inspect the server log." }
             if (mode == "kit") Files.move(world.resolve("gtie-kit.eu"), kitMarker)
+            if (mode == "kit-deploy") Files.move(kitMarker, deployedKit)
             if (mode == "quest-seed") {
                 Files.createFile(world.resolve("gtie-quest-seed.passed"))
                 Files.move(world, seed)

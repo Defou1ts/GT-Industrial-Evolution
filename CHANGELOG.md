@@ -38,6 +38,7 @@
 - Added an opt-in client test for saved BetterQuesting progress and EN/RU/DE translations. It rejects duplicate quest IDs before loading a snapshot into the detached registry. Real player login and network synchronization remain untested.
 - QA-001a / NET-002b added a dedicated power test with an MV lithium cell, GT battery buffer and 1x copper cable. It checks upstream losses, the MK I's 16 EU/t debit, retained energy and monitoring data across a cable break and repair.
 - QA-001a / CONTENT-001a added a dedicated test that builds a network kit from twelve GT Assembler batches. It transfers crafted intermediates, checks energy and output counts each tick and verifies all seven machine inventories and EU balances after restart.
+- QA-001a / NET-003b added a dedicated test that deploys the crafted kit using Forge fake players in Survival mode. It checks item consumption, owner access, terminal readings across cable unbinding and rebinding, and safe shutdown after 40 powered ticks.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

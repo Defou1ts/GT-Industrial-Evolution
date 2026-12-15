@@ -81,7 +81,7 @@ final class TerminalSmoke {
                 && row.y == machine.yCoord
                 && row.z == machine.zCoord
                 && row.face == face.ordinal(),
-            "macerator position and state");
+            "monitored machine position and state");
         require(
             state == State.IDLE ? row.stored == machine.getStoredEU() && row.capacity == machine.getEUCapacity()
                 : row.stored == -1 && row.capacity == -1,
