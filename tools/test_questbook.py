@@ -276,9 +276,9 @@ class SavedQuestTest(unittest.TestCase):
 
 
 class SavedTelemetryTest(unittest.TestCase):
-    def snapshot(self, observed, repaired=False):
+    def snapshot(self, observed, repaired=False, expanded=False):
         player = party.BUILDER
-        pending = {'network.expand'}
+        pending = set() if expanded else {'network.expand'}
         if not repaired:
             pending.add('network.diagnose')
         if not observed:
@@ -302,9 +302,9 @@ class SavedTelemetryTest(unittest.TestCase):
         self.before, self.after, self.final = self.snapshot(False), self.snapshot(True), self.snapshot(True)
         self.event = self.after[3][party.BUILDER][book.uid('quest/network.telemetry')]
 
-    def verify(self, repair=False):
+    def verify(self, repair=False, expand=False):
         with patch.object(telemetry, 'read_world', side_effect=[self.before, self.after, self.final]):
-            telemetry.verify(Path('saved'), Path('restored'), Path('verified'), repair)
+            telemetry.verify(Path('saved'), Path('restored'), Path('verified'), repair, expand)
 
     def test_repair_requires_diagnosis_only_in_the_repair_branch(self):
         with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
@@ -329,6 +329,67 @@ class SavedTelemetryTest(unittest.TestCase):
         records[book.uid('quest/network.expand')]['completed:9'] = diagnosis['completed:9']
         with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
             self.verify(repair=True)
+
+    def test_expansion_requires_diagnosis_and_all_twelve_completions(self):
+        self.after, self.final = self.snapshot(True, True, True), self.snapshot(True, True, True)
+        self.verify(expand=True)
+        with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
+            self.verify(repair=True)
+        for repaired, expanded in ((True, False), (False, True)):
+            self.after = self.snapshot(True, repaired, expanded)
+            with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
+                self.verify(expand=True)
+
+    def test_expansion_rejects_foreign_credit_claims_and_connection_alias(self):
+        self.final = self.snapshot(True, True, True)
+        for field, value, error in [('uuid:8', party.GUEST, 'quest ownership'), ('claimed:1', 1, 'owner claim')]:
+            self.after = self.snapshot(True, True, True)
+            self.after[3][party.BUILDER][telemetry.EXPAND]['completed:9']['0:10'][field] = value
+            with self.assertRaisesRegex(ValueError, error):
+                self.verify(expand=True)
+        self.after = self.snapshot(True, True, True)
+        task = self.after[3][party.BUILDER][telemetry.EXPAND]['tasks:9']['0:10']
+        task['completeUsers:9']['0:8'] = party.GUEST
+        with self.assertRaisesRegex(ValueError, 'task ownership'):
+            self.verify(expand=True)
+        task['completeUsers:9']['0:8'] = party.BUILDER
+        task['taskID:8'] = 'gtie:sensors_connected'
+        with self.assertRaisesRegex(ValueError, 'wrong saved task'):
+            self.verify(expand=True)
+
+    def test_expansion_files_survive_reindexing_but_not_a_rewritten_timestamp(self):
+        def write(world, snapshot, reverse=False):
+            settings, quests, lines, players = snapshot
+            folder = world / 'betterquesting'
+            progress = folder / 'QuestProgress'
+            progress.mkdir(parents=True)
+            database, records = {}, {}
+            keys = list(reversed(book.STAGED)) if reverse else book.STAGED
+            for i, key in enumerate(keys):
+                tag = book.idparts('quest/' + key)
+                qid = book.uid('quest/' + key)
+                database[f'{i}:10'] = {**tag, **quests[qid]}
+                records[f'{i}:10'] = {**tag, **players[party.BUILDER][qid]}
+            line = {**book.idparts(book.LINE_KEY, 'questLineID'), **lines[book.uid(book.LINE_KEY)]}
+            db = {**settings, 'questDatabase:9': database, 'questLines:9': {'0:10': line}}
+            (folder / 'QuestDatabase.json').write_text(json.dumps(db), encoding='utf-8')
+            path = progress / (party.BUILDER + '.json')
+            path.write_text(json.dumps({'questProgress:9': records}), encoding='utf-8')
+            return path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            saved, restored, verified = (Path(tmp) / name for name in ('saved', 'expanded', 'verified'))
+            write(saved, self.before)
+            write(restored, self.snapshot(True, True, True))
+            path = write(verified, self.snapshot(True, True, True), reverse=True)
+            telemetry.verify(saved, restored, verified, expand=True)
+            data = json.loads(path.read_text(encoding='utf-8'))
+            for row in data['questProgress:9'].values():
+                if read_id(row, 'questID') == telemetry.EXPAND:
+                    row['completed:9']['0:10']['timestamp:4'] += 1
+            path.write_text(json.dumps(data), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'changed on verification'):
+                telemetry.verify(saved, restored, verified, expand=True)
 
     def test_only_three_new_completions(self):
         self.verify()

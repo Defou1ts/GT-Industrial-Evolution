@@ -133,6 +133,27 @@ python3 tools/check_quest_telemetry.py --repair "$snapshots/saved" "$snapshots/r
 2. Remove the connected cable block. Check that only the owner can open the terminal and see the original macerator's DOWN face as DISCONNECTED with no EU values. Close the window. The replacement cable must have a new UUID and stay disconnected until explicitly bound. WAITING must give no credit. Require a fresh IDLE reading from the original sensor before the owner's task completes. Subsequent polls must preserve its timestamp.
 3. Require eleven owner tasks and completions after restart. Expansion must be unlocked for the owner alone and incomplete. The offline check requires the seven original records unchanged, exactly four new completions and no changes on verification. The control still requires ten. Applying the other branch's verifier or repeating a restore on either finished copy must fail before boot. Compare each stopped copy byte for byte after a rejected launch.
 
+### Live eight-machine expansion
+
+Continue after the repair check above. Preserve the stopped repair world and reuse the original seven-completion save with its matching identity files. Use the same isolated loopback settings. Check the port before each launch. Keep the ten- and eleven-completion controls for comparison.
+
+```sh
+test ! -e "$snapshots/repair-control"
+test ! -e "$snapshots/expanded"
+mv "$world" "$snapshots/repair-control"
+cp -R "$snapshots/saved" "$world"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-expand
+cp -R "$world" "$snapshots/expanded"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-expand-verify
+python3 tools/check_quest_telemetry.py --expand "$snapshots/saved" "$snapshots/expanded" "$world"
+```
+
+1. Require the same telemetry and repair evidence first. Keep the replacement cable above the controller. The new branch runs north from the MK I. Each of the seven new MV macerators sits one block above its cable. All placements require loaded air blocks. The first new machine also uses its south face next to the replacement cable.
+2. Manual Detect must give no expansion credit. Connect six new hosts and the extra face. Require eight readings from seven positions including the original machine. Bind the last cover and check that binding alone earns nothing. The registered listener must credit only the owner once eight distinct hosts report. Check nine readings, eight positions, the original diagnosis time and a stable expansion time. Remove only the added branch and allow the original sensor to poll again before the normal teardown.
+3. Require twelve owner tasks and completions on verification. The offline check allows exactly five new completions from the original seven, all unclaimed. On stopped copies, check that the telemetry and repair verifiers reject the expansion result, and that the expansion verifier rejects either control and any mixed markers before startup. Confirm the files are unchanged after rejection.
+
+The file check validates saved evidence only. Run the dedicated scenario for physical machine counts and the live listener. CI uses synthetic progress files and does not launch Minecraft.
+
 ## Populated BetterQuesting world
 
 This separate test uses synthetic Standard Expansion quests and two Forge fake players. Use the same loopback setup. Preserve previous fixtures while the server is stopped. Start with neither `gtie-smoke` nor `quest-seed` inside the smoke directory. Do not supply an external save.

@@ -41,8 +41,15 @@ final class ExpansionSmoke {
     private final IQuest quest, parent;
     private final ITask task;
     private final BiConsumer<MTEIndustrialController, UUID> original;
+    private final boolean live;
+    private final int branchLength;
     private NBTTagCompound progress;
+    private long creditedAt;
     private int step;
+
+    static ExpansionSmoke live(FakePlayer player, FakePlayer stranger, BaseMetaTileEntity controller) {
+        return new ExpansionSmoke(player, stranger, controller, QuestDatabase.INSTANCE, null);
+    }
 
     ExpansionSmoke(FakePlayer player, FakePlayer stranger, BaseMetaTileEntity controller, QuestDatabase imported,
         Map<UUID, IQuest> worldQuests) {
@@ -54,6 +61,10 @@ final class ExpansionSmoke {
         root = (MTEIndustrialController) controller.getMetaTileEntity();
         world = controller.getWorld();
         this.worldQuests = worldQuests;
+        live = imported == QuestDatabase.INSTANCE;
+        check(live == (worldQuests == null), "unexpected database mode");
+        // The restored world already has the repaired cable above the controller. Never replace or remove it.
+        branchLength = live ? 7 : 8;
         NetworkMilestone event = NetworkMilestone.EXPAND;
         quest = imported.get(event.quest);
         parent = imported.get(NetworkMilestone.DIAGNOSE.quest);
@@ -72,16 +83,21 @@ final class ExpansionSmoke {
             task instanceof NetworkQuestTask && event.task.equals(task.getFactoryID())
                 && !event.task.equals(NetworkMilestone.CONNECT.task),
             "distinct expansion task");
-        task.detect(new ParticipantInfo(player), new AbstractMap.SimpleImmutableEntry<>(event.quest, quest));
-        check(!task.isComplete(owner), "manual detection");
         original = event.listener;
         check(original != null, "missing listener");
-        event.listener = NetworkQuestTask.listener(imported, event);
+        if (live) {
+            check(quest.isUnlocked(owner) && quest.canSubmit(player), "live prerequisites");
+            quest.detect(player);
+        } else {
+            task.detect(new ParticipantInfo(player), new AbstractMap.SimpleImmutableEntry<>(event.quest, quest));
+            event.listener = NetworkQuestTask.listener(imported, event);
+        }
+        check(!task.isComplete(owner) && !task.isComplete(foreign), "manual detection");
     }
 
     boolean tick() {
         step++;
-        if (step <= 8) {
+        if (step <= branchLength) {
             Pos cable = cable(step);
             place(new ItemStack(GtieMod.dataCable), cable);
             check(root.bindCable(owner, cable), "bind branch");
@@ -94,16 +110,19 @@ final class ExpansionSmoke {
         // Give each GT host time to initialize. Connect six machines, then a second face of the first.
         if (step >= 26 && step <= 31) install(hosts[step - 26], ForgeDirection.DOWN);
         if (step == 32) install(hosts[0], ForgeDirection.SOUTH);
-        if (step <= 48) check(!task.isComplete(owner), "premature expansion");
-        switch (step) {
-            case 40:
-                checkTerminal(7);
-                check(!root.hasExpandedNetwork(owner), "duplicate face");
+        if (step == 40) {
+            checkTerminal(7);
+            check(!root.hasExpandedNetwork(owner) && !task.isComplete(owner), "duplicate face");
+            if (!live) {
                 progress = parent.writeProgressToNBT(new NBTTagCompound(), null);
                 parent.resetUser(owner, true);
-                install(hosts[6], ForgeDirection.DOWN);
-                check(!root.hasExpandedNetwork(owner), "unsampled eighth machine");
-                break;
+            }
+            install(hosts[6], ForgeDirection.DOWN);
+            check(!root.hasExpandedNetwork(owner) && !task.isComplete(owner), "unsampled eighth machine");
+        }
+        if (live) return tickLive();
+        if (step <= 48) check(!task.isComplete(owner), "premature expansion");
+        switch (step) {
             case 48:
                 checkTerminal(8);
                 check(root.hasExpandedNetwork(owner), "eight fresh readings while locked");
@@ -143,26 +162,56 @@ final class ExpansionSmoke {
                 quest.update(player);
                 check(quest.isComplete(owner) && !quest.isComplete(foreign), "personal quest completion");
                 check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world database");
-                // setBlockToAir skips GT's getDrops hook. Detach each cover before removing its host.
-                check(hosts[0].detachCover(ForgeDirection.SOUTH) != null, "remove extra cover");
-                for (BaseMetaTileEntity host : hosts) {
-                    check(host.detachCover(ForgeDirection.DOWN) != null, "remove cover");
-                    check(world.setBlockToAir(host.xCoord, host.yCoord, host.zCoord), "remove host");
-                }
-                for (int i = 8; i > 0; i--) {
-                    Pos p = cable(i);
-                    check(world.setBlockToAir(p.x, p.y, p.z), "remove branch");
-                }
-                check(
-                    terminal().network()
-                        .sensorCount() == 1,
-                    "restore original sensor count");
+                removeBranch();
                 System.out.println("GTIE PASS: BQ network.expand eight MV hosts, nine covers, split, owner and power");
                 return true;
             default:
                 break;
         }
         return false;
+    }
+
+    private boolean tickLive() {
+        check(NetworkMilestone.EXPAND.listener == original, "changed live listener");
+        check(!task.isComplete(foreign) && !quest.isComplete(foreign), "foreign expansion");
+        if (step <= 48) {
+            boolean ready = step > 40 && root.hasExpandedNetwork(owner);
+            check(task.isComplete(owner) == ready && !quest.isComplete(owner), "expansion evidence");
+        }
+        if (step == 48) {
+            checkTerminal(8);
+            check(task.isComplete(owner) && quest.canSubmit(player), "missing live expansion");
+            quest.update(player);
+            check(quest.isComplete(owner), "expansion update");
+            creditedAt = quest.getCompletionInfo(owner)
+                .getLong("timestamp");
+            check(creditedAt > 0, "expansion timestamp");
+        }
+        if (step < 52) return false;
+        check(
+            quest.getCompletionInfo(owner)
+                .getLong("timestamp") == creditedAt && !quest.canSubmit(player),
+            "repeated expansion");
+        if (step == 52) removeBranch();
+        // The original sensor needs a new poll after branch removal before controller teardown.
+        return step == 53;
+    }
+
+    private void removeBranch() {
+        // setBlockToAir skips GT's getDrops hook. Detach each cover before removing its host.
+        check(hosts[0].detachCover(ForgeDirection.SOUTH) != null, "remove extra cover");
+        for (BaseMetaTileEntity host : hosts) {
+            check(host.detachCover(ForgeDirection.DOWN) != null, "remove cover");
+            check(world.setBlockToAir(host.xCoord, host.yCoord, host.zCoord), "remove host");
+        }
+        for (int i = branchLength; i > 0; i--) {
+            Pos p = cable(i);
+            check(world.setBlockToAir(p.x, p.y, p.z), "remove branch");
+        }
+        check(
+            terminal().network()
+                .sensorCount() == 1,
+            "restore original sensor count");
     }
 
     private Pos cable(int index) {

@@ -75,7 +75,8 @@ tasks.named<JavaExec>("runServer") {
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
     val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore", "quest-verify",
-        "quest-repair", "quest-repair-verify", "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
+        "quest-repair", "quest-repair-verify", "quest-expand", "quest-expand-verify",
+        "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
         "quest-invite", "quest-invite-restore", "quest-receipt", "quest-receipt-restore", "quest-receipt-rollback")
     require(mode in modes) { "Use -PgtieSmoke or set it to ${modes.drop(1)}" }
     val populated = mode == "quest-merge" || mode == "quest-reload"
@@ -83,15 +84,16 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val invite = mode == "quest-invite" || mode == "quest-invite-restore"
     val rollback = mode == "quest-receipt-rollback"
     val receipt = mode == "quest-receipt" || mode == "quest-receipt-restore" || rollback
-    val repair = mode == "quest-repair" || mode == "quest-repair-verify"
-    val verify = mode == "quest-verify" || mode == "quest-repair-verify"
-    val observe = mode == "quest-restore" || mode == "quest-repair"
+    val expand = mode == "quest-expand" || mode == "quest-expand-verify"
+    val repair = expand || mode == "quest-repair" || mode == "quest-repair-verify"
+    val verify = mode == "quest-verify" || mode == "quest-repair-verify" || mode == "quest-expand-verify"
+    val observe = mode == "quest-restore" || mode == "quest-repair" || mode == "quest-expand"
     val questWorld = mode == "quest-save" || observe || verify || populated || party || invite || receipt
     val controllerMode = when (mode) {
         "quests" -> ""
         "quest-save", "quest-merge", "quest-party", "quest-invite", "quest-receipt" -> "save"
-        "quest-repair-verify" -> "quest-verify"
-        "quest-restore", "quest-repair", "quest-reload", "quest-party-restore", "quest-invite-restore",
+        "quest-repair-verify", "quest-expand-verify" -> "quest-verify"
+        "quest-restore", "quest-repair", "quest-expand", "quest-reload", "quest-party-restore", "quest-invite-restore",
         "quest-receipt-restore", "quest-receipt-rollback" -> "restore"
         else -> mode
     }
@@ -110,7 +112,13 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val seed = smokeDir.resolve("quest-seed").toPath()
     val telemetryMarker = world.resolve("gtie-quest-telemetry.passed")
     val repairMarker = world.resolve("gtie-quest-repair.passed")
-    val resultMarker = if (repair) repairMarker else telemetryMarker
+    val expansionMarker = world.resolve("gtie-quest-expand.passed")
+    val results = listOf(telemetryMarker, repairMarker, expansionMarker)
+    val resultMarker = when {
+        expand -> expansionMarker
+        repair -> repairMarker
+        else -> telemetryMarker
+    }
     val questMarker = world.resolve(when {
         populated -> "gtie-quest-merge.passed"
         party -> "gtie-quest-party.passed"
@@ -126,6 +134,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         if (questWorld) systemProperty("gtie.questWorld", "true")
         if (observe) systemProperty("gtie.questTelemetry", "true")
         if (repair) systemProperty("gtie.questRepair", "true")
+        if (expand) systemProperty("gtie.questExpand", "true")
         if (populated) systemProperty("gtie.populated", "true")
         if (party) systemProperty("gtie.questParty", "true")
         if (invite) systemProperty("gtie.questInvite", "true")
@@ -171,14 +180,12 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                     "Quest restore requires a successful matching save in this disposable world"
                 }
                 if (verify) {
-                    val other = if (repair) telemetryMarker else repairMarker
                     check(Files.isRegularFile(resultMarker, LinkOption.NOFOLLOW_LINKS) &&
-                        Files.notExists(other, LinkOption.NOFOLLOW_LINKS)) {
-                        "Quest verification requires exactly one matching telemetry or repair result"
+                        results.all { it == resultMarker || Files.notExists(it, LinkOption.NOFOLLOW_LINKS) }) {
+                        "Quest verification requires exactly one matching telemetry, repair or expansion result"
                     }
                 } else if (observe) {
-                    check(Files.notExists(telemetryMarker, LinkOption.NOFOLLOW_LINKS) &&
-                        Files.notExists(repairMarker, LinkOption.NOFOLLOW_LINKS)) {
+                    check(results.all { Files.notExists(it, LinkOption.NOFOLLOW_LINKS) }) {
                         "Use a fresh copy of the stopped quest-save before observing telemetry"
                     }
                 }
