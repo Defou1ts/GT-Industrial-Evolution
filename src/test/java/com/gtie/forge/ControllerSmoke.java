@@ -54,6 +54,8 @@ public final class ControllerSmoke {
     @Mod.EventHandler
     public void postInit(FMLPostInitializationEvent event) {
         if (Boolean.getBoolean("gtie.questReceipt")) QuestReceiptSmoke.register();
+        if (event.getSide()
+            .isClient() && Boolean.getBoolean("gtie.survivalClient")) SurvivalClientSmoke.register();
         String snapshots = System.getProperty("gtie.questSnapshots");
         if (event.getSide()
             .isClient() && snapshots != null) {
@@ -66,6 +68,7 @@ public final class ControllerSmoke {
     @Mod.EventHandler
     public void place(FMLServerStartedEvent event) throws IOException {
         MinecraftServer server = MinecraftServer.getServer();
+        if (server.isSinglePlayer()) return;
         require("127.0.0.1".equals(server.getHostname()) && "gtie-smoke".equals(server.getFolderName()), "test world");
         WorldServer world = server.worldServerForDimension(0);
         ChunkCoordinates spawn = world.getSpawnPoint();

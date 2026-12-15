@@ -108,6 +108,38 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
     }
 }
 
+// Drive the local player's normal use key in a fresh single-player world.
+if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
+    require(!providers.gradleProperty("gtieQuestClient").isPresent && !providers.gradleProperty("gtieSmoke").isPresent) {
+        "Run the Survival client separately from other smoke modes"
+    }
+    tasks.named<JavaExec>("runClient") {
+        classpath(sourceSets.test.get().output)
+        workingDir(file("run/gtie-survival-client"))
+        systemProperty("gtie.survivalClient", "true")
+        systemProperty("java.awt.headless", "false")
+        systemProperty("org.lwjgl.opengl.Display.allowSoftwareOpenGL", "true")
+        timeout.set(Duration.ofMinutes(10))
+        val directory = workingDir.toPath()
+        val passed = directory.resolve("survival-client.passed")
+        doFirst {
+            check(!Files.isSymbolicLink(directory) &&
+                Files.notExists(directory.resolve("saves"), LinkOption.NOFOLLOW_LINKS) &&
+                Files.notExists(passed, LinkOption.NOFOLLOW_LINKS)) {
+                "Preserve the previous Survival client directory before running again"
+            }
+        }
+        doLast {
+            val world = directory.resolve("saves/gtie-survival")
+            check(Files.isRegularFile(passed, LinkOption.NOFOLLOW_LINKS) &&
+                Files.isRegularFile(world.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS) &&
+                Files.isRegularFile(world.resolve("data/gtie_networks.dat"), LinkOption.NOFOLLOW_LINKS)) {
+                "The GTIE Survival client did not complete. Inspect the client log."
+            }
+        }
+    }
+}
+
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()

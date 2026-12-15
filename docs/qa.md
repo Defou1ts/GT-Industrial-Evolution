@@ -16,6 +16,21 @@ Run `gradle --console=plain runClient` on a graphical display. Check the registr
 
 Use a fresh `run/server/` and handle the Minecraft EULA in that directory only if you agree to it. Run `gradle --console=plain runServer`. For a missing `server.properties`, Gradle sets the bind to `127.0.0.1:25578` with online mode enabled. Existing files are preserved, so check them before launching and select a free port. Verify the effective bind address in the log, the registration line for ID 29300, tier 2 and side SERVER, then check the server reaches `Done` and accepts `stop`. Inspect logs for load errors. A development server does not cover the full pack or optional GTNL.
 
+## Survival client placement
+
+Use a separate display and a fresh `run/gtie-survival-client` directory. Preserve any prior run by moving the whole directory aside while stopped. Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient`. On Linux with Xvfb and Mesa, the following command keeps the client on a private display.
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
+    gradle --no-daemon --console=plain runClient -PgtieSurvivalClient
+```
+
+1. Let the automatic client run without input. It creates a flat single-player Survival world called `gtie-survival`. The integrated server supplies a stone platform and places one MK I, eight cables, one terminal and a Configuration Tool in empty hotbar slots 6–9.
+2. The client uses the hotbar keys, aims at each block and presses Use. Require seven server confirmations for placement of the MK I, cable and terminal, controller selection, cable and terminal binding, and empty-hand activation. The terminal must connect through the cable. Both inventories must retain seven cables and the tool.
+3. Require the same owner on all three blocks, an authorized server opening and a read-only client window showing the empty network page. No sensor or energy is supplied. After Save and Quit the client returns to the main menu and exits. Require `GTIE PASS: Survival client`, `survival-client.passed`, the saved level and registry, and a successful build.
+
+As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. This mode does not test resource acquisition, live telemetry, external authentication or a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+
 ## Controller, Monitoring Cover, cable and Configuration Tool smoke test
 
 Prepare a separate disposable `run/gtie-smoke/` directory and handle EULA acceptance there. Use these values in its `server.properties`, changing the port if occupied.
