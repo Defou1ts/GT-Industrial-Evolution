@@ -32,9 +32,18 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
 5. Keep the second window open. The server supplies 128 EU to the idle macerator and places an empty MV battery buffer west of the MK I. Only after the client confirms the blank cell does the server insert a lithium cell with 2814 EU. Require five direct MV packets and 40 paid ticks. The same container and nonce must show at least two separate `IDLE` updates with `128 / 8192`, then `NO_POWER` with both EU fields hidden again.
 6. After Save and Quit the client returns to the main menu and exits. Require `GTIE PASS: Survival client`, `survival-client.passed`, the saved level and registry, and a successful build. In the stopped save compare both player inventories, the four network identities and the registry. The machine's `gt.covers` entry must have side 2 and the same UUID as the SENSOR node with face mask 4. Expect 128 EU in the macerator, 0 in the MK I and 2122 in the buffer with one spent cell.
 
-For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and both status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
+For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
 
-As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. This mode does not test resource acquisition, active processing, external authentication or a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+### Running the macerator in the open terminal
+
+Keep the short idle run as a control. In a fresh directory run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=recipe` on the same type of display. This repeats steps 1–4 and extends the powered phase without BetterQuesting.
+
+1. After the blank reading the integrated server finishes charging the machine to 4096 EU and inserts a 6432 EU lithium cell into the controller's buffer. Require at least two `IDLE` updates at `4096 / 8192`.
+2. On the controller's 24th paid tick the test supplies one quartz block to the macerator. Require consumption, 196 processing ticks at 16 EU/t and exactly four Nether Quartz dusts. During processing require at least two distinct `ACTIVE` pages with decreasing EU. Check the same window and nonce throughout.
+3. Require at least two new `IDLE` pages at `960 / 8192`, then `NO_POWER` and a blank EU cell. Only the MK I runs out of energy. Expect 32 MV packets and 256 paid ticks.
+4. Repeat the shutdown and identity checks in step 6. Require both `survival-client.passed` and `survival-recipe.passed`. Check the stopped macerator for four dusts, cleared progress and 960 EU, the empty MK I and the buffer for 2176 EU and one spent cell.
+
+As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. Both modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
 
 ## Controller, Monitoring Cover, cable and Configuration Tool smoke test
 

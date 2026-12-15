@@ -19,14 +19,17 @@ import gregtech.api.metatileentity.implementations.MTEBasicBatteryBuffer;
 /** Integrated server only. Supply a finite cell after the client has seen the unpowered sensor. */
 final class SurvivalPowerSmoke {
 
-    static final int MACHINE_EU = 128, MACHINE_CAPACITY = 8192;
-    private static final int CHARGE = 21 * 134;
+    static final boolean RECIPE = Boolean.getBoolean("gtie.survivalRecipe");
+    static final int MACHINE_EU = RECIPE ? SurvivalRecipeSmoke.INITIAL : 128, MACHINE_CAPACITY = 8192;
+    private static final int CHARGE = (RECIPE ? 48 : 21) * 134;
+    private static final int PACKETS = RECIPE ? 32 : 5, REMAINING = RECIPE ? 2176 : 2122;
 
     private final EntityPlayerMP player;
     private final Container window;
     private final UUID sensor;
     private final BaseMetaTileEntity controller, machine, buffer;
     private final MTEBasicBatteryBuffer source;
+    private final SurvivalRecipeSmoke recipe;
     private int ticks, packets, paid, stopped;
     private long previous, previousCharge = CHARGE;
 
@@ -39,8 +42,9 @@ final class SurvivalPowerSmoke {
         // A nonzero idle machine distinguishes missing telemetry from a genuine zero reading.
         check(
             machine.getStoredEU() == 0 && machine.getEUCapacity() == MACHINE_CAPACITY
-                && machine.injectEnergyUnits(ForgeDirection.DOWN, MACHINE_EU, 1) == 1,
+                && machine.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1,
             "macerator input");
+        recipe = RECIPE ? new SurvivalRecipeSmoke(machine) : null;
         World world = player.worldObj;
         int x = controller.xCoord - 1, y = controller.yCoord, z = controller.zCoord;
         ItemStack supply = ItemList.Battery_Buffer_1by1_MV.get(1);
@@ -54,10 +58,17 @@ final class SurvivalPowerSmoke {
     }
 
     boolean tick() {
-        check(++ticks < 120, "timeout");
+        check(++ticks < (RECIPE ? 360 : 120), "timeout");
         check(player.openContainer == window && window.canInteractWith(player), "same authorized terminal");
-        check(machine.getStoredEU() == MACHINE_EU && !machine.isActive(), "idle macerator balance");
-        if (ticks == 1) {
+        // Finish charging before activation. No more machine input is allowed during processing.
+        if (ticks * 128 < MACHINE_EU) {
+            check(
+                machine.getStoredEU() == ticks * 128 && !machine.isActive()
+                    && machine.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1,
+                "macerator precharge");
+            return false;
+        }
+        if (ticks * 128 == MACHINE_EU) {
             check(
                 !controller.isActive() && controller.getStoredEU() == 0
                     && buffer.getStoredEU() == 0
@@ -74,7 +85,7 @@ final class SurvivalPowerSmoke {
         long stored = controller.getStoredEU();
         long received = stored - previous + (active ? 16 : 0);
         check(received == 0 || received == 128, "MV input and debit");
-        if (received != 0) check(++packets <= 5, "excess packets");
+        if (received != 0) check(++packets <= PACKETS, "excess packets");
 
         // GT5 spends 134 EU per cell discharge to store 132 EU, then 130 EU per direct 128 V packet.
         long bufferEU = buffer.getStoredEU();
@@ -85,9 +96,9 @@ final class SurvivalPowerSmoke {
         Snapshot sample = ((MTEIndustrialController) controller.getMetaTileEntity())
             .sensorSnapshot(player.getUniqueID(), sensor);
         if (active) {
-            check(++paid <= 40 && stopped == 0, "unexpected active tick");
+            check(++paid <= PACKETS * 8 && stopped == 0, "unexpected active tick");
             check(
-                sample != null && sample.state == State.IDLE
+                sample != null && sample.state == (machine.isActive() ? State.ACTIVE : State.IDLE)
                     && sample.tick == GtieMod.TELEMETRY.tick()
                     && sample.reading != null
                     && sample.reading.storedEU == machine.getStoredEU()
@@ -99,17 +110,25 @@ final class SurvivalPowerSmoke {
                 "missed debit or stale reading");
             if (paid > 0) stopped++;
         }
+        if (recipe != null) recipe.tick(paid);
+        else check(machine.getStoredEU() == MACHINE_EU && !machine.isActive(), "idle macerator balance");
         previous = stored;
         if (stopped < 5) return false;
         check(
-            packets == 5 && paid == 40
+            packets == PACKETS && paid == PACKETS * 8
                 && stored == 0
-                && bufferEU == 2122
+                && bufferEU == REMAINING
                 && charge == 0
                 && ItemList.Battery_RE_MV_Lithium.isStackEqual(buffer.getStackInSlot(0), false, true)
                 && buffer.getStackInSlot(0).stackSize == 1,
             "final circuit balance");
-        System.out.println("GTIE Survival: five MV packets, 40 paid ticks, empty MK I and 2122 EU in buffer");
+        System.out.println(
+            "GTIE Survival: " + packets
+                + " MV packets, "
+                + paid
+                + " paid ticks, empty MK I and "
+                + bufferEU
+                + " EU in buffer");
         return true;
     }
 

@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
@@ -97,7 +98,7 @@ public final class SurvivalClientSmoke {
     private GuiContainerWrapper sensorWindow;
     private long sensorNonce;
     private TerminalProtocol lastReading;
-    private int livePages;
+    private int livePages, activePages, finishedPages;
     private boolean lostPower;
 
     static void register() {
@@ -267,7 +268,7 @@ public final class SurvivalClientSmoke {
     }
 
     // Read the live widget bindings as well as the packet. A missing reading must never render as zero EU.
-    private void verifyLabels(GuiContainerWrapper window, State expected) {
+    private void verifyLabels(GuiContainerWrapper window, Row row) {
         List<String> labels = new ArrayList<>();
         for (IWidget child : window.getScreen()
             .getMainPanel()
@@ -279,12 +280,13 @@ public final class SurvivalClientSmoke {
                 labels.add(EnumChatFormatting.getTextWithoutFormattingCodes(text));
             }
         }
-        check(labels.contains(translated("empty")) == (expected == null), "empty network message");
-        if (expected == null) return;
-        int status = labels.indexOf(translated(expected == State.IDLE ? "idle" : "no_power"));
-        String energy = expected == State.IDLE
-            ? SurvivalPowerSmoke.MACHINE_EU + " / " + SurvivalPowerSmoke.MACHINE_CAPACITY
-            : "";
+        check(labels.contains(translated("empty")) == (row == null), "empty network message");
+        if (row == null) return;
+        int status = labels.indexOf(
+            translated(
+                row.state.name()
+                    .toLowerCase(Locale.ROOT)));
+        String energy = row.hasReading() ? row.stored + " / " + row.capacity : "";
         String position = x + " " + Y + " " + (z + 1) + " " + translated("face." + ForgeDirection.NORTH.ordinal());
         check(
             status > 0 && status + 1 < labels.size()
@@ -294,7 +296,30 @@ public final class SurvivalClientSmoke {
                     .equals(position)
                 && labels.get(status + 1)
                     .equals(energy),
-            "sensor position, localized status and energy for " + expected);
+            "sensor position, localized status and energy for " + row.state);
+    }
+
+    private void observeReading(Row row) {
+        check(
+            powerRequested && !lostPower && row.capacity == SurvivalPowerSmoke.MACHINE_CAPACITY,
+            "powered macerator capacity");
+        if (row.state == State.ACTIVE) {
+            check(SurvivalPowerSmoke.RECIPE && livePages >= 2 && finishedPages == 0, "activity after initial idle");
+            long previous = lastReading.page.rows.get(0).stored;
+            check(
+                row.stored >= SurvivalRecipeSmoke.FINAL && row.stored < previous
+                    && (previous - row.stored) % SurvivalRecipeSmoke.COST == 0,
+                "decreasing active EU");
+            activePages++;
+        } else if (activePages > 0) {
+            check(
+                activePages >= 2 && row.state == State.IDLE && row.stored == SurvivalRecipeSmoke.FINAL,
+                "idle after quartz output");
+            finishedPages++;
+        } else {
+            check(row.state == State.IDLE && row.stored == SurvivalPowerSmoke.MACHINE_EU, "initial idle balance");
+        }
+        livePages++;
     }
 
     private boolean observePower(GuiContainerWrapper window, TerminalProtocol page) {
@@ -310,18 +335,12 @@ public final class SurvivalClientSmoke {
             "same sensor window");
         Row row = page.page.rows.get(0);
         check(row.x == x && row.y == Y && row.z == z + 1 && row.face == ForgeDirection.NORTH.ordinal(), "north sensor");
-        if (row.state == State.IDLE) {
-            check(
-                powerRequested && !lostPower
-                    && row.hasReading()
-                    && row.stored == SurvivalPowerSmoke.MACHINE_EU
-                    && row.capacity == SurvivalPowerSmoke.MACHINE_CAPACITY,
-                "live macerator EU");
+        if (row.hasReading()) {
             // Frames can reuse one decoded response until the next four-tick update.
             if (page != lastReading) {
-                verifyLabels(window, State.IDLE);
+                observeReading(row);
+                verifyLabels(window, row);
                 lastReading = page;
-                livePages++;
             }
             return false;
         }
@@ -330,18 +349,33 @@ public final class SurvivalClientSmoke {
             "no reading while unpowered");
         if (!powerRequested) {
             if (++visible < 20) return false;
-            verifyLabels(window, State.NO_POWER);
+            verifyLabels(window, row);
             visible = 0;
             powerRequested = true;
             return false;
         }
         if (livePages == 0) return false;
         check(livePages >= 2, "repeated powered updates");
+        if (SurvivalPowerSmoke.RECIPE) check(finishedPages >= 2, "missing completed recipe updates");
         lostPower = true;
-        verifyLabels(window, State.NO_POWER);
+        verifyLabels(window, row);
         if (!depleted || ++visible < 20) return false;
         System.out.println(
-            "GTIE Survival: same window NO_POWER -> IDLE (" + livePages + " updates) -> NO_POWER, EU hidden again");
+            "GTIE Survival: same window, " + livePages
+                + " powered updates, "
+                + activePages
+                + " active, "
+                + finishedPages
+                + " idle after output, EU hidden again");
+        String processing = SurvivalPowerSmoke.RECIPE
+            ? " -> " + translated("active")
+                + " -> "
+                + translated("idle")
+                + " "
+                + SurvivalRecipeSmoke.FINAL
+                + " / "
+                + SurvivalPowerSmoke.MACHINE_CAPACITY
+            : "";
         System.out.println(
             "GTIE Survival: " + Minecraft.getMinecraft().gameSettings.language
                 + " "
@@ -352,6 +386,7 @@ public final class SurvivalClientSmoke {
                 + SurvivalPowerSmoke.MACHINE_EU
                 + " / "
                 + SurvivalPowerSmoke.MACHINE_CAPACITY
+                + processing
                 + " -> "
                 + translated("no_power"));
         return true;
@@ -423,6 +458,7 @@ public final class SurvivalClientSmoke {
             check(
                 integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
                 "return to main menu after shutdown");
+            if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
             Files.createFile(Paths.get("survival-client.passed"));
             System.out
                 .println("GTIE PASS: Survival client, ten interactions, owner, cover consumed, live EU and safe stop");

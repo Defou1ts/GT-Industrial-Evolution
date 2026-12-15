@@ -43,6 +43,7 @@
 - QA-001a / GUI-001a added an opt-in Survival client check for placement, binding and opening the terminal. It verifies owner identity and stack counts on the client and integrated server using supplied items.
 - QA-001a / NET-004a extended the Survival client check to install and bind a Monitoring Cover on a supplied MV Macerator. It checks the owner, face, item consumption and a single unpowered sensor row with a blank EU cell after reopening the terminal.
 - QA-001a / NET-002b checks live EU updates and loss of power in one open Survival terminal. A finite MV battery powers the controller while the test verifies per-tick balances, localized readings and removal of stale values.
+- QA-001a / NET-004a added an opt-in Survival client test for a real MV macerator recipe. It checks the input, four dusts, per-tick EU and localized terminal readings through processing, completion and controller depletion.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3
