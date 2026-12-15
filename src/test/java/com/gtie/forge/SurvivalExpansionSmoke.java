@@ -1,0 +1,154 @@
+package com.gtie.forge;
+
+import static com.gtie.forge.SurvivalClientSmoke.check;
+import static com.gtie.forge.SurvivalClientSmoke.translated;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.cleanroommc.modularui.screen.GuiContainerWrapper;
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Snapshot;
+import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalPage.Row;
+import com.gtie.domain.TerminalProtocol;
+
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
+/** Keep the owner's repaired terminal open while the integrated server supplies a second level. */
+final class SurvivalExpansionSmoke {
+
+    private final SurvivalPageNetwork branch;
+    private final SurvivalQuestSmoke quests;
+    private final IndustrialNetwork network;
+    private final MTEIndustrialController root;
+    private int step;
+    private List<Node> expanded;
+    private volatile boolean sawDuplicate;
+
+    SurvivalExpansionSmoke(EntityPlayerMP player, BaseMetaTileEntity controller, TerminalTile terminal,
+        SurvivalQuestSmoke quests) {
+        branch = new SurvivalPageNetwork(player, controller, terminal);
+        this.quests = quests;
+        network = terminal.network();
+        root = (MTEIndustrialController) controller.getMetaTileEntity();
+    }
+
+    // Server only, after polling and a verified MK I debit. Each topology edit clears the reading cache.
+    void tick() {
+        branch.checkWindow();
+        int current = step++;
+        if (current < 7) branch.extend(current);
+        if (current == 7 || current == 8) branch.extendWest(current - 7);
+        if (current >= 25 && current < 31) branch.connect(current - 25);
+        if (current == 31) branch.duplicateFace();
+        if (sawDuplicate && network.sensorCount() == 8) {
+            check(reportingHosts() == 7, "eight sensors reporting from seven hosts");
+            quests.checkExpansion(false);
+            branch.connect(6);
+            check(reportingHosts() == 0, "cached readings after eighth host binding");
+        }
+        int reporting = reportingHosts();
+        boolean ready = reporting == 8;
+        check(root.hasExpandedNetwork(network.owner()) == ready, "distinct reporting hosts");
+        quests.checkExpansion(ready);
+        if (ready && expanded == null) {
+            check(sawDuplicate && network.sensorCount() == 9, "missing duplicate-face control");
+            expanded = network.boundNodes();
+            System.out.println("GTIE Survival: expansion task on first eight distinct fresh readings");
+        }
+        if (expanded != null) check(ready, "lost powered expansion");
+    }
+
+    private int reportingHosts() {
+        Set<Pos> reporting = new HashSet<>();
+        long tick = GtieMod.TELEMETRY.tick();
+        int maxAge = (network.sensorCount() - 1) / IndustrialNetwork.READS_PER_TICK;
+        for (Node node : network.boundNodes()) {
+            if (node.kind != Kind.SENSOR) continue;
+            Snapshot sample = network.snapshot(node.id, tick);
+            if (sample.state == State.WAITING && sample.reading == null) continue;
+            check(
+                sample.state == State.IDLE && sample.reading != null
+                    && sample.tick <= tick
+                    && tick - sample.tick <= maxAge
+                    && sample.reading.storedEU
+                        == (node.pos.y == network.controllerPosition().y ? SurvivalRecipeSmoke.FINAL : 128)
+                    && sample.reading.capacityEU == SurvivalPowerSmoke.MACHINE_CAPACITY,
+                "paid branch reading");
+            reporting.add(node.pos);
+        }
+        return reporting.size();
+    }
+
+    List<Node> declarations() {
+        check(expanded != null, "no powered expansion");
+        return expanded;
+    }
+
+    // Client only. Two distinct packets per stage, same window and no filter.
+    private TerminalProtocol previous;
+    private int duplicatePages, expandedPages, coldPages;
+
+    boolean observe(GuiContainerWrapper window, TerminalProtocol message, int x, int y, int z, boolean depleted) {
+        int count = message.page.total;
+        check(message.sequence == 0 && count >= 1 && count <= 9 && message.page.rows.size() == count, "branch bounds");
+        if (message == previous) return depleted && coldPages >= 2;
+        previous = message;
+        List<String> labels = SurvivalClientSmoke.labels(window);
+        int header = labels.indexOf(translated("energy"));
+        check(header >= 0, "energy column");
+        boolean waiting = false;
+        boolean cold = message.page.rows.get(0).state == State.NO_POWER;
+        for (int i = 0; i < count; i++) {
+            Row row = message.page.rows.get(i);
+            // The west cover repeats the first upper host immediately before the final north cover.
+            int dx = i == 0 || i == 7 ? 0 : i == 8 ? 6 : i - 1;
+            int face = (i == 7 ? ForgeDirection.WEST : ForgeDirection.NORTH).ordinal();
+            check(
+                row.x == x + dx && row.y == y + (i == 0 ? 0 : 1) && row.z == z && row.face == face,
+                "branch row " + i);
+            boolean pending = row.state == State.WAITING;
+            waiting |= pending;
+            int eu = i == 0 ? SurvivalRecipeSmoke.FINAL : 128;
+            check(
+                row.state == (cold ? State.NO_POWER : pending ? State.WAITING : State.IDLE)
+                    && row.stored == (cold || pending ? -1 : eu)
+                    && row.capacity == (cold || pending ? -1 : SurvivalPowerSmoke.MACHINE_CAPACITY),
+                "branch EU " + i);
+            int cell = header + 1 + 3 * i;
+            String position = row.x + " " + row.y + " " + row.z + " " + translated("face." + face);
+            check(
+                labels.get(cell)
+                    .trim()
+                    .replaceAll(" +", " ")
+                    .equals(position)
+                    && labels.get(cell + 1)
+                        .equals(translated(cold ? "no_power" : pending ? "waiting" : "idle"))
+                    && labels.get(cell + 2)
+                        .equals(cold || pending ? "" : eu + " / 8192"),
+                "branch labels " + i);
+        }
+        if (cold) {
+            check(count == 9 && expandedPages >= 2, "lost power before expansion");
+            if (++coldPages == 2) System.out.println("GTIE Survival: two NO_POWER pages with nine blank EU cells");
+            return coldPages >= 2 && depleted;
+        }
+        check(coldPages == 0, "unexpected restart");
+        if (waiting) return false;
+        if (count == 8 && ++duplicatePages == 2) {
+            System.out.println("GTIE Survival: eight sensors on seven machines, no expansion");
+            sawDuplicate = true;
+        }
+        if (count == 9 && ++expandedPages == 2)
+            System.out.println("GTIE Survival: nine sensors on eight machines in repaired terminal");
+        return false;
+    }
+}

@@ -17,11 +17,14 @@ import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalProtocol;
 
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
 /** The server removes one live cable. Only the client may replace it and use the tool. */
 final class SurvivalRepairSmoke {
 
     private final SurvivalQuestSmoke quests;
     private volatile boolean finishedRecipe, sawSplit;
+    volatile SurvivalExpansionSmoke expansion;
 
     SurvivalRepairSmoke(SurvivalQuestSmoke quests) {
         this.quests = quests;
@@ -69,7 +72,7 @@ final class SurvivalRepairSmoke {
         return true;
     }
 
-    void afterFresh(Snapshot sample) {
+    void afterFresh(Snapshot sample, EntityPlayerMP player, BaseMetaTileEntity controller) {
         if (!broken) {
             if (!finishedRecipe || !quests.readyToBreak()) return;
             check(
@@ -93,6 +96,9 @@ final class SurvivalRepairSmoke {
             quests.checkDiagnosis(true);
             restored = true;
             System.out.println("GTIE Survival: diagnosis task on first fresh paid reading");
+        } else if (SurvivalClientSmoke.EXPAND && recoveredPages >= 2 && quests.readyToExpand()) {
+            check(repairedNodes != null, "repaired server window before expansion");
+            expansion = new SurvivalExpansionSmoke(player, controller, terminal, quests);
         }
     }
 
@@ -123,14 +129,17 @@ final class SurvivalRepairSmoke {
     // After Save and Quit, compare the stopped registry with the declarations from the reopened window.
     void verifySave(UUID owner) throws IOException {
         check(repairedNodes != null, "missing repaired declarations");
-        IndustrialNetwork saved = QuestRestartSmoke.savedNetwork(owner, repairedNodes);
+        check(!SurvivalClientSmoke.EXPAND || expansion != null, "missing expansion");
+        List<Node> expected = expansion == null ? repairedNodes : expansion.declarations();
+        IndustrialNetwork saved = QuestRestartSmoke.savedNetwork(owner, expected);
+        for (Node node : repairedNodes) check(node.matches(saved.node(node.id)), "changed repaired member");
         check(saved.node(original) == null, "removed cable in stopped registry");
-        System.out.println("GTIE PASS: four saved members with replacement cable, old UUID absent");
+        System.out.println("GTIE PASS: " + expected.size() + " saved members with replacement cable, old UUID absent");
     }
 
     // Client only. Require two distinct unfiltered updates with hidden EU before closing the terminal.
     private TerminalProtocol split;
-    private int recoveredPages;
+    private volatile int recoveredPages;
 
     void idleAfterOutput() {
         finishedRecipe = true;

@@ -306,7 +306,7 @@ class SavedTelemetryTest(unittest.TestCase):
         with patch.object(telemetry, 'read_world', side_effect=[self.before, self.after, self.final]):
             telemetry.verify(Path('saved'), Path('restored'), Path('verified'), repair, expand)
 
-    def restart(self, player=party.BUILDER, extra=False):
+    def restart(self, player=party.BUILDER, extra=False, **mode):
         with tempfile.TemporaryDirectory() as tmp:
             worlds = [Path(tmp) / name for name in ('source', 'copy')]
             for world in worlds:
@@ -315,7 +315,24 @@ class SavedTelemetryTest(unittest.TestCase):
             if extra:
                 (worlds[1] / 'playerdata' / (party.GUEST + '.dat')).touch()
             with patch.object(telemetry, 'read_world', side_effect=[self.after, self.final]):
-                telemetry.verify_restart(*worlds)
+                telemetry.verify_restart(*worlds, **mode)
+
+    def test_client_restart_requires_matching_milestones(self):
+        for repair, expand in ((False, False), (True, False), (False, True)):
+            self.after, self.final = (self.snapshot(True, repair or expand, expand) for _ in range(2))
+            for mode in ({}, {'repair': True}, {'expand': True}):
+                with self.subTest(repair=repair, expand=expand, mode=mode):
+                    if (repair, expand) == (bool(mode.get('repair')), bool(mode.get('expand'))):
+                        self.restart(**mode)
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'unexpected network completion'):
+                            self.restart(**mode)
+
+    def test_expansion_restart_rejects_changed_diagnosis_timestamp(self):
+        self.after, self.final = self.snapshot(True, True, True), self.snapshot(True, True, True)
+        self.final[3][party.BUILDER][telemetry.DIAGNOSE]['completed:9']['0:10']['timestamp:4'] += 1
+        with self.assertRaisesRegex(ValueError, 'changed BQ'):
+            self.restart(expand=True)
 
     def test_client_restart_uses_local_owner(self):
         with self.assertRaisesRegex(ValueError, 'solo owner'):

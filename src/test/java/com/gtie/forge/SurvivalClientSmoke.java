@@ -55,7 +55,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 @SideOnly(Side.CLIENT)
 public final class SurvivalClientSmoke {
 
-    static final boolean REPAIR = Boolean.getBoolean("gtie.survivalRepair");
+    static final boolean EXPAND = "expand".equals(System.getProperty("gtie.questProfile"));
+    static final boolean REPAIR = EXPAND || "repair".equals(System.getProperty("gtie.questProfile"));
     private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
     private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
     private static final String WORLD = "gtie-survival";
@@ -396,6 +397,10 @@ public final class SurvivalClientSmoke {
         check(window == sensorWindow && page.nonce == sensorNonce && page.nonce != emptyNonce, "same sensor window");
         if (pages != null) return pages.observe(window, sync, page, depleted);
         if (filter != null && filter.observe(window, sync, page)) return false;
+        if (repair != null && repair.expansion != null) {
+            repair.verify();
+            return repair.expansion.observe(window, page, x, Y, z + 1, depleted);
+        }
         check(page.page.total == 1 && page.page.rows.size() == 1, "one sensor");
         Row row = page.page.rows.get(0);
         check(row.x == x && row.y == Y && row.z == z + 1 && row.face == ForgeDirection.NORTH.ordinal(), "north sensor");
@@ -603,7 +608,7 @@ public final class SurvivalClientSmoke {
         if (repair != null) repair.verifySave(owner);
         if (quests != null) {
             quests.verifySave(Paths.get("saves", WORLD, "betterquesting"), mc.gameSettings.language);
-            Files.createFile(Paths.get(REPAIR ? "survival-repair.passed" : "survival-quests.passed"));
+            Files.createFile(Paths.get("survival-" + System.getProperty("gtie.questProfile") + ".passed"));
         }
         if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
         if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));

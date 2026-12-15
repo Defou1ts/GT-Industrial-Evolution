@@ -25,7 +25,8 @@ final class SurvivalPowerSmoke {
     // Leave time for passive BQ completion, replacement and a second terminal session.
     private static final int CHARGE = (REPAIR ? 72 : RECIPE ? 48 : 21) * 134;
     private static final int PACKETS = REPAIR ? 57 : RECIPE ? 32 : 5;
-    private static final int REMAINING = REPAIR ? 2094 : RECIPE ? 2176 : 2122;
+    static final int RECIPE_REMAINING = REPAIR ? 2094 : 2176;
+    private static final int REMAINING = RECIPE ? RECIPE_REMAINING : 2122;
 
     private final EntityPlayerMP player;
     private Container window;
@@ -108,6 +109,8 @@ final class SurvivalPowerSmoke {
             check(++paid <= PACKETS * 8 && stopped == 0, "unexpected active tick");
             if (stale != null && stale.deferred()) {
                 stale.checkDeferred(sample, machine);
+            } else if (repair != null && repair.expansion != null) {
+                repair.expansion.tick();
             } else if (repair == null || !repair.disconnected(sample)) {
                 check(
                     sample != null && sample.state == (machine.isActive() ? State.ACTIVE : State.IDLE)
@@ -117,7 +120,7 @@ final class SurvivalPowerSmoke {
                         && sample.reading.capacityEU == machine.getEUCapacity(),
                     "fresh paid reading");
                 if (stale != null) stale.afterFresh(paid, sample);
-                if (repair != null) repair.afterFresh(sample);
+                if (repair != null) repair.afterFresh(sample, player, controller);
             }
         } else {
             check(

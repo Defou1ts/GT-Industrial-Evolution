@@ -43,28 +43,33 @@ def local_owner(world):
     return str(UUID(profiles[0]))
 
 
-def verify_restart(saved, restored):
-    require(saved.resolve() != restored.resolve(), 'use a copy for the client restart')
-    before = read_world(saved)
-    check_chapter(*before[:3])
-    owner = local_owner(saved)
-    check_progress(before[3], ADDED, owner)
-    require(local_owner(restored) == owner, 'changed local player')
-    require(read_world(restored) == before, 'changed BQ definitions or progress on restart')
-
-
-def verify(saved, restored, verified, repair=False, expand=False):
+def milestones(repair, expand):
     require(not (repair and expand), 'select one observation mode')
-    paths = (saved, restored, verified)
-    require(len({p.resolve() for p in paths}) == 3, 'supply three distinct snapshots')
-    before, after, final = map(read_world, paths)
-    require(before[:3] == after[:3] == final[:3], 'changed settings, quests or lines')
-    check_chapter(*before[:3])
     added = ADDED.copy()
     if repair or expand:
         added.add(DIAGNOSE)
     if expand:
         added.add(EXPAND)
+    return added
+
+
+def verify_restart(saved, restored, repair=False, expand=False):
+    require(saved.resolve() != restored.resolve(), 'use a copy for the client restart')
+    before = read_world(saved)
+    check_chapter(*before[:3])
+    owner = local_owner(saved)
+    check_progress(before[3], milestones(repair, expand), owner)
+    require(local_owner(restored) == owner, 'changed local player')
+    require(read_world(restored) == before, 'changed BQ definitions or progress on restart')
+
+
+def verify(saved, restored, verified, repair=False, expand=False):
+    added = milestones(repair, expand)
+    paths = (saved, restored, verified)
+    require(len({p.resolve() for p in paths}) == 3, 'supply three distinct snapshots')
+    before, after, final = map(read_world, paths)
+    require(before[:3] == after[:3] == final[:3], 'changed settings, quests or lines')
+    check_chapter(*before[:3])
     original = check_progress(before[3], set())
     updated = check_progress(after[3], added)
     require({k for k in original if original[k] != updated[k]} == added, 'changed earlier or pending progress')
@@ -76,7 +81,7 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--repair', action='store_true', help='require diagnosis with expansion still pending')
     mode.add_argument('--expand', action='store_true', help='require diagnosis and eight-machine expansion')
-    mode.add_argument('--restart', action='store_true', help='compare two stopped Survival quest worlds')
+    parser.add_argument('--restart', action='store_true', help='compare two stopped Survival quest worlds')
     parser.add_argument('saved', type=Path)
     parser.add_argument('restored', type=Path)
     parser.add_argument('verified', type=Path, nargs='?')
@@ -84,8 +89,9 @@ if __name__ == '__main__':
     if args.restart:
         if args.verified is not None:
             parser.error('--restart needs two worlds')
-        verify_restart(args.saved, args.restored)
-        print('PASS: ten owner completions, unchanged BQ definitions and progress')
+        verify_restart(args.saved, args.restored, args.repair, args.expand)
+        count = 'twelve' if args.expand else 'eleven' if args.repair else 'ten'
+        print(f'PASS: {count} owner completions, unchanged BQ definitions and progress')
     else:
         if args.verified is None:
             parser.error('supply three snapshots or select --restart')

@@ -1,14 +1,17 @@
 package com.gtie.forge;
 
 import static com.gtie.forge.SurvivalClientSmoke.check;
+import static com.gtie.forge.SurvivalQuestSmoke.EXPECTED;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
@@ -23,6 +26,7 @@ import net.minecraftforge.common.MinecraftForge;
 
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.NetworkRegistry;
 
 import betterquesting.api.api.QuestingAPI;
@@ -89,7 +93,8 @@ public final class QuestRestartSmoke {
         check(integrated.isServerStopped() && mc.theWorld == null, "quest restart shutdown");
         checkSave(mc.gameSettings.language);
         Files.createFile(Paths.get("quest-restart.passed"));
-        System.out.println("GTIE PASS: BQ cold restart, ten original timestamps, same owner, inventory and network");
+        System.out.println(
+            "GTIE PASS: BQ cold restart, " + EXPECTED + " original timestamps, same owner, inventory and network");
         mc.shutdown();
     }
 
@@ -114,9 +119,9 @@ public final class QuestRestartSmoke {
         if (serverTicks == 1 || serverTicks == 205) EventHandler.schedulePlayerInventoryCheck(player);
         if (serverTicks == 1 || serverTicks % 60 == 0 || serverTicks == 270) {
             check(inventory.equals(player.inventory.writeToNBT(new NBTTagList())), "server inventory changed");
-            QuestClientSmoke.verifyProgress(QuestDatabase.INSTANCE, owner, 10, "live restart");
+            QuestClientSmoke.verifyProgress(QuestDatabase.INSTANCE, owner, EXPECTED, "live restart");
             check(
-                timestamps.equals(QuestClientSmoke.credits(QuestDatabase.INSTANCE, owner, 10)),
+                timestamps.equals(QuestClientSmoke.credits(QuestDatabase.INSTANCE, owner, EXPECTED)),
                 "changed live credit");
         }
         if (serverTicks != 270) return;
@@ -128,20 +133,33 @@ public final class QuestRestartSmoke {
                 && !tile.isActive()
                 && tile.getStoredEU() == 0,
             "restored MK I owner and safe stop");
+        Pos controller = live.controllerPosition();
+        Pos supply = new Pos(controller.dimension, controller.x - 1, controller.y, controller.z);
+        IGregTechTileEntity buffer = GtTelemetryAdapter.ownedMachine(player.worldObj, supply, owner);
+        check(buffer != null && buffer.getStoredEU() == SurvivalPowerSmoke.RECIPE_REMAINING, "restored buffer balance");
+        GtTelemetryAdapter telemetry = new GtTelemetryAdapter(player.worldObj, owner);
+        Set<Pos> hosts = new HashSet<>();
         for (Node node : live.boundNodes()) {
             check(live.isLoaded(node.id) && live.connected(node.id), "automatic rejoin " + node.kind);
             if (node.kind == IndustrialNetwork.Kind.SENSOR) {
+                IGregTechTileEntity host = telemetry.verified(live, node);
+                int energy = node.pos.y == controller.y ? SurvivalRecipeSmoke.FINAL : 128;
+                check(host != null && !host.isActive() && host.getStoredEU() == energy, "restored cover and host EU");
+                hosts.add(node.pos);
                 IndustrialNetwork.Snapshot sample = live.snapshot(node.id, GtieMod.TELEMETRY.tick());
                 check(sample.state == IndustrialNetwork.State.NO_POWER && sample.reading == null, "cold sensor");
             }
         }
+        check(hosts.size() == (SurvivalClientSmoke.EXPAND ? 8 : 1), "restored machine count");
         check(
             QuestDatabase.INSTANCE.get(NetworkMilestone.DIAGNOSE.quest)
                 .isUnlocked(owner)
-                && !QuestDatabase.INSTANCE.get(NetworkMilestone.EXPAND.quest)
-                    .isUnlocked(owner),
+                && QuestDatabase.INSTANCE.get(NetworkMilestone.EXPAND.quest)
+                    .isUnlocked(owner) == (EXPECTED >= 11),
             "restored unlocks");
-        System.out.println("GTIE BQ restart: four nodes rejoined, NO_POWER, unchanged credits after 270 ticks");
+        System.out.println(
+            "GTIE BQ restart: " + expectedNodes.size()
+                + " nodes rejoined, NO_POWER, unchanged credits after 270 ticks");
         verified = true;
     }
 
@@ -162,8 +180,8 @@ public final class QuestRestartSmoke {
         if (!started) expectedNodes = saved.boundNodes();
         Path directory = SAVE.resolve("betterquesting");
         QuestDatabase db = QuestClientSmoke.readChapter(directory, locale);
-        QuestClientSmoke.readProgress(db, directory, owner, 10);
-        Map<UUID, Long> current = QuestClientSmoke.credits(db, owner, 10);
+        QuestClientSmoke.readProgress(db, directory, owner, EXPECTED);
+        Map<UUID, Long> current = QuestClientSmoke.credits(db, owner, EXPECTED);
         if (!started) timestamps = current;
         check(timestamps.equals(current), "changed saved credit");
     }
@@ -182,12 +200,13 @@ public final class QuestRestartSmoke {
         IndustrialNetwork current = registry.networks()
             .iterator()
             .next();
+        int members = SurvivalClientSmoke.EXPAND ? 21 : 4;
         check(
             owner.equals(current.owner()) && current.boundNodes()
-                .size() == 4 && current.sensorCount() == 1,
+                .size() == members && current.sensorCount() == (SurvivalClientSmoke.EXPAND ? 9 : 1),
             "saved network owner and membership");
         if (expected != null) {
-            check(expected.size() == 4, "four expected members");
+            check(expected.size() == members, "expected members");
             for (Node original : expected)
                 check(original.matches(current.node(original.id)), "changed saved node " + original.kind);
         }

@@ -38,6 +38,8 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 /** Integrated BQ shares its databases with the local client. Only the server supplies items and changes quests. */
 public final class SurvivalQuestSmoke {
 
+    static final int EXPECTED = SurvivalClientSmoke.EXPAND ? 12 : SurvivalClientSmoke.REPAIR ? 11 : 10;
+
     // NORMAL visibility shows the unlocked root and its four immediate successors on a fresh profile.
     private static final Set<UUID> FIRST = new HashSet<>(
         Arrays.asList(
@@ -52,8 +54,7 @@ public final class SurvivalQuestSmoke {
     private UUID owner;
     private volatile boolean installed, seen, complete;
     private int ticks, wait;
-    private final int expected = SurvivalClientSmoke.REPAIR ? 11 : 10;
-    private Map<UUID, Long> original, repaired;
+    private Map<UUID, Long> original, completed;
 
     void install(EntityPlayerMP player) {
         owner = player.getUniqueID();
@@ -130,12 +131,40 @@ public final class SurvivalQuestSmoke {
         if (!recovered) check(!quest.isComplete(owner), "early diagnosis credit");
     }
 
+    boolean readyToExpand() {
+        if (!db.get(DIAGNOSE.quest)
+            .isComplete(owner)) return false;
+        QuestClientSmoke.verifyProgress(db, owner, 11, "before expansion");
+        check(
+            db.get(EXPAND.quest)
+                .isUnlocked(owner),
+            "expansion unlocked");
+        Map<UUID, Long> diagnosed = QuestClientSmoke.credits(db, owner, 11);
+        check(
+            diagnosed.entrySet()
+                .containsAll(original.entrySet()),
+            "changed pre-repair credit");
+        original = diagnosed;
+        return true;
+    }
+
+    void checkExpansion(boolean fresh) {
+        IQuest quest = db.get(EXPAND.quest);
+        check(
+            quest.getTasks()
+                .getValue(0)
+                .isComplete(owner) == fresh,
+            "expansion requires eight reporting hosts");
+        if (!fresh) check(!quest.isComplete(owner), "early expansion credit");
+    }
+
     void afterPower() {
         if (complete) return;
         check(++wait <= 120, "waiting for automatic BQ completion");
-        if (!db.get(SurvivalClientSmoke.REPAIR ? DIAGNOSE.quest : TELEMETRY.quest)
+        NetworkMilestone last = SurvivalClientSmoke.EXPAND ? EXPAND : SurvivalClientSmoke.REPAIR ? DIAGNOSE : TELEMETRY;
+        if (!db.get(last.quest)
             .isComplete(owner)) return;
-        QuestClientSmoke.verifyProgress(db, owner, expected, "integrated server");
+        QuestClientSmoke.verifyProgress(db, owner, EXPECTED, "integrated server");
         check(
             db.get(DIAGNOSE.quest)
                 .isUnlocked(owner)
@@ -143,9 +172,9 @@ public final class SurvivalQuestSmoke {
                     .isUnlocked(owner) == SurvivalClientSmoke.REPAIR,
             "next unlock");
         if (SurvivalClientSmoke.REPAIR) {
-            repaired = QuestClientSmoke.credits(db, owner, expected);
+            completed = QuestClientSmoke.credits(db, owner, EXPECTED);
             check(
-                repaired.entrySet()
+                completed.entrySet()
                     .containsAll(original.entrySet()),
                 "changed earlier credit");
         }
@@ -219,13 +248,13 @@ public final class SurvivalQuestSmoke {
                 "fresh owner");
         }
         check(visible.equals(finished ? db.keySet() : FIRST), "quest buttons");
-        if (finished) QuestClientSmoke.verifyProgress(db, owner, expected, "client");
+        if (finished) QuestClientSmoke.verifyProgress(db, owner, EXPECTED, "client");
         System.out.println(
             "GTIE BQ Survival: " + client.gameSettings.language
                 + " rendered "
                 + visible.size()
                 + " buttons, "
-                + (finished ? expected : 0)
+                + (finished ? EXPECTED : 0)
                 + " complete");
         client.displayGuiScreen(null);
         screen = null;
@@ -245,10 +274,12 @@ public final class SurvivalQuestSmoke {
 
     void verifySave(Path directory, String locale) throws IOException {
         QuestDatabase saved = QuestClientSmoke.readChapter(directory, locale);
-        QuestClientSmoke.readProgress(saved, directory, owner, expected);
+        QuestClientSmoke.readProgress(saved, directory, owner, EXPECTED);
         if (SurvivalClientSmoke.REPAIR) {
-            check(repaired.equals(QuestClientSmoke.credits(saved, owner, expected)), "changed diagnosis save");
-            System.out.println("GTIE PASS: BQ repair, ten original timestamps and diagnosis, expansion pending");
+            check(completed.equals(QuestClientSmoke.credits(saved, owner, EXPECTED)), "changed saved credits");
+            System.out.println(
+                SurvivalClientSmoke.EXPAND ? "GTIE PASS: BQ expansion, eleven original timestamps and eighth host"
+                    : "GTIE PASS: BQ repair, ten original timestamps and diagnosis, expansion pending");
             return;
         }
         System.out.println("GTIE PASS: BQ Survival, twelve quests, ten owner completions in stopped save");

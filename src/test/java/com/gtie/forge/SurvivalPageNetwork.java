@@ -44,7 +44,7 @@ final class SurvivalPageNetwork {
         network = terminal.network();
     }
 
-    boolean tick() {
+    void checkWindow() {
         check(
             player.openContainer == window && window.canInteractWith(player)
                 && window.inventorySlots.isEmpty()
@@ -53,11 +53,14 @@ final class SurvivalPageNetwork {
                 && root.serves(network)
                 && network.canEdit(owner),
             "same owner, network and open server terminal");
+    }
 
+    boolean tick() {
+        checkWindow();
         // One topology edit per tick. Give GT time to initialize the last host before placing covers.
         int step = ticks++;
         if (step < hosts.length) extend(step);
-        if (step >= 25 && step < 25 + hosts.length) install(hosts[step - 25]);
+        if (step >= 25 && step < 25 + hosts.length) connect(step - 25);
         int elapsed = step - 45;
         if (elapsed < 0) return false;
 
@@ -84,14 +87,32 @@ final class SurvivalPageNetwork {
         return elapsed >= 133;
     }
 
-    private void extend(int index) {
+    void extend(int index) {
         // A second level, directly above the player's cable and host, running east.
         int x = base.xCoord + 1 + index, y = base.yCoord + 1, z = base.zCoord;
-        place(new ItemStack(GtieMod.dataCable), x, y, z);
-        check(root.bindCable(owner, new Pos(0, x, y, z)), "extend cable " + index);
+        cable(x, y, z);
         place(ItemList.Machine_MV_Macerator.get(1L), x, y, z + 1);
         hosts[index] = (BaseMetaTileEntity) world.getTileEntity(x, y, z + 1);
         hosts[index].setFrontFacing(ForgeDirection.SOUTH);
+    }
+
+    private void cable(int x, int y, int z) {
+        place(new ItemStack(GtieMod.dataCable), x, y, z);
+        check(root.bindCable(owner, new Pos(0, x, y, z)), "extend cable");
+    }
+
+    void extendWest(int offset) {
+        cable(base.xCoord, base.yCoord + 1, base.zCoord + offset);
+    }
+
+    void duplicateFace() {
+        install(hosts[0], ForgeDirection.WEST);
+    }
+
+    void connect(int index) {
+        BaseMetaTileEntity host = hosts[index];
+        install(host, ForgeDirection.NORTH);
+        check(host.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "idle host energy");
     }
 
     private void place(ItemStack stack, int x, int y, int z) {
@@ -101,15 +122,13 @@ final class SurvivalPageNetwork {
             "expand in loaded air");
     }
 
-    private void install(BaseMetaTileEntity host) {
+    private void install(BaseMetaTileEntity host, ForgeDirection face) {
         ItemStack item = new ItemStack(GtieMod.monitoringCover);
         CoverPlacer placer = CoverRegistry.getCoverPlacer(item);
-        ForgeDirection face = ForgeDirection.NORTH;
-        check(placer.isCoverPlaceable(face, item, host), "free NORTH face");
+        check(placer.isCoverPlaceable(face, item, host), "free " + face + " face");
         placer.placeCover(player, item, host, face);
         check(
             root.configureSensor(owner, new Pos(0, host.xCoord, host.yCoord, host.zCoord), face, false),
             "bind monitoring cover");
-        check(host.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "idle host energy");
     }
 }

@@ -103,6 +103,15 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` o
 4. Require 11 completed quests and tasks among 12 rendered buttons. Expansion must be unlocked and incomplete. After Save and Quit compare all eleven unclaimed timestamps, including the original ten. The saved registry must match the four repaired members and exclude the old cable. Require `GTIE PASS: BQ repair`, `survival-repair.passed` and both recipe and client markers.
 5. Preserve the stopped folder. Reuse and a lone repair marker must block a fresh run. The [ten-completion reader](#cold-restart-of-a-survival-quest-world) must refuse a repair fixture. Keep the ordinary `quests` mode as its input.
 
+### Survival network expansion
+
+Use `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=expand` in fresh EN/RU/DE directories on the [private display](#survival-client-placement). Keep `repair` as an independent control. Repeat the [cable diagnosis](#survival-cable-diagnosis) through the two recovered IDLE responses. Record the eleven unclaimed timestamps before expanding. Leave the repaired window open.
+
+1. The integrated server supplies seven additional MV Macerators on a second level. Run seven cables east above the repaired cable and two around the west end. Check loaded air before placement. After GT initialization connect six north faces and a second cover on the west face of the first new host. Inject one 128 V packet per new machine, including the last one only when it joins.
+2. Wait for two different unfiltered updates showing eight readings on seven positions. Require no expansion task or quest. Bind the last north face and check that the old samples are gone. Recount distinct positions from the paid polls. Require the task exactly when the eighth machine reports. Leave passive completion to BQ.
+3. Check two updates with nine sensors on eight machines in the same terminal. Verify each row's coordinates, localized face, state and energy. Expect 960 EU on the original machine and 128 EU on each new machine. Require blank EU while waiting and on two NO_POWER updates after the same 456 paid ticks.
+4. Check twelve completed tasks and quests on the rendered line. Preserve the previous eleven timestamps, the four repaired nodes and the additional nine cables and eight sensors. Require `GTIE PASS: BQ expansion`, `survival-expand.passed` and the recipe and client markers. Preserve the stopped directory for a cold restart. The branch uses GT placement and controller binding APIs. This test cannot establish unaided crafting or placement of the extension by the player.
+
 ### Cold restart of a Survival quest world
 
 Stop the [quest client](#live-survival-quest-line) and set `fixture` to the absolute path of its preserved **client directory** with all three success markers. Use the same local profile. Keep the generated EN/RU/DE resources from that run, or recreate them with `python3 tools/build_questbook.py`. This mode copies only the world. It does not stage or import quests. Use a fresh `run/gtie-quest-restart` directory, optionally with a regular `options.txt` containing e.g. `lang:de_DE`. Change languages between runs to check navigation with existing progress.
@@ -114,9 +123,17 @@ python3 tools/check_quest_telemetry.py --restart \
     "$fixture/saves/gtie-survival" run/gtie-quest-restart/saves/gtie-survival
 ```
 
-1. Record source file hashes before launch. Require an empty live quest registry before opening the copy. Compare the owner, inventory and ten positive, unclaimed completion timestamps before login, during play and after Save and Quit.
-2. Require fresh inventory scans at ticks 1 and 205. At tick 270 all four nodes must have rejoined with their original IDs. The owner's MK I must be inactive at 0 EU. The sensor must show `NO_POWER` without a reading. Diagnosis must be available and expansion locked.
-3. Check the rendered line for twelve buttons and ten completions. Require `GTIE PASS: BQ cold restart`, `quest-restart.passed` and the offline comparison of quest definitions and progress by UUID. Compare source hashes and the two `data/gtie_networks.dat` files.
+Choose the same profile for both commands. The default remains strict. Reject missing, conflicting or mismatched success markers before copying.
+
+| Stopped client | Additional Gradle option | Additional checker option | Owner credits | Members / sensors | Expansion |
+|---|---|---|---|---|---|
+| `quests` | none | none | 10 | 4 / 1 | locked |
+| `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
+| `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |
+
+1. Record source file hashes before launch. Require an empty live quest registry before opening the copy. Compare the owner, inventory and all positive, unclaimed completion timestamps before login, during play and after Save and Quit.
+2. Require fresh inventory scans at ticks 1 and 205. At tick 270 all expected nodes must have rejoined with their original IDs. The owner's MK I must be inactive at 0 EU. Verify the installed covers and distinct owned machines. Expect 960 EU on the original Macerator and 128 EU on each additional one. The buffer must retain 2176 EU for `quests` or 2094 EU after repair. Each sensor must show `NO_POWER` without a reading. Check the unlocks against the profile.
+3. Check the rendered line for twelve buttons and the expected number of completions. Require `GTIE PASS: BQ cold restart`, `quest-restart.passed` and the offline comparison of quest definitions and progress by UUID. Compare source hashes and the two `data/gtie_networks.dat` files.
 4. A repeat run must refuse to overwrite the destination. Also try a recipe fixture without BQ, a linked source and a conflicting smoke mode. Check that source hashes still match. Move any previous destination aside while stopped. Test timestamp tampering only on another disposable copy.
 
 This checks a reward-free chapter with supplied items on the integrated server. It cannot establish payout safety or remote login behavior.
