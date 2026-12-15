@@ -96,7 +96,7 @@ final class SurvivalRepairSmoke {
             quests.checkDiagnosis(true);
             restored = true;
             System.out.println("GTIE Survival: diagnosis task on first fresh paid reading");
-        } else if (SurvivalClientSmoke.EXPAND && recoveredPages >= 2 && quests.readyToExpand()) {
+        } else if (SurvivalClientSmoke.EXPAND && recoveredPages >= 2 && quests.readyToExpand(player)) {
             check(repairedNodes != null, "repaired server window before expansion");
             expansion = new SurvivalExpansionSmoke(player, controller, terminal, quests);
         }

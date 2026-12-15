@@ -130,18 +130,12 @@ public final class QuestRestartSmoke {
         }
         if (serverTicks != 270) return;
         IndustrialNetwork live = checkNetwork(NetworkSavedData.get(player.worldObj), owner, expectedNodes);
+        UUID firstCable = checkCables((WorldServer) player.worldObj, live);
         if (SurvivalClientSmoke.KIT) {
             check(SurvivalClientSmoke.deployedStacks(player), "restored crafted inventory");
             RecipeSmoke kit = new RecipeSmoke(player, RecipeSmoke.Mode.DEPLOYED);
             kit.verifyCollected();
-            UUID replacement = null;
-            if (SurvivalClientSmoke.REPAIR) {
-                Pos root = live.controllerPosition();
-                Pos position = new Pos(root.dimension, root.x + 1, root.y, root.z);
-                DataCableTile cable = CableSmoke.cable((WorldServer) player.worldObj, position);
-                check(cable.ownedBy(owner) && cable.connected() && cable.network() == live, "restored repair branch");
-                replacement = cable.nodeId();
-            }
+            UUID replacement = SurvivalClientSmoke.REPAIR ? firstCable : null;
             check(
                 Arrays.equals(assemblyRecord, SurvivalKitSmoke.record(kit.balances(), replacement)),
                 "changed Assembler balances or replacement UUID");
@@ -185,6 +179,25 @@ public final class QuestRestartSmoke {
             "GTIE BQ restart: " + expectedNodes.size()
                 + " nodes rejoined, NO_POWER, unchanged credits after 270 ticks");
         verified = true;
+    }
+
+    private UUID checkCables(WorldServer world, IndustrialNetwork live) {
+        Pos root = live.controllerPosition();
+        Pos first = new Pos(root.dimension, root.x + 1, root.y, root.z);
+        UUID firstCable = null;
+        int count = 0;
+        for (Node node : live.boundNodes()) {
+            if (node.kind != IndustrialNetwork.Kind.CABLE) continue;
+            DataCableTile cable = CableSmoke.cable(world, node.pos);
+            check(
+                node.id.equals(cable.nodeId()) && cable.ownedBy(owner) && cable.connected() && cable.network() == live,
+                "restored cable identity, owner and connection");
+            if (first.equals(node.pos)) firstCable = cable.nodeId();
+            count++;
+        }
+        check(firstCable != null && count == (SurvivalClientSmoke.EXPAND ? 10 : 1), "restored cable layout");
+        System.out.println("GTIE BQ restart: owned cable tiles matching the registry = " + count);
+        return firstCable;
     }
 
     private void checkSave(String locale) throws IOException {

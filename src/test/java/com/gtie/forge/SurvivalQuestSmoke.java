@@ -143,7 +143,7 @@ public final class SurvivalQuestSmoke {
         if (!recovered) check(!quest.isComplete(owner), "early diagnosis credit");
     }
 
-    boolean readyToExpand() {
+    boolean readyToExpand(EntityPlayerMP player) {
         if (!db.get(DIAGNOSE.quest)
             .isComplete(owner)) return false;
         QuestClientSmoke.verifyProgress(db, owner, 11, "before expansion");
@@ -157,6 +157,7 @@ public final class SurvivalQuestSmoke {
                 .containsAll(original.entrySet()),
             "changed pre-repair credit");
         original = diagnosed;
+        if (kit != null) kit.beforeExpansion(player);
         return true;
     }
 
@@ -167,10 +168,13 @@ public final class SurvivalQuestSmoke {
                 .getValue(0)
                 .isComplete(owner) == fresh,
             "expansion requires eight reporting hosts");
-        if (!fresh) check(!quest.isComplete(owner), "early expansion credit");
+        if (!fresh) {
+            check(!quest.isComplete(owner), "early expansion credit");
+            check(original.equals(QuestClientSmoke.credits(db, owner, 11)), "changed credits before eighth host");
+        }
     }
 
-    void afterPower() {
+    void afterPower(EntityPlayerMP player) {
         if (complete) return;
         check(++wait <= 120, "waiting for automatic BQ completion");
         NetworkMilestone last = SurvivalClientSmoke.EXPAND ? EXPAND : SurvivalClientSmoke.REPAIR ? DIAGNOSE : TELEMETRY;
@@ -190,6 +194,7 @@ public final class SurvivalQuestSmoke {
                     .containsAll(original.entrySet()),
                 "changed earlier credit");
         }
+        if (kit != null && SurvivalClientSmoke.EXPAND) kit.afterExpansion(player);
         complete = true;
     }
 
@@ -295,7 +300,10 @@ public final class SurvivalQuestSmoke {
         if (SurvivalClientSmoke.REPAIR || kit != null)
             check(completed.equals(QuestClientSmoke.credits(saved, owner, EXPECTED)), "changed saved credits");
         if (kit != null && SurvivalClientSmoke.REPAIR) {
-            System.out.println("GTIE PASS: BQ kit repair, seven crafted retrievals and eleven saved completions");
+            System.out.println(
+                SurvivalClientSmoke.EXPAND
+                    ? "GTIE PASS: BQ kit expansion, seven crafted retrievals and twelve saved completions"
+                    : "GTIE PASS: BQ kit repair, seven crafted retrievals and eleven saved completions");
             return;
         }
         if (kit != null) {

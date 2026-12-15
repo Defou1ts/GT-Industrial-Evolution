@@ -14,6 +14,7 @@ import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagList;
 
 import betterquesting.api.questing.IQuest;
 import betterquesting.questing.QuestDatabase;
@@ -33,6 +34,7 @@ final class SurvivalKitSmoke {
     private RecipeSmoke recipes;
     private int ticks;
     private byte[] balances;
+    private NBTTagList repairedInventory;
     private Map<UUID, Long> firstCredits;
     private volatile boolean sawParts;
 
@@ -133,8 +135,28 @@ final class SurvivalKitSmoke {
             stage == Stage.DELIVERED && credits.entrySet()
                 .containsAll(firstCredits.entrySet()) && spareOnly(player),
             "changed part credits or remaining items");
-        recipes.verifyCollected();
-        check(Arrays.equals(balances, recipes.balances()), "Assembler energy changed while waiting for BQ");
+        verifyAssemblers();
         System.out.println("GTIE Survival kit: seven retrievals, one spare transceiver and no extra outputs");
+    }
+
+    private void verifyAssemblers() {
+        recipes.verifyCollected();
+        check(Arrays.equals(balances, recipes.balances()), "changed Assembler energy after collection");
+    }
+
+    // The extension comes from the fixture. Keep its items separate from the owner's crafted kit.
+    void beforeExpansion(EntityPlayerMP player) {
+        check(repairedInventory == null && SurvivalClientSmoke.deployedStacks(player), "repaired kit before expansion");
+        verifyAssemblers();
+        repairedInventory = player.inventory.writeToNBT(new NBTTagList());
+    }
+
+    void afterExpansion(EntityPlayerMP player) {
+        check(
+            player.inventory.writeToNBT(new NBTTagList())
+                .equals(repairedInventory),
+            "supplied expansion changed the owner's inventory");
+        verifyAssemblers();
+        System.out.println("GTIE Survival kit: supplied extension preserved repaired inventory and seven Assemblers");
     }
 }

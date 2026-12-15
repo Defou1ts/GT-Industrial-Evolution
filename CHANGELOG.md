@@ -55,6 +55,7 @@
 - QUEST-001b and QA-001a added a Survival expansion test after cable repair. Eight sensors on seven hosts must leave the quest pending. A fresh reading from the eighth machine completes the line. Cold restarts check ten, eleven or twelve owner completions, the rejoined nodes and machine energy on separate copies.
 - CONTENT-001a, QUEST-001b and QA-001a added a Survival client test that builds the network from seven GT Assembler outputs. It checks component transfers through the owner's inventory, quest credit, placement and all seven Assembler balances after restart.
 - CONTENT-001a, QUEST-001b and QA-001a added a Survival repair test using a spare cable and tool from that kit. It checks the original retrieval timestamps before the fault and the replacement cable UUID, inventory, energy and eleven completions after restart.
+- CONTENT-001a, QUEST-001b and QA-001a now test expansion after a crafted kit repair. The supplied branch must preserve the owner's inventory and seven Assembler balances. The twelfth quest requires fresh readings from eight machines. A restart checks all ten cables against the saved registry.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

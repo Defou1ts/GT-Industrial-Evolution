@@ -57,8 +57,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String PROFILE = System.getProperty("gtie.questProfile", "");
-    static final boolean KIT = PROFILE.equals("kit") || PROFILE.equals("kit-repair");
-    static final boolean EXPAND = PROFILE.equals("expand");
+    static final boolean KIT = PROFILE.equals("kit") || PROFILE.equals("kit-repair") || PROFILE.equals("kit-expand");
+    static final boolean EXPAND = PROFILE.equals("expand") || PROFILE.equals("kit-expand");
     static final boolean REPAIR = EXPAND || PROFILE.equals("repair") || PROFILE.equals("kit-repair");
     private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
     private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
@@ -227,7 +227,7 @@ public final class SurvivalClientSmoke {
             confirmed = 0;
         }
         if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick(stale, repair);
-        if (quests != null && depleted) quests.afterPower();
+        if (quests != null && depleted) quests.afterPower(player);
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
         Action action = ACTIONS[confirmed];
