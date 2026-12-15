@@ -3,27 +3,40 @@ package com.gtie.forge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
+import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.ModularContainer;
+import com.cleanroommc.modularui.widgets.TextWidget;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Snapshot;
+import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -32,6 +45,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 /** Only the integrated server supplies the site and items. The client aims and presses ordinary keys. */
@@ -39,7 +53,7 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String WORLD = "gtie-survival";
-    private static final int Y = 128, MK = 5, CABLE = 6, TERMINAL = 7, TOOL = 8;
+    private static final int Y = 128, COVER = 4, MK = 5, CABLE = 6, TERMINAL = 7, TOOL = 8;
 
     private enum Action {
 
@@ -49,7 +63,10 @@ public final class SurvivalClientSmoke {
         SELECT(-1, TOOL, Y),
         BIND_CABLE(0, TOOL, Y),
         BIND_TERMINAL(1, TOOL, Y),
-        OPEN(1, MK, Y);
+        OPEN_EMPTY(1, MK, Y),
+        INSTALL(0, COVER, Y),
+        BIND_SENSOR(0, TOOL, Y),
+        OPEN_SENSOR(1, MK, Y);
 
         final int offset, slot, y;
 
@@ -58,6 +75,10 @@ public final class SurvivalClientSmoke {
             this.slot = slot;
             this.y = y;
         }
+
+        boolean onMachine() {
+            return this == INSTALL || this == BIND_SENSOR;
+        }
     }
 
     private static final Action[] ACTIONS = Action.values();
@@ -65,10 +86,11 @@ public final class SurvivalClientSmoke {
     // The server publishes coordinates and identity once, then acknowledges each interaction after it settles.
     private volatile int confirmed = -1;
     private int x, z;
-    private UUID owner;
+    private UUID owner, sensor;
     private int serverTicks, clicks, settle;
     private int menuTicks, clientTicks, sent, visible;
-    private boolean started, done;
+    private boolean started, emptyChecked, done;
+    private long emptyNonce;
 
     static void register() {
         SurvivalClientSmoke test = new SurvivalClientSmoke();
@@ -88,7 +110,9 @@ public final class SurvivalClientSmoke {
             owner.equals(event.entityPlayer.getUniqueID()) && event.entityPlayer.inventory.currentItem == target.slot
                 && event.x == x + target.offset
                 && event.y == target.y
-                && event.z == z,
+                && event.z == z + (target.onMachine() ? 1 : 0)
+                && (!target.onMachine() || event.face == ForgeDirection.UP.ordinal())
+                && event.entityPlayer.isSneaking() == (target == Action.INSTALL),
             "server target " + target);
         clicks++;
     }
@@ -125,15 +149,22 @@ public final class SurvivalClientSmoke {
         }
         if (serverTicks == 50) {
             player.playerNetServerHandler.setPlayerLocation(x + 0.5, Y, z - 1.5, 0, 0);
-            for (int slot = MK; slot <= TOOL; slot++)
+            ItemStack machine = ItemList.Machine_MV_Macerator.get(1L);
+            check(
+                world.isAirBlock(x, Y, z + 1) && ((ItemBlock) machine.getItem())
+                    .placeBlockAt(machine, player, world, x, Y, z + 1, 1, 0.5F, 0.5F, 0.5F, 0),
+                "MV macerator");
+            ((BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1)).setFrontFacing(ForgeDirection.SOUTH);
+            for (int slot = COVER; slot <= TOOL; slot++)
                 check(player.inventory.getStackInSlot(slot) == null, "empty supply slot");
+            player.inventory.setInventorySlotContents(COVER, new ItemStack(GtieMod.monitoringCover));
             player.inventory.setInventorySlotContents(MK, controller());
             player.inventory.setInventorySlotContents(CABLE, new ItemStack(GtieMod.dataCable, 8));
             player.inventory.setInventorySlotContents(TERMINAL, new ItemStack(GtieMod.terminal));
             player.inventory.setInventorySlotContents(TOOL, new ItemStack(GtieMod.configurationTool));
             player.inventoryContainer.detectAndSendChanges();
             confirmed = 0;
-            System.out.println("GTIE Survival: supplied four stacks to integrated owner");
+            System.out.println("GTIE Survival: supplied MV macerator and five stacks to integrated owner");
         }
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
@@ -151,15 +182,28 @@ public final class SurvivalClientSmoke {
         if (clicks > Action.BIND_CABLE.ordinal()) check(cable.connected(), "tool cable binding");
         if (clicks > Action.BIND_TERMINAL.ordinal()) {
             IndustrialNetwork network = terminal.network();
+            MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
+            boolean bound = clicks > Action.BIND_SENSOR.ordinal();
             check(
                 terminal.connected() && network == cable.network()
                     && network.canEdit(owner)
                     && network.boundNodes()
-                        .size() == 3
-                    && ((MTEIndustrialController) base.getMetaTileEntity()).serves(network),
+                        .size() == (bound ? 4 : 3)
+                    && network.sensorCount() == (bound ? 1 : 0)
+                    && root.serves(network),
                 "one connected network");
+            if (clicks > Action.INSTALL.ordinal()) verifyCover(world);
+            if (bound) {
+                Snapshot sample = root.sensorSnapshot(owner, sensor);
+                check(
+                    network.connected(sensor) && sample != null
+                        && sample.state == State.NO_POWER
+                        && sample.reading == null
+                        && base.getStoredEU() == 0,
+                    "connected sensor without power");
+            }
         }
-        if (clicks == ACTIONS.length) {
+        if (ACTIONS[confirmed] == Action.OPEN_EMPTY || ACTIONS[confirmed] == Action.OPEN_SENSOR) {
             check(
                 player.getHeldItem() == null && player.openContainer instanceof ModularContainer
                     && ((ModularContainer) player.openContainer).getGuiData() instanceof TerminalUI.Opening
@@ -171,12 +215,26 @@ public final class SurvivalClientSmoke {
         confirmed = clicks;
     }
 
+    private void verifyCover(World world) {
+        BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1);
+        check(host != null && owner.equals(host.getOwnerUuid()), "MV macerator owner");
+        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS)
+            check(host.hasCoverAtSide(face) == (face == ForgeDirection.NORTH), "cover on north face only");
+        Node installed = new GtTelemetryAdapter(world, owner).sensorAt(new Pos(0, x, Y, z + 1), ForgeDirection.NORTH);
+        check(installed != null, "installed monitoring cover");
+        if (ACTIONS[confirmed] == Action.INSTALL) sensor = installed.id;
+        check(installed.id.equals(sensor), "original sensor identity");
+    }
+
     private static ItemStack controller() {
         return GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
     }
 
     private static boolean stacks(EntityPlayer player, int count) {
-        return ItemStack.areItemStacksEqual(count == 0 ? controller() : null, player.inventory.getStackInSlot(MK))
+        return ItemStack.areItemStacksEqual(
+            count > Action.INSTALL.ordinal() ? null : new ItemStack(GtieMod.monitoringCover),
+            player.inventory.getStackInSlot(COVER))
+            && ItemStack.areItemStacksEqual(count == 0 ? controller() : null, player.inventory.getStackInSlot(MK))
             && ItemStack.areItemStacksEqual(
                 new ItemStack(GtieMod.dataCable, count < 2 ? 8 : 7),
                 player.inventory.getStackInSlot(CABLE))
@@ -185,6 +243,41 @@ public final class SurvivalClientSmoke {
                 player.inventory.getStackInSlot(TERMINAL))
             && ItemStack
                 .areItemStacksEqual(new ItemStack(GtieMod.configurationTool), player.inventory.getStackInSlot(TOOL));
+    }
+
+    private static String translated(String name) {
+        String key = "gtie.terminal." + name;
+        String text = I18n.format(key);
+        check(!text.isEmpty() && !text.equals(key), "missing translation " + key);
+        return text;
+    }
+
+    // Read the live widget bindings as well as the packet. A missing reading must never render as zero EU.
+    private void verifyLabels(GuiContainerWrapper window, boolean empty) {
+        List<String> labels = new ArrayList<>();
+        for (IWidget child : window.getScreen()
+            .getMainPanel()
+            .getChildren()) {
+            if (child instanceof TextWidget<?> && child.isValid() && child.isEnabled()) {
+                // DynamicKey adds a reset code even to an empty cell.
+                String text = ((TextWidget<?>) child).getKey()
+                    .getFormatted();
+                labels.add(EnumChatFormatting.getTextWithoutFormattingCodes(text));
+            }
+        }
+        check(labels.contains(translated("empty")) == empty, "empty network message");
+        if (empty) return;
+        int status = labels.indexOf(translated("no_power"));
+        String position = x + " " + Y + " " + (z + 1) + " " + translated("face." + ForgeDirection.NORTH.ordinal());
+        check(
+            status > 0 && status + 1 < labels.size()
+                && labels.get(status - 1)
+                    .trim()
+                    .replaceAll(" +", " ")
+                    .equals(position)
+                && labels.get(status + 1)
+                    .isEmpty(),
+            "sensor position, localized status and blank energy cell");
     }
 
     @SubscribeEvent
@@ -210,22 +303,44 @@ public final class SurvivalClientSmoke {
                 .equals(owner) && !mc.playerController.isInCreativeMode(),
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
-        if (sent == ACTIONS.length) {
+        if ((!emptyChecked && sent == Action.OPEN_EMPTY.ordinal() + 1) || sent == ACTIONS.length) {
             if (!(mc.thePlayer.openContainer instanceof ModularContainer)
                 || !(mc.currentScreen instanceof GuiContainerWrapper)) return;
             ModularContainer container = (ModularContainer) mc.thePlayer.openContainer;
+            GuiContainerWrapper window = (GuiContainerWrapper) mc.currentScreen;
             TerminalUI.PageSync sync = (TerminalUI.PageSync) container.getSyncManager()
                 .findSyncHandlerNullable("telemetry", 0);
             TerminalProtocol page = sync == null ? null : sync.display();
             if (page == null) return;
             check(
-                ((GuiContainerWrapper) mc.currentScreen).inventorySlots == container
-                    && container.inventorySlots.isEmpty()
-                    && page.page.total == 0
-                    && page.page.rows.isEmpty()
+                window.inventorySlots == container && container.inventorySlots.isEmpty()
+                    && page.page.index == 0
                     && mc.thePlayer.getHeldItem() == null,
-                "read-only empty client page");
+                "read-only client page");
+            if (!emptyChecked) {
+                check(page.page.total == 0 && page.page.rows.isEmpty(), "empty client page");
+                if (++visible < 20) return;
+                verifyLabels(window, true);
+                emptyNonce = page.nonce;
+                mc.thePlayer.closeScreen();
+                emptyChecked = true;
+                visible = 0;
+                System.out.println("GTIE Survival: empty page confirmed");
+                return;
+            }
+            check(page.nonce != emptyNonce && page.page.total == 1 && page.page.rows.size() == 1, "new sensor page");
+            Row row = page.page.rows.get(0);
+            check(
+                row.x == x && row.y == Y
+                    && row.z == z + 1
+                    && row.face == ForgeDirection.NORTH.ordinal()
+                    && row.state == State.NO_POWER
+                    && !row.hasReading()
+                    && row.stored == -1
+                    && row.capacity == -1,
+                "north sensor without EU reading");
             if (++visible < 20) return;
+            verifyLabels(window, false);
             check(
                 mc.theWorld.getTileEntity(x - 1, Y, z) instanceof BaseMetaTileEntity
                     && ((BaseMetaTileEntity) mc.theWorld.getTileEntity(x - 1, Y, z)).getMetaTileID()
@@ -245,19 +360,24 @@ public final class SurvivalClientSmoke {
                 "return to main menu after shutdown");
             Files.createFile(Paths.get("survival-client.passed"));
             System.out.println(
-                "GTIE PASS: Survival client, seven interactions, owner, seven cables and tool, read-only terminal");
+                "GTIE PASS: Survival client, ten interactions, owner, cover consumed, north sensor NO_POWER, EU hidden");
             mc.shutdown();
             return;
         }
         if (mc.currentScreen != null || !mc.thePlayer.onGround) return;
         Action action = ACTIONS[sent];
+        boolean sneak = action == Action.INSTALL;
+        KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), sneak);
+        if (mc.thePlayer.isSneaking() != sneak) return;
         if (mc.thePlayer.inventory.currentItem != action.slot) {
             KeyBinding.onTick(mc.gameSettings.keyBindsHotbar[action.slot].getKeyCode());
             return;
         }
-        int tx = x + action.offset;
-        double dx = tx + 0.5 - mc.thePlayer.posX, dz = z + 0.5 - mc.thePlayer.posZ;
-        double dy = action.y + (action.y == Y ? 0.5 : 1) - mc.thePlayer.posY;
+        int tx = x + action.offset, tz = z + (action.onMachine() ? 1 : 0);
+        // The cable hides NORTH. Aim at the northern strip of the top face on GT's wrenching grid.
+        boolean top = action.onMachine() || action.y < Y;
+        double dx = tx + 0.5 - mc.thePlayer.posX, dz = tz + (action.onMachine() ? 0.125 : 0.5) - mc.thePlayer.posZ;
+        double dy = action.y + (top ? 1 : 0.5) - mc.thePlayer.posY;
         mc.thePlayer.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         mc.thePlayer.rotationPitch = (float) Math.toDegrees(Math.atan2(-dy, Math.hypot(dx, dz)));
         mc.entityRenderer.getMouseOver(1F);
@@ -266,8 +386,8 @@ public final class SurvivalClientSmoke {
             hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
                 && hit.blockX == tx
                 && hit.blockY == action.y
-                && hit.blockZ == z
-                && (action.y == Y || hit.sideHit == 1),
+                && hit.blockZ == tz
+                && (!top || hit.sideHit == ForgeDirection.UP.ordinal()),
             "client aim " + action);
         KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
         sent++;

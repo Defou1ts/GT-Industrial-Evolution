@@ -41,6 +41,7 @@
 - QA-001a / NET-003b added a dedicated test that deploys the crafted kit using Forge fake players in Survival mode. It checks item consumption, owner access, terminal readings across cable unbinding and rebinding, and safe shutdown after 40 powered ticks.
 - QA-001a / DATA-001b added a cold restart test for the crafted MV network. It checks the four saved identities, automatic rejoin without a tool, owner-only terminal updates and eight active ticks from one MV packet after a battery swap.
 - QA-001a / GUI-001a added an opt-in Survival client check for placement, binding and opening the terminal. It verifies owner identity and stack counts on the client and integrated server using supplied items.
+- QA-001a / NET-004a extended the Survival client check to install and bind a Monitoring Cover on a supplied MV Macerator. It checks the owner, face, item consumption and a single unpowered sensor row with a blank EU cell after reopening the terminal.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3
