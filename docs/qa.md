@@ -43,7 +43,16 @@ Keep the short idle run as a control. In a fresh directory run `gradle --no-daem
 3. Require at least two new `IDLE` pages at `960 / 8192`, then `NO_POWER` and a blank EU cell. Only the MK I runs out of energy. Expect 32 MV packets and 256 paid ticks.
 4. Repeat the shutdown and identity checks in step 6. Require both `survival-client.passed` and `survival-recipe.passed`. Check the stopped macerator for four dusts, cleared progress and 960 EU, the empty MK I and the buffer for 2176 EU and one spent cell.
 
-As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. Both modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+### Filtering a running machine
+
+Keep the unfiltered recipe as a control. In another fresh directory run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=filter`. Repeat with `en_US`, `ru_RU` and `de_DE`.
+
+1. After two `ACTIVE` updates the client cycles the state button in both directions and selects `IDLE` in one tick. Require the updating message and blank coordinates, status and EU in all 16 rows immediately.
+2. Expect two distinct replies with sequence 1, zero matches and no rows. Check the localized filter message against the language file. The empty-network message would be incorrect here.
+3. Reset with the `x` button. While waiting, all rows must stay blank. Require sequence 2 and one `ACTIVE` row with lower EU before the output arrives. The same window and nonce must survive both edits. The unfiltered sequence starts at 0.
+4. Require the same output, shutdown and saved balances as the recipe run, plus `survival-filter.passed`. The test invokes the live ModularUI2 button handlers. Mouse hit testing and visual layout still need manual checks.
+
+As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All three modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
 
 ## Controller, Monitoring Cover, cable and Configuration Tool smoke test
 

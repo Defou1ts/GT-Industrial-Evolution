@@ -98,6 +98,8 @@ public final class SurvivalClientSmoke {
     private GuiContainerWrapper sensorWindow;
     private long sensorNonce;
     private TerminalProtocol lastReading;
+    private final SurvivalFilterSmoke filter = Boolean.getBoolean("gtie.survivalFilter") ? new SurvivalFilterSmoke()
+        : null;
     private int livePages, activePages, finishedPages;
     private boolean lostPower;
 
@@ -260,7 +262,7 @@ public final class SurvivalClientSmoke {
                 .areItemStacksEqual(new ItemStack(GtieMod.configurationTool), player.inventory.getStackInSlot(TOOL));
     }
 
-    private static String translated(String name) {
+    static String translated(String name) {
         String key = "gtie.terminal." + name;
         String text = I18n.format(key);
         check(!text.isEmpty() && !text.equals(key), "missing translation " + key);
@@ -268,7 +270,7 @@ public final class SurvivalClientSmoke {
     }
 
     // Read the live widget bindings as well as the packet. A missing reading must never render as zero EU.
-    private void verifyLabels(GuiContainerWrapper window, Row row) {
+    static List<String> labels(GuiContainerWrapper window) {
         List<String> labels = new ArrayList<>();
         for (IWidget child : window.getScreen()
             .getMainPanel()
@@ -280,6 +282,11 @@ public final class SurvivalClientSmoke {
                 labels.add(EnumChatFormatting.getTextWithoutFormattingCodes(text));
             }
         }
+        return labels;
+    }
+
+    private void verifyLabels(GuiContainerWrapper window, Row row) {
+        List<String> labels = labels(window);
         check(labels.contains(translated("empty")) == (row == null), "empty network message");
         if (row == null) return;
         int status = labels.indexOf(
@@ -322,17 +329,14 @@ public final class SurvivalClientSmoke {
         livePages++;
     }
 
-    private boolean observePower(GuiContainerWrapper window, TerminalProtocol page) {
+    private boolean observePower(GuiContainerWrapper window, TerminalUI.PageSync sync, TerminalProtocol page) {
         if (sensorWindow == null) {
             sensorWindow = window;
             sensorNonce = page.nonce;
         }
-        check(
-            window == sensorWindow && page.nonce == sensorNonce
-                && page.nonce != emptyNonce
-                && page.page.total == 1
-                && page.page.rows.size() == 1,
-            "same sensor window");
+        check(window == sensorWindow && page.nonce == sensorNonce && page.nonce != emptyNonce, "same sensor window");
+        if (filter != null && filter.observe(window, sync, page)) return false;
+        check(page.page.total == 1 && page.page.rows.size() == 1, "one sensor");
         Row row = page.page.rows.get(0);
         check(row.x == x && row.y == Y && row.z == z + 1 && row.face == ForgeDirection.NORTH.ordinal(), "north sensor");
         if (row.hasReading()) {
@@ -341,6 +345,7 @@ public final class SurvivalClientSmoke {
                 observeReading(row);
                 verifyLabels(window, row);
                 lastReading = page;
+                if (filter != null && activePages == 2 && row.state == State.ACTIVE) filter.selectIdle(window, sync);
             }
             return false;
         }
@@ -357,6 +362,7 @@ public final class SurvivalClientSmoke {
         if (livePages == 0) return false;
         check(livePages >= 2, "repeated powered updates");
         if (SurvivalPowerSmoke.RECIPE) check(finishedPages >= 2, "missing completed recipe updates");
+        if (filter != null) check(filter.restored(), "missing active reading after reset");
         lostPower = true;
         verifyLabels(window, row);
         if (!depleted || ++visible < 20) return false;
@@ -440,7 +446,7 @@ public final class SurvivalClientSmoke {
                 System.out.println("GTIE Survival: empty page confirmed");
                 return;
             }
-            if (!observePower(window, page)) return;
+            if (!observePower(window, sync, page)) return;
             check(
                 mc.theWorld.getTileEntity(x - 1, Y, z) instanceof BaseMetaTileEntity
                     && ((BaseMetaTileEntity) mc.theWorld.getTileEntity(x - 1, Y, z)).getMetaTileID()
@@ -459,6 +465,7 @@ public final class SurvivalClientSmoke {
                 integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
                 "return to main menu after shutdown");
             if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
+            if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
             Files.createFile(Paths.get("survival-client.passed"));
             System.out
                 .println("GTIE PASS: Survival client, ten interactions, owner, cover consumed, live EU and safe stop");
