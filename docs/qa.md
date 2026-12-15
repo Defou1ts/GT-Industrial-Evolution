@@ -52,9 +52,18 @@ Keep the unfiltered recipe as a control. In another fresh directory run `gradle 
 3. Reset with the `x` button. While waiting, all rows must stay blank. Require sequence 2 and one `ACTIVE` row with lower EU before the output arrives. The same window and nonce must survive both edits. The unfiltered sequence starts at 0.
 4. In the same window, focus the coordinate field and type the machine's X Y Z with an extra trailing digit. Check that each accepted key hides the old result before the next client update. Expect two distinct empty pages at sequence 3 and the localized no-match message.
 5. Backspace must hide that message immediately. Press Enter and select `ACTIVE` in the same tick. Sequence 4 must return the original sensor with lower EU. Compare the logged coordinates with the saved SENSOR position. Reset with `x`. Require an empty field and backing value, all states and an `ACTIVE` reading at sequence 5 before processing ends.
-6. Require the same output, shutdown and saved balances as the recipe run, plus `survival-filter.passed`. The test uses the live ModularUI2 focus, key and button handlers with LWJGL 2. Mouse targeting, visual layout, LWJGL3ify text events and multi-page search still need separate checks.
+6. Require the same output, shutdown and saved balances as the recipe run, plus `survival-filter.passed`. The test uses the live ModularUI2 focus, key and button handlers with LWJGL 2. Mouse targeting, visual layout and LWJGL3ify text events still need separate checks.
 
-As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All three modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+### Searching across two pages
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=pages` on the same private display in a fresh directory for each of `en_US`, `ru_RU` and `de_DE`. Retain the single-machine idle, recipe and filter runs as controls.
+
+1. Repeat steps 1–4 of [Survival client placement](#survival-client-placement). Once the owner sees the unpowered machine, the integrated server adds 16 cables and 16 north-covered MV Macerators one level higher, extending east. These extra items and the finite GT input packets are supplied by the test.
+2. Require 17 reporting machines and the same read-only opening. The first page shows the original machine at 0 EU and 15 more at 128 EU each. All capacities are 8192 EU. Press `>` for the last host alone. Check the second-page footer and 45 empty cells. Record its X coordinate and press `<`.
+3. From page one type that X and press Enter. While waiting, all 48 cells must be blank. Require one result on one page at the recorded position. Reset with `x` and verify all 16 original rows and a total of 17 again. Compare the five logged footers (sequences 0 through 4) and IDLE text against the locale.
+4. After 128 paid ticks the MK I must stop. Require 16 NO_POWER rows with blank energy. After shutdown require `survival-pages.passed`, `survival-client.passed`, the saved level and registry. Match all 36 node UUIDs to their tiles or covers. Check the owner's inventory, 17 NORTH covers, the unique logged X on the last upper machine and unchanged machine balances.
+
+As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All four modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
 
 ## Controller, Monitoring Cover, cable and Configuration Tool smoke test
 

@@ -53,6 +53,7 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 @SideOnly(Side.CLIENT)
 public final class SurvivalClientSmoke {
 
+    private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
     private static final String WORLD = "gtie-survival";
     private static final int Y = 128, COVER = 4, MK = 5, CABLE = 6, TERMINAL = 7, TOOL = 8;
 
@@ -95,6 +96,8 @@ public final class SurvivalClientSmoke {
     // Only the two handshakes cross threads. The server owns the circuit and the client owns the GUI.
     private volatile boolean powerRequested, depleted;
     private SurvivalPowerSmoke power;
+    private SurvivalPageNetwork branch;
+    private SurvivalPagesSmoke pages;
     private GuiContainerWrapper sensorWindow;
     private long sensorNonce;
     private TerminalProtocol lastReading;
@@ -177,7 +180,7 @@ public final class SurvivalClientSmoke {
             confirmed = 0;
             System.out.println("GTIE Survival: supplied MV macerator and five stacks to integrated owner");
         }
-        if (powerRequested && !depleted) depleted = power.tick();
+        if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick();
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
         check(stacks(player, clicks), "server counts after " + ACTIONS[confirmed]);
@@ -222,11 +225,14 @@ public final class SurvivalClientSmoke {
                     && player.openContainer.canInteractWith(player)
                     && player.openContainer.inventorySlots.isEmpty(),
                 "authorized server terminal");
-            if (ACTIONS[confirmed] == Action.OPEN_SENSOR) power = new SurvivalPowerSmoke(
-                player,
-                base,
-                (BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1),
-                sensor);
+            if (ACTIONS[confirmed] == Action.OPEN_SENSOR) {
+                if (PAGES) branch = new SurvivalPageNetwork(player, base, terminal);
+                else power = new SurvivalPowerSmoke(
+                    player,
+                    base,
+                    (BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1),
+                    sensor);
+            }
         }
         System.out.println("GTIE Survival: server confirmed " + ACTIONS[confirmed]);
         confirmed = clicks;
@@ -335,6 +341,7 @@ public final class SurvivalClientSmoke {
             sensorNonce = page.nonce;
         }
         check(window == sensorWindow && page.nonce == sensorNonce && page.nonce != emptyNonce, "same sensor window");
+        if (pages != null) return pages.observe(window, sync, page, depleted);
         if (filter != null && filter.observe(window, sync, page)) return false;
         check(page.page.total == 1 && page.page.rows.size() == 1, "one sensor");
         Row row = page.page.rows.get(0);
@@ -356,6 +363,7 @@ public final class SurvivalClientSmoke {
             if (++visible < 20) return false;
             verifyLabels(window, row);
             visible = 0;
+            if (PAGES) pages = new SurvivalPagesSmoke(row);
             powerRequested = true;
             return false;
         }
@@ -432,7 +440,7 @@ public final class SurvivalClientSmoke {
             if (page == null) return;
             check(
                 window.inventorySlots == container && container.inventorySlots.isEmpty()
-                    && page.page.index == 0
+                    && (page.page.index == 0 || pages != null)
                     && mc.thePlayer.getHeldItem() == null,
                 "read-only client page");
             if (!emptyChecked) {
@@ -466,6 +474,7 @@ public final class SurvivalClientSmoke {
                 "return to main menu after shutdown");
             if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
             if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
+            if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
             Files.createFile(Paths.get("survival-client.passed"));
             System.out
                 .println("GTIE PASS: Survival client, ten interactions, owner, cover consumed, live EU and safe stop");
@@ -501,7 +510,7 @@ public final class SurvivalClientSmoke {
         sent++;
     }
 
-    private static void check(boolean valid, String message) {
+    static void check(boolean valid, String message) {
         if (!valid) throw new AssertionError("GTIE Survival: " + message);
     }
 }

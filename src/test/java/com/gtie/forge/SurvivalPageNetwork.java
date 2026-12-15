@@ -1,0 +1,115 @@
+package com.gtie.forge;
+
+import static com.gtie.forge.SurvivalClientSmoke.check;
+
+import java.util.UUID;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+import gregtech.api.covers.CoverPlacer;
+import gregtech.api.covers.CoverRegistry;
+import gregtech.api.enums.ItemList;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
+/** Integrated server only. Extend the player's network without replacing the open terminal. */
+final class SurvivalPageNetwork {
+
+    private final EntityPlayerMP player;
+    private final Container window;
+    private final World world;
+    private final UUID owner;
+    private final BaseMetaTileEntity base;
+    private final MTEIndustrialController root;
+    private final TerminalTile terminal;
+    private final IndustrialNetwork network;
+    private final BaseMetaTileEntity[] hosts = new BaseMetaTileEntity[16];
+    private int ticks;
+
+    SurvivalPageNetwork(EntityPlayerMP player, BaseMetaTileEntity base, TerminalTile terminal) {
+        this.player = player;
+        window = player.openContainer;
+        world = player.worldObj;
+        owner = player.getUniqueID();
+        this.base = base;
+        root = (MTEIndustrialController) base.getMetaTileEntity();
+        this.terminal = terminal;
+        network = terminal.network();
+    }
+
+    boolean tick() {
+        check(
+            player.openContainer == window && window.canInteractWith(player)
+                && window.inventorySlots.isEmpty()
+                && terminal.network() == network
+                && terminal.ownedBy(owner)
+                && root.serves(network)
+                && network.canEdit(owner),
+            "same owner, network and open server terminal");
+
+        // One topology edit per tick. Give GT time to initialize the last host before placing covers.
+        int step = ticks++;
+        if (step < hosts.length) extend(step);
+        if (step >= 25 && step < 25 + hosts.length) install(hosts[step - 25]);
+        int elapsed = step - 45;
+        if (elapsed < 0) return false;
+
+        // Finite MV packets through the GT input. The single-machine controls test physical battery power.
+        if (elapsed < 16) check(base.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "MV packet");
+        int paid = Math.min(128, elapsed);
+        check(
+            base.getStoredEU() == Math.min(16, elapsed + 1) * 128 - paid * 16
+                && base.isActive() == (elapsed > 0 && elapsed <= 128),
+            "page fixture controller balance");
+        if (elapsed == 16) {
+            GtTelemetryAdapter adapter = new GtTelemetryAdapter(world, owner);
+            check(
+                network.boundNodes()
+                    .size() == 36 && network.sensorCount() == 17
+                    && network.hasReportingMachines(
+                        owner,
+                        GtieMod.TELEMETRY.tick(),
+                        17,
+                        sensor -> adapter.verified(network, sensor) != null),
+                "17 verified reporting machines");
+            System.out.println("GTIE Survival: 17 live sensors on 17 owned MV macerators");
+        }
+        return elapsed >= 133;
+    }
+
+    private void extend(int index) {
+        // A second level, directly above the player's cable and host, running east.
+        int x = base.xCoord + 1 + index, y = base.yCoord + 1, z = base.zCoord;
+        place(new ItemStack(GtieMod.dataCable), x, y, z);
+        check(root.bindCable(owner, new Pos(0, x, y, z)), "extend cable " + index);
+        place(ItemList.Machine_MV_Macerator.get(1L), x, y, z + 1);
+        hosts[index] = (BaseMetaTileEntity) world.getTileEntity(x, y, z + 1);
+        hosts[index].setFrontFacing(ForgeDirection.SOUTH);
+    }
+
+    private void place(ItemStack stack, int x, int y, int z) {
+        check(
+            world.blockExists(x, y, z) && world.isAirBlock(x, y, z)
+                && ((ItemBlock) stack.getItem()).placeBlockAt(stack, player, world, x, y, z, 1, 0.5F, 0.5F, 0.5F, 0),
+            "expand in loaded air");
+    }
+
+    private void install(BaseMetaTileEntity host) {
+        ItemStack item = new ItemStack(GtieMod.monitoringCover);
+        CoverPlacer placer = CoverRegistry.getCoverPlacer(item);
+        ForgeDirection face = ForgeDirection.NORTH;
+        check(placer.isCoverPlaceable(face, item, host), "free NORTH face");
+        placer.placeCover(player, item, host, face);
+        check(
+            root.configureSensor(owner, new Pos(0, host.xCoord, host.yCoord, host.zCoord), face, false),
+            "bind monitoring cover");
+        check(host.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "idle host energy");
+    }
+}

@@ -36,26 +36,8 @@ final class SurvivalFilterSmoke {
         } else if (sequence == 2) {
             System.out.println("GTIE Survival: reset restored ACTIVE, same window, sequence 0 -> 1 -> 2");
             coordinates = row.x + " " + row.y + " " + row.z;
-            search = field(window);
-            search.getContext()
-                .focus(search);
-            check(
-                search.isFocused() && search.getText()
-                    .isEmpty(),
-                "focus empty coordinate field");
             // An extra digit makes the complete XYZ string longer than the only possible match.
-            String missing = coordinates + "9";
-            for (char c : missing.toCharArray()) {
-                int key = c == '-' ? Keyboard.KEY_MINUS
-                    : c == ' ' ? Keyboard.KEY_SPACE : Keyboard.getKeyIndex(String.valueOf(c));
-                check(search.onKeyPressed(c, key) == Interactable.Result.SUCCESS, "coordinate input");
-                check(sync.display() == null, "old reading visible after typing coordinates");
-            }
-            check(
-                search.getText()
-                    .equals(missing),
-                "typed missing coordinate");
-            blank(window, "updating");
+            search = typeCoordinates(window, sync, coordinates + "9");
             sequence = 3;
         } else if (sequence == 4) {
             check(
@@ -151,7 +133,29 @@ final class SurvivalFilterSmoke {
         return false;
     }
 
-    private static void reset(GuiContainerWrapper window, PageSync sync) {
+    static TextFieldWidget typeCoordinates(GuiContainerWrapper window, PageSync sync, String text) {
+        TextFieldWidget search = field(window);
+        search.getContext()
+            .focus(search);
+        check(
+            search.isFocused() && search.getText()
+                .isEmpty(),
+            "focus empty coordinate field");
+        for (char c : text.toCharArray()) {
+            int key = c == '-' ? Keyboard.KEY_MINUS
+                : c == ' ' ? Keyboard.KEY_SPACE : Keyboard.getKeyIndex(String.valueOf(c));
+            check(search.onKeyPressed(c, key) == Interactable.Result.SUCCESS, "coordinate input");
+            check(sync.display() == null, "old reading visible after typing coordinates");
+        }
+        check(
+            search.getText()
+                .equals(text),
+            "typed coordinates");
+        blank(window, "updating");
+        return search;
+    }
+
+    static void reset(GuiContainerWrapper window, PageSync sync) {
         press(button(window, "x"), 0);
         check(
             sync.feed.query()
@@ -187,7 +191,7 @@ final class SurvivalFilterSmoke {
         }
     }
 
-    private static ButtonWidget<?> button(GuiContainerWrapper window, String caption) {
+    static ButtonWidget<?> button(GuiContainerWrapper window, String caption) {
         for (IWidget child : window.getScreen()
             .getMainPanel()
             .getChildren()) {
@@ -201,7 +205,7 @@ final class SurvivalFilterSmoke {
         throw new AssertionError("Missing terminal button " + caption);
     }
 
-    private static void press(ButtonWidget<?> button, int mouse) {
+    static void press(ButtonWidget<?> button, int mouse) {
         check(button.onMousePressed(mouse) == Interactable.Result.SUCCESS, "button press");
         button.onMouseRelease(mouse);
     }
