@@ -1,0 +1,203 @@
+package com.gtie.forge;
+
+import static com.gtie.forge.NetworkMilestone.DIAGNOSE;
+import static com.gtie.forge.NetworkMilestone.EXPAND;
+import static com.gtie.forge.NetworkMilestone.TELEMETRY;
+import static com.gtie.forge.SurvivalClientSmoke.check;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.client.event.GuiScreenEvent;
+
+import betterquesting.api.api.QuestingAPI;
+import betterquesting.api.properties.NativeProps;
+import betterquesting.api.questing.IQuest;
+import betterquesting.api2.cache.QuestCache;
+import betterquesting.api2.client.gui.controls.PanelButtonQuest;
+import betterquesting.api2.client.gui.panels.IGuiCanvas;
+import betterquesting.api2.client.gui.panels.IGuiPanel;
+import betterquesting.api2.client.gui.panels.lists.CanvasQuestLine;
+import betterquesting.client.gui2.GuiQuestLines;
+import betterquesting.handlers.SaveLoadHandler;
+import betterquesting.questing.QuestDatabase;
+import betterquesting.questing.QuestLineDatabase;
+import betterquesting.storage.QuestSettings;
+import bq_standard.handlers.EventHandler;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+
+/** Integrated BQ shares its databases with the local client. Only the server supplies items and changes quests. */
+public final class SurvivalQuestSmoke {
+
+    // NORMAL visibility shows the unlocked root and its four immediate successors on a fresh profile.
+    private static final Set<UUID> FIRST = new HashSet<>(
+        Arrays.asList(
+            QuestWorldSmoke.TRANSCEIVER,
+            QuestWorldSmoke.CABLE,
+            QuestWorldSmoke.COVER,
+            QuestWorldSmoke.TOOL,
+            QuestWorldSmoke.PROCESSOR));
+
+    private final QuestDatabase db = QuestDatabase.INSTANCE;
+    private final QuestLineDatabase lines = QuestLineDatabase.INSTANCE;
+    private UUID owner;
+    private volatile boolean installed, seen, complete;
+    private int ticks, wait;
+
+    void install(EntityPlayerMP player) {
+        owner = player.getUniqueID();
+        check(owner.equals(QuestingAPI.getQuestingUUID(player)), "server quest owner");
+        check(
+            db.isEmpty() && lines.isEmpty() && !QuestSettings.INSTANCE.getProperty(NativeProps.EDIT_MODE),
+            "fresh BQ world outside edit mode");
+        QuestChapter chapter = new QuestChapter(new File(System.getProperty("gtie.survivalQuests")));
+        check(chapter.appendTo(db, lines) == QuestChapter.Result.ADDED, "install network line");
+        SaveLoadHandler.INSTANCE.markDirty();
+        installed = true;
+    }
+
+    boolean retrieved(EntityPlayerMP player) {
+        if (!seen) return false;
+        check(++ticks <= 540, "waiting for seven BQ retrievals");
+        if (ticks == 1) {
+            check(
+                player.inventory.getStackInSlot(9) == null && player.inventory.getStackInSlot(10) == null,
+                "empty component slots");
+            player.inventory.setInventorySlotContents(9, new ItemStack(GtieMod.dataTransceiver, 2));
+            player.inventory.setInventorySlotContents(10, new ItemStack(GtieMod.controlProcessor, 2));
+            player.inventoryContainer.detectAndSendChanges();
+        }
+        // Request an inventory scan as prerequisites unlock. BQ handles detection and its own passive completion pass.
+        if (ticks % 20 == 1) EventHandler.schedulePlayerInventoryCheck(player);
+        int count = 0;
+        for (IQuest quest : db.values()) {
+            if (quest.isComplete(owner)) count++;
+        }
+        if (ticks % 60 == 0) System.out.println("GTIE BQ Survival: " + count + " retrievals after " + ticks + " ticks");
+        if (count < 7) return false;
+        for (NetworkMilestone event : NetworkMilestone.values()) {
+            IQuest quest = db.get(event.quest);
+            check(
+                !quest.isComplete(owner) && !quest.getTasks()
+                    .getValue(0)
+                    .isComplete(owner),
+                "early event " + event);
+        }
+        check(
+            count == 7
+                && ItemStack
+                    .areItemStacksEqual(player.inventory.getStackInSlot(9), new ItemStack(GtieMod.dataTransceiver, 2))
+                && ItemStack.areItemStacksEqual(
+                    player.inventory.getStackInSlot(10),
+                    new ItemStack(GtieMod.controlProcessor, 2)),
+            "non-consuming BQ retrievals");
+        System.out.println("GTIE BQ Survival: seven retrievals before placement");
+        return true;
+    }
+
+    void afterPower() {
+        if (complete) return;
+        check(++wait <= 120, "waiting for automatic BQ telemetry completion");
+        if (!db.get(TELEMETRY.quest)
+            .isComplete(owner)) return;
+        QuestClientSmoke.verifyProgress(db, owner, 10, "integrated server");
+        check(
+            db.get(DIAGNOSE.quest)
+                .isUnlocked(owner)
+                && !db.get(EXPAND.quest)
+                    .isUnlocked(owner),
+            "diagnosis available, expansion locked");
+        complete = true;
+    }
+
+    // Client thread only. Wait for a rendered frame, not just the construction of the screen.
+    private GuiQuestLines screen;
+    private boolean drawn;
+
+    @SubscribeEvent
+    public void drawn(GuiScreenEvent.DrawScreenEvent.Post event) {
+        if (screen != null && event.gui == screen) drawn = true;
+    }
+
+    boolean beforePlacement(Minecraft client) throws IOException {
+        if (seen || !installed) return false;
+        if (client.thePlayer != null && (client.currentScreen == null || client.currentScreen == screen)
+            && inspect(client, false)) seen = true;
+        return true;
+    }
+
+    boolean review(Minecraft client) throws IOException {
+        if (!complete) return false;
+        if (screen == null) client.thePlayer.closeScreen();
+        return inspect(client, true);
+    }
+
+    private boolean inspect(Minecraft client, boolean finished) throws IOException {
+        if (screen == null) {
+            check(owner.equals(QuestingAPI.getQuestingUUID(client.thePlayer)), "client quest owner");
+            screen = new GuiQuestLines(null);
+            drawn = false;
+            client.displayGuiScreen(screen);
+            return false;
+        }
+        check(client.currentScreen == screen, "live quest screen");
+        if (!drawn) return false;
+        QuestClientSmoke.verifyChapter(db, lines, client.gameSettings.language);
+        CanvasQuestLine canvas = findLine(screen);
+        check(canvas != null && canvas.getQuestLine() == lines.get(QuestChapter.LINE), "network line on screen");
+        Set<UUID> visible = new HashSet<>();
+        for (PanelButtonQuest button : canvas.getQuestButtons()) {
+            Map.Entry<UUID, IQuest> entry = button.getStoredValue();
+            check(visible.add(entry.getKey()) && db.get(entry.getKey()) == entry.getValue(), "live quest button");
+        }
+        for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
+            check(
+                visible.contains(entry.getKey()) == QuestCache.isQuestShown(entry.getValue(), owner, client.thePlayer),
+                "quest visibility " + entry.getKey());
+            IQuest quest = entry.getValue();
+            if (!finished) check(
+                !quest.isComplete(owner) && !quest.getTasks()
+                    .getValue(0)
+                    .isComplete(owner),
+                "fresh owner");
+        }
+        check(visible.equals(finished ? db.keySet() : FIRST), "quest buttons");
+        if (finished) QuestClientSmoke.verifyProgress(db, owner, 10, "client");
+        System.out.println(
+            "GTIE BQ Survival: " + client.gameSettings.language
+                + " rendered "
+                + visible.size()
+                + " buttons, "
+                + (finished ? 10 : 0)
+                + " complete");
+        client.displayGuiScreen(null);
+        screen = null;
+        return true;
+    }
+
+    private static CanvasQuestLine findLine(IGuiCanvas parent) {
+        for (IGuiPanel child : parent.getChildren()) {
+            if (child instanceof CanvasQuestLine) return (CanvasQuestLine) child;
+            if (child instanceof IGuiCanvas) {
+                CanvasQuestLine line = findLine((IGuiCanvas) child);
+                if (line != null) return line;
+            }
+        }
+        return null;
+    }
+
+    void verifySave(Path directory, String locale) throws IOException {
+        QuestDatabase saved = QuestClientSmoke.readChapter(directory, locale);
+        QuestClientSmoke.readProgress(saved, directory, owner, 10);
+        System.out.println("GTIE PASS: BQ Survival, twelve quests, ten owner completions in stopped save");
+    }
+}

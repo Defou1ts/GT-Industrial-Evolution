@@ -108,6 +108,9 @@ public final class SurvivalClientSmoke {
         ? new SurvivalInterruptionSmoke()
         : null;
     private final SurvivalStaleSmoke stale = Boolean.getBoolean("gtie.survivalStale") ? new SurvivalStaleSmoke() : null;
+    private final SurvivalQuestSmoke quests = System.getProperty("gtie.survivalQuests") == null ? null
+        : new SurvivalQuestSmoke();
+    private boolean reviewing;
     private int livePages, activePages, finishedPages;
     private boolean lostPower;
 
@@ -117,6 +120,7 @@ public final class SurvivalClientSmoke {
             .bus()
             .register(test);
         MinecraftForge.EVENT_BUS.register(test);
+        if (test.quests != null) MinecraftForge.EVENT_BUS.register(test.quests);
     }
 
     @SubscribeEvent
@@ -194,10 +198,16 @@ public final class SurvivalClientSmoke {
             player.inventory.setInventorySlotContents(TERMINAL, new ItemStack(GtieMod.terminal));
             player.inventory.setInventorySlotContents(TOOL, new ItemStack(GtieMod.configurationTool));
             player.inventoryContainer.detectAndSendChanges();
-            confirmed = 0;
+            if (quests == null) confirmed = 0;
+            else quests.install(player);
             System.out.println("GTIE Survival: supplied MV macerator and five stacks to integrated owner");
         }
+        if (quests != null && serverTicks >= 50 && confirmed < 0 && quests.retrieved(player)) {
+            check(stacks(player, 0), "equipment after BQ retrievals");
+            confirmed = 0;
+        }
         if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick(stale);
+        if (quests != null && depleted) quests.afterPower();
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
         check(stacks(player, clicks), "server counts after " + ACTIONS[confirmed]);
@@ -449,6 +459,11 @@ public final class SurvivalClientSmoke {
             return;
         }
         check(++clientTicks < 1200, "timeout sent=" + sent + " confirmed=" + confirmed);
+        if (quests != null && quests.beforePlacement(mc)) return;
+        if (reviewing) {
+            if (quests.review(mc)) finish(mc);
+            return;
+        }
         if (sent != confirmed || mc.thePlayer == null || mc.theWorld == null || mc.thePlayer.posY < Y) return;
         check(
             mc.thePlayer.getUniqueID()
@@ -498,25 +513,8 @@ public final class SurvivalClientSmoke {
                     && mc.theWorld.getBlock(x, Y, z) == GtieMod.dataCable
                     && mc.theWorld.getBlock(x + 1, Y, z) == GtieMod.terminal,
                 "client blocks after server confirmation");
-            done = true;
-            // Follow GuiIngameMenu's Save and Quit path. loadWorld(null) waits for the server to stop.
-            MinecraftServer integrated = mc.getIntegratedServer();
-            mc.thePlayer.closeScreen();
-            mc.theWorld.sendQuittingDisconnectingPacket();
-            mc.loadWorld(null);
-            mc.displayGuiScreen(new GuiMainMenu());
-            check(
-                integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
-                "return to main menu after shutdown");
-            if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
-            if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
-            if (stale != null) Files.createFile(Paths.get("survival-stale.passed"));
-            if (interruption != null) Files.createFile(Paths.get("survival-interrupt.passed"));
-            if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
-            Files.createFile(Paths.get("survival-client.passed"));
-            System.out
-                .println("GTIE PASS: Survival client, ten interactions, owner, cover consumed, live EU and safe stop");
-            mc.shutdown();
+            if (quests == null) finish(mc);
+            else reviewing = true;
             return;
         }
         if (mc.currentScreen != null || !mc.thePlayer.onGround) return;
@@ -546,6 +544,32 @@ public final class SurvivalClientSmoke {
             "client aim " + action);
         KeyBinding.onTick(mc.gameSettings.keyBindUseItem.getKeyCode());
         sent++;
+    }
+
+    private void finish(Minecraft mc) throws IOException {
+        done = true;
+        // Follow GuiIngameMenu's Save and Quit path. loadWorld(null) waits for the server to stop.
+        MinecraftServer integrated = mc.getIntegratedServer();
+        mc.thePlayer.closeScreen();
+        mc.theWorld.sendQuittingDisconnectingPacket();
+        mc.loadWorld(null);
+        mc.displayGuiScreen(new GuiMainMenu());
+        check(
+            integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
+            "return to main menu after shutdown");
+        if (quests != null) {
+            quests.verifySave(Paths.get("saves", WORLD, "betterquesting"), mc.gameSettings.language);
+            Files.createFile(Paths.get("survival-quests.passed"));
+        }
+        if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
+        if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
+        if (stale != null) Files.createFile(Paths.get("survival-stale.passed"));
+        if (interruption != null) Files.createFile(Paths.get("survival-interrupt.passed"));
+        if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
+        Files.createFile(Paths.get("survival-client.passed"));
+        System.out
+            .println("GTIE PASS: Survival client, ten interactions, owner, cover consumed, live EU and safe stop");
+        mc.shutdown();
     }
 
     static void check(boolean valid, String message) {

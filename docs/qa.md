@@ -81,7 +81,17 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=stale` on
 3. In the same read-only window expect repeated ACTIVE pages followed by at least two distinct STALE pages. Check the position, face and translated `gtie.terminal.stale` label. Both wire energy fields must be -1 and the energy cell must be blank. A connection warning or loss of the row fails the run. Require ACTIVE again with the lower balance before the recipe finishes.
 4. Check the ordinary recipe output, power loss and [saved balances](#running-the-macerator-in-the-open-terminal). Require `survival-stale.passed` plus the recipe and client markers.
 
-As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All six modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+### Live Survival quest line
+
+Use the [isolated Survival client](#survival-client-placement) with a fresh directory and default BQ settings. Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=quests` once each for `en_US`, `ru_RU` and `de_DE`. This opt-in recipe variant adds BetterQuesting 3.8.92-GTNH and test-only translations. Keep the [detached snapshot reader](#client-check-of-the-three-solo-saves) and the ordinary `recipe` mode without BQ as controls.
+
+1. The integrated server must see empty quest and line registries and edit mode off. The first rendered chapter must show the transceiver and its four immediate successors, with no quest or task complete. Require 12 matching IDs, 15 links, 26 translations, five localized event labels and no rewards.
+2. The server adds two Data Transceivers and two Control Processors to empty slots alongside the five supplied equipment stacks. It requests BQ inventory checks every 20 ticks while the prerequisites unlock. Require all seven retrievals before placement, no item consumption and no early event.
+3. Repeat all ten interactions and the [quartz run](#running-the-macerator-in-the-open-terminal). BQ must credit the owner with power, connection and telemetry. On the second rendered screen require all twelve quest buttons and exactly ten completions. Diagnosis is available and expansion is locked.
+4. After Save and Quit, reload the stopped database and the local owner's progress in detached registries. Require the same ten completed quests and tasks, positive timestamps and no claims or foreign credit. Require `GTIE PASS: BQ Survival`, `survival-quests.passed` and both ordinary recipe markers. The final inventory retains the two extra stacks.
+5. Test a malformed profile only on a copy of the [seven stopped snapshots](#client-check-of-the-three-solo-saves). Add a second entry for the same player in a completed task's `completeUsers` list. The detached reader must reject the duplicate even if BQ would discard it.
+
+As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All seven modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
 
 ## Controller, Monitoring Cover, cable and Configuration Tool smoke test
 
@@ -286,7 +296,7 @@ This opt-in test uses `run/gtie-quest-client`. Gradle regenerates the translatio
 
 For each language the test reads the chapter from `verified` and loads the owner's progress from `saved`, `restored`, `control`, `repaired`, `repair-control`, `expanded` and `verified` in that order. Reloading `saved` and `verified` again must give 7 and 12 completions in the same detached registry. Check the owner's exact task and quest IDs and absence of credit for the test stranger. On a separate copy replace the expansion row in `verified` with a duplicate of the connection row. Expect failure even though there are still twelve entries. Compare the stopped snapshots before and after the run.
 
-This tests local BQ deserialization and translations. A real login, network sync, quest screen rendering and Survival still need separate checks.
+This tests local BQ deserialization and translations. See the [live Survival quest line](#live-survival-quest-line) for the integrated client. Dedicated login and remote synchronization need separate checks.
 
 ## Populated BetterQuesting world
 

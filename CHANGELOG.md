@@ -49,6 +49,7 @@
 - GUI-001a/b and QA-001a added a Survival client test with 17 bound MV machines. It verifies both page turns, a coordinate search for the last machine from page one, reset and loss of power in the same terminal window.
 - GUI-001b and QA-001a added a Survival terminal test for a five-second gap in updates during a real MV recipe. It checks the localized warning, blank rows and fresh energy after recovery in the same window.
 - GUI-001b, NET-004b and QA-001a added a Survival test for delayed polling. It checks that ACTIVE expires after 100 ticks, STALE hides energy while updates continue and the next poll restores the running machine's actual balance.
+- QUEST-001a and QA-001a added an opt-in BetterQuesting Survival client test. It checks the rendered chapter before placement and after processing, then verifies the local owner's ten completions in the stopped save. The solo reader now rejects inconsistent task IDs, duplicate owners and unexpected claims.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

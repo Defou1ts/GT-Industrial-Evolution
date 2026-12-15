@@ -84,12 +84,33 @@ public final class QuestClientSmoke {
         client.gameSettings.language = locale;
         client.refreshResources();
 
-        NBTTagCompound saved = read(snapshots.resolve("verified/betterquesting/QuestDatabase.json"));
+        QuestDatabase db = readChapter(snapshots.resolve("verified/betterquesting"), locale);
+        // Reuse the registry in both directions to expose stale completion flags.
+        progress(db, "saved", 7);
+        progress(db, "restored", 10);
+        progress(db, "control", 10);
+        progress(db, "repaired", 11);
+        progress(db, "repair-control", 11);
+        progress(db, "expanded", 12);
+        progress(db, "verified", 12);
+        progress(db, "saved", 7);
+        progress(db, "verified", 12);
+        System.out
+            .println("GTIE PASS: BQ client " + locale + " 26 strings, five tasks, 15 links, 7/10/10/11/11/12/12/7/12");
+    }
+
+    static QuestDatabase readChapter(Path directory, String locale) throws IOException {
+        NBTTagCompound saved = read(directory.resolve("QuestDatabase.json"));
         check("3.8.92-GTNH".equals(saved.getString("build")), "unexpected BQ version");
         QuestDatabase db = new QuestDatabase();
         db.readFromNBT(saved.getTagList("questDatabase", 10), false);
         QuestLineDatabase lines = new QuestLineDatabase();
         lines.readFromNBT(saved.getTagList("questLines", 10), false);
+        verifyChapter(db, lines, locale);
+        return db;
+    }
+
+    static void verifyChapter(QuestDatabase db, QuestLineDatabase lines, String locale) throws IOException {
         UUID id = QuestChapter.LINE;
         IQuestLine line = lines.get(id);
         check(lines.size() == 1 && line != null && lines.getOrderIndex(id) == 0, "line order");
@@ -141,32 +162,56 @@ public final class QuestClientSmoke {
             String key = task.getUnlocalisedName();
             translated(labels, key, QuestTranslation.translate(key));
         }
-
-        // Reuse the registry in both directions to expose stale completion flags.
-        progress(db, "saved", 7);
-        progress(db, "restored", 10);
-        progress(db, "control", 10);
-        progress(db, "repaired", 11);
-        progress(db, "repair-control", 11);
-        progress(db, "expanded", 12);
-        progress(db, "verified", 12);
-        progress(db, "saved", 7);
-        progress(db, "verified", 12);
-        System.out
-            .println("GTIE PASS: BQ client " + locale + " 26 strings, five tasks, 15 links, 7/10/10/11/11/12/12/7/12");
     }
 
     private void progress(QuestDatabase db, String name, int count) throws IOException {
-        NBTTagCompound data = read(snapshots.resolve(name + "/betterquesting/QuestProgress/" + OWNER + ".json"));
+        readProgress(db, snapshots.resolve(name + "/betterquesting"), OWNER, count);
+    }
+
+    static void readProgress(QuestDatabase db, Path directory, UUID owner, int count) throws IOException {
+        String name = directory.toString();
+        NBTTagCompound data = read(directory.resolve("QuestProgress/" + owner + ".json"));
         NBTTagList records = data.getTagList("questProgress", 10);
         // BQ only replaces rows present in the input. A missing ID would retain credit from the last snapshot.
         Set<UUID> remaining = new HashSet<>(db.keySet());
         for (int i = 0; i < records.tagCount(); i++) {
-            UUID id = NBTConverter.UuidValueType.QUEST.readId(records.getCompoundTagAt(i));
+            NBTTagCompound row = records.getCompoundTagAt(i);
+            UUID id = NBTConverter.UuidValueType.QUEST.readId(row);
             check(remaining.remove(id), name + " unknown or duplicate quest " + id);
+            checkSoloCredit(row, db.get(id), owner);
         }
         check(remaining.isEmpty(), "missing progress " + name);
         db.readProgressFromNBT(records, false);
+        verifyProgress(db, owner, count, name);
+    }
+
+    // Validate the raw rows before BQ can collapse duplicate users or ignore an unexpected task.
+    private static void checkSoloCredit(NBTTagCompound row, IQuest quest, UUID owner) {
+        NBTTagList tasks = row.getTagList("tasks", 10);
+        NBTTagCompound task = tasks.getCompoundTagAt(0);
+        check(
+            tasks.tagCount() == 1 && quest.getTasks()
+                .getValue(0)
+                .getFactoryID()
+                .toString()
+                .equals(task.getString("taskID")),
+            "saved task identity");
+        NBTTagList users = task.getTagList("completeUsers", 8);
+        NBTTagList completed = row.getTagList("completed", 10);
+        check(users.tagCount() == completed.tagCount() && users.tagCount() <= 1, "solo completion count");
+        if (users.tagCount() == 0) return;
+        NBTTagCompound credit = completed.getCompoundTagAt(0);
+        check(
+            owner.toString()
+                .equals(credit.getString("uuid"))
+                && owner.toString()
+                    .equals(users.getStringTagAt(0))
+                && credit.getLong("timestamp") > 0
+                && !credit.getBoolean("claimed"),
+            "owner completion without claim");
+    }
+
+    static void verifyProgress(QuestDatabase db, UUID owner, int count, String name) {
         Set<UUID> completed = new HashSet<>(QuestWorldSmoke.SAVED);
         if (count >= 10) {
             completed.addAll(TELEMETRY.parents);
@@ -183,7 +228,7 @@ public final class QuestClientSmoke {
             ITask task = quest.getTasks()
                 .getValue(0);
             boolean done = completed.contains(id);
-            check(quest.isComplete(OWNER) == done && task.isComplete(OWNER) == done, name + " owner " + id);
+            check(quest.isComplete(owner) == done && task.isComplete(owner) == done, name + " owner " + id);
             check(!quest.isComplete(OTHER) && !task.isComplete(OTHER), name + " foreign " + id);
         }
     }
