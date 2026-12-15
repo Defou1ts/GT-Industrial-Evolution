@@ -41,6 +41,7 @@ import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
@@ -93,7 +94,7 @@ public final class SurvivalClientSmoke {
     private int menuTicks, clientTicks, sent, visible;
     private boolean started, emptyChecked, done;
     private long emptyNonce;
-    // Only the two handshakes cross threads. The server owns the circuit and the client owns the GUI.
+    // The power handshakes cross threads. The server owns the circuit and the client owns the GUI.
     private volatile boolean powerRequested, depleted;
     private SurvivalPowerSmoke power;
     private SurvivalPageNetwork branch;
@@ -102,6 +103,9 @@ public final class SurvivalClientSmoke {
     private long sensorNonce;
     private TerminalProtocol lastReading;
     private final SurvivalFilterSmoke filter = Boolean.getBoolean("gtie.survivalFilter") ? new SurvivalFilterSmoke()
+        : null;
+    private final SurvivalInterruptionSmoke interruption = Boolean.getBoolean("gtie.survivalInterrupt")
+        ? new SurvivalInterruptionSmoke()
         : null;
     private int livePages, activePages, finishedPages;
     private boolean lostPower;
@@ -129,6 +133,12 @@ public final class SurvivalClientSmoke {
                 && event.entityPlayer.isSneaking() == (target == Action.INSTALL),
             "server target " + target);
         clicks++;
+    }
+
+    // Run after GtieMod advances the telemetry clock and before the player container sends updates.
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void beforePlayers(TickEvent.ServerTickEvent event) {
+        if (interruption != null && event.phase == TickEvent.Phase.START) interruption.beforePlayers();
     }
 
     @SubscribeEvent
@@ -226,6 +236,7 @@ public final class SurvivalClientSmoke {
                     && player.openContainer.inventorySlots.isEmpty(),
                 "authorized server terminal");
             if (ACTIONS[confirmed] == Action.OPEN_SENSOR) {
+                if (interruption != null) interruption.attach(player);
                 if (PAGES) branch = new SurvivalPageNetwork(player, base, terminal);
                 else power = new SurvivalPowerSmoke(
                     player,
@@ -352,6 +363,7 @@ public final class SurvivalClientSmoke {
                 observeReading(row);
                 verifyLabels(window, row);
                 lastReading = page;
+                if (interruption != null) interruption.reading(window, page, activePages);
                 if (filter != null && row.state == State.ACTIVE) filter.afterReading(window, sync, row, activePages);
             }
             return false;
@@ -370,6 +382,7 @@ public final class SurvivalClientSmoke {
         if (livePages == 0) return false;
         check(livePages >= 2, "repeated powered updates");
         if (SurvivalPowerSmoke.RECIPE) check(finishedPages >= 2, "missing completed recipe updates");
+        if (interruption != null) check(interruption.recovered(), "missing live recovery after interruption");
         if (filter != null) check(filter.restored(), "missing active reading after search reset");
         lostPower = true;
         verifyLabels(window, row);
@@ -437,7 +450,16 @@ public final class SurvivalClientSmoke {
             TerminalUI.PageSync sync = (TerminalUI.PageSync) container.getSyncManager()
                 .findSyncHandlerNullable("telemetry", 0);
             TerminalProtocol page = sync == null ? null : sync.display();
-            if (page == null) return;
+            if (page == null) {
+                if (interruption != null && powerRequested) {
+                    check(
+                        window == sensorWindow && window.inventorySlots == container
+                            && container.inventorySlots.isEmpty(),
+                        "same read-only window during interruption");
+                    interruption.missing(window, sync);
+                }
+                return;
+            }
             check(
                 window.inventorySlots == container && container.inventorySlots.isEmpty()
                     && (page.page.index == 0 || pages != null)
@@ -474,6 +496,7 @@ public final class SurvivalClientSmoke {
                 "return to main menu after shutdown");
             if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
             if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
+            if (interruption != null) Files.createFile(Paths.get("survival-interrupt.passed"));
             if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
             Files.createFile(Paths.get("survival-client.passed"));
             System.out

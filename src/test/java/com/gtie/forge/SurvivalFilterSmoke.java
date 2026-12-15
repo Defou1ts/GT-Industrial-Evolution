@@ -178,7 +178,7 @@ final class SurvivalFilterSmoke {
         return restored;
     }
 
-    private static void blank(GuiContainerWrapper window, String message) {
+    static void blank(GuiContainerWrapper window, String message) {
         List<String> labels = SurvivalClientSmoke.labels(window);
         check(labels.contains(translated(message)) && !labels.contains(translated("empty")), message);
         int header = labels.indexOf(translated("energy"));

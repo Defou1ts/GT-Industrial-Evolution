@@ -47,6 +47,7 @@
 - QA-001a / GUI-001b tests state filtering and reset during a live MV recipe in the Survival client. It checks that pending queries hide old readings and reset restores the running machine in the same window.
 - GUI-001b fixed a delay that left old terminal readings visible until the next client tick after editing coordinates. The Survival test now covers a missing coordinate, Backspace, a matching ACTIVE filter and reset.
 - GUI-001a/b and QA-001a added a Survival client test with 17 bound MV machines. It verifies both page turns, a coordinate search for the last machine from page one, reset and loss of power in the same terminal window.
+- GUI-001b and QA-001a added a Survival terminal test for a five-second gap in updates during a real MV recipe. It checks the localized warning, blank rows and fresh energy after recovery in the same window.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3
