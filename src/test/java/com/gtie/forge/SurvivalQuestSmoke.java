@@ -52,6 +52,8 @@ public final class SurvivalQuestSmoke {
     private UUID owner;
     private volatile boolean installed, seen, complete;
     private int ticks, wait;
+    private final int expected = SurvivalClientSmoke.REPAIR ? 11 : 10;
+    private Map<UUID, Long> original, repaired;
 
     void install(EntityPlayerMP player) {
         owner = player.getUniqueID();
@@ -104,18 +106,49 @@ public final class SurvivalQuestSmoke {
         return true;
     }
 
-    void afterPower() {
-        if (complete) return;
-        check(++wait <= 120, "waiting for automatic BQ telemetry completion");
+    boolean readyToBreak() {
         if (!db.get(TELEMETRY.quest)
-            .isComplete(owner)) return;
-        QuestClientSmoke.verifyProgress(db, owner, 10, "integrated server");
+            .isComplete(owner)) return false;
+        QuestClientSmoke.verifyProgress(db, owner, 10, "before cable removal");
         check(
             db.get(DIAGNOSE.quest)
                 .isUnlocked(owner)
                 && !db.get(EXPAND.quest)
                     .isUnlocked(owner),
-            "diagnosis available, expansion locked");
+            "diagnosis ready");
+        original = QuestClientSmoke.credits(db, owner, 10);
+        return true;
+    }
+
+    void checkDiagnosis(boolean recovered) {
+        IQuest quest = db.get(DIAGNOSE.quest);
+        check(
+            quest.getTasks()
+                .getValue(0)
+                .isComplete(owner) == recovered,
+            "diagnosis requires a fresh paid sample");
+        if (!recovered) check(!quest.isComplete(owner), "early diagnosis credit");
+    }
+
+    void afterPower() {
+        if (complete) return;
+        check(++wait <= 120, "waiting for automatic BQ completion");
+        if (!db.get(SurvivalClientSmoke.REPAIR ? DIAGNOSE.quest : TELEMETRY.quest)
+            .isComplete(owner)) return;
+        QuestClientSmoke.verifyProgress(db, owner, expected, "integrated server");
+        check(
+            db.get(DIAGNOSE.quest)
+                .isUnlocked(owner)
+                && db.get(EXPAND.quest)
+                    .isUnlocked(owner) == SurvivalClientSmoke.REPAIR,
+            "next unlock");
+        if (SurvivalClientSmoke.REPAIR) {
+            repaired = QuestClientSmoke.credits(db, owner, expected);
+            check(
+                repaired.entrySet()
+                    .containsAll(original.entrySet()),
+                "changed earlier credit");
+        }
         complete = true;
     }
 
@@ -186,13 +219,13 @@ public final class SurvivalQuestSmoke {
                 "fresh owner");
         }
         check(visible.equals(finished ? db.keySet() : FIRST), "quest buttons");
-        if (finished) QuestClientSmoke.verifyProgress(db, owner, 10, "client");
+        if (finished) QuestClientSmoke.verifyProgress(db, owner, expected, "client");
         System.out.println(
             "GTIE BQ Survival: " + client.gameSettings.language
                 + " rendered "
                 + visible.size()
                 + " buttons, "
-                + (finished ? 10 : 0)
+                + (finished ? expected : 0)
                 + " complete");
         client.displayGuiScreen(null);
         screen = null;
@@ -212,7 +245,12 @@ public final class SurvivalQuestSmoke {
 
     void verifySave(Path directory, String locale) throws IOException {
         QuestDatabase saved = QuestClientSmoke.readChapter(directory, locale);
-        QuestClientSmoke.readProgress(saved, directory, owner, 10);
+        QuestClientSmoke.readProgress(saved, directory, owner, expected);
+        if (SurvivalClientSmoke.REPAIR) {
+            check(repaired.equals(QuestClientSmoke.credits(saved, owner, expected)), "changed diagnosis save");
+            System.out.println("GTIE PASS: BQ repair, ten original timestamps and diagnosis, expansion pending");
+            return;
+        }
         System.out.println("GTIE PASS: BQ Survival, twelve quests, ten owner completions in stopped save");
     }
 }

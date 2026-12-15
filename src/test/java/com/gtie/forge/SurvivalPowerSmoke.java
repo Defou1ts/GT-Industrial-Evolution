@@ -21,11 +21,14 @@ final class SurvivalPowerSmoke {
 
     static final boolean RECIPE = Boolean.getBoolean("gtie.survivalRecipe");
     static final int MACHINE_EU = RECIPE ? SurvivalRecipeSmoke.INITIAL : 128, MACHINE_CAPACITY = 8192;
-    private static final int CHARGE = (RECIPE ? 48 : 21) * 134;
-    private static final int PACKETS = RECIPE ? 32 : 5, REMAINING = RECIPE ? 2176 : 2122;
+    private static final boolean REPAIR = SurvivalClientSmoke.REPAIR;
+    // Leave time for passive BQ completion, replacement and a second terminal session.
+    private static final int CHARGE = (REPAIR ? 72 : RECIPE ? 48 : 21) * 134;
+    private static final int PACKETS = REPAIR ? 57 : RECIPE ? 32 : 5;
+    private static final int REMAINING = REPAIR ? 2094 : RECIPE ? 2176 : 2122;
 
     private final EntityPlayerMP player;
-    private final Container window;
+    private Container window;
     private final UUID sensor;
     private final BaseMetaTileEntity controller, machine, buffer;
     private final MTEBasicBatteryBuffer source;
@@ -57,9 +60,15 @@ final class SurvivalPowerSmoke {
         source = (MTEBasicBatteryBuffer) buffer.getMetaTileEntity();
     }
 
-    boolean tick(SurvivalStaleSmoke stale) {
-        check(++ticks < (RECIPE ? 360 : 120), "timeout");
-        check(player.openContainer == window && window.canInteractWith(player), "same authorized terminal");
+    void reopened() {
+        window = player.openContainer;
+    }
+
+    boolean tick(SurvivalStaleSmoke stale, SurvivalRepairSmoke repair) {
+        check(++ticks < (REPAIR ? 560 : RECIPE ? 360 : 120), "timeout");
+        if (repair == null || !repair.changingWindow()) {
+            check(player.openContainer == window && window.canInteractWith(player), "same authorized terminal");
+        }
         // Finish charging before activation. No more machine input is allowed during processing.
         if (ticks * 128 < MACHINE_EU) {
             check(
@@ -99,7 +108,7 @@ final class SurvivalPowerSmoke {
             check(++paid <= PACKETS * 8 && stopped == 0, "unexpected active tick");
             if (stale != null && stale.deferred()) {
                 stale.checkDeferred(sample, machine);
-            } else {
+            } else if (repair == null || !repair.disconnected(sample)) {
                 check(
                     sample != null && sample.state == (machine.isActive() ? State.ACTIVE : State.IDLE)
                         && sample.tick == GtieMod.TELEMETRY.tick()
@@ -108,6 +117,7 @@ final class SurvivalPowerSmoke {
                         && sample.reading.capacityEU == machine.getEUCapacity(),
                     "fresh paid reading");
                 if (stale != null) stale.afterFresh(paid, sample);
+                if (repair != null) repair.afterFresh(sample);
             }
         } else {
             check(

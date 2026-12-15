@@ -51,6 +51,7 @@
 - GUI-001b, NET-004b and QA-001a added a Survival test for delayed polling. It checks that ACTIVE expires after 100 ticks, STALE hides energy while updates continue and the next poll restores the running machine's actual balance.
 - QUEST-001a and QA-001a added an opt-in BetterQuesting Survival client test. It checks the rendered chapter before placement and after processing, then verifies the local owner's ten completions in the stopped save. The solo reader now rejects inconsistent task IDs, duplicate owners and unexpected claims.
 - QUEST-001b and QA-001a added a cold client restart on a private copy of a Survival quest world. The test checks the original owner's inventory, ten completion timestamps, rendered chapter, MK I and four network nodes after reload. The offline checker now compares two stopped client saves by UUID.
+- QUEST-001b and QA-001a added a Survival client repair test. The owner sees a localized cable fault, replaces and binds the cable, then recovers the live reading. The stopped save must contain the replacement and exactly one additional quest completion.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

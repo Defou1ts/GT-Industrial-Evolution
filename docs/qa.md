@@ -91,7 +91,17 @@ Use the [isolated Survival client](#survival-client-placement) with a fresh dire
 4. After Save and Quit, reload the stopped database and the local owner's progress in detached registries. Require the same ten completed quests and tasks, positive timestamps and no claims or foreign credit. Require `GTIE PASS: BQ Survival`, `survival-quests.passed` and both ordinary recipe markers. The final inventory retains the two extra stacks.
 5. Test a malformed profile only on a copy of the [seven stopped snapshots](#client-check-of-the-three-solo-saves). Add a second entry for the same player in a completed task's `completeUsers` list. The detached reader must reject the duplicate even if BQ would discard it.
 
-As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All seven modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All Survival client modes use supplied equipment and exclude resource acquisition, external authentication and a second player. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+
+### Survival cable diagnosis
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
+
+1. Supply a finite 9648 EU lithium cell. Complete the quartz recipe, show two post-recipe IDLE updates and wait for ten owner completions. Record the timestamps. The server removes the sensor cable without a drop to simulate a fault. The terminal must stay connected and the machine must stay loaded.
+2. Require two distinct unfiltered DISCONNECTED responses for that same sensor. Check the localized status, blank energy widget and both wire values of -1. Close the window. Use the player's hotbar and Use key to place a spare cable on the same block, bind it with the selected Configuration Tool and reopen the terminal empty-handed.
+3. Require a new cable UUID. Before polling, the diagnosis task must still be incomplete, including after binding. Only the first fresh paid reading may complete the task. Verify a different window and nonce and two new IDLE updates at 960 / 8192 EU. Expect 13 server-confirmed interactions, six cables left, 57 MV packets, 456 paid ticks, 2094 EU in the buffer, an empty MK I and a final blank NO_POWER row.
+4. Require 11 completed quests and tasks among 12 rendered buttons. Expansion must be unlocked and incomplete. After Save and Quit compare all eleven unclaimed timestamps, including the original ten. The saved registry must match the four repaired members and exclude the old cable. Require `GTIE PASS: BQ repair`, `survival-repair.passed` and both recipe and client markers.
+5. Preserve the stopped folder. Reuse and a lone repair marker must block a fresh run. The [ten-completion reader](#cold-restart-of-a-survival-quest-world) must refuse a repair fixture. Keep the ordinary `quests` mode as its input.
 
 ### Cold restart of a Survival quest world
 

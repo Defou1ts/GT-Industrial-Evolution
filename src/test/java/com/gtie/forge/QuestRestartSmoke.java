@@ -7,7 +7,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,7 +27,6 @@ import com.gtie.domain.NetworkRegistry;
 
 import betterquesting.api.api.QuestingAPI;
 import betterquesting.api.properties.NativeProps;
-import betterquesting.api.questing.IQuest;
 import betterquesting.questing.QuestDatabase;
 import betterquesting.storage.QuestSettings;
 import bq_standard.handlers.EventHandler;
@@ -47,7 +46,7 @@ public final class QuestRestartSmoke {
     private final SurvivalQuestSmoke book = new SurvivalQuestSmoke();
     private UUID owner;
     private NBTTagList inventory;
-    private IndustrialNetwork network;
+    private List<Node> expectedNodes;
     private Map<UUID, Long> timestamps;
     private int menuTicks, clientTicks, serverTicks;
     private boolean started, done;
@@ -116,10 +115,12 @@ public final class QuestRestartSmoke {
         if (serverTicks == 1 || serverTicks % 60 == 0 || serverTicks == 270) {
             check(inventory.equals(player.inventory.writeToNBT(new NBTTagList())), "server inventory changed");
             QuestClientSmoke.verifyProgress(QuestDatabase.INSTANCE, owner, 10, "live restart");
-            check(timestamps.equals(credits(QuestDatabase.INSTANCE)), "changed live credit");
+            check(
+                timestamps.equals(QuestClientSmoke.credits(QuestDatabase.INSTANCE, owner, 10)),
+                "changed live credit");
         }
         if (serverTicks != 270) return;
-        IndustrialNetwork live = checkNetwork(NetworkSavedData.get(player.worldObj));
+        IndustrialNetwork live = checkNetwork(NetworkSavedData.get(player.worldObj), owner, expectedNodes);
         IGregTechTileEntity tile = GtTelemetryAdapter.ownedMachine(player.worldObj, live.controllerPosition(), owner);
         check(
             tile != null && tile.getMetaTileEntity() instanceof MTEIndustrialController
@@ -157,19 +158,23 @@ public final class QuestRestartSmoke {
             inventory = items;
         }
         check(owner.equals(id) && inventory.equals(items), "saved owner or inventory changed");
-        NetworkSavedData data = new NetworkSavedData(NetworkSavedData.KEY);
-        data.readFromNBT(read("data/gtie_networks.dat").getCompoundTag("data"));
-        IndustrialNetwork saved = checkNetwork(data.registry());
-        if (!started) network = saved;
+        IndustrialNetwork saved = savedNetwork(owner, expectedNodes);
+        if (!started) expectedNodes = saved.boundNodes();
         Path directory = SAVE.resolve("betterquesting");
         QuestDatabase db = QuestClientSmoke.readChapter(directory, locale);
         QuestClientSmoke.readProgress(db, directory, owner, 10);
-        Map<UUID, Long> current = credits(db);
+        Map<UUID, Long> current = QuestClientSmoke.credits(db, owner, 10);
         if (!started) timestamps = current;
         check(timestamps.equals(current), "changed saved credit");
     }
 
-    private IndustrialNetwork checkNetwork(NetworkRegistry registry) {
+    static IndustrialNetwork savedNetwork(UUID owner, List<Node> expected) throws IOException {
+        NetworkSavedData data = new NetworkSavedData(NetworkSavedData.KEY);
+        data.readFromNBT(read("data/gtie_networks.dat").getCompoundTag("data"));
+        return checkNetwork(data.registry(), owner, expected);
+    }
+
+    private static IndustrialNetwork checkNetwork(NetworkRegistry registry, UUID owner, List<Node> expected) {
         check(
             registry != null && registry.networks()
                 .size() == 1,
@@ -181,25 +186,12 @@ public final class QuestRestartSmoke {
             owner.equals(current.owner()) && current.boundNodes()
                 .size() == 4 && current.sensorCount() == 1,
             "saved network owner and membership");
-        if (network != null) {
-            for (Node original : network.boundNodes())
+        if (expected != null) {
+            check(expected.size() == 4, "four expected members");
+            for (Node original : expected)
                 check(original.matches(current.node(original.id)), "changed saved node " + original.kind);
         }
         return current;
-    }
-
-    private Map<UUID, Long> credits(QuestDatabase db) {
-        Map<UUID, Long> result = new HashMap<>();
-        for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
-            NBTTagCompound credit = entry.getValue()
-                .getCompletionInfo(owner);
-            if (credit == null) continue;
-            // hasClaimed() always returns true for reward-free quests in BQ 3.8.92.
-            check(!credit.getBoolean("claimed") && credit.getLong("timestamp") > 0, "unexpected saved claim");
-            result.put(entry.getKey(), credit.getLong("timestamp"));
-        }
-        check(result.size() == 10, "ten original credits");
-        return result;
     }
 
     private static NBTTagCompound read(String name) throws IOException {

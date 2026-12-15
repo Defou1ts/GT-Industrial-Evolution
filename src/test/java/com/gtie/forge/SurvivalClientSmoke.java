@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -54,6 +55,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 @SideOnly(Side.CLIENT)
 public final class SurvivalClientSmoke {
 
+    static final boolean REPAIR = Boolean.getBoolean("gtie.survivalRepair");
+    private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
     private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
     private static final String WORLD = "gtie-survival";
     private static final int Y = 128, COVER = 4, MK = 5, CABLE = 6, TERMINAL = 7, TOOL = 8;
@@ -62,19 +65,27 @@ public final class SurvivalClientSmoke {
 
         PLACE_MK(-1, MK, Y - 1),
         PLACE_CABLE(0, CABLE, Y - 1),
-        PLACE_TERMINAL(1, TERMINAL, Y - 1),
+        PLACE_TERMINAL(TERMINAL_X, TERMINAL_Z, TERMINAL, Y - 1),
         SELECT(-1, TOOL, Y),
         BIND_CABLE(0, TOOL, Y),
-        BIND_TERMINAL(1, TOOL, Y),
-        OPEN_EMPTY(1, MK, Y),
-        INSTALL(0, COVER, Y),
-        BIND_SENSOR(0, TOOL, Y),
-        OPEN_SENSOR(1, MK, Y);
+        BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
+        OPEN_EMPTY(TERMINAL_X, TERMINAL_Z, MK, Y),
+        INSTALL(0, 1, COVER, Y),
+        BIND_SENSOR(0, 1, TOOL, Y),
+        OPEN_SENSOR(TERMINAL_X, TERMINAL_Z, MK, Y),
+        REPLACE(0, CABLE, Y - 1),
+        REBIND(0, TOOL, Y),
+        REOPEN(TERMINAL_X, TERMINAL_Z, MK, Y);
 
-        final int offset, slot, y;
+        final int offset, depth, slot, y;
 
         Action(int offset, int slot, int y) {
+            this(offset, 0, slot, y);
+        }
+
+        Action(int offset, int depth, int slot, int y) {
             this.offset = offset;
+            this.depth = depth;
             this.slot = slot;
             this.y = y;
         }
@@ -84,7 +95,8 @@ public final class SurvivalClientSmoke {
         }
     }
 
-    private static final Action[] ACTIONS = Action.values();
+    private static final Action[] ACTIONS = REPAIR ? Action.values()
+        : Arrays.copyOf(Action.values(), Action.REPLACE.ordinal());
 
     // The server publishes coordinates and identity once, then acknowledges each interaction after it settles.
     private volatile int confirmed = -1;
@@ -110,7 +122,8 @@ public final class SurvivalClientSmoke {
     private final SurvivalStaleSmoke stale = Boolean.getBoolean("gtie.survivalStale") ? new SurvivalStaleSmoke() : null;
     private final SurvivalQuestSmoke quests = System.getProperty("gtie.survivalQuests") == null ? null
         : new SurvivalQuestSmoke();
-    private boolean reviewing;
+    private final SurvivalRepairSmoke repair = REPAIR ? new SurvivalRepairSmoke(quests) : null;
+    private boolean reviewing, replacing;
     private int livePages, activePages, finishedPages;
     private boolean lostPower;
 
@@ -133,7 +146,7 @@ public final class SurvivalClientSmoke {
             owner.equals(event.entityPlayer.getUniqueID()) && event.entityPlayer.inventory.currentItem == target.slot
                 && event.x == x + target.offset
                 && event.y == target.y
-                && event.z == z + (target.onMachine() ? 1 : 0)
+                && event.z == z + target.depth
                 && (!target.onMachine() || event.face == ForgeDirection.UP.ordinal())
                 && event.entityPlayer.isSneaking() == (target == Action.INSTALL),
             "server target " + target);
@@ -149,7 +162,9 @@ public final class SurvivalClientSmoke {
     // The loaded controller already submitted this tick. Run before GtieMod finishes the polling queue.
     @SubscribeEvent(priority = EventPriority.HIGH)
     public void beforePolling(TickEvent.ServerTickEvent event) {
-        if (stale != null && event.phase == TickEvent.Phase.END) stale.beforePolling();
+        if (event.phase != TickEvent.Phase.END) return;
+        if (stale != null) stale.beforePolling();
+        if (repair != null) repair.beforePolling();
     }
 
     @SubscribeEvent
@@ -206,23 +221,27 @@ public final class SurvivalClientSmoke {
             check(stacks(player, 0), "equipment after BQ retrievals");
             confirmed = 0;
         }
-        if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick(stale);
+        if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick(stale, repair);
         if (quests != null && depleted) quests.afterPower();
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
-        check(stacks(player, clicks), "server counts after " + ACTIONS[confirmed]);
+        Action action = ACTIONS[confirmed];
+        check(stacks(player, clicks), "server counts after " + action);
         BaseMetaTileEntity base = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
         check(
             base != null && base.getMetaTileEntity() instanceof MTEIndustrialController
                 && owner.equals(base.getOwnerUuid()),
             "MK I owner");
         DataCableTile cable = DataCableTile.loadedAt(world, x, Y, z);
-        TerminalTile terminal = (TerminalTile) NetworkTile.loadedAt(world, x + 1, Y, z, Kind.TERMINAL);
+        TerminalTile terminal = (TerminalTile) NetworkTile
+            .loadedAt(world, x + TERMINAL_X, Y, z + TERMINAL_Z, Kind.TERMINAL);
         if (clicks > Action.PLACE_CABLE.ordinal()) check(cable != null && cable.ownedBy(owner), "cable owner");
         if (clicks > Action.PLACE_TERMINAL.ordinal())
             check(terminal != null && terminal.ownedBy(owner), "terminal owner");
-        if (clicks > Action.BIND_CABLE.ordinal()) check(cable.connected(), "tool cable binding");
-        if (clicks > Action.BIND_TERMINAL.ordinal()) {
+        if (action == Action.REPLACE) {
+            repair.placed(cable);
+        } else if (clicks > Action.BIND_CABLE.ordinal()) check(cable.connected(), "tool cable binding");
+        if (clicks > Action.BIND_TERMINAL.ordinal() && action != Action.REPLACE) {
             IndustrialNetwork network = terminal.network();
             MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
             boolean bound = clicks > Action.BIND_SENSOR.ordinal();
@@ -235,7 +254,7 @@ public final class SurvivalClientSmoke {
                     && root.serves(network),
                 "one connected network");
             if (clicks > Action.INSTALL.ordinal()) verifyCover(world);
-            if (bound) {
+            if (bound && clicks <= Action.OPEN_SENSOR.ordinal() + 1) {
                 Snapshot sample = root.sensorSnapshot(owner, sensor);
                 check(
                     network.connected(sensor) && sample != null
@@ -245,14 +264,19 @@ public final class SurvivalClientSmoke {
                     "connected sensor without power");
             }
         }
-        if (ACTIONS[confirmed] == Action.OPEN_EMPTY || ACTIONS[confirmed] == Action.OPEN_SENSOR) {
+        if (action == Action.OPEN_EMPTY || action == Action.OPEN_SENSOR || action == Action.REOPEN) {
             check(
                 player.getHeldItem() == null && player.openContainer instanceof ModularContainer
                     && ((ModularContainer) player.openContainer).getGuiData() instanceof TerminalUI.Opening
                     && player.openContainer.canInteractWith(player)
                     && player.openContainer.inventorySlots.isEmpty(),
                 "authorized server terminal");
-            if (ACTIONS[confirmed] == Action.OPEN_SENSOR) {
+            if (action == Action.REOPEN) {
+                repair.reopened(player, terminal, cable);
+                power.reopened();
+            }
+            if (action == Action.OPEN_SENSOR) {
+                if (repair != null) repair.attach(player, terminal, cable, sensor);
                 if (interruption != null) interruption.attach(player);
                 if (stale != null) stale.attach(terminal.network());
                 if (PAGES) branch = new SurvivalPageNetwork(player, base, terminal);
@@ -263,7 +287,7 @@ public final class SurvivalClientSmoke {
                     sensor);
             }
         }
-        System.out.println("GTIE Survival: server confirmed " + ACTIONS[confirmed]);
+        System.out.println("GTIE Survival: server confirmed " + action);
         confirmed = clicks;
     }
 
@@ -283,13 +307,13 @@ public final class SurvivalClientSmoke {
     }
 
     private static boolean stacks(EntityPlayer player, int count) {
+        int cables = count <= Action.PLACE_CABLE.ordinal() ? 8 : count > Action.REPLACE.ordinal() ? 6 : 7;
         return ItemStack.areItemStacksEqual(
             count > Action.INSTALL.ordinal() ? null : new ItemStack(GtieMod.monitoringCover),
             player.inventory.getStackInSlot(COVER))
             && ItemStack.areItemStacksEqual(count == 0 ? controller() : null, player.inventory.getStackInSlot(MK))
-            && ItemStack.areItemStacksEqual(
-                new ItemStack(GtieMod.dataCable, count < 2 ? 8 : 7),
-                player.inventory.getStackInSlot(CABLE))
+            && ItemStack
+                .areItemStacksEqual(new ItemStack(GtieMod.dataCable, cables), player.inventory.getStackInSlot(CABLE))
             && ItemStack.areItemStacksEqual(
                 count < 3 ? new ItemStack(GtieMod.terminal) : null,
                 player.inventory.getStackInSlot(TERMINAL))
@@ -375,6 +399,17 @@ public final class SurvivalClientSmoke {
         check(page.page.total == 1 && page.page.rows.size() == 1, "one sensor");
         Row row = page.page.rows.get(0);
         check(row.x == x && row.y == Y && row.z == z + 1 && row.face == ForgeDirection.NORTH.ordinal(), "north sensor");
+        if (repair != null && row.state == State.DISCONNECTED) {
+            check(!replacing && !row.hasReading() && row.stored == -1 && row.capacity == -1, "hidden EU during split");
+            verifyLabels(window, row);
+            if (repair.observeSplit(page)) {
+                System.out.println("GTIE Survival: two " + translated("disconnected") + " pages with blank EU");
+                Minecraft.getMinecraft().thePlayer.closeScreen();
+                sensorWindow = null;
+                replacing = true;
+            }
+            return false;
+        }
         if (stale != null && page != lastReading && stale.observe(window, page, lastReading)) {
             verifyLabels(window, row);
             return false;
@@ -385,6 +420,10 @@ public final class SurvivalClientSmoke {
                 observeReading(row);
                 verifyLabels(window, row);
                 lastReading = page;
+                if (repair != null && finishedPages >= 2) {
+                    if (replacing) repair.observeReopened(page);
+                    else repair.idleAfterOutput();
+                }
                 if (interruption != null) interruption.reading(window, page, activePages);
                 if (filter != null && row.state == State.ACTIVE) filter.afterReading(window, sync, row, activePages);
             }
@@ -407,11 +446,12 @@ public final class SurvivalClientSmoke {
         if (stale != null) check(stale.recovered(), "missing recovery after stale sample");
         if (interruption != null) check(interruption.recovered(), "missing live recovery after interruption");
         if (filter != null) check(filter.restored(), "missing active reading after search reset");
+        if (repair != null) repair.verify();
         lostPower = true;
         verifyLabels(window, row);
         if (!depleted || ++visible < 20) return false;
         System.out.println(
-            "GTIE Survival: same window, " + livePages
+            (REPAIR ? "GTIE Survival: repaired branch, " : "GTIE Survival: same window, ") + livePages
                 + " powered updates, "
                 + activePages
                 + " active, "
@@ -458,7 +498,7 @@ public final class SurvivalClientSmoke {
                 new WorldSettings(42L, WorldSettings.GameType.SURVIVAL, false, false, WorldType.FLAT));
             return;
         }
-        check(++clientTicks < 1200, "timeout sent=" + sent + " confirmed=" + confirmed);
+        check(++clientTicks < (REPAIR ? 1500 : 1200), "timeout sent=" + sent + " confirmed=" + confirmed);
         if (quests != null && quests.beforePlacement(mc)) return;
         if (reviewing) {
             if (quests.review(mc)) finish(mc);
@@ -470,7 +510,9 @@ public final class SurvivalClientSmoke {
                 .equals(owner) && !mc.playerController.isInCreativeMode(),
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
-        if ((!emptyChecked && sent == Action.OPEN_EMPTY.ordinal() + 1) || sent == ACTIONS.length) {
+        if ((!emptyChecked && sent == Action.OPEN_EMPTY.ordinal() + 1)
+            || (!replacing && sent == Action.OPEN_SENSOR.ordinal() + 1)
+            || sent == ACTIONS.length) {
             if (!(mc.thePlayer.openContainer instanceof ModularContainer)
                 || !(mc.currentScreen instanceof GuiContainerWrapper)) return;
             ModularContainer container = (ModularContainer) mc.thePlayer.openContainer;
@@ -511,7 +553,7 @@ public final class SurvivalClientSmoke {
                     && ((BaseMetaTileEntity) mc.theWorld.getTileEntity(x - 1, Y, z)).getMetaTileID()
                         == MTEIndustrialController.ID
                     && mc.theWorld.getBlock(x, Y, z) == GtieMod.dataCable
-                    && mc.theWorld.getBlock(x + 1, Y, z) == GtieMod.terminal,
+                    && mc.theWorld.getBlock(x + TERMINAL_X, Y, z + TERMINAL_Z) == GtieMod.terminal,
                 "client blocks after server confirmation");
             if (quests == null) finish(mc);
             else reviewing = true;
@@ -526,9 +568,10 @@ public final class SurvivalClientSmoke {
             KeyBinding.onTick(mc.gameSettings.keyBindsHotbar[action.slot].getKeyCode());
             return;
         }
-        int tx = x + action.offset, tz = z + (action.onMachine() ? 1 : 0);
+        int tx = x + action.offset, tz = z + action.depth;
         // The cable hides NORTH. Aim at the northern strip of the top face on GT's wrenching grid.
-        boolean top = action.onMachine() || action.y < Y;
+        // In the repair layout the terminal stands in front of the controller.
+        boolean top = action.onMachine() || action.y < Y || (REPAIR && action == Action.SELECT);
         double dx = tx + 0.5 - mc.thePlayer.posX, dz = tz + (action.onMachine() ? 0.125 : 0.5) - mc.thePlayer.posZ;
         double dy = action.y + (top ? 1 : 0.5) - mc.thePlayer.posY;
         mc.thePlayer.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
@@ -557,9 +600,10 @@ public final class SurvivalClientSmoke {
         check(
             integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
             "return to main menu after shutdown");
+        if (repair != null) repair.verifySave(owner);
         if (quests != null) {
             quests.verifySave(Paths.get("saves", WORLD, "betterquesting"), mc.gameSettings.language);
-            Files.createFile(Paths.get("survival-quests.passed"));
+            Files.createFile(Paths.get(REPAIR ? "survival-repair.passed" : "survival-quests.passed"));
         }
         if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));
         if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
@@ -567,8 +611,9 @@ public final class SurvivalClientSmoke {
         if (interruption != null) Files.createFile(Paths.get("survival-interrupt.passed"));
         if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
         Files.createFile(Paths.get("survival-client.passed"));
-        System.out
-            .println("GTIE PASS: Survival client, ten interactions, owner, cover consumed, live EU and safe stop");
+        System.out.println(
+            "GTIE PASS: Survival client, " + (REPAIR ? "thirteen" : "ten")
+                + " interactions, owner, cover consumed, live EU and safe stop");
         mc.shutdown();
     }
 

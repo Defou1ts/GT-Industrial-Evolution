@@ -1,0 +1,157 @@
+package com.gtie.forge;
+
+import static com.gtie.forge.SurvivalClientSmoke.check;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.UUID;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
+import net.minecraft.world.WorldServer;
+
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Snapshot;
+import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalProtocol;
+
+/** The server removes one live cable. Only the client may replace it and use the tool. */
+final class SurvivalRepairSmoke {
+
+    private final SurvivalQuestSmoke quests;
+    private volatile boolean finishedRecipe, sawSplit;
+
+    SurvivalRepairSmoke(SurvivalQuestSmoke quests) {
+        this.quests = quests;
+    }
+
+    // Integrated server. The terminal is directly adjacent to the MK I, outside the interrupted branch.
+    private WorldServer world;
+    private TerminalTile terminal;
+    private IndustrialNetwork network;
+    private UUID sensor, original;
+    private Pos position;
+    private Container first;
+    private boolean broken, restored;
+    private List<Node> repairedNodes;
+    private DataCableTile replacement;
+
+    void attach(EntityPlayerMP player, TerminalTile tile, DataCableTile cable, UUID id) {
+        world = (WorldServer) player.worldObj;
+        first = player.openContainer;
+        terminal = tile;
+        network = tile.network();
+        original = cable.nodeId();
+        position = network.node(original).pos;
+        sensor = id;
+    }
+
+    void beforePolling() {
+        if (broken && !restored) quests.checkDiagnosis(false);
+    }
+
+    boolean changingWindow() {
+        return sawSplit && repairedNodes == null;
+    }
+
+    boolean disconnected(Snapshot sample) {
+        if (!broken || restored || network.connected(sensor)) return false;
+        check(
+            terminal.connected() && network.isLoaded(sensor)
+                && network.node(original) == null
+                && sample != null
+                && sample.state == State.DISCONNECTED
+                && sample.reading == null,
+            "only sensor branch disconnected");
+        quests.checkDiagnosis(false);
+        return true;
+    }
+
+    void afterFresh(Snapshot sample) {
+        if (!broken) {
+            if (!finishedRecipe || !quests.readyToBreak()) return;
+            check(
+                sample.state == State.IDLE && sample.reading.storedEU == SurvivalRecipeSmoke.FINAL,
+                "quartz finished before cable removal");
+            DataCableTile cable = CableSmoke.cable(world, position);
+            check(original.equals(cable.nodeId()) && cable.connected(), "original cable");
+            CableSmoke.remove(world, position, cable);
+            broken = true;
+            check(disconnected(network.snapshot(sensor, GtieMod.TELEMETRY.tick())), "live cable removed");
+            System.out.println("GTIE Survival: removed live sensor cable after ten completions");
+        } else if (!restored) {
+            check(
+                sawSplit && replacement != null
+                    && replacement.connected()
+                    && replacement.network() == network
+                    && network.connected(sensor)
+                    && sample.state == State.IDLE
+                    && sample.reading.storedEU == SurvivalRecipeSmoke.FINAL,
+                "fresh reading after binding replacement");
+            quests.checkDiagnosis(true);
+            restored = true;
+            System.out.println("GTIE Survival: diagnosis task on first fresh paid reading");
+        }
+    }
+
+    void placed(DataCableTile cable) {
+        check(
+            broken && sawSplit
+                && !restored
+                && !original.equals(cable.nodeId())
+                && !cable.connected()
+                && cable.network() == null
+                && network.node(original) == null,
+            "new unbound cable");
+        quests.checkDiagnosis(false);
+        replacement = cable;
+    }
+
+    void reopened(EntityPlayerMP player, TerminalTile tile, DataCableTile cable) {
+        check(
+            restored && tile == terminal
+                && tile.network() == network
+                && cable == replacement
+                && network.node(original) == null
+                && player.openContainer != first,
+            "repaired server terminal");
+        repairedNodes = network.boundNodes();
+    }
+
+    // After Save and Quit, compare the stopped registry with the declarations from the reopened window.
+    void verifySave(UUID owner) throws IOException {
+        check(repairedNodes != null, "missing repaired declarations");
+        IndustrialNetwork saved = QuestRestartSmoke.savedNetwork(owner, repairedNodes);
+        check(saved.node(original) == null, "removed cable in stopped registry");
+        System.out.println("GTIE PASS: four saved members with replacement cable, old UUID absent");
+    }
+
+    // Client only. Require two distinct unfiltered updates with hidden EU before closing the terminal.
+    private TerminalProtocol split;
+    private int recoveredPages;
+
+    void idleAfterOutput() {
+        finishedRecipe = true;
+    }
+
+    boolean observeSplit(TerminalProtocol page) {
+        check(finishedRecipe && !sawSplit && page.sequence == 0, "unfiltered split after recipe");
+        if (split == null) {
+            split = page;
+        } else if (page != split) {
+            sawSplit = true;
+        }
+        return sawSplit;
+    }
+
+    void observeReopened(TerminalProtocol page) {
+        check(sawSplit && page.nonce != split.nonce && page.sequence == 0, "new unfiltered terminal session");
+        recoveredPages++;
+    }
+
+    void verify() {
+        check(recoveredPages >= 2, "repeated fresh readings after reopening");
+    }
+}

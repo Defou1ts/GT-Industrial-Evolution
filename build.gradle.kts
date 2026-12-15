@@ -77,7 +77,8 @@ val stageQuests by tasks.registering(Exec::class) {
 
 // Only opt-in quest clients load translations under the test mod's resource root.
 val questRestart = providers.gradleProperty("gtieQuestRestart")
-val survivalQuests = providers.gradleProperty("gtieSurvivalClient").orNull == "quests"
+val survivalMode = providers.gradleProperty("gtieSurvivalClient")
+val survivalQuests = survivalMode.orNull in listOf("quests", "repair")
 if (questRestart.isPresent || survivalQuests || providers.gradleProperty("gtieQuestClient").isPresent) {
     val fixture = layout.buildDirectory.dir("quest-client")
     val prepareQuestClient by tasks.registering(Sync::class) {
@@ -167,17 +168,18 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 }
 
 // Drive the local player's normal use key in a fresh single-player world.
-if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
-    val mode = providers.gradleProperty("gtieSurvivalClient").get()
-    require(mode in listOf("", "true", "recipe", "filter", "pages", "interrupt", "stale", "quests")) {
-        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt, stale or quests"
+if (survivalMode.isPresent) {
+    val mode = survivalMode.get()
+    require(mode in listOf("", "true", "recipe", "filter", "pages", "interrupt", "stale", "quests", "repair")) {
+        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt, stale, quests or repair"
     }
-    val recipe = mode in listOf("recipe", "filter", "interrupt", "stale", "quests")
+    val recipe = survivalQuests || mode in listOf("recipe", "filter", "interrupt", "stale")
     require(!providers.gradleProperty("gtieQuestClient").isPresent && !providers.gradleProperty("gtieSmoke").isPresent) {
         "Run the Survival client separately from other smoke modes"
     }
     tasks.named<JavaExec>("runClient") {
         if (survivalQuests) {
+            systemProperty("gtie.survivalRepair", (mode == "repair").toString())
             systemProperty("gtie.survivalQuests", file("generated/bq-staging").absolutePath)
         } else {
             classpath(sourceSets.test.get().output)
@@ -198,6 +200,7 @@ if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
         val filterPassed = directory.resolve("survival-filter.passed")
         val pagesPassed = directory.resolve("survival-pages.passed")
         val interruptPassed = directory.resolve("survival-interrupt.passed")
+        val repairPassed = directory.resolve("survival-repair.passed")
         val questsPassed = directory.resolve("survival-quests.passed")
         val stalePassed = directory.resolve("survival-stale.passed")
         doFirst {
@@ -206,6 +209,7 @@ if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
                 Files.notExists(filterPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(pagesPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(interruptPassed, LinkOption.NOFOLLOW_LINKS) &&
+                Files.notExists(repairPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(questsPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(stalePassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(recipePassed, LinkOption.NOFOLLOW_LINKS) &&
@@ -220,7 +224,8 @@ if (providers.gradleProperty("gtieSurvivalClient").isPresent) {
                 (mode != "filter" || Files.isRegularFile(filterPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "pages" || Files.isRegularFile(pagesPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "interrupt" || Files.isRegularFile(interruptPassed, LinkOption.NOFOLLOW_LINKS)) &&
-                (!survivalQuests || Files.isRegularFile(questsPassed, LinkOption.NOFOLLOW_LINKS)) &&
+                (mode != "quests" || Files.isRegularFile(questsPassed, LinkOption.NOFOLLOW_LINKS)) &&
+                (mode != "repair" || Files.isRegularFile(repairPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "stale" || Files.isRegularFile(stalePassed, LinkOption.NOFOLLOW_LINKS)) &&
                 Files.isRegularFile(world.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS) &&
                 Files.isRegularFile(world.resolve("data/gtie_networks.dat"), LinkOption.NOFOLLOW_LINKS)) {

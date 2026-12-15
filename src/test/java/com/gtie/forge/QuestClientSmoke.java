@@ -211,6 +211,20 @@ public final class QuestClientSmoke {
             "owner completion without claim");
     }
 
+    static Map<UUID, Long> credits(QuestDatabase db, UUID owner, int count) {
+        Map<UUID, Long> result = new HashMap<>();
+        for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
+            NBTTagCompound credit = entry.getValue()
+                .getCompletionInfo(owner);
+            if (credit == null) continue;
+            // hasClaimed() always returns true for reward-free quests in BQ 3.8.92.
+            check(!credit.getBoolean("claimed") && credit.getLong("timestamp") > 0, "unexpected saved claim");
+            result.put(entry.getKey(), credit.getLong("timestamp"));
+        }
+        check(result.size() == count, "expected " + count + " credits");
+        return result;
+    }
+
     static void verifyProgress(QuestDatabase db, UUID owner, int count, String name) {
         Set<UUID> completed = new HashSet<>(QuestWorldSmoke.SAVED);
         if (count >= 10) {
