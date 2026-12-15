@@ -72,8 +72,7 @@ final class TerminalSmoke {
         checkPage(state, machine, ForgeDirection.WEST);
     }
 
-    void checkPage(State state, BaseMetaTileEntity machine, ForgeDirection face) {
-        TerminalProtocol data = page(owner, filter);
+    private Row checkReading(TerminalProtocol data, State state, BaseMetaTileEntity machine, ForgeDirection face) {
         require(data != null && data.page.total == 1 && data.page.index == 0, "first page");
         Row row = data.page.rows.get(0);
         require(
@@ -86,6 +85,17 @@ final class TerminalSmoke {
             state == State.IDLE ? row.stored == machine.getStoredEU() && row.capacity == machine.getEUCapacity()
                 : row.stored == -1 && row.capacity == -1,
             "cached values and power loss");
+        return row;
+    }
+
+    void checkUnfilteredPage(State state, BaseMetaTileEntity machine, ForgeDirection face) {
+        checkReading(page(owner, null), state, machine, face);
+        rejectEarlyUpdate();
+    }
+
+    void checkPage(State state, BaseMetaTileEntity machine, ForgeDirection face) {
+        TerminalProtocol data = page(owner, filter);
+        Row row = checkReading(data, state, machine, face);
         if (state == State.DISCONNECTED) {
             rejectEarlyUpdate();
             return;

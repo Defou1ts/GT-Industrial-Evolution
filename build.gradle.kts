@@ -111,7 +111,7 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    val modes = listOf("", "power", "kit", "kit-verify", "kit-deploy", "save", "restore", "migrate",
+    val modes = listOf("", "power", "kit", "kit-verify", "kit-deploy", "kit-restart", "save", "restore", "migrate",
         "quests", "quest-save", "quest-restore", "quest-verify",
         "quest-repair", "quest-repair-verify", "quest-expand", "quest-expand-verify",
         "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
@@ -146,6 +146,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val world = smokeDir.resolve("gtie-smoke").toPath()
     val kitMarker = world.resolve("gtie-kit.passed")
     val deployedKit = world.resolve("gtie-kit-deployed.passed")
+    val restartedKit = world.resolve("gtie-kit-restarted.passed")
     val seed = smokeDir.resolve("quest-seed").toPath()
     val telemetryMarker = world.resolve("gtie-quest-telemetry.passed")
     val repairMarker = world.resolve("gtie-quest-repair.passed")
@@ -191,12 +192,23 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                     "GTIE smoke mode $mode requires a fresh disposable world"
                 }
             }
-            if (mode == "kit-verify" || mode == "kit-deploy") {
+            if (mode == "kit-verify" || mode == "kit-deploy" || mode == "kit-restart") {
+                val restart = mode == "kit-restart"
+                val required = if (restart) deployedKit else kitMarker
                 check(Files.isDirectory(world, LinkOption.NOFOLLOW_LINKS) &&
                     Files.isRegularFile(world.resolve("level.dat"), LinkOption.NOFOLLOW_LINKS) &&
-                    Files.notExists(deployedKit, LinkOption.NOFOLLOW_LINKS) &&
-                    Files.isRegularFile(kitMarker, LinkOption.NOFOLLOW_LINKS) && Files.size(kitMarker) in 1L..128L) {
-                    "Kit verification requires a completed disposable kit world"
+                    Files.notExists(restartedKit, LinkOption.NOFOLLOW_LINKS) &&
+                    Files.notExists(if (restart) kitMarker else deployedKit, LinkOption.NOFOLLOW_LINKS) &&
+                    Files.isRegularFile(required, LinkOption.NOFOLLOW_LINKS) && Files.size(required) in 1L..128L) {
+                    if (restart) "Kit restart requires a deployed disposable kit world"
+                    else "Kit verification requires a completed disposable kit world"
+                }
+                if (restart) {
+                    val data = world.resolve("data")
+                    check(Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS) &&
+                        Files.isRegularFile(data.resolve("gtie_networks.dat"), LinkOption.NOFOLLOW_LINKS)) {
+                        "Kit restart requires the original network registry"
+                    }
                 }
             }
             if (mode == "quest-seed") {
@@ -257,6 +269,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
             check(passed.isFile) { "The GTIE controller smoke test did not complete. Inspect the server log." }
             if (mode == "kit") Files.move(world.resolve("gtie-kit.eu"), kitMarker)
             if (mode == "kit-deploy") Files.move(kitMarker, deployedKit)
+            if (mode == "kit-restart") Files.move(deployedKit, restartedKit)
             if (mode == "quest-seed") {
                 Files.createFile(world.resolve("gtie-quest-seed.passed"))
                 Files.move(world, seed)

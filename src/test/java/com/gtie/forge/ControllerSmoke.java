@@ -43,6 +43,7 @@ public final class ControllerSmoke {
     private ToolSmoke tool;
     private RecipeSmoke recipes;
     private KitDeploymentSmoke deployment;
+    private KitRestartSmoke restart;
     private CoverSmoke cover;
     private PowerSmoke power;
     private QuestSmoke quests;
@@ -76,7 +77,8 @@ public final class ControllerSmoke {
         if ("kit".equals(mode)) recipes = new RecipeSmoke(world, RecipeSmoke.Mode.KIT);
         if ("kit-verify".equals(mode) || "kit-deploy".equals(mode))
             recipes = new RecipeSmoke(world, RecipeSmoke.Mode.VERIFY);
-        if (recipes != null || "quest-seed".equals(mode)) {
+        if ("kit-restart".equals(mode)) restart = new KitRestartSmoke(world);
+        if (recipes != null || restart != null || "quest-seed".equals(mode)) {
             if ("quest-seed".equals(mode)) PopulatedQuestSmoke.seed(player);
             FMLCommonHandler.instance()
                 .bus()
@@ -128,7 +130,7 @@ public final class ControllerSmoke {
             require(!tile.isAllowedToWork(), "restart must preserve disabled state");
             require(tile.getInputAmperage() == 0, "unverified identity accepting EU");
             require(
-                identity().toString()
+                identity(tile).toString()
                     .equals(new String(Files.readAllBytes(Paths.get("controller.uuid")), StandardCharsets.UTF_8)),
                 "UUID changed across restart");
         } else {
@@ -150,6 +152,10 @@ public final class ControllerSmoke {
         if (event.phase != TickEvent.Phase.END) return;
         if ("quest-seed".equals(mode)) {
             if (++ticks == 1) pass();
+            return;
+        }
+        if (restart != null) {
+            if (restart.tick()) pass();
             return;
         }
         if ("kit-deploy".equals(mode)) {
@@ -229,14 +235,14 @@ public final class ControllerSmoke {
                 tile.disableWorking();
                 Files.write(
                     Paths.get("controller.uuid"),
-                    identity().toString()
+                    identity(tile).toString()
                         .getBytes(StandardCharsets.UTF_8));
             }
             finish(!save);
         }
     }
 
-    private UUID identity() {
+    static UUID identity(BaseMetaTileEntity tile) {
         NBTTagCompound tag = new NBTTagCompound();
         tile.writeToNBT(tag);
         NBTTagCompound id = tag.getCompoundTag("gtieController");
@@ -246,7 +252,7 @@ public final class ControllerSmoke {
 
     private Node rootNode() {
         Pos pos = new Pos(tile.getWorld().provider.dimensionId, tile.xCoord, tile.yCoord, tile.zCoord);
-        return new Node(identity(), Kind.CONTROLLER, pos, 63);
+        return new Node(identity(tile), Kind.CONTROLLER, pos, 63);
     }
 
     private void finish(boolean remove) throws IOException {

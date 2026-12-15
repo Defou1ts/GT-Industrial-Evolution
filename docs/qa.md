@@ -101,6 +101,18 @@ Require `GTIE PASS: restored kit`, `GTIE PASS: deployed crafted kit`, `GTIE PASS
 
 The fixture transfers stacks directly into the owner's inventory and supplies the supports, buffer and cell. It exercises Forge interactions and the server side of ModularUI2. Test resource acquisition, inventory transfers through a GUI and connected players separately.
 
+## Restarting a deployed kit
+
+Preserve the stopped [deployment](#deploying-a-crafted-kit) and put a disposable copy in the isolated server's world directory. Check the loopback port and run `gradle --console=plain runServer -PgtieSmoke=kit-restart`. The copy must include `gtie-kit-deployed.passed` and its own `data/gtie_networks.dat`. Never replace a missing registry or marker to make this test run.
+
+1. Before the first tick, match the controller, cable, terminal and south cover to four offline declarations with the original owner. The MK I must be empty and refuse input. No terminal session or cached reading may survive. Verify all seven Assembler inventories and EU balances.
+2. Without using a tool or binding API, require all four members to rejoin by tick 25. Open one owner container and keep it open. The single sensor row must have no values while the MK I has no power. A visitor must be unable to open a session or read the sensor.
+3. At tick 29 the fixture transfers the spent cell to the owner's inventory and inserts one lithium cell with 134 EU. The existing MV buffer starts at 2122 EU, gains 132 EU and spends 130 EU to deliver a single 128 V packet. Require eight 16 EU debits and a current Assembler reading on each active tick. The terminal must deliver two live pages at four-tick intervals, then hide the values again. Require five stopped ticks, two spent cells, 2124 EU in the buffer and unchanged Assembler slots and EU.
+
+Require `GTIE PASS: cold kit`, `GTIE PASS: restarted kit`, `GTIE PASS: controller smoke kit-restart` and successful shutdown. Gradle moves the balance record to `gtie-kit-restarted.passed`. Compare the stopped world's registry and tile UUIDs with the source. Move the test world aside after each attempt. The battery swap uses GT inventory methods. This checks server behavior with Forge fake players and a server container. Real client transfers and multiplayer remain separate checks.
+
+For negative controls, try a kit awaiting deployment and a previously restarted copy. Gradle must reject both before launching Minecraft. On another disposable copy only, change one bit of the sensor's saved registry UUID while retaining the original cover. The fixture must report the mismatch before the first tick without marking success. This checks the fixture's identity comparison. It does not exercise crash recovery.
+
 ## Physical MV power
 
 Check the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and the free loopback port. Run `gradle --console=plain runServer -PgtieSmoke=power` with no world at `run/gtie-smoke/gtie-smoke`. The fixture supplies the GT components and a charged cell. It leaves the circuit in the stopped test world. Move that world aside before any other run. Reusing an existing world must fail before Minecraft starts.

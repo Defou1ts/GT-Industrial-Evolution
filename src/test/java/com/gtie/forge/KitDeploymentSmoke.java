@@ -28,7 +28,7 @@ final class KitDeploymentSmoke {
     private static final int CONTROLLER = 0, CABLE = 1, TERMINAL = 2, COVER = 3, TOOL = 4;
     // Same lithium cell as PowerSmoke. With direct contact each packet delivers all 128 EU.
     private static final int CHARGE = 21 * 134;
-    private static final int REMAINING = 21 * 132 - 5 * 130;
+    static final int REMAINING = 21 * 132 - 5 * 130;
     private final WorldServer world;
     private final Player owner, stranger;
     private final int x, y, z;
@@ -223,7 +223,7 @@ final class KitDeploymentSmoke {
         if (!valid) throw new AssertionError("GTIE kit deployment tick " + ticks + ": " + message);
     }
 
-    private static final class Player extends FakePlayer {
+    static final class Player extends FakePlayer {
 
         private String feedback;
 

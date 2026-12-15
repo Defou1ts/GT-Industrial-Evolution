@@ -31,7 +31,8 @@ final class RecipeSmoke {
     enum Mode {
         SINGLE,
         KIT,
-        VERIFY
+        VERIFY,
+        DEPLOYED
     }
 
     private final Mode mode;
@@ -139,20 +140,27 @@ final class RecipeSmoke {
             tool.extract());
     }
 
+    BaseMetaTileEntity deployedHost() throws IOException {
+        if (mode != Mode.DEPLOYED) throw new AssertionError("Expected a deployed kit");
+        verifyKit();
+        return terminal.tile;
+    }
+
     private void verifyKit() throws IOException {
         long[] remaining = new long[jobs.length];
         for (int i = 0; i < jobs.length; i++) {
             Job job = jobs[i];
             job.check(job.machine.mMaxProgresstime == 0 && job.machine.mEUt == 0, "still running");
             if (job == transceivers) job.verifyInventory(new ItemStack(GtieMod.dataTransceiver));
-            else if (job == processors) job.verifyInventory(null);
+            else if (job == processors || mode == Mode.DEPLOYED) job.verifyInventory(null);
             else job.verifyInventory(job.output);
             remaining[i] = job.tile.getStoredEU();
         }
         byte[] balances = Arrays.toString(remaining)
             .getBytes(StandardCharsets.UTF_8);
-        if (mode == Mode.VERIFY) {
-            if (!Arrays.equals(balances, Files.readAllBytes(Paths.get("gtie-smoke", "gtie-kit.passed")))) {
+        if (mode == Mode.VERIFY || mode == Mode.DEPLOYED) {
+            String marker = mode == Mode.DEPLOYED ? "gtie-kit-deployed.passed" : "gtie-kit.passed";
+            if (!Arrays.equals(balances, Files.readAllBytes(Paths.get("gtie-smoke", marker)))) {
                 throw new AssertionError("GTIE kit stored EU changed across restart");
             }
             if (ticks == 25) System.out.println("GTIE PASS: restored kit, seven inventories and EU balances");
@@ -227,7 +235,7 @@ final class RecipeSmoke {
 
         void attach(WorldServer world, FakePlayer player, int x, int y, int z) {
             check(world.blockExists(x, y, z), "loaded position");
-            if (mode != Mode.VERIFY) {
+            if (mode == Mode.KIT || mode == Mode.SINGLE) {
                 check(world.isAirBlock(x, y, z), "empty position");
                 ItemStack block = (voltage == 32 ? ItemList.Machine_LV_Assembler : ItemList.Machine_MV_Assembler)
                     .get(1);
