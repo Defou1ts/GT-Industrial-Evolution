@@ -345,7 +345,7 @@ public final class SurvivalClientSmoke {
                 observeReading(row);
                 verifyLabels(window, row);
                 lastReading = page;
-                if (filter != null && activePages == 2 && row.state == State.ACTIVE) filter.selectIdle(window, sync);
+                if (filter != null && row.state == State.ACTIVE) filter.afterReading(window, sync, row, activePages);
             }
             return false;
         }
@@ -362,7 +362,7 @@ public final class SurvivalClientSmoke {
         if (livePages == 0) return false;
         check(livePages >= 2, "repeated powered updates");
         if (SurvivalPowerSmoke.RECIPE) check(finishedPages >= 2, "missing completed recipe updates");
-        if (filter != null) check(filter.restored(), "missing active reading after reset");
+        if (filter != null) check(filter.restored(), "missing active reading after search reset");
         lostPower = true;
         verifyLabels(window, row);
         if (!depleted || ++visible < 20) return false;

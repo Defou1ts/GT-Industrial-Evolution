@@ -56,12 +56,24 @@ final class TerminalView {
         public void onUpdate() {
             super.onUpdate();
             if (!language.equals(Minecraft.getMinecraft().gameSettings.language)) refreshHint();
+            // Also catch value changes applied by ModularUI on focus loss.
+            selectCoordinates();
+            sync.navigate(0);
+        }
+
+        @Override
+        protected void onTextChanged() {
+            super.onTextChanged();
+            // Hide the old rows before the next frame. Only onUpdate may send the search.
+            selectCoordinates();
+        }
+
+        private void selectCoordinates() {
             String text = getText();
             if (!previous.equals(text)) {
                 previous = text;
                 sync.feed.select(TerminalQuery.of(text, sync.feed.query().state));
             }
-            sync.navigate(0);
         }
 
         boolean clearFilter() {
