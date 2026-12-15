@@ -71,10 +71,11 @@ public final class ControllerSmoke {
         require(world.blockExists(x, y, z), "loaded test position");
         IMetaTileEntity prototype = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID];
         require(prototype instanceof MTEIndustrialController, "registered controller");
-        ItemStack stack = prototype.getStackForm(1);
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
-        if ("quest-seed".equals(mode)) {
-            PopulatedQuestSmoke.seed(player);
+        if ("kit".equals(mode)) recipes = new RecipeSmoke(world, RecipeSmoke.Mode.KIT);
+        if ("kit-verify".equals(mode)) recipes = new RecipeSmoke(world, RecipeSmoke.Mode.VERIFY);
+        if (recipes != null || "quest-seed".equals(mode)) {
+            if ("quest-seed".equals(mode)) PopulatedQuestSmoke.seed(player);
             FMLCommonHandler.instance()
                 .bus()
                 .register(this);
@@ -95,6 +96,7 @@ public final class ControllerSmoke {
         }
         owner = player.getUniqueID();
         if (!restore) {
+            ItemStack stack = prototype.getStackForm(1);
             require(world.isAirBlock(x, y, z), "empty test position");
             require(
                 ((ItemBlock) stack.getItem()).placeBlockAt(stack, player, world, x, y, z, 1, 0.5F, 0.5F, 0.5F, 0),
@@ -262,7 +264,7 @@ public final class ControllerSmoke {
         tile = null;
         if (mode.isEmpty()) {
             // An empty WorldServer stops ticking machines after 1200 ticks. Overlap the chunk unload wait.
-            recipes = new RecipeSmoke(world);
+            recipes = new RecipeSmoke(world, RecipeSmoke.Mode.SINGLE);
             tool = new ToolSmoke(world, quests);
             return;
         }

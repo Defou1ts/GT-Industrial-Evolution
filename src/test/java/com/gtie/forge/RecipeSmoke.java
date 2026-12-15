@@ -2,6 +2,13 @@ package com.gtie.forge;
 
 import static gregtech.api.recipe.RecipeMaps.assemblerRecipes;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
+
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChunkCoordinates;
@@ -18,22 +25,38 @@ import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 
-/** One real, independently supplied GT assembler per recipe in the disposable server world. */
+/** One GT assembler per recipe. The kit run transfers intermediate stacks between machines. */
 final class RecipeSmoke {
 
-    private final Job[] jobs;
-    private int ticks;
+    enum Mode {
+        SINGLE,
+        KIT,
+        VERIFY
+    }
 
-    RecipeSmoke(WorldServer world) {
+    private final Mode mode;
+    private final Job transceivers, processors;
+    private final Job[] jobs;
+    private int ticks, partsReady;
+
+    RecipeSmoke(WorldServer world, Mode mode) {
+        this.mode = mode;
         // Use concrete LV/MV circuits as well as literal ore keys independent of registration.
-        jobs = new Job[] {
-            new Job(
-                new ItemStack(GtieMod.dataTransceiver, 2),
-                30,
-                100,
-                ItemList.Circuit_BasicElectronic.get(1),
-                ore("wireFineCopper", 4),
-                ore("plateSteel", 1)),
+        transceivers = new Job(
+            new ItemStack(GtieMod.dataTransceiver, 2),
+            30,
+            100,
+            ItemList.Circuit_BasicElectronic.get(1),
+            ore("wireFineCopper", 4),
+            ore("plateSteel", 1));
+        processors = new Job(
+            new ItemStack(GtieMod.controlProcessor),
+            120,
+            200,
+            ItemList.Circuit_Integrated_Good.get(2),
+            ore("plateAluminium", 2),
+            ore("wireFineCopper", 4));
+        jobs = new Job[] { transceivers,
             new Job(
                 new ItemStack(GtieMod.dataCable, 8),
                 30,
@@ -58,13 +81,7 @@ final class RecipeSmoke {
                 new ItemStack(GtieMod.dataTransceiver),
                 ore("plateSteel", 2),
                 GTUtility.getIntegratedCircuit(12)),
-            new Job(
-                new ItemStack(GtieMod.controlProcessor),
-                120,
-                200,
-                ItemList.Circuit_Integrated_Good.get(2),
-                ore("plateAluminium", 2),
-                ore("wireFineCopper", 4)),
+            processors,
             new Job(
                 GregTechAPI.METATILEENTITIES[29300].getStackForm(1),
                 120,
@@ -84,7 +101,7 @@ final class RecipeSmoke {
                 ore("plateGlass", 2)) };
         ChunkCoordinates spawn = world.getSpawnPoint();
         FakePlayer player = FakePlayerFactory.getMinecraft(world);
-        for (int i = 0; i < jobs.length; i++) jobs[i].place(world, player, spawn.posX + 2 * i, 144, spawn.posZ);
+        for (int i = 0; i < jobs.length; i++) jobs[i].attach(world, player, spawn.posX + 2 * i, 144, spawn.posZ);
     }
 
     private static ItemStack ore(String key, int count) {
@@ -93,14 +110,63 @@ final class RecipeSmoke {
         return stack;
     }
 
-    boolean tick() {
-        if (++ticks < 25) return false;
+    boolean tick() throws IOException {
+        ticks++;
+        if (mode == Mode.VERIFY) {
+            if (ticks == 1 || ticks == 25) verifyKit();
+            return ticks == 25;
+        }
+        if (mode == Mode.KIT && partsReady == 0) {
+            // Run both tiers concurrently. Empty worlds pause tile ticks after 1200 ticks.
+            boolean lv = transceivers.tick(ticks, 4);
+            boolean mv = processors.tick(ticks, 3);
+            if (lv && mv) partsReady = ticks;
+            return false;
+        }
         boolean done = true;
-        for (Job job : jobs) done &= job.tick(ticks);
+        for (Job job : jobs) done &= job.tick(ticks - partsReady, 1);
+        if (mode == Mode.KIT && done) verifyKit();
         return done;
     }
 
-    private static final class Job {
+    private void verifyKit() throws IOException {
+        long[] remaining = new long[jobs.length];
+        for (int i = 0; i < jobs.length; i++) {
+            Job job = jobs[i];
+            job.check(job.machine.mMaxProgresstime == 0 && job.machine.mEUt == 0, "still running");
+            if (job == transceivers) job.verifyInventory(new ItemStack(GtieMod.dataTransceiver));
+            else if (job == processors) job.verifyInventory(null);
+            else job.verifyInventory(job.output);
+            remaining[i] = job.tile.getStoredEU();
+        }
+        byte[] balances = Arrays.toString(remaining)
+            .getBytes(StandardCharsets.UTF_8);
+        if (mode == Mode.VERIFY) {
+            if (!Arrays.equals(balances, Files.readAllBytes(Paths.get("gtie-smoke", "gtie-kit.passed")))) {
+                throw new AssertionError("GTIE kit stored EU changed across restart");
+            }
+            if (ticks == 25) System.out.println("GTIE PASS: restored kit, seven inventories and EU balances");
+            return;
+        }
+        long lv = 0, mv = 0;
+        for (Job job : jobs) {
+            if (job.voltage == 32) lv += job.spent();
+            else mv += job.spent();
+        }
+        if (lv != 22800 || mv != 144000) throw new AssertionError("GTIE kit EU: LV " + lv + ", MV " + mv);
+        // Gradle promotes this record to a marker only after the server has stopped successfully.
+        Files.write(Paths.get("gtie-smoke", "gtie-kit.eu"), balances, StandardOpenOption.CREATE_NEW);
+        System.out.println(
+            "GTIE PASS: network kit, 8 cables, cover, tool, controller, terminal, 1 spare transceiver, " + lv
+                + " LV EU, "
+                + mv
+                + " MV EU, parts at "
+                + partsReady
+                + ", finished at "
+                + ticks);
+    }
+
+    private final class Job {
 
         private final ItemStack output;
         private final ItemStack[] inputs;
@@ -109,6 +175,7 @@ final class RecipeSmoke {
         private MTEBasicMachine machine;
         private long supplied;
         private int start;
+        private boolean finished;
 
         Job(ItemStack output, int eut, int duration, ItemStack... inputs) {
             this.output = output;
@@ -148,53 +215,92 @@ final class RecipeSmoke {
             }
         }
 
-        void place(WorldServer world, FakePlayer player, int x, int y, int z) {
-            check(world.blockExists(x, y, z) && world.isAirBlock(x, y, z), "loaded air");
-            ItemStack block = (voltage == 32 ? ItemList.Machine_LV_Assembler : ItemList.Machine_MV_Assembler).get(1);
-            check(
-                ((ItemBlock) block.getItem()).placeBlockAt(block, player, world, x, y, z, 1, 0.5F, 0.5F, 0.5F, 0),
-                "assembler placement");
+        void attach(WorldServer world, FakePlayer player, int x, int y, int z) {
+            check(world.blockExists(x, y, z), "loaded position");
+            if (mode != Mode.VERIFY) {
+                check(world.isAirBlock(x, y, z), "empty position");
+                ItemStack block = (voltage == 32 ? ItemList.Machine_LV_Assembler : ItemList.Machine_MV_Assembler)
+                    .get(1);
+                check(
+                    ((ItemBlock) block.getItem()).placeBlockAt(block, player, world, x, y, z, 1, 0.5F, 0.5F, 0.5F, 0),
+                    "assembler placement");
+            }
             tile = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
+            check(
+                tile != null && player.getUniqueID()
+                    .equals(tile.getOwnerUuid()),
+                "missing or foreign assembler");
             machine = (MTEBasicMachine) tile.getMetaTileEntity();
             check(machine.getRecipeMap() == assemblerRecipes && tile.getInputVoltage() == voltage, "assembler tier");
         }
 
-        boolean tick(int now) {
-            if (tile == null) return true;
-            check(now <= duration + 60, "timed out");
+        private ItemStack take(ItemStack required) {
+            check(finished, "premature transfer");
+            ItemStack stack = tile.decrStackSize(machine.getOutputSlot(), required.stackSize);
+            check(ItemStack.areItemStacksEqual(required, stack), "short or wrong intermediate");
+            return stack;
+        }
+
+        private ItemStack supply(ItemStack input, int batches) {
+            if (mode == Mode.KIT && input.getItem() == GtieMod.dataTransceiver) return transceivers.take(input);
+            if (mode == Mode.KIT && input.getItem() == GtieMod.controlProcessor) return processors.take(input);
+            ItemStack stack = input.copy();
+            stack.stackSize *= batches;
+            check(stack.stackSize <= stack.getMaxStackSize(), "oversized input");
+            return stack;
+        }
+
+        private long spent() {
+            return supplied - tile.getStoredEU();
+        }
+
+        private void verifyInventory(ItemStack result) {
+            ItemStack last = inputs[inputs.length - 1];
+            ItemStack selector = last.stackSize == 0 ? last : null;
+            for (int slot = 0; slot < tile.getSizeInventory(); slot++) {
+                ItemStack expected = null;
+                if (slot == machine.getOutputSlot()) expected = result;
+                if (slot == machine.getCircuitSlot()) expected = selector;
+                check(ItemStack.areItemStacksEqual(expected, tile.getStackInSlot(slot)), "unexpected slot " + slot);
+            }
+        }
+
+        boolean tick(int now, int batches) {
+            if (finished) return true;
+            if (now < 25) return false;
+            check(now <= duration * batches + 60, "timed out");
             // Wait for input faces to initialize, then precharge with 16 native packets.
             if (now == 41) {
                 int slot = machine.getInputSlot();
                 for (ItemStack input : inputs) {
                     tile.setInventorySlotContents(
                         input.stackSize == 0 ? machine.getCircuitSlot() : slot++,
-                        input.copy());
+                        supply(input, batches));
                 }
             }
             if (machine.mMaxProgresstime > 0) {
                 if (start == 0) start = now;
                 check(machine.mMaxProgresstime == duration && machine.mEUt == eut, "running cost");
             }
-            ItemStack result = tile.getStackInSlot(machine.getOutputSlot());
-            if (result != null) {
-                check(start > 0 && now - start == duration, "elapsed ticks");
-                check(ItemStack.areItemStacksEqual(output, result), "crafted stack");
-                check(supplied - tile.getStoredEU() == (long) eut * duration, "net EU");
-                for (int i = 0; i < machine.mInputSlotCount; i++) {
-                    check(tile.getStackInSlot(machine.getInputSlot() + i) == null, "leftover input");
-                }
-                ItemStack last = inputs[inputs.length - 1];
-                check(
-                    ItemStack.areItemStacksEqual(
-                        last.stackSize == 0 ? last : null,
-                        tile.getStackInSlot(machine.getCircuitSlot())),
-                    "selector changed");
+            int elapsed = start == 0 ? 0 : now - start;
+            check(spent() == (long) eut * elapsed, "net EU at tick " + now);
+            int completed = elapsed / duration;
+            ItemStack expected = completed == 0 ? null : output.copy();
+            if (expected != null) expected.stackSize *= completed;
+            check(
+                ItemStack.areItemStacksEqual(expected, tile.getStackInSlot(machine.getOutputSlot())),
+                "crafted stack at tick " + now);
+            if (completed == batches) {
+                check(machine.mMaxProgresstime == 0, "unexpected extra batch");
+                verifyInventory(expected);
                 System.out
-                    .println("GTIE PASS: assembler " + output + " at " + eut + " EU/t for " + duration + " ticks");
-                tile.setInventorySlotContents(machine.getOutputSlot(), null);
-                tile.getWorld()
-                    .setBlockToAir(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
-                tile = null;
+                    .println("GTIE PASS: assembler " + expected + " at " + eut + " EU/t for " + elapsed + " ticks");
+                if (mode == Mode.SINGLE) {
+                    tile.setInventorySlotContents(machine.getOutputSlot(), null);
+                    tile.getWorld()
+                        .setBlockToAir(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
+                }
+                finished = true;
                 return true;
             }
             if (tile.getStoredEU() + voltage <= tile.getEUCapacity()) {

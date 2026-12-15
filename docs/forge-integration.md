@@ -111,6 +111,8 @@ The cover consumes a subset of the tool ingredients. GT accepts extra items in t
 
 `NetworkRecipes` registers during FML post-initialization after GregTech. The pinned GT5 sources above define the Assembler in `RecipeMaps.assemblerRecipes`, with six LV and nine MV input slots in `LoaderMetaTileEntities`. `MaterialsInit` names the LV and MV circuit materials Basic and Good. The adapter follows GT's `AssemblerRecipes` with `GTOreDictUnificator`, `ItemList`, `TierEU.RECIPE_LV` and `TierEU.RECIPE_MV`. `GTUtility.getIntegratedCircuit` supplies selectors. A missing ingredient or rejected recipe aborts registration. No original recipe, registry ID or save schema changes. The controller output remains GT's machine stack with metadata 29300.
 
+The [network kit](qa.md#network-kit) uses the inventory API of GT5 5.09.54.265. `MTEBasicMachine.onPostTick` can finish a batch and start the next on the same tick. The test checks the accumulated output against elapsed processing ticks and the actual EU debit. It moves intermediates via `BaseMetaTileEntity.decrStackSize`, which delegates to `CommonMetaTileEntity` to split a stack or clear the exhausted slot. The returned stack goes to the next machine's input. `MetaTileEntity.setInventorySlotContents` stores the selected circuit at count zero. GT serializes the real inventory in `CommonBaseMetaTileEntity` and the EU store in `BaseMetaTileEntity`. The test's balance record lives only in the disposable world.
+
 ## CONTENT-001b
 
 ### Artwork provenance

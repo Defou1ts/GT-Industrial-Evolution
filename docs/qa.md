@@ -37,7 +37,7 @@ Alongside the tool checks, single-run mode also requires seven `GTIE PASS: assem
 
 For the client check, open each [network output](forge-integration.md#content-001a) in NEI in a disposable Survival world. Verify the Assembler page, ingredients, selector, output count, EU/t and duration. Use the actual GT machine item with metadata 29300 for the controller. In the full pack, also source each ingredient through normal progression, craft the whole network without commands and repeat with GTNL. The isolated tests supply items and do not establish that progression.
 
-A full-pack test kit with one controller, one terminal, one tool, one cover and eight cables needs four transceiver batches and three processors. Make the LV parts in an LV machine and the MV parts in an MV machine. Seven of the eight transceivers should be used. The expected cost of these GTIE steps is 22,800 EU at LV and 144,000 EU at MV, excluding upstream components, cable losses and controller operation. Verify that one transceiver remains before placing and binding the network.
+For the full-pack Survival check, make the same [network kit](#network-kit) from normally obtained components. Use LV machines for the LV recipes and MV machines for the MV recipes. Account separately for the cost of upstream components, cable losses and controller operation. Verify that one transceiver remains before placing and binding the network.
 
 The cover fixture sends sneaking clicks through Forge's server interaction manager. It places a sensor on the north input face of the controller before injecting EU, checks active/idle and stored EU against the expected tick sequence and denies readings when ownership changes. Single-run mode also uses an MV macerator 48 blocks east of spawn. It checks two distinct faces, duplicate and unauthorized placement, item counts, the cover's I/O permissions, malformed and future data, identity after replacement, an unloaded target and one item returned per GT detach. The timing line reports elapsed nanoseconds for successful controller readings only. It does not measure server TPS or multiple networks.
 
@@ -71,6 +71,23 @@ The first process leaves the machine disabled with 8176 EU and records the IDs o
 For a separate migration check, while stopped, make a disposable copy of the smoke world immediately after `save` and keep the fixture UUID files. Run `restore` on the original test fixture first. In the disposable copy only, move `data/gtie_networks.dat` aside, retain the v1 tiles and use that copy as the isolated smoke world. Run `gradle --console=plain runServer -PgtieSmoke=migrate`. The task refuses a present registry. It must create only the matching root, leave existing nodes unclaimed, reject a foreign binding, accept the owner's explicit path and deliver a fresh reading. This simulates pre-registry v1 data. Never remove a registry from a real world. Crash recovery and migration from actual historic pack saves require separate backed-up tests.
 
 The domain suite also checks sensor-first recovery, missing and cancelled submissions, failures, retry timing and independent limits with 17 networks and 272 offline cables.
+
+## Network kit
+
+Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. Neither kit mode adds BetterQuesting.
+
+1. Start with no world at `run/gtie-smoke/gtie-smoke`. Run `gradle --console=plain runServer -PgtieSmoke=kit`. The fixture places four LV and three MV Assemblers at Y=144 above spawn. It supplies non-GTIE ingredients, selector settings and native voltage packets through GT's tile API. No player mines the materials or wires the machines.
+2. The first two machines run four transceiver and three processor batches concurrently. The remaining five receive only the intermediates extracted from the first two machines. Each working tick must debit the specified EU and every batch must increase its output at the expected tick. Require seven `GTIE PASS: assembler` lines, `GTIE PASS: network kit`, `GTIE PASS: controller smoke kit` and a successful shutdown. The two stages must finish before the empty world's 1200-tick pause.
+3. Preserve the stopped world with its `gtie-kit.passed` record of the seven remaining EU balances. Run `gradle --console=plain runServer -PgtieSmoke=kit-verify` on a disposable copy. On ticks 1 and 25 the test checks the saved machines without placing blocks, filling slots or injecting packets. Require `GTIE PASS: restored kit` and a successful shutdown. Move the world aside before other smoke modes.
+
+| Tier | Batches | Energy spent |
+| --- | --- | ---: |
+| LV | 4 transceiver, 1 cable, 1 cover, 1 tool | 22,800 EU |
+| MV | 3 processor, 1 controller, 1 terminal | 144,000 EU |
+
+Expect eight Data Cables, one Monitoring Cover, one Configuration Tool, one MK I controller (GT metadata 29300), one terminal and one spare transceiver. The processor output and all consumable inputs must be empty. Selector slots retain 11 and 12 with count zero. Check all remaining slots for unexpected items.
+
+For negative controls, try `kit` on an existing world and `kit-verify` on an unmarked test world. Both must fail before launch. On a separate copy of a successful kit, reduce only the cable output from eight to seven. Verification must fail on the cable slot without creating a new `controller.passed`. Never modify a real save for this test.
 
 ## Physical MV power
 
