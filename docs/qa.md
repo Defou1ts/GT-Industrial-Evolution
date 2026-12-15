@@ -72,6 +72,16 @@ For a separate migration check, while stopped, make a disposable copy of the smo
 
 The domain suite also checks sensor-first recovery, missing and cancelled submissions, failures, retry timing and independent limits with 17 networks and 272 offline cables.
 
+## Physical MV power
+
+Check the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and the free loopback port. Run `gradle --console=plain runServer -PgtieSmoke=power` with no world at `run/gtie-smoke/gtie-smoke`. The fixture supplies the GT components and a charged cell. It leaves the circuit in the stopped test world. Move that world aside before any other run. Reusing an existing world must fail before Minecraft starts.
+
+1. The MV 1x1 battery buffer faces the MK I across a one-block gap. In 21 discharges the lithium cell spends 2814 EU and the buffer accumulates 2772 EU. The MK I must remain empty with no reading from the MV macerator directly above it.
+2. Place a single 1x insulated copper cable in the gap. Verify the [GT5 losses](forge-integration.md#net-002b) and each 16 EU debit against the two live stores on every tick. Remove the cable after three packets. The 378 EU delivered must buy 23 active ticks and leave 10 EU. Require five consecutive stopped ticks with `NO_POWER` and no reading.
+3. Replace the cable. Require fresh, current-tick macerator readings on recovery. Two more packets buy another 16 active ticks. At the second stop the buffer must retain 2122 EU, the MK I 6 EU and the sensor no reading.
+
+Expect `GTIE PASS: physical MV power`, `GTIE PASS: controller smoke power`, shutdown and a successful build. The timing line samples Minecraft's `tickTimeArray` from the first discharge through the second stop. It includes world processing and excludes the Forge end-of-tick callbacks. Use it to describe the test run only. Profile sustained player load separately. Keep the ordinary direct-input smoke for packet rejection, capacity and ownership checks.
+
 ## BetterQuesting tasks
 
 Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save`, `quest-merge`, `quest-party`, `quest-invite` and `quest-receipt` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.

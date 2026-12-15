@@ -111,7 +111,7 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
-    val modes = listOf("", "save", "restore", "migrate", "quests", "quest-save", "quest-restore", "quest-verify",
+    val modes = listOf("", "power", "save", "restore", "migrate", "quests", "quest-save", "quest-restore", "quest-verify",
         "quest-repair", "quest-repair-verify", "quest-expand", "quest-expand-verify",
         "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
         "quest-invite", "quest-invite-restore", "quest-receipt", "quest-receipt-restore", "quest-receipt-rollback")
@@ -183,9 +183,9 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
                 settings.getProperty("level-name") == "gtie-smoke") {
                 "The GTIE smoke test requires a loopback-only disposable gtie-smoke world"
             }
-            if (stage || mode == "quest-seed") {
+            if (stage || mode == "quest-seed" || mode == "power") {
                 check(Files.notExists(world, LinkOption.NOFOLLOW_LINKS)) {
-                    "Quest smoke requires a fresh disposable world"
+                    "GTIE smoke mode $mode requires a fresh disposable world"
                 }
             }
             if (mode == "quest-seed") {

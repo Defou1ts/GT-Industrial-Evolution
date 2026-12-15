@@ -17,6 +17,8 @@ The MK I accepts one MV packet per tick (up to 128 V, any face) and has no EU ou
 
 Each enabled server tick costs 16 EU even before sensors are attached. The controller uses `IndustrialNetwork.consumePowerTick`, checks GT's non-forced debit and verifies the actual remainder. A shortfall leaves the balance untouched. The final 16 EU pay for one active tick. Disable, missing or mismatched owner, invalid energy, or unload stops the network. Power is never inferred from the saved GT active bit.
 
+The [physical power test](qa.md#physical-mv-power) accounts for three losses upstream of the controller in GT5 5.09.54.265. `MTEBasicBatteryBuffer` discharges below one third of its capacity. At MV, `GTModHandler.dischargeElectricItem` requests 134 EU from the cell to store 132 EU (`V[2] + B[2]`). `BaseMetaTileEntity.handleEUOutput` charges 130 EU for a successful 128 V packet above the buffer's 2048 EU reserve. `LoaderMetaPipeEntities` sets the loss of 1x insulated copper to 2 EU per metre. `PowerNodePath` and `PowerNodes` apply that loss, leaving 126 EU at the MK I one block of cable away. These values describe the test circuit only. GTIE does not deduct them again.
+
 The root controller UUID is the network ID for this single-controller MVP. `gtieController` stores version 1 and the two UUID halves. A placement without this tag gets an ID on the first eligible server tick. An unrecognized or malformed tag is preserved and blocks operation. See DATA-001a for the save-wide checks.
 
 ## NET-003a

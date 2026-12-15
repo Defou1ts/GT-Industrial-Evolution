@@ -43,6 +43,7 @@ public final class ControllerSmoke {
     private ToolSmoke tool;
     private RecipeSmoke recipes;
     private CoverSmoke cover;
+    private PowerSmoke power;
     private QuestSmoke quests;
     private QuestWorldSmoke questWorld;
     private UUID owner;
@@ -133,7 +134,8 @@ public final class ControllerSmoke {
             owner.equals(tile.getOwnerUuid()) && tile.getMetaTileEntity()
                 .isAccessAllowed(player),
             "owner");
-        cover = new CoverSmoke(world, tile, player, mode);
+        if ("power".equals(mode)) power = new PowerSmoke(world, tile, player);
+        else cover = new CoverSmoke(world, tile, player, mode);
         FMLCommonHandler.instance()
             .bus()
             .register(this);
@@ -156,6 +158,10 @@ public final class ControllerSmoke {
         // GT initializes electric input faces after its first 20 ticks.
         int step = ++ticks - 25;
         if (step < 0) return;
+        if (power != null) {
+            if (power.tick(step)) pass();
+            return;
+        }
         if (quests != null) quests.powerStep.accept(step);
         if (questWorld != null) questWorld.tick(step, (MTEIndustrialController) tile.getMetaTileEntity());
         if (step == 0) cover.install();
