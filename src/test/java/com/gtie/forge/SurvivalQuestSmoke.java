@@ -121,7 +121,15 @@ public final class SurvivalQuestSmoke {
                 && !db.get(EXPAND.quest)
                     .isUnlocked(owner),
             "diagnosis ready");
-        original = QuestClientSmoke.credits(db, owner, 10);
+        Map<UUID, Long> observed = QuestClientSmoke.credits(db, owner, 10);
+        if (kit != null) {
+            check(
+                observed.entrySet()
+                    .containsAll(original.entrySet()),
+                "changed crafted retrieval before repair");
+            System.out.println("GTIE Survival kit: seven original retrieval timestamps intact before cable removal");
+        }
+        original = observed;
         return true;
     }
 
@@ -277,8 +285,8 @@ public final class SurvivalQuestSmoke {
         return null;
     }
 
-    byte[] assemblyBalances() {
-        return kit == null ? new byte[0] : kit.balances();
+    byte[] assemblyRecord(UUID replacement) {
+        return kit == null ? new byte[0] : kit.record(replacement);
     }
 
     void verifySave(Path directory, String locale) throws IOException {
@@ -286,6 +294,10 @@ public final class SurvivalQuestSmoke {
         QuestClientSmoke.readProgress(saved, directory, owner, EXPECTED);
         if (SurvivalClientSmoke.REPAIR || kit != null)
             check(completed.equals(QuestClientSmoke.credits(saved, owner, EXPECTED)), "changed saved credits");
+        if (kit != null && SurvivalClientSmoke.REPAIR) {
+            System.out.println("GTIE PASS: BQ kit repair, seven crafted retrievals and eleven saved completions");
+            return;
+        }
         if (kit != null) {
             System.out.println("GTIE PASS: BQ Survival kit, seven crafted retrievals and ten saved completions");
             return;

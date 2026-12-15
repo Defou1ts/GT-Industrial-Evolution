@@ -6,6 +6,7 @@ import static com.gtie.forge.RecipeSmoke.PROCESSORS;
 import static com.gtie.forge.RecipeSmoke.TRANSCEIVERS;
 import static com.gtie.forge.SurvivalClientSmoke.check;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
@@ -116,8 +117,15 @@ final class SurvivalKitSmoke {
         return stage == Stage.DELIVERED;
     }
 
-    byte[] balances() {
-        return balances.clone();
+    // The original kit marker contains only EU. Bind a repaired kit to the cable placed by this player.
+    static byte[] record(byte[] balances, UUID replacement) {
+        if (replacement == null) return balances;
+        return (new String(balances, StandardCharsets.UTF_8) + "\n" + replacement).getBytes(StandardCharsets.UTF_8);
+    }
+
+    byte[] record(UUID replacement) {
+        check(SurvivalClientSmoke.REPAIR == (replacement != null), "replacement for repaired kit only");
+        return record(balances, replacement);
     }
 
     void verifyRetrievals(EntityPlayerMP player, Map<UUID, Long> credits) {

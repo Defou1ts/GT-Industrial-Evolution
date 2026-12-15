@@ -34,7 +34,7 @@ final class SurvivalRepairSmoke {
     private WorldServer world;
     private TerminalTile terminal;
     private IndustrialNetwork network;
-    private UUID sensor, original;
+    private UUID sensor, original, replacementId;
     private Pos position;
     private Container first;
     private boolean broken, restored;
@@ -113,6 +113,7 @@ final class SurvivalRepairSmoke {
             "new unbound cable");
         quests.checkDiagnosis(false);
         replacement = cable;
+        replacementId = cable.nodeId();
     }
 
     void reopened(EntityPlayerMP player, TerminalTile tile, DataCableTile cable) {
@@ -120,6 +121,7 @@ final class SurvivalRepairSmoke {
             restored && tile == terminal
                 && tile.network() == network
                 && cable == replacement
+                && replacementId.equals(cable.nodeId())
                 && network.node(original) == null
                 && player.openContainer != first,
             "repaired server terminal");
@@ -127,14 +129,19 @@ final class SurvivalRepairSmoke {
     }
 
     // After Save and Quit, compare the stopped registry with the declarations from the reopened window.
-    void verifySave(UUID owner) throws IOException {
+    UUID verifySave(UUID owner) throws IOException {
         check(repairedNodes != null, "missing repaired declarations");
         check(!SurvivalClientSmoke.EXPAND || expansion != null, "missing expansion");
         List<Node> expected = expansion == null ? repairedNodes : expansion.declarations();
         IndustrialNetwork saved = QuestRestartSmoke.savedNetwork(owner, expected);
         for (Node node : repairedNodes) check(node.matches(saved.node(node.id)), "changed repaired member");
         check(saved.node(original) == null, "removed cable in stopped registry");
+        Node cable = saved.node(replacementId);
+        check(
+            cable != null && cable.kind == IndustrialNetwork.Kind.CABLE && cable.pos.equals(position),
+            "saved repair");
         System.out.println("GTIE PASS: " + expected.size() + " saved members with replacement cable, old UUID absent");
+        return replacementId;
     }
 
     // Client only. Require two distinct unfiltered updates with hidden EU before closing the terminal.

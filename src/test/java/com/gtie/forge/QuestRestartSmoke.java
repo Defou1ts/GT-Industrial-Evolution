@@ -22,6 +22,7 @@ import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.WorldServer;
 import net.minecraft.world.WorldSettings;
 import net.minecraftforge.common.MinecraftForge;
 
@@ -51,7 +52,7 @@ public final class QuestRestartSmoke {
     private final SurvivalQuestSmoke book = new SurvivalQuestSmoke();
     private UUID owner;
     private NBTTagList inventory;
-    private byte[] balances;
+    private byte[] assemblyRecord;
     private List<Node> expectedNodes;
     private Map<UUID, Long> timestamps;
     private int menuTicks, clientTicks, serverTicks;
@@ -74,7 +75,7 @@ public final class QuestRestartSmoke {
             if (!(mc.currentScreen instanceof GuiMainMenu) || mc.theWorld != null || ++menuTicks < 60) return;
             check(QuestDatabase.INSTANCE.isEmpty(), "empty BQ before cold start");
             checkSave(mc.gameSettings.language);
-            if (SurvivalClientSmoke.KIT) balances = Files.readAllBytes(Paths.get("assembly.eu"));
+            if (SurvivalClientSmoke.KIT) assemblyRecord = Files.readAllBytes(Paths.get("assembly.eu"));
             started = true;
             mc.gameSettings.pauseOnLostFocus = false;
             mc.gameSettings.showInventoryAchievementHint = false;
@@ -128,15 +129,27 @@ public final class QuestRestartSmoke {
                 "changed live credit");
         }
         if (serverTicks != 270) return;
+        IndustrialNetwork live = checkNetwork(NetworkSavedData.get(player.worldObj), owner, expectedNodes);
         if (SurvivalClientSmoke.KIT) {
             check(SurvivalClientSmoke.deployedStacks(player), "restored crafted inventory");
             RecipeSmoke kit = new RecipeSmoke(player, RecipeSmoke.Mode.DEPLOYED);
             kit.verifyCollected();
-            check(Arrays.equals(balances, kit.balances()), "changed Assembler balances");
+            UUID replacement = null;
+            if (SurvivalClientSmoke.REPAIR) {
+                Pos root = live.controllerPosition();
+                Pos position = new Pos(root.dimension, root.x + 1, root.y, root.z);
+                DataCableTile cable = CableSmoke.cable((WorldServer) player.worldObj, position);
+                check(cable.ownedBy(owner) && cable.connected() && cable.network() == live, "restored repair branch");
+                replacement = cable.nodeId();
+            }
+            check(
+                Arrays.equals(assemblyRecord, SurvivalKitSmoke.record(kit.balances(), replacement)),
+                "changed Assembler balances or replacement UUID");
+            if (replacement != null)
+                System.out.println("GTIE BQ restart: same replacement cable, six spare cables and one tool");
             System.out
                 .println("GTIE BQ restart: seven owned Assemblers, unchanged EU, selectors and one spare transceiver");
         }
-        IndustrialNetwork live = checkNetwork(NetworkSavedData.get(player.worldObj), owner, expectedNodes);
         IGregTechTileEntity tile = GtTelemetryAdapter.ownedMachine(player.worldObj, live.controllerPosition(), owner);
         check(
             tile != null && tile.getMetaTileEntity() instanceof MTEIndustrialController

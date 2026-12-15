@@ -56,9 +56,10 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 @SideOnly(Side.CLIENT)
 public final class SurvivalClientSmoke {
 
-    static final boolean KIT = "kit".equals(System.getProperty("gtie.questProfile"));
-    static final boolean EXPAND = "expand".equals(System.getProperty("gtie.questProfile"));
-    static final boolean REPAIR = EXPAND || "repair".equals(System.getProperty("gtie.questProfile"));
+    private static final String PROFILE = System.getProperty("gtie.questProfile", "");
+    static final boolean KIT = PROFILE.equals("kit") || PROFILE.equals("kit-repair");
+    static final boolean EXPAND = PROFILE.equals("expand");
+    static final boolean REPAIR = EXPAND || PROFILE.equals("repair") || PROFILE.equals("kit-repair");
     private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
     private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
     private static final String WORLD = "gtie-survival";
@@ -622,12 +623,12 @@ public final class SurvivalClientSmoke {
         check(
             integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
             "return to main menu after shutdown");
-        if (repair != null) repair.verifySave(owner);
+        UUID replacement = repair == null ? null : repair.verifySave(owner);
         if (quests != null) {
             quests.verifySave(Paths.get("saves", WORLD, "betterquesting"), mc.gameSettings.language);
             Files.write(
-                Paths.get("survival-" + System.getProperty("gtie.questProfile") + ".passed"),
-                quests.assemblyBalances(),
+                Paths.get("survival-" + PROFILE + ".passed"),
+                quests.assemblyRecord(replacement),
                 StandardOpenOption.CREATE_NEW);
         }
         if (SurvivalPowerSmoke.RECIPE) Files.createFile(Paths.get("survival-recipe.passed"));

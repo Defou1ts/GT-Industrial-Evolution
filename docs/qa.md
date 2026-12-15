@@ -113,6 +113,14 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` o
 4. Require 11 completed quests and tasks among 12 rendered buttons. Expansion must be unlocked and incomplete. After Save and Quit compare all eleven unclaimed timestamps, including the original ten. The saved registry must match the four repaired members and exclude the old cable. Require `GTIE PASS: BQ repair`, `survival-repair.passed` and both recipe and client markers.
 5. Preserve the stopped folder. Reuse and a lone repair marker must block a fresh run. The [ten-completion reader](#cold-restart-of-a-survival-quest-world) must refuse a repair fixture. Keep the ordinary `quests` mode as its input.
 
+### Repair with an assembled kit
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-repair` in a fresh [isolated client](#survival-client-placement) for each of EN/RU/DE. Keep `kit` and `repair` as separate controls. This profile combines the [seven Assemblers](#survival-assembler-kit) with the terminal position and power supply from [cable diagnosis](#survival-cable-diagnosis). The fixture still supplies upstream inputs and moves stacks through inventory APIs.
+
+1. Require the same twelve batches and EU costs as `kit`. Check that the seven retrieval timestamps survive placement and the quartz run. Record all ten owner completions before removing the live cable.
+2. Follow the split, placement, binding and reopening checks above. Use the remaining stack of seven cables and the crafted tool. The owner must finish with six cables, the tool and one transceiver. Require `GTIE PASS: BQ kit repair`, eleven saved completions, the client and recipe markers and `survival-kit-repair.passed`. This test record contains the seven EU balances on the first line and the replacement UUID on the second.
+3. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Match the new cable east of the MK I to the recorded UUID, owner and network. Verify all eleven timestamps, the inventory and the seven balances. On a separate disposable copy change just one hexadecimal digit of the recorded UUID. The restart must reject it without writing a success marker. Selecting the plain `repair` or `kit` profile must fail before launch.
+
 ### Survival network expansion
 
 Use `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=expand` in fresh EN/RU/DE directories on the [private display](#survival-client-placement). Keep `repair` as an independent control. Repeat the [cable diagnosis](#survival-cable-diagnosis) through the two recovered IDLE responses. Record the eleven unclaimed timestamps before expanding. Leave the repaired window open.
@@ -124,7 +132,7 @@ Use `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=expand` i
 
 ### Cold restart of a Survival quest world
 
-Stop the [quest client](#live-survival-quest-line) and set `fixture` to the absolute path of its preserved **client directory** with all three success markers. Use the same local profile. Keep the generated EN/RU/DE resources from that run, or recreate them with `python3 tools/build_questbook.py`. This mode copies the world and, for the kit profile only, the test balance record. It does not stage or import quests. Use a fresh `run/gtie-quest-restart` directory, optionally with a regular `options.txt` containing e.g. `lang:de_DE`. Change languages between runs to check navigation with existing progress.
+Stop the [quest client](#live-survival-quest-line) and set `fixture` to the absolute path of its preserved **client directory** with all three success markers. Use the same local profile. Keep the generated EN/RU/DE resources from that run, or recreate them with `python3 tools/build_questbook.py`. This mode copies the world and, for both kit profiles, the assembly record. It does not stage or import quests. Use a fresh `run/gtie-quest-restart` directory, optionally with a regular `options.txt` containing e.g. `lang:de_DE`. Change languages between runs to check navigation with existing progress.
 
 ```sh
 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
@@ -140,10 +148,11 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `quests` | none | none | 10 | 4 / 1 | locked |
 | `kit` | `-PgtieQuestProfile=kit` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
+| `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |
 
 1. Record source file hashes before launch. Require an empty live quest registry before opening the copy. Compare the owner, inventory and all positive, unclaimed completion timestamps before login, during play and after Save and Quit.
-2. Require fresh inventory scans at ticks 1 and 205. At tick 270 all expected nodes must have rejoined with their original IDs. The owner's MK I must be inactive at 0 EU. Verify the installed covers and distinct owned machines. Expect 960 EU on the original Macerator and 128 EU on each additional one. The buffer must retain 2176 EU for `quests` and `kit` or 2094 EU after repair. For `kit` also verify the seven Assembler owners, empty slots, selectors, residual EU and deployed inventory. The offline BQ checker alone cannot distinguish the two ten-completion profiles. Each sensor must show `NO_POWER` without a reading. Check the unlocks against the profile.
+2. Require fresh inventory scans at ticks 1 and 205. At tick 270 all expected nodes must have rejoined with their original IDs. The owner's MK I must be inactive at 0 EU. Verify the installed covers and distinct owned machines. Expect 960 EU on the original Macerator and 128 EU on each additional one. The buffer must retain 2176 EU for `quests` and `kit` or 2094 EU after repair. For both kit profiles also verify the seven Assembler owners, empty slots, selectors, residual EU and deployed inventory. The offline BQ checker alone cannot distinguish supplied equipment from crafted stacks. Each sensor must show `NO_POWER` without a reading. Check the unlocks against the profile.
 3. Check the rendered line for twelve buttons and the expected number of completions. Require `GTIE PASS: BQ cold restart`, `quest-restart.passed` and the offline comparison of quest definitions and progress by UUID. Compare source hashes and the two `data/gtie_networks.dat` files.
 4. A repeat run must refuse to overwrite the destination. Also try a recipe fixture without BQ, a linked source and a conflicting smoke mode. Check that source hashes still match. Move any previous destination aside while stopped. Test timestamp tampering only on another disposable copy.
 

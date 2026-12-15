@@ -78,11 +78,12 @@ val stageQuests by tasks.registering(Exec::class) {
 // Only opt-in quest clients load translations under the test mod's resource root.
 val questRestart = providers.gradleProperty("gtieQuestRestart")
 val survivalMode = providers.gradleProperty("gtieSurvivalClient")
-val questModes = listOf("quests", "repair", "expand", "kit")
+val kitModes = listOf("kit", "kit-repair")
+val questModes = listOf("quests", "repair", "expand") + kitModes
 val survivalQuests = survivalMode.orNull in questModes
 val restartProfile = providers.gradleProperty("gtieQuestProfile")
 require(!restartProfile.isPresent || (questRestart.isPresent && restartProfile.get() in questModes)) {
-    "Use -PgtieQuestProfile=quests, repair, expand or kit only with -PgtieQuestRestart"
+    "Use -PgtieQuestProfile with one of $questModes only with -PgtieQuestRestart"
 }
 if (questRestart.isPresent || survivalQuests || providers.gradleProperty("gtieQuestClient").isPresent) {
     val fixture = layout.buildDirectory.dir("quest-client")
@@ -139,8 +140,8 @@ if (questRestart.isPresent) {
             check(Files.list(target).use { files -> files.allMatch {
                 it.fileName.toString() == "options.txt" && Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS)
             } }) { "Preserve the previous quest restart directory before running again" }
-            if (profile == "kit") {
-                val balances = source.resolve("survival-kit.passed")
+            if (profile in kitModes) {
+                val balances = source.resolve("survival-$profile.passed")
                 check(Files.size(balances) in 1L..256L) { "Missing or oversized Assembler balances" }
                 Files.copy(balances, target.resolve("assembly.eu"), LinkOption.NOFOLLOW_LINKS)
             }
@@ -187,7 +188,7 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 if (survivalMode.isPresent) {
     val mode = survivalMode.get()
     require(survivalQuests || mode in listOf("", "true", "recipe", "filter", "pages", "interrupt", "stale")) {
-        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt, stale, quests, repair, expand or kit"
+        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt, stale or one of $questModes"
     }
     val recipe = survivalQuests || mode in listOf("recipe", "filter", "interrupt", "stale")
     require(!providers.gradleProperty("gtieQuestClient").isPresent && !providers.gradleProperty("gtieSmoke").isPresent) {

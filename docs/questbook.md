@@ -75,6 +75,8 @@ The [cold restart](qa.md#cold-restart-of-a-survival-quest-world) uses `Minecraft
 
 The [Survival repair client](qa.md#survival-cable-diagnosis) checks the task on both sides of the paid poll. The server removes one cable after the owner has completed telemetry. Two unfiltered terminal responses show the split before the player replaces and binds the cable using normal controls. BQ must keep the original ten completion timestamps and add only `network.diagnose`. The stopped registry must retain the new cable UUID. The separate dedicated fixture also exercises a hidden split.
 
+The [kit repair client](qa.md#repair-with-an-assembled-kit) uses a spare cable and tool from the Assembler outputs. It checks all seven retrieval timestamps against the ten completions before the fault, then all ten against the eleven after diagnosis. The same eleven must survive a cold restart with the replacement cable in place.
+
 The [Survival expansion client](qa.md#survival-network-expansion) waits for diagnosis and two updates in the repaired terminal. Eight sensor rows on seven distinct hosts must leave expansion pending. The integrated server then connects a ninth cover on an eighth machine. Only fresh samples from all eight positions qualify. The cold restart profiles check exactly ten, eleven or twelve completions, including their original timestamps, on copies of the corresponding stopped worlds.
 
 ### Populated test copy
