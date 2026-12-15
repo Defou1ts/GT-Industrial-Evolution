@@ -51,6 +51,13 @@ public final class ControllerSmoke {
     @Mod.EventHandler
     public void postInit(FMLPostInitializationEvent event) {
         if (Boolean.getBoolean("gtie.questReceipt")) QuestReceiptSmoke.register();
+        String snapshots = System.getProperty("gtie.questSnapshots");
+        if (event.getSide()
+            .isClient() && snapshots != null) {
+            FMLCommonHandler.instance()
+                .bus()
+                .register(new QuestClientSmoke(Paths.get(snapshots)));
+        }
     }
 
     @Mod.EventHandler

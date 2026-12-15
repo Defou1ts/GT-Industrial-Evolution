@@ -34,7 +34,8 @@
 - QUEST-001b tests interrupted grants before and after inventory insertion. A separate world journal blocks duplicate paper on retry, restart and player-only rollback. Uncertain grants remain locked. The experiment does not enable payouts in the network chapter.
 - QUEST-001b checks telemetry from a covered MV macerator in the owner's restored terminal with the registered BetterQuesting listener. A third launch and a read-only snapshot check verify ten owner completions, unchanged timestamps and no foreign task credit.
 - QUEST-001b adds dedicated repair and reload tests. The owner's terminal must show a broken cable route and the same sensor must report again before BetterQuesting credits diagnosis. The control and repair saves retain ten and eleven completions respectively.
-- QUEST-001b adds opt-in expansion and reload scenarios for eight distinct MV machines after cable repair. The snapshot checker distinguishes twelve owner completions from the ten- and eleven-completion controls. Dedicated validation of the new modes is pending.
+- QUEST-001b verified eight distinct MV machines after cable repair on a dedicated development server with Forge fake players. Three copies of one save retained ten, eleven and twelve owner completions after restart.
+- Added an opt-in client test for saved BetterQuesting progress and EN/RU/DE translations. It rejects duplicate quest IDs before loading a snapshot into the detached registry. Real player login and network synchronization remain untested.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

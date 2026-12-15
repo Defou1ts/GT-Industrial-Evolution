@@ -71,6 +71,43 @@ tasks.named<JavaExec>("runServer") {
     }
 }
 
+val stageQuests by tasks.registering(Exec::class) {
+    commandLine("python3", "tools/build_questbook.py")
+}
+
+// Give the test mod its own resource root. Never install this chapter into a client world.
+if (providers.gradleProperty("gtieQuestClient").isPresent) {
+    val snapshots = file(providers.gradleProperty("gtieQuestClient").get())
+    val fixture = layout.buildDirectory.dir("quest-client")
+    val prepareQuestClient by tasks.registering(Sync::class) {
+        dependsOn(stageQuests, tasks.testClasses)
+        from(sourceSets.test.get().output)
+        from("generated/bq-lang") { into("assets/gtiesmoke/lang") }
+        into(fixture)
+    }
+    tasks.named<JavaExec>("runClient") {
+        dependsOn(prepareQuestClient)
+        classpath(questSmokeClasspath, fixture)
+        workingDir(file("run/gtie-quest-client"))
+        systemProperty("gtie.questSnapshots", snapshots.absolutePath)
+        systemProperty("java.awt.headless", "false")
+        systemProperty("org.lwjgl.opengl.Display.allowSoftwareOpenGL", "true")
+        timeout.set(Duration.ofMinutes(8))
+        val passed = workingDir.resolve("quest-client.passed")
+        doFirst {
+            check(!passed.exists() || passed.delete()) { "Cannot reset the quest client result" }
+            for (name in listOf("saved", "restored", "control", "repaired", "repair-control", "expanded", "verified")) {
+                check(snapshots.resolve("$name/betterquesting/QuestProgress").isDirectory) {
+                    "Missing stopped quest snapshot $name"
+                }
+            }
+        }
+        doLast {
+            check(passed.isFile) { "The GTIE quest client did not complete. Inspect the client log." }
+        }
+    }
+}
+
 // Explicit opt-in only. The test mod is never part of the production JAR or a normal runServer.
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
@@ -99,9 +136,6 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     }
     val stage = mode == "quests" || (questWorld && controllerMode == "save")
     if (stage) {
-        val stageQuests by tasks.registering(Exec::class) {
-            commandLine("python3", "tools/build_questbook.py")
-        }
         tasks.named<JavaExec>("runServer") {
             dependsOn(stageQuests)
             systemProperty("gtie.questStaging", file("generated/bq-staging").absolutePath)

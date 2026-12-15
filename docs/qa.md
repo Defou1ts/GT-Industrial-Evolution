@@ -154,6 +154,22 @@ python3 tools/check_quest_telemetry.py --expand "$snapshots/saved" "$snapshots/e
 
 The file check validates saved evidence only. Run the dedicated scenario for physical machine counts and the live listener. CI uses synthetic progress files and does not launch Minecraft.
 
+### Client check of the three solo saves
+
+After the expansion verifier stops, keep its world as the seventh snapshot in the directory used above. Preserve the other six. Run on a graphical display or with Xvfb and software OpenGL.
+
+```sh
+test ! -e "$snapshots/verified"
+cp -R "$world" "$snapshots/verified"
+gradle --no-daemon --console=plain runClient -PgtieQuestClient="$snapshots"
+```
+
+This opt-in test uses `run/gtie-quest-client`. Gradle regenerates the translations and puts them in the test mod's resource directory with the test classes. The normal client and packaged mod do not load this fixture. Require three `GTIE PASS: BQ client` lines, a fresh `quest-client.passed` file and clean shutdown. The test switches to EN, RU and DE at the main menu and checks the 26 quest and line strings, five event labels and 15 prerequisite links through BQ.
+
+For each language the test reads the chapter from `verified` and loads the owner's progress from `saved`, `restored`, `control`, `repaired`, `repair-control`, `expanded` and `verified` in that order. Reloading `saved` and `verified` again must give 7 and 12 completions in the same detached registry. Check the owner's exact task and quest IDs and absence of credit for the test stranger. On a separate copy replace the expansion row in `verified` with a duplicate of the connection row. Expect failure even though there are still twelve entries. Compare the stopped snapshots before and after the run.
+
+This tests local BQ deserialization and translations. A real login, network sync, quest screen rendering and Survival still need separate checks.
+
 ## Populated BetterQuesting world
 
 This separate test uses synthetic Standard Expansion quests and two Forge fake players. Use the same loopback setup. Preserve previous fixtures while the server is stopped. Start with neither `gtie-smoke` nor `quest-seed` inside the smoke directory. Do not supply an external save.
