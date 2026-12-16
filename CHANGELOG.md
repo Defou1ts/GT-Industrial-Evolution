@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001g shows the owner where to repair a confirmed cable break on hover over a disconnected sensor in the MV terminal.
+- GUI-001h adds the age of an expired reading in server ticks to the terminal’s stale tooltip. Both hints require matching client and server builds. A charged MK I waiting for its first paid tick now advises waiting for a reading.
 - NET-004d lets the owner check a linked Monitoring Cover with the Configuration Tool to see how many server ticks have elapsed since a stale reading. Expired EU stays hidden.
 - NET-003e points the owner to the disconnected cable’s coordinates when a known cable removal interrupted the powered sensor path. A chunk unload gives no repair coordinates.
 - NET-004e tells the owner at the linked cover whether to enable the selected MK I or how much more EU it needs to pay for the next tick.

@@ -11,6 +11,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.cleanroommc.modularui.screen.ModularContainer;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Pos;
 
@@ -58,6 +59,11 @@ final class SurvivalPageNetwork {
     boolean tick() {
         checkWindow();
         // One topology edit per tick. Give GT time to initialize the last host before placing covers.
+        // Align the first packet with the next page, after this tick's controller debit.
+        if (ticks == 45) {
+            TerminalSession session = ((TerminalUI.Opening) ((ModularContainer) window).getGuiData()).session;
+            if (!session.due(GtieMod.TELEMETRY.tick() + 1)) return false;
+        }
         int step = ticks++;
         if (step < hosts.length) extend(step);
         if (step >= 25 && step < 25 + hosts.length) connect(step - 25);

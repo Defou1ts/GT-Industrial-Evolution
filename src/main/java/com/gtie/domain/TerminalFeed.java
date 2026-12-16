@@ -36,11 +36,16 @@ public final class TerminalFeed {
             : latest;
     }
 
-    /** The old page may still be drawn during navigation. Never act on it or an unverified host. */
-    public synchronized Row copyTarget(int slot, long now) {
+    /** A page may still be drawn during navigation. Hide its details until the next acknowledgement. */
+    public synchronized Row detailTarget(int slot, long now) {
         TerminalProtocol view = visible(now);
         if (pending != null || view == null || slot < 0 || slot >= view.page.rows.size()) return null;
-        Row row = view.page.rows.get(slot);
+        return view.page.rows.get(slot);
+    }
+
+    public synchronized Row copyTarget(int slot, long now) {
+        Row row = detailTarget(slot, now);
+        if (row == null) return null;
         return row.hasReading() || row.state == State.DISCONNECTED
             || row.state == State.NO_POWER
             || row.state == State.WAITING ? row : null;

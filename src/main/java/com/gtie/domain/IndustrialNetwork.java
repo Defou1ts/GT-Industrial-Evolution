@@ -157,6 +157,10 @@ public final class IndustrialNetwork {
             this.reading = reading;
             this.tick = tick;
         }
+
+        long staleTicks(long now) {
+            return state == State.STALE && tick >= 0 && tick <= now && now - tick > MAX_SAMPLE_AGE ? now - tick : -1;
+        }
     }
 
     /** Must never load chunks or mutate the world. null means unsupported/unavailable. */
@@ -560,7 +564,7 @@ public final class IndustrialNetwork {
 
         private SensorStatus(Snapshot sample, long now, Pos removedCable) {
             state = sample.state;
-            staleTicks = state == State.STALE && sample.tick >= 0 && sample.tick <= now ? now - sample.tick : -1;
+            staleTicks = sample.staleTicks(now);
             this.removedCable = removedCable;
         }
     }
@@ -570,9 +574,12 @@ public final class IndustrialNetwork {
             return null;
         Snapshot sample = snapshot(sensorId, tick);
         CableBreak split = sample.state == State.DISCONNECTED ? cableBreaks.get(sensorId) : null;
+        return new SensorStatus(sample, tick, removedCable(split));
+    }
+
+    Pos removedCable(CableBreak split) {
         Node cable = split == null ? null : split.removed;
-        Pos removed = cable != null && positions.available(cable) ? cable.pos : null;
-        return new SensorStatus(sample, tick, removed);
+        return cable != null && positions.available(cable) ? cable.pos : null;
     }
 
     /** Count current host positions, never accumulated visits or multiple faces of one machine. */

@@ -93,6 +93,8 @@ public final class AssetTest {
                 if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
                     || key.startsWith("gtie.terminal.mk1.")
                     || key.equals("gtie.terminal.fill")
+                    || key.equals("gtie.terminal.break_at")
+                    || key.equals("gtie.terminal.sample_age")
                     || key.equals("gtie.tool.sensor_status")
                     || key.equals("gtie.tool.sensor_stale")
                     || key.equals("gtie.tool.sensor_split")

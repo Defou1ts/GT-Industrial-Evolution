@@ -157,6 +157,10 @@ public final class ToolSmoke {
             if (++lowPowerTicks < 4) return false;
             checkSensorPower("shortfall", 1L);
             require(controller.injectEnergyUnits(ForgeDirection.NORTH, 113, 1) == 1, "complete first 128 EU");
+            ControllerPower start = root.powerStatus(owner.getUniqueID());
+            require(start.status == ControllerPower.Status.READY && start.stored == 128, "ready before first debit");
+            expect(State.NO_POWER);
+            System.out.println("GTIE PASS: ready controller at 128 EU with unpowered sensor before first debit");
         }
         if (ticks >= 45 && ticks < 138 && controller.getStoredEU() < 128) {
             require(

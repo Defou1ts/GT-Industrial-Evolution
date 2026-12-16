@@ -131,7 +131,8 @@ public final class SurvivalClientSmoke {
     private SurvivalPagesSmoke pages;
     private GuiContainerWrapper sensorWindow;
     private long sensorNonce;
-    private TerminalProtocol lastReading;
+    private TerminalProtocol lastReading, readyPage;
+    private boolean seenRunning;
     private final SurvivalFilterSmoke filter = Boolean.getBoolean("gtie.survivalFilter") ? new SurvivalFilterSmoke()
         : null;
     private final SurvivalInterruptionSmoke interruption = Boolean.getBoolean("gtie.survivalInterrupt")
@@ -463,8 +464,26 @@ public final class SurvivalClientSmoke {
         if (!page.page.rows.isEmpty()) {
             Row first = page.page.rows.get(0);
             if (first.hasReading()) check(page.power.status == ControllerPower.Status.RUNNING, "paid MK I");
-            if (first.state == State.NO_POWER)
-                check(page.power.status == ControllerPower.Status.LOW_POWER && page.power.stored == 0, "drained MK I");
+            if (page.power.status == ControllerPower.Status.RUNNING) seenRunning = true;
+            if (first.state == State.NO_POWER) {
+                if (page.power.status == ControllerPower.Status.READY) {
+                    check(
+                        powerRequested && !seenRunning
+                            && !depleted
+                            && page.power.stored == 128
+                            && (readyPage == null || readyPage == page),
+                        "only the first packet may precede a paid tick");
+                    SurvivalPagesSmoke.checkStateHint(window, translated("help.waiting"));
+                    SurvivalPagesSmoke.checkEnergy(window, -1);
+                    if (readyPage == null) System.out.println("GTIE PASS: READY 128 EU, no sample before first debit");
+                    readyPage = page;
+                } else {
+                    check(
+                        page.power.status == ControllerPower.Status.LOW_POWER && page.power.stored == 0
+                            && (readyPage == null || seenRunning),
+                        "drained MK I " + page.power.status + " " + page.power.stored);
+                }
+            }
         }
         if (pages != null) return pages.observe(window, sync, page, depleted);
         if (filter != null && filter.observe(window, sync, page)) return false;
@@ -478,7 +497,13 @@ public final class SurvivalClientSmoke {
         if (repair != null && row.state == State.DISCONNECTED) {
             check(!replacing && !row.hasReading() && row.stored == -1 && row.capacity == -1, "hidden EU during split");
             verifyLabels(window, row);
+            String cable = x + " " + Y + " " + z;
+            check(row.removedCable != null && cable.equals(row.removedCable.coordinates()), "broken cable location");
+            String hint = I18n.format("gtie.terminal.break_at", cable);
+            SurvivalPagesSmoke.checkStateHint(window, hint);
+            SurvivalPagesSmoke.checkEnergy(window, -1);
             if (repair.observeSplit(page)) {
+                System.out.println("GTIE PASS: break tooltip " + hint);
                 System.out.println("GTIE Survival: two " + translated("disconnected") + " pages with blank EU");
                 Minecraft.getMinecraft().thePlayer.closeScreen();
                 sensorWindow = null;
@@ -497,8 +522,11 @@ public final class SurvivalClientSmoke {
                 verifyLabels(window, row);
                 lastReading = page;
                 if (repair != null && finishedPages >= 2) {
-                    if (replacing) repair.observeReopened(page);
-                    else repair.idleAfterOutput();
+                    if (replacing) {
+                        check(row.removedCable == null, "clear repaired coordinates");
+                        SurvivalPagesSmoke.checkStateHint(window, translated("help.idle"));
+                        repair.observeReopened(page);
+                    } else repair.idleAfterOutput();
                 }
                 if (interruption != null) interruption.reading(window, page, activePages);
                 if (filter != null && row.state == State.ACTIVE) filter.afterReading(window, sync, row, activePages);

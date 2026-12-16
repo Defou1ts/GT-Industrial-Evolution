@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalPage.CableLocation;
 import com.gtie.domain.TerminalPage.Row;
 
 /** Bounded GTIE payload inside ModularUI's per-player, per-window sync channel. */
@@ -18,6 +19,8 @@ public final class TerminalProtocol {
     // Mark extended pages explicitly so a truncated update cannot pass for a legacy page.
     private static final int WITH_POWER = 0x40, POWER_BYTES = 3;
     public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES + POWER_BYTES;
+    // Tagged rows reuse the 16-byte payload of non-reporting sensors. Untagged pages stay compatible.
+    private static final int WITH_DETAIL = 0x40;
     private static final State[] STATES = State.values();
 
     public final long nonce, sequence;
@@ -91,8 +94,20 @@ public final class TerminalProtocol {
             buf.putInt(row.x)
                 .putInt(row.y)
                 .putInt(row.z)
-                .put((byte) row.face)
-                .put((byte) row.state.ordinal())
+                .put((byte) row.face);
+            int state = row.state.ordinal();
+            if (row.state == State.DISCONNECTED && row.removedCable != null) {
+                CableLocation cable = row.removedCable;
+                buf.put((byte) (state | WITH_DETAIL))
+                    .putInt(cable.x)
+                    .putInt(cable.y)
+                    .putInt(cable.z)
+                    .putInt(-1);
+            } else if (row.state == State.STALE && row.staleTicks > IndustrialNetwork.MAX_SAMPLE_AGE) {
+                buf.put((byte) (state | WITH_DETAIL))
+                    .putLong(row.staleTicks)
+                    .putLong(0);
+            } else buf.put((byte) state)
                 .putLong(row.stored)
                 .putLong(row.capacity);
         }
@@ -117,9 +132,22 @@ public final class TerminalProtocol {
         List<Row> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int x = buf.getInt(), y = buf.getInt(), z = buf.getInt(), face = buf.get(), state = buf.get();
-            long stored = buf.getLong(), capacity = buf.getLong();
+            boolean detail = (state & WITH_DETAIL) != 0;
+            state &= ~WITH_DETAIL;
             if (face < 0 || face >= 6 || state < 0 || state >= STATES.length || y < 0 || y >= 256) return null;
-            Row row = new Row(x, y, z, face, STATES[state], stored, capacity);
+            long stored = -1, capacity = -1, age = -1;
+            CableLocation cable = null;
+            if (!detail) {
+                stored = buf.getLong();
+                capacity = buf.getLong();
+            } else if (STATES[state] == State.DISCONNECTED) {
+                cable = new CableLocation(buf.getInt(), buf.getInt(), buf.getInt());
+                if (cable.y < 0 || cable.y >= 256 || buf.getInt() != -1) return null;
+            } else if (STATES[state] == State.STALE) {
+                age = buf.getLong();
+                if (age <= IndustrialNetwork.MAX_SAMPLE_AGE || buf.getLong() != 0) return null;
+            } else return null;
+            Row row = new Row(x, y, z, face, STATES[state], stored, capacity, age, cable);
             if (row.hasReading() ? stored < 0 || stored > capacity : stored != -1 || capacity != -1) return null;
             rows.add(row);
         }

@@ -304,7 +304,44 @@ public final class IndustrialNetworkTest {
             }
         }
         Line line = new Line();
+        TerminalPage cached = TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 101, a -> true);
+        check(
+            cached.rows.get(0)
+                .hasReading() && cached.rows.get(0).staleTicks == -1,
+            "No age before expiry");
+        TerminalQuery expired = TerminalQuery.of("3 64 0", State.STALE);
+        TerminalPage stale = TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 102, a -> true, expired);
+        check(stale.total == 1 && stale.rows.get(0).staleTicks == 101, "Filtered stale age");
+        check(
+            TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 0, a -> true).rows.get(0).staleTicks == -1,
+            "Future sample has no age");
+        check(
+            TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 102, a -> false).rows.get(0).staleTicks == -1,
+            "Invalid host hides age");
+        check(
+            TerminalPage.read(line.n, UUID.randomUUID(), line.terminal.id, 0, 102, a -> true) == null,
+            "No stale age for visitors");
+        line.n.poll(103, 2, line);
+        check(
+            TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 103, a -> true, expired).total == 0,
+            "Recovered sensor leaves stale filter");
+        line = new Line();
         TerminalPage broken = line.cut();
+        TerminalPage filtered = TerminalPage.read(
+            line.n,
+            line.owner,
+            line.terminal.id,
+            0,
+            2,
+            a -> true,
+            TerminalQuery.of("3 64 0", State.DISCONNECTED));
+        check(
+            filtered.total == 1 && "1 64 0".equals(filtered.rows.get(0).removedCable.coordinates()),
+            "Filtered downstream host points at upstream cut");
+        check(
+            TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 2, a -> false).rows.get(0).removedCable == null,
+            "Invalid host hides break");
+        terminalDetails(filtered, stale);
         check(broken.rows.size() == 2 && broken.rows.get(0).state == State.DISCONNECTED, "Cable split on owner page");
         check(line.n.inspectSensor(UUID.randomUUID(), line.first.id, 2) == null, "No split position for a visitor");
         check(
@@ -317,6 +354,9 @@ public final class IndustrialNetworkTest {
         line.n.poll(4, 2, line);
         check(line.recoveries == 1, "One recovery for two valid readings, no duplicate");
         check(line.n.inspectSensor(line.owner, line.first.id, 4).removedCable == null, "Clear repaired position");
+        check(
+            TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 4, a -> true).rows.get(0).removedCable == null,
+            "Clear repaired terminal hint");
 
         line = new Line();
         broken = line.cut();
@@ -358,6 +398,7 @@ public final class IndustrialNetworkTest {
         broken = line.page();
         check(broken.rows.get(0).state == State.DISCONNECTED, "Unloaded transit chunk can also show DISCONNECTED");
         check(line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null, "Unload gives no cable hint");
+        check(broken.rows.get(0).removedCable == null, "Unloaded conductor has no repair coordinates");
         broken.recordDisconnections();
         line.n.setLoaded(line.near.id, true);
         line.n.poll(3, 2, line);
@@ -415,6 +456,7 @@ public final class IndustrialNetworkTest {
         line.n.unbind(line.owner, spur.id);
         line.n.unbind(line.owner, line.near.id);
         check(line.page().rows.get(0).state == State.DISCONNECTED, "Two removals before traversal");
+        check(line.page().rows.get(0).removedCable == null, "Ambiguous split on terminal");
         check(
             line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null,
             "An ambiguous cut must not point to the unrelated side branch");
@@ -828,6 +870,7 @@ public final class IndustrialNetworkTest {
         check(
             feed.visible(350) == reset && feed.request(1, 499) == null && feed.request(1, 500) != null,
             "Five per second cap");
+        check(feed.detailTarget(0, 501) == null, "Pending navigation hides details");
         check(feed.visible(501) == reset && feed.copyTarget(0, 501) == null, "Do not copy while turning pages");
         feed.receive(new TerminalProtocol(17, 3, tail), 550);
         check(
@@ -843,6 +886,51 @@ public final class IndustrialNetworkTest {
             "Interrupted channel hides data, replays do not refresh it");
         feed.receive(new TerminalProtocol(17, 3, reduced), 5600);
         check(feed.visible(5600).page == reduced && !feed.interrupted(5600), "Resume on live update");
+    }
+
+    private static void terminalDetails(TerminalPage broken, TerminalPage expired) {
+        byte[] cut = new TerminalProtocol(7, 0, broken).encode();
+        byte[] age = new TerminalProtocol(7, 0, expired).encode();
+        TerminalFeed feed = new TerminalFeed();
+        feed.receive(TerminalProtocol.decode(cut), 0);
+        TerminalPage.Row row = feed.detailTarget(0, 0);
+        check(
+            cut.length == 48 && row.stored == -1
+                && row.capacity == -1
+                && row.staleTicks == -1
+                && "1 64 0".equals(row.removedCable.coordinates()),
+            "Only the cable hint crosses the wire");
+        feed.receive(TerminalProtocol.decode(age), 25);
+        row = feed.detailTarget(0, 25);
+        check(
+            age.length == 48 && row.stored == -1
+                && row.capacity == -1
+                && row.removedCable == null
+                && row.staleTicks == 101
+                && feed.copyTarget(0, 25) == null,
+            "Same slot now shows only age");
+        check(feed.detailTarget(0, 5025) == null, "Expired view hides details");
+        feed.receive(TerminalProtocol.decode(cut), 5100);
+        feed.select(TerminalQuery.of("", State.STALE));
+        check(feed.detailTarget(0, 5100) == null, "A changed filter hides cable details");
+        byte[] bad = cut.clone();
+        bad[39] = (byte) 255;
+        bad[38] = 1;
+        check(TerminalProtocol.decode(bad) == null, "Invalid cable height");
+        bad = cut.clone();
+        bad[47] = 0;
+        check(TerminalProtocol.decode(bad) == null, "Invalid cable padding");
+        bad = age.clone();
+        bad[39] = 100;
+        check(TerminalProtocol.decode(bad) == null, "Reject unexpired age");
+        bad = age.clone();
+        bad[47] = 1;
+        check(TerminalProtocol.decode(bad) == null, "Unexpected data after age");
+        for (byte[] packet : new byte[][] { cut, age }) {
+            check(TerminalProtocol.decode(java.util.Arrays.copyOf(packet, 47)) == null, "Truncated detail");
+            packet[31] = (byte) (0x40 | State.ACTIVE.ordinal());
+            check(TerminalProtocol.decode(packet) == null, "Active rows cannot carry diagnostics");
+        }
     }
 
     private static void terminalCoordinates() {

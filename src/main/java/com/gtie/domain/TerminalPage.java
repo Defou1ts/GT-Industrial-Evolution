@@ -11,6 +11,7 @@ import java.util.function.Predicate;
 import com.gtie.domain.IndustrialNetwork.CableBreak;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 
@@ -21,22 +22,47 @@ public final class TerminalPage {
     public final int index, total;
     public final List<Row> rows;
 
+    /** Same dimension as the open terminal. No binding or quest identity travels with the hint. */
+    public static final class CableLocation {
+
+        public final int x, y, z;
+
+        CableLocation(int x, int y, int z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+
+        public String coordinates() {
+            return x + " " + y + " " + z;
+        }
+    }
+
     public static final class Row {
 
         public final int x, y, z, face;
         public final State state;
         public final long stored, capacity;
+        public final long staleTicks;
+        public final CableLocation removedCable;
         // Only the server's selected rows carry evidence. Decoding a packet cannot reconstruct it.
         private final Node sensor;
         private final Snapshot sample;
         private final CableBreak cableBreak;
 
         Row(int x, int y, int z, int face, State state, long stored, long capacity) {
-            this(x, y, z, face, state, stored, capacity, null, null, null);
+            this(x, y, z, face, state, stored, capacity, -1, null);
         }
 
-        private Row(int x, int y, int z, int face, State state, long stored, long capacity, Node sensor,
-            Snapshot sample, CableBreak cableBreak) {
+        Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
+            CableLocation removedCable) {
+            this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, null, null, null);
+        }
+
+        private Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
+            CableLocation removedCable, Node sensor, Snapshot sample, CableBreak cableBreak) {
+            this.staleTicks = staleTicks;
+            this.removedCable = removedCable;
             this.cableBreak = cableBreak;
             this.sensor = sensor;
             this.sample = sample;
@@ -133,6 +159,8 @@ public final class TerminalPage {
             }
             State state = valid ? sample.state : State.UNAVAILABLE;
             if (query.state != null && query.state != state) continue;
+            CableBreak split = state == State.DISCONNECTED ? network.cableBreak(sensor) : null;
+            Pos cable = network.removedCable(split);
             rows.add(
                 new Row(
                     sensor.pos.x,
@@ -142,9 +170,11 @@ public final class TerminalPage {
                     state,
                     valid && sample.reading != null ? sample.reading.storedEU : -1,
                     valid && sample.reading != null ? sample.reading.capacityEU : -1,
+                    valid ? sample.staleTicks(tick) : -1,
+                    cable == null ? null : new CableLocation(cable.x, cable.y, cable.z),
                     sensor,
                     valid ? sample : null,
-                    state == State.DISCONNECTED ? network.cableBreak(sensor) : null));
+                    split));
         }
         if (!filtered) return new TerminalPage(index, count, rows);
         int total = rows.size();

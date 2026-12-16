@@ -4,6 +4,8 @@ import static com.gtie.forge.SurvivalClientSmoke.check;
 import static com.gtie.forge.SurvivalClientSmoke.labels;
 import static com.gtie.forge.SurvivalClientSmoke.translated;
 
+import net.minecraft.client.resources.I18n;
+
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
@@ -72,6 +74,7 @@ final class SurvivalStaleSmoke {
     // Client only. Count decoded pages, not frames. The normal recipe observer retains the last distinct balance.
     private TerminalProtocol counted;
     private int repeated, expired;
+    private long lastAge = LIMIT;
     private boolean recovered;
 
     boolean observe(GuiContainerWrapper window, TerminalProtocol page, TerminalProtocol previous) {
@@ -87,6 +90,17 @@ final class SurvivalStaleSmoke {
             check(
                 repeated >= 2 && !row.hasReading() && row.stored == -1 && row.capacity == -1,
                 "blank stale reading after cached pages");
+            // The last due page can precede the resumed poll at server tick END.
+            check(
+                row.staleTicks > lastAge && row.staleTicks <= PAUSE + 1
+                    && row.removedCable == null
+                    && (expired == 0 || (row.staleTicks - lastAge) % TerminalSession.INTERVAL == 0),
+                "stale page age " + lastAge + " -> " + row.staleTicks);
+            lastAge = row.staleTicks;
+            String hint = I18n.format("gtie.terminal.sample_age", lastAge);
+            SurvivalPagesSmoke.checkStateHint(window, hint, translated("help.stale"));
+            SurvivalPagesSmoke.checkEnergy(window, -1);
+            System.out.println("GTIE PASS: stale tooltip " + hint);
             SurvivalPagesSmoke.checkBlocked(window, 0);
             expired++;
         } else {
@@ -95,6 +109,8 @@ final class SurvivalStaleSmoke {
                     expired >= 2 && row.state == State.ACTIVE
                         && last.stored - row.stored >= (PAUSE + 1) * SurvivalRecipeSmoke.COST,
                     "fresh EU after stale pages");
+                check(row.staleTicks == -1, "age cleared on first fresh sample");
+                SurvivalPagesSmoke.checkStateHint(window, translated("help.active"));
                 recovered = true;
                 System.out.println(
                     "GTIE Survival: " + repeated

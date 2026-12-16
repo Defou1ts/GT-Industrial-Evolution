@@ -82,6 +82,8 @@ final class SurvivalPagesSmoke {
         if (!focused || sequence != 4) System.out.println("GTIE Survival: sequence " + sequence + ", " + footer);
         if (sequence == 0) {
             press(button(window, ">"), 0);
+            checkStateHint(window);
+            checkEnergy(window, -1);
             checkBlocked(window, 0);
         } else if (sequence == 1) {
             target = Integer.toString(page.rows.get(0).x);
@@ -161,6 +163,30 @@ final class SurvivalPagesSmoke {
                 .get(0);
     }
 
+    static void checkStateHint(GuiContainerWrapper window, String... expected) {
+        for (IWidget widget : window.getScreen()
+            .getMainPanel()
+            .getChildren()) {
+            if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 145 || widget.getArea().ry != 50) continue;
+            TextWidget<?> cell = (TextWidget<?>) widget;
+            check(
+                cell.getTooltip() != null && cell.getTooltip()
+                    .isAutoUpdate(),
+                "dynamic state hint");
+            RichTooltip tooltip = cell.getTooltip();
+            tooltip.buildTooltip();
+            if (expected.length == 0) check(tooltip.isEmpty(), "old state hint");
+            else {
+                List<String> actual = ((RichText) tooltip.getRichText()).getAsStrings();
+                check(
+                    actual.equals(Arrays.asList(expected)),
+                    "expected " + Arrays.toString(expected) + ", got " + actual);
+            }
+            return;
+        }
+        throw new AssertionError("Missing first state cell");
+    }
+
     static void checkBlocked(GuiContainerWrapper window, int slot) {
         TextWidget<?> cell = positionCell(window, slot);
         if (CLIPBOARD) GuiScreen.setClipboardString("untouched");
@@ -204,7 +230,7 @@ final class SurvivalPagesSmoke {
         throw new AssertionError("Missing MK I header");
     }
 
-    private static void checkEnergy(GuiContainerWrapper window, int stored) {
+    static void checkEnergy(GuiContainerWrapper window, int stored) {
         for (IWidget widget : window.getScreen()
             .getMainPanel()
             .getChildren()) {

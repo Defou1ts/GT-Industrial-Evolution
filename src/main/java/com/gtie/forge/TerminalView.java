@@ -189,8 +189,20 @@ final class TerminalView {
             panel.child(
                 label(IKey.dynamic(() -> status(row(sync, slot))), 145, y, 75, TEXT).color(() -> color(row(sync, slot)))
                     .tooltipDynamic(t -> {
-                        Row current = row(sync, slot);
-                        if (current != null) t.addLine(
+                        Row current = sync.feed.detailTarget(slot, PageSync.now());
+                        if (current == null) return;
+                        // A packet can arrive after the controller tick, before the first paid sample.
+                        if (current.state == State.NO_POWER && power(sync).status == ControllerPower.Status.READY) {
+                            t.addLine(IKey.lang("gtie.terminal.help.waiting"));
+                            return;
+                        }
+                        if (current.removedCable != null) {
+                            t.addLine(IKey.lang("gtie.terminal.break_at", current.removedCable.coordinates()));
+                            return;
+                        }
+                        if (current.staleTicks >= 0)
+                            t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
+                        t.addLine(
                             IKey.lang(
                                 "gtie.terminal.help." + current.state.name()
                                     .toLowerCase(Locale.ROOT)));
@@ -200,7 +212,7 @@ final class TerminalView {
                 label(IKey.dynamic(() -> energy(row(sync, slot))), 219, y, 81, TEXT).textAlign(Alignment.CenterRight)
                     .tooltipDynamic(t -> {
                         // Resolve the visible row again even if the compact label has not changed.
-                        Row current = row(sync, slot);
+                        Row current = sync.feed.detailTarget(slot, PageSync.now());
                         if (current == null || !current.hasReading()) return;
                         Locale locale = Locale
                             .forLanguageTag(Minecraft.getMinecraft().gameSettings.language.replace('_', '-'));

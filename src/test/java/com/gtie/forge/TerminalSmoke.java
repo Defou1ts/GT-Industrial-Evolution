@@ -98,6 +98,12 @@ final class TerminalSmoke {
         TerminalProtocol data = page(owner, filter);
         Row row = checkReading(data, state, machine, face);
         if (state == State.DISCONNECTED) {
+            require(row.removedCable != null, "missing cable location");
+            if (face == ForgeDirection.WEST) {
+                String expected = (machine.xCoord - 2) + " " + machine.yCoord + " " + machine.zCoord;
+                require(expected.equals(row.removedCable.coordinates()), "wrong upstream location");
+                System.out.println("GTIE PASS: terminal break location " + expected);
+            }
             rejectEarlyUpdate();
             return data.power;
         }
