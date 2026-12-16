@@ -98,6 +98,7 @@ gtie.terminal.interrupted=Нет обновлений. Проверьте свя
 gtie.terminal.updating=Обновление…
 gtie.terminal.no_matches=Совпадений нет. Сбросьте поиск или фильтр.
 gtie.terminal.help.unloaded=Подойдите к станку, чтобы загрузить чанк.
+gtie.terminal.copy_break=ЛКМ — скопировать координаты обрыва
 gtie.terminal.break_at=Проверьте кабель данных в точке %s.
 gtie.terminal.sample_age=Тиков с последнего замера — %s.
 gtie.terminal.help.disconnected=Проверьте кабель данных на грани датчика.

@@ -233,6 +233,10 @@ Hover the state of a verified sensor. A confirmed break shows the removed cable'
 
 Use matching builds. Bit 6 of the **row state** marks optional details. Each tagged DISCONNECTED payload has three signed 32-bit coordinates and a reserved -1 word. Each tagged STALE payload has a signed 64-bit age above 100 and a reserved zero long. The decoder rejects other tagged states, heights outside 0–255, invalid ages and incorrect reserved fields. Both decoded EU fields stay at -1. Untagged rows, page size, requests, permissions and save data are unchanged. Older clients reject pages containing tagged rows.
 
+## GUI-001m
+
+Hover a disconnected status with a confirmed break and left-click the status to copy the cable's signed X Y Z. The position cell still copies the host. ModularUI2 2.3.94 rebuilds the dynamic tooltip on draw. The press handler checks that the current visible row still has the same host, cover face and break as the tooltip. A changed filter, pending navigation, timeout or recovery blocks the copy. A successful write or clipboard failure replaces the prompt for 1.8 seconds. The action is local and sends no request.
+
 ## CONTENT-001c
 
 The LV cover and tool show installation and diagnostic controls through the client item tooltip. On a failed bind the server rechecks the selected controller and installed cover before consulting the completed network graph. For a missing reciprocal path, the hint gives the adjacent cable position on the effective GT face. It never looks up a neighboring tile or discloses another controller. Failed removals and ambiguous failures keep the generic message.

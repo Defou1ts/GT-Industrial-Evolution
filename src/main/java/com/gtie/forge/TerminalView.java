@@ -206,27 +206,10 @@ final class TerminalView {
                     .color(TEXT)
                     .shadow(false));
             panel.child(
-                label(IKey.dynamic(() -> status(row(sync, slot))), 145, y, 75, TEXT).color(() -> color(row(sync, slot)))
-                    .tooltipDynamic(t -> {
-                        Row current = sync.feed.detailTarget(slot, PageSync.now());
-                        if (current == null) return;
-                        // A packet can arrive after the controller tick, before the first paid sample.
-                        if (current.state == State.NO_POWER && power(sync).status == ControllerPower.Status.READY) {
-                            t.addLine(IKey.lang("gtie.terminal.help.waiting"));
-                            return;
-                        }
-                        if (current.removedCable != null) {
-                            t.addLine(IKey.lang("gtie.terminal.break_at", current.removedCable.coordinates()));
-                            return;
-                        }
-                        if (current.staleTicks >= 0)
-                            t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
-                        t.addLine(
-                            IKey.lang(
-                                "gtie.terminal.help." + current.state.name()
-                                    .toLowerCase(Locale.ROOT)));
-                    })
-                    .tooltipAutoUpdate(true));
+                new StatusCell(sync, slot).pos(145, y)
+                    .size(75, 10)
+                    .color(() -> color(row(sync, slot)))
+                    .shadow(false));
             panel.child(
                 label(IKey.dynamic(() -> energy(row(sync, slot))), 219, y, 81, TEXT).textAlign(Alignment.CenterRight)
                     .tooltipDynamic(t -> {
@@ -275,24 +258,106 @@ final class TerminalView {
         }
     }
 
-    private static final class PositionCell extends Cell implements Interactable {
+    private abstract static class CopyCell extends Cell implements Interactable {
 
-        private final PageSync sync;
-        private final int slot;
-        private final Search search;
-        private String drawn = "";
+        final PageSync sync;
+        final int slot;
         private long feedbackUntil;
-        private String feedback;
+        String feedback;
 
-        PositionCell(PageSync sync, int slot, Search search) {
-            super(IKey.dynamic(() -> position(row(sync, slot))), 133);
+        CopyCell(PageSync sync, int slot, IKey text, int width) {
+            super(text, width);
             this.sync = sync;
             this.slot = slot;
+        }
+
+        IKey prompt(long now, String action) {
+            return IKey.lang(feedback != null && now < feedbackUntil ? feedback : action);
+        }
+
+        Result copy(String coordinates) {
+            try {
+                // GuiScreen.setClipboardString swallows failures. Never read the player's clipboard.
+                Toolkit.getDefaultToolkit()
+                    .getSystemClipboard()
+                    .setContents(new StringSelection(coordinates), null);
+                feedback = "gtie.terminal.copied";
+            } catch (RuntimeException unavailable) {
+                feedback = "gtie.terminal.copy_failed";
+            }
+            feedbackUntil = PageSync.now() + 1800;
+            return Result.SUCCESS;
+        }
+    }
+
+    private static final class StatusCell extends CopyCell {
+
+        private Row shown;
+
+        StatusCell(PageSync sync, int slot) {
+            super(sync, slot, IKey.dynamic(() -> status(row(sync, slot))), 75);
+            tooltipDynamic(t -> {
+                long now = PageSync.now();
+                Row current = sync.feed.detailTarget(slot, now);
+                if (!sameBreak(current)) feedback = null;
+                shown = null;
+                if (current == null) return;
+                // A packet can arrive after the controller tick, before the first paid sample.
+                if (current.state == State.NO_POWER && power(sync).status == ControllerPower.Status.READY) {
+                    t.addLine(IKey.lang("gtie.terminal.help.waiting"));
+                    return;
+                }
+                if (current.state == State.DISCONNECTED && current.removedCable != null) {
+                    shown = current;
+                    t.addLine(IKey.lang("gtie.terminal.break_at", current.removedCable.coordinates()));
+                    t.addLine(prompt(now, "gtie.terminal.copy_break"));
+                    return;
+                }
+                if (current.staleTicks >= 0) t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
+                t.addLine(
+                    IKey.lang(
+                        "gtie.terminal.help." + current.state.name()
+                            .toLowerCase(Locale.ROOT)));
+            }).tooltipAutoUpdate(true);
+        }
+
+        // The slot may have been refreshed, filtered or repaired since the tooltip was drawn.
+        private boolean sameBreak(Row current) {
+            return shown != null && current != null
+                && current.state == State.DISCONNECTED
+                && current.removedCable != null
+                && current.face == shown.face
+                && current.x == shown.x
+                && current.y == shown.y
+                && current.z == shown.z
+                && current.removedCable.x == shown.removedCable.x
+                && current.removedCable.y == shown.removedCable.y
+                && current.removedCable.z == shown.removedCable.z;
+        }
+
+        @Override
+        public Result onMousePressed(int button) {
+            if (button != 0) return Result.IGNORE;
+            Row current = sync.feed.detailTarget(slot, PageSync.now());
+            if (sameBreak(current)) return copy(current.removedCable.coordinates());
+            shown = null;
+            feedback = null;
+            return Result.IGNORE;
+        }
+    }
+
+    private static final class PositionCell extends CopyCell {
+
+        private final Search search;
+        private String drawn = "";
+
+        PositionCell(PageSync sync, int slot, Search search) {
+            super(sync, slot, IKey.dynamic(() -> position(row(sync, slot))), 133);
             this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();
                 if (target(now) != null) {
-                    t.addLine(IKey.lang(feedback != null && now < feedbackUntil ? feedback : "gtie.terminal.copy"));
+                    t.addLine(prompt(now, "gtie.terminal.copy"));
                     t.addLine(IKey.lang("gtie.terminal.focus"));
                 }
             }).tooltipAutoUpdate(true);
@@ -324,17 +389,7 @@ final class TerminalView {
                 search.showAllStates(current.coordinates());
                 return Result.SUCCESS;
             }
-            try {
-                // GuiScreen.setClipboardString swallows failures. Never read the player's clipboard.
-                Toolkit.getDefaultToolkit()
-                    .getSystemClipboard()
-                    .setContents(new StringSelection(current.coordinates()), null);
-                feedback = "gtie.terminal.copied";
-            } catch (RuntimeException unavailable) {
-                feedback = "gtie.terminal.copy_failed";
-            }
-            feedbackUntil = PageSync.now() + 1800;
-            return Result.SUCCESS;
+            return copy(current.coordinates());
         }
     }
 

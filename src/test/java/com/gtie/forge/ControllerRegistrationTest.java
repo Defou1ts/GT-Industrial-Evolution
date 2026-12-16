@@ -152,6 +152,7 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.copied",
             "gtie.terminal.copy_failed",
             "gtie.terminal.break_at",
+            "gtie.terminal.copy_break",
             "gtie.terminal.sample_age",
             "gtie.terminal.state",
             "gtie.terminal.energy",

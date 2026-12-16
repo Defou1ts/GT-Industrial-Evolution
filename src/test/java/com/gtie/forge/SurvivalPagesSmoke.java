@@ -205,7 +205,7 @@ final class SurvivalPagesSmoke {
                 .get(0);
     }
 
-    static void checkStateHint(GuiContainerWrapper window, String... expected) {
+    static TextWidget<?> checkStateHint(GuiContainerWrapper window, String... expected) {
         for (IWidget widget : window.getScreen()
             .getMainPanel()
             .getChildren()) {
@@ -224,9 +224,49 @@ final class SurvivalPagesSmoke {
                     actual.equals(Arrays.asList(expected)),
                     "expected " + Arrays.toString(expected) + ", got " + actual);
             }
-            return;
+            return cell;
         }
         throw new AssertionError("Missing first state cell");
+    }
+
+    static void checkRepairCopy(GuiContainerWrapper window, PageSync sync, Row row, String hint) {
+        if (!CLIPBOARD) return;
+        Interactable cell = (Interactable) checkStateHint(window, hint, translated("copy_break"));
+        String cable = row.removedCable.coordinates();
+        check(
+            !row.coordinates()
+                .equals(cable)
+                && ((Interactable) positionCell(window, 0)).onMousePressed(0) == Interactable.Result.SUCCESS
+                && row.coordinates()
+                    .equals(GuiScreen.getClipboardString()),
+            "host coordinate copy");
+        check(
+            cell.onMousePressed(1) == Interactable.Result.IGNORE && row.coordinates()
+                .equals(GuiScreen.getClipboardString())
+                && cell.onMousePressed(0) == Interactable.Result.SUCCESS
+                && cable.equals(GuiScreen.getClipboardString()),
+            "copy the visible repair position only on left click");
+        checkStateHint(window, hint, translated("copied"));
+
+        // Change the local filter between tooltip and click, before another request or draw.
+        TerminalQuery original = sync.feed.query();
+        sync.feed.select(TerminalQuery.of("", State.IDLE));
+        checkNoRepairCopy(cell);
+        sync.feed.select(original);
+        System.out
+            .println("GTIE PASS: copied host " + row.coordinates() + " and break " + cable + ", blocked after filter");
+    }
+
+    static void checkRepairedState(GuiContainerWrapper window) {
+        checkNoRepairCopy((Interactable) checkStateHint(window, translated("help.idle")));
+    }
+
+    private static void checkNoRepairCopy(Interactable cell) {
+        if (!CLIPBOARD) return;
+        GuiScreen.setClipboardString("untouched");
+        check(
+            cell.onMousePressed(0) == Interactable.Result.IGNORE && "untouched".equals(GuiScreen.getClipboardString()),
+            "old repair location copied");
     }
 
     static void checkBlocked(GuiContainerWrapper window, int slot) {

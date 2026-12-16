@@ -605,9 +605,10 @@ public final class SurvivalClientSmoke {
             String cable = x + " " + Y + " " + z;
             check(row.removedCable != null && cable.equals(row.removedCable.coordinates()), "broken cable location");
             String hint = I18n.format("gtie.terminal.break_at", cable);
-            SurvivalPagesSmoke.checkStateHint(window, hint);
+            SurvivalPagesSmoke.checkStateHint(window, hint, translated("copy_break"));
             SurvivalPagesSmoke.checkEnergy(window, -1);
             if (repair.observeSplit(page)) {
+                SurvivalPagesSmoke.checkRepairCopy(window, sync, row, hint);
                 System.out.println("GTIE PASS: break tooltip " + hint);
                 System.out.println("GTIE Survival: two " + translated("disconnected") + " pages with blank EU");
                 Minecraft.getMinecraft().thePlayer.closeScreen();
@@ -629,7 +630,7 @@ public final class SurvivalClientSmoke {
                 if (repair != null && finishedPages >= 2) {
                     if (replacing) {
                         check(row.removedCable == null, "clear repaired coordinates");
-                        SurvivalPagesSmoke.checkStateHint(window, translated("help.idle"));
+                        SurvivalPagesSmoke.checkRepairedState(window);
                         repair.observeReopened(page);
                     } else repair.idleAfterOutput();
                 }
