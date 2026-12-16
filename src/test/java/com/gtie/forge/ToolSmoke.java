@@ -16,6 +16,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.ChunkEvent;
 
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -113,7 +114,7 @@ public final class ToolSmoke {
     boolean tick() {
         // Hodgepodge can defer an unload for 600 ticks after terrain generation. Wait for the
         // actual Forge event, without requesting or touching the chunk while the unload is queued.
-        if (ticks >= 45 && ticks < 125 && controller.getStoredEU() < 128) {
+        if (ticks >= 45 && ticks < 138 && controller.getStoredEU() < 128) {
             require(controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "network power");
         }
         if (telemetry != null) {
@@ -147,6 +148,10 @@ public final class ToolSmoke {
         ticks++;
         if (questStep != null) questStep.accept(ticks);
         switch (ticks) {
+            case 13:
+                click(owner, x + 3, true, "gtie.diagnostic.idle");
+                require(java.util.Arrays.equals(owner.args, new Object[] { 0L, 8192L }), "generic GT machine");
+                break;
             case 17:
                 click(owner, x, false, "gtie.tool.selected");
                 break;
@@ -184,7 +189,8 @@ public final class ToolSmoke {
                     "duplicate removal damaged original");
                 System.out.println("GTIE PASS: duplicate controller denied and original retained");
                 click(stranger, x + 1, false, "gtie.tool.select");
-                click(owner, x, true, "gtie.diagnostic.idle");
+                click(owner, x, true, "gtie.diagnostic.mk1.low_power");
+                require(java.util.Arrays.equals(owner.args, new Object[] { 0L, 8192L, 16L }), "empty MK I");
                 break;
             case 33:
                 owner.capabilities.allowEdit = false;
@@ -206,6 +212,10 @@ public final class ToolSmoke {
                 owner.setPosition(x + 0.5, Y + 1, z + 0.5);
                 require(!near.connected(), "range");
                 click(owner, x + 1, false, "gtie.tool.bound");
+                break;
+            case 39:
+                click(stranger, x, true, "gtie.diagnostic.denied");
+                require(stranger.args.length == 0, "no MK I EU for stranger");
                 break;
             case 41:
                 click(owner, x + 2, false, "gtie.tool.bound");
@@ -341,11 +351,17 @@ public final class ToolSmoke {
                 break;
             case 88:
                 expect(State.IDLE);
+                checkSensorStatus("idle");
+                click(stranger, x + 3, false, "gtie.tool.denied");
+                require(stranger.args.length == 0, "no bound sensor status for stranger");
                 System.out.println("GTIE PASS: chunk rejoin without tool, mismatched ports and foreign owner denied");
                 break;
             case 90:
                 terminal = openTerminal();
-                terminal.checkPage(State.IDLE, machine());
+                ControllerPower running = terminal.checkPage(State.IDLE, machine());
+                require(
+                    running.status == ControllerPower.Status.RUNNING && running.stored == controller.getStoredEU(),
+                    "running controller in terminal");
                 break;
             case 91:
             case 92:
@@ -358,8 +374,13 @@ public final class ToolSmoke {
                 break;
             case 94:
                 expect(State.NO_POWER);
-                terminal.checkPage(State.NO_POWER, machine());
+                ControllerPower disabled = terminal.checkPage(State.NO_POWER, machine());
+                require(
+                    disabled.status == ControllerPower.Status.DISABLED && disabled.stored == controller.getStoredEU()
+                        && disabled.stored > 0,
+                    "disabled controller in filtered terminal");
                 terminal.unload();
+                checkSensorStatus("no_power");
                 controller.enableWorking();
                 break;
             case 96:
@@ -407,6 +428,22 @@ public final class ToolSmoke {
                 break;
             case 126:
                 expect(State.IDLE);
+                break;
+            case 127:
+                click(owner, x + 1, true, "gtie.tool.unbound");
+                break;
+            case 131:
+                expect(State.DISCONNECTED);
+                click(owner, x + 3, false, "gtie.tool.link_split");
+                expect(State.DISCONNECTED);
+                break;
+            case 135:
+                click(owner, x + 1, false, "gtie.tool.bound");
+                break;
+            case 139:
+                expect(State.IDLE);
+                checkSensorStatus("idle");
+                System.out.println("GTIE PASS: owner cover probe, idle, no power, split, same sensor recovered");
                 root.onUnload();
                 terminal.checkRevoked();
                 require(!far.connected() && snapshot() == null, "controller unload retained live state");
@@ -422,7 +459,7 @@ public final class ToolSmoke {
                     "leaked cable reservation");
                 placeController();
                 break;
-            case 151:
+            case 164:
                 click(owner, x + 1, false, "gtie.tool.select");
                 require(!near.connected(), "replaced controller invalidates selection");
                 MinecraftForge.EVENT_BUS.unregister(this);
@@ -530,6 +567,18 @@ public final class ToolSmoke {
                     && GtieMod.TELEMETRY.tick() - sample.tick <= 1,
                 "live macerator telemetry");
         } else require(sample.reading == null, "stale value");
+    }
+
+    private void checkSensorStatus(String state) {
+        Snapshot before = snapshot();
+        click(owner, x + 3, false, "gtie.tool.sensor_status");
+        require(
+            owner.args.length == 1 && owner.args[0] instanceof ChatComponentTranslation
+                && ("gtie.terminal." + state).equals(((ChatComponentTranslation) owner.args[0]).getKey()),
+            "bound sensor status " + state);
+        require(
+            sensorId.equals(cover().nodeId()) && (before.reading == null || before == snapshot()),
+            "inspection changed the sensor or refreshed its reading");
     }
 
     private void click(Tester player, int target, boolean sneak, String expected) {

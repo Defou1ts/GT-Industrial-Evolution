@@ -941,10 +941,12 @@ public final class IndustrialNetworkTest {
         TerminalPage second = TerminalPage.read(n, owner, terminal.id, 1, 10, a -> true);
         check(second.rows.get(0).x == 17 && second.rows.get(15).x == 32, "Second page");
         terminalFilters(n, owner, terminal.id, first);
+        controllerReadout(n, owner, other, first);
         byte[] packet = new TerminalProtocol(42, 1, first).encode();
         TerminalProtocol decoded = TerminalProtocol.decode(packet);
         check(
             packet.length == 498 && packet.length <= 16384
+                && decoded.power == ControllerPower.UNAVAILABLE
                 && decoded.nonce == 42
                 && decoded.sequence == 1
                 && decoded.page.rows.get(0).stored == Long.MAX_VALUE - 2
@@ -1000,6 +1002,49 @@ public final class IndustrialNetworkTest {
             "Offline partial page");
         n.setLoaded(terminal.id, false);
         check(TerminalPage.read(n, owner, terminal.id, 0, 115, a -> true) == null, "Unloaded terminal");
+    }
+
+    private static void controllerReadout(IndustrialNetwork n, UUID owner, UUID other, TerminalPage page) {
+        check(
+            n.controllerPower(other, true, 12) == ControllerPower.UNAVAILABLE
+                && n.controllerPower(owner, true, -1) == ControllerPower.UNAVAILABLE
+                && n.controllerPower(owner, false, 8193) == ControllerPower.UNAVAILABLE,
+            "No foreign or invalid MK I EU");
+        ControllerPower last = n.controllerPower(owner, true, 0);
+        ControllerPower off = n.controllerPower(owner, false, 8192);
+        ControllerPower low = ControllerPower.read(true, false, 15);
+        ControllerPower ready = ControllerPower.read(true, false, 16);
+        check(
+            last.status == ControllerPower.Status.RUNNING && off.status == ControllerPower.Status.DISABLED
+                && low.status == ControllerPower.Status.LOW_POWER
+                && ready.status == ControllerPower.Status.READY,
+            "Paid tick, disabled override and exact start threshold");
+        for (ControllerPower power : new ControllerPower[] { last, off, low, ready }) {
+            byte[] bytes = new TerminalProtocol(42, 0, page, power).encode();
+            TerminalProtocol copy = TerminalProtocol.decode(bytes);
+            check(
+                bytes.length == 501 && bytes.length == TerminalProtocol.MAX_BYTES
+                    && copy.power.status == power.status
+                    && copy.power.stored == power.stored
+                    && copy.page.rows.get(0).capacity == Long.MAX_VALUE,
+                "MK I round trip");
+            for (int length = 498; length <= 502; length++) {
+                if (length != bytes.length) check(
+                    TerminalProtocol.decode(java.util.Arrays.copyOf(bytes, length)) == null,
+                    "Reject truncated or oversized MK I packet");
+            }
+        }
+        byte[] bad = new TerminalProtocol(42, 0, page, low).encode();
+        bad[500] = 16;
+        check(TerminalProtocol.decode(bad) == null, "Low power with sufficient EU");
+        bad[498] = 99;
+        check(TerminalProtocol.decode(bad) == null, "Unknown MK I state");
+        bad[498] = (byte) ControllerPower.Status.RUNNING.ordinal();
+        for (short balance : new short[] { -1, 8193 }) {
+            java.nio.ByteBuffer.wrap(bad)
+                .putShort(499, balance);
+            check(TerminalProtocol.decode(bad) == null, "Invalid MK I EU");
+        }
     }
 
     public static void main(String[] args) {

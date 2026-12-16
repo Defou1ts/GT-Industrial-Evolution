@@ -23,6 +23,7 @@ import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalPage.Row;
@@ -143,6 +144,37 @@ final class SurvivalPagesSmoke {
             ((Interactable) cell).onMousePressed(0) == Interactable.Result.IGNORE && hint(cell).isEmpty()
                 && "untouched".equals(GuiScreen.getClipboardString()),
             "stale copy in slot " + slot);
+    }
+
+    static void checkController(GuiContainerWrapper window, TerminalProtocol message) {
+        String expected = "", detail = "";
+        if (message != null) {
+            ControllerPower power = message.power;
+            check(power != ControllerPower.UNAVAILABLE, "missing MK I reading");
+            String status = power.status.name()
+                .toLowerCase(Locale.ROOT);
+            expected = I18n.format("gtie.terminal.mk1." + status, power.stored);
+            detail = I18n.format("gtie.diagnostic.mk1." + status, power.stored, 8192, 16);
+            check(
+                expected.contains(power.stored + " EU") && detail.contains(power.stored + " / 8192 EU"),
+                "localized MK I buffer");
+        }
+        for (IWidget widget : window.getScreen()
+            .getMainPanel()
+            .getChildren()) {
+            if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 156 || widget.getArea().ry != 5) continue;
+            TextWidget<?> cell = (TextWidget<?>) widget;
+            check(
+                SurvivalClientSmoke.labels(window)
+                    .get(1)
+                    .equals(expected)
+                    && cell.getTooltip()
+                        .isAutoUpdate()
+                    && hint(cell).equals(detail),
+                "MK I header and tooltip " + expected);
+            return;
+        }
+        throw new AssertionError("Missing MK I header");
     }
 
     private static void checkEnergy(GuiContainerWrapper window, int stored) {

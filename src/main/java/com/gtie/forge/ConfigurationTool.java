@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.lang.ref.WeakReference;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -8,11 +9,14 @@ import java.util.WeakHashMap;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.State;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.util.GTUtility;
@@ -87,6 +91,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return tell(player, remove ? "gtie.tool.terminal_unbound" : "gtie.tool.terminal_bound");
         }
         if (sensor) {
+            if (!remove) {
+                State state = selected.sensorState(actor, pos, face);
+                if (state == State.DISCONNECTED) return tell(player, "gtie.tool.link_split");
+                if (state != null) return tell(
+                    player,
+                    "gtie.tool.sensor_status",
+                    new ChatComponentTranslation(
+                        "gtie.terminal." + state.name()
+                            .toLowerCase(Locale.ROOT)));
+            }
             if (!selected.configureSensor(actor, pos, face, remove)) {
                 Pos cable = remove ? null : selected.missingSensorConnection(actor, pos, face);
                 if (cable != null)
@@ -114,6 +128,18 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Reading r = new GtTelemetryAdapter(world, player.getUniqueID())
             .diagnose(pos, ForgeDirection.getOrientation(side));
         if (r == null) return tell(player, "gtie.diagnostic.unavailable");
+        if (machine.getMetaTileEntity() instanceof MTEIndustrialController) {
+            MTEIndustrialController root = (MTEIndustrialController) machine.getMetaTileEntity();
+            ControllerPower power = root.powerStatus(player.getUniqueID());
+            if (power == ControllerPower.UNAVAILABLE) return tell(player, "gtie.diagnostic.unavailable");
+            return tell(
+                player,
+                "gtie.diagnostic.mk1." + power.status.name()
+                    .toLowerCase(Locale.ROOT),
+                power.stored,
+                ControllerPower.CAPACITY,
+                ControllerPower.COST);
+        }
         return tell(player, r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle", r.storedEU, r.capacityEU);
     }
 

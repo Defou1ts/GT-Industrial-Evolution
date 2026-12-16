@@ -424,6 +424,11 @@ public final class IndustrialNetwork {
         invalidateTopology();
     }
 
+    public ControllerPower controllerPower(UUID actor, boolean enabled, long stored) {
+        if (!canEdit(actor) || !controllerLoaded()) return ControllerPower.UNAVAILABLE;
+        return ControllerPower.read(enabled, powered, stored);
+    }
+
     public void setPowered(boolean value) {
         if (powered != value) {
             powered = value;

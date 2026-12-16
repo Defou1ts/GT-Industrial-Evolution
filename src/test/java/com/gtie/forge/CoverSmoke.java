@@ -49,13 +49,7 @@ final class CoverSmoke {
         this.world = world;
         this.controller = controller;
         this.mode = mode;
-        owner = new FakePlayer(world, placer.getGameProfile()) {
-
-            @Override
-            public void addChatComponentMessage(IChatComponent message) {
-                if (message instanceof ChatComponentTranslation) feedback = (ChatComponentTranslation) message;
-            }
-        };
+        owner = new FakePlayer(world, placer.getGameProfile());
         adapter = new GtTelemetryAdapter(world, owner.getUniqueID());
         pos = new Pos(world.provider.dimensionId, controller.xCoord, controller.yCoord, controller.zCoord);
         int x = mode.isEmpty() ? pos.x + 48 : pos.x;
@@ -120,18 +114,33 @@ final class CoverSmoke {
             "active state and EU " + active + "/" + energy);
     }
 
-    private void checkDiagnostic() {
+    void checkDiagnostic(String key, Object... args) {
+        // Independent owner sessions allow adjacent tick boundaries without changing the tool cooldown.
+        FakePlayer viewer = new FakePlayer(world, owner.getGameProfile()) {
+
+            @Override
+            public void addChatComponentMessage(IChatComponent message) {
+                if (message instanceof ChatComponentTranslation) feedback = (ChatComponentTranslation) message;
+            }
+        };
         feedback = null;
-        owner.setPosition(pos.x + 0.5, pos.y + 1, pos.z + 0.5);
-        owner.setSneaking(true);
+        long before = controller.getStoredEU();
+        boolean active = controller.isActive(), enabled = controller.isAllowedToWork();
+        viewer.setPosition(pos.x + 0.5, pos.y + 1, pos.z + 0.5);
+        viewer.setSneaking(true);
         ItemStack tool = new ItemStack(GtieMod.configurationTool);
-        owner.inventory.mainInventory[owner.inventory.currentItem] = tool;
-        owner.theItemInWorldManager
-            .activateBlockOrUseItem(owner, world, tool, pos.x, pos.y, pos.z, INPUT.ordinal(), 0.5F, 0.5F, 0.5F);
+        viewer.inventory.mainInventory[viewer.inventory.currentItem] = tool;
+        viewer.theItemInWorldManager
+            .activateBlockOrUseItem(viewer, world, tool, pos.x, pos.y, pos.z, INPUT.ordinal(), 0.5F, 0.5F, 0.5F);
         require(
-            feedback != null && "gtie.diagnostic.active".equals(feedback.getKey())
-                && Arrays.equals(feedback.getFormatArgs(), new Object[] { 8176L, 8192L }),
-            "tool diagnostic on covered face");
+            feedback != null && ("gtie.diagnostic." + key).equals(feedback.getKey())
+                && Arrays.equals(feedback.getFormatArgs(), args),
+            "covered face diagnostic " + key + " got " + feedback);
+        require(
+            before == controller.getStoredEU() && active == controller.isActive()
+                && enabled == controller.isAllowedToWork(),
+            "diagnostic changed power");
+        System.out.println("GTIE PASS: read-only " + key + " " + Arrays.toString(args));
     }
 
     private void exerciseMachine() {
@@ -294,7 +303,7 @@ final class CoverSmoke {
     }
 
     void finish() throws IOException {
-        if (mode.isEmpty()) checkDiagnostic();
+        if (mode.isEmpty()) checkDiagnostic("mk1.running", 8176L, 8192L, 16L);
         if ("save".equals(mode)) {
             MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
             require(

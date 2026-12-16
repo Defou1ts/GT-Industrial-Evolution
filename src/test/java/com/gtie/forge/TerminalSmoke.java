@@ -20,6 +20,7 @@ import com.cleanroommc.modularui.screen.UISettings;
 import com.cleanroommc.modularui.value.sync.ModularSyncManager;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.WidgetTree;
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
@@ -68,8 +69,8 @@ final class TerminalSmoke {
         return TerminalProtocol.decode(result[0]);
     }
 
-    void checkPage(State state, BaseMetaTileEntity machine) {
-        checkPage(state, machine, ForgeDirection.WEST);
+    ControllerPower checkPage(State state, BaseMetaTileEntity machine) {
+        return checkPage(state, machine, ForgeDirection.WEST);
     }
 
     private Row checkReading(TerminalProtocol data, State state, BaseMetaTileEntity machine, ForgeDirection face) {
@@ -93,12 +94,12 @@ final class TerminalSmoke {
         rejectEarlyUpdate();
     }
 
-    void checkPage(State state, BaseMetaTileEntity machine, ForgeDirection face) {
+    ControllerPower checkPage(State state, BaseMetaTileEntity machine, ForgeDirection face) {
         TerminalProtocol data = page(owner, filter);
         Row row = checkReading(data, state, machine, face);
         if (state == State.DISCONNECTED) {
             rejectEarlyUpdate();
-            return;
+            return data.power;
         }
         if (filter == null) {
             filter = data.request(TerminalQuery.of(row.x + " " + row.y + " " + row.z, State.NO_POWER));
@@ -107,6 +108,7 @@ final class TerminalSmoke {
             System.out.println("GTIE PASS: coordinate and state query after four ticks, no intervening sends");
         }
         rejectEarlyUpdate();
+        return data.power;
     }
 
     void rejectEarlyUpdate() {

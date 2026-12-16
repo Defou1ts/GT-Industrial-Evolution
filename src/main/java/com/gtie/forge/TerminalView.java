@@ -20,6 +20,7 @@ import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalPage.Row;
@@ -118,9 +119,35 @@ final class TerminalView {
             .format(TerminalQuery.ALL.equals(sync.feed.query()) ? "gtie.terminal.empty" : "gtie.terminal.no_matches");
     }
 
+    private static ControllerPower power(PageSync sync) {
+        TerminalProtocol current = sync.display();
+        return current == null ? ControllerPower.UNAVAILABLE : current.power;
+    }
+
+    private static String controller(ControllerPower power) {
+        if (power == ControllerPower.UNAVAILABLE) return "";
+        return I18n.format(
+            "gtie.terminal.mk1." + power.status.name()
+                .toLowerCase(Locale.ROOT),
+            power.stored);
+    }
+
     static void populate(ModularPanel panel, PageSync sync) {
         panel.child(ButtonWidget.panelCloseButton());
-        panel.child(label(IKey.lang("tile.gtie.industrial_terminal.name"), 8, 5, 265, INK));
+        panel.child(label(IKey.lang("tile.gtie.industrial_terminal.name"), 8, 5, 144, INK));
+        panel.child(
+            label(IKey.dynamic(() -> controller(power(sync))), 156, 5, 132, INK).textAlign(Alignment.CenterRight)
+                .tooltipDynamic(t -> {
+                    ControllerPower power = power(sync);
+                    if (power != ControllerPower.UNAVAILABLE) t.addLine(
+                        IKey.lang(
+                            "gtie.diagnostic.mk1." + power.status.name()
+                                .toLowerCase(Locale.ROOT),
+                            power.stored,
+                            ControllerPower.CAPACITY,
+                            ControllerPower.COST));
+                })
+                .tooltipAutoUpdate(true));
         Search search = new Search(sync);
         panel.child(
             search.pos(6, 17)

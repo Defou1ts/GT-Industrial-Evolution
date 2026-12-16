@@ -29,6 +29,15 @@ public final class NetworkSavedData extends WorldSavedData {
         super(name);
     }
 
+    /** Read a saved declaration without creating or activating a network. */
+    static IndustrialNetwork declared(World world, UUID actor, Node node) {
+        if (world == null || world.isRemote) return null;
+        WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
+        if (!(stored instanceof NetworkSavedData)) return null;
+        NetworkRegistry registry = ((NetworkSavedData) stored).registry;
+        return registry == null ? null : registry.find(actor, node);
+    }
+
     static NetworkRegistry get(World world) {
         if (world == null || world.isRemote) return null;
         WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);

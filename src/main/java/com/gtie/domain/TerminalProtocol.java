@@ -15,16 +15,24 @@ public final class TerminalProtocol {
     private static final int QUERY_HEADER = REQUEST_BYTES + 1;
     public static final int MAX_REQUEST_BYTES = QUERY_HEADER + TerminalQuery.MAX_LENGTH;
     private static final int HEADER = 18, ROW_BYTES = 30;
-    public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES;
+    // Mark extended pages explicitly so a truncated update cannot pass for a legacy page.
+    private static final int WITH_POWER = 0x40, POWER_BYTES = 3;
+    public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES + POWER_BYTES;
     private static final State[] STATES = State.values();
 
     public final long nonce, sequence;
     public final TerminalPage page;
+    public final ControllerPower power;
 
     public TerminalProtocol(long nonce, long sequence, TerminalPage page) {
+        this(nonce, sequence, page, ControllerPower.UNAVAILABLE);
+    }
+
+    public TerminalProtocol(long nonce, long sequence, TerminalPage page, ControllerPower power) {
         this.nonce = nonce;
         this.sequence = sequence;
         this.page = page;
+        this.power = power;
     }
 
     public byte[] request(int target) {
@@ -73,10 +81,11 @@ public final class TerminalProtocol {
     }
 
     public byte[] encode() {
-        ByteBuffer buf = ByteBuffer.allocate(HEADER + page.rows.size() * ROW_BYTES);
+        boolean extended = power != ControllerPower.UNAVAILABLE;
+        ByteBuffer buf = ByteBuffer.allocate(HEADER + page.rows.size() * ROW_BYTES + (extended ? POWER_BYTES : 0));
         buf.putLong(nonce)
             .putLong(sequence)
-            .put((byte) page.index)
+            .put((byte) (page.index | (extended ? WITH_POWER : 0)))
             .put((byte) page.total);
         for (Row row : page.rows) {
             buf.putInt(row.x)
@@ -87,6 +96,8 @@ public final class TerminalProtocol {
                 .putLong(row.stored)
                 .putLong(row.capacity);
         }
+        if (extended) buf.put((byte) power.status.ordinal())
+            .putShort((short) power.stored);
         return buf.array();
     }
 
@@ -95,12 +106,14 @@ public final class TerminalProtocol {
         ByteBuffer buf = ByteBuffer.wrap(bytes);
         long nonce = buf.getLong(), sequence = buf.getLong();
         int index = buf.get(), total = buf.get();
+        boolean extended = (index & WITH_POWER) != 0;
+        index &= ~WITH_POWER;
         if (sequence < 0 || total < 0
             || total > IndustrialNetwork.MACHINE_LIMIT
             || index < 0
             || index >= TerminalPage.pages(total)) return null;
         int count = Math.min(TerminalPage.SIZE, total - index * TerminalPage.SIZE);
-        if (buf.remaining() != count * ROW_BYTES) return null;
+        if (buf.remaining() != count * ROW_BYTES + (extended ? POWER_BYTES : 0)) return null;
         List<Row> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int x = buf.getInt(), y = buf.getInt(), z = buf.getInt(), face = buf.get(), state = buf.get();
@@ -110,6 +123,15 @@ public final class TerminalProtocol {
             if (row.hasReading() ? stored < 0 || stored > capacity : stored != -1 || capacity != -1) return null;
             rows.add(row);
         }
-        return new TerminalProtocol(nonce, sequence, new TerminalPage(index, total, rows));
+        ControllerPower power = ControllerPower.UNAVAILABLE;
+        if (extended) {
+            int state = buf.get();
+            power = ControllerPower.read(
+                state != ControllerPower.Status.DISABLED.ordinal(),
+                state == ControllerPower.Status.RUNNING.ordinal(),
+                buf.getShort());
+            if (power == ControllerPower.UNAVAILABLE || power.status.ordinal() != state) return null;
+        }
+        return new TerminalProtocol(nonce, sequence, new TerminalPage(index, total, rows), power);
     }
 }

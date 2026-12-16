@@ -181,6 +181,7 @@ final class SurvivalFilterSmoke {
     static void blank(GuiContainerWrapper window, String message) {
         List<String> labels = SurvivalClientSmoke.labels(window);
         check(labels.contains(translated(message)) && !labels.contains(translated("empty")), message);
+        if (!"no_matches".equals(message)) SurvivalPagesSmoke.checkController(window, null);
         int header = labels.indexOf(translated("energy"));
         check(header >= 0 && labels.size() > header + 3 * TerminalPage.SIZE, "sensor cells");
         for (int i = 1; i <= 3 * TerminalPage.SIZE; i++) {

@@ -189,6 +189,14 @@ public final class ControllerSmoke {
         if (restore) {
             if (step == 0) {
                 expect(false, 8176);
+                if (migrate) cover.checkDiagnostic("unavailable");
+                else cover.checkDiagnostic("mk1.disabled", 8176L, 8192L, 16L);
+                IndustrialNetwork saved = NetworkSavedData.get(tile.getWorld())
+                    .find(owner, rootNode());
+                require(
+                    migrate ? saved == null : saved != null && !saved.controllerLoaded(),
+                    "diagnosis activated root");
+                require(tile.getInputAmperage() == 0 && !tile.isAllowedToWork(), "cold diagnostic unlocked input");
                 tile.enableWorking();
             } else {
                 expect(true, 8176 - 16L * step);
@@ -216,21 +224,27 @@ public final class ControllerSmoke {
             inject(15);
         } else if (step == 10) {
             expect(false, 15);
+            cover.checkDiagnostic("mk1.low_power", 15L, 8192L, 16L);
             inject(1);
+            cover.checkDiagnostic("mk1.ready", 16L, 8192L, 16L);
         } else if (step == 11) {
             expect(true, 0);
+            cover.checkDiagnostic("mk1.running", 0L, 8192L, 16L);
             tile.disableWorking();
             inject(128);
         } else if (step == 12) {
             expect(false, 128);
+            cover.checkDiagnostic("mk1.disabled", 128L, 8192L, 16L);
             tile.enableWorking();
             tile.setOwnerUuid(UUID.randomUUID());
         } else if (step == 13) {
             expect(false, 128);
+            cover.checkDiagnostic("denied");
             tile.setOwnerUuid(owner);
         } else if (step <= 85) {
             // Net 112 EU per tick. The last full packet must take the store from 8064 to 8192.
             expect(true, (step - 13) * 112);
+            if (step == 14) cover.checkDiagnostic("mk1.running", 112L, 8192L, 16L);
             inject(128);
         } else {
             expect(true, 8192 - 16);

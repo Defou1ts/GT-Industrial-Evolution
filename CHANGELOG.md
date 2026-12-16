@@ -1,5 +1,8 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-002c lets the owner sneak-right-click the MK I to distinguish disabled, low power, ready and running, with the exact buffer and demand.
+- GUI-001e adds live MK I status and EU to the terminal even without sensors. Hover for details. Match client and server builds for the extended page format.
+- NET-004c lets the owner inspect an already bound Monitoring Cover with the tool to check its current state or locate a broken connection without rebinding.
 - NET-003c lets an owner check the data path back to the selected MK I by right-clicking a bound cable or terminal with the Configuration Tool. A broken path keeps its binding.
 - GUI-001d lets the player left-click a verified sensor position in the MK I terminal to copy signed X Y Z for repairs. Pending navigation, stale data and interrupted updates disable copying.
 - CONTENT-001c adds EN/RU/DE installation steps to the LV Monitoring Cover and Configuration Tool. If a cover lacks a path to the selected MK I, its owner gets the exact cable position to check before retrying.

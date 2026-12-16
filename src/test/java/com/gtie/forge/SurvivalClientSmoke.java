@@ -33,6 +33,7 @@ import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.widgets.TextWidget;
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -457,6 +458,13 @@ public final class SurvivalClientSmoke {
             sensorNonce = page.nonce;
         }
         check(window == sensorWindow && page.nonce == sensorNonce && page.nonce != emptyNonce, "same sensor window");
+        SurvivalPagesSmoke.checkController(window, page);
+        if (!page.page.rows.isEmpty()) {
+            Row first = page.page.rows.get(0);
+            if (first.hasReading()) check(page.power.status == ControllerPower.Status.RUNNING, "paid MK I");
+            if (first.state == State.NO_POWER)
+                check(page.power.status == ControllerPower.Status.LOW_POWER && page.power.stored == 0, "drained MK I");
+        }
         if (pages != null) return pages.observe(window, sync, page, depleted);
         if (filter != null && filter.observe(window, sync, page)) return false;
         if (repair != null && repair.expansion != null) {
@@ -613,6 +621,11 @@ public final class SurvivalClientSmoke {
                 check(page.page.total == 0 && page.page.rows.isEmpty(), "empty client page");
                 if (++visible < 20) return;
                 verifyLabels(window, null);
+                SurvivalPagesSmoke.checkController(window, page);
+                check(
+                    page.power.status == ControllerPower.Status.LOW_POWER && page.power.stored == 0,
+                    "empty network shows the unpowered controller");
+                System.out.println("GTIE Survival: empty network " + labels(window).get(1));
                 emptyNonce = page.nonce;
                 mc.thePlayer.closeScreen();
                 emptyChecked = true;

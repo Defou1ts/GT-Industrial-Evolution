@@ -18,6 +18,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.junit.Test;
 
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.State;
 
@@ -111,6 +112,7 @@ public final class ControllerRegistrationTest {
             "gtie.tool.link_split",
             "gtie.tool.unbound",
             "gtie.tool.rejected",
+            "gtie.tool.sensor_status",
             "gtie.tool.sensor_bound",
             "gtie.tool.sensor_unbound",
             "gtie.tool.sensor_rejected",
@@ -143,6 +145,12 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.updating",
             "gtie.terminal.no_matches");
         for (Face face : Face.values()) assertLocalized("gtie.terminal.face." + face.ordinal());
+        for (ControllerPower.Status status : ControllerPower.Status.values()) {
+            if (status == ControllerPower.Status.UNAVAILABLE) continue;
+            String name = status.name()
+                .toLowerCase(Locale.ROOT);
+            assertLocalized("gtie.diagnostic.mk1." + name, "gtie.terminal.mk1." + name);
+        }
         for (State state : State.values()) {
             String name = state.name()
                 .toLowerCase(Locale.ROOT);

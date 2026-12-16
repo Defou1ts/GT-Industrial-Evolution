@@ -1,5 +1,8 @@
 package com.gtie.forge;
 
+import static com.gtie.domain.ControllerPower.CAPACITY;
+import static com.gtie.domain.ControllerPower.COST;
+
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -9,6 +12,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -35,8 +39,6 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     static final int ID = 29300;
     static final String NAME = "gtie.industrial_controller.mk1";
 
-    static final long CAPACITY = 8192L;
-    static final long COST = 16L;
     private static final int EXPANSION_SIZE = 8;
     private static final String IDENTITY = "gtieController";
     // Register once before atlas stitching. GT caches custom icons by path alone.
@@ -216,6 +218,25 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return cable != null && cable.unbind(actor, network);
     }
 
+    ControllerPower powerStatus(UUID actor) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (canConfigure(actor)) return network.controllerPower(actor, tile.isAllowedToWork(), getEUVar());
+        // A disabled controller does not attach after restart. Inspect only an exact, offline declaration.
+        if (network != null || controllerId == null
+            || invalidIdentity != null
+            || tile == null
+            || tile.getMetaTileEntity() != this
+            || !tile.isServerSide()
+            || tile.getWorld() == null
+            || tile.isAllowedToWork()) return ControllerPower.UNAVAILABLE;
+        Node expected = root(tile);
+        if (GtTelemetryAdapter.ownedMachine(tile.getWorld(), expected.pos, actor) != tile)
+            return ControllerPower.UNAVAILABLE;
+        IndustrialNetwork saved = NetworkSavedData.declared(tile.getWorld(), actor, expected);
+        if (saved == null || saved.controllerLoaded()) return ControllerPower.UNAVAILABLE;
+        return ControllerPower.disabled(getEUVar());
+    }
+
     boolean canConfigure(UUID actor) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         return network != null && network.controllerLoaded()
@@ -248,6 +269,15 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     boolean configureSensor(UUID actor, Pos pos, ForgeDirection face, boolean remove) {
         return canConfigure(actor) && telemetry.configure(network, pos, face, remove);
+    }
+
+    /** Match this exact installed face to its live binding without polling or changing the network. */
+    IndustrialNetwork.State sensorState(UUID actor, Pos pos, ForgeDirection face) {
+        if (!canConfigure(actor)) return null;
+        Node installed = telemetry.sensorAt(pos, face);
+        if (installed == null || !installed.matches(network.sensor(installed.id))
+            || telemetry.verified(network, installed) == null) return null;
+        return network.snapshot(installed.id, GtieMod.TELEMETRY.tick()).state;
     }
 
     Pos missingSensorConnection(UUID actor, Pos pos, ForgeDirection face) {
