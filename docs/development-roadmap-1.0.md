@@ -20,7 +20,7 @@ Draft PR #11, feature/prealpha-4, observed head 3c7b3d6446479b81364e1d83c4c0ad66
 
 Cross-cutting workstreams are not promised complete at the first listed release. Start early schema/content planning but implement playable vertical slices when dependency gates pass. 1.0 scope is the full required approved progression, not merely a working controller. If scope changes, document and version the decision explicitly.
 
-## Immediate work queue (each item one bounded iteration or split smaller)
+## Immediate work queue (group related steps into complete player-facing tasks per AGENTS.md)
 - DEV-001a: inspect PR head, workflow logs, actual dependency resolution; fix first reproducible build error, retain formatting/test gates. Acceptance: build reaches compile or green; report exact run link and blocker.
 - DEV-001b: apply and commit real Spotless formatting, compile pinned API; remove temporary CI-only workaround after source conforms. Acceptance: clean format check and core tests.
 - NET-002a: minimal real MTE controller registration, stable ID, valid GT tier. Unit/API compile + dedicated registration check.
