@@ -412,11 +412,21 @@ Last development game batch on 16 December, 15:34–15:51 UTC. Both loopback ser
 
 A temporary extension of the Survival fixture used supplied parts and ordinary hotbar and Use inputs. RU checked age and repair. DE covered all three. Each save retained both inventories, four distinct node IDs, an empty MK I, 2122 EU in the buffer and 128 in the macerator. The dev profile still logged 122 missing textures and GT-ERR-01 for IC2 rubber. JDK 21 passed 348 network and 13 milestone assertions. Keep full-pack sourcing, multiplayer logins and claims, migration and GTNL pending. Check disk space before launching more worlds.
 
+## 16 December · terminal fault diagnostics
+
+Baseline 327d01c passed all six workflows including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49838739529) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49838765194). Two subtasks complete in [e59f4da](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/e59f4da50b466fbb404f27aa276be0871f84d696). Keep #6 open for dedicated multiplayer authorization. Match client and server builds for [tagged rows](forge-integration.md#gui-001g--gui-001h).
+
+- **GUI-001g**. Hover DISCONNECTED to locate the confirmed missing cable. A BQ dedicated server delivered `-865 128 1000` two blocks upstream. In RU Survival the tooltip showed `1083 128 749` with blank EU. Repair restored IDLE help. Unknown cuts stay generic.
+- **GUI-001h**. Hover STALE for age in server ticks plus the usual advice. ACTIVE at 100 became STALE at 101. EN showed 101/105/109/113/117 and RU/DE showed 104/108/112/116. The next fresh update restored ACTIVE help. An initial EN assertion missed the last possible page before polling at tick END. The check now includes that tick and verifies the four-tick cadence.
+- A second timing issue surfaced in EN. The first packet can precede the first debit. READY at 128 EU now advises waiting, with blank sensor EU. The RU [17-sensor scenario](qa.md#searching-across-two-pages) reproduced the transition, hid both tooltips during navigation and preserved 36 node IDs. Depletion still requires zero EU.
+
+Last dev batch on 16 December, 16:42–17:06 UTC. JDK 21 passed 372 network and 13 milestone assertions. Both loopback servers used Forge fake players and passed seven Assembler jobs each. The BQ server passed twelve tasks. EN/RU/DE combined the existing Survival repair and polling-delay fixtures via a local Gradle setting. The checks built the actual ModularUI2 tooltips. Each stopped save retained both inventories, the new cable ID, eleven unclaimed quest completions, four dusts, 960 EU in the macerator, 2094 in the buffer and zero in the MK I. Supplies were scripted. Full-pack sourcing, multiplayer, claims, migration and GTNL remain open. The dev profile still logs 122 missing textures and GT-ERR-01 for IC2 rubber. Check disk space before more worlds.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001g · find a cable break from the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner hover a DISCONNECTED state to see the confirmed missing cable’s X Y Z from NET-003e without walking to that sensor. Retain the generic hint for uncertain paths. Verify authorization, bounded decoding, filtered pages, repair and invalidation of pending or stale views. Keep the display read-only and localized in EN/RU/DE.
+**GUI-001i · filter for sensors without readings** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner find all rows without a current reading in a single status filter. Combine it with coordinate search before pagination. Check recovery out of the filter, page shrink, invalid requests and permission loss. Retain individual states and EN/RU/DE help. Keep the display read-only.
 
 ## Batched QA queue
 
