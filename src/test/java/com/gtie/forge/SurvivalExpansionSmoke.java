@@ -24,6 +24,7 @@ import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
+import com.gtie.domain.TerminalQuery;
 import com.gtie.forge.TerminalUI.PageSync;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -111,11 +112,34 @@ final class SurvivalExpansionSmoke {
                 "filter exact XYZ");
             return false;
         }
-        if (message.sequence == 3) {
+        if (message.sequence == 3 || message.sequence == 7) {
             button(window, translated("all_faces"));
             check(message.page.total == 9 && message.page.rows.get(7).face == 4, "both faces after reset");
+            if (message.sequence == 3) {
+                SurvivalPagesSmoke.follow(window, sync, 7, "focus");
+                return false;
+            }
             System.out.println("GTIE PASS: WEST and NORTH isolated at " + address + ", reset to nine covers");
+            System.out.println("GTIE PASS: position focus 9 -> 2 -> WEST -> 2 -> 9, " + translated("focus_face"));
             return true;
+        }
+        if (message.sequence >= 4) {
+            boolean west = message.sequence == 5;
+            check(
+                sync.feed.query()
+                    .equals(
+                        TerminalQuery
+                            .select(address, TerminalQuery.Filter.ALL, west ? IndustrialNetwork.Face.WEST : null))
+                    && message.page.total == (west ? 1 : 2)
+                    && message.page.rows.get(0).face == (west ? 4 : 2)
+                    && (west || message.page.rows.get(1).face == 4),
+                "follow west cover and return to both faces");
+            for (Row row : message.page.rows) check(
+                address.equals(row.coordinates()) && row.state == State.NO_POWER && !row.hasReading(),
+                "focus leaked a different host or reading");
+            if (message.sequence == 6) SurvivalFilterSmoke.reset(window, sync);
+            else SurvivalPagesSmoke.follow(window, sync, west ? 0 : 1, west ? "focus" : "focus_face");
+            return false;
         }
         int face = message.sequence == 1 ? 4 : 2;
         button(window, translated("no_reading"));

@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004g lists the machine faces linked to the selected MK I when the owner inspects a bound Monitoring Cover. The inspected face comes first. Protected and unlinked faces stay hidden.
+- GUI-001n lets the player right-click a position in the MV terminal to follow a machine, then right-click a row to isolate its cover. Right-click again to see all covers on that machine. Both changes support EN/RU/DE.
 - GUI-001m adds a left-click action to the MV terminal's disconnected status. Copy the confirmed cable location for repair, or click the position column to copy the machine address. Available in EN/RU/DE.
 - NET-004f tells the owner when all 32 sensor slots are reserved, which cable to check for an unconnected cover or when to wait for the network. Free a slot and retry the installed cover. Conflicting reservations reveal no location or limit.
 - NET-003h lets the owner trace a single upstream break from a bound Data Cable with the Configuration Tool, even without a working terminal. Both changes support EN/RU/DE.

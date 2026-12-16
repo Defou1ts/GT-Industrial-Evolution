@@ -118,6 +118,7 @@ public final class ControllerRegistrationTest {
             "gtie.tool.unbound",
             "gtie.tool.rejected",
             "gtie.tool.sensor_status",
+            "gtie.tool.linked_faces",
             "gtie.tool.sensor_stale",
             "gtie.tool.sensor_split",
             "gtie.tool.sensor_disabled",
@@ -149,6 +150,7 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.position",
             "gtie.terminal.copy",
             "gtie.terminal.focus",
+            "gtie.terminal.focus_face",
             "gtie.terminal.copied",
             "gtie.terminal.copy_failed",
             "gtie.terminal.break_at",
@@ -169,7 +171,10 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.interrupted",
             "gtie.terminal.updating",
             "gtie.terminal.no_matches");
-        for (Face face : Face.values()) assertLocalized("gtie.terminal.face." + face.ordinal());
+        for (Face face : Face.values()) {
+            assertLocalized("gtie.terminal.face." + face.ordinal());
+            assertLocalized("gtie.tool.face." + face.ordinal());
+        }
         for (ControllerPower.Status status : ControllerPower.Status.values()) {
             if (status == ControllerPower.Status.UNAVAILABLE) continue;
             String name = status.name()

@@ -88,12 +88,12 @@ final class TerminalView {
             }
         }
 
-        boolean showAllStates(String coordinates) {
+        boolean showAllStates(String coordinates, Face face) {
             setText(coordinates);
             handler.setCursor(0, 0, false);
             getStringValue().setStringValue(coordinates);
             previous = coordinates;
-            sync.feed.select(TerminalQuery.of(coordinates, null));
+            sync.feed.select(TerminalQuery.select(coordinates, Filter.ALL, face));
             return true;
         }
     }
@@ -183,7 +183,7 @@ final class TerminalView {
                 .size(25, 16)
                 .overlay(IKey.str("x"))
                 .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.reset")))
-                .onMousePressed(button -> button == 0 && search.showAllStates("")));
+                .onMousePressed(button -> button == 0 && search.showAllStates("", null)));
         panel.child(
             new Rectangle().color(0xff10212b)
                 .asWidget()
@@ -356,9 +356,10 @@ final class TerminalView {
             this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();
-                if (target(now) != null) {
+                Row current = target(now);
+                if (current != null) {
                     t.addLine(prompt(now, "gtie.terminal.copy"));
-                    t.addLine(IKey.lang("gtie.terminal.focus"));
+                    t.addLine(IKey.lang(focusFace(current) ? "gtie.terminal.focus_face" : "gtie.terminal.focus"));
                 }
             }).tooltipAutoUpdate(true);
         }
@@ -370,6 +371,12 @@ final class TerminalView {
             if (!plain.equals(drawn)) feedback = null;
             drawn = plain;
             return text;
+        }
+
+        // An exact host query already shows all its covers. Narrow that view on the next click.
+        private boolean focusFace(Row current) {
+            TerminalQuery query = sync.feed.query();
+            return query.face == null && query.filter == Filter.ALL && query.coordinates.equals(current.coordinates());
         }
 
         private Row target(long now) {
@@ -386,7 +393,7 @@ final class TerminalView {
             Row current = target(PageSync.now());
             if (current == null) return Result.IGNORE;
             if (button == 1) {
-                search.showAllStates(current.coordinates());
+                search.showAllStates(current.coordinates(), focusFace(current) ? FACES[current.face] : null);
                 return Result.SUCCESS;
             }
             return copy(current.coordinates());

@@ -85,6 +85,10 @@ On a linked sensor reporting NO_POWER the tool asks the same selected MK I for i
 
 For an unlinked Monitoring Cover the tool uses the result of the actual bind attempt. The controller checks the owner, host and installed face. A conflicting identity or occupied face gets a generic refusal, including a reservation on another MK I. An exact offline declaration can rejoin at capacity. A new sensor needs one of 32 slots, including slots reserved offline. Once a slot is available the server either waits for traversal or tests the connection on that face. Only a missing path yields the adjacent block coordinates. The cover stores a live link on success. An ordinary retry needs no new item, extra poll or EU payment.
 
+## NET-004g
+
+Select the MK I and right-click the machine edge by a bound cover. The status applies to the first listed face. The other names identify installed covers bound to the same controller, even if a cable has been disconnected. The server checks at most five additional faces on the loaded host. Each needs edit permission and a live link with the matching owner, UUID, position and face. The tool reuses read-only inspection and sends translatable chat components in one private reply. It does not poll the host or mark a repair. An unfinished traversal still yields the wait message.
+
 ## DATA-001a
 
 Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Minecraft wraps the payload in the `data` compound in `data/gtie_networks.dat`. No additional file writer or chunk scan runs.
@@ -226,6 +230,10 @@ Left-click a position to copy signed X Y Z with single spaces, suitable for the 
 ## GUI-001f
 
 Right-click the position of a machine to follow all its sensors at that address. The same authorization, freshness and rendered position checks apply as for copying. The search field and its ModularUI2 value receive the full signed address. Clearing both filters keeps every cover at this address visible through state changes. The normal rate-limited query runs on the next eligible update. Use the matching server build for exact three-coordinate matching. The request format is unchanged.
+
+## GUI-001n
+
+When an exact address is already selected with all states and faces, right-click a position to follow just that cover. Right-click the remaining row to restore all covers at this address. The localized prompt tracks the next action. Only the current rendered address and face can be selected. Both transitions clear old results immediately and use the existing rate-limited server query. The reset button still returns to the whole network.
 
 ## GUI-001g / GUI-001h
 

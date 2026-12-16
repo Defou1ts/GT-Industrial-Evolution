@@ -108,18 +108,9 @@ final class SurvivalPagesSmoke {
                         .equals(target)
                     && !search.isFocused(),
                 "page-two X query");
-            TextWidget<?> cell = positionCell(window, 0);
-            if (hint(cell).isEmpty()) return false;
+            if (!follow(window, sync, 0, "focus")) return false;
             target = page.rows.get(0)
                 .coordinates();
-            check(
-                ((RichText) cell.getTooltip()
-                    .getRichText()).getAsStrings()
-                        .contains(translated("focus"))
-                    && ((Interactable) cell).onMousePressed(1) == Interactable.Result.SUCCESS
-                    && sync.display() == null,
-                "right-click to follow the machine");
-            checkBlocked(window, 0);
         } else if (sequence == 4) {
             check(
                 target.equals(search.getText()) && sync.feed.query()
@@ -184,6 +175,20 @@ final class SurvivalPagesSmoke {
             SurvivalFilterSmoke.reset(window, sync);
             nextAction = PageSync.now() + 250;
         }
+    }
+
+    static boolean follow(GuiContainerWrapper window, PageSync sync, int slot, String action) {
+        TextWidget<?> cell = positionCell(window, slot);
+        if (hint(cell).isEmpty()) return false; // Wait for the new position to be drawn.
+        check(
+            ((RichText) cell.getTooltip()
+                .getRichText()).getAsStrings()
+                    .contains(translated(action))
+                && ((Interactable) cell).onMousePressed(1) == Interactable.Result.SUCCESS
+                && sync.display() == null,
+            "right-click position " + action);
+        checkBlocked(window, slot);
+        return true;
     }
 
     private static TextWidget<?> positionCell(GuiContainerWrapper window, int slot) {

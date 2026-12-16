@@ -96,6 +96,7 @@ public final class AssetTest {
                     || key.equals("gtie.terminal.break_at")
                     || key.equals("gtie.terminal.sample_age")
                     || key.equals("gtie.tool.sensor_status")
+                    || key.equals("gtie.tool.linked_faces")
                     || key.equals("gtie.tool.sensor_stale")
                     || key.equals("gtie.tool.sensor_split")
                     || key.equals("gtie.tool.cable_split")

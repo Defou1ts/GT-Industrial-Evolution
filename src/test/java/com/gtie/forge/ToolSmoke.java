@@ -34,6 +34,8 @@ import cpw.mods.fml.common.eventhandler.Event.Result;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import gregtech.api.GregTechAPI;
+import gregtech.api.covers.CoverPlacer;
+import gregtech.api.covers.CoverRegistry;
 import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
@@ -62,7 +64,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int ticks, waiting, settle, lowPowerTicks, conflictWait;
+    private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
@@ -176,6 +178,10 @@ public final class ToolSmoke {
             require(
                 controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
                 "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
+        }
+        if (ticks == 53 && ++faceStep <= 20) {
+            checkLinkedFaces();
+            return false;
         }
         if (heldSample != null) {
             checkSampleAge();
@@ -802,6 +808,71 @@ public final class ToolSmoke {
         expect(State.NO_POWER);
     }
 
+    // Extend the west cable around the corner to a second face of the same macerator.
+    private void checkLinkedFaces() {
+        UUID actor = owner.getUniqueID();
+        if (faceStep <= 2) {
+            int next = x + 1 + faceStep;
+            place(new ItemStack(GtieMod.dataCable), next, z - 1);
+            require(root.bindCable(actor, new Pos(world.provider.dimensionId, next, Y, z - 1)), "north path");
+        } else if (faceStep == 3) {
+            for (ForgeDirection side : new ForgeDirection[] { ForgeDirection.NORTH, ForgeDirection.EAST }) {
+                ItemStack item = new ItemStack(GtieMod.monitoringCover);
+                CoverPlacer placer = CoverRegistry.getCoverPlacer(item);
+                require(placer.isCoverPlaceable(side, item, machine()), "extra cover " + side);
+                placer.placeCover(owner, item, machine(), side);
+            }
+        } else if (faceStep == 4) {
+            click(owner, x + 3, false, "gtie.tool.sensor_bound", 0.5F, 0.125F);
+        } else if (faceStep == 8 || faceStep == 12 || faceStep == 20) {
+            boolean both = faceStep == 8;
+            owner.deniedFace = faceStep == 12 ? ForgeDirection.NORTH : null;
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            long charge = controller.getStoredEU();
+            int count = near.network()
+                .sensorCount();
+            require(count == (faceStep == 20 ? 1 : 2), "extra cover must stay unbound");
+            checkSensorStatus("idle");
+            require(
+                controller.getStoredEU() == charge && world.getChunkProvider()
+                    .getLoadedChunkCount() == chunks
+                    && near.network()
+                        .sensorCount() == count,
+                "cover inspection changed world or charge");
+            // Check the actual translatable components after the Minecraft chat codec.
+            IChatComponent wire = IChatComponent.Serializer
+                .func_150699_a(IChatComponent.Serializer.func_150696_a(owner.message));
+            java.util.List<IChatComponent> parts = wire.getSiblings();
+            require(parts.size() == (both ? 4 : 2), "unbound, protected or removed face leaked");
+            ChatComponentTranslation label = (ChatComponentTranslation) parts.get(1);
+            require(
+                "gtie.tool.linked_faces".equals(label.getKey())
+                    && "gtie.tool.face.4".equals(((ChatComponentTranslation) label.getFormatArgs()[0]).getKey()),
+                "inspected west face first");
+            if (both) require(
+                "gtie.tool.face.2".equals(((ChatComponentTranslation) parts.get(3)).getKey()),
+                "linked north face missing");
+            owner.deniedFace = null;
+            if (faceStep == 20) System.out
+                .println("GTIE PASS: linked WEST and NORTH, unbound EAST excluded, protected and removed faces hidden");
+        } else if (faceStep == 16) {
+            owner.deniedFace = ForgeDirection.WEST;
+            for (Tester player : new Tester[] { owner, stranger }) {
+                click(player, x + 3, false, "gtie.tool.denied");
+                require(
+                    player.args.length == 0 && player.message.getSiblings()
+                        .isEmpty(),
+                    "denied face list");
+            }
+            owner.deniedFace = null;
+        } else if (faceStep == 17) {
+            require(machine().detachCover(ForgeDirection.NORTH) != null, "remove linked cover");
+            require(machine().detachCover(ForgeDirection.EAST) != null, "remove unlinked cover");
+            require(world.setBlockToAir(x + 3, Y, z - 1) && world.setBlockToAir(x + 2, Y, z - 1), "remove north path");
+        }
+    }
+
     private void checkSensorStatus(String state) {
         Snapshot before = snapshot();
         click(owner, x + 3, false, "gtie.tool.sensor_status");
@@ -815,11 +886,15 @@ public final class ToolSmoke {
     }
 
     private void click(Tester player, int target, boolean sneak, String expected) {
+        click(player, target, sneak, expected, target == x + 3 ? 0.125F : 0.5F, 0.5F);
+    }
+
+    private void click(Tester player, int target, boolean sneak, String expected, float hitX, float hitZ) {
         player.last = null;
         player.setSneaking(sneak);
         ItemStack held = player.getHeldItem();
         boolean handled = player.theItemInWorldManager
-            .activateBlockOrUseItem(player, world, held, target, Y, z, 1, target == x + 3 ? 0.125F : 0.5F, 1, 0.5F);
+            .activateBlockOrUseItem(player, world, held, target, Y, z, 1, hitX, 1, hitZ);
         require(
             handled && java.util.Objects.equals(expected, player.last),
             "tick " + ticks + " expected " + expected + " got " + player.last);
@@ -832,6 +907,10 @@ public final class ToolSmoke {
     }
 
     private void place(ItemStack stack, int target) {
+        place(stack, target, z);
+    }
+
+    private void place(ItemStack stack, int target, int z) {
         require(world.blockExists(target, Y, z), "fixture chunk missing");
         require(world.isAirBlock(target, Y, z), "fixture position occupied");
         require(
@@ -846,6 +925,8 @@ public final class ToolSmoke {
     private static final class Tester extends FakePlayer {
 
         private String last;
+        private ForgeDirection deniedFace;
+        private IChatComponent message;
         private int closeHints;
         private Object[] args;
 
@@ -855,7 +936,13 @@ public final class ToolSmoke {
         }
 
         @Override
+        public boolean canPlayerEdit(int x, int y, int z, int side, ItemStack stack) {
+            return (deniedFace == null || side != deniedFace.ordinal()) && super.canPlayerEdit(x, y, z, side, stack);
+        }
+
+        @Override
         public void addChatComponentMessage(IChatComponent message) {
+            this.message = message;
             if (message instanceof ChatComponentTranslation) {
                 last = ((ChatComponentTranslation) message).getKey();
                 if (last.startsWith("gtie.terminal.closed_")) closeHints++;

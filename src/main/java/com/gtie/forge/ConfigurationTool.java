@@ -10,6 +10,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -118,8 +119,22 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 player,
                 selected.unbindSensor(actor, pos, face) ? "gtie.tool.sensor_unbound" : "gtie.tool.sensor_rejected");
             SensorStatus status = selected.inspectSensor(actor, pos, face);
-            if (status != null) return selected.topologyReady() ? reportSensor(player, status, selected)
-                : tell(player, "gtie.tool.updating");
+            if (status != null) {
+                if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
+                IChatComponent message = sensorMessage(actor, status, selected);
+                // Keep the inspected face first. Other covers may belong to another controller or be protected.
+                message.appendText(" · ")
+                    .appendSibling(new ChatComponentTranslation("gtie.tool.linked_faces", faceName(face)));
+                for (ForgeDirection other : ForgeDirection.VALID_DIRECTIONS) {
+                    if (other == face || !(machine.getCoverAtSide(other) instanceof MonitoringCover)
+                        || !editable(player, world, pos, other.ordinal(), stack)
+                        || selected.inspectSensor(actor, pos, other) == null) continue;
+                    message.appendText(", ")
+                        .appendSibling(faceName(other));
+                }
+                player.addChatComponentMessage(message);
+                return true;
+            }
 
             // Only the verified attempt can authorize a capacity or face hint.
             switch (selected.bindSensor(actor, pos, face)) {
@@ -142,21 +157,25 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
     }
 
-    private static boolean reportSensor(EntityPlayer player, SensorStatus status, MTEIndustrialController selected) {
+    private static IChatComponent faceName(ForgeDirection face) {
+        return new ChatComponentTranslation("gtie.tool.face." + face.ordinal());
+    }
+
+    private static IChatComponent sensorMessage(UUID actor, SensorStatus status, MTEIndustrialController selected) {
         if (status.state == State.NO_POWER) {
-            ControllerPower power = selected.powerStatus(player.getUniqueID());
-            if (power.status == ControllerPower.Status.DISABLED) return tell(player, "gtie.tool.sensor_disabled");
+            ControllerPower power = selected.powerStatus(actor);
+            if (power.status == ControllerPower.Status.DISABLED)
+                return new ChatComponentTranslation("gtie.tool.sensor_disabled");
             if (power.status == ControllerPower.Status.LOW_POWER)
-                return tell(player, "gtie.tool.sensor_shortfall", ControllerPower.COST - power.stored);
+                return new ChatComponentTranslation("gtie.tool.sensor_shortfall", ControllerPower.COST - power.stored);
         }
-        if (status.staleTicks >= 0) return tell(player, "gtie.tool.sensor_stale", status.staleTicks);
+        if (status.staleTicks >= 0) return new ChatComponentTranslation("gtie.tool.sensor_stale", status.staleTicks);
         if (status.state == State.DISCONNECTED) {
             Pos cable = status.removedCable;
-            if (cable == null) return tell(player, "gtie.tool.link_split");
-            return tell(player, "gtie.tool.sensor_split", cable.x + " " + cable.y + " " + cable.z);
+            if (cable == null) return new ChatComponentTranslation("gtie.tool.link_split");
+            return new ChatComponentTranslation("gtie.tool.sensor_split", cable.x + " " + cable.y + " " + cable.z);
         }
-        return tell(
-            player,
+        return new ChatComponentTranslation(
             "gtie.tool.sensor_status",
             new ChatComponentTranslation(
                 "gtie.terminal." + status.state.name()
