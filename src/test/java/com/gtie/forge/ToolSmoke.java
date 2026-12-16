@@ -1,5 +1,10 @@
 package com.gtie.forge;
 
+import static net.minecraftforge.common.util.ForgeDirection.EAST;
+import static net.minecraftforge.common.util.ForgeDirection.NORTH;
+import static net.minecraftforge.common.util.ForgeDirection.SOUTH;
+import static net.minecraftforge.common.util.ForgeDirection.WEST;
+
 import java.util.UUID;
 import java.util.function.IntConsumer;
 
@@ -179,7 +184,7 @@ public final class ToolSmoke {
                 controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
                 "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
         }
-        if (ticks == 53 && ++faceStep <= 20) {
+        if (ticks == 53 && ++faceStep <= 40) {
             checkLinkedFaces();
             return false;
         }
@@ -208,6 +213,13 @@ public final class ToolSmoke {
             return false;
         }
         if (settle > 0) {
+            if (ticks == 81 && (settle == 8 || settle == 4)) {
+                owner.deniedFace = settle == 8 ? WEST : null;
+                if (settle == 8) probeCable(x + 1, null);
+                else probeCable(x + 1, WEST, WEST);
+                owner.deniedFace = null;
+                require(!world.blockExists(x + 2, Y, z), "cable inspection loaded its neighbor");
+            }
             settle--;
             return false;
         }
@@ -478,10 +490,10 @@ public final class ToolSmoke {
             case 99:
                 ItemStack extra = new ItemStack(GtieMod.terminal);
                 require(
-                    world.isAirBlock(x + 1, Y, z + 1) && ((ItemBlock) extra.getItem())
-                        .placeBlockAt(extra, owner, world, x + 1, Y, z + 1, 1, 0.5F, 1, 0.5F, 0),
+                    world.isAirBlock(x + 2, Y, z + 1) && ((ItemBlock) extra.getItem())
+                        .placeBlockAt(extra, owner, world, x + 2, Y, z + 1, 1, 0.5F, 1, 0.5F, 0),
                     "place branch terminal");
-                branch = (TerminalTile) NetworkTile.loadedAt(world, x + 1, Y, z + 1, Kind.TERMINAL);
+                branch = (TerminalTile) NetworkTile.loadedAt(world, x + 2, Y, z + 1, Kind.TERMINAL);
                 require(
                     branch != null && root.configureTerminal(owner.getUniqueID(), branch, false)
                         && TerminalSession.open(owner, branch) != null,
@@ -492,7 +504,8 @@ public final class ToolSmoke {
                 watching = new TerminalSmoke(owner, stranger, branch);
                 require(watching.page(owner, null) != null, "live branch window");
                 farBinding = far.binding();
-                click(owner, x + 2, false, "gtie.tool.link_ok");
+                // The replacement host to the east has no cover. Only the terminal is still linked locally on a cut.
+                probeCable(x + 2, WEST, SOUTH, WEST);
                 require(far.connected() && far.binding() == farBinding, "probe left cable connected");
                 break;
             case 103:
@@ -511,6 +524,7 @@ public final class ToolSmoke {
                 int chunks = world.getChunkProvider()
                     .getLoadedChunkCount();
                 click(owner, x + 2, false, "gtie.tool.cable_split");
+                checkCableMessage(null, SOUTH);
                 require(
                     java.util.Arrays.equals(owner.args, new Object[] { (x + 1) + " " + Y + " " + z })
                         && controller.getStoredEU() == charge
@@ -519,7 +533,10 @@ public final class ToolSmoke {
                     "downstream cable must locate the upstream break without an EU debit or chunk load");
                 require(!far.connected() && far.binding() == farBinding, "probe preserved split membership");
                 click(stranger, x + 2, false, "gtie.tool.select");
-                require(stranger.args.length == 0, "no cable location for visitor");
+                require(
+                    stranger.args.length == 0 && stranger.message.getSiblings()
+                        .isEmpty(),
+                    "no cable details for visitor");
                 System.out.println("GTIE PASS: downstream cable located upstream break " + owner.args[0]);
                 break;
             case 111:
@@ -535,11 +552,12 @@ public final class ToolSmoke {
                 require(!watching.acceptsOwner(), "repair cannot revive old window");
                 watching = new TerminalSmoke(owner, stranger, branch);
                 require(watching.page(owner, null) != null, "fresh branch window after repair");
-                require(world.setBlockToAir(x + 1, Y, z + 1), "remove branch terminal");
+                require(world.setBlockToAir(x + 2, Y, z + 1), "remove branch terminal");
                 require(!watching.acceptsOwner() && owner.closeHints == 1, "no hint for removed tile");
                 owner.openContainer = owner.inventoryContainer;
                 require("gtie.terminal.denied".equals(TerminalSession.recovery(owner, branch)), "removed tile hint");
-                click(owner, x + 2, false, "gtie.tool.link_ok");
+                probeCable(x + 2, WEST, WEST);
+                System.out.println("GTIE PASS: cable unload, hidden ports, rejoin, split without route and repair");
                 require(
                     far.connected() && far.binding() == farBinding && farId.equals(far.nodeId()),
                     "same cable rejoined");
@@ -824,7 +842,7 @@ public final class ToolSmoke {
             }
         } else if (faceStep == 4) {
             click(owner, x + 3, false, "gtie.tool.sensor_bound", 0.5F, 0.125F);
-        } else if (faceStep == 8 || faceStep == 12 || faceStep == 20) {
+        } else if (faceStep == 8 || faceStep == 12 || faceStep == 40) {
             boolean both = faceStep == 8;
             owner.deniedFace = faceStep == 12 ? ForgeDirection.NORTH : null;
             int chunks = world.getChunkProvider()
@@ -832,7 +850,7 @@ public final class ToolSmoke {
             long charge = controller.getStoredEU();
             int count = near.network()
                 .sensorCount();
-            require(count == (faceStep == 20 ? 1 : 2), "extra cover must stay unbound");
+            require(count == (faceStep == 40 ? 1 : 2), "extra cover must stay unbound");
             checkSensorStatus("idle");
             require(
                 controller.getStoredEU() == charge && world.getChunkProvider()
@@ -854,7 +872,7 @@ public final class ToolSmoke {
                 "gtie.tool.face.2".equals(((ChatComponentTranslation) parts.get(3)).getKey()),
                 "linked north face missing");
             owner.deniedFace = null;
-            if (faceStep == 20) System.out
+            if (faceStep == 40) System.out
                 .println("GTIE PASS: linked WEST and NORTH, unbound EAST excluded, protected and removed faces hidden");
         } else if (faceStep == 16) {
             owner.deniedFace = ForgeDirection.WEST;
@@ -866,10 +884,71 @@ public final class ToolSmoke {
                     "denied face list");
             }
             owner.deniedFace = null;
-        } else if (faceStep == 17) {
+        } else if (faceStep == 17 || faceStep == 18) {
+            int next = x + faceStep - 17;
+            place(new ItemStack(GtieMod.dataCable), next, z - 1);
+            require(root.bindCable(actor, new Pos(world.provider.dimensionId, next, Y, z - 1)), "loop to MK I");
+        } else if (faceStep == 20) {
+            probeCable(x + 2, WEST, NORTH, WEST, EAST);
+        } else if (faceStep == 24) {
+            // EAST on this cable and EAST on its western neighbor are both protected.
+            owner.deniedFace = EAST;
+            probeCable(x + 2, null, NORTH);
+            owner.deniedFace = null;
+        } else if (faceStep == 28) {
+            owner.deniedFace = NORTH;
+            probeCable(x + 2, WEST, WEST, EAST);
+            owner.deniedFace = null;
+            require(root.unbindCable(actor, near.node().pos), "cut direct path");
+        } else if (faceStep == 32) {
+            probeCable(x + 2, NORTH, NORTH, EAST);
+            require(root.bindCable(actor, near.node().pos), "restore direct path");
+        } else if (faceStep == 36) {
+            probeCable(x + 2, WEST, NORTH, WEST, EAST);
+            require(world.setBlockToAir(x, Y, z - 1) && world.setBlockToAir(x + 1, Y, z - 1), "remove bypass");
+            System.out.println(
+                "GTIE PASS: cable junction NORTH WEST EAST, protected sides hidden, MK I WEST -> NORTH -> WEST");
+        } else if (faceStep == 37) {
             require(machine().detachCover(ForgeDirection.NORTH) != null, "remove linked cover");
             require(machine().detachCover(ForgeDirection.EAST) != null, "remove unlinked cover");
             require(world.setBlockToAir(x + 3, Y, z - 1) && world.setBlockToAir(x + 2, Y, z - 1), "remove north path");
+        }
+    }
+
+    private void probeCable(int target, ForgeDirection toward, ForgeDirection... faces) {
+        long charge = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        Snapshot sample = target == x + 2 ? snapshot() : null;
+        click(owner, target, false, "gtie.tool.link_ok");
+        checkCableMessage(toward, faces);
+        require(
+            controller.getStoredEU() == charge && world.getChunkProvider()
+                .getLoadedChunkCount() == chunks && (sample == null || sample.reading == null || sample == snapshot()),
+            "probe changed EU, chunks or sample");
+    }
+
+    private void checkCableMessage(ForgeDirection toward, ForgeDirection... faces) {
+        IChatComponent wire = IChatComponent.Serializer
+            .func_150699_a(IChatComponent.Serializer.func_150696_a(owner.message));
+        java.util.List<IChatComponent> parts = wire.getSiblings();
+        int size = Math.max(1, faces.length) + (toward == null ? 0 : 1);
+        require(parts.size() == 2 * size, "unexpected cable details " + parts);
+        for (int i = 0; i < size; i++) {
+            ChatComponentTranslation part = (ChatComponentTranslation) parts.get(2 * i + 1);
+            if (faces.length == 0) {
+                require("gtie.tool.cable_none".equals(part.getKey()), "no visible cable connections");
+                return;
+            }
+            boolean route = i == faces.length;
+            if (i == 0 || route) {
+                require(
+                    (route ? "gtie.tool.cable_toward" : "gtie.tool.cable_faces").equals(part.getKey()),
+                    "cable detail label");
+                part = (ChatComponentTranslation) part.getFormatArgs()[0];
+            }
+            ForgeDirection face = route ? toward : faces[i];
+            require(("gtie.tool.face." + face.ordinal()).equals(part.getKey()), "expected " + face + " in " + parts);
         }
     }
 

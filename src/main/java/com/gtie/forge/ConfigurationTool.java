@@ -15,8 +15,12 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.ControllerPower;
+import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.BindResult;
+import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.FreeSlots;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.SensorStatus;
@@ -88,12 +92,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
             NetworkTile member = (NetworkTile) tile;
             if (member.boundTo(actor, selected)) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
-                if (member.connected()) return tell(player, "gtie.tool.link_ok");
-                Pos cable = member.network()
-                    .missingLinkCable(actor, member.node());
-                if (cable == null) return tell(player, "gtie.tool.link_split");
-                String key = member instanceof TerminalTile ? "gtie.tool.terminal_split" : "gtie.tool.cable_split";
-                return tell(player, key, cable.x + " " + cable.y + " " + cable.z);
+                IChatComponent message = linkMessage(actor, member);
+                if (member instanceof DataCableTile) appendCableLinks(message, player, stack, selected, member);
+                player.addChatComponentMessage(message);
+                return true;
             }
             boolean terminal = member instanceof TerminalTile;
             BindResult result = selected.bindEndpoint(actor, member);
@@ -155,6 +157,53 @@ public final class ConfigurationTool extends ServerInteractionItem {
             }
         }
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
+    }
+
+    private static IChatComponent linkMessage(UUID actor, NetworkTile member) {
+        if (member.connected()) return new ChatComponentTranslation("gtie.tool.link_ok");
+        Pos cable = member.network()
+            .missingLinkCable(actor, member.node());
+        if (cable == null) return new ChatComponentTranslation("gtie.tool.link_split");
+        String key = member instanceof TerminalTile ? "gtie.tool.terminal_split" : "gtie.tool.cable_split";
+        return new ChatComponentTranslation(key, cable.x + " " + cable.y + " " + cable.z);
+    }
+
+    private static void appendCableLinks(IChatComponent message, EntityPlayer player, ItemStack stack,
+        MTEIndustrialController selected, NetworkTile member) {
+        UUID actor = player.getUniqueID();
+        IndustrialNetwork network = member.network();
+        Node cable = member.node();
+        Face upstream = network.towardController(actor, cable);
+        ForgeDirection toward = null;
+        boolean first = true;
+        message.appendText(" · ");
+        for (Face face : Face.values()) {
+            Node other = network.cableNeighbor(actor, cable, face);
+            if (other == null) continue;
+            ForgeDirection side = ForgeDirection.getOrientation(face.ordinal());
+            ForgeDirection opposite = side.getOpposite();
+            World world = member.getWorldObj();
+            if (!editable(player, world, cable.pos, side.ordinal(), stack)
+                || !editable(player, world, other.pos, opposite.ordinal(), stack)
+                || !liveNeighbor(world, actor, selected, other, opposite)) continue;
+            if (face == upstream) toward = side;
+            if (first) message.appendSibling(new ChatComponentTranslation("gtie.tool.cable_faces", faceName(side)));
+            else message.appendText(", ")
+                .appendSibling(faceName(side));
+            first = false;
+        }
+        if (first) message.appendSibling(new ChatComponentTranslation("gtie.tool.cable_none"));
+        if (toward != null) message.appendText(" · ")
+            .appendSibling(new ChatComponentTranslation("gtie.tool.cable_toward", faceName(toward)));
+    }
+
+    private static boolean liveNeighbor(World world, UUID actor, MTEIndustrialController selected, Node other,
+        ForgeDirection opposite) {
+        Pos pos = other.pos;
+        if (other.kind == Kind.CONTROLLER) return controller(world.getTileEntity(pos.x, pos.y, pos.z)) == selected;
+        if (other.kind == Kind.SENSOR) return selected.inspectSensor(actor, pos, opposite) != null;
+        NetworkTile tile = NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, other.kind);
+        return tile != null && tile.boundTo(actor, selected) && other.matches(tile.node());
     }
 
     private static IChatComponent faceName(ForgeDirection face) {

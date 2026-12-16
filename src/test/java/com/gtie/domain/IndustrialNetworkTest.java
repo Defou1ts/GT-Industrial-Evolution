@@ -73,6 +73,9 @@ public final class IndustrialNetworkTest {
         n.unbind(owner, first.id);
         Node stub = node(Kind.CABLE, 1, 64, 0, Face.WEST.mask());
         check(n.bindAdjacentCable(owner, owner, stub) && !n.connected(second.id), "One-sided join stays split");
+        check(
+            n.cableNeighbor(owner, stub, Face.EAST) == null && n.cableNeighbor(owner, second, Face.WEST) == null,
+            "Both face masks required from either side");
         n.unbind(owner, stub.id);
         check(n.bindAdjacentCable(owner, owner, first) && n.connected(second.id), "Restored reciprocal link");
         Node terminal = node(Kind.TERMINAL, 3, 64, 0, 63);
@@ -99,6 +102,9 @@ public final class IndustrialNetworkTest {
             n.beginTopologyTick(tick);
             if (n.connected(first.id) || n.topologyReady()) throw new AssertionError("Partial graph or budget reset");
         }
+        check(
+            n.cableNeighbor(owner, first, Face.WEST) == null && n.towardController(owner, first) == null,
+            "No partial links or directions even for the first visited cable");
         check(n.poll(tick, 2, a -> { throw new AssertionError(); }) == 0, "No reads during rebuild");
         for (int i = 1; i < 8; i++) n.beginTopologyTick(++tick);
         check(!n.connected(tail.id), "256 visited conductors still leave the last cable pending");
@@ -905,11 +911,33 @@ public final class IndustrialNetworkTest {
                 && n.bindAdjacentTerminal(owner, owner, other)
                 && n.connected(terminal.id),
             "Two live terminals without controller power");
+        check(
+            n.cableNeighbor(owner, near, Face.WEST) == root && n.cableNeighbor(owner, near, Face.EAST) == far
+                && n.cableNeighbor(owner, far, Face.EAST) == terminal
+                && n.cableNeighbor(owner, far, Face.UP) == null
+                && n.towardController(owner, far) == Face.WEST,
+            "Reciprocal unpowered junction and direction");
+        for (Node invalid : new Node[] { terminal, root, new Node(far.id, Kind.CABLE, near.pos, 63),
+            new Node(far.id, Kind.CABLE, far.pos, Face.WEST.mask()) }) {
+            check(
+                n.cableNeighbor(owner, invalid, Face.WEST) == null && n.towardController(owner, invalid) == null,
+                "Only exact cables may report links");
+        }
+        check(
+            n.cableNeighbor(visitor, far, Face.WEST) == null && n.towardController(visitor, far) == null,
+            "No direction or neighbor for visitor");
         n.unbind(owner, near.id);
         check(
             n.missingLinkCable(owner, terminal) == null && n.missingLinkCable(owner, far) == null,
             "No location before traversal");
+        check(
+            n.towardController(owner, far) == null && n.cableNeighbor(owner, far, Face.EAST) == null,
+            "No stale direction after a cut");
         n.beginTopologyTick(2);
+        check(
+            n.towardController(owner, far) == null && n.cableNeighbor(owner, far, Face.EAST) == terminal
+                && n.cableNeighbor(owner, far, Face.WEST) == null,
+            "Split branch keeps only local links");
         check(
             near.pos.equals(n.missingLinkCable(owner, terminal)) && n.missingLinkCable(owner, other) == null
                 && n.missingLinkCable(visitor, terminal) == null
@@ -928,6 +956,10 @@ public final class IndustrialNetworkTest {
         check(
             n.topologyReady() && n.missingLinkCable(owner, terminal) == null && n.missingLinkCable(owner, far) == null,
             "No coordinates on unload");
+        check(
+            n.cableNeighbor(owner, far, Face.WEST) == null && n.towardController(owner, far) == null
+                && n.cableNeighbor(owner, near, Face.WEST) == null,
+            "Offline cable hidden on both sides");
         n.setLoaded(near.id, true);
         check(n.connected(terminal.id), "Reloaded route");
         n.unbind(owner, near.id);
@@ -941,6 +973,14 @@ public final class IndustrialNetworkTest {
             check(n.bindAdjacentCable(owner, owner, node(Kind.CABLE, x, 65, 0, 63)), "Bypass");
         }
         n.beginTopologyTick(3);
+        check(
+            n.towardController(owner, far) == Face.WEST && n.cableNeighbor(owner, far, Face.UP) != null,
+            "Shortest hop despite the upper bypass being visited first");
+        n.setLoaded(near.id, false);
+        check(n.topologyReady() && n.towardController(owner, far) == Face.UP, "Follow the loaded bypass");
+        n.setLoaded(near.id, true);
+        check(n.topologyReady() && n.towardController(owner, far) == Face.WEST, "Return to the shorter route");
+        n.beginTopologyTick(4);
         n.unbind(owner, near.id);
         check(
             n.connected(terminal.id) && n.missingLinkCable(owner, terminal) == null

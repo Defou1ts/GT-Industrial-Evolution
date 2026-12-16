@@ -129,6 +129,12 @@ With the MK I selected, use the Configuration Tool on the still-bound terminal. 
 
 Select the MK I and right-click a still-bound Data Cable downstream of a break. Removing a reachable cable saves its identity and swaps the last complete set of reachable IDs with an empty set. The normal bounded traversal removes every ID reached again, including through a bypass. The tool gives the removed cable's coordinates only for a verified, loaded and disconnected cable or terminal from the previous set. A pending cable, unfinished traversal or new reservation at the break suppresses the location. A second cut or conductor unload discards the old evidence. The probe needs no power, additional traversal, chunk load or saved fields and awards no quest credit.
 
+## NET-003i and NET-003j
+
+Select the MK I and use the Configuration Tool on a bound cable. The private [probe](#net-003c) now lists local connections even when the MK I is unreachable from that cable. Each direction must match both port masks and a loaded declaration in the same network. Check edit access on both meeting faces, then check the live controller instance, bound cable or terminal identity, or exact linked Monitoring Cover on the opposite side. A protected connection and an absent connection look alike. The [break location](#net-003h) is independent of the list.
+
+The first time the existing breadth-first search discovers a cable, record the face back to its predecessor. Equal-length paths follow the existing face order. Terminals and sensors never conduct. Clear the directions with reachability on every invalidation. Show a direction only after traversal finishes and only if that first hop passed the local visibility checks. This records at most 256 transient directions per network. Inspection looks at six sides without starting another traversal, polling a sensor, loading a chunk or consuming EU. Use the tool again after a topology change.
+
 ## GUI-001a — Industrial Terminal MK I
 
 The [Survival client check](qa.md#survival-client-placement) uses Minecraft 1.7.10 `KeyBinding.onTick` for the hotbar and Use keys. It sets the viewing angles and checks the ray trace before each use. Minecraft handles the click and held-stack cleanup. `PlayerControllerMP.onPlayerRightClick` synchronizes the selected slot and sends the normal `C08PacketPlayerBlockPlacement`. The integrated server checks each `PlayerInteractEvent` against the local owner's UUID, slot and target. The client must receive a page through the `telemetry` sync handler of the current ModularUI2 container.

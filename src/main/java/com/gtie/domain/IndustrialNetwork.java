@@ -208,6 +208,8 @@ public final class IndustrialNetwork {
     private final NetworkRegistry registry;
     private final Set<UUID> loaded = new HashSet<>();
     private Set<UUID> reachable = new HashSet<>();
+    // The first discovery in the controller BFS gives each cable a shortest return hop.
+    private final Map<UUID, Face> upstream = new HashMap<>();
     // Keep the last complete component on a cut without walking the network again.
     private Set<UUID> beforeCut = new HashSet<>();
     private Node lastCut;
@@ -540,6 +542,7 @@ public final class IndustrialNetwork {
         dirty = true;
         frontier.clear();
         reachable.clear();
+        upstream.clear();
         readings.clear();
     }
 
@@ -565,6 +568,7 @@ public final class IndustrialNetwork {
             for (Face f : Face.values()) {
                 Node other = reciprocalNeighbor(n, f);
                 if (other == null || !loaded.contains(other.id) || !reachable.add(other.id)) continue;
+                if (other.kind == Kind.CABLE) upstream.put(other.id, f.opposite());
                 if (lastCut != null) beforeCut.remove(other.id);
                 if (other.conducts()) frontier.addLast(other);
             }
@@ -576,6 +580,27 @@ public final class IndustrialNetwork {
                 .removeIf(e -> e.getValue().seenAt < 0 && reachable.contains(e.getKey()));
         }
         return !dirty;
+    }
+
+    private boolean inspectableCable(UUID actor, Node cable) {
+        return !dirty && canEdit(actor)
+            && controllerLoaded()
+            && cable != null
+            && cable.kind == Kind.CABLE
+            && loaded.contains(cable.id)
+            && cable.matches(nodes.get(cable.id));
+    }
+
+    /** A split segment can still have local connections. The caller must verify the live tile and access. */
+    public Node cableNeighbor(UUID actor, Node cable, Face face) {
+        if (face == null || !inspectableCable(actor, cable)) return null;
+        Node other = reciprocalNeighbor(cable, face);
+        return other != null && loaded.contains(other.id) ? other : null;
+    }
+
+    /** No traversal on inspection. Split and partially rebuilt paths have no direction. */
+    public Face towardController(UUID actor, Node cable) {
+        return inspectableCable(actor, cable) ? upstream.get(cable.id) : null;
     }
 
     /** Do not advance traversal or diagnose a break while a cable could still rejoin. */
