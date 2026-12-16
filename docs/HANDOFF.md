@@ -400,11 +400,23 @@ Baseline 30e5705 passed all six workflows including Forge [push](https://github.
 
 Last development game batch on 16 December, 14:34–14:52 UTC. Both loopback servers ran all seven Assembler recipes. The second also passed twelve Better Questing tasks with the new query matching. JDK 21 passed 331 network and 13 milestone assertions. Survival clients used supplied stacks. Dedicated tests used Forge fake players. Keep full-pack NEI and tier gates, Survival sourcing, real multiplayer, claims, migration and GTNL open. Check disk space before new worlds. The dev profile still reports 122 missing textures and GT-ERR-01 for IC2 rubber.
 
+## 16 December · Monitoring Cover diagnostics
+
+Baseline a409bd5 passed all six workflows including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49825577749) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49825593634). Three owner tool subtasks complete in [65bd3ad](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/65bd3adc7fcfd3a8e974b838365ffb64ca00104f). Keep #3 and #4 open. Check both events on draft #12 after pushing.
+
+- **NET-004d**. On the [dedicated server](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) age 100 remained IDLE. At 101 only the age appeared. Polling resumed at 102. RU Survival chat matched the server at 107 ticks.
+- **NET-003e**. The tool located the upstream break at `-1153 128 -136` with BQ. RU found `1080 128 757` and recovered IDLE with the same sensor after rebinding the cable. A second cut before traversal exposed a wrong-branch hint during testing. Ambiguous cuts, bypasses and unloaded paths now give no coordinates. Only terminal observation can arm quest repair.
+- **NET-004e**. The cover reported a 1 EU deficit at 15 EU and asked to enable the disabled MK I with charge left. Probes preserved charge and binding. Visitors received no details on any of the three paths. DE Survival correctly distinguished an enabled empty MK I (16 EU missing) from a disabled one at the same charge.
+
+Last development game batch on 16 December, 15:34–15:51 UTC. Both loopback servers used Forge fake players, passed the three probes, unload/rejoin and seven Assembler jobs. The BQ server also passed twelve tasks. The first server power check failed after delaying polls near chunk reload. Moving the delay before unload kept the power and unload checks intact. The first RU local login failed in Minecraft's handshake. A fresh world passed.
+
+A temporary extension of the Survival fixture used supplied parts and ordinary hotbar and Use inputs. RU checked age and repair. DE covered all three. Each save retained both inventories, four distinct node IDs, an empty MK I, 2122 EU in the buffer and 128 in the macerator. The dev profile still logged 122 missing textures and GT-ERR-01 for IC2 rubber. JDK 21 passed 348 network and 13 milestone assertions. Keep full-pack sourcing, multiplayer logins and claims, migration and GTNL pending. Check disk space before launching more worlds.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004d · diagnose stale sensors** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). On an authorized tool check of a bound cover, show how many server ticks have passed since the last reading when it is STALE. Use the existing snapshot timestamp and scheduler clock. Verify the 100/101 boundary, recovery and visitor denial. Never expose expired EU or report a made-up age for a missing or future sample. Keep the terminal packet and save format unchanged.
+**GUI-001g · find a cable break from the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner hover a DISCONNECTED state to see the confirmed missing cable’s X Y Z from NET-003e without walking to that sensor. Retain the generic hint for uncertain paths. Verify authorization, bounded decoding, filtered pages, repair and invalidation of pending or stale views. Keep the display read-only and localized in EN/RU/DE.
 
 ## Batched QA queue
 
