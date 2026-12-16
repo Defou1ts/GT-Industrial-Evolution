@@ -149,6 +149,8 @@ The [cable input test](qa.md#load-one-transceiver-through-the-cable-assembler-wi
 
 For the [three LV input visits](qa.md#load-transceivers-through-three-lv-assembler-windows) the client resolves each slot against that machine’s own inventory handler. The transceiver goes into GT index 6 for the cover (after the sensor) and index 7 for the tool (after the circuit and sensor). The server checks that earlier inputs stay in place while the owner loads the next machine. Only the matching output visit can reuse a tile. The fixture adds the zero-count integrated circuits at `getCircuitSlot()` (index 4) after precharge. Both selectors must survive collection and restart.
 
+The [controller input test](qa.md#load-two-transceivers-through-the-controller-assembler-window) places two transceivers at `getInputSlot() + 2` after the hull and processor positions. In ModularUI2 2.3.94, `ModularContainer.slotClick` handles an occupied slot separately. A normal right click adds one item when the slot accepts the stack, the item, damage and tags match and there is room. The integrated server checks the machine, cursor and player slot after each click before permitting the next action. The fixture skips the full pair when it adds other inputs.
+
 ## CONTENT-001b
 
 ### Artwork provenance

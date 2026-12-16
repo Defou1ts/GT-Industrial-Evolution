@@ -32,7 +32,7 @@ final class SurvivalKitSmoke {
         LV_PICKUP,
         MV_PICKUP,
         RETRIEVAL,
-        LV_INPUT,
+        EQUIPMENT_INPUT,
         EQUIPMENT,
         EQUIPMENT_PICKUP,
         DELIVERED
@@ -158,12 +158,12 @@ final class SurvivalKitSmoke {
                 if (SurvivalClientSmoke.CABLE_INPUT) {
                     assembler = SurvivalAssemblerSmoke
                         .load(player, recipes.prepareCableInput(), Batch.CABLE, assembler);
-                    stage = Stage.LV_INPUT;
+                    stage = Stage.EQUIPMENT_INPUT;
                     break;
                 }
                 stage = Stage.EQUIPMENT;
                 break;
-            case LV_INPUT:
+            case EQUIPMENT_INPUT:
                 check(ticks <= 540, "waiting for " + assembler.batch + " Assembler input");
                 if (!assembler.loaded(player)) return false;
                 returnToSite(player);
@@ -172,6 +172,9 @@ final class SurvivalKitSmoke {
                         .load(player, recipes.prepareCoverInput(), Batch.COVER, assembler);
                 } else if (assembler.batch == Batch.COVER) {
                     assembler = SurvivalAssemblerSmoke.load(player, recipes.prepareToolInput(), Batch.TOOL, assembler);
+                } else if (SurvivalClientSmoke.CONTROLLER_INPUT && assembler.batch == Batch.TOOL) {
+                    assembler = SurvivalAssemblerSmoke
+                        .load(player, recipes.prepareControllerInput(), Batch.CONTROLLER, assembler);
                 } else stage = Stage.EQUIPMENT;
                 break;
             case EQUIPMENT:

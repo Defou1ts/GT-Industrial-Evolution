@@ -181,17 +181,19 @@ final class RecipeSmoke {
     static final class TransceiverInput {
 
         final BaseMetaTileEntity tile;
-        final int slot;
+        final int slot, count;
 
-        private TransceiverInput(BaseMetaTileEntity tile, int slot) {
+        private TransceiverInput(BaseMetaTileEntity tile, int slot, int count) {
             this.tile = tile;
             this.slot = slot;
+            this.count = count;
         }
 
         // Server only. Selectors and other ingredients must wait until all requested visits have finished.
-        void verify(boolean inserted) {
+        void verify(int inserted) {
             for (int i = 0; i < tile.getSizeInventory(); i++) {
-                ItemStack expected = inserted && i == slot ? new ItemStack(GtieMod.dataTransceiver) : null;
+                ItemStack expected = inserted > 0 && i == slot ? new ItemStack(GtieMod.dataTransceiver, inserted)
+                    : null;
                 if (!ItemStack.areItemStacksEqual(expected, tile.getStackInSlot(i)))
                     throw new AssertionError("GTIE unexpected Assembler preload at slot " + i);
             }
@@ -199,15 +201,19 @@ final class RecipeSmoke {
     }
 
     TransceiverInput prepareCableInput() {
-        return cables.prepareInput(2);
+        return cables.prepareInput(2, 1);
     }
 
     TransceiverInput prepareCoverInput() {
-        return cover.prepareInput(1);
+        return cover.prepareInput(1, 1);
     }
 
     TransceiverInput prepareToolInput() {
-        return tool.prepareInput(2);
+        return tool.prepareInput(2, 1);
+    }
+
+    TransceiverInput prepareControllerInput() {
+        return controller.prepareInput(2, 2);
     }
 
     BaseMetaTileEntity coverAssembler() {
@@ -428,7 +434,7 @@ final class RecipeSmoke {
             }
         }
 
-        TransceiverInput prepareInput(int index) {
+        TransceiverInput prepareInput(int index, int count) {
             int slot = machine.getInputSlot() + index;
             check(
                 inventory != null && mode == Mode.KIT
@@ -437,19 +443,19 @@ final class RecipeSmoke {
                     && transceivers.finished
                     && processors.finished
                     && machine.isIOSlot(slot)
-                    && ItemStack.areItemStacksEqual(inputs[index], new ItemStack(GtieMod.dataTransceiver)),
+                    && ItemStack.areItemStacksEqual(inputs[index], new ItemStack(GtieMod.dataTransceiver, count)),
                 "transceiver input setup");
-            windowInput = new TransceiverInput(tile, slot);
-            windowInput.verify(false);
+            windowInput = new TransceiverInput(tile, slot, count);
+            windowInput.verify(0);
             return windowInput;
         }
 
         boolean tick(int now, int batches) {
             if (finished) return true;
-            // The owner already loaded one transceiver. Check it through precharge, before supplying any other input.
+            // Check the owner's entire stack through precharge, before supplying any other input.
             if (windowInput != null && now <= INPUT_TICK) {
                 check(spent() == 0 && machine.mMaxProgresstime == 0, "premature equipment processing");
-                windowInput.verify(true);
+                windowInput.verify(windowInput.count);
             }
             if (now < 25) return false;
             check(now <= duration * batches + 60, "timed out");

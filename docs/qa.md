@@ -181,6 +181,17 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-lv-in
 4. Deploy the network and run the quartz test. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Verify both inventories, selectors, seven EU balances, four network members and ten original completion timestamps. Reject either direction of a profile mismatch with `kit-cable-input`.
 5. On a disposable copy change only the tool balance from 864 to 865 in `survival-kit-lv-input.passed`. Require a balance failure and no restart marker. Separately repeat the double withdrawal test above for the tool only. Require all three input visits to finish and the intermediate balance check to fail before any equipment pickup.
 
+### Load two transceivers through the controller Assembler window
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-controller-input` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit-lv-input](#load-transceivers-through-three-lv-assembler-windows) as the control.
+
+1. After the three LV input visits, open the empty MV Assembler for the MK I. Lift all five transceivers from player slot 9. Right-click GT inventory index 7. Require one transceiver in the machine, four on the cursor and none in slot 9. Wait for the server to confirm this split before the second right click.
+2. Check two in the same input and three on the cursor. Return the three to slot 9 and close the window. Require an empty cursor, three processors, the original starter item and exactly two unchanged owner credits. The three LV machines must still hold one transceiver each. All four machines must be idle and unpowered during loading.
+3. Verify the four stacks through precharge. At tick 41 the fixture supplies the remaining ingredients without drawing the five loaded parts again. Movement, power, upstream materials, processor transfers and terminal inputs remain scripted. Require one spare transceiver and no processors. Check 120 EU/t for 400 ticks on the controller job. Reopen the same machine for the MK I with 5376 EU left.
+4. Require eleven distinct windows and seven retrievals before placement. Run the quartz test. Compare `survival-kit-controller-input.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language and verify the owner, both inventories, four nodes, ten original timestamps and seven energy balances.
+5. Reject mismatched profiles in both directions with `kit-lv-input`. On a disposable copy change only the controller Assembler balance from 5376 to 5377 EU. Require a balance failure without a restart marker.
+6. In a temporary test build change only the second insertion to a left click. Require the first split to pass, followed by a slot 7 failure before the input visit completes. Check that no success marker was written. Restore the original test classes before continuing.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -241,6 +252,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `kit-all-ui` | `-PgtieQuestProfile=kit-all-ui` | none | 10 | 4 / 1 | locked |
 | `kit-cable-input` | `-PgtieQuestProfile=kit-cable-input` | none | 10 | 4 / 1 | locked |
 | `kit-lv-input` | `-PgtieQuestProfile=kit-lv-input` | none | 10 | 4 / 1 | locked |
+| `kit-controller-input` | `-PgtieQuestProfile=kit-controller-input` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

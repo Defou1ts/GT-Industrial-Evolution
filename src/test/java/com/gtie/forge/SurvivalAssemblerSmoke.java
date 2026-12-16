@@ -76,6 +76,7 @@ final class SurvivalAssemblerSmoke {
         OPEN,
         TAKE,
         INSERT_ONE,
+        INSERT_SECOND,
         HOLD,
         STORE,
         CLOSE
@@ -116,7 +117,7 @@ final class SurvivalAssemblerSmoke {
         this.batch = batch;
         this.input = input;
         loading = input != null;
-        remaining = loading ? (previous.loading ? previous.remaining : Batch.LV.expected.stackSize) - 1 : 0;
+        remaining = loading ? (previous.loading ? previous.remaining : Batch.LV.expected.stackSize) - input.count : 0;
         // After the MK I arrives, use the terminal's still-empty destination. Leave starter items alone.
         useSlot = batch == Batch.TERMINAL ? batch.destination : MK;
         check(player.inventory.getStackInSlot(useSlot) == null, "empty slot for Use before " + batch);
@@ -142,8 +143,9 @@ final class SurvivalAssemblerSmoke {
                 "completed Assembler window before " + batch);
             revisit |= sameJob;
         }
-        boolean expectedRevisit = batch == Batch.CABLE ? SurvivalClientSmoke.CABLE_INPUT
-            : (batch == Batch.COVER || batch == Batch.TOOL) && SurvivalClientSmoke.LV_INPUT;
+        boolean expectedRevisit = batch == Batch.CABLE && SurvivalClientSmoke.CABLE_INPUT
+            || (batch == Batch.COVER || batch == Batch.TOOL) && SurvivalClientSmoke.LV_INPUT
+            || batch == Batch.CONTROLLER && SurvivalClientSmoke.CONTROLLER_INPUT;
         check(revisit == (!loading && expectedRevisit), "return to loaded " + batch + " Assembler");
         check(
             player.worldObj.blockExists(x, y, z) && !tile.isUseableByPlayer(player)
@@ -198,17 +200,24 @@ final class SurvivalAssemblerSmoke {
         check(loading, "input visit");
         checkWindow(player);
         ItemStack cursor = player.inventory.getItemStack();
-        if (next == Step.TAKE && cursor != null) next = Step.INSERT_ONE;
-        else if (next == Step.INSERT_ONE && cursor != null && cursor.stackSize == remaining) next = Step.STORE;
-        else if (next == Step.STORE && cursor == null) next = Step.CLOSE;
-        verify(player, next);
+        Step action = next;
+        if (next == Step.TAKE && cursor != null) action = Step.INSERT_ONE;
+        else if (next == Step.INSERT_ONE && cursor != null && cursor.stackSize == remaining + input.count - 1)
+            action = input.count == 2 ? Step.INSERT_SECOND : Step.STORE;
+        else if (next == Step.INSERT_SECOND && cursor != null && cursor.stackSize == remaining) action = Step.STORE;
+        else if (next == Step.STORE && cursor == null) action = Step.CLOSE;
+        // Publish the next click only after validating the server's slot, cursor and inventory together.
+        verify(player, action);
+        if (next != action && action == Step.INSERT_SECOND) System.out.println(
+            "GTIE Survival kit: " + batch + " first transceiver confirmed, " + cursor.stackSize + " on cursor");
+        next = action;
         if (next != Step.CLOSE || !closed || player.openContainer != player.inventoryContainer) return false;
         System.out.println(
             "GTIE PASS: " + batch.name()
                 .toLowerCase(Locale.ROOT)
                 + " input window "
                 + window
-                + ", one transceiver inserted, "
+                + (input.count == 2 ? ", two transceivers inserted, " : ", one transceiver inserted, ")
                 + remaining
                 + " returned, three processors, 0 EU");
         next = null;
@@ -308,12 +317,18 @@ final class SurvivalAssemblerSmoke {
         return false;
     }
 
+    private int inserted(Step step) {
+        if (step == Step.INSERT_SECOND) return 1;
+        return step == Step.STORE || step == Step.CLOSE ? input.count : 0;
+    }
+
     private void checkSplit(EntityPlayer player, ItemStack part, Step step) {
-        boolean inserted = step == Step.STORE || step == Step.CLOSE;
-        ItemStack stack = new ItemStack(GtieMod.dataTransceiver, inserted ? remaining : remaining + 1);
-        boolean held = step == Step.INSERT_ONE || step == Step.STORE;
+        int deposited = inserted(step);
+        ItemStack stack = new ItemStack(GtieMod.dataTransceiver, remaining + input.count - deposited);
+        boolean held = step == Step.INSERT_ONE || step == Step.INSERT_SECOND || step == Step.STORE;
         check(
-            ItemStack.areItemStacksEqual(part, inserted ? new ItemStack(GtieMod.dataTransceiver) : null)
+            ItemStack
+                .areItemStacksEqual(part, deposited == 0 ? null : new ItemStack(GtieMod.dataTransceiver, deposited))
                 && ItemStack.areItemStacksEqual(player.inventory.getItemStack(), held ? stack : null)
                 && ItemStack.areItemStacksEqual(player.inventory.getStackInSlot(TRANSCEIVERS), held ? null : stack),
             batch + " input, cursor and inventory at " + step);
@@ -321,7 +336,9 @@ final class SurvivalAssemblerSmoke {
 
     void verifyRemainder(EntityPlayerMP player) {
         check(loading && closed && next == null, "completed transceiver loading");
-        if (SurvivalClientSmoke.LV_INPUT) check(batch == Batch.TOOL && remaining == 5, "all three LV inputs");
+        if (SurvivalClientSmoke.CONTROLLER_INPUT)
+            check(batch == Batch.CONTROLLER && remaining == 3, "three LV inputs and controller pair");
+        else if (SurvivalClientSmoke.LV_INPUT) check(batch == Batch.TOOL && remaining == 5, "all three LV inputs");
         verifyRetained(player);
         checkSplit(player, tile.getStackInSlot(input.slot), Step.CLOSE);
     }
@@ -332,10 +349,10 @@ final class SurvivalAssemblerSmoke {
         for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous) {
             if (prior.loading && !loading) continue;
             prior.verifyMachine(player, false);
-            if (prior.loading) prior.input.verify(true);
+            if (prior.loading) prior.input.verify(prior.input.count);
         }
         if (loading) {
-            input.verify(step == Step.STORE || step == Step.CLOSE);
+            input.verify(inserted(step));
             checkSplit(player, tile.getStackInSlot(input.slot), step);
         } else check(
             batch.matches(player.inventory.getItemStack(), step == Step.HOLD || step == Step.STORE),
@@ -434,12 +451,13 @@ final class SurvivalAssemblerSmoke {
                 mc.thePlayer.closeScreen();
                 rendered = null;
                 closed = true;
-            } else if (step == Step.INSERT_ONE) {
-                check(loading && sent == Step.TAKE, "right click after lifting the stack");
+            } else if (step == Step.INSERT_ONE || step == Step.INSERT_SECOND) {
+                check(loading && sent == (step == Step.INSERT_ONE ? Step.TAKE : Step.INSERT_ONE), "input click order");
                 mc.playerController.windowClick(window, machine.slotNumber, 1, 0, player);
             } else {
+                Step lastInsert = loading && input.count == 2 ? Step.INSERT_SECOND : Step.INSERT_ONE;
                 check(
-                    sent == (step == Step.TAKE ? Step.OPEN : loading ? Step.INSERT_ONE : Step.TAKE),
+                    sent == (step == Step.TAKE ? Step.OPEN : loading ? lastInsert : Step.TAKE),
                     "Assembler click order");
                 ModularSlot target = step == Step.TAKE && !loading ? machine : inventory;
                 mc.playerController.windowClick(window, target.slotNumber, 0, 0, player);
