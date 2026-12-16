@@ -137,6 +137,8 @@ The [network kit](qa.md#network-kit) uses the inventory API of GT5 5.09.54.265. 
 
 The [LV Assembler window test](qa.md#lv-assembler-output-through-the-survival-client) uses the default ModularUI2 path in GT5 5.09.54.265. `LoaderMetaTileEntities` builds the Assembler with `MTEBasicMachineWithRecipeBuilder`. `MTEBasicMachineWithRecipe.useMui2()` selects `MTEBasicMachineBaseGui.createItemOutputSlots`. Its `MachineModularSlot` allows extraction only. The client resolves the output by handler and machine slot index and the destination by player and inventory index. It sends two ordinary `PlayerControllerMP.windowClick` actions on the rendered window. The integrated server checks the actual tile, cursor and inventory between actions. The fixture moves the player into range for the interaction and leaves GT's access checks intact.
 
+The [two-window test](qa.md#collect-both-component-stacks-through-assembler-windows) uses the same GT5 path for both tiers. The LV and MV Assemblers have six and nine input slots respectively. Each visit resolves its own `MachineModularSlot` using the live inventory handler and `MTEBasicMachine.getOutputSlot()`. The server publishes a separate interaction for the MV window after the LV container closes. The test continues to check the first machine and its owner's first BQ completion while collecting the second stack. The fixture still supplies the platforms, movement, power, upstream materials and transfers to the five remaining jobs.
+
 ## CONTENT-001b
 
 ### Artwork provenance

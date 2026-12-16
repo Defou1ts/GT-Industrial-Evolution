@@ -164,6 +164,11 @@ final class RecipeSmoke {
         return transceivers.tile;
     }
 
+    BaseMetaTileEntity processorAssembler() {
+        processors.check(processors.finished && processors.spent() == 72000, "unfinished MV batches");
+        return processors.tile;
+    }
+
     void collectProcessors() {
         processors.check(inventory.getStackInSlot(PROCESSORS) == null, "occupied processor slot");
         inventory.setInventorySlotContents(PROCESSORS, processors.extract(MV_BATCHES));

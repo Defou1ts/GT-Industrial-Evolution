@@ -51,7 +51,6 @@ public final class SurvivalQuestSmoke {
 
     private final QuestDatabase db = QuestDatabase.INSTANCE;
     private final QuestLineDatabase lines = QuestLineDatabase.INSTANCE;
-    final SurvivalAssemblerSmoke assembler = SurvivalClientSmoke.WINDOW ? new SurvivalAssemblerSmoke() : null;
     private final SurvivalKitSmoke kit = SurvivalClientSmoke.KIT ? new SurvivalKitSmoke() : null;
     private UUID owner;
     private volatile boolean installed, seen, complete;
@@ -70,9 +69,13 @@ public final class SurvivalQuestSmoke {
         installed = true;
     }
 
+    SurvivalAssemblerSmoke assembler() {
+        return kit == null ? null : kit.assembler;
+    }
+
     boolean retrieved(EntityPlayerMP player) {
         if (!seen) return false;
-        if (kit != null && !kit.equipmentReady(player, db, assembler)) return false;
+        if (kit != null && !kit.equipmentReady(player, db)) return false;
         check(++ticks <= 540, "waiting for seven BQ retrievals");
         if (ticks == 1 && kit == null) {
             check(
@@ -205,11 +208,13 @@ public final class SurvivalQuestSmoke {
 
     @SubscribeEvent
     public void drawn(GuiScreenEvent.DrawScreenEvent.Post event) {
+        SurvivalAssemblerSmoke assembler = assembler();
         if (assembler != null) assembler.drawn(event.gui);
         if (screen != null && event.gui == screen) drawn = true;
     }
 
     boolean beforePlacement(Minecraft client) throws IOException {
+        SurvivalAssemblerSmoke assembler = assembler();
         if (assembler != null && assembler.client(client)) return true;
         if (seen && kit != null && client.thePlayer != null) kit.observe(client.thePlayer);
         if (seen || !installed) return false;

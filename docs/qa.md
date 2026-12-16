@@ -113,6 +113,16 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-windo
 4. Left-click inventory slot 9 and close the window after server confirmation. Require an empty cursor, unchanged machine EU and exactly one owner retrieval with all eight items retained. Only then return to the network site and collect the processors. The fixture still supplies upstream inputs and transfers the other stacks.
 5. Finish the usual kit placement and power test. Require `GTIE PASS: LV Assembler window`, `survival-kit-window.passed`, the client and recipe markers and ten saved completions. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check that the original LV timestamp, spare transceiver and seven EU balances persist. Reject a plain `kit` restart of this source.
 
+### Collect both component stacks through Assembler windows
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-parts-ui` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Retain `kit-window` for LV-only pickup and `kit` for scripted collection.
+
+1. Follow the [LV window test](#lv-assembler-output-through-the-survival-client) through its first retrieval. Require eight transceivers in slot 9, an empty cursor and a closed window. The MV Assembler must have finished three processor batches at 120 EU/t for 600 ticks, spending 72,000 EU.
+2. The fixture moves the owner from the LV platform to a second platform two blocks north of the MV Assembler. Open that machine with Use. Require a different window ID and resolve its output from the live MV machine. Keep the original transceiver stack, empty LV output, first unclaimed timestamp, starter slot and both EU balances intact throughout pickup.
+3. Left-click the MV output. All three processors must stay on the cursor for 20 ticks without quest or task credit. Left-click slot 10 and close after the server confirms delivery. Require `GTIE PASS: MV Assembler window` and two owner retrievals. Only after the client has seen both stacks may the fixture route seven transceivers and three processors to the five remaining jobs.
+4. Finish the kit and check ten owner completions. Compare the seven balances in `survival-kit-parts-ui.passed` against the controls. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language and verify both original timestamps, the spare transceiver and the empty processor slot. Reject `kit` and `kit-window` as restart profiles for this source.
+5. On a separate disposable copy only, increase the fifth balance in `survival-kit-parts-ui.passed` from 6976 to 6977 EU. Leave the saved world intact. The cold restart must report `changed Assembler balances or replacement UUID` and leave no `quest-restart.passed`.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -167,6 +177,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `quests` | none | none | 10 | 4 / 1 | locked |
 | `kit` | `-PgtieQuestProfile=kit` | none | 10 | 4 / 1 | locked |
 | `kit-window` | `-PgtieQuestProfile=kit-window` | none | 10 | 4 / 1 | locked |
+| `kit-parts-ui` | `-PgtieQuestProfile=kit-parts-ui` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

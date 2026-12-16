@@ -14,7 +14,9 @@ import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.util.Vec3;
 
 import betterquesting.api.questing.IQuest;
 import betterquesting.questing.QuestDatabase;
@@ -25,7 +27,8 @@ final class SurvivalKitSmoke {
 
     private enum Stage {
         PARTS,
-        PICKUP,
+        LV_PICKUP,
+        MV_PICKUP,
         RETRIEVAL,
         EQUIPMENT,
         DELIVERED
@@ -37,6 +40,8 @@ final class SurvivalKitSmoke {
     private byte[] balances;
     private NBTTagList repairedInventory;
     private Map<UUID, Long> firstCredits;
+    private Vec3 site;
+    volatile SurvivalAssemblerSmoke assembler;
     private volatile boolean sawParts;
 
     // Client thread only. Do not advance production before the owner receives both actual stacks.
@@ -63,7 +68,7 @@ final class SurvivalKitSmoke {
     }
 
     // Server thread only. No GTIE item is supplied by the fixture.
-    boolean equipmentReady(EntityPlayerMP player, QuestDatabase db, SurvivalAssemblerSmoke assembler) {
+    boolean equipmentReady(EntityPlayerMP player, QuestDatabase db) {
         if (stage == Stage.DELIVERED) return true;
         UUID owner = player.getUniqueID();
         ticks++;
@@ -71,7 +76,7 @@ final class SurvivalKitSmoke {
         for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
             if (stage != Stage.PARTS && entry.getKey()
                 .equals(TRANSCEIVER)) continue;
-            if ((stage == Stage.RETRIEVAL || stage == Stage.EQUIPMENT) && entry.getKey()
+            if ((stage == Stage.MV_PICKUP || stage == Stage.RETRIEVAL || stage == Stage.EQUIPMENT) && entry.getKey()
                 .equals(PROCESSOR)) continue;
             IQuest quest = entry.getValue();
             check(
@@ -88,21 +93,46 @@ final class SurvivalKitSmoke {
                         && player.inventory.getStackInSlot(PROCESSORS) == null,
                     "empty parts slots during production");
                 if (!recipes.craftParts(ticks)) return false;
-                if (assembler != null) {
-                    assembler.start(player, recipes.transceiverAssembler());
-                    stage = Stage.PICKUP;
+                if (SurvivalClientSmoke.WINDOW) {
+                    site = Vec3.createVectorHelper(player.posX, player.posY, player.posZ);
+                    assembler = new SurvivalAssemblerSmoke(player, recipes.transceiverAssembler(), null);
+                    stage = Stage.LV_PICKUP;
                     break;
                 }
                 recipes.collectParts();
                 player.inventoryContainer.detectAndSendChanges();
                 stage = Stage.RETRIEVAL;
                 break;
-            case PICKUP:
+            case LV_PICKUP:
                 check(ticks <= 540, "waiting for LV Assembler pickup");
                 if (!assembler.collected(player, db.get(TRANSCEIVER))) return false;
                 firstCredits = QuestClientSmoke.credits(db, owner, 1);
+                if (SurvivalClientSmoke.BOTH_WINDOWS) {
+                    assembler = new SurvivalAssemblerSmoke(player, recipes.processorAssembler(), assembler);
+                    stage = Stage.MV_PICKUP;
+                    break;
+                }
+                returnToSite(player);
                 recipes.collectProcessors();
                 player.inventoryContainer.detectAndSendChanges();
+                stage = Stage.RETRIEVAL;
+                break;
+            case MV_PICKUP:
+                check(ticks <= 540, "waiting for MV Assembler pickup");
+                IQuest lv = db.get(TRANSCEIVER);
+                NBTTagCompound credit = lv.getCompletionInfo(owner);
+                check(
+                    credit != null && !credit.getBoolean("claimed")
+                        && lv.isComplete(owner)
+                        && lv.getTasks()
+                            .getValue(0)
+                            .isComplete(owner)
+                        && firstCredits.get(TRANSCEIVER)
+                            .equals(credit.getLong("timestamp")),
+                    "changed LV credit during MV pickup");
+                if (!assembler.collected(player, db.get(PROCESSOR))) return false;
+                check(hasParts(player), "both Assembler outputs after pickup");
+                returnToSite(player);
                 stage = Stage.RETRIEVAL;
                 break;
             case RETRIEVAL:
@@ -135,6 +165,12 @@ final class SurvivalKitSmoke {
         }
         ticks = 0;
         return stage == Stage.DELIVERED;
+    }
+
+    private void returnToSite(EntityPlayerMP player) {
+        player.playerNetServerHandler.setPlayerLocation(site.xCoord, site.yCoord, site.zCoord, 0, 0);
+        assembler.verifyDistant(player);
+        assembler = null;
     }
 
     // The original kit marker contains only EU. Bind a repaired kit to the cable placed by this player.

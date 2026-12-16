@@ -57,7 +57,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String PROFILE = System.getProperty("gtie.questProfile", "");
-    static final boolean WINDOW = PROFILE.equals("kit-window");
+    static final boolean BOTH_WINDOWS = PROFILE.equals("kit-parts-ui");
+    static final boolean WINDOW = BOTH_WINDOWS || PROFILE.equals("kit-window");
     static final boolean KIT = WINDOW || PROFILE.equals("kit")
         || PROFILE.equals("kit-repair")
         || PROFILE.equals("kit-expand");
@@ -149,7 +150,9 @@ public final class SurvivalClientSmoke {
         if (event.world == null || event.world.isRemote || event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK)
             return;
         if (confirmed < 0 && WINDOW) {
-            quests.assembler.interact(event);
+            SurvivalAssemblerSmoke assembler = quests.assembler();
+            check(assembler != null, "unexpected click outside Assembler pickup");
+            assembler.interact(event);
             return;
         }
         check(confirmed >= 0 && clicks == confirmed && clicks < ACTIONS.length, "unexpected server click");

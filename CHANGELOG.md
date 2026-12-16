@@ -57,6 +57,7 @@
 - CONTENT-001a, QUEST-001b and QA-001a added a Survival repair test using a spare cable and tool from that kit. It checks the original retrieval timestamps before the fault and the replacement cable UUID, inventory, energy and eleven completions after restart.
 - CONTENT-001a, QUEST-001b and QA-001a now test expansion after a crafted kit repair. The supplied branch must preserve the owner's inventory and seven Assembler balances. The twelfth quest requires fresh readings from eight machines. A restart checks all ten cables against the saved registry.
 - CONTENT-001a, QUEST-001b and QA-001a added a Survival client test for collecting eight transceivers through the LV Assembler window. It checks that BQ waits for inventory delivery, preserves the stack and retains the first completion through restart.
+- CONTENT-001a, QUEST-001b and QA-001a now test picking up all three Control Processors through a second Assembler window in Survival. The first eight transceivers, their quest timestamp and the energy in both machines must survive the transfer.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3
