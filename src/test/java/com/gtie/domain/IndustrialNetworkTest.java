@@ -121,6 +121,68 @@ public final class IndustrialNetworkTest {
         check(n.snapshot(tail.id, tick).state == State.DISCONNECTED, "Missing root is disconnected");
     }
 
+    private static void sensorBindings() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(owner, root);
+        IndustrialNetwork foreign = registry.activate(other, node(Kind.CONTROLLER, 0, 70, 0, 63));
+        Node reserved = node(Kind.SENSOR, 1, 70, 0, Face.WEST.mask());
+        foreign.bind(other, reserved);
+        Node first = node(Kind.SENSOR, 1, 64, 0, Face.WEST.mask());
+        Node next = node(Kind.SENSOR, -1, 64, 0, Face.EAST.mask());
+        Node copy = new Node(reserved.id, Kind.SENSOR, next.pos, next.faces);
+        check(
+            n.bindSensor(owner, owner, first) == BindResult.UPDATING && registry.available(first),
+            "Wait for traversal");
+        check(n.bindSensor(owner, owner, copy) == BindResult.REJECTED, "Collision before traversal");
+        n.beginTopologyTick(1);
+        check(n.bindSensor(owner, owner, first) == BindResult.BOUND, "Install first sensor");
+        Node spare = node(Kind.SENSOR, 4, 64, 0, Face.DOWN.mask());
+        n.bind(owner, spare);
+        for (int i = 2; i < IndustrialNetwork.MACHINE_LIMIT; i++)
+            n.bind(owner, node(Kind.SENSOR, 4 + i, 64, 0, Face.DOWN.mask()));
+        n.setLoaded(first.id, false);
+        n.beginTopologyTick(2);
+        int full = edits[0];
+        check(
+            n.bindSensor(owner, owner, first) == BindResult.BOUND && n.sensor(first.id) == first
+                && n.freeSlots(owner).sensors == 0
+                && edits[0] == full,
+            "Exact offline identity rejoins at capacity");
+        n.beginTopologyTick(3);
+        n.setPowered(true);
+        int[] reads = { 0 };
+        n.poll(3, 2, sensor -> {
+            reads[0]++;
+            return new Reading(false, 128, 8192);
+        });
+        IndustrialNetwork.Snapshot sample = n.snapshot(first.id, 3);
+        check(sample.reading != null && reads[0] == 1, "Live sample before refusal");
+        check(n.bindSensor(owner, owner, next) == BindResult.FULL, "All offline reservations count");
+        check(
+            n.bindSensor(other, owner, next) == BindResult.REJECTED
+                && n.bindSensor(owner, other, next) == BindResult.REJECTED
+                && n.bindSensor(owner, owner, copy) == BindResult.REJECTED
+                && n.bindSensor(owner, owner, node(Kind.SENSOR, 1, 70, 0, reserved.faces)) == BindResult.REJECTED
+                && n.bindSensor(owner, owner, new Node(spare.id, Kind.SENSOR, next.pos, next.faces))
+                    == BindResult.REJECTED,
+            "No capacity or location hints for unauthorized and conflicting attempts");
+        check(
+            n.snapshot(first.id, 3) == sample && reads[0] == 1
+                && registry.available(next)
+                && registry.find(other, reserved) == foreign
+                && edits[0] == full,
+            "Refusals preserve both networks");
+        n.unbind(owner, spare.id);
+        check(
+            n.bindSensor(owner, owner, next) == BindResult.BOUND && n.connected(next.id)
+                && edits[0] == full + 2
+                && n.sensorCount() == IndustrialNetwork.MACHINE_LIMIT,
+            "One free slot allows retry");
+    }
+
     private static void sensorFaces() {
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
@@ -131,11 +193,8 @@ public final class IndustrialNetworkTest {
         n.beginTopologyTick(1);
         check(!n.bindAdjacentSensor(other, owner, west), "Other actor");
         check(!n.bindAdjacentSensor(owner, other, west), "Other machine");
-        check(!n.bindAdjacentSensor(owner, owner, top), "No neighbor on sensor face");
-        check(new Pos(0, 1, 65, 0).equals(n.missingSensorConnection(owner, top)), "Repair at upper cable");
-        check(
-            n.missingSensorConnection(other, top) == null && n.missingSensorConnection(owner, west) == null,
-            "No hints to strangers or on working faces");
+        check(n.bindSensor(owner, owner, top) == BindResult.NO_PATH, "No neighbor on sensor face");
+        check(n.bindSensor(other, owner, top) == BindResult.REJECTED, "No face hint to a stranger");
         check(n.bindAdjacentSensor(owner, owner, west), "Sensor next to root");
         check(!n.bindAdjacentSensor(owner, owner, node(Kind.SENSOR, 1, 64, 0, west.faces)), "Duplicate face");
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, 63)), "Host is occupied");
@@ -149,7 +208,7 @@ public final class IndustrialNetworkTest {
         check(n.connected(west.id) && n.connected(top.id), "Independent paths");
         n.unbind(owner, upper.id);
         check(n.connected(west.id) && !n.connected(top.id), "Faces do not bridge");
-        check(n.missingSensorConnection(owner, top) == null, "Already bound sensor must not be reinstalled");
+        check(n.bindSensor(owner, owner, top) == BindResult.REJECTED, "Already bound sensor must not be reinstalled");
         n.unbind(owner, west.id);
         check(n.sensorCount() == 1 && n.sensor(top.id) == top, "Sibling remains");
         rejects(IllegalArgumentException.class, () -> n.bind(owner, node(Kind.TERMINAL, 1, 64, 0, 63)));
@@ -847,26 +906,35 @@ public final class IndustrialNetworkTest {
                 && n.connected(terminal.id),
             "Two live terminals without controller power");
         n.unbind(owner, near.id);
-        check(n.missingTerminalCable(owner, terminal) == null, "No location before traversal");
+        check(
+            n.missingLinkCable(owner, terminal) == null && n.missingLinkCable(owner, far) == null,
+            "No location before traversal");
         n.beginTopologyTick(2);
         check(
-            near.pos.equals(n.missingTerminalCable(owner, terminal)) && n.missingTerminalCable(owner, other) == null
-                && n.missingTerminalCable(visitor, terminal) == null
-                && n.missingTerminalCable(owner, new Node(terminal.id, Kind.TERMINAL, other.pos, 63)) == null,
+            near.pos.equals(n.missingLinkCable(owner, terminal)) && n.missingLinkCable(owner, other) == null
+                && n.missingLinkCable(visitor, terminal) == null
+                && n.missingLinkCable(owner, new Node(terminal.id, Kind.TERMINAL, other.pos, 63)) == null,
             "Only the affected terminal and owner get the upstream position");
         check(
+            near.pos.equals(n.missingLinkCable(owner, far)) && n.missingLinkCable(visitor, far) == null
+                && n.missingLinkCable(owner, new Node(far.id, Kind.CABLE, far.pos, 1)) == null
+                && n.missingLinkCable(owner, near) == null,
+            "Private upstream location on the exact downstream cable");
+        check(
             n.bindAdjacentCable(owner, owner, near) && n.connected(terminal.id)
-                && n.missingTerminalCable(owner, terminal) == null,
+                && n.missingLinkCable(owner, terminal) == null,
             "Rebind clears location");
         n.setLoaded(near.id, false);
-        check(n.topologyReady() && n.missingTerminalCable(owner, terminal) == null, "No coordinates on unload");
+        check(
+            n.topologyReady() && n.missingLinkCable(owner, terminal) == null && n.missingLinkCable(owner, far) == null,
+            "No coordinates on unload");
         n.setLoaded(near.id, true);
         check(n.connected(terminal.id), "Reloaded route");
         n.unbind(owner, near.id);
         n.unbind(owner, far.id);
         check(
             n.topologyReady() && n.confirmedTerminalSplit(owner, terminal)
-                && n.missingTerminalCable(owner, terminal) == null,
+                && n.missingLinkCable(owner, terminal) == null,
             "Two cuts cannot identify a repair point");
         check(n.bindAdjacentCable(owner, owner, near) && n.bindAdjacentCable(owner, owner, far), "Restore both cables");
         for (int x = 0; x <= 2; x++) {
@@ -874,13 +942,16 @@ public final class IndustrialNetworkTest {
         }
         n.beginTopologyTick(3);
         n.unbind(owner, near.id);
-        check(n.connected(terminal.id) && n.missingTerminalCable(owner, terminal) == null, "Bypass stays connected");
+        check(
+            n.connected(terminal.id) && n.missingLinkCable(owner, terminal) == null
+                && n.missingLinkCable(owner, far) == null,
+            "Bypass stays connected");
         n.unbind(owner, far.id);
-        check(n.topologyReady() && far.pos.equals(n.missingTerminalCable(owner, terminal)), "New cut after bypass");
+        check(n.topologyReady() && far.pos.equals(n.missingLinkCable(owner, terminal)), "New cut after bypass");
         registry.activate(visitor, node(Kind.CONTROLLER, 2, 64, 0, 63));
-        check(n.missingTerminalCable(owner, terminal) == null, "Another network now occupies the repair position");
+        check(n.missingLinkCable(owner, terminal) == null, "Another network now occupies the repair position");
         n.deactivate();
-        check(n.missingTerminalCable(owner, terminal) == null, "No probe after shutdown");
+        check(n.missingLinkCable(owner, terminal) == null, "No probe after shutdown");
     }
 
     private static void terminalSelectors(TerminalProtocol initial) {
@@ -1408,6 +1479,7 @@ public final class IndustrialNetworkTest {
         terminalRecipeObservation();
         terminalCoordinates();
         sensorFaces();
+        sensorBindings();
         sampling();
         cableSamples();
         cableRecovery();

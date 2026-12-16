@@ -10,6 +10,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
@@ -73,7 +74,7 @@ final class PowerSmoke {
         placer.placeCover(owner, item, host, face);
         Pos pos = new Pos(world.provider.dimensionId, host.xCoord, host.yCoord, host.zCoord);
         sensor = new GtTelemetryAdapter(world, owner.getUniqueID()).sensorAt(pos, face);
-        check(sensor != null && root.configureSensor(owner.getUniqueID(), pos, face, false), "bind sensor");
+        check(sensor != null && root.bindSensor(owner.getUniqueID(), pos, face) == BindResult.BOUND, "bind sensor");
         check(
             source.getOutputVoltage() == 128 && source.getStoredEU() == 0 && buffer.getMinimumStoredEU() == 2048,
             "fresh MV buffer");

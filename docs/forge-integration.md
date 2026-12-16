@@ -81,6 +81,10 @@ When a live cable is unbound or removed on a powered network, the transient brea
 
 On a linked sensor reporting NO_POWER the tool asks the same selected MK I for its owner-checked power status. A disabled controller takes precedence over the buffer amount. For LOW_POWER, report only the deficit for one tick using the verified buffer and the existing tick cost. Other cases keep the sensor state without guessing a cause.
 
+## NET-004f
+
+For an unlinked Monitoring Cover the tool uses the result of the actual bind attempt. The controller checks the owner, host and installed face. A conflicting identity or occupied face gets a generic refusal, including a reservation on another MK I. An exact offline declaration can rejoin at capacity. A new sensor needs one of 32 slots, including slots reserved offline. Once a slot is available the server either waits for traversal or tests the connection on that face. Only a missing path yields the adjacent block coordinates. The cover stores a live link on success. An ordinary retry needs no new item, extra poll or EU payment.
+
 ## DATA-001a
 
 Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Minecraft wraps the payload in the `data` compound in `data/gtie_networks.dat`. No additional file writer or chunk scan runs.
@@ -115,13 +119,17 @@ When the owner clicks with the Configuration Tool, the same binding attempt retu
 
 Minecraft 1.7.10 calls `detectAndSendChanges` before the interaction check in `EntityPlayerMP`. Both paths revoke the session before sending any recovery message. Only the current ModularUI2 opening for the same local owner, tile, binding, endpoint and saved network qualifies. A loaded controller must still be the original machine. A confirmed split suggests a tool check. A cold controller or incomplete route suggests waiting. No coordinates, rows or automatic reopening follow revocation.
 
-With the MK I selected, use the Configuration Tool on the still-bound terminal. A live cable removal records its position for previously reachable terminals until the next completed traversal rules out bypasses. Only a verified, disconnected terminal can disclose the location. A second cut discards previous evidence. Unload, unbinding or reconnection clears the affected evidence. An occupied registry position suppresses the hint. The probe needs no EU, extra traversal, forced chunks, saved fields or quest credit.
+With the MK I selected, use the Configuration Tool on the still-bound terminal. The owner can locate the break using the same evidence as a downstream cable.
+
+## NET-003h
+
+Select the MK I and right-click a still-bound Data Cable downstream of a break. Removing a reachable cable saves its identity and swaps the last complete set of reachable IDs with an empty set. The normal bounded traversal removes every ID reached again, including through a bypass. The tool gives the removed cable's coordinates only for a verified, loaded and disconnected cable or terminal from the previous set. A pending cable, unfinished traversal or new reservation at the break suppresses the location. A second cut or conductor unload discards the old evidence. The probe needs no power, additional traversal, chunk load or saved fields and awards no quest credit.
 
 ## GUI-001a — Industrial Terminal MK I
 
 The [Survival client check](qa.md#survival-client-placement) uses Minecraft 1.7.10 `KeyBinding.onTick` for the hotbar and Use keys. It sets the viewing angles and checks the ray trace before each use. Minecraft handles the click and held-stack cleanup. `PlayerControllerMP.onPlayerRightClick` synchronizes the selected slot and sends the normal `C08PacketPlayerBlockPlacement`. The integrated server checks each `PlayerInteractEvent` against the local owner's UUID, slot and target. The client must receive a page through the `telemetry` sync handler of the current ModularUI2 container.
 
-The adjacent cable hides the macerator's north face. The client targets the top face at local X = 0.5 and Z = 0.125. In GT5-Unofficial 5.09.54.265 this selects NORTH through `GTUtility.determineWrenchingSide` even after packet quantization. `KeyBinding.setKeyBindState` drives Sneak for installation. The integrated server verifies the stance on both clicks, the installed face, consumption and binding. After the second opening the test checks the decoded row and reads the current ModularUI2 `TextWidget` keys for position, status and EU. This checks the text supplied for drawing. Pixel layout and clipping still require visual QA.
+The adjacent cable hides the macerator's north face. The client targets the top face at local X = 0.5 and Z = 0.125. In GT5-Unofficial 5.09.54.265 this selects NORTH through `GTUtility.determineWrenchingSide` even after packet quantization. `KeyBinding.setKeyBindState` drives Sneak for installation. The integrated server verifies the stance on installation and each binding attempt, the installed face, consumption and binding. After the second opening the test checks the decoded row and reads the current ModularUI2 `TextWidget` keys for position, status and EU. This checks the text supplied for drawing. Pixel layout and clipping still require visual QA.
 
 `SurvivalPowerSmoke` keeps the server container open while the client tracks the same window and nonce. In the idle control the server uses `injectEnergyUnits` once on the MV Macerator so its balance stays nonzero even when the network stops. The MK I receives power only from an adjacent GT buffer. The test checks the cell, buffer and controller balances every tick using the [GT5 losses](#net-002b) for direct contact. Five 128 EU packets fund 40 ticks. Each paid snapshot must match the current GT tile and scheduler tick. The client counts distinct decoded pages, since multiple frames can display one response. After depletion both fields must return to -1 and the EU label must go blank.
 

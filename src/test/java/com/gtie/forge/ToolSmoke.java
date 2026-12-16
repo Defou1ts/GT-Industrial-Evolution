@@ -24,6 +24,7 @@ import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.NetworkRegistry;
 import com.gtie.domain.TerminalProtocol;
 import com.gtie.domain.TerminalQuery;
 import com.gtie.domain.TerminalQuery.Filter;
@@ -61,7 +62,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int ticks, waiting, settle, lowPowerTicks;
+    private int ticks, waiting, settle, lowPowerTicks, conflictWait;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
@@ -157,6 +158,10 @@ public final class ToolSmoke {
     boolean tick() {
         // Hodgepodge can defer an unload for 600 ticks after terrain generation. Wait for the
         // actual Forge event, without requesting or touching the chunk while the unload is queued.
+        if (ticks == 21 && ++conflictWait <= 4) {
+            if (conflictWait == 4) checkReservedCover();
+            return false;
+        }
         if (ticks == 45) {
             // Wait out the tool cooldown with too little EU for even one poll.
             if (++lowPowerTicks < 4) return false;
@@ -496,9 +501,20 @@ public final class ToolSmoke {
                 hint(stranger, branch, "denied");
                 hint(owner, branch, "split");
                 require(branch.binding() == branchBinding && !branch.connected(), "split hint changed binding");
-                click(owner, x + 2, false, "gtie.tool.link_split");
+                long charge = controller.getStoredEU();
+                int chunks = world.getChunkProvider()
+                    .getLoadedChunkCount();
+                click(owner, x + 2, false, "gtie.tool.cable_split");
+                require(
+                    java.util.Arrays.equals(owner.args, new Object[] { (x + 1) + " " + Y + " " + z })
+                        && controller.getStoredEU() == charge
+                        && world.getChunkProvider()
+                            .getLoadedChunkCount() == chunks,
+                    "downstream cable must locate the upstream break without an EU debit or chunk load");
                 require(!far.connected() && far.binding() == farBinding, "probe preserved split membership");
                 click(stranger, x + 2, false, "gtie.tool.select");
+                require(stranger.args.length == 0, "no cable location for visitor");
+                System.out.println("GTIE PASS: downstream cable located upstream break " + owner.args[0]);
                 break;
             case 111:
                 owner.capabilities.allowEdit = false;
@@ -748,6 +764,31 @@ public final class ToolSmoke {
         click(owner, x, false, "gtie.tool.selected");
         require(java.util.Arrays.equals(owner.args, new Object[] { cables, sensors, terminals }), "MK I free slots");
         System.out.println("GTIE PASS: MK I free slots " + java.util.Arrays.toString(owner.args));
+    }
+
+    private void checkReservedCover() {
+        // An offline network owns this exact UUID and face while the selected MK I still lacks a cable.
+        NetworkRegistry registry = NetworkSavedData.get(world);
+        UUID other = stranger.getUniqueID();
+        Node offline = new Node(
+            UUID.randomUUID(),
+            Kind.CONTROLLER,
+            new Pos(world.provider.dimensionId, x, Y + 20, z),
+            63);
+        IndustrialNetwork reserved = registry.create(other, offline);
+        Node sensor = new Node(sensorId, Kind.SENSOR, sensorPos(), ForgeDirection.WEST.flag);
+        reserved.bind(other, sensor);
+        long stored = controller.getStoredEU();
+        click(owner, x + 3, false, "gtie.tool.sensor_rejected");
+        require(
+            owner.args.length == 0 && sensorId.equals(cover().nodeId())
+                && controller.getStoredEU() == stored
+                && registry.find(other, sensor) == reserved
+                && reserved.sensorCount() == 1
+                && root.freeSlots(owner.getUniqueID()).sensors == IndustrialNetwork.MACHINE_LIMIT,
+            "conflicting cover must not reveal a path or change either network");
+        require(registry.remove(other, offline), "clear the test reservation");
+        System.out.println("GTIE PASS: foreign cover reservation suppressed face hint without moving the sensor");
     }
 
     private void checkSensorPower(String reason, Object... details) {

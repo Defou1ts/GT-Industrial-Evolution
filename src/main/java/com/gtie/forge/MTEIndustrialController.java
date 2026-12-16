@@ -283,8 +283,12 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return remove ? terminal.unbind(actor, network) : terminal.bind(actor, network) == BindResult.BOUND;
     }
 
-    boolean configureSensor(UUID actor, Pos pos, ForgeDirection face, boolean remove) {
-        return canConfigure(actor) && telemetry.configure(network, pos, face, remove);
+    BindResult bindSensor(UUID actor, Pos pos, ForgeDirection face) {
+        return canConfigure(actor) ? telemetry.bindSensor(network, pos, face) : BindResult.REJECTED;
+    }
+
+    boolean unbindSensor(UUID actor, Pos pos, ForgeDirection face) {
+        return canConfigure(actor) && telemetry.unbindSensor(network, pos, face);
     }
 
     /** Match this exact installed face to its live binding without polling or changing the network. */
@@ -294,11 +298,6 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         if (installed == null || !installed.matches(network.sensor(installed.id))
             || telemetry.verified(network, installed) == null) return null;
         return network.inspectSensor(actor, installed.id, GtieMod.TELEMETRY.tick());
-    }
-
-    Pos missingSensorConnection(UUID actor, Pos pos, ForgeDirection face) {
-        if (!canConfigure(actor)) return null;
-        return network.missingSensorConnection(actor, telemetry.sensorAt(pos, face));
     }
 
     /** Authorize even cached values against the live host before exposing a snapshot. */

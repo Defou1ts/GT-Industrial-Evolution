@@ -88,13 +88,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (member.boundTo(actor, selected)) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
                 if (member.connected()) return tell(player, "gtie.tool.link_ok");
-                if (member instanceof TerminalTile) {
-                    Pos cable = member.network()
-                        .missingTerminalCable(actor, member.node());
-                    if (cable != null)
-                        return tell(player, "gtie.tool.terminal_split", cable.x + " " + cable.y + " " + cable.z);
-                }
-                return tell(player, "gtie.tool.link_split");
+                Pos cable = member.network()
+                    .missingLinkCable(actor, member.node());
+                if (cable == null) return tell(player, "gtie.tool.link_split");
+                String key = member instanceof TerminalTile ? "gtie.tool.terminal_split" : "gtie.tool.cable_split";
+                return tell(player, key, cable.x + " " + cable.y + " " + cable.z);
             }
             boolean terminal = member instanceof TerminalTile;
             BindResult result = selected.bindEndpoint(actor, member);
@@ -116,18 +114,30 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return tell(player, removed ? "gtie.tool.terminal_unbound" : "gtie.tool.terminal_rejected");
         }
         if (sensor) {
-            if (!remove) {
-                if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
-                SensorStatus status = selected.inspectSensor(actor, pos, face);
-                if (status != null) return reportSensor(player, status, selected);
+            if (remove) return tell(
+                player,
+                selected.unbindSensor(actor, pos, face) ? "gtie.tool.sensor_unbound" : "gtie.tool.sensor_rejected");
+            SensorStatus status = selected.inspectSensor(actor, pos, face);
+            if (status != null) return selected.topologyReady() ? reportSensor(player, status, selected)
+                : tell(player, "gtie.tool.updating");
+
+            // Only the verified attempt can authorize a capacity or face hint.
+            switch (selected.bindSensor(actor, pos, face)) {
+                case BOUND:
+                    return tell(player, "gtie.tool.sensor_bound");
+                case FULL:
+                    return tell(player, "gtie.tool.sensors_full");
+                case UPDATING:
+                    return tell(player, "gtie.tool.updating");
+                case NO_PATH:
+                    String targetCable = (pos.x + face.offsetX) + " "
+                        + (pos.y + face.offsetY)
+                        + " "
+                        + (pos.z + face.offsetZ);
+                    return tell(player, "gtie.tool.sensor_cable", targetCable);
+                default:
+                    return tell(player, "gtie.tool.sensor_rejected");
             }
-            if (!selected.configureSensor(actor, pos, face, remove)) {
-                Pos cable = remove ? null : selected.missingSensorConnection(actor, pos, face);
-                if (cable != null)
-                    return tell(player, "gtie.tool.sensor_cable", cable.x + " " + cable.y + " " + cable.z);
-                return tell(player, "gtie.tool.sensor_rejected");
-            }
-            return tell(player, remove ? "gtie.tool.sensor_unbound" : "gtie.tool.sensor_bound");
         }
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
     }

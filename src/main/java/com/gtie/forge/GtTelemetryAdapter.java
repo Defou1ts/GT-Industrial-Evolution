@@ -7,6 +7,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -76,13 +77,18 @@ final class GtTelemetryAdapter implements TelemetryPort {
         return sensor.id.equals(installedId(machine, face)) ? sample(machine, false) : null;
     }
 
-    boolean configure(IndustrialNetwork network, Pos pos, ForgeDirection side, boolean remove) {
+    BindResult bindSensor(IndustrialNetwork network, Pos pos, ForgeDirection side) {
         IGregTechTileEntity machine = ownedMachine(world, pos, owner);
         UUID id = installedId(machine, side);
-        if (id == null || !network.canEdit(owner)) return false;
+        if (id == null || !network.canEdit(owner)) return BindResult.REJECTED;
         MonitoringCover cover = (MonitoringCover) machine.getCoverAtSide(side);
-        return remove ? cover.unbind(owner, network)
-            : cover.bind(owner, network, new Node(id, Kind.SENSOR, pos, side.flag));
+        return cover.bind(owner, network, new Node(id, Kind.SENSOR, pos, side.flag));
+    }
+
+    boolean unbindSensor(IndustrialNetwork network, Pos pos, ForgeDirection side) {
+        IGregTechTileEntity machine = ownedMachine(world, pos, owner);
+        return installedId(machine, side) != null
+            && ((MonitoringCover) machine.getCoverAtSide(side)).unbind(owner, network);
     }
 
     boolean restore(IndustrialNetwork network, Node expected) {

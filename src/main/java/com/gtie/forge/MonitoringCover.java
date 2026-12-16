@@ -11,6 +11,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -38,16 +39,19 @@ final class MonitoringCover extends Cover {
             && network.sensor(binding.id) == binding;
     }
 
-    boolean bind(UUID actor, IndustrialNetwork network, Node sensor) {
-        if (sensor == null || !sensor.id.equals(nodeId) || !(getTile() instanceof BaseMetaTileEntity)) return false;
+    BindResult bind(UUID actor, IndustrialNetwork network, Node sensor) {
+        if (sensor == null || !sensor.id.equals(nodeId) || !(getTile() instanceof BaseMetaTileEntity))
+            return BindResult.REJECTED;
         BaseMetaTileEntity host = (BaseMetaTileEntity) getTile();
-        if (host.getCoverAtSide(getSide()) != this || !actor.equals(host.getOwnerUuid())) return false;
+        if (host.getCoverAtSide(getSide()) != this || !actor.equals(host.getOwnerUuid())) return BindResult.REJECTED;
         IndustrialNetwork old = link == null ? null : link.get();
-        if (old != null && linkedTo(old)) return false;
-        if (!network.bindAdjacentSensor(actor, host.getOwnerUuid(), sensor)) return false;
-        binding = network.sensor(sensor.id);
-        link = new WeakReference<>(network);
-        return true;
+        if (old != null && linkedTo(old)) return BindResult.REJECTED;
+        BindResult result = network.bindSensor(actor, host.getOwnerUuid(), sensor);
+        if (result == BindResult.BOUND) {
+            binding = network.sensor(sensor.id);
+            link = new WeakReference<>(network);
+        }
+        return result;
     }
 
     // The adapter has checked the loaded GT host, its owner, face and installed UUID.

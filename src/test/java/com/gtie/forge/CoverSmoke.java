@@ -16,6 +16,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -273,7 +274,7 @@ final class CoverSmoke {
             "unauthorized legacy access");
         require(
             root.bindCable(actor, first) && root.bindCable(actor, second)
-                && root.configureSensor(actor, remote.pos, ForgeDirection.DOWN, false),
+                && root.bindSensor(actor, remote.pos, ForgeDirection.DOWN) == BindResult.BOUND,
             "owner could not restore legacy declarations");
         require(
             root.sensorSnapshot(actor, remote.id).state == State.WAITING,
@@ -307,7 +308,7 @@ final class CoverSmoke {
         if ("save".equals(mode)) {
             MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
             require(
-                root.configureSensor(owner.getUniqueID(), remote.pos, ForgeDirection.DOWN, false),
+                root.bindSensor(owner.getUniqueID(), remote.pos, ForgeDirection.DOWN) == BindResult.BOUND,
                 "declare sensor before stop");
             Files.write(
                 Paths.get("remote.uuid"),

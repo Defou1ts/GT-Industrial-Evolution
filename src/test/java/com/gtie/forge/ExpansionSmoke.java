@@ -14,6 +14,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.TerminalPage.Row;
@@ -237,7 +238,7 @@ final class ExpansionSmoke {
         check(placer.isCoverPlaceable(side, item, host), "cover face");
         placer.placeCover(player, item, host, side);
         Pos p = new Pos(world.provider.dimensionId, host.xCoord, host.yCoord, host.zCoord);
-        check(root.configureSensor(owner, p, side, false), "bind sensor");
+        check(root.bindSensor(owner, p, side) == BindResult.BOUND, "bind sensor");
     }
 
     private TerminalTile terminal() {

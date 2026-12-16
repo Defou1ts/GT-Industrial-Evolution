@@ -197,9 +197,6 @@ public final class IndustrialNetwork {
 
     private final Map<UUID, CableBreak> cableBreaks = new HashMap<>();
 
-    // At most four terminals. This evidence needs no sample or power and never grants quest credit.
-    private final Map<UUID, Node> terminalBreaks = new HashMap<>();
-
     CableBreak cableBreak(Node sensor) {
         return cableBreaks.get(sensor.id);
     }
@@ -209,7 +206,11 @@ public final class IndustrialNetwork {
     private final Map<UUID, Node> nodes = new LinkedHashMap<>();
     private final NodeIndex positions = new NodeIndex();
     private final NetworkRegistry registry;
-    private final Set<UUID> loaded = new HashSet<>(), reachable = new HashSet<>();
+    private final Set<UUID> loaded = new HashSet<>();
+    private Set<UUID> reachable = new HashSet<>();
+    // Keep the last complete component on a cut without walking the network again.
+    private Set<UUID> beforeCut = new HashSet<>();
+    private Node lastCut;
     private final Deque<Node> frontier = new ArrayDeque<>();
     // Only declared, offline endpoints. Retry order is independent of placement and chunk load order.
     private final Map<Node, Long> pending = new LinkedHashMap<>();
@@ -262,24 +263,13 @@ public final class IndustrialNetwork {
     }
 
     public boolean bindAdjacentSensor(UUID actor, UUID machineOwner, Node sensor) {
-        return sensor != null && sensor.kind == Kind.SENSOR
-            && bindAdjacent(actor, machineOwner, sensor) == BindResult.BOUND;
+        return bindSensor(actor, machineOwner, sensor) == BindResult.BOUND;
     }
 
-    /** A repair hint for a rejected installation. Only consult this controller's completed graph. */
-    public Pos missingSensorConnection(UUID actor, Node sensor) {
-        if (!canEdit(actor) || !controllerLoaded()
-            || dirty
-            || sensor == null
-            || sensor.kind != Kind.SENSOR
-            || sensor.pos.dimension != controller.pos.dimension
-            || nodes.containsKey(sensor.id)
-            || sensorCount() >= MACHINE_LIMIT
-            || !positions.available(sensor)) return null;
-        Face side = Face.values()[Integer.numberOfTrailingZeros(sensor.faces)];
-        Node neighbor = reciprocalNeighbor(sensor, side);
-        if (neighbor != null && neighbor.conducts() && reachable.contains(neighbor.id)) return null;
-        return sensor.pos.adjacent(side);
+    /** Resolve identity and reservations before reporting a limit or a missing connection. */
+    public BindResult bindSensor(UUID actor, UUID machineOwner, Node sensor) {
+        if (sensor == null || sensor.kind != Kind.SENSOR) return BindResult.REJECTED;
+        return bindAdjacent(actor, machineOwner, sensor);
     }
 
     public boolean bindAdjacentTerminal(UUID actor, UUID placedBy, Node terminal) {
@@ -348,7 +338,7 @@ public final class IndustrialNetwork {
     /** Keep declared members, but never carry a live reading, power or reachability across controller unload. */
     public void deactivate() {
         cableBreaks.clear();
-        terminalBreaks.clear();
+        clearCut();
         loaded.clear();
         pending.clear();
         for (Node node : nodes.values()) queueRejoin(node);
@@ -432,6 +422,7 @@ public final class IndustrialNetwork {
     }
 
     private void insert(Node node) {
+        if (lastCut != null && (lastCut.id.equals(node.id) || lastCut.pos.equals(node.pos))) clearCut();
         nodes.put(node.id, node);
         positions.add(node);
         queueRejoin(node);
@@ -446,7 +437,7 @@ public final class IndustrialNetwork {
         Node node = nodes.remove(nodeId);
         if (node == null) return;
         if (node.kind == Kind.CABLE) cableRemoved(node);
-        else if (node.kind == Kind.TERMINAL) terminalBreaks.remove(nodeId);
+        else if (node.kind == Kind.TERMINAL) beforeCut.remove(nodeId);
         cableBreaks.remove(nodeId);
         positions.remove(node);
         pending.remove(node);
@@ -458,21 +449,28 @@ public final class IndustrialNetwork {
         if (cursor >= sensors.size()) cursor = 0;
     }
 
+    private void clearCut() {
+        lastCut = null;
+        beforeCut.clear();
+    }
+
     private void cableRemoved(Node cable) {
         // A second cut can make the first location misleading even on an already isolated branch.
-        terminalBreaks.clear();
+        clearCut();
         if (dirty) {
             // Two cuts before traversal can implicate an unrelated branch. Preserve quest observations only.
             for (CableBreak split : cableBreaks.values()) split.removed = null;
             return;
         }
         if (!reachable.contains(cable.id)) return;
-        for (Node member : nodes.values()) {
-            if (member.kind == Kind.TERMINAL && reachable.contains(member.id)) terminalBreaks.put(member.id, cable);
-        }
+        lastCut = cable;
+        Set<UUID> empty = beforeCut;
+        beforeCut = reachable;
+        reachable = empty;
+        beforeCut.remove(cable.id);
         if (!powered) return;
         for (UUID sensor : sensors) {
-            if (reachable.contains(sensor)) cableBreaks.put(sensor, new CableBreak(cable));
+            if (beforeCut.contains(sensor)) cableBreaks.put(sensor, new CableBreak(cable));
         }
     }
 
@@ -491,10 +489,10 @@ public final class IndustrialNetwork {
         else {
             // A chunk going offline cannot demonstrate physical damage or its repair.
             if (node.kind == Kind.SENSOR) cableBreaks.remove(nodeId);
-            else if (node.kind == Kind.TERMINAL) terminalBreaks.remove(nodeId);
+            else if (node.kind == Kind.TERMINAL) beforeCut.remove(nodeId);
             else if (node.conducts()) {
                 cableBreaks.clear();
-                terminalBreaks.clear();
+                clearCut();
             }
             queueRejoin(node);
         }
@@ -566,13 +564,12 @@ public final class IndustrialNetwork {
             Node n = frontier.removeFirst();
             for (Face f : Face.values()) {
                 Node other = reciprocalNeighbor(n, f);
-                if (other != null && loaded.contains(other.id) && reachable.add(other.id) && other.conducts())
-                    frontier.addLast(other);
+                if (other == null || !loaded.contains(other.id) || !reachable.add(other.id)) continue;
+                if (lastCut != null) beforeCut.remove(other.id);
+                if (other.conducts()) frontier.addLast(other);
             }
         }
         dirty = !frontier.isEmpty();
-        if (!dirty && !terminalBreaks.isEmpty()) terminalBreaks.keySet()
-            .removeIf(reachable::contains);
         if (!dirty && !cableBreaks.isEmpty()) {
             // An alternate path or a repair before the terminal showed the split gives no evidence.
             cableBreaks.entrySet()
@@ -583,24 +580,26 @@ public final class IndustrialNetwork {
 
     /** Do not advance traversal or diagnose a break while a cable could still rejoin. */
     public boolean confirmedTerminalSplit(UUID actor, Node terminal) {
-        if (!canEdit(actor) || terminal == null
-            || terminal.kind != Kind.TERMINAL
-            || !terminal.matches(nodes.get(terminal.id))
+        return terminal != null && terminal.kind == Kind.TERMINAL && confirmedSplit(actor, terminal);
+    }
+
+    private boolean confirmedSplit(UUID actor, Node member) {
+        if (!canEdit(actor) || !member.matches(nodes.get(member.id))
             || dirty
             || !controllerLoaded()
-            || !loaded.contains(terminal.id)
-            || reachable.contains(terminal.id)) return false;
+            || !loaded.contains(member.id)
+            || reachable.contains(member.id)) return false;
         for (Node offline : pending.keySet()) if (offline.kind == Kind.CABLE) return false;
         return true;
     }
 
     /** Owner tool probe only. A split alone does not establish which cable broke. */
-    public Pos missingTerminalCable(UUID actor, Node terminal) {
-        if (!confirmedTerminalSplit(actor, terminal)) return null;
-        Node removed = terminalBreaks.get(terminal.id);
-        if (removed == null || !positions.available(removed) || (registry != null && !registry.available(removed)))
+    public Pos missingLinkCable(UUID actor, Node member) {
+        if (member == null || (member.kind != Kind.TERMINAL && member.kind != Kind.CABLE)
+            || !confirmedSplit(actor, member)) return null;
+        if (lastCut == null || !beforeCut.contains(member.id) || (registry != null && !registry.available(lastCut)))
             return null;
-        return removed.pos;
+        return lastCut.pos;
     }
 
     public boolean connected(UUID id) {

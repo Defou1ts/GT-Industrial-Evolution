@@ -94,6 +94,7 @@ public final class SurvivalClientSmoke {
         PROBE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         RECONNECT(0, TOOL, Y),
         INSTALL(0, 1, COVER, Y),
+        BIND_FULL(0, 1, TOOL, Y),
         BIND_SENSOR(0, 1, TOOL, Y),
         OPEN_SENSOR(TERMINAL_X, TERMINAL_Z, MK, Y),
         REPLACE(0, CABLE, Y - 1),
@@ -114,7 +115,7 @@ public final class SurvivalClientSmoke {
         }
 
         boolean onMachine() {
-            return this == INSTALL || this == BIND_SENSOR;
+            return this == INSTALL || this == BIND_FULL || this == BIND_SENSOR;
         }
     }
 
@@ -130,12 +131,14 @@ public final class SurvivalClientSmoke {
             actions.remove(Action.BIND_EARLY);
             actions.remove(Action.PROBE);
             actions.remove(Action.RECONNECT);
+            actions.remove(Action.BIND_FULL);
         }
         return actions;
     }
 
     private volatile boolean setupHint, pathHint, cutRequested, located;
-    private volatile int closeHints;
+    private volatile int closeHints, fullHints;
+    private final List<Node> reservedSensors = new ArrayList<>();
     private UUID disconnectedCable;
     private Object originalBinding;
     private UUID unboundId;
@@ -148,6 +151,7 @@ public final class SurvivalClientSmoke {
         if (text.equals(I18n.format("gtie.tool.no_path")) && !text.equals("gtie.tool.no_path")) pathHint = true;
         if (text.equals(I18n.format("gtie.terminal.closed_split")) && !text.equals("gtie.terminal.closed_split"))
             closeHints++;
+        if (text.equals(I18n.format("gtie.tool.sensors_full")) && text.contains("32")) fullHints++;
         String position = x + " " + Y + " " + z;
         if (text.equals(I18n.format("gtie.tool.terminal_split", position)) && text.contains(position)) located = true;
     }
@@ -343,15 +347,44 @@ public final class SurvivalClientSmoke {
             IndustrialNetwork network = terminal.network();
             MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
             boolean bound = clicks > ACTIONS.indexOf(Action.BIND_SENSOR);
+            if (action == Action.BIND_SENSOR && !reservedSensors.isEmpty()) {
+                check(
+                    network.sensorCount() == IndustrialNetwork.MACHINE_LIMIT && network.isLoaded(sensor)
+                        && network.connected(sensor),
+                    "original cover took the only free slot");
+                for (Node offline : reservedSensors) network.unbind(owner, offline.id);
+                reservedSensors.clear();
+            }
             check(
                 terminal.connected() && network == cable.network()
                     && network.canEdit(owner)
                     && network.boundNodes()
-                        .size() == (bound ? 4 : 3)
-                    && network.sensorCount() == (bound ? 1 : 0)
+                        .size() == (bound ? 4 : 3) + reservedSensors.size()
+                    && network.sensorCount() == (bound ? 1 : 0) + reservedSensors.size()
                     && root.serves(network),
                 "one connected network");
             if (clicks > ACTIONS.indexOf(Action.INSTALL)) verifyCover(world);
+            if (action == Action.INSTALL && ACTIONS.contains(Action.BIND_FULL)) {
+                // Simulate saved offline reservations. No extra machines, samples or player items.
+                for (int i = 0; i < IndustrialNetwork.MACHINE_LIMIT; i++) {
+                    Node offline = new Node(
+                        UUID.randomUUID(),
+                        Kind.SENSOR,
+                        new Pos(0, x, Y + 10 + i, z),
+                        ForgeDirection.DOWN.flag);
+                    network.bind(owner, offline);
+                    reservedSensors.add(offline);
+                }
+            }
+            if (action == Action.BIND_FULL) {
+                check(
+                    network.sensor(sensor) == null && root.freeSlots(owner).sensors == 0
+                        && base.getStoredEU() == 0
+                        && reservedSensors.stream()
+                            .allMatch(n -> network.sensor(n.id) == n),
+                    "full refusal must preserve all reservations");
+                network.unbind(owner, reservedSensors.remove(0).id);
+            }
             if (bound && clicks <= ACTIONS.indexOf(Action.OPEN_SENSOR) + 1) {
                 Snapshot sample = root.sensorSnapshot(owner, sensor);
                 check(
@@ -689,7 +722,8 @@ public final class SurvivalClientSmoke {
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
         if (sent > 0 && ((ACTIONS.get(sent - 1) == Action.OPEN_UNBOUND && !setupHint)
-            || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && !pathHint))) return;
+            || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && !pathHint)
+            || (ACTIONS.get(sent - 1) == Action.BIND_FULL && fullHints == 0))) return;
         if (emptyChecked && ACTIONS.contains(Action.PROBE)) {
             if (closeHints == 0 || (sent > ACTIONS.indexOf(Action.PROBE) && !located)) return;
             check(closeHints == 1, "exactly one private terminal closure");
@@ -787,6 +821,8 @@ public final class SurvivalClientSmoke {
     private void finish(Minecraft mc) throws IOException {
         done = true;
         if (ACTIONS.contains(Action.PROBE)) {
+            check(fullHints == 1, "one localized sensor capacity message");
+            System.out.println("GTIE PASS: localized 32-sensor refusal, same installed cover bound on retry");
             check(closeHints == 1 && located && sensorNonce != emptyNonce, "localized closure, probe and fresh window");
             System.out.println(
                 "GTIE PASS: private terminal closure, tool located " + x

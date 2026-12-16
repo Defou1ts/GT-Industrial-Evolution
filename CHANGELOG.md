@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004f tells the owner when all 32 sensor slots are reserved, which cable to check for an unconnected cover or when to wait for the network. Free a slot and retry the installed cover. Conflicting reservations reveal no location or limit.
+- NET-003h lets the owner trace a single upstream break from a bound Data Cable with the Configuration Tool, even without a working terminal. Both changes support EN/RU/DE.
 - GUI-001l explains why the active MV terminal closed after losing the link to the MK I. The nearby owner gets one private recovery hint. Reopen after reconnecting.
 - NET-003g lets the owner select the MK I and use the Configuration Tool on a disconnected terminal to locate a single broken cable, even without power. Uncertain locations stay hidden. Both features support EN/RU/DE.
 - GUI-001k helps the owner open an offline MV terminal. Right-click for setup, rejoin or cable repair guidance. Other players receive no network details.

@@ -13,6 +13,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.screen.ModularContainer;
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Pos;
 
 import gregtech.api.covers.CoverPlacer;
@@ -135,7 +136,7 @@ final class SurvivalPageNetwork {
         check(placer.isCoverPlaceable(face, item, host), "free " + face + " face");
         placer.placeCover(player, item, host, face);
         check(
-            root.configureSensor(owner, new Pos(0, host.xCoord, host.yCoord, host.zCoord), face, false),
+            root.bindSensor(owner, new Pos(0, host.xCoord, host.yCoord, host.zCoord), face) == BindResult.BOUND,
             "bind monitoring cover");
     }
 }
