@@ -145,6 +145,8 @@ The [LV equipment test](qa.md#collect-the-monitoring-cover-and-configuration-too
 
 The [seven-window test](qa.md#collect-all-seven-assembler-outputs-through-windows) also collects both MV equipment outputs. GT5 5.09.54.265 `MetaTileEntity.getStackForm(1)` uses the shared machine block with the MTE ID as damage. Check the MK I metadata as well as the item when looking for duplicates. The sixth pickup fills hotbar index 5. The client selects the empty terminal slot at index 7 before pressing Use again. The server verifies the selected index and empty hand on the actual interaction. The seven-window path bypasses both scripted output extraction and hotbar filling. The remaining scripted inputs and transfers are unchanged.
 
+The [cable input test](qa.md#load-one-transceiver-through-the-cable-assembler-window) uses GT5 5.09.54.265 `MTEBasicMachineBaseGui.createItemInputSlots`. It builds a writable `MachineModularSlot` on `machine.inventoryHandler` at `getInputSlot() + i`. For this recipe, copper and rubber occupy the first two positions. The third input is machine index 7 (base 5 plus 2). Resolve it by handler and index, then use the rendered container's `slotNumber` for the click. ModularUI2 2.3.94 `ModularContainer.slotClick` in normal mode moves one item on a right click into a valid empty slot. The server checks the split and the closed window before precharge. The fixture skips that occupied input when routing components. Only the input and output visits for this job may reuse a machine, with different window IDs.
+
 ## CONTENT-001b
 
 ### Artwork provenance

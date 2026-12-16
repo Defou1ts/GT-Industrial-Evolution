@@ -32,6 +32,7 @@ final class SurvivalKitSmoke {
         LV_PICKUP,
         MV_PICKUP,
         RETRIEVAL,
+        CABLE_INPUT,
         EQUIPMENT,
         EQUIPMENT_PICKUP,
         DELIVERED
@@ -154,12 +155,24 @@ final class SurvivalKitSmoke {
                     "changed LV credit");
                 firstCredits = both;
                 System.out.println("GTIE Survival kit: two retrievals before routing, all eleven items retained");
+                if (SurvivalClientSmoke.CABLE_INPUT) {
+                    assembler = SurvivalAssemblerSmoke.loadCable(player, recipes.prepareCableInput(), assembler);
+                    stage = Stage.CABLE_INPUT;
+                    break;
+                }
+                stage = Stage.EQUIPMENT;
+                break;
+            case CABLE_INPUT:
+                check(ticks <= 540, "waiting for cable Assembler input");
+                if (!assembler.loaded(player)) return false;
+                returnToSite(player);
                 stage = Stage.EQUIPMENT;
                 break;
             case EQUIPMENT:
                 boolean finished = recipes.craftEquipment(ticks);
-                // All five jobs take their inputs on the same tick.
-                check(ticks < RecipeSmoke.INPUT_TICK ? hasParts(player) : spareOnly(player), "intermediate balance");
+                if (ticks >= RecipeSmoke.INPUT_TICK) check(spareOnly(player), "intermediate balance");
+                else if (SurvivalClientSmoke.CABLE_INPUT) assembler.verifyRemainder(player);
+                else check(hasParts(player), "both intermediate stacks before routing");
                 if (!finished) return false;
                 balances = recipes.balances();
                 if (SurvivalClientSmoke.CABLE_WINDOW) {

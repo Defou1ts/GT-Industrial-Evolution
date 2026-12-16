@@ -153,6 +153,17 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-all-u
 4. Require seven distinct windows and seven unclaimed retrievals before placement, with no scripted output delivery. Deploy the kit, check telemetry, run the quartz test and wait for safe stop. Compare `survival-kit-all-ui.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check ten original timestamps, the owner, four nodes, the installed cover, tool, seven cables, spare transceiver and all seven Assembler balances.
 5. Reject a `kit-lv-ui` restart of this source and the reverse combination. On another disposable copy change only the last entry in `survival-kit-all-ui.passed` from 3776 to 3777 EU. Require `changed Assembler balances or replacement UUID` and no restart success marker.
 
+### Load one transceiver through the cable Assembler window
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-cable-input` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit-all-ui](#collect-all-seven-assembler-outputs-through-windows) as the control. Machines, movement, power, upstream supplies and the other four equipment jobs' input transfers remain scripted.
+
+1. After the two component pickups require eight transceivers in player slot 9, three processors in slot 10 and exactly two unclaimed owner completions. Open the empty LV cable Assembler with Use. Resolve its third recipe input and the player's slot 9 in the rendered window.
+2. Left-click slot 9 to lift all eight. Right-click the machine input to place one, then left-click the original player slot to return seven. Wait for the server after each click. Require an empty cursor, the original three processors, unchanged starter item, zero EU and no cable credit. Look for `GTIE PASS: cable input window`.
+3. Close the window and leave reach. Check the single input through precharge. Add four copper wires and two rubber plates without drawing another transceiver. The other jobs consume six transceivers and all three processors, leaving one spare. Require eight cables at 30 EU/t for 80 ticks and 704 EU left.
+4. Reopen the same machine in a new window. Collect the cables and the four remaining outputs. Require eight distinct windows, seven retrievals in order, the original component timestamps and the same seven EU balances as the control. Deploy the kit, run the quartz test and verify ten completions after a [cold restart](#cold-restart-of-a-survival-quest-world) in another language.
+5. Reject a restart with `kit-all-ui` and the reverse combination. On a disposable copy only, change the second balance in `survival-kit-cable-input.passed` from 704 to 705 EU. Require `changed Assembler balances or replacement UUID` and no restart success marker.
+6. To check detection of a double withdrawal, compile a temporary copy of `RecipeSmoke` for one isolated test run. Let `Job.tick` supply the occupied input a second time by omitting the `windowInput` skip. After the successful input click, require `GTIE Survival: intermediate balance` before cable output and no client success marker. Restore and verify the original test classes before continuing.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -211,6 +222,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `kit-cable-ui` | `-PgtieQuestProfile=kit-cable-ui` | none | 10 | 4 / 1 | locked |
 | `kit-lv-ui` | `-PgtieQuestProfile=kit-lv-ui` | none | 10 | 4 / 1 | locked |
 | `kit-all-ui` | `-PgtieQuestProfile=kit-all-ui` | none | 10 | 4 / 1 | locked |
+| `kit-cable-input` | `-PgtieQuestProfile=kit-cable-input` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

@@ -37,6 +37,7 @@ final class RecipeSmoke {
     }
 
     static final int TRANSCEIVERS = 9, PROCESSORS = 10, INPUT_TICK = 41;
+    private static final int CABLE_TRANSCEIVER = 2;
     private static final int LV_BATCHES = 4, MV_BATCHES = 3;
     private final Mode mode;
     private final InventoryPlayer inventory;
@@ -178,6 +179,25 @@ final class RecipeSmoke {
         return cables.windowOutput(2400);
     }
 
+    static int cableInputSlot(MTEBasicMachine machine) {
+        return machine.getInputSlot() + CABLE_TRANSCEIVER;
+    }
+
+    BaseMetaTileEntity prepareCableInput() {
+        cables.check(
+            inventory != null && mode == Mode.KIT
+                && !cables.windowInput
+                && transceivers.finished
+                && processors.finished
+                && cables.machine.isIOSlot(cableInputSlot(cables.machine))
+                && ItemStack
+                    .areItemStacksEqual(cables.inputs[CABLE_TRANSCEIVER], new ItemStack(GtieMod.dataTransceiver)),
+            "cable input setup");
+        cables.verifyInventory(null);
+        cables.windowInput = true;
+        return cables.tile;
+    }
+
     BaseMetaTileEntity coverAssembler() {
         return cover.windowOutput(3600);
     }
@@ -278,7 +298,7 @@ final class RecipeSmoke {
         private MTEBasicMachine machine;
         private long supplied;
         private int start;
-        private boolean finished, windowPickup;
+        private boolean finished, windowPickup, windowInput;
 
         Job(ItemStack output, int eut, int duration, ItemStack... inputs) {
             this.output = output;
@@ -397,15 +417,23 @@ final class RecipeSmoke {
 
         boolean tick(int now, int batches) {
             if (finished) return true;
+            // The owner already loaded one transceiver. Check it through precharge, before supplying any other input.
+            if (windowInput && now <= INPUT_TICK) {
+                check(spent() == 0 && machine.mMaxProgresstime == 0, "premature cable processing");
+                for (int slot = 0; slot < tile.getSizeInventory(); slot++) {
+                    ItemStack part = slot == cableInputSlot(machine) ? inputs[CABLE_TRANSCEIVER] : null;
+                    check(ItemStack.areItemStacksEqual(part, tile.getStackInSlot(slot)), "cable preload slot " + slot);
+                }
+            }
             if (now < 25) return false;
             check(now <= duration * batches + 60, "timed out");
             // Wait for input faces to initialize, then precharge with 16 native packets.
             if (now == INPUT_TICK) {
                 int slot = machine.getInputSlot();
                 for (ItemStack input : inputs) {
-                    tile.setInventorySlotContents(
-                        input.stackSize == 0 ? machine.getCircuitSlot() : slot++,
-                        supply(input, batches));
+                    int target = input.stackSize == 0 ? machine.getCircuitSlot() : slot++;
+                    if (windowInput && target == cableInputSlot(machine)) continue;
+                    tile.setInventorySlotContents(target, supply(input, batches));
                 }
             }
             if (machine.mMaxProgresstime > 0) {
