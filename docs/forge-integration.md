@@ -143,6 +143,8 @@ The [cable pickup](qa.md#collect-crafted-data-cables-in-the-hotbar) uses GT5's L
 
 The [LV equipment test](qa.md#collect-the-monitoring-cover-and-configuration-tool) checks the selectors in GT5 5.09.54.265 during every pickup. `MTEBasicMachine.getCircuitSlot()` returns 4 in the machine inventory. `GTUtility.getIntegratedCircuit(config)` uses `ItemList.Circuit_Integrated.getWithDamage(0, config)`. Compare the complete zero-count stack for configurations 11 and 12. The client resolves the player's hotbar indices 4 and 8 separately from the machine slots. The fixture validates all five destinations before filling the two empty MV slots. Movement, upstream supplies and transfer of components to the equipment jobs remain scripted.
 
+The [seven-window test](qa.md#collect-all-seven-assembler-outputs-through-windows) also collects both MV equipment outputs. GT5 5.09.54.265 `MetaTileEntity.getStackForm(1)` uses the shared machine block with the MTE ID as damage. Check the MK I metadata as well as the item when looking for duplicates. The sixth pickup fills hotbar index 5. The client selects the empty terminal slot at index 7 before pressing Use again. The server verifies the selected index and empty hand on the actual interaction. The seven-window path bypasses both scripted output extraction and hotbar filling. The remaining scripted inputs and transfers are unchanged.
+
 ## CONTENT-001b
 
 ### Artwork provenance

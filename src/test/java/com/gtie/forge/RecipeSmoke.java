@@ -186,13 +186,18 @@ final class RecipeSmoke {
         return tool.windowOutput(4800);
     }
 
+    BaseMetaTileEntity controllerAssembler() {
+        return controller.windowOutput(48000);
+    }
+
+    BaseMetaTileEntity terminalAssembler() {
+        return terminal.windowOutput(24000);
+    }
+
     // Hotbar order. A null entry reserves a stack the owner already collected through a window.
     ItemStack[] collectEquipment() {
-        System.out.println("GTIE kit cost: " + verifyCost());
-        ItemStack[] kit = { cover.delivery(), controller.delivery(), cables.delivery(), terminal.delivery(),
+        return new ItemStack[] { cover.delivery(), controller.delivery(), cables.delivery(), terminal.delivery(),
             tool.delivery() };
-        verifyCollected();
-        return kit;
     }
 
     void verifyCollected() {
@@ -253,7 +258,7 @@ final class RecipeSmoke {
                 + ticks);
     }
 
-    private String verifyCost() {
+    String verifyCost() {
         long lv = 0, mv = 0;
         for (Job job : jobs) {
             job.check(job.finished, "incomplete kit");

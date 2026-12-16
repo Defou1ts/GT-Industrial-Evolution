@@ -45,7 +45,7 @@ final class QuestWorldSmoke {
     static final UUID CONTROLLER = UUID.fromString("a42d25ad-ebd5-53e8-8609-29fb00307d35");
     static final UUID COVER = UUID.fromString("30087614-1369-5d05-b48d-b27fc7e1f147");
     static final UUID CABLE = UUID.fromString("a85e73b3-fc02-5f8f-8c1f-8d515f695a8e");
-    private static final UUID TERMINAL = UUID.fromString("233390d5-d4fa-5c84-ab8d-7a9416cef1f8");
+    static final UUID TERMINAL = UUID.fromString("233390d5-d4fa-5c84-ab8d-7a9416cef1f8");
     static final List<UUID> SAVED = Arrays.asList(TRANSCEIVER, TOOL, PROCESSOR, CONTROLLER, POWER.quest, COVER, CABLE);
 
     private final QuestDatabase quests = QuestDatabase.INSTANCE;

@@ -43,7 +43,11 @@ final class SurvivalAssemblerSmoke {
         COVER(CABLE, QuestWorldSmoke.COVER, SurvivalClientSmoke.COVER, new ItemStack(GtieMod.monitoringCover),
             "one cover", "four retrievals"),
         TOOL(COVER, QuestWorldSmoke.TOOL, SurvivalClientSmoke.TOOL, new ItemStack(GtieMod.configurationTool),
-            "one tool", "five retrievals");
+            "one tool", "five retrievals"),
+        CONTROLLER(TOOL, QuestWorldSmoke.CONTROLLER, MK, SurvivalClientSmoke.controller(), "one MK I",
+            "six retrievals"),
+        TERMINAL(CONTROLLER, QuestWorldSmoke.TERMINAL, SurvivalClientSmoke.TERMINAL, new ItemStack(GtieMod.terminal),
+            "one terminal", "seven retrievals");
 
         final Batch predecessor;
         final UUID quest;
@@ -80,6 +84,7 @@ final class SurvivalAssemblerSmoke {
     private final ItemStack selector;
     private final UUID owner;
     private final int x, y, z;
+    private final int useSlot;
     private final BaseMetaTileEntity tile;
     private final ItemStack initialSlotZero;
     private final long energy;
@@ -93,6 +98,9 @@ final class SurvivalAssemblerSmoke {
         SurvivalAssemblerSmoke previous) {
         this.previous = previous;
         this.batch = batch;
+        // After the MK I arrives, use the terminal's still-empty destination. Leave starter items alone.
+        useSlot = batch == Batch.TERMINAL ? batch.destination : MK;
+        check(player.inventory.getStackInSlot(useSlot) == null, "empty slot for Use before " + batch);
         selector = batch == Batch.COVER ? GTUtility.getIntegratedCircuit(11)
             : batch == Batch.TOOL ? GTUtility.getIntegratedCircuit(12) : null;
         tile = assembler;
@@ -128,7 +136,7 @@ final class SurvivalAssemblerSmoke {
         check(
             next == Step.OPEN && !clicked
                 && owner.equals(event.entityPlayer.getUniqueID())
-                && event.entityPlayer.inventory.currentItem == MK
+                && event.entityPlayer.inventory.currentItem == useSlot
                 && event.entityPlayer.getHeldItem() == null
                 && !event.entityPlayer.isSneaking()
                 && event.x == x
@@ -225,10 +233,17 @@ final class SurvivalAssemblerSmoke {
         for (Batch prior = batch.predecessor; prior != Batch.MV; prior = prior.predecessor) {
             check(prior.matches(player.inventory.getStackInSlot(prior.destination), true), "retained " + prior);
         }
-        check(
-            player.inventory.getStackInSlot(MK) == null
-                && player.inventory.getStackInSlot(SurvivalClientSmoke.TERMINAL) == null,
-            "premature MV equipment");
+        if (batch != Batch.CONTROLLER && batch != Batch.TERMINAL)
+            check(player.inventory.getStackInSlot(MK) == null, "premature MK I");
+        if (batch != Batch.TERMINAL)
+            check(player.inventory.getStackInSlot(SurvivalClientSmoke.TERMINAL) == null, "premature terminal");
+    }
+
+    // verifyRetained checks each earlier destination, including the consumed processor slot.
+    private boolean previousSlot(int slot) {
+        for (Batch prior = batch.predecessor; prior != null; prior = prior.predecessor)
+            if (slot == prior.destination) return true;
+        return false;
     }
 
     private void verify(EntityPlayerMP player, Step step) {
@@ -246,14 +261,14 @@ final class SurvivalAssemblerSmoke {
         for (int i = 0; i < player.inventory.getSizeInventory(); i++) {
             ItemStack item = player.inventory.getStackInSlot(i);
             if (i == batch.destination) check(batch.matches(item, step == Step.CLOSE), "owner stack at " + step);
-            else if (i == TRANSCEIVERS && batch != Batch.LV) continue;
-            else if (i == Batch.CABLE.destination && (batch == Batch.COVER || batch == Batch.TOOL)) continue;
-            else if (i == Batch.COVER.destination && batch == Batch.TOOL) continue;
+            else if (previousSlot(i)) continue;
             else check(
                 item == null || (item.getItem() != GtieMod.dataTransceiver && item.getItem() != GtieMod.controlProcessor
                     && item.getItem() != Batch.CABLE.expected.getItem()
                     && item.getItem() != GtieMod.monitoringCover
-                    && item.getItem() != GtieMod.configurationTool),
+                    && item.getItem() != GtieMod.configurationTool
+                    && !Batch.CONTROLLER.expected.isItemEqual(item)
+                    && item.getItem() != Batch.TERMINAL.expected.getItem()),
                 "duplicate or premature components");
         }
     }
@@ -289,9 +304,8 @@ final class SurvivalAssemblerSmoke {
         if (step == Step.OPEN) {
             if (!player.onGround || mc.currentScreen != null || player.getDistanceSq(x + 0.5, y, z - 1.5) > 4)
                 return true;
-            // The starter manual can occupy slot zero. Select the still-empty MK I slot.
-            if (player.inventory.currentItem != MK) {
-                KeyBinding.onTick(mc.gameSettings.keyBindsHotbar[MK].getKeyCode());
+            if (player.inventory.currentItem != useSlot) {
+                KeyBinding.onTick(mc.gameSettings.keyBindsHotbar[useSlot].getKeyCode());
                 return true;
             }
             check(player.getHeldItem() == null && player.inventory.getItemStack() == null, "empty hands");

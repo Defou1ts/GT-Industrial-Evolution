@@ -179,12 +179,24 @@ final class SurvivalKitSmoke {
                         .containsAll(firstCredits.entrySet()),
                     "unexpected credits after " + batch);
                 firstCredits = updated;
-                // The LV machines are only two blocks apart. Leave reach between visits.
+                // Adjacent Assemblers are only two blocks apart. Leave reach between visits.
                 returnToSite(player);
                 if (batch == Batch.CABLE && SurvivalClientSmoke.LV_WINDOWS) {
                     assembler = new SurvivalAssemblerSmoke(player, recipes.coverAssembler(), Batch.COVER, assembler);
                 } else if (batch == Batch.COVER) {
                     assembler = new SurvivalAssemblerSmoke(player, recipes.toolAssembler(), Batch.TOOL, assembler);
+                } else if (batch == Batch.TOOL && SurvivalClientSmoke.ALL_WINDOWS) {
+                    assembler = new SurvivalAssemblerSmoke(
+                        player,
+                        recipes.controllerAssembler(),
+                        Batch.CONTROLLER,
+                        assembler);
+                } else if (batch == Batch.CONTROLLER) {
+                    assembler = new SurvivalAssemblerSmoke(
+                        player,
+                        recipes.terminalAssembler(),
+                        Batch.TERMINAL,
+                        assembler);
                 } else {
                     deliver(player);
                 }
@@ -202,8 +214,15 @@ final class SurvivalKitSmoke {
     }
 
     private void deliver(EntityPlayerMP player) {
-        SurvivalClientSmoke.equip(player, recipes.collectEquipment());
-        check(Arrays.equals(balances, recipes.balances()), "changed Assembler energy during pickup");
+        System.out.println("GTIE kit cost: " + recipes.verifyCost());
+        ItemStack[] remaining = null;
+        if (SurvivalClientSmoke.ALL_WINDOWS) {
+            check(assembler.batch == Batch.TERMINAL && firstCredits.size() == 7, "seven window retrievals");
+        } else {
+            remaining = recipes.collectEquipment();
+        }
+        verifyAssemblers();
+        if (remaining != null) SurvivalClientSmoke.equip(player, remaining);
         assembler = null;
         stage = Stage.DELIVERED;
     }

@@ -143,6 +143,16 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-lv-ui
 4. Deliver only the two remaining MV outputs. Require seven retrievals before placement, one installed cover and the original tool after binding. Run the quartz test and check ten completions. Compare the balances in `survival-kit-lv-ui.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Verify all timestamps, selectors, seven remaining cables and both saved inventory records.
 5. Reject a `kit-cable-ui` restart of this source and the reverse combination. On a separate disposable copy change only the fourth balance in `survival-kit-lv-ui.passed` from 864 to 865 EU. The restart must report `changed Assembler balances or replacement UUID` and leave no success marker.
 
+### Collect all seven Assembler outputs through windows
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-all-ui` in fresh EN/RU/DE worlds on a [private display](#survival-client-placement). Keep `kit-lv-ui` as the five-window control. The fixture supplies machines, upstream ingredients, power and movement and routes the two intermediate stacks into the equipment jobs.
+
+1. Follow [LV equipment pickup](#collect-the-monitoring-cover-and-configuration-tool) through the fifth retrieval. Leave the MK I and terminal in their MV Assemblers. Require hotbar indices 5 and 7 to be empty and all five earlier credits unchanged.
+2. Open the sixth window with empty hand at index 5. Collect one MK I (GT machine metadata 29300) into that slot. Require 48,000 EU spent, 5376 EU left and exactly six retrievals. Close the window and leave reach.
+3. Select index 7 for Use. Keep the controller at index 5 and the starter manual untouched. Open the seventh window and collect one terminal into index 7. Require 24,000 EU spent and 3776 EU left. Each MV pickup must wait 20 server ticks on the cursor across a BQ scan without credit. Check `GTIE PASS: CONTROLLER Assembler window` and `GTIE PASS: TERMINAL Assembler window`.
+4. Require seven distinct windows and seven unclaimed retrievals before placement, with no scripted output delivery. Deploy the kit, check telemetry, run the quartz test and wait for safe stop. Compare `survival-kit-all-ui.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check ten original timestamps, the owner, four nodes, the installed cover, tool, seven cables, spare transceiver and all seven Assembler balances.
+5. Reject a `kit-lv-ui` restart of this source and the reverse combination. On another disposable copy change only the last entry in `survival-kit-all-ui.passed` from 3776 to 3777 EU. Require `changed Assembler balances or replacement UUID` and no restart success marker.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -200,6 +210,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `kit-parts-ui` | `-PgtieQuestProfile=kit-parts-ui` | none | 10 | 4 / 1 | locked |
 | `kit-cable-ui` | `-PgtieQuestProfile=kit-cable-ui` | none | 10 | 4 / 1 | locked |
 | `kit-lv-ui` | `-PgtieQuestProfile=kit-lv-ui` | none | 10 | 4 / 1 | locked |
+| `kit-all-ui` | `-PgtieQuestProfile=kit-all-ui` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

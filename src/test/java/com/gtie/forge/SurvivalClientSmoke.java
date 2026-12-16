@@ -57,7 +57,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String PROFILE = System.getProperty("gtie.questProfile", "");
-    static final boolean LV_WINDOWS = PROFILE.equals("kit-lv-ui");
+    static final boolean ALL_WINDOWS = PROFILE.equals("kit-all-ui");
+    static final boolean LV_WINDOWS = ALL_WINDOWS || PROFILE.equals("kit-lv-ui");
     static final boolean CABLE_WINDOW = LV_WINDOWS || PROFILE.equals("kit-cable-ui");
     static final boolean BOTH_WINDOWS = CABLE_WINDOW || PROFILE.equals("kit-parts-ui");
     static final boolean WINDOW = BOTH_WINDOWS || PROFILE.equals("kit-window");
@@ -320,7 +321,7 @@ public final class SurvivalClientSmoke {
         check(installed.id.equals(sensor), "original sensor identity");
     }
 
-    private static ItemStack controller() {
+    static ItemStack controller() {
         return GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
     }
 
@@ -332,6 +333,7 @@ public final class SurvivalClientSmoke {
     }
 
     static void equip(EntityPlayerMP player, ItemStack[] items) {
+        check(!ALL_WINDOWS, "no scripted delivery after seven window pickups");
         check(items.length == TOOL - COVER + 1, "five kit slots");
         // Validate every destination before writing any of the remaining outputs.
         for (int slot = COVER; slot <= TOOL; slot++) {
