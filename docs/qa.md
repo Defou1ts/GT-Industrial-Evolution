@@ -123,6 +123,16 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-parts
 4. Finish the kit and check ten owner completions. Compare the seven balances in `survival-kit-parts-ui.passed` against the controls. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language and verify both original timestamps, the spare transceiver and the empty processor slot. Reject `kit` and `kit-window` as restart profiles for this source.
 5. On a separate disposable copy only, increase the fifth balance in `survival-kit-parts-ui.passed` from 6976 to 6977 EU. Leave the saved world intact. The cold restart must report `changed Assembler balances or replacement UUID` and leave no `quest-restart.passed`.
 
+### Collect crafted Data Cables in the hotbar
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-cable-ui` on a [private display](#survival-client-placement) with a fresh EN/RU/DE world per run. Keep `kit-parts-ui`, `kit-window` and `kit` as controls.
+
+1. Collect [both component stacks](#collect-both-component-stacks-through-assembler-windows) and let all five equipment jobs finish. The LV cable Assembler must produce eight Data Cables from four copper wires, two rubber plates and one transceiver in 80 ticks at 30 EU/t. Check that one spare transceiver remains and all three processors were used.
+2. Use the cable Assembler from the north platform. Require a third distinct rendered window and empty outputs in both preceding machines. Hold all eight cables on the cursor for 20 server ticks. BQ must retain both component timestamps and grant no other task or quest.
+3. Click hotbar slot 6 (zero-based). Require the eight cables in that slot only, an empty cursor, 704 EU remaining in the cable Assembler and exactly three unclaimed retrievals after closing the window. Check for `GTIE PASS: CABLE Assembler window`. The fixture now transfers the other four outputs, leaving slot 6 untouched.
+4. Place one cable during normal network assembly and run the quartz test. Check seven cables, the tool and one spare transceiver in the saved inventory. Compare `survival-kit-cable-ui.passed` with the seven balances from the controls. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language and require the same ten timestamps. Reject the two-window profile for this save and vice versa.
+5. On a separate disposable copy, change only the second entry in `survival-kit-cable-ui.passed` from 704 to 705 EU. Require the restart to fail with `changed Assembler balances or replacement UUID` and no success marker.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -178,6 +188,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `kit` | `-PgtieQuestProfile=kit` | none | 10 | 4 / 1 | locked |
 | `kit-window` | `-PgtieQuestProfile=kit-window` | none | 10 | 4 / 1 | locked |
 | `kit-parts-ui` | `-PgtieQuestProfile=kit-parts-ui` | none | 10 | 4 / 1 | locked |
+| `kit-cable-ui` | `-PgtieQuestProfile=kit-cable-ui` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

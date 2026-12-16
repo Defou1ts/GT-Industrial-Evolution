@@ -139,6 +139,8 @@ The [LV Assembler window test](qa.md#lv-assembler-output-through-the-survival-cl
 
 The [two-window test](qa.md#collect-both-component-stacks-through-assembler-windows) uses the same GT5 path for both tiers. The LV and MV Assemblers have six and nine input slots respectively. Each visit resolves its own `MachineModularSlot` using the live inventory handler and `MTEBasicMachine.getOutputSlot()`. The server publishes a separate interaction for the MV window after the LV container closes. The test continues to check the first machine and its owner's first BQ completion while collecting the second stack. The fixture still supplies the platforms, movement, power, upstream materials and transfers to the five remaining jobs.
 
+The [cable pickup](qa.md#collect-crafted-data-cables-in-the-hotbar) uses GT5's LV Assembler output and the ModularUI2 2.3.94 player slot for hotbar index 6. The client resolves the player slot with `ModularSlot.getPlayerSlotPlayer` and `getSlotIndex()`, then clicks its window-specific `slotNumber`. The integrated server verifies the spare transceiver, the two original completion times and all three machine outputs. The fixture moves the player and supplies upstream inputs. It extracts the remaining four equipment stacks through inventory APIs and skips the occupied cable slot.
+
 ## CONTENT-001b
 
 ### Artwork provenance

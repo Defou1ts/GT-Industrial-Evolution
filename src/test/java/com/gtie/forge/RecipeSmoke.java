@@ -174,11 +174,20 @@ final class RecipeSmoke {
         inventory.setInventorySlotContents(PROCESSORS, processors.extract(MV_BATCHES));
     }
 
-    // Hotbar order in the integrated Survival fixture. Only remove completed GT output stacks.
-    ItemStack[] collectEquipment() {
+    BaseMetaTileEntity cableAssembler() {
+        cables.check(cables.finished && cables.spent() == 2400, "unfinished LV cables");
+        cables.verifyInventory(cables.output);
+        return cables.tile;
+    }
+
+    // Hotbar order in the integrated Survival fixture. Never extract an output twice.
+    ItemStack[] collectEquipment(boolean cablesCollected) {
         System.out.println("GTIE kit cost: " + verifyCost());
-        ItemStack[] kit = { cover.extract(), controller.extract(), cables.extract(), terminal.extract(),
-            tool.extract() };
+        if (cablesCollected) cables.verifyInventory(null);
+        ItemStack[] kit = cablesCollected
+            ? new ItemStack[] { cover.extract(), controller.extract(), terminal.extract(), tool.extract() }
+            : new ItemStack[] { cover.extract(), controller.extract(), cables.extract(), terminal.extract(),
+                tool.extract() };
         verifyCollected();
         return kit;
     }

@@ -57,7 +57,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String PROFILE = System.getProperty("gtie.questProfile", "");
-    static final boolean BOTH_WINDOWS = PROFILE.equals("kit-parts-ui");
+    static final boolean CABLE_WINDOW = PROFILE.equals("kit-cable-ui");
+    static final boolean BOTH_WINDOWS = CABLE_WINDOW || PROFILE.equals("kit-parts-ui");
     static final boolean WINDOW = BOTH_WINDOWS || PROFILE.equals("kit-window");
     static final boolean KIT = WINDOW || PROFILE.equals("kit")
         || PROFILE.equals("kit-repair")
@@ -67,8 +68,8 @@ public final class SurvivalClientSmoke {
     private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
     private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
     private static final String WORLD = "gtie-survival";
-    static final int MK = 5;
-    private static final int Y = 128, COVER = 4, CABLE = 6, TERMINAL = 7, TOOL = 8;
+    static final int MK = 5, CABLE = 6;
+    private static final int Y = 128, COVER = 4, TERMINAL = 7, TOOL = 8;
 
     private enum Action {
 
@@ -323,10 +324,18 @@ public final class SurvivalClientSmoke {
     }
 
     static void equip(EntityPlayerMP player, ItemStack[] items) {
-        check(items.length == TOOL - COVER + 1, "five kit outputs");
+        check(items.length == (CABLE_WINDOW ? 4 : 5), "remaining kit outputs");
+        int index = 0;
         for (int slot = COVER; slot <= TOOL; slot++) {
+            if (slot == CABLE && CABLE_WINDOW) {
+                check(
+                    ItemStack
+                        .areItemStacksEqual(player.inventory.getStackInSlot(slot), new ItemStack(GtieMod.dataCable, 8)),
+                    "retain the eight cables collected by the owner");
+                continue;
+            }
             check(player.inventory.getStackInSlot(slot) == null, "occupied kit slot");
-            player.inventory.setInventorySlotContents(slot, items[slot - COVER]);
+            player.inventory.setInventorySlotContents(slot, items[index++]);
         }
         player.inventoryContainer.detectAndSendChanges();
     }

@@ -78,7 +78,7 @@ val stageQuests by tasks.registering(Exec::class) {
 // Only opt-in quest clients load translations under the test mod's resource root.
 val questRestart = providers.gradleProperty("gtieQuestRestart")
 val survivalMode = providers.gradleProperty("gtieSurvivalClient")
-val kitModes = listOf("kit", "kit-repair", "kit-expand", "kit-window", "kit-parts-ui")
+val kitModes = listOf("kit", "kit-repair", "kit-expand", "kit-window", "kit-parts-ui", "kit-cable-ui")
 val questModes = listOf("quests", "repair", "expand") + kitModes
 val survivalQuests = survivalMode.orNull in questModes
 val restartProfile = providers.gradleProperty("gtieQuestProfile")

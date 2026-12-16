@@ -31,17 +31,21 @@ import gregtech.common.gui.modularui.util.MachineModularSlot;
 /** One ordinary Use and two left clicks. Each click waits for the previous server-side result. */
 final class SurvivalAssemblerSmoke {
 
-    private enum Batch {
+    enum Batch {
 
-        LV(TRANSCEIVERS, new ItemStack(GtieMod.dataTransceiver, 8)),
-        MV(PROCESSORS, new ItemStack(GtieMod.controlProcessor, 3));
+        LV(TRANSCEIVERS, new ItemStack(GtieMod.dataTransceiver, 8), "eight transceivers", "one retrieval"),
+        MV(PROCESSORS, new ItemStack(GtieMod.controlProcessor, 3), "three processors", "two retrievals"),
+        CABLE(SurvivalClientSmoke.CABLE, new ItemStack(GtieMod.dataCable, 8), "eight cables", "three retrievals");
 
         final int destination;
         final ItemStack expected;
+        final String description, retrievals;
 
-        Batch(int destination, ItemStack expected) {
+        Batch(int destination, ItemStack expected, String description, String retrievals) {
             this.destination = destination;
             this.expected = expected;
+            this.description = description;
+            this.retrievals = retrievals;
         }
 
         boolean matches(ItemStack actual, boolean full) {
@@ -70,10 +74,11 @@ final class SurvivalAssemblerSmoke {
     private boolean clicked;
     private int heldTicks;
 
-    // Each visit has its own click acknowledgements. Only the MV visit follows a completed LV window.
-    SurvivalAssemblerSmoke(EntityPlayerMP player, BaseMetaTileEntity assembler, SurvivalAssemblerSmoke previous) {
+    // Each visit has its own click acknowledgements. Keep earlier outputs empty across the whole sequence.
+    SurvivalAssemblerSmoke(EntityPlayerMP player, BaseMetaTileEntity assembler, Batch batch,
+        SurvivalAssemblerSmoke previous) {
         this.previous = previous;
-        batch = previous == null ? Batch.LV : Batch.MV;
+        this.batch = batch;
         tile = assembler;
         owner = player.getUniqueID();
         energy = tile.getStoredEU();
@@ -82,12 +87,16 @@ final class SurvivalAssemblerSmoke {
         x = tile.getXCoord();
         y = tile.getYCoord();
         z = tile.getZCoord();
-        if (previous != null) check(
-            previous.batch == Batch.LV && previous.closed
-                && previous.next == null
-                && previous.tile != tile
-                && previous.owner.equals(owner),
-            "completed LV window before MV");
+        check(
+            previous == null ? batch == Batch.LV
+                : (previous.batch == Batch.LV && batch == Batch.MV)
+                    || (previous.batch == Batch.MV && batch == Batch.CABLE),
+            "Assembler visit order");
+        for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous) {
+            check(
+                prior.closed && prior.next == null && prior.tile != tile && prior.owner.equals(owner),
+                "completed Assembler window before " + batch);
+        }
         check(
             player.worldObj.blockExists(x, y, z) && !tile.isUseableByPlayer(player)
                 && player.openContainer == player.inventoryContainer,
@@ -125,7 +134,8 @@ final class SurvivalAssemblerSmoke {
             check(container.canInteractWith(player), "usable Assembler window");
             if (next == Step.OPEN) {
                 window = container.windowId;
-                check(previous == null || previous.window != window, "distinct Assembler windows");
+                for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous)
+                    check(prior.window != window, "distinct Assembler windows");
                 next = Step.TAKE;
             }
             check(window > 0 && container.windowId == window, "same Assembler window");
@@ -138,7 +148,7 @@ final class SurvivalAssemblerSmoke {
         // Span a scheduled BQ inventory check while the output is only on the cursor.
         if (next == Step.HOLD && ++heldTicks > 20) {
             System.out.println(
-                "GTIE Survival kit: " + (batch == Batch.LV ? "eight" : "three")
+                "GTIE Survival kit: " + (batch == Batch.MV ? "three" : "eight")
                     + " on cursor for 20 ticks without "
                     + batch
                     + " credit");
@@ -164,17 +174,19 @@ final class SurvivalAssemblerSmoke {
             "GTIE PASS: " + batch
                 + " Assembler window "
                 + window
-                + (batch == Batch.LV ? ", eight transceivers retained, " : ", three processors retained, ")
+                + ", "
+                + batch.description
+                + " retained, "
                 + energy
-                + (batch == Batch.LV ? " EU, one retrieval" : " EU, two retrievals"));
+                + " EU, "
+                + batch.retrievals);
         next = null;
         return true;
     }
 
     void verifyDistant(EntityPlayerMP player) {
-        check(
-            !tile.isUseableByPlayer(player) && (previous == null || !previous.tile.isUseableByPlayer(player)),
-            "back at network site");
+        for (SurvivalAssemblerSmoke visit = this; visit != null; visit = visit.previous)
+            check(!visit.tile.isUseableByPlayer(player), "back at network site");
     }
 
     private void verifyMachine(EntityPlayerMP player, boolean full) {
@@ -191,7 +203,8 @@ final class SurvivalAssemblerSmoke {
     private void verify(EntityPlayerMP player, Step step) {
         verifyMachine(player, step == Step.OPEN || step == Step.TAKE);
         check(tile.isUseableByPlayer(player), "usable Assembler at " + step);
-        if (previous != null) previous.verifyMachine(player, false);
+        for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous)
+            prior.verifyMachine(player, false);
         check(
             batch.matches(player.inventory.getItemStack(), step == Step.HOLD || step == Step.STORE),
             "server cursor at " + step);
@@ -201,10 +214,12 @@ final class SurvivalAssemblerSmoke {
         for (int i = 0; i < player.inventory.getSizeInventory(); i++) {
             ItemStack item = player.inventory.getStackInSlot(i);
             if (i == batch.destination) check(batch.matches(item, step == Step.CLOSE), "owner stack at " + step);
-            else if (previous != null && i == TRANSCEIVERS) check(Batch.LV.matches(item, true), "retained LV stack");
+            else if (batch == Batch.MV && i == TRANSCEIVERS) check(Batch.LV.matches(item, true), "retained LV stack");
+            else if (batch == Batch.CABLE && i == TRANSCEIVERS)
+                check(SurvivalKitSmoke.spareOnly(player), "spare transceiver during cable pickup");
             else check(
-                item == null
-                    || (item.getItem() != GtieMod.dataTransceiver && item.getItem() != GtieMod.controlProcessor),
+                item == null || (item.getItem() != GtieMod.dataTransceiver && item.getItem() != GtieMod.controlProcessor
+                    && item.getItem() != Batch.CABLE.expected.getItem()),
                 "duplicate or premature components");
         }
     }
@@ -237,6 +252,7 @@ final class SurvivalAssemblerSmoke {
         if (batch == Batch.MV) check(
             Batch.LV.matches(player.inventory.getStackInSlot(TRANSCEIVERS), true),
             "client retained eight transceivers during MV pickup");
+        if (batch == Batch.CABLE) check(SurvivalKitSmoke.spareOnly(player), "client spare during cable pickup");
         if (step == sent || step == Step.HOLD) return true;
         check(owner.equals(player.getUniqueID()) && !mc.playerController.isInCreativeMode(), "local Assembler owner");
         if (step == Step.OPEN) {
