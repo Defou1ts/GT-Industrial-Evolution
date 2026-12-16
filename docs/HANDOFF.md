@@ -468,11 +468,22 @@ Baseline 15ade3c passed all six checks including Forge [push](https://github.com
 
 Last dev batch on 16 December, 21:35–21:46 UTC. Both dedicated runs used Forge fake players and passed seven recipes each. The quest server passed all 12 BQ tasks. The three integrated saves each retained 12 completions, both inventories, 21 node IDs and 960/2094/0 EU in the original macerator, buffer and MK I after 456 paid ticks. Parts, power and expansion were staged. JDK 21 passed 448 network and 13 milestone assertions. Clean Gradle 9.3.1 with JDK 25 passed Spotless, all 25 tests and reobfuscation. Both local JARs matched the three locale files and excluded the smoke fixtures and server data. The dev profile still reports 122 missing textures, GT-ERR-01 for IC2 rubber and OpenGL 1282 in RU/EN. Check free space before creating another disposable world.
 
+## 16 December · cable junctions and the route back to the controller
+
+Baseline 869ff55 passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49913254790) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49913271111). Completed both [tool inspections](forge-integration.md#net-003i-and-net-003j) in [10cb9a7](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/10cb9a7dd7ed20d92cb4c16cf17d60d0d03166e3). Keep #3 open for real logins and third-party claims.
+
+- **NET-003i**. Right-click a bound Data Cable after selecting its MK I to see reciprocal local connections. Both dedicated worlds verified a three-way junction, protection on both sides, unload, rejoin and removal. After a cut only the southern terminal remained visible beside the repair location. A bare replacement host was correctly excluded. Visitors saw no cable details.
+- **NET-003j**. The same probe gives a shortest first hop toward the MK I. The loop switched WEST → NORTH → WEST on cut and repair. Protected hops and split routes stayed hidden. The probe preserved EU, samples and loaded chunk count. A separate 293-node model tested all 256 cuts, 65,536 cable probes and 65,536 restored directions without extra registry writes.
+
+Last dev game batch on 16 December, 22:42–22:53 UTC. Both loopback servers used Forge fake players and passed seven recipes each, plus 12 BQ tasks with quests enabled. [Integrated Survival](qa.md#survival-client-placement) in RU/DE/EN passed 16 interactions each with supplied parts and staged power. At zero EU client chat listed SOUTH, WEST and EAST and pointed WEST. Each stopped save matched both inventories, four owned node UUIDs and 128/2122/0 EU in the macerator, buffer and MK I. The dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber. Check disk space before creating more worlds.
+
+JDK 21 passed 462 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, all 25 JUnit tests and reobfuscation on 10cb9a7. Both local JARs matched the three language files and excluded fixtures and server data.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003i · inspect reciprocal cable connections** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). At a junction, let the owner inspect a bound Data Cable with the selected MK I to see which sides actually connect to loaded members of that network. Check reciprocal masks, permissions on both sides, a missing branch, unload and rejoin. Preserve upstream break hints. No extra traversal, polling, chunk loads or EU. Localize in EN/RU/DE.
+**GUI-001o · find sensors affected by the same cable break** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). In the MV terminal, right-click a disconnected status with a confirmed repair location to isolate readings with that exact break across pages. Preserve left-click copying and provide a way back. Hide unconfirmed, expired and repaired matches. Verify two affected branches, pending replies, the existing rate and payload limits, owner checks and EN/RU/DE.
 
 ## Batched QA queue
 
