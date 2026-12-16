@@ -380,11 +380,21 @@ Baseline 996879f passed all six workflows including Forge [push](https://github.
 
 Last development game batch on 16 December, 12:38–12:51 UTC. Three fresh integrated Survival clients tested 17 sensors, localized energy and item tooltips, search, reset and depletion. DE used positive coordinates before the seed change. RU and EN used negative X and Z. All 36 identities and the saved EU and inventories matched in each world. Both loopback servers ran seven recipes, the first before NET-003c. The second passed all twelve BQ tasks. JDK 21 passed 296 domain and 13 milestone assertions. Visual mouse targeting, clipboard failure, live stale hover, zero capacity and real multiplayer remain open. Development logs still flag 122 missing textures and IC2 rubber.
 
+## 16 December · MK I power and bound sensor diagnostics
+
+Baseline 9c4232d passed all six workflows including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49801164406) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49801176586). Check both events on the new draft #12 head. Completed in [e423255](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/e4232558805039dd70b0840c10c9261221c32be8). Keep #2, #4 and #6 open.
+
+- **NET-002c**. Owner sneak-use on the MK I distinguished low at 15 EU, ready at 16, running at 0 after the debit, disabled at 128 and running again at 112. No diagnostic debit or foreign values. The bare macerator still reported idle. [Restart](qa.md) preserved 8176 EU with input locked until enable. An isolated pre-registry copy withheld readings until verification and required explicit binding.
+- **GUI-001e**. The terminal shows controller status and exact charge even with zero sensors. Hover gives capacity and demand. Match client and server builds for the extended 501-byte maximum response. RU showed 17 sensors on two pages. EN hid the header and tooltip after 5145 ms without updates and recovered in the same window. DE hid them during edits and showed the MK I on confirmed empty results.
+- **NET-004c**. Right-click the bound cover edge after selecting the MK I. The server verified idle, no power, visitor denial, a broken cable path and recovery on the same sensor without rebinding.
+
+Last development game batch on 16 December, 13:46–14:01 UTC. Loopback BQ ran seven recipes and twelve tasks. Save, restore and simulated v1 migration passed. Integrated Survival RU, EN and DE passed with supplied equipment. Inventories and UUIDs matched stopped saves. EN and DE each retained four dusts, 960 EU in the macerator, 2176 in the buffer and zero in the MK I. JDK 21 passed 322 network and 13 milestone assertions. Dedicated players were Forge fixtures. Real multiplayer, pack progression and GTNL remain open. Check disk space before more worlds. Dev logs still report 122 missing textures and IC2 rubber GT-ERR-01.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-002c · diagnose a stopped MK I** ([#2](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/2)). The hand tool currently reports idle for both a disabled controller and an empty buffer. Distinguish these causes for the owner on the existing diagnostic click. Verify the 16 EU boundary, disabled state and restored power without a diagnostic debit, stale values or foreign access. Keep the generic machine diagnostic intact.
+**CONTENT-001d · find the seven MV network recipes in NEI** ([#7](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/7)). Check the existing GT Assembler handler first. An owner should be able to look up each output and see the right input count, circuit setting where required, tier and EU/t. Fix actual lookup or visibility gaps without adding duplicate recipes. If already supported, record the evidence as QA and move to the next unmet gameplay criterion. Keep full-pack tier and sourcing checks separate.
 
 ## Batched QA queue
 
