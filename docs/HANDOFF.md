@@ -440,11 +440,20 @@ Baseline bb9f881 passed six workflows including Forge [push](https://github.com/
 
 Last dev batch on 16 December, 18:38–18:50 UTC. EN/RU/DE passed twelve interactions each with scripted supplies. Each stopped save retained both inventories, four matching UUIDs, 128 EU in the macerator, 2122 in the buffer and zero in the MK I after 40 paid ticks. Seven recipes per server and twelve BQ tasks on the quest server passed. JDK 21 passed 424 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless and 25 tests. With 293 declarations, a lookup, split check and full cable refusal together took 2.04 µs median and 3.73 µs p95 over 2000 local domain iterations after 1000 warmups. No registry writes. Server TPS remains unmeasured. The dev profile still reports 122 missing textures and GT-ERR-01 for IC2 rubber. Check free space before more worlds.
 
+## 16 December · losing an open terminal
+
+Baseline db169dc passed all six workflows including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49877220949) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49877234008). Two subtasks complete in [e5037e9](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/e5037e9f1e7a8843e27f534451cfd00a25ed9e9b). [Recovery and privacy](forge-integration.md#gui-001l-and-net-003g--recovering-an-open-terminal) use the existing protocol and save format. Keep #6 and #3 open for dedicated multiplayer and claims.
+
+- **GUI-001l**. The nearby owner gets one recovery hint on link loss. Both loopback servers checked the container first for a split and the sender first for controller unload. No further pages or revived windows. Retired windows, visitors, invalid tiles, lost rights and excess distance yielded no closure hint.
+- **NET-003g**. Select the MK I and use the Configuration Tool on its bound terminal. The [Survival client](qa.md#survival-client-placement) located an explicitly disconnected cable without power, rebound the same cable and opened a fresh session. RU found `1067 128 746`, EN `1081 128 759` and DE `1083 128 743`. A separate 293-node domain run cut and restored each of 256 cables. All 640 downstream answers matched, 384 unaffected terminals had no hint and probes caused no registry writes.
+
+Last dev batch on 16 December, 19:45–19:56 UTC. EN/RU/DE passed 14 interactions each. The fixture supplied parts and unbound the cable. Each stopped save matched both inventories, four node UUIDs, 128 EU in the macerator, 2122 in the buffer and zero in the MK I after 40 paid ticks. Dedicated Forge fake players, seven recipes per server and twelve BQ tasks on the quest server passed. JDK 21 passed 439 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless and 25 tests. The dev profile still reports 122 missing textures and GT-ERR-01 for IC2 rubber. Check free space before new worlds.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001l · explain a lost connection while viewing the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). The server closes a revoked session silently. Give a verified nearby owner one recovery hint when an open window loses its path to the MK I. Require the current authorized container and same binding. Suppress hints on manual close, tile replacement, permission loss or distance failure. Never send further rows or revive the old window. Verify both container checks and sends, then repair and open a fresh window. Keep #6 open for dedicated multiplayer authorization.
+**NET-004f · diagnose refused cover bindings** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). The tool currently conflates full sensor allocation and rejected bindings. Return the actual outcome of the owner's bind attempt. Distinguish a full 32-sensor network from a missing face connection or an unfinished topology. Preserve the existing cover and allow retry after a slot opens. An exact offline reservation may rejoin at capacity. Conflicting identities, foreign covers and denied edits must reveal no counts or coordinates. Verify EN/RU/DE, no extra poll or EU debit and no change to other networks. Keep v0.2 separate.
 
 ## Batched QA queue
 
