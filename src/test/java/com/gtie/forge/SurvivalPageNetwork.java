@@ -56,11 +56,12 @@ final class SurvivalPageNetwork {
             "same owner, network and open server terminal");
     }
 
-    boolean tick() {
+    boolean tick(boolean readyForPower) {
         checkWindow();
         // One topology edit per tick. Give GT time to initialize the last host before placing covers.
         // Align the first packet with the next page, after this tick's controller debit.
         if (ticks == 45) {
+            if (!readyForPower) return false;
             TerminalSession session = ((TerminalUI.Opening) ((ModularContainer) window).getGuiData()).session;
             if (!session.due(GtieMod.TELEMETRY.tick() + 1)) return false;
         }

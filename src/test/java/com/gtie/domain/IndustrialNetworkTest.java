@@ -10,6 +10,7 @@ import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalQuery.Filter;
 
 public final class IndustrialNetworkTest {
 
@@ -776,6 +777,46 @@ public final class IndustrialNetworkTest {
             "Server stop discards recovery work");
     }
 
+    private static void terminalSelectors(TerminalProtocol initial) {
+        for (State state : State.values()) {
+            TerminalQuery single = TerminalQuery.of("", state);
+            byte[] request = initial.request(single);
+            check(
+                request[17] == state.ordinal() + 1 && single.equals(TerminalProtocol.requestedQuery(request, 17, 0)),
+                "Keep single-state query selectors");
+            for (State candidate : State.values()) {
+                if (single.filter.matches(candidate) != (state == candidate)) throw new AssertionError(state);
+            }
+            check(
+                Filter.NO_READING.matches(state) == (state != State.ACTIVE && state != State.IDLE),
+                "Missing-reading group " + state);
+        }
+        TerminalQuery query = TerminalQuery.select(" -1  65 0 ", Filter.NO_READING, Face.WEST);
+        byte[] bytes = initial.request(query);
+        check(
+            bytes[17] == 0x5a && query.equals(TerminalProtocol.requestedQuery(bytes, 17, 0))
+                && TerminalProtocol.requestedQuery(bytes, 18, 0) == null
+                && TerminalProtocol.requestedQuery(bytes, 17, 1) == null,
+            "Bound combined selector to opening and sequence");
+        check(
+            !query.equals(TerminalQuery.select(query.coordinates, Filter.ALL, Face.WEST))
+                && !query.equals(TerminalQuery.select(query.coordinates, Filter.NO_READING, Face.NORTH)),
+            "Either selection invalidates visible data");
+        int accepted = 0;
+        for (int code = 0; code <= 255; code++) {
+            bytes[17] = (byte) code;
+            TerminalQuery decoded = TerminalProtocol.requestedQuery(bytes, 17, 0);
+            if ((code >>> 4) > 6 || (code & 15) > 10) {
+                if (decoded != null) throw new AssertionError("Invalid selector " + code);
+            } else {
+                if (decoded == null || !java.util.Arrays.equals(initial.request(decoded), bytes))
+                    throw new AssertionError("Lost selector " + code);
+                accepted++;
+            }
+        }
+        check(accepted == 77, "All 11 filters with six faces or no face constraint");
+    }
+
     private static void terminalFilters(IndustrialNetwork network, UUID owner, UUID endpoint, TerminalPage full) {
         TerminalQuery match = TerminalQuery.of("  32   65 0 ", State.WAITING);
         TerminalPage hit = TerminalPage.read(network, owner, endpoint, 0, 10, a -> true, match);
@@ -829,6 +870,38 @@ public final class IndustrialNetworkTest {
         String boundary = "12345678901234567890123456789012";
         check(TerminalQuery.of(boundary + "3", null) == null, "Query text cap");
         TerminalProtocol initial = new TerminalProtocol(17, 0, full);
+        terminalSelectors(initial);
+        TerminalQuery missing = TerminalQuery.select("", Filter.NO_READING, Face.DOWN);
+        TerminalPage mixed = TerminalPage.read(network, owner, endpoint, 0, 111, a -> a.pos.x != 1, missing);
+        check(
+            mixed.total == 32 && mixed.rows.get(0).state == State.UNAVAILABLE
+                && mixed.rows.get(1).state == State.STALE
+                && mixed.rows.get(1).staleTicks == 101
+                && mixed.rows.get(2).state == State.WAITING
+                && mixed.rows.stream()
+                    .allMatch(r -> r.stored == -1 && r.capacity == -1),
+            "Revalidate before grouping missing readings, preserve reasons and hide EU");
+        check(
+            TerminalPage.read(network, owner, endpoint, 1, 10, a -> true, missing).rows.get(0).x == 19,
+            "Fresh sensors leave the group before pagination");
+        check(
+            TerminalPage.read(
+                network,
+                owner,
+                endpoint,
+                0,
+                10,
+                a -> { throw new AssertionError(); },
+                TerminalQuery.select("", Filter.NO_READING, Face.NORTH)).total == 0,
+            "Skip other faces before verification");
+        TerminalQuery beyond = TerminalQuery.select("32 65 0", Filter.NO_READING, Face.DOWN);
+        check(
+            TerminalPage.read(network, owner, endpoint, 0, 10, a -> true, beyond).total == 1,
+            "Exact address on second page with matching face and no reading");
+        check(
+            TerminalPage.read(network, UUID.randomUUID(), endpoint, 0, 10, a -> { throw new AssertionError(); }, beyond)
+                == null,
+            "Private grouped query");
         byte[] bytes = initial.request(TerminalQuery.of(boundary, State.STALE));
         check(
             bytes.length == 50 && TerminalProtocol.requestedQuery(bytes, 17, 0).coordinates.equals(boundary),
@@ -854,38 +927,58 @@ public final class IndustrialNetworkTest {
         check(feed.copyTarget(0, 0) == full.rows.get(0), "First visible host");
         feed.select(match);
         check(feed.copyTarget(0, 0) == null, "No copy while editing");
-        check(feed.visible(0) == null && feed.request(1, 0) == null, "Hide old page while changing filters");
-        check(match.equals(TerminalProtocol.requestedQuery(feed.request(0, 0), 17, 0)), "Request selected filter");
+        check(feed.visible(0) == null && !feed.turn(1, 0), "Hide old page while changing filters");
+        check(match.equals(TerminalProtocol.requestedQuery(feed.request(0), 17, 0)), "Request selected filter");
         feed.select(TerminalQuery.of("99", null));
         feed.select(TerminalQuery.ALL);
         feed.receive(initial, 50);
-        check(feed.request(0, 250) == null && feed.visible(250) == null, "Coalesce edits until acknowledgement");
+        check(feed.request(250) == null && feed.visible(250) == null, "Coalesce edits until acknowledgement");
         feed.receive(new TerminalProtocol(17, 1, hit), 300);
         check(
             feed.visible(300) == null
-                && TerminalQuery.ALL.equals(TerminalProtocol.requestedQuery(feed.request(0, 300), 17, 1)),
+                && TerminalQuery.ALL.equals(TerminalProtocol.requestedQuery(feed.request(300), 17, 1)),
             "Discard superseded result and reset");
         TerminalProtocol reset = new TerminalProtocol(17, 2, full);
         feed.receive(reset, 350);
         check(
-            feed.visible(350) == reset && feed.request(1, 499) == null && feed.request(1, 500) != null,
-            "Five per second cap");
+            feed.visible(350) == reset && !feed.turn(2, 350)
+                && !feed.turn(-1, 350)
+                && feed.turn(1, 350)
+                && !feed.turn(1, 351)
+                && feed.detailTarget(0, 351) == null,
+            "Hold one early click, hide row details");
+        check(
+            feed.request(499) == null && TerminalProtocol.requestedPage(feed.request(500), 17, 2, 32) == 1
+                && feed.request(501) == null
+                && !feed.turn(1, 501),
+            "Queued page respects the five per second cap");
         check(feed.detailTarget(0, 501) == null, "Pending navigation hides details");
         check(feed.visible(501) == reset && feed.copyTarget(0, 501) == null, "Do not copy while turning pages");
         feed.receive(new TerminalProtocol(17, 3, tail), 550);
         check(
             feed.copyTarget(0, 550) == tail.rows.get(0) && feed.copyTarget(14, 550) == null,
             "Resolve the new slot and reject empty rows");
+        check(feed.turn(-1, 551), "Previous page requested");
         feed.receive(new TerminalProtocol(18, 3, full), 5400);
         feed.receive(reset, 5401);
         check(feed.copyTarget(0, 5550) == null, "Do not copy interrupted data");
         check(
             feed.visible(5549).page == tail && feed.visible(5550) == null
                 && feed.interrupted(5550)
-                && feed.request(-1, 5550) == null,
+                && !feed.turn(-1, 5550),
             "Interrupted channel hides data, replays do not refresh it");
         feed.receive(new TerminalProtocol(17, 3, reduced), 5600);
         check(feed.visible(5600).page == reduced && !feed.interrupted(5600), "Resume on live update");
+        feed.receive(new TerminalProtocol(17, 3, tail), 5601);
+        check(feed.request(5601) == null && feed.turn(-1, 5602), "Discard click after timeout");
+        feed.select(match);
+        feed.select(TerminalQuery.ALL);
+        check(feed.request(5603) == null && feed.turn(-1, 5604), "Search edit cancels pending click");
+        feed.receive(new TerminalProtocol(17, 3, full), 5605);
+        check(feed.turn(1, 5606), "Current page cancels queued turn");
+        feed.receive(new TerminalProtocol(17, 3, reduced), 5607);
+        feed.receive(new TerminalProtocol(17, 3, full), 5608);
+        check(feed.request(5609) == null && feed.detailTarget(0, 5609) != null, "Removed page stays cancelled");
     }
 
     private static void terminalDetails(TerminalPage broken, TerminalPage expired) {
@@ -1131,8 +1224,22 @@ public final class IndustrialNetworkTest {
             tail.rows.size() == 1 && tail.rows.get(0).state == State.UNLOADED
                 && TerminalProtocol.decode(new TerminalProtocol(42, 2, tail).encode()).page.rows.size() == 1,
             "Offline partial page");
+        TerminalQuery missing = TerminalQuery.select("", Filter.NO_READING, null);
+        TerminalPage offline = TerminalPage.read(n, owner, terminal.id, 1, 114, a -> a.pos.x != 17, missing);
+        check(
+            offline.total == 17 && offline.index == 1 && offline.rows.get(0).state == State.UNLOADED,
+            "Unloaded cover follows sixteen unpowered covers");
+        n.setPowered(true);
+        for (int tick = 115; tick < 124; tick++) n.poll(tick, 2, a -> new Reading(false, 0, 8192));
+        TerminalPage recovered = TerminalPage.read(n, owner, terminal.id, 1, 124, a -> true, missing);
+        check(
+            recovered.index == 0 && recovered.total == 1 && recovered.rows.get(0).state == State.UNLOADED,
+            "Restored zero EU readings leave the filter and collapse page two");
         n.setLoaded(terminal.id, false);
-        check(TerminalPage.read(n, owner, terminal.id, 0, 115, a -> true) == null, "Unloaded terminal");
+        check(TerminalPage.read(n, owner, terminal.id, 0, 125, a -> true) == null, "Unloaded terminal");
+        check(
+            TerminalPage.read(n, owner, terminal.id, 0, 125, a -> true, missing) == null,
+            "Terminal unload revokes grouped query");
     }
 
     private static void controllerReadout(IndustrialNetwork n, UUID owner, UUID other, TerminalPage page) {

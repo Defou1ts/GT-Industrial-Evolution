@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001i adds No reading to the MV terminal. Right-click All states to find every sensor without a current sample. The list shrinks automatically as readings return. An immediate page turn after a filter reply now waits for the next allowed send.
+- GUI-001j lets the owner filter by cover face, including two covers on the same machine. Combine this with coordinates and state in EN/RU/DE. Use matching client and server builds.
 - GUI-001g shows the owner where to repair a confirmed cable break on hover over a disconnected sensor in the MV terminal.
 - GUI-001h adds the age of an expired reading in server ticks to the terminal’s stale tooltip. Both hints require matching client and server builds. A charged MK I waiting for its first paid tick now advises waiting for a reading.
 - NET-004d lets the owner check a linked Monitoring Cover with the Configuration Tool to see how many server ticks have elapsed since a stale reading. Expired EU stays hidden.

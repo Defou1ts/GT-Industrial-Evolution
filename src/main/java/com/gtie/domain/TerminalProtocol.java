@@ -5,9 +5,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.CableLocation;
 import com.gtie.domain.TerminalPage.Row;
+import com.gtie.domain.TerminalQuery.Filter;
 
 /** Bounded GTIE payload inside ModularUI's per-player, per-window sync channel. */
 public final class TerminalProtocol {
@@ -22,6 +24,8 @@ public final class TerminalProtocol {
     // Tagged rows reuse the 16-byte payload of non-reporting sensors. Untagged pages stay compatible.
     private static final int WITH_DETAIL = 0x40;
     private static final State[] STATES = State.values();
+    private static final Filter[] FILTERS = Filter.values();
+    private static final Face[] FACES = Face.values();
 
     public final long nonce, sequence;
     public final TerminalPage page;
@@ -61,11 +65,13 @@ public final class TerminalProtocol {
     public byte[] request(TerminalQuery query) {
         if (query == null || sequence == Long.MAX_VALUE) return null;
         byte[] text = query.coordinates.getBytes(StandardCharsets.US_ASCII);
+        // High nibble 0 keeps old queries unchanged. Values 1–6 select one cover face.
+        int face = query.face == null ? 0 : query.face.ordinal() + 1;
         return ByteBuffer.allocate(QUERY_HEADER + text.length)
             .putLong(nonce)
             .putLong(sequence + 1)
             .put((byte) (-1 - text.length))
-            .put((byte) (query.state == null ? 0 : query.state.ordinal() + 1))
+            .put((byte) ((face << 4) | query.filter.ordinal()))
             .put(text)
             .array();
     }
@@ -76,11 +82,13 @@ public final class TerminalProtocol {
             || sequence == Long.MAX_VALUE) return null;
         ByteBuffer input = ByteBuffer.wrap(request);
         if (input.getLong() != nonce || input.getLong() != sequence + 1) return null;
-        int length = -1 - input.get(), state = input.get();
-        if (length != input.remaining() || state < 0 || state > STATES.length) return null;
-        return TerminalQuery.of(
+        int length = -1 - input.get(), selector = input.get() & 0xff;
+        int filter = selector & 0x0f, face = selector >>> 4;
+        if (length != input.remaining() || filter >= FILTERS.length || face > FACES.length) return null;
+        return TerminalQuery.select(
             new String(request, QUERY_HEADER, length, StandardCharsets.US_ASCII),
-            state == 0 ? null : STATES[state - 1]);
+            FILTERS[filter],
+            face == 0 ? null : FACES[face - 1]);
     }
 
     public byte[] encode() {

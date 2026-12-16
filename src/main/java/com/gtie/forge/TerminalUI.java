@@ -145,11 +145,9 @@ final class TerminalUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        boolean navigate(int delta) {
-            byte[] bytes = feed.request(delta, now());
-            if (bytes == null) return false;
-            syncToServer(REQUEST, buf -> buf.writeBytes(bytes));
-            return true;
+        void sendSelection() {
+            byte[] bytes = feed.request(now());
+            if (bytes != null) syncToServer(REQUEST, buf -> buf.writeBytes(bytes));
         }
     }
 }

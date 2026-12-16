@@ -18,6 +18,7 @@ import net.minecraftforge.event.world.ChunkEvent;
 
 import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -25,6 +26,7 @@ import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalProtocol;
 import com.gtie.domain.TerminalQuery;
+import com.gtie.domain.TerminalQuery.Filter;
 import com.mojang.authlib.GameProfile;
 
 import cpw.mods.fml.common.eventhandler.Event.Result;
@@ -55,7 +57,8 @@ public final class ToolSmoke {
     private final MTEIndustrialController root;
     private UUID sensorId;
     private Snapshot heldSample;
-    private TerminalSmoke terminal;
+    private TerminalSmoke terminal, grouped;
+    private byte[] missingQuery;
     private int ticks, waiting, settle, lowPowerTicks;
     private NBTTagCompound cableTag;
     private Object farBinding;
@@ -486,12 +489,28 @@ public final class ToolSmoke {
                 break;
             case 126:
                 expect(State.IDLE);
+                grouped = openTerminal();
+                TerminalProtocol live = grouped.page(owner, null);
+                missingQuery = live.request(
+                    TerminalQuery.select(
+                        live.page.rows.get(0)
+                            .coordinates(),
+                        Filter.NO_READING,
+                        Face.WEST));
                 break;
             case 127:
                 click(owner, x + 1, true, "gtie.tool.unbound");
                 break;
             case 131:
                 expect(State.DISCONNECTED);
+                require(grouped.page(stranger, missingQuery) == null, "private missing readings");
+                TerminalProtocol split = grouped.page(owner, missingQuery);
+                require(
+                    split.sequence == 1 && split.page.total == 1
+                        && split.page.rows.get(0).removedCable != null
+                        && split.page.rows.get(0).state == State.DISCONNECTED,
+                    "filtered break");
+                missingQuery = split.request(TerminalQuery.select("", Filter.NO_READING, null));
                 click(stranger, x + 3, false, "gtie.tool.denied");
                 require(stranger.args.length == 0, "visitor received break position");
                 click(owner, x + 3, false, "gtie.tool.sensor_split");
@@ -502,6 +521,12 @@ public final class ToolSmoke {
                 expect(State.DISCONNECTED);
                 break;
             case 135:
+                owner.capabilities.allowEdit = false;
+                require(grouped.page(owner, missingQuery) == null, "lost permission during query");
+                owner.capabilities.allowEdit = true;
+                require(!owner.openContainer.canInteractWith(owner), "lost permission permanently closed the window");
+                owner.openContainer = owner.inventoryContainer;
+                System.out.println("GTIE PASS: private WEST break query, visitor and revoked owner denied");
                 click(owner, x + 1, false, "gtie.tool.bound");
                 break;
             case 139:

@@ -12,6 +12,7 @@ public final class TerminalFeed {
     private TerminalQuery desired = TerminalQuery.ALL, confirmed = TerminalQuery.ALL, pending;
     private long receivedAt, sentAt;
     private boolean sent;
+    private int target = -1;
 
     public synchronized void receive(TerminalProtocol next, long now) {
         if (next == null) return;
@@ -23,6 +24,9 @@ public final class TerminalFeed {
                 pending = null;
             }
         } else if (next.sequence != 0) return;
+        if (target >= 0
+            && (interrupted(now) || target == next.page.index || target >= TerminalPage.pages(next.page.total)))
+            target = -1;
         latest = next;
         receivedAt = now;
     }
@@ -39,7 +43,7 @@ public final class TerminalFeed {
     /** A page may still be drawn during navigation. Hide its details until the next acknowledgement. */
     public synchronized Row detailTarget(int slot, long now) {
         TerminalProtocol view = visible(now);
-        if (pending != null || view == null || slot < 0 || slot >= view.page.rows.size()) return null;
+        if (target >= 0 || pending != null || view == null || slot < 0 || slot >= view.page.rows.size()) return null;
         return view.page.rows.get(slot);
     }
 
@@ -56,20 +60,32 @@ public final class TerminalFeed {
     }
 
     public synchronized void select(TerminalQuery query) {
-        if (query != null) desired = query;
+        if (query == null || query.equals(desired)) return;
+        target = -1;
+        desired = query;
     }
 
-    /** Zero delta sends only the latest changed search. A request consumes one acknowledgement. */
-    public synchronized byte[] request(int delta, long now) {
+    /** Accept one click even if the last filter reply arrived before the next send slot. */
+    public synchronized boolean turn(int delta, long now) {
+        if (target >= 0 || pending != null || visible(now) == null || (delta != 1 && delta != -1)) return false;
+        int index = latest.page.index + delta;
+        if (index < 0 || index >= TerminalPage.pages(latest.page.total) || latest.sequence == Long.MAX_VALUE)
+            return false;
+        target = index;
+        return true;
+    }
+
+    /** Both selection edits and page turns share the per-window rate limit and acknowledgement. */
+    public synchronized byte[] request(long now) {
         if (latest == null || interrupted(now) || pending != null || (sent && now - sentAt < REQUEST_INTERVAL_MS))
             return null;
         byte[] message;
-        if (delta == 0) {
+        if (target >= 0) {
+            message = latest.request(target);
+            target = -1;
+        } else {
             if (desired.equals(confirmed)) return null;
             message = latest.request(desired);
-        } else {
-            if (!desired.equals(confirmed) || (delta != -1 && delta != 1)) return null;
-            message = latest.request(latest.page.index + delta);
         }
         if (message != null) {
             sentAt = now;

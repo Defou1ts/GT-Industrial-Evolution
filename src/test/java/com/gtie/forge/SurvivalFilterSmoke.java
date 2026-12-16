@@ -18,6 +18,7 @@ import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalProtocol;
 import com.gtie.domain.TerminalQuery;
+import com.gtie.domain.TerminalQuery.Filter;
 import com.gtie.forge.TerminalUI.PageSync;
 
 /** Exercise the live client controls. Search.onUpdate and the server handle all requests and responses. */
@@ -69,13 +70,13 @@ final class SurvivalFilterSmoke {
         // Cycle in both directions in one client tick. Only the final selection should be sent.
         ButtonWidget<?> state = button(window, translated("all"));
         press(state, 0);
-        check(sync.feed.query().state == State.UNLOADED, "forward cycle");
+        check(sync.feed.query().filter == Filter.UNLOADED, "forward cycle");
         press(state, 1);
         check(
             sync.feed.query()
                 .equals(TerminalQuery.ALL),
             "reverse cycle");
-        for (int i = 0; i < State.values().length && sync.feed.query().state != State.IDLE; i++) press(state, 1);
+        for (int i = 0; i < Filter.values().length && sync.feed.query().filter != Filter.IDLE; i++) press(state, 1);
         check(
             sync.feed.query()
                 .equals(TerminalQuery.of("", State.IDLE)),
@@ -114,7 +115,7 @@ final class SurvivalFilterSmoke {
                 blank(window, "updating");
                 check(search.onKeyPressed('\r', Keyboard.KEY_RETURN) == Interactable.Result.SUCCESS, "submit search");
                 ButtonWidget<?> state = button(window, translated("all"));
-                for (int i = 0; i < State.values().length && sync.feed.query().state != State.ACTIVE; i++)
+                for (int i = 0; i < Filter.values().length && sync.feed.query().filter != Filter.ACTIVE; i++)
                     press(state, 0);
                 check(sync.display() == null, "hide prior result while matching");
                 blank(window, "updating");

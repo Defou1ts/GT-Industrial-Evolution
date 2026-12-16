@@ -39,6 +39,8 @@ final class SurvivalPagesSmoke {
     private final Row first;
     private long nextAction;
     private int sequence;
+    volatile boolean readyForPower;
+    private boolean turned, sawShrink;
     private String target;
     private TextFieldWidget search;
     private boolean focused, restored;
@@ -48,9 +50,13 @@ final class SurvivalPagesSmoke {
     }
 
     boolean observe(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, boolean depleted) {
+        if (message.sequence < 3) {
+            observeRecovery(window, sync, message);
+            return false;
+        }
         // A page turn keeps the last confirmed page visible until the server replies.
-        if ((sequence == 1 || sequence == 2) && message.sequence == sequence - 1) return false;
-        check(message.sequence == sequence, "page sequence " + sequence);
+        if ((sequence == 1 || sequence == 2) && message.sequence == sequence + 2) return false;
+        check(message.sequence == sequence + 3, "page sequence " + sequence);
         TerminalPage page = message.page;
         if (sequence == 0) {
             // Wait through construction and the first round of two GT reads per tick.
@@ -142,6 +148,42 @@ final class SurvivalPagesSmoke {
         sequence++;
         nextAction = PageSync.now() + 250;
         return false;
+    }
+
+    private void observeRecovery(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
+        TerminalPage page = message.page;
+        if (message.sequence == 0) {
+            if (page.total < 17) return;
+            press(button(window, translated("all")), 1);
+            SurvivalFilterSmoke.blank(window, "updating");
+            return;
+        }
+        button(window, translated("no_reading"));
+        checkEnergy(window, -1);
+        for (Row row : page.rows) check(!row.hasReading() && row.stored == -1 && row.capacity == -1, "no live EU");
+        if (message.sequence == 1) {
+            check(page.total == 17 && page.index == 0, "all missing on page one");
+            if (!turned) {
+                // Click on the first confirmed frame, even inside the request cooldown.
+                press(button(window, ">"), 0);
+                checkStateHint(window);
+                turned = true;
+            }
+        } else if (page.total == 17) {
+            check(page.index == 1 && page.rows.get(0).state == State.NO_POWER, "unpowered last row");
+            readyForPower = true;
+        } else {
+            check(readyForPower && page.index == 0 && page.total <= 16, "clamp during recovery");
+            if (page.total > 0) {
+                sawShrink = true;
+                return;
+            }
+            check(sawShrink, "missing partial recovery");
+            SurvivalFilterSmoke.blank(window, "no_matches");
+            System.out.println("GTIE PASS: " + translated("no_reading") + ", 17 -> partial page one -> 0");
+            SurvivalFilterSmoke.reset(window, sync);
+            nextAction = PageSync.now() + 250;
+        }
     }
 
     private static TextWidget<?> positionCell(GuiContainerWrapper window, int slot) {

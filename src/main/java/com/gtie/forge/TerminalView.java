@@ -21,11 +21,13 @@ import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.domain.ControllerPower;
+import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
 import com.gtie.domain.TerminalQuery;
+import com.gtie.domain.TerminalQuery.Filter;
 import com.gtie.forge.TerminalUI.PageSync;
 
 import cpw.mods.fml.relauncher.Side;
@@ -36,7 +38,8 @@ final class TerminalView {
 
     private static final int INK = 0xff192936, TEXT = 0xffdae8ed, CYAN = 0xff75deed;
 
-    private static final State[] STATES = State.values();
+    private static final Filter[] FILTERS = Filter.values();
+    private static final Face[] FACES = Face.values();
 
     private TerminalView() {}
 
@@ -66,7 +69,7 @@ final class TerminalView {
             if (!language.equals(Minecraft.getMinecraft().gameSettings.language)) refreshHint();
             // Also catch value changes applied by ModularUI on focus loss.
             selectCoordinates();
-            sync.navigate(0);
+            sync.sendSelection();
         }
 
         @Override
@@ -80,7 +83,8 @@ final class TerminalView {
             String text = getText();
             if (!previous.equals(text)) {
                 previous = text;
-                sync.feed.select(TerminalQuery.of(text, sync.feed.query().state));
+                TerminalQuery q = sync.feed.query();
+                sync.feed.select(TerminalQuery.select(text, q.filter, q.face));
             }
         }
 
@@ -94,21 +98,30 @@ final class TerminalView {
         }
     }
 
-    private static boolean cycle(PageSync sync, int button) {
+    private static boolean cycle(PageSync sync, int button, boolean byFace) {
         if (button != 0 && button != 1) return false;
         TerminalQuery q = sync.feed.query();
-        int old = q.state == null ? 0 : q.state.ordinal() + 1;
-        int next = Math.floorMod(old + (button == 0 ? 1 : -1), STATES.length + 1);
-        sync.feed.select(TerminalQuery.of(q.coordinates, next == 0 ? null : STATES[next - 1]));
+        int step = button == 0 ? 1 : -1;
+        if (byFace) {
+            int old = q.face == null ? 0 : q.face.ordinal() + 1;
+            int next = Math.floorMod(old + step, FACES.length + 1);
+            sync.feed.select(TerminalQuery.select(q.coordinates, q.filter, next == 0 ? null : FACES[next - 1]));
+        } else {
+            int next = Math.floorMod(q.filter.ordinal() + step, FILTERS.length);
+            sync.feed.select(TerminalQuery.select(q.coordinates, FILTERS[next], q.face));
+        }
         return true;
     }
 
     private static String filter(PageSync sync) {
-        State state = sync.feed.query().state;
         return I18n.format(
-            "gtie.terminal." + (state == null ? "all"
-                : state.name()
-                    .toLowerCase(Locale.ROOT)));
+            "gtie.terminal." + sync.feed.query().filter.name()
+                .toLowerCase(Locale.ROOT));
+    }
+
+    private static String faceFilter(PageSync sync) {
+        Face face = sync.feed.query().face;
+        return I18n.format("gtie.terminal." + (face == null ? "all_faces" : "face." + face.ordinal()));
     }
 
     private static String message(PageSync sync) {
@@ -155,10 +168,16 @@ final class TerminalView {
                 .size(136, 16));
         panel.child(
             new ButtonWidget<>().pos(145, 17)
-                .size(132, 16)
+                .size(92, 16)
                 .overlay(IKey.dynamic(() -> filter(sync)))
                 .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.filter_help")))
-                .onMousePressed(button -> cycle(sync, button)));
+                .onMousePressed(button -> cycle(sync, button, false)));
+        panel.child(
+            new ButtonWidget<>().pos(239, 17)
+                .size(38, 16)
+                .overlay(IKey.dynamic(() -> faceFilter(sync)))
+                .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.face_help")))
+                .onMousePressed(button -> cycle(sync, button, true)));
         panel.child(
             new ButtonWidget<>().pos(279, 17)
                 .size(25, 16)
@@ -230,12 +249,12 @@ final class TerminalView {
             new ButtonWidget<>().pos(6, 215)
                 .size(26, 16)
                 .overlay(IKey.str("<"))
-                .onMousePressed(button -> button == 0 && sync.navigate(-1)));
+                .onMousePressed(button -> button == 0 && sync.feed.turn(-1, PageSync.now())));
         panel.child(
             new ButtonWidget<>().pos(278, 215)
                 .size(26, 16)
                 .overlay(IKey.str(">"))
-                .onMousePressed(button -> button == 0 && sync.navigate(1)));
+                .onMousePressed(button -> button == 0 && sync.feed.turn(1, PageSync.now())));
     }
 
     // Long negative coordinates and translated headings must never wrap into the next sensor row.

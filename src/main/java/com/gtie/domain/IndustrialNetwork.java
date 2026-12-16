@@ -31,6 +31,7 @@ public final class IndustrialNetwork {
     }
 
     public enum State {
+
         UNLOADED,
         DISCONNECTED,
         NO_POWER,
@@ -39,7 +40,11 @@ public final class IndustrialNetwork {
         IDLE,
         UNAVAILABLE,
         ERROR,
-        STALE
+        STALE;
+
+        public boolean hasReading() {
+            return this == ACTIVE || this == IDLE;
+        }
     }
 
     public enum Face {

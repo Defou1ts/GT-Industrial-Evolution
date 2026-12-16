@@ -76,7 +76,7 @@ public final class TerminalPage {
         }
 
         public boolean hasReading() {
-            return state == State.ACTIVE || state == State.IDLE;
+            return state.hasReading();
         }
 
         public String coordinates() {
@@ -149,6 +149,7 @@ public final class TerminalPage {
         int end = filtered ? count : Math.min(start + SIZE, count);
         for (int i = start; i < end; i++) {
             Node sensor = network.sensorAt(i);
+            if (query.face != null && sensor.faces != query.face.mask()) continue;
             if (!query.matches(sensor.pos)) continue;
             Snapshot sample = network.snapshot(sensor.id, tick);
             boolean valid;
@@ -158,7 +159,7 @@ public final class TerminalPage {
                 valid = false;
             }
             State state = valid ? sample.state : State.UNAVAILABLE;
-            if (query.state != null && query.state != state) continue;
+            if (!query.filter.matches(state)) continue;
             CableBreak split = state == State.DISCONNECTED ? network.cableBreak(sensor) : null;
             Pos cable = network.removedCable(split);
             rows.add(

@@ -2,6 +2,8 @@ package com.gtie.forge;
 
 import static com.gtie.forge.SurvivalClientSmoke.check;
 import static com.gtie.forge.SurvivalClientSmoke.translated;
+import static com.gtie.forge.SurvivalFilterSmoke.button;
+import static com.gtie.forge.SurvivalFilterSmoke.press;
 
 import java.util.HashSet;
 import java.util.List;
@@ -10,6 +12,9 @@ import java.util.Set;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import org.lwjgl.input.Keyboard;
+
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
@@ -19,6 +24,7 @@ import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
+import com.gtie.forge.TerminalUI.PageSync;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
@@ -93,11 +99,53 @@ final class SurvivalExpansionSmoke {
         return expanded;
     }
 
-    // Client only. Two distinct packets per stage, same window and no filter.
+    // Client only. After the unfiltered control, isolate each cover at the same address.
+    private boolean selectFace(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, String address) {
+        if (message.sequence == 0) {
+            press(button(window, translated("all")), 1);
+            press(button(window, translated("all_faces")), 1);
+            press(button(window, translated("face.5")), 1);
+            check(
+                SurvivalFilterSmoke.typeCoordinates(window, sync, address)
+                    .onKeyPressed('\r', Keyboard.KEY_RETURN) == Interactable.Result.SUCCESS,
+                "filter exact XYZ");
+            return false;
+        }
+        if (message.sequence == 3) {
+            button(window, translated("all_faces"));
+            check(message.page.total == 9 && message.page.rows.get(7).face == 4, "both faces after reset");
+            System.out.println("GTIE PASS: WEST and NORTH isolated at " + address + ", reset to nine covers");
+            return true;
+        }
+        int face = message.sequence == 1 ? 4 : 2;
+        button(window, translated("no_reading"));
+        check(message.page.total == 1, "unique face");
+        Row row = message.page.rows.get(0);
+        check(
+            address.equals(row.coordinates()) && row.face == face
+                && row.state == State.NO_POWER
+                && row.stored == -1
+                && row.capacity == -1,
+            "combined face, state and coordinate filters");
+        if (face == 4) {
+            press(button(window, translated("face.4")), 1);
+            press(button(window, translated("face.3")), 1);
+            SurvivalFilterSmoke.blank(window, "updating");
+        } else {
+            button(window, translated("face.2"));
+            SurvivalFilterSmoke.reset(window, sync);
+        }
+        return false;
+    }
+
+    // Two distinct packets per stage, same window and no filter.
     private TerminalProtocol previous;
     private int duplicatePages, expandedPages, coldPages;
 
-    boolean observe(GuiContainerWrapper window, TerminalProtocol message, int x, int y, int z, boolean depleted) {
+    boolean observe(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, int x, int y, int z,
+        boolean depleted) {
+        if (coldPages >= 2 && depleted && !SurvivalClientSmoke.KIT)
+            return selectFace(window, sync, message, x + " " + (y + 1) + " " + z);
         int count = message.page.total;
         check(message.sequence == 0 && count >= 1 && count <= 9 && message.page.rows.size() == count, "branch bounds");
         if (message == previous) return depleted && coldPages >= 2;
@@ -139,7 +187,7 @@ final class SurvivalExpansionSmoke {
         if (cold) {
             check(count == 9 && expandedPages >= 2, "lost power before expansion");
             if (++coldPages == 2) System.out.println("GTIE Survival: two NO_POWER pages with nine blank EU cells");
-            return coldPages >= 2 && depleted;
+            return coldPages >= 2 && depleted && SurvivalClientSmoke.KIT;
         }
         check(coldPages == 0, "unexpected restart");
         if (waiting) return false;

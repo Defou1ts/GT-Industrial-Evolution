@@ -248,7 +248,8 @@ public final class SurvivalClientSmoke {
             check(stacks(player, 0), "equipment after BQ retrievals");
             confirmed = 0;
         }
-        if (powerRequested && !depleted) depleted = PAGES ? branch.tick() : power.tick(stale, repair);
+        if (powerRequested && !depleted)
+            depleted = PAGES ? branch.tick(pages.readyForPower) : power.tick(stale, repair);
         if (quests != null && depleted) quests.afterPower(player);
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
@@ -489,7 +490,7 @@ public final class SurvivalClientSmoke {
         if (filter != null && filter.observe(window, sync, page)) return false;
         if (repair != null && repair.expansion != null) {
             repair.verify();
-            return repair.expansion.observe(window, page, x, Y, z + 1, depleted);
+            return repair.expansion.observe(window, sync, page, x, Y, z + 1, depleted);
         }
         check(page.page.total == 1 && page.page.rows.size() == 1, "one sensor");
         Row row = page.page.rows.get(0);
