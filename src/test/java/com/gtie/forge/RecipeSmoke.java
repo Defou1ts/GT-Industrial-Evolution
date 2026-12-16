@@ -146,6 +146,10 @@ final class RecipeSmoke {
     }
 
     boolean craftEquipment(int tick) {
+        // Reject a bad stack in any machine before the first job can withdraw or supply an ingredient.
+        if (tick <= INPUT_TICK) {
+            for (Job job : jobs) job.verifyPreload();
+        }
         boolean done = true;
         for (Job job : jobs) done &= job.tick(tick, 1);
         return done;
@@ -214,6 +218,10 @@ final class RecipeSmoke {
 
     TransceiverInput prepareControllerInput() {
         return controller.prepareInput(2, 2);
+    }
+
+    TransceiverInput prepareTerminalInput() {
+        return terminal.prepareInput(2, 2);
     }
 
     BaseMetaTileEntity coverAssembler() {
@@ -450,13 +458,14 @@ final class RecipeSmoke {
             return windowInput;
         }
 
+        void verifyPreload() {
+            if (windowInput == null) return;
+            check(spent() == 0 && machine.mMaxProgresstime == 0, "premature equipment processing");
+            windowInput.verify(windowInput.count);
+        }
+
         boolean tick(int now, int batches) {
             if (finished) return true;
-            // Check the owner's entire stack through precharge, before supplying any other input.
-            if (windowInput != null && now <= INPUT_TICK) {
-                check(spent() == 0 && machine.mMaxProgresstime == 0, "premature equipment processing");
-                windowInput.verify(windowInput.count);
-            }
             if (now < 25) return false;
             check(now <= duration * batches + 60, "timed out");
             // Wait for input faces to initialize, then precharge with 16 native packets.

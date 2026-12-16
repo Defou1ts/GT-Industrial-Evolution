@@ -64,6 +64,7 @@
 - CONTENT-001a, QUEST-001b and QA-001a now test loading a crafted transceiver through the cable Assembler window. The player returns the other seven to inventory. The test checks both quest timestamps and prevents a second withdrawal when the fixture adds the copper and rubber.
 - CONTENT-001a, QUEST-001b and QA-001a extend the Survival input test to the Monitoring Cover and Configuration Tool. Three LV Assemblers each receive one crafted transceiver through a window. The test checks the five remaining transceivers, three processors and quest progress before powering the machines.
 - CONTENT-001a, QUEST-001b and QA-001a add a Survival test that loads two crafted transceivers through the MV Assembler window for the MK I. The server verifies each right click separately and checks that the same machine delivers the controller.
+- CONTENT-001a, QUEST-001b and QA-001a add a Survival test that loads the last two required transceivers through the terminal Assembler window. It checks all five machines and the spare in the player’s inventory before supplying other ingredients.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

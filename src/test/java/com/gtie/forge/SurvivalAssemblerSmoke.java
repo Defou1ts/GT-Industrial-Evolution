@@ -118,7 +118,7 @@ final class SurvivalAssemblerSmoke {
         this.input = input;
         loading = input != null;
         remaining = loading ? (previous.loading ? previous.remaining : Batch.LV.expected.stackSize) - input.count : 0;
-        // After the MK I arrives, use the terminal's still-empty destination. Leave starter items alone.
+        // Use the terminal's empty hotbar slot on both visits, including after the MK I arrives.
         useSlot = batch == Batch.TERMINAL ? batch.destination : MK;
         check(player.inventory.getStackInSlot(useSlot) == null, "empty slot for Use before " + batch);
         selector = !loading && batch == Batch.COVER ? GTUtility.getIntegratedCircuit(11)
@@ -145,7 +145,8 @@ final class SurvivalAssemblerSmoke {
         }
         boolean expectedRevisit = batch == Batch.CABLE && SurvivalClientSmoke.CABLE_INPUT
             || (batch == Batch.COVER || batch == Batch.TOOL) && SurvivalClientSmoke.LV_INPUT
-            || batch == Batch.CONTROLLER && SurvivalClientSmoke.CONTROLLER_INPUT;
+            || batch == Batch.CONTROLLER && SurvivalClientSmoke.CONTROLLER_INPUT
+            || batch == Batch.TERMINAL && SurvivalClientSmoke.TERMINAL_INPUT;
         check(revisit == (!loading && expectedRevisit), "return to loaded " + batch + " Assembler");
         check(
             player.worldObj.blockExists(x, y, z) && !tile.isUseableByPlayer(player)
@@ -336,7 +337,9 @@ final class SurvivalAssemblerSmoke {
 
     void verifyRemainder(EntityPlayerMP player) {
         check(loading && closed && next == null, "completed transceiver loading");
-        if (SurvivalClientSmoke.CONTROLLER_INPUT)
+        if (SurvivalClientSmoke.TERMINAL_INPUT)
+            check(batch == Batch.TERMINAL && remaining == 1, "all five inputs and one spare transceiver");
+        else if (SurvivalClientSmoke.CONTROLLER_INPUT)
             check(batch == Batch.CONTROLLER && remaining == 3, "three LV inputs and controller pair");
         else if (SurvivalClientSmoke.LV_INPUT) check(batch == Batch.TOOL && remaining == 5, "all three LV inputs");
         verifyRetained(player);

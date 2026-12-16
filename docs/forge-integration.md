@@ -151,6 +151,8 @@ For the [three LV input visits](qa.md#load-transceivers-through-three-lv-assembl
 
 The [controller input test](qa.md#load-two-transceivers-through-the-controller-assembler-window) places two transceivers at `getInputSlot() + 2` after the hull and processor positions. In ModularUI2 2.3.94, `ModularContainer.slotClick` handles an occupied slot separately. A normal right click adds one item when the slot accepts the stack, the item, damage and tags match and there is room. The integrated server checks the machine, cursor and player slot after each click before permitting the next action. The fixture skips the full pair when it adds other inputs.
 
+The [terminal input test](qa.md#load-the-terminal-pair-and-verify-all-five-assemblers) uses the terminal Assembler’s third input for the last pair. Both the GT input and the empty player hotbar slot used to open the window have inventory index 7. Resolve the machine slot by its own handler and use its window-specific slot number. The fixture checks all preloaded machines in a separate pass before it supplies the first job. A missing part in the last machine therefore stops the test before any other job receives ingredients.
+
 ## CONTENT-001b
 
 ### Artwork provenance

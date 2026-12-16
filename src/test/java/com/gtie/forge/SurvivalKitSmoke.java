@@ -175,13 +175,18 @@ final class SurvivalKitSmoke {
                 } else if (SurvivalClientSmoke.CONTROLLER_INPUT && assembler.batch == Batch.TOOL) {
                     assembler = SurvivalAssemblerSmoke
                         .load(player, recipes.prepareControllerInput(), Batch.CONTROLLER, assembler);
+                } else if (SurvivalClientSmoke.TERMINAL_INPUT && assembler.batch == Batch.CONTROLLER) {
+                    assembler = SurvivalAssemblerSmoke
+                        .load(player, recipes.prepareTerminalInput(), Batch.TERMINAL, assembler);
                 } else stage = Stage.EQUIPMENT;
                 break;
             case EQUIPMENT:
+                if (ticks <= RecipeSmoke.INPUT_TICK) {
+                    if (SurvivalClientSmoke.CABLE_INPUT) assembler.verifyRemainder(player);
+                    else check(hasParts(player), "both intermediate stacks before routing");
+                }
                 boolean finished = recipes.craftEquipment(ticks);
                 if (ticks >= RecipeSmoke.INPUT_TICK) check(spareOnly(player), "intermediate balance");
-                else if (SurvivalClientSmoke.CABLE_INPUT) assembler.verifyRemainder(player);
-                else check(hasParts(player), "both intermediate stacks before routing");
                 if (!finished) return false;
                 balances = recipes.balances();
                 if (SurvivalClientSmoke.CABLE_WINDOW) {
