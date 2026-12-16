@@ -459,11 +459,20 @@ Baseline [a4554e8](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/a4
 
 Last dev game batch on 16 December, 20:42–20:58 UTC. Both loopback servers passed seven recipes. The quest server passed all twelve BQ tasks. JDK 21 passed 448 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, all 25 tests and reobfuscation on 6bb947c. Both local JARs matched all three locale files and excluded smoke classes and server data. The dev profile still reports 122 missing textures and GT-ERR-01 for IC2 rubber. Check free space before creating more worlds.
 
+## 16 December · inspecting multi-cover machines
+
+Baseline 15ade3c passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49903767892) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49903786458) after a repository timeout. Two subtasks completed in [d2313ff](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/d2313ffcae5cb8db36fa22f23d4ca7e9db334b5b). Keep #4 and #6 open for multiplayer, claims and load testing. No new requests or save fields.
+
+- **NET-004g**. One [tool inspection](forge-integration.md#net-004g) lists the authorized faces of the selected MK I, inspected face first. Both loopback servers verified WEST and NORTH after chat serialization. EAST was installed but unbound. Removing NORTH or denying access to it left only WEST. Denied WEST and visitor probes returned no list. Charge, original sample, sensor count and loaded chunks were unchanged.
+- **GUI-001n**. Right-click a position to view the host, then the desired cover, then the host again. In [Survival expansion](qa.md#survival-network-expansion) RU, EN and DE all passed 9 → 2 → WEST → 2 → 9 in the same window. Pending clicks were ignored and EU stayed blank after depletion. The test calls the live widget handlers. Physical mouse targeting and the tool reply on a connected client remain unverified.
+
+Last dev batch on 16 December, 21:35–21:46 UTC. Both dedicated runs used Forge fake players and passed seven recipes each. The quest server passed all 12 BQ tasks. The three integrated saves each retained 12 completions, both inventories, 21 node IDs and 960/2094/0 EU in the original macerator, buffer and MK I after 456 paid ticks. Parts, power and expansion were staged. JDK 21 passed 448 network and 13 milestone assertions. Clean Gradle 9.3.1 with JDK 25 passed Spotless, all 25 tests and reobfuscation. Both local JARs matched the three locale files and excluded the smoke fixtures and server data. The dev profile still reports 122 missing textures, GT-ERR-01 for IC2 rubber and OpenGL 1282 in RU/EN. Check free space before creating another disposable world.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004g · locate linked covers on a multi-face host** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). Let the owner inspecting a linked Monitoring Cover identify which faces of this machine report to the selected MK I in one tool use. Verify two faces on one host, an unlinked or differently bound face, removal and denied access. Return only verified faces authorized for that actor. Keep edge binding, sneak-unbind and center diagnostics intact, use EN/RU/DE and avoid extra polls, EU cost or chunk loads.
+**NET-003i · inspect reciprocal cable connections** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). At a junction, let the owner inspect a bound Data Cable with the selected MK I to see which sides actually connect to loaded members of that network. Check reciprocal masks, permissions on both sides, a missing branch, unload and rejoin. Preserve upstream break hints. No extra traversal, polling, chunk loads or EU. Localize in EN/RU/DE.
 
 ## Batched QA queue
 
