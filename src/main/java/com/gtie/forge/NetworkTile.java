@@ -9,6 +9,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -67,16 +68,14 @@ abstract class NetworkTile extends TileEntity {
         return nodeId;
     }
 
-    boolean bind(UUID actor, IndustrialNetwork network) {
+    BindResult bind(UUID actor, IndustrialNetwork network) {
         if (nodeId == null || worldObj == null || loadedAt(worldObj, xCoord, yCoord, zCoord, kind) != this)
-            return false;
+            return BindResult.REJECTED;
         IndustrialNetwork previous = network();
-        if (previous != null && previous.isLoaded(nodeId)) return false;
-        boolean bound = kind == Kind.CABLE ? network.bindAdjacentCable(actor, owner, node())
-            : network.bindAdjacentTerminal(actor, owner, node());
-        if (!bound) return false;
-        link = new WeakReference<>(network);
-        return true;
+        if (previous != null && previous.isLoaded(nodeId)) return BindResult.REJECTED;
+        BindResult result = network.bindEndpoint(actor, owner, node());
+        if (result == BindResult.BOUND) link = new WeakReference<>(network);
+        return result;
     }
 
     // Called only for a declared member resolved by loadedAt in the controller's world.
@@ -130,7 +129,7 @@ abstract class NetworkTile extends TileEntity {
         return link == null ? null : link.get();
     }
 
-    private Node node() {
+    Node node() {
         Pos pos = new Pos(worldObj.provider.dimensionId, xCoord, yCoord, zCoord);
         return new Node(nodeId, kind, pos, faces);
     }

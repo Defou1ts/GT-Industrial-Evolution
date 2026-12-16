@@ -139,7 +139,9 @@ final class TerminalSmoke {
         owner.setPosition(tile.xCoord + 8.5, tile.yCoord + 0.5, tile.zCoord + 0.5);
         require(session != null && session.valid(owner), "eight blocks");
         owner.setPosition(tile.xCoord + 8.51, tile.yCoord + 0.5, tile.zCoord + 0.5);
-        require(!session.valid(owner), "out of range");
+        require(
+            !session.valid(owner) && "gtie.terminal.denied".equals(TerminalSession.recovery(owner, tile)),
+            "out of range");
         owner.setPosition(x, y, z);
         require(!session.valid(owner), "return cannot resurrect session");
         session = TerminalSession.open(owner, tile);

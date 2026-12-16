@@ -14,6 +14,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -208,9 +209,15 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     }
 
     /** Server-side topology operation. Player interaction checks belong to the tool. */
+    BindResult bindEndpoint(UUID actor, NetworkTile endpoint) {
+        if (!canConfigure(actor) || endpoint.getWorldObj() != getBaseMetaTileEntity().getWorld())
+            return BindResult.REJECTED;
+        return endpoint.bind(actor, network);
+    }
+
     boolean bindCable(UUID actor, Pos pos) {
         DataCableTile cable = editableCable(actor, pos);
-        return cable != null && cable.bind(actor, network);
+        return cable != null && cable.bind(actor, network) == BindResult.BOUND;
     }
 
     boolean unbindCable(UUID actor, Pos pos) {
@@ -262,13 +269,18 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
                 sensor -> telemetry.verified(current, sensor) != null);
     }
 
+    boolean matchesDeclaration(IndustrialNetwork expected) {
+        return invalidIdentity == null && expected.id()
+            .equals(controllerId) && (expected.controllerLoaded() ? serves(expected) : network == null);
+    }
+
     boolean serves(IndustrialNetwork expected) {
         return network == expected && canConfigure(expected.owner());
     }
 
     boolean configureTerminal(UUID actor, TerminalTile terminal, boolean remove) {
         if (!canConfigure(actor) || terminal.getWorldObj() != getBaseMetaTileEntity().getWorld()) return false;
-        return remove ? terminal.unbind(actor, network) : terminal.bind(actor, network);
+        return remove ? terminal.unbind(actor, network) : terminal.bind(actor, network) == BindResult.BOUND;
     }
 
     boolean configureSensor(UUID actor, Pos pos, ForgeDirection face, boolean remove) {

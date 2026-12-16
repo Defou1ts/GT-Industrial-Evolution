@@ -45,7 +45,7 @@ final class TerminalUI implements UIFactory<GuiData> {
         cooldown.put(player, tick + TerminalSession.INTERVAL);
         TerminalSession session = TerminalSession.open(player, tile);
         if (session == null) {
-            ServerInteractionItem.tell(player, "gtie.terminal.denied");
+            ServerInteractionItem.tell(player, TerminalSession.recovery(player, tile));
             return;
         }
         GuiManager.open(this, new Opening(player, session), player);

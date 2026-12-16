@@ -86,7 +86,8 @@ public final class NetworkRegistry {
         }
     }
 
-    private boolean available(Node node) {
+    /** Both UUID and position must be free. A failed owner lookup alone cannot prove this. */
+    public boolean available(Node node) {
         Pos p = node.pos;
         return valid(node.id) && p.y >= 0
             && p.y < 256

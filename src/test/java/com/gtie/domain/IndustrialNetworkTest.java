@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -85,6 +86,9 @@ public final class IndustrialNetworkTest {
                 throw new AssertionError("Premature cable limit at " + x);
         }
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 257, 64, 0, 63)), "Cable cap");
+        check(
+            n.bindEndpoint(owner, owner, node(Kind.CABLE, 257, 64, 0, 63)) == BindResult.FULL,
+            "Exhausted cable slots");
         check(n.freeSlots(owner).cables == 0 && n.freeSlots(owner).terminals == 4, "Cable cap after terminal removal");
         Node tail = node(Kind.SENSOR, 257, 64, 0, Face.WEST.mask());
         n.bind(owner, tail);
@@ -777,6 +781,57 @@ public final class IndustrialNetworkTest {
             "Server stop discards recovery work");
     }
 
+    private static void terminalRecovery() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63), cable = node(Kind.CABLE, 1, 64, 0, 63);
+        Node terminal = node(Kind.TERMINAL, 2, 64, 0, 63);
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        IndustrialNetwork n = registry.activate(owner, root);
+        check(n.bindEndpoint(owner, owner, terminal) == BindResult.UPDATING, "No path advice during rebuild");
+        n.beginTopologyTick(1);
+        check(n.bindEndpoint(visitor, owner, terminal) == BindResult.REJECTED, "No path hint to visitor");
+        check(n.bindEndpoint(owner, visitor, terminal) == BindResult.REJECTED, "No hint on foreign endpoint");
+        check(n.bindEndpoint(owner, owner, terminal) == BindResult.NO_PATH, "Missing adjacent conductor");
+        check(n.bindEndpoint(owner, owner, node(Kind.CABLE, 3, 64, 0, 63)) == BindResult.NO_PATH, "Cable gap");
+        check(
+            registry.available(terminal) && edits[0] == 1 && n.freeSlots(owner).terminals == 4,
+            "Failed connections reserve nothing");
+        check(
+            n.bindEndpoint(owner, owner, cable) == BindResult.BOUND
+                && n.bindEndpoint(owner, owner, terminal) == BindResult.BOUND
+                && n.connected(terminal.id),
+            "Retry in order");
+        Node copy = new Node(terminal.id, Kind.TERMINAL, new Pos(0, 3, 64, 0), 63);
+        Node replacement = node(Kind.TERMINAL, 2, 64, 0, 63);
+        check(!registry.available(copy) && !registry.available(replacement), "Conflict is not an unbound terminal");
+        check(
+            n.bindEndpoint(owner, owner, copy) == BindResult.REJECTED
+                && n.bindEndpoint(owner, owner, replacement) == BindResult.REJECTED,
+            "No hints for conflicts");
+        check(!n.confirmedTerminalSplit(owner, terminal), "Intact terminal");
+        n.setLoaded(cable.id, false);
+        check(
+            n.topologyReady() && !n.connected(terminal.id) && !n.confirmedTerminalSplit(owner, terminal),
+            "Unloaded cable is not a proven break");
+        n.unbind(owner, cable.id);
+        check(!n.confirmedTerminalSplit(owner, terminal), "Diagnostic never advances dirty traversal");
+        n.beginTopologyTick(2);
+        check(
+            n.confirmedTerminalSplit(owner, terminal) && !n.confirmedTerminalSplit(visitor, terminal)
+                && !n.confirmedTerminalSplit(owner, replacement)
+                && !n.confirmedTerminalSplit(owner, copy)
+                && !n.confirmedTerminalSplit(owner, new Node(terminal.id, terminal.kind, terminal.pos, 1)),
+            "Only the owner and exact terminal can confirm a split");
+        check(
+            edits[0] == 4 && n.bindEndpoint(owner, owner, cable) == BindResult.BOUND
+                && n.connected(terminal.id)
+                && !n.confirmedTerminalSplit(owner, terminal),
+            "Repair clears split without terminal edits");
+        n.deactivate();
+        check(registry.find(owner, terminal) == n && !n.confirmedTerminalSplit(owner, terminal), "Wait on cold root");
+    }
+
     private static void terminalSelectors(TerminalProtocol initial) {
         for (State state : State.values()) {
             TerminalQuery single = TerminalQuery.of("", state);
@@ -1139,6 +1194,12 @@ public final class IndustrialNetworkTest {
         n.beginTopologyTick(8);
         n.beginTopologyTick(9);
         check(!n.bindAdjacentTerminal(owner, owner, node(Kind.TERMINAL, 3, 63, 0, 63)), "Fifth denied");
+        Node fifth = node(Kind.TERMINAL, 3, 63, 0, 63);
+        check(
+            n.bindEndpoint(owner, owner, fifth) == BindResult.FULL
+                && n.bindEndpoint(other, owner, fifth) == BindResult.REJECTED
+                && n.bindEndpoint(owner, owner, terminal) == BindResult.REJECTED,
+            "Limit only for a valid new terminal");
         IndustrialNetwork.FreeSlots full = n.freeSlots(owner);
         check(full.sensors == 0 && full.terminals == 0 && full.cables == 224, "Independent sensor and terminal caps");
         n.setPowered(true);
@@ -1290,6 +1351,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         liveCables();
+        terminalRecovery();
         terminalPages();
         terminalRecipeObservation();
         terminalCoordinates();

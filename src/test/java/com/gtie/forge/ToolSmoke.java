@@ -58,6 +58,8 @@ public final class ToolSmoke {
     private UUID sensorId;
     private Snapshot heldSample;
     private TerminalSmoke terminal, grouped;
+    private TerminalTile branch;
+    private Object branchBinding;
     private byte[] missingQuery;
     private int ticks, waiting, settle, lowPowerTicks;
     private NBTTagCompound cableTag;
@@ -232,7 +234,10 @@ public final class ToolSmoke {
                     .loadNBTData(original);
                 click(stranger, x, false, "gtie.tool.denied");
                 require(stranger.args.length == 0, "no slot counts for visitor");
-                click(owner, x, false, "gtie.tool.selected");
+                click(owner, x + 2, false, "gtie.tool.no_path");
+                require(
+                    far.network() == null && root.freeSlots(owner.getUniqueID()).cables == 256,
+                    "out-of-order cable reserved a slot");
                 click(owner, x + 1, false, null);
                 require(!near.connected(), "rate limit");
                 break;
@@ -343,6 +348,12 @@ public final class ToolSmoke {
             case 77:
                 expect(State.IDLE);
                 place(new ItemStack(GtieMod.terminal), x - 1);
+                TerminalTile fresh = (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL);
+                hint(stranger, fresh, "denied");
+                hint(owner, fresh, "setup");
+                require(
+                    fresh.network() == null && root.freeSlots(owner.getUniqueID()).terminals == 4,
+                    "setup hint changed membership");
                 click(owner, x - 1, false, "gtie.tool.terminal_bound");
                 break;
             case 78:
@@ -440,6 +451,7 @@ public final class ToolSmoke {
                         && disabled.stored > 0,
                     "disabled controller in filtered terminal");
                 terminal.unload();
+                hint(owner, (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL), "rejoin");
                 checkSensorPower("disabled");
                 System.out.println("GTIE PASS: cover detected 1 EU shortfall and disabled MK I, visitor denied");
                 controller.enableWorking();
@@ -453,6 +465,17 @@ public final class ToolSmoke {
                 place(ItemList.Machine_MV_Macerator.get(1L), x + 3);
                 break;
             case 99:
+                ItemStack extra = new ItemStack(GtieMod.terminal);
+                require(
+                    world.isAirBlock(x + 1, Y, z + 1) && ((ItemBlock) extra.getItem())
+                        .placeBlockAt(extra, owner, world, x + 1, Y, z + 1, 1, 0.5F, 1, 0.5F, 0),
+                    "place branch terminal");
+                branch = (TerminalTile) NetworkTile.loadedAt(world, x + 1, Y, z + 1, Kind.TERMINAL);
+                require(
+                    branch != null && root.configureTerminal(owner.getUniqueID(), branch, false)
+                        && TerminalSession.open(owner, branch) != null,
+                    "open branch terminal");
+                branchBinding = branch.binding();
                 farBinding = far.binding();
                 click(owner, x + 2, false, "gtie.tool.link_ok");
                 require(far.connected() && far.binding() == farBinding, "probe left cable connected");
@@ -461,14 +484,25 @@ public final class ToolSmoke {
                 click(owner, x + 1, true, "gtie.tool.unbound");
                 break;
             case 107:
+                hint(stranger, branch, "denied");
+                hint(owner, branch, "split");
+                require(branch.binding() == branchBinding && !branch.connected(), "split hint changed binding");
                 click(owner, x + 2, false, "gtie.tool.link_split");
                 require(!far.connected() && far.binding() == farBinding, "probe preserved split membership");
                 click(stranger, x + 2, false, "gtie.tool.select");
                 break;
             case 111:
+                owner.capabilities.allowEdit = false;
+                hint(owner, branch, "denied");
+                owner.capabilities.allowEdit = true;
                 click(owner, x + 1, false, "gtie.tool.bound");
                 break;
             case 115:
+                require(
+                    branch.binding() == branchBinding && TerminalSession.open(owner, branch) != null,
+                    "repair reopens the same terminal");
+                require(world.setBlockToAir(x + 1, Y, z + 1), "remove branch terminal");
+                require("gtie.terminal.denied".equals(TerminalSession.recovery(owner, branch)), "removed tile hint");
                 click(owner, x + 2, false, "gtie.tool.link_ok");
                 require(
                     far.connected() && far.binding() == farBinding && farId.equals(far.nodeId()),
@@ -535,6 +569,7 @@ public final class ToolSmoke {
                 System.out.println("GTIE PASS: owner cover probe, idle, no power, split, same sensor recovered");
                 root.onUnload();
                 terminal.checkRevoked();
+                hint(owner, (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL), "rejoin");
                 require(!far.connected() && snapshot() == null, "controller unload retained live state");
                 require(
                     world.setBlockToAir(x, Y, z) && !far.connected() && snapshot() == null,
@@ -549,6 +584,8 @@ public final class ToolSmoke {
                 placeController();
                 break;
             case 164:
+                hint(owner, (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL), "setup");
+                System.out.println("GTIE PASS: terminal setup, rejoin, private split and repair, cable retry");
                 click(owner, x + 1, false, "gtie.tool.select");
                 require(!near.connected(), "replaced controller invalidates selection");
                 MinecraftForge.EVENT_BUS.unregister(this);
@@ -564,6 +601,26 @@ public final class ToolSmoke {
                 break;
         }
         return false;
+    }
+
+    private void hint(Tester player, TerminalTile tile, String expected) {
+        ItemStack held = player.getHeldItem();
+        player.inventory.mainInventory[player.inventory.currentItem] = null;
+        player.setSneaking(false);
+        player.last = null;
+        Object window = player.openContainer;
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        boolean handled = player.theItemInWorldManager
+            .activateBlockOrUseItem(player, world, null, tile.xCoord, tile.yCoord, tile.zCoord, 1, 0.5F, 1, 0.5F);
+        player.inventory.mainInventory[player.inventory.currentItem] = held;
+        require(
+            handled && ("gtie.terminal." + expected).equals(player.last)
+                && player.args.length == 0
+                && player.openContainer == window
+                && world.getChunkProvider()
+                    .getLoadedChunkCount() == chunks,
+            "tick " + ticks + " expected private hint " + expected + " got " + player.last);
     }
 
     private TerminalSmoke openTerminal() {

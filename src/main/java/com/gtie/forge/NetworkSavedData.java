@@ -38,13 +38,27 @@ public final class NetworkSavedData extends WorldSavedData {
         return registry == null ? null : registry.find(actor, node);
     }
 
+    /** No allocation of save data on a first click. A locked or unreadable file is never an empty registry. */
+    static boolean unreserved(World world, Node node) {
+        if (world == null || world.isRemote) return false;
+        WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
+        if (stored == null) return absent(world);
+        if (!(stored instanceof NetworkSavedData)) return false;
+        NetworkRegistry registry = ((NetworkSavedData) stored).registry;
+        return registry != null && registry.available(node);
+    }
+
+    private static boolean absent(World world) {
+        File file = world.getSaveHandler()
+            .getMapFileFromName(KEY);
+        return file != null && Files.notExists(file.toPath());
+    }
+
     static NetworkRegistry get(World world) {
         if (world == null || world.isRemote) return null;
         WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
         if (stored != null) return stored instanceof NetworkSavedData ? ((NetworkSavedData) stored).registry : null;
-        File file = world.getSaveHandler()
-            .getMapFileFromName(KEY);
-        if (file == null || !Files.notExists(file.toPath())) return null;
+        if (!absent(world)) return null;
         NetworkSavedData data = new NetworkSavedData(KEY);
         data.registry = new NetworkRegistry(data::markDirty);
         world.setItemData(KEY, data);

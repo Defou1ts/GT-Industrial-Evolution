@@ -14,6 +14,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.ControllerPower;
+import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.FreeSlots;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
@@ -82,19 +83,34 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return tell(player, "gtie.tool.select");
         }
         boolean remove = player.isSneaking();
-        if (!remove && !selected.topologyReady()) return tell(player, "gtie.tool.updating");
         if (!remove && endpoint) {
             NetworkTile member = (NetworkTile) tile;
-            if (member.boundTo(actor, selected))
+            if (member.boundTo(actor, selected)) {
+                if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
                 return tell(player, member.connected() ? "gtie.tool.link_ok" : "gtie.tool.link_split");
+            }
+            boolean terminal = member instanceof TerminalTile;
+            BindResult result = selected.bindEndpoint(actor, member);
+            switch (result) {
+                case BOUND:
+                    return tell(player, terminal ? "gtie.tool.terminal_bound" : "gtie.tool.bound");
+                case FULL:
+                    return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
+                case NO_PATH:
+                    return tell(player, "gtie.tool.no_path");
+                case UPDATING:
+                    return tell(player, "gtie.tool.updating");
+                default:
+                    return tell(player, terminal ? "gtie.tool.terminal_rejected" : "gtie.tool.rejected");
+            }
         }
         if (tile instanceof TerminalTile) {
-            if (!selected.configureTerminal(actor, (TerminalTile) tile, remove))
-                return tell(player, "gtie.tool.terminal_rejected");
-            return tell(player, remove ? "gtie.tool.terminal_unbound" : "gtie.tool.terminal_bound");
+            boolean removed = selected.configureTerminal(actor, (TerminalTile) tile, true);
+            return tell(player, removed ? "gtie.tool.terminal_unbound" : "gtie.tool.terminal_rejected");
         }
         if (sensor) {
             if (!remove) {
+                if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
                 SensorStatus status = selected.inspectSensor(actor, pos, face);
                 if (status != null) return reportSensor(player, status, selected);
             }
@@ -106,10 +122,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             }
             return tell(player, remove ? "gtie.tool.sensor_unbound" : "gtie.tool.sensor_bound");
         }
-        if (remove) {
-            return tell(player, selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
-        }
-        return tell(player, selected.bindCable(actor, pos) ? "gtie.tool.bound" : "gtie.tool.rejected");
+        return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
     }
 
     private static boolean reportSensor(EntityPlayer player, SensorStatus status, MTEIndustrialController selected) {

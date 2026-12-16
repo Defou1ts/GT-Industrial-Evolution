@@ -11,6 +11,7 @@ import com.cleanroommc.modularui.screen.ModularContainer;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalProtocol;
 import com.gtie.domain.TerminalQuery;
@@ -64,25 +65,55 @@ final class TerminalSession {
         return session.valid(player) ? session : null;
     }
 
+    private static boolean localOwner(EntityPlayerMP player, TerminalTile tile) {
+        World world = player.worldObj;
+        if (tile == null || tile.nodeId() == null
+            || !tile.ownedBy(player.getUniqueID())
+            || world == null
+            || world.isRemote
+            || tile.getWorldObj() != world
+            || player.dimension != world.provider.dimensionId
+            || !player.isEntityAlive()
+            || !player.capabilities.allowEdit) return false;
+        int x = tile.xCoord, y = tile.yCoord, z = tile.zCoord;
+        return player.getDistanceSq(x + 0.5, y + 0.5, z + 0.5) <= 64
+            && NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL) == tile
+            && world.canMineBlock(player, x, y, z);
+    }
+
+    /** Called only after an opening fails. Never select, activate or rebind a network here. */
+    static String recovery(EntityPlayerMP player, TerminalTile tile) {
+        String denied = "gtie.terminal.denied", waiting = "gtie.terminal.rejoin";
+        if (!localOwner(player, tile)) return denied;
+        World world = player.worldObj;
+        UUID actor = player.getUniqueID();
+        Node node = tile.node();
+        IndustrialNetwork saved = NetworkSavedData.declared(world, actor, node);
+        IndustrialNetwork live = tile.network();
+        if (saved == null) {
+            if (live != null && live.isLoaded(node.id)) return denied;
+            return NetworkSavedData.unreserved(world, node) ? "gtie.terminal.setup" : denied;
+        }
+        if ((live != null && live != saved) || (saved.isLoaded(node.id) && live == null)) return denied;
+        Pos pos = saved.controllerPosition();
+        if (!world.blockExists(pos.x, pos.y, pos.z)) return saved.controllerLoaded() ? denied : waiting;
+        IGregTechTileEntity base = GtTelemetryAdapter.ownedMachine(world, pos, actor);
+        if (base == null || !(base.getMetaTileEntity() instanceof MTEIndustrialController)
+            || !((MTEIndustrialController) base.getMetaTileEntity()).matchesDeclaration(saved)) return denied;
+        return saved.confirmedTerminalSplit(actor, node) ? "gtie.terminal.split" : waiting;
+    }
+
     boolean valid(EntityPlayer actor) {
         if (actor != player || closed) return false;
-        int x = tile.xCoord, y = tile.yCoord, z = tile.zCoord;
-        closed = !(player.isEntityAlive() && player.worldObj == world
-            && !world.isRemote
-            && player.dimension == world.provider.dimensionId
-            && player.getDistanceSq(x + 0.5, y + 0.5, z + 0.5) <= 64
+        closed = !(player.worldObj == world && localOwner(player, tile)
             && tile.binding() == binding
             && tile.network() == network
             && endpoint != null
             && network.node(tile.nodeId()) == endpoint
             && endpoint.kind == Kind.TERMINAL
-            && x == endpoint.pos.x
-            && y == endpoint.pos.y
-            && z == endpoint.pos.z
-            && tile.ownedBy(player.getUniqueID())
-            && NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL) == tile
-            && world.canMineBlock(player, x, y, z)
-            && player.capabilities.allowEdit
+            && tile.xCoord == endpoint.pos.x
+            && tile.yCoord == endpoint.pos.y
+            && tile.zCoord == endpoint.pos.z
             && root.serves(network)
             && network.connected(tile.nodeId()));
         return !closed;

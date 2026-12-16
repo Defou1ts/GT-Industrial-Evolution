@@ -255,11 +255,12 @@ public final class IndustrialNetwork {
 
     /** Explicit live placement. The caller resolves the tile and its owner from a loaded server world. */
     public boolean bindAdjacentCable(UUID actor, UUID placedBy, Node cable) {
-        return cable != null && cable.kind == Kind.CABLE && bindAdjacent(actor, placedBy, cable);
+        return cable != null && cable.kind == Kind.CABLE && bindAdjacent(actor, placedBy, cable) == BindResult.BOUND;
     }
 
     public boolean bindAdjacentSensor(UUID actor, UUID machineOwner, Node sensor) {
-        return sensor != null && sensor.kind == Kind.SENSOR && bindAdjacent(actor, machineOwner, sensor);
+        return sensor != null && sensor.kind == Kind.SENSOR
+            && bindAdjacent(actor, machineOwner, sensor) == BindResult.BOUND;
     }
 
     /** A repair hint for a rejected installation. Only consult this controller's completed graph. */
@@ -279,25 +280,43 @@ public final class IndustrialNetwork {
     }
 
     public boolean bindAdjacentTerminal(UUID actor, UUID placedBy, Node terminal) {
-        return terminal != null && terminal.kind == Kind.TERMINAL && bindAdjacent(actor, placedBy, terminal);
+        return terminal != null && terminal.kind == Kind.TERMINAL
+            && bindAdjacent(actor, placedBy, terminal) == BindResult.BOUND;
     }
 
-    private boolean bindAdjacent(UUID actor, UUID placedBy, Node node) {
-        if (!canEdit(actor) || !canEdit(placedBy) || !controllerLoaded()) return false;
+    public enum BindResult {
+        BOUND,
+        REJECTED,
+        FULL,
+        NO_PATH,
+        UPDATING
+    }
+
+    /** Return the cause from the same attempt. Conflicting identities must not reveal capacity or topology. */
+    public BindResult bindEndpoint(UUID actor, UUID placedBy, Node node) {
+        if (node == null || (node.kind != Kind.CABLE && node.kind != Kind.TERMINAL)) return BindResult.REJECTED;
+        return bindAdjacent(actor, placedBy, node);
+    }
+
+    private BindResult bindAdjacent(UUID actor, UUID placedBy, Node node) {
+        if (!canEdit(actor) || !canEdit(placedBy) || !controllerLoaded()) return BindResult.REJECTED;
         Node existing = nodes.get(node.id);
         if (existing != null) {
-            if (loaded.contains(node.id) || !existing.matches(node)) return false;
-        } else if (!canInsert(node) || !hasRoom(node.kind)) return false;
-        if (!topologyReady()) return false;
+            if (loaded.contains(node.id) || !existing.matches(node)) return BindResult.REJECTED;
+        } else {
+            if (!canInsert(node)) return BindResult.REJECTED;
+            if (!hasRoom(node.kind)) return BindResult.FULL;
+        }
+        if (!topologyReady()) return BindResult.UPDATING;
         for (Face face : Face.values()) {
             Node other = reciprocalNeighbor(node, face);
             if (other != null && other.conducts() && reachable.contains(other.id)) {
                 if (existing == null) insert(node);
                 setLoaded(node.id, true);
-                return true;
+                return BindResult.BOUND;
             }
         }
-        return false;
+        return BindResult.NO_PATH;
     }
 
     public Pos controllerPosition() {
@@ -539,6 +558,19 @@ public final class IndustrialNetwork {
                 .removeIf(e -> e.getValue().seenAt < 0 && reachable.contains(e.getKey()));
         }
         return !dirty;
+    }
+
+    /** Do not advance traversal or diagnose a break while a cable could still rejoin. */
+    public boolean confirmedTerminalSplit(UUID actor, Node terminal) {
+        if (!canEdit(actor) || terminal == null
+            || terminal.kind != Kind.TERMINAL
+            || !terminal.matches(nodes.get(terminal.id))
+            || dirty
+            || !controllerLoaded()
+            || !loaded.contains(terminal.id)
+            || reachable.contains(terminal.id)) return false;
+        for (Node offline : pending.keySet()) if (offline.kind == Kind.CABLE) return false;
+        return true;
     }
 
     public boolean connected(UUID id) {

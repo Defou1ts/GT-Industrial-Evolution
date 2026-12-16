@@ -25,6 +25,7 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -84,7 +85,9 @@ public final class SurvivalClientSmoke {
         PLACE_MK(-1, MK, Y - 1),
         PLACE_CABLE(0, CABLE, Y - 1),
         PLACE_TERMINAL(TERMINAL_X, TERMINAL_Z, TERMINAL, Y - 1),
+        OPEN_UNBOUND(TERMINAL_X, TERMINAL_Z, MK, Y),
         SELECT(-1, TOOL, Y),
+        BIND_EARLY(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         BIND_CABLE(0, TOOL, Y),
         BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         OPEN_EMPTY(TERMINAL_X, TERMINAL_Z, MK, Y),
@@ -113,8 +116,30 @@ public final class SurvivalClientSmoke {
         }
     }
 
-    private static final Action[] ACTIONS = REPAIR ? Action.values()
-        : Arrays.copyOf(Action.values(), Action.REPLACE.ordinal());
+    private static final List<Action> ACTIONS = actions();
+
+    private static List<Action> actions() {
+        List<Action> actions = new ArrayList<>(Arrays.asList(Action.values()));
+        if (!REPAIR) actions.subList(actions.indexOf(Action.REPLACE), actions.size())
+            .clear();
+        // Only the basic placement profile intentionally opens and binds out of order.
+        if (SurvivalPowerSmoke.RECIPE || PAGES || Boolean.getBoolean("gtie.survivalNei")) {
+            actions.remove(Action.OPEN_UNBOUND);
+            actions.remove(Action.BIND_EARLY);
+        }
+        return actions;
+    }
+
+    private volatile boolean setupHint, pathHint;
+    private UUID unboundId;
+
+    @SubscribeEvent
+    public void chat(ClientChatReceivedEvent event) {
+        if (!ACTIONS.contains(Action.OPEN_UNBOUND) || event.message == null) return;
+        String text = event.message.getUnformattedText();
+        if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
+        if (text.equals(I18n.format("gtie.tool.no_path")) && !text.equals("gtie.tool.no_path")) pathHint = true;
+    }
 
     // The server publishes coordinates and identity once, then acknowledges each interaction after it settles.
     private volatile int confirmed = -1;
@@ -166,8 +191,8 @@ public final class SurvivalClientSmoke {
             assembler.interact(event);
             return;
         }
-        check(confirmed >= 0 && clicks == confirmed && clicks < ACTIONS.length, "unexpected server click");
-        Action target = ACTIONS[clicks];
+        check(confirmed >= 0 && clicks == confirmed && clicks < ACTIONS.size(), "unexpected server click");
+        Action target = ACTIONS.get(clicks);
         check(
             owner.equals(event.entityPlayer.getUniqueID()) && event.entityPlayer.inventory.currentItem == target.slot
                 && event.x == x + target.offset
@@ -253,7 +278,7 @@ public final class SurvivalClientSmoke {
         if (quests != null && depleted) quests.afterPower(player);
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
-        Action action = ACTIONS[confirmed];
+        Action action = ACTIONS.get(confirmed);
         check(stacks(player, clicks), "server counts after " + action);
         BaseMetaTileEntity base = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
         check(
@@ -263,16 +288,28 @@ public final class SurvivalClientSmoke {
         DataCableTile cable = DataCableTile.loadedAt(world, x, Y, z);
         TerminalTile terminal = (TerminalTile) NetworkTile
             .loadedAt(world, x + TERMINAL_X, Y, z + TERMINAL_Z, Kind.TERMINAL);
-        if (clicks > Action.PLACE_CABLE.ordinal()) check(cable != null && cable.ownedBy(owner), "cable owner");
-        if (clicks > Action.PLACE_TERMINAL.ordinal())
+        if (clicks > ACTIONS.indexOf(Action.PLACE_CABLE)) check(cable != null && cable.ownedBy(owner), "cable owner");
+        if (clicks > ACTIONS.indexOf(Action.PLACE_TERMINAL))
             check(terminal != null && terminal.ownedBy(owner), "terminal owner");
+        if (action == Action.OPEN_UNBOUND || action == Action.BIND_EARLY) {
+            if (action == Action.OPEN_UNBOUND) unboundId = terminal.nodeId();
+            check(
+                unboundId.equals(terminal.nodeId()) && terminal.binding() == null
+                    && player.openContainer == player.inventoryContainer
+                    && ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner).terminals == 4,
+                "hint must not bind or open the terminal");
+        }
+        if (action == Action.BIND_TERMINAL && unboundId != null) {
+            check(unboundId.equals(terminal.nodeId()), "retry the original terminal");
+            System.out.println("GTIE PASS: localized setup and path hints, original terminal bound on retry");
+        }
         if (action == Action.REPLACE) {
             repair.placed(cable);
-        } else if (clicks > Action.BIND_CABLE.ordinal()) check(cable.connected(), "tool cable binding");
-        if (clicks > Action.BIND_TERMINAL.ordinal() && action != Action.REPLACE) {
+        } else if (clicks > ACTIONS.indexOf(Action.BIND_CABLE)) check(cable.connected(), "tool cable binding");
+        if (clicks > ACTIONS.indexOf(Action.BIND_TERMINAL) && action != Action.REPLACE) {
             IndustrialNetwork network = terminal.network();
             MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
-            boolean bound = clicks > Action.BIND_SENSOR.ordinal();
+            boolean bound = clicks > ACTIONS.indexOf(Action.BIND_SENSOR);
             check(
                 terminal.connected() && network == cable.network()
                     && network.canEdit(owner)
@@ -281,8 +318,8 @@ public final class SurvivalClientSmoke {
                     && network.sensorCount() == (bound ? 1 : 0)
                     && root.serves(network),
                 "one connected network");
-            if (clicks > Action.INSTALL.ordinal()) verifyCover(world);
-            if (bound && clicks <= Action.OPEN_SENSOR.ordinal() + 1) {
+            if (clicks > ACTIONS.indexOf(Action.INSTALL)) verifyCover(world);
+            if (bound && clicks <= ACTIONS.indexOf(Action.OPEN_SENSOR) + 1) {
                 Snapshot sample = root.sensorSnapshot(owner, sensor);
                 check(
                     network.connected(sensor) && sample != null
@@ -326,7 +363,7 @@ public final class SurvivalClientSmoke {
             check(host.hasCoverAtSide(face) == (face == ForgeDirection.NORTH), "cover on north face only");
         Node installed = new GtTelemetryAdapter(world, owner).sensorAt(new Pos(0, x, Y, z + 1), ForgeDirection.NORTH);
         check(installed != null, "installed monitoring cover");
-        if (ACTIONS[confirmed] == Action.INSTALL) sensor = installed.id;
+        if (ACTIONS.get(confirmed) == Action.INSTALL) sensor = installed.id;
         check(installed.id.equals(sensor), "original sensor identity");
     }
 
@@ -359,14 +396,15 @@ public final class SurvivalClientSmoke {
     }
 
     static boolean deployedStacks(EntityPlayer player) {
-        return stacks(player, ACTIONS.length);
+        return stacks(player, ACTIONS.size());
     }
 
     private static boolean stacks(EntityPlayer player, int count) {
         if (KIT && !SurvivalKitSmoke.spareOnly(player)) return false;
-        int cables = count <= Action.PLACE_CABLE.ordinal() ? 8 : count > Action.REPLACE.ordinal() ? 6 : 7;
+        int cables = count <= ACTIONS.indexOf(Action.PLACE_CABLE) ? 8
+            : REPAIR && count > ACTIONS.indexOf(Action.REPLACE) ? 6 : 7;
         return ItemStack.areItemStacksEqual(
-            count > Action.INSTALL.ordinal() ? null : new ItemStack(GtieMod.monitoringCover),
+            count > ACTIONS.indexOf(Action.INSTALL) ? null : new ItemStack(GtieMod.monitoringCover),
             player.inventory.getStackInSlot(COVER))
             && ItemStack.areItemStacksEqual(count == 0 ? controller() : null, player.inventory.getStackInSlot(MK))
             && ItemStack
@@ -617,14 +655,16 @@ public final class SurvivalClientSmoke {
                 .equals(owner) && !mc.playerController.isInCreativeMode(),
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
+        if (sent > 0 && ((ACTIONS.get(sent - 1) == Action.OPEN_UNBOUND && !setupHint)
+            || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && !pathHint))) return;
         if (nei != null && sent == 0 && nei.beforePlacement(mc)) return;
         if (PAGES && sent == 0) {
             checkGuide(mc.thePlayer, COVER, "monitoring_cover");
             checkGuide(mc.thePlayer, TOOL, "configuration_tool");
         }
-        if ((!emptyChecked && sent == Action.OPEN_EMPTY.ordinal() + 1)
-            || (!replacing && sent == Action.OPEN_SENSOR.ordinal() + 1)
-            || sent == ACTIONS.length) {
+        if ((!emptyChecked && sent == ACTIONS.indexOf(Action.OPEN_EMPTY) + 1)
+            || (!replacing && sent == ACTIONS.indexOf(Action.OPEN_SENSOR) + 1)
+            || sent == ACTIONS.size()) {
             if (!(mc.thePlayer.openContainer instanceof ModularContainer)
                 || !(mc.currentScreen instanceof GuiContainerWrapper)) return;
             ModularContainer container = (ModularContainer) mc.thePlayer.openContainer;
@@ -677,7 +717,7 @@ public final class SurvivalClientSmoke {
             return;
         }
         if (mc.currentScreen != null || !mc.thePlayer.onGround) return;
-        Action action = ACTIONS[sent];
+        Action action = ACTIONS.get(sent);
         boolean sneak = action == Action.INSTALL;
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), sneak);
         if (mc.thePlayer.isSneaking() != sneak) return;
@@ -733,7 +773,7 @@ public final class SurvivalClientSmoke {
         if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
         Files.createFile(Paths.get("survival-client.passed"));
         System.out.println(
-            "GTIE PASS: Survival client, " + (REPAIR ? "thirteen" : "ten")
+            "GTIE PASS: Survival client, " + ACTIONS.size()
                 + (WINDOW ? " network interactions after Assembler pickup" : " interactions")
                 + ", owner, cover consumed, live EU and safe stop");
         mc.shutdown();

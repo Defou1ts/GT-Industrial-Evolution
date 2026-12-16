@@ -101,6 +101,16 @@ Recovery checks up to eight declarations per network and 64 globally each tick a
 
 No NBT version change. For a backed-up v1 test world from before the registry, an enabled MK I retains its UUID and registers only itself. Explicitly bind owned cables from the controller outwards and then bind the installed covers. Legacy unowned cable blocks remain inert. A missing registry cannot reconstruct intent. A malformed or unsupported registry stays locked. If chunks and registry diverge, conflicting identities remain reserved and offline pending investigation. No automatic deletion, reassignment or repair of interrupted saves.
 
+## GUI-001k and NET-003f — connecting a terminal
+
+An empty-hand activation that fails to open the window uses the same four-tick cooldown and local owner checks. The server verifies the live terminal, player, dimension, distance and edit permission. It sends a single translation key without positions or telemetry. The lookup never calls the registry creation path.
+
+- A free UUID and position, or a confirmed absent registry file in a new world, allows setup guidance. A locked registry, conflicting identity or foreign owner gives only the generic denial.
+- An exact declaration can outlive a controller unload. Wait for a loaded, enabled MK I and rejoin. A controller found at that position must match the expected owner and identity.
+- Advise checking the cables only for a loaded, unreachable terminal after traversal completes. A pending cable suppresses this diagnosis until it rejoins. The check reads the existing graph without advancing traversal.
+
+When the owner clicks with the Configuration Tool, the same binding attempt returns its outcome. New blocks need a free slot and a reciprocal connection to the selected controller or one of its reachable cables. Bind from the MK I outwards. An existing offline reservation can rejoin even at capacity. A rejected attempt keeps the original binding and inventory. Selection, edit checks, unbinding and the four-tick limit still apply.
+
 ## GUI-001a — Industrial Terminal MK I
 
 The [Survival client check](qa.md#survival-client-placement) uses Minecraft 1.7.10 `KeyBinding.onTick` for the hotbar and Use keys. It sets the viewing angles and checks the ray trace before each use. Minecraft handles the click and held-stack cleanup. `PlayerControllerMP.onPlayerRightClick` synchronizes the selected slot and sends the normal `C08PacketPlayerBlockPlacement`. The integrated server checks each `PlayerInteractEvent` against the local owner's UUID, slot and target. The client must receive a page through the `telemetry` sync handler of the current ModularUI2 container.

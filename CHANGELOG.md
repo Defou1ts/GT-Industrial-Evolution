@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001k helps the owner open an offline MV terminal. Right-click for setup, rejoin or cable repair guidance. Other players receive no network details.
+- NET-003f distinguishes a missing path from a full cable or terminal allocation when connecting blocks with the Configuration Tool. Failed attempts leave all slots intact. Both changes include EN/RU/DE.
 - GUI-001i adds No reading to the MV terminal. Right-click All states to find every sensor without a current sample. The list shrinks automatically as readings return. An immediate page turn after a filter reply now waits for the next allowed send.
 - GUI-001j lets the owner filter by cover face, including two covers on the same machine. Combine this with coordinates and state in EN/RU/DE. Use matching client and server builds.
 - GUI-001g shows the owner where to repair a confirmed cable break on hover over a disconnected sensor in the MV terminal.
