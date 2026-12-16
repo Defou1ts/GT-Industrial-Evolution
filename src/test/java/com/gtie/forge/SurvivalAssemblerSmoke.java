@@ -26,6 +26,7 @@ import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import betterquesting.api.questing.IQuest;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.util.GTUtility;
 import gregtech.common.gui.modularui.util.MachineModularSlot;
 
 /** One ordinary Use and two left clicks. Each click waits for the previous server-side result. */
@@ -33,15 +34,27 @@ final class SurvivalAssemblerSmoke {
 
     enum Batch {
 
-        LV(TRANSCEIVERS, new ItemStack(GtieMod.dataTransceiver, 8), "eight transceivers", "one retrieval"),
-        MV(PROCESSORS, new ItemStack(GtieMod.controlProcessor, 3), "three processors", "two retrievals"),
-        CABLE(SurvivalClientSmoke.CABLE, new ItemStack(GtieMod.dataCable, 8), "eight cables", "three retrievals");
+        LV(null, QuestWorldSmoke.TRANSCEIVER, TRANSCEIVERS, new ItemStack(GtieMod.dataTransceiver, 8),
+            "eight transceivers", "one retrieval"),
+        MV(LV, QuestWorldSmoke.PROCESSOR, PROCESSORS, new ItemStack(GtieMod.controlProcessor, 3), "three processors",
+            "two retrievals"),
+        CABLE(MV, QuestWorldSmoke.CABLE, SurvivalClientSmoke.CABLE, new ItemStack(GtieMod.dataCable, 8), "eight cables",
+            "three retrievals"),
+        COVER(CABLE, QuestWorldSmoke.COVER, SurvivalClientSmoke.COVER, new ItemStack(GtieMod.monitoringCover),
+            "one cover", "four retrievals"),
+        TOOL(COVER, QuestWorldSmoke.TOOL, SurvivalClientSmoke.TOOL, new ItemStack(GtieMod.configurationTool),
+            "one tool", "five retrievals");
 
+        final Batch predecessor;
+        final UUID quest;
         final int destination;
         final ItemStack expected;
         final String description, retrievals;
 
-        Batch(int destination, ItemStack expected, String description, String retrievals) {
+        Batch(Batch predecessor, UUID quest, int destination, ItemStack expected, String description,
+            String retrievals) {
+            this.predecessor = predecessor;
+            this.quest = quest;
             this.destination = destination;
             this.expected = expected;
             this.description = description;
@@ -63,7 +76,8 @@ final class SurvivalAssemblerSmoke {
 
     // The server publishes the target and the next allowed action. Never share a live container between threads.
     private volatile Step next;
-    private final Batch batch;
+    final Batch batch;
+    private final ItemStack selector;
     private final UUID owner;
     private final int x, y, z;
     private final BaseMetaTileEntity tile;
@@ -79,6 +93,8 @@ final class SurvivalAssemblerSmoke {
         SurvivalAssemblerSmoke previous) {
         this.previous = previous;
         this.batch = batch;
+        selector = batch == Batch.COVER ? GTUtility.getIntegratedCircuit(11)
+            : batch == Batch.TOOL ? GTUtility.getIntegratedCircuit(12) : null;
         tile = assembler;
         owner = player.getUniqueID();
         energy = tile.getStoredEU();
@@ -87,11 +103,7 @@ final class SurvivalAssemblerSmoke {
         x = tile.getXCoord();
         y = tile.getYCoord();
         z = tile.getZCoord();
-        check(
-            previous == null ? batch == Batch.LV
-                : (previous.batch == Batch.LV && batch == Batch.MV)
-                    || (previous.batch == Batch.MV && batch == Batch.CABLE),
-            "Assembler visit order");
+        check(batch.predecessor == (previous == null ? null : previous.batch), "Assembler visit order");
         for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous) {
             check(
                 prior.closed && prior.next == null && prior.tile != tile && prior.owner.equals(owner),
@@ -148,7 +160,7 @@ final class SurvivalAssemblerSmoke {
         // Span a scheduled BQ inventory check while the output is only on the cursor.
         if (next == Step.HOLD && ++heldTicks > 20) {
             System.out.println(
-                "GTIE Survival kit: " + (batch == Batch.MV ? "three" : "eight")
+                "GTIE Survival kit: " + (batch.expected.stackSize == 1 ? "one" : batch == Batch.MV ? "three" : "eight")
                     + " on cursor for 20 ticks without "
                     + batch
                     + " credit");
@@ -197,7 +209,26 @@ final class SurvivalAssemblerSmoke {
                 && tile.getStoredEU() == energy,
             batch + " Assembler owner, tile and EU");
         MTEBasicMachine machine = (MTEBasicMachine) tile.getMetaTileEntity();
+        check(
+            ItemStack.areItemStacksEqual(selector, tile.getStackInSlot(machine.getCircuitSlot())),
+            batch + " Assembler selector");
         check(batch.matches(tile.getStackInSlot(machine.getOutputSlot()), full), batch + " Assembler output");
+    }
+
+    // Equipment jobs consume the two component stacks before the first hotbar pickup.
+    private void verifyRetained(EntityPlayer player) {
+        if (batch == Batch.MV) check(
+            Batch.LV.matches(player.inventory.getStackInSlot(TRANSCEIVERS), true),
+            "retained eight transceivers during MV pickup");
+        if (batch == Batch.LV || batch == Batch.MV) return;
+        check(SurvivalKitSmoke.spareOnly(player), "spare transceiver during " + batch + " pickup");
+        for (Batch prior = batch.predecessor; prior != Batch.MV; prior = prior.predecessor) {
+            check(prior.matches(player.inventory.getStackInSlot(prior.destination), true), "retained " + prior);
+        }
+        check(
+            player.inventory.getStackInSlot(MK) == null
+                && player.inventory.getStackInSlot(SurvivalClientSmoke.TERMINAL) == null,
+            "premature MV equipment");
     }
 
     private void verify(EntityPlayerMP player, Step step) {
@@ -211,15 +242,18 @@ final class SurvivalAssemblerSmoke {
         check(
             ItemStack.areItemStacksEqual(initialSlotZero, player.inventory.getStackInSlot(0)),
             "starter slot changed");
+        verifyRetained(player);
         for (int i = 0; i < player.inventory.getSizeInventory(); i++) {
             ItemStack item = player.inventory.getStackInSlot(i);
             if (i == batch.destination) check(batch.matches(item, step == Step.CLOSE), "owner stack at " + step);
-            else if (batch == Batch.MV && i == TRANSCEIVERS) check(Batch.LV.matches(item, true), "retained LV stack");
-            else if (batch == Batch.CABLE && i == TRANSCEIVERS)
-                check(SurvivalKitSmoke.spareOnly(player), "spare transceiver during cable pickup");
+            else if (i == TRANSCEIVERS && batch != Batch.LV) continue;
+            else if (i == Batch.CABLE.destination && (batch == Batch.COVER || batch == Batch.TOOL)) continue;
+            else if (i == Batch.COVER.destination && batch == Batch.TOOL) continue;
             else check(
                 item == null || (item.getItem() != GtieMod.dataTransceiver && item.getItem() != GtieMod.controlProcessor
-                    && item.getItem() != Batch.CABLE.expected.getItem()),
+                    && item.getItem() != Batch.CABLE.expected.getItem()
+                    && item.getItem() != GtieMod.monitoringCover
+                    && item.getItem() != GtieMod.configurationTool),
                 "duplicate or premature components");
         }
     }
@@ -249,10 +283,7 @@ final class SurvivalAssemblerSmoke {
         Step step = next;
         if (step == null) return false;
         EntityPlayer player = mc.thePlayer;
-        if (batch == Batch.MV) check(
-            Batch.LV.matches(player.inventory.getStackInSlot(TRANSCEIVERS), true),
-            "client retained eight transceivers during MV pickup");
-        if (batch == Batch.CABLE) check(SurvivalKitSmoke.spareOnly(player), "client spare during cable pickup");
+        verifyRetained(player);
         if (step == sent || step == Step.HOLD) return true;
         check(owner.equals(player.getUniqueID()) && !mc.playerController.isInCreativeMode(), "local Assembler owner");
         if (step == Step.OPEN) {

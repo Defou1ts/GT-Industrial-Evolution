@@ -1,6 +1,5 @@
 package com.gtie.forge;
 
-import static com.gtie.forge.QuestWorldSmoke.CABLE;
 import static com.gtie.forge.QuestWorldSmoke.PROCESSOR;
 import static com.gtie.forge.QuestWorldSmoke.TRANSCEIVER;
 import static com.gtie.forge.RecipeSmoke.PROCESSORS;
@@ -34,7 +33,7 @@ final class SurvivalKitSmoke {
         MV_PICKUP,
         RETRIEVAL,
         EQUIPMENT,
-        CABLE_PICKUP,
+        EQUIPMENT_PICKUP,
         DELIVERED
     }
 
@@ -95,7 +94,7 @@ final class SurvivalKitSmoke {
             }
             if (stage != Stage.PARTS && id.equals(TRANSCEIVER)) continue;
             if ((stage == Stage.MV_PICKUP || stage == Stage.RETRIEVAL) && id.equals(PROCESSOR)) continue;
-            if (stage == Stage.CABLE_PICKUP && id.equals(CABLE)) continue;
+            if (stage == Stage.EQUIPMENT_PICKUP && id.equals(assembler.batch.quest)) continue;
             check(
                 !quest.isComplete(owner) && !quest.getTasks()
                     .getValue(0)
@@ -165,18 +164,30 @@ final class SurvivalKitSmoke {
                 balances = recipes.balances();
                 if (SurvivalClientSmoke.CABLE_WINDOW) {
                     assembler = new SurvivalAssemblerSmoke(player, recipes.cableAssembler(), Batch.CABLE, assembler);
-                    stage = Stage.CABLE_PICKUP;
+                    stage = Stage.EQUIPMENT_PICKUP;
                     break;
                 }
                 deliver(player);
                 break;
-            case CABLE_PICKUP:
-                check(ticks <= 540, "waiting for LV cable pickup");
-                if (!assembler.collected(player, db.get(CABLE))) return false;
-                firstCredits = QuestClientSmoke.credits(db, owner, 3);
-                check(firstCredits.containsKey(CABLE), "cable credit before remaining equipment");
+            case EQUIPMENT_PICKUP:
+                Batch batch = assembler.batch;
+                check(ticks <= 540, "waiting for " + batch + " pickup");
+                if (!assembler.collected(player, db.get(batch.quest))) return false;
+                Map<UUID, Long> updated = QuestClientSmoke.credits(db, owner, firstCredits.size() + 1);
+                check(
+                    updated.containsKey(batch.quest) && updated.entrySet()
+                        .containsAll(firstCredits.entrySet()),
+                    "unexpected credits after " + batch);
+                firstCredits = updated;
+                // The LV machines are only two blocks apart. Leave reach between visits.
                 returnToSite(player);
-                deliver(player);
+                if (batch == Batch.CABLE && SurvivalClientSmoke.LV_WINDOWS) {
+                    assembler = new SurvivalAssemblerSmoke(player, recipes.coverAssembler(), Batch.COVER, assembler);
+                } else if (batch == Batch.COVER) {
+                    assembler = new SurvivalAssemblerSmoke(player, recipes.toolAssembler(), Batch.TOOL, assembler);
+                } else {
+                    deliver(player);
+                }
                 break;
             default:
                 throw new AssertionError(stage);
@@ -191,7 +202,7 @@ final class SurvivalKitSmoke {
     }
 
     private void deliver(EntityPlayerMP player) {
-        SurvivalClientSmoke.equip(player, recipes.collectEquipment(SurvivalClientSmoke.CABLE_WINDOW));
+        SurvivalClientSmoke.equip(player, recipes.collectEquipment());
         check(Arrays.equals(balances, recipes.balances()), "changed Assembler energy during pickup");
         assembler = null;
         stage = Stage.DELIVERED;

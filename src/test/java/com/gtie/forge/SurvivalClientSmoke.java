@@ -57,7 +57,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String PROFILE = System.getProperty("gtie.questProfile", "");
-    static final boolean CABLE_WINDOW = PROFILE.equals("kit-cable-ui");
+    static final boolean LV_WINDOWS = PROFILE.equals("kit-lv-ui");
+    static final boolean CABLE_WINDOW = LV_WINDOWS || PROFILE.equals("kit-cable-ui");
     static final boolean BOTH_WINDOWS = CABLE_WINDOW || PROFILE.equals("kit-parts-ui");
     static final boolean WINDOW = BOTH_WINDOWS || PROFILE.equals("kit-window");
     static final boolean KIT = WINDOW || PROFILE.equals("kit")
@@ -68,8 +69,8 @@ public final class SurvivalClientSmoke {
     private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
     private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
     private static final String WORLD = "gtie-survival";
-    static final int MK = 5, CABLE = 6;
-    private static final int Y = 128, COVER = 4, TERMINAL = 7, TOOL = 8;
+    static final int COVER = 4, MK = 5, CABLE = 6, TERMINAL = 7, TOOL = 8;
+    private static final int Y = 128;
 
     private enum Action {
 
@@ -323,19 +324,25 @@ public final class SurvivalClientSmoke {
         return GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
     }
 
+    private static ItemStack collectedStack(int slot) {
+        if (slot == CABLE && CABLE_WINDOW) return new ItemStack(GtieMod.dataCable, 8);
+        if (slot == COVER && LV_WINDOWS) return new ItemStack(GtieMod.monitoringCover);
+        if (slot == TOOL && LV_WINDOWS) return new ItemStack(GtieMod.configurationTool);
+        return null;
+    }
+
     static void equip(EntityPlayerMP player, ItemStack[] items) {
-        check(items.length == (CABLE_WINDOW ? 4 : 5), "remaining kit outputs");
-        int index = 0;
+        check(items.length == TOOL - COVER + 1, "five kit slots");
+        // Validate every destination before writing any of the remaining outputs.
         for (int slot = COVER; slot <= TOOL; slot++) {
-            if (slot == CABLE && CABLE_WINDOW) {
-                check(
-                    ItemStack
-                        .areItemStacksEqual(player.inventory.getStackInSlot(slot), new ItemStack(GtieMod.dataCable, 8)),
-                    "retain the eight cables collected by the owner");
-                continue;
-            }
-            check(player.inventory.getStackInSlot(slot) == null, "occupied kit slot");
-            player.inventory.setInventorySlotContents(slot, items[index++]);
+            ItemStack collected = collectedStack(slot);
+            check(
+                ItemStack.areItemStacksEqual(collected, player.inventory.getStackInSlot(slot))
+                    && (items[slot - COVER] == null) == (collected != null),
+                "unexpected kit delivery at " + slot);
+        }
+        for (int i = 0; i < items.length; i++) {
+            if (items[i] != null) player.inventory.setInventorySlotContents(COVER + i, items[i]);
         }
         player.inventoryContainer.detectAndSendChanges();
     }

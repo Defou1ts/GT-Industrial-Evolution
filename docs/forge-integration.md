@@ -141,6 +141,8 @@ The [two-window test](qa.md#collect-both-component-stacks-through-assembler-wind
 
 The [cable pickup](qa.md#collect-crafted-data-cables-in-the-hotbar) uses GT5's LV Assembler output and the ModularUI2 2.3.94 player slot for hotbar index 6. The client resolves the player slot with `ModularSlot.getPlayerSlotPlayer` and `getSlotIndex()`, then clicks its window-specific `slotNumber`. The integrated server verifies the spare transceiver, the two original completion times and all three machine outputs. The fixture moves the player and supplies upstream inputs. It extracts the remaining four equipment stacks through inventory APIs and skips the occupied cable slot.
 
+The [LV equipment test](qa.md#collect-the-monitoring-cover-and-configuration-tool) checks the selectors in GT5 5.09.54.265 during every pickup. `MTEBasicMachine.getCircuitSlot()` returns 4 in the machine inventory. `GTUtility.getIntegratedCircuit(config)` uses `ItemList.Circuit_Integrated.getWithDamage(0, config)`. Compare the complete zero-count stack for configurations 11 and 12. The client resolves the player's hotbar indices 4 and 8 separately from the machine slots. The fixture validates all five destinations before filling the two empty MV slots. Movement, upstream supplies and transfer of components to the equipment jobs remain scripted.
+
 ## CONTENT-001b
 
 ### Artwork provenance

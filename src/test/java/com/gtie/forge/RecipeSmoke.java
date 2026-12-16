@@ -175,19 +175,22 @@ final class RecipeSmoke {
     }
 
     BaseMetaTileEntity cableAssembler() {
-        cables.check(cables.finished && cables.spent() == 2400, "unfinished LV cables");
-        cables.verifyInventory(cables.output);
-        return cables.tile;
+        return cables.windowOutput(2400);
     }
 
-    // Hotbar order in the integrated Survival fixture. Never extract an output twice.
-    ItemStack[] collectEquipment(boolean cablesCollected) {
+    BaseMetaTileEntity coverAssembler() {
+        return cover.windowOutput(3600);
+    }
+
+    BaseMetaTileEntity toolAssembler() {
+        return tool.windowOutput(4800);
+    }
+
+    // Hotbar order. A null entry reserves a stack the owner already collected through a window.
+    ItemStack[] collectEquipment() {
         System.out.println("GTIE kit cost: " + verifyCost());
-        if (cablesCollected) cables.verifyInventory(null);
-        ItemStack[] kit = cablesCollected
-            ? new ItemStack[] { cover.extract(), controller.extract(), terminal.extract(), tool.extract() }
-            : new ItemStack[] { cover.extract(), controller.extract(), cables.extract(), terminal.extract(),
-                tool.extract() };
+        ItemStack[] kit = { cover.delivery(), controller.delivery(), cables.delivery(), terminal.delivery(),
+            tool.delivery() };
         verifyCollected();
         return kit;
     }
@@ -270,7 +273,7 @@ final class RecipeSmoke {
         private MTEBasicMachine machine;
         private long supplied;
         private int start;
-        private boolean finished;
+        private boolean finished, windowPickup;
 
         Job(ItemStack output, int eut, int duration, ItemStack... inputs) {
             this.output = output;
@@ -327,6 +330,19 @@ final class RecipeSmoke {
                 "missing or foreign assembler");
             machine = (MTEBasicMachine) tile.getMetaTileEntity();
             check(machine.getRecipeMap() == assemblerRecipes && tile.getInputVoltage() == voltage, "assembler tier");
+        }
+
+        private BaseMetaTileEntity windowOutput(long cost) {
+            check(finished && !windowPickup && spent() == cost, "unfinished or repeated pickup");
+            verifyInventory(output);
+            windowPickup = true;
+            return tile;
+        }
+
+        private ItemStack delivery() {
+            if (!windowPickup) return extract();
+            verifyInventory(null);
+            return null;
         }
 
         private ItemStack extract() {
