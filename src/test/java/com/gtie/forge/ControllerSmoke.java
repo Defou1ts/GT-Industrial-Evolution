@@ -26,6 +26,7 @@ import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
@@ -150,6 +151,11 @@ public final class ControllerSmoke {
         FMLCommonHandler.instance()
             .bus()
             .register(this);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public void beforePolling(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && tool != null) tool.beforePolling();
     }
 
     @SubscribeEvent

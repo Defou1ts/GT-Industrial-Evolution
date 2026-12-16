@@ -94,6 +94,9 @@ public final class AssetTest {
                     || key.startsWith("gtie.terminal.mk1.")
                     || key.equals("gtie.terminal.fill")
                     || key.equals("gtie.tool.sensor_status")
+                    || key.equals("gtie.tool.sensor_stale")
+                    || key.equals("gtie.tool.sensor_split")
+                    || key.equals("gtie.tool.sensor_shortfall")
                     || key.equals("gtie.tool.sensor_cable")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")) arguments = 2;
                 String[] values = new String[arguments];

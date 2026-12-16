@@ -71,6 +71,16 @@ The terminal includes the controller even with zero sensors or no matches. Bit 6
 
 To inspect a linked Monitoring Cover, select its MK I and right-click the machine edge nearest the cover again. The tool verifies the loaded host, owner, face, UUID and live network, then reports the last sensor state or the broken cable path. Inspection never polls the host, marks a quest repair or moves the binding. Sneak-right-click on that edge still unbinds it.
 
+## NET-004d / NET-003e
+
+Select the MK I with the Configuration Tool and right-click the machine edge by a linked Monitoring Cover. The server verifies the controller, owner, loaded host, cover face, ID and binding. The reply carries only the status, age or repair location. The tool reads the telemetry scheduler clock and the existing snapshot. The last valid sample expires at age 101. A missing or future timestamp gives no age. Reading the status never renews the sample.
+
+When a live cable is unbound or removed on a powered network, the transient break record retains the removed node. After traversal, a disconnected sensor can identify that cable even several blocks upstream. A bypass, a refilled position, a conductor unload or a loss of power suppresses the coordinates. Removing another cable before traversal finishes makes the location ambiguous. The tool then gives the general path warning. Only an observation on the terminal can arm quest recovery. The tool never sends a terminal packet or changes saved data.
+
+## NET-004e
+
+On a linked sensor reporting NO_POWER the tool asks the same selected MK I for its owner-checked power status. A disabled controller takes precedence over the buffer amount. For LOW_POWER, report only the deficit for one tick using the verified buffer and the existing tick cost. Other cases keep the sensor state without guessing a cause.
+
 ## DATA-001a
 
 Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Minecraft wraps the payload in the `data` compound in `data/gtie_networks.dat`. No additional file writer or chunk scan runs.

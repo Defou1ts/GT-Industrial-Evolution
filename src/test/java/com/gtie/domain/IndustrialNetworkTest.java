@@ -174,10 +174,15 @@ public final class IndustrialNetworkTest {
         check(n.poll(1, 100, sensor -> reading) == 2, "Pair sampled");
         check(n.poll(1, 2, sensor -> { throw new AssertionError(); }) == 0, "Same tick cannot renew budget");
         check(n.snapshot(a.id, 101).state == State.ACTIVE, "Age 100 valid");
+        check(n.inspectSensor(n.owner(), a.id, 101).staleTicks == -1, "No stale age at the limit");
+        check(n.inspectSensor(n.owner(), a.id, 0).staleTicks == -1, "No age for a future sample");
+        check(n.inspectSensor(UUID.randomUUID(), a.id, 102) == null, "No age for a visitor");
         check(
             n.snapshot(a.id, 102).state == State.STALE && n.snapshot(a.id, 102).reading == null
                 && n.snapshot(a.id, 102).tick == 1,
             "Age 101 hides the value");
+        check(n.inspectSensor(n.owner(), a.id, 102).staleTicks == 101, "Expired sensor age");
+        check(n.inspectSensor(n.owner(), a.id, 108).staleTicks == 107, "Inspection never refreshes the sample");
         check(n.poll(102, 2, sensor -> {
             if (sensor == a) throw new IllegalStateException("failing machine");
             return reading;
@@ -186,8 +191,10 @@ public final class IndustrialNetworkTest {
             n.snapshot(a.id, 102).state == State.ERROR && n.snapshot(a.id, 102).reading == null
                 && n.snapshot(b.id, 102).state == State.ACTIVE,
             "Failed port isolated");
+        check(n.inspectSensor(n.owner(), a.id, 102).staleTicks == -1, "No old age after failed read");
         n.poll(103, 2, sensor -> reading);
         check(n.snapshot(a.id, 103).state == State.ACTIVE, "Good sample recovers");
+        check(n.inspectSensor(n.owner(), a.id, 103).staleTicks == -1, "No old age on recovery");
         n.poll(104, 2, sensor -> {
             n.unbind(n.owner(), sensor.id);
             return reading;
@@ -299,16 +306,24 @@ public final class IndustrialNetworkTest {
         Line line = new Line();
         TerminalPage broken = line.cut();
         check(broken.rows.size() == 2 && broken.rows.get(0).state == State.DISCONNECTED, "Cable split on owner page");
+        check(line.n.inspectSensor(UUID.randomUUID(), line.first.id, 2) == null, "No split position for a visitor");
+        check(
+            line.near.pos.equals(line.n.inspectSensor(line.owner, line.first.id, 2).removedCable),
+            "Locate the cut upstream of the cover");
         broken.recordDisconnections();
         broken.recordDisconnections();
         check(line.recoveries == 0, "Observation alone gives no credit");
         line.repair();
         line.n.poll(4, 2, line);
         check(line.recoveries == 1, "One recovery for two valid readings, no duplicate");
+        check(line.n.inspectSensor(line.owner, line.first.id, 4).removedCable == null, "Clear repaired position");
 
         line = new Line();
         broken = line.cut();
         check(TerminalPage.read(line.n, UUID.randomUUID(), line.terminal.id, 0, 2, a -> true) == null, "Private split");
+        check(
+            line.near.pos.equals(line.n.inspectSensor(line.owner, line.second.id, 2).removedCable),
+            "Tool inspection on another branch does not grant quest credit");
         TerminalProtocol.decode(new TerminalProtocol(1, 0, broken).encode()).page.recordDisconnections();
         TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 2, a -> false)
             .recordDisconnections();
@@ -342,6 +357,7 @@ public final class IndustrialNetworkTest {
         line.n.setLoaded(line.near.id, false);
         broken = line.page();
         check(broken.rows.get(0).state == State.DISCONNECTED, "Unloaded transit chunk can also show DISCONNECTED");
+        check(line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null, "Unload gives no cable hint");
         broken.recordDisconnections();
         line.n.setLoaded(line.near.id, true);
         line.n.poll(3, 2, line);
@@ -369,6 +385,7 @@ public final class IndustrialNetworkTest {
         line.cut()
             .recordDisconnections();
         line.n.setLoaded(line.first.id, false);
+        check(line.n.inspectSensor(line.owner, line.first.id, 2) == null, "No hint for unloaded cover");
         line.page()
             .recordDisconnections();
         line.n.setLoaded(line.first.id, true);
@@ -387,9 +404,20 @@ public final class IndustrialNetworkTest {
         line.n.beginTopologyTick(2);
         broken = line.cut();
         check(broken.rows.get(0).state == State.WAITING, "Removing a redundant cable leaves a live route");
+        check(line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null, "No hint with a bypass");
         broken.recordDisconnections();
         line.repair();
         check(line.recoveries == 0, "Bypass is not a repair");
+
+        line = new Line();
+        Node spur = node(Kind.CABLE, 0, 65, 0, 63);
+        check(line.n.bindAdjacentCable(line.owner, line.owner, spur) && line.n.connected(spur.id), "Live side branch");
+        line.n.unbind(line.owner, spur.id);
+        line.n.unbind(line.owner, line.near.id);
+        check(line.page().rows.get(0).state == State.DISCONNECTED, "Two removals before traversal");
+        check(
+            line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null,
+            "An ambiguous cut must not point to the unrelated side branch");
 
         line = new Line();
         line.n.setLoaded(line.far.id, false);

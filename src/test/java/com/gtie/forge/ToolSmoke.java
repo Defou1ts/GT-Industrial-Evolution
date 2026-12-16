@@ -54,8 +54,9 @@ public final class ToolSmoke {
     private final BaseMetaTileEntity controller;
     private final MTEIndustrialController root;
     private UUID sensorId;
+    private Snapshot heldSample;
     private TerminalSmoke terminal;
-    private int ticks, waiting, settle;
+    private int ticks, waiting, settle, lowPowerTicks;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
@@ -111,11 +112,60 @@ public final class ToolSmoke {
             && event.getChunk().zPosition == z >> 4;
     }
 
+    // Keep the MK I running and its sensor attached while the scheduler misses 101 polls.
+    void beforePolling() {
+        if (heldSample != null && GtieMod.TELEMETRY.tick() - heldSample.tick <= 101)
+            GtieMod.TELEMETRY.cancel(near.network());
+    }
+
+    private void checkSampleAge() {
+        long now = GtieMod.TELEMETRY.tick();
+        long age = now - heldSample.tick;
+        if (age == 100) {
+            require(snapshot() == heldSample && heldSample.state == State.IDLE, "sample valid at 100 ticks");
+            require(
+                root.inspectSensor(owner.getUniqueID(), sensorPos(), ForgeDirection.WEST).staleTicks == -1,
+                "age shown before expiry");
+        } else if (age == 101) {
+            expect(State.STALE);
+            click(stranger, x + 3, false, "gtie.tool.denied");
+            require(stranger.args.length == 0, "visitor received sample age");
+            long stored = controller.getStoredEU();
+            click(owner, x + 3, false, "gtie.tool.sensor_stale");
+            require(java.util.Arrays.equals(owner.args, new Object[] { 101L }), "stale age without EU");
+            require(
+                controller.getStoredEU() == stored && snapshot().tick == heldSample.tick,
+                "inspection side effects");
+        } else if (age == 102) {
+            expect(State.IDLE);
+            require(snapshot().tick == now, "first resumed sample");
+        } else if (age == 105) {
+            checkSensorStatus("idle");
+            System.out.println("GTIE PASS: cover age 100 idle, 101 stale, visitor denied, 102 fresh, idle probe");
+        } else if (age >= 108) heldSample = null;
+    }
+
+    private Pos sensorPos() {
+        return new Pos(world.provider.dimensionId, x + 3, Y, z);
+    }
+
     boolean tick() {
         // Hodgepodge can defer an unload for 600 ticks after terrain generation. Wait for the
         // actual Forge event, without requesting or touching the chunk while the unload is queued.
+        if (ticks == 45) {
+            // Wait out the tool cooldown with too little EU for even one poll.
+            if (++lowPowerTicks < 4) return false;
+            checkSensorPower("shortfall", 1L);
+            require(controller.injectEnergyUnits(ForgeDirection.NORTH, 113, 1) == 1, "complete first 128 EU");
+        }
         if (ticks >= 45 && ticks < 138 && controller.getStoredEU() < 128) {
-            require(controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "network power");
+            require(
+                controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
+                "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
+        }
+        if (heldSample != null) {
+            checkSampleAge();
+            return false;
         }
         if (telemetry != null) {
             if (telemetry.tick()) {
@@ -228,11 +278,15 @@ public final class ToolSmoke {
                 denyItem = false;
                 click(owner, x + 3, false, "gtie.tool.sensor_bound");
                 expect(State.NO_POWER);
+                require(controller.injectEnergyUnits(ForgeDirection.NORTH, 15, 1) == 1, "partial first supply");
                 System.out.println("GTIE PASS: west cable hint, stranger denied, two cables bound and cover retried");
                 break;
             case 48:
                 expect(State.IDLE);
                 require(root.sensorSnapshot(stranger.getUniqueID(), sensorId) == null, "foreign snapshot");
+                // Exercise the polling delay while both chunks are young, before scheduling the unload.
+                heldSample = snapshot();
+                require(heldSample.tick == GtieMod.TELEMETRY.tick(), "fresh before polling pause");
                 break;
             case 49:
                 denyBlock = true;
@@ -301,11 +355,7 @@ public final class ToolSmoke {
                 require(!world.blockExists(x + 2, Y, z), "far chunk still loaded");
                 require(!far.connected(), "absent chunk still connected");
                 Node cable = new Node(farId, Kind.CABLE, new Pos(world.provider.dimensionId, x + 2, Y, z), 63);
-                Node sensor = new Node(
-                    sensorId,
-                    Kind.SENSOR,
-                    new Pos(world.provider.dimensionId, x + 3, Y, z),
-                    ForgeDirection.WEST.flag);
+                Node sensor = new Node(sensorId, Kind.SENSOR, sensorPos(), ForgeDirection.WEST.flag);
                 IndustrialNetwork declared = NetworkSavedData.get(world)
                     .find(owner.getUniqueID(), cable);
                 require(
@@ -383,7 +433,8 @@ public final class ToolSmoke {
                         && disabled.stored > 0,
                     "disabled controller in filtered terminal");
                 terminal.unload();
-                checkSensorStatus("no_power");
+                checkSensorPower("disabled");
+                System.out.println("GTIE PASS: cover detected 1 EU shortfall and disabled MK I, visitor denied");
                 controller.enableWorking();
                 break;
             case 96:
@@ -437,7 +488,13 @@ public final class ToolSmoke {
                 break;
             case 131:
                 expect(State.DISCONNECTED);
-                click(owner, x + 3, false, "gtie.tool.link_split");
+                click(stranger, x + 3, false, "gtie.tool.denied");
+                require(stranger.args.length == 0, "visitor received break position");
+                click(owner, x + 3, false, "gtie.tool.sensor_split");
+                require(
+                    java.util.Arrays.equals(owner.args, new Object[] { (x + 1) + " " + Y + " " + z }),
+                    "show missing upstream cable, not the cable against the cover");
+                System.out.println("GTIE PASS: sensor located removed upstream cable " + owner.args[0]);
                 expect(State.DISCONNECTED);
                 break;
             case 135:
@@ -576,6 +633,17 @@ public final class ToolSmoke {
         click(owner, x, false, "gtie.tool.selected");
         require(java.util.Arrays.equals(owner.args, new Object[] { cables, sensors, terminals }), "MK I free slots");
         System.out.println("GTIE PASS: MK I free slots " + java.util.Arrays.toString(owner.args));
+    }
+
+    private void checkSensorPower(String reason, Object... details) {
+        expect(State.NO_POWER);
+        long stored = controller.getStoredEU();
+        click(stranger, x + 3, false, "gtie.tool.denied");
+        require(stranger.args.length == 0, "visitor saw power details");
+        click(owner, x + 3, false, "gtie.tool.sensor_" + reason);
+        require(java.util.Arrays.equals(owner.args, details), "sensor power hint " + reason);
+        require(controller.getStoredEU() == stored && sensorId.equals(cover().nodeId()), "power probe side effects");
+        expect(State.NO_POWER);
     }
 
     private void checkSensorStatus(String state) {

@@ -276,12 +276,12 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     }
 
     /** Match this exact installed face to its live binding without polling or changing the network. */
-    IndustrialNetwork.State sensorState(UUID actor, Pos pos, ForgeDirection face) {
+    IndustrialNetwork.SensorStatus inspectSensor(UUID actor, Pos pos, ForgeDirection face) {
         if (!canConfigure(actor)) return null;
         Node installed = telemetry.sensorAt(pos, face);
         if (installed == null || !installed.matches(network.sensor(installed.id))
             || telemetry.verified(network, installed) == null) return null;
-        return network.snapshot(installed.id, GtieMod.TELEMETRY.tick()).state;
+        return network.inspectSensor(actor, installed.id, GtieMod.TELEMETRY.tick());
     }
 
     Pos missingSensorConnection(UUID actor, Pos pos, ForgeDirection face) {

@@ -17,6 +17,7 @@ import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.FreeSlots;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.SensorStatus;
 import com.gtie.domain.IndustrialNetwork.State;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -94,14 +95,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
         if (sensor) {
             if (!remove) {
-                State state = selected.sensorState(actor, pos, face);
-                if (state == State.DISCONNECTED) return tell(player, "gtie.tool.link_split");
-                if (state != null) return tell(
-                    player,
-                    "gtie.tool.sensor_status",
-                    new ChatComponentTranslation(
-                        "gtie.terminal." + state.name()
-                            .toLowerCase(Locale.ROOT)));
+                SensorStatus status = selected.inspectSensor(actor, pos, face);
+                if (status != null) return reportSensor(player, status, selected);
             }
             if (!selected.configureSensor(actor, pos, face, remove)) {
                 Pos cable = remove ? null : selected.missingSensorConnection(actor, pos, face);
@@ -115,6 +110,27 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return tell(player, selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
         }
         return tell(player, selected.bindCable(actor, pos) ? "gtie.tool.bound" : "gtie.tool.rejected");
+    }
+
+    private static boolean reportSensor(EntityPlayer player, SensorStatus status, MTEIndustrialController selected) {
+        if (status.state == State.NO_POWER) {
+            ControllerPower power = selected.powerStatus(player.getUniqueID());
+            if (power.status == ControllerPower.Status.DISABLED) return tell(player, "gtie.tool.sensor_disabled");
+            if (power.status == ControllerPower.Status.LOW_POWER)
+                return tell(player, "gtie.tool.sensor_shortfall", ControllerPower.COST - power.stored);
+        }
+        if (status.staleTicks >= 0) return tell(player, "gtie.tool.sensor_stale", status.staleTicks);
+        if (status.state == State.DISCONNECTED) {
+            Pos cable = status.removedCable;
+            if (cable == null) return tell(player, "gtie.tool.link_split");
+            return tell(player, "gtie.tool.sensor_split", cable.x + " " + cable.y + " " + cable.z);
+        }
+        return tell(
+            player,
+            "gtie.tool.sensor_status",
+            new ChatComponentTranslation(
+                "gtie.terminal." + status.state.name()
+                    .toLowerCase(Locale.ROOT)));
     }
 
     private static MTEIndustrialController controller(TileEntity tile) {

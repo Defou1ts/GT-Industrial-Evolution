@@ -174,7 +174,12 @@ public final class IndustrialNetwork {
     /** One transient token per affected sensor. Old pages cannot arm a new break. */
     static final class CableBreak {
 
+        private Node removed;
         private long seenAt = -1;
+
+        CableBreak(Node removed) {
+            this.removed = removed;
+        }
 
         void observed(long tick) {
             if (seenAt < 0) seenAt = tick;
@@ -411,8 +416,11 @@ public final class IndustrialNetwork {
         // Use the last complete traversal. Only a removed, live cable can cause a qualifying split.
         if (node.kind == Kind.CABLE && powered && !dirty && reachable.contains(nodeId)) {
             for (UUID sensor : sensors) {
-                if (reachable.contains(sensor)) cableBreaks.put(sensor, new CableBreak());
+                if (reachable.contains(sensor)) cableBreaks.put(sensor, new CableBreak(node));
             }
+        } else if (node.kind == Kind.CABLE && dirty) {
+            // Two cuts before traversal can implicate an unrelated branch. Preserve quest observations only.
+            for (CableBreak split : cableBreaks.values()) split.removed = null;
         }
         cableBreaks.remove(nodeId);
         positions.remove(node);
@@ -541,6 +549,30 @@ public final class IndustrialNetwork {
         if (s.reading != null && (tick < s.tick || tick - s.tick > MAX_SAMPLE_AGE))
             return new Snapshot(State.STALE, null, s.tick);
         return s;
+    }
+
+    /** Read-only tool response. Never expose a cached reading or mark a break as observed by the terminal. */
+    public static final class SensorStatus {
+
+        public final State state;
+        public final long staleTicks;
+        public final Pos removedCable;
+
+        private SensorStatus(Snapshot sample, long now, Pos removedCable) {
+            state = sample.state;
+            staleTicks = state == State.STALE && sample.tick >= 0 && sample.tick <= now ? now - sample.tick : -1;
+            this.removedCable = removedCable;
+        }
+    }
+
+    public SensorStatus inspectSensor(UUID actor, UUID sensorId, long tick) {
+        if (!canEdit(actor) || !controllerLoaded() || !loaded.contains(sensorId) || sensor(sensorId) == null)
+            return null;
+        Snapshot sample = snapshot(sensorId, tick);
+        CableBreak split = sample.state == State.DISCONNECTED ? cableBreaks.get(sensorId) : null;
+        Node cable = split == null ? null : split.removed;
+        Pos removed = cable != null && positions.available(cable) ? cable.pos : null;
+        return new SensorStatus(sample, tick, removed);
     }
 
     /** Count current host positions, never accumulated visits or multiple faces of one machine. */

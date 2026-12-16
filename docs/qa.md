@@ -334,6 +334,12 @@ For NET-002c check the server’s `GTIE PASS: read-only` results on the covered 
 
 For NET-004c require `GTIE PASS: owner cover probe`. A repeated click on the covered edge reports idle, then no power when disabled. A visitor receives no state. After disconnecting an upstream cable, inspect the bound cover and require a broken path. Reconnecting the cable must restore the same sensor without a rebind or an extra poll.
 
+For NET-004d require `GTIE PASS: cover age`. The fixture defers this network’s polls before the chunk unload. Age 100 still gives IDLE. At 101 the owner gets only the age, a visitor gets no details, and the click leaves EU and the sample time unchanged. Require a fresh sample at 102 and an ordinary IDLE response on the next tool check.
+
+For NET-003e require `GTIE PASS: sensor located removed upstream cable`. Unbind the cable near the MK I and inspect the still-bound cover beyond the second cable. Only the owner should get the first cable’s X Y Z. Reconnect and verify the original sensor reports IDLE. The domain tests cover bypass and unload without a repair hint.
+
+For NET-004e require `GTIE PASS: cover detected 1 EU shortfall`. The first 15 EU cannot run the MK I. A probe at the cover must report 1 EU missing. Another 113 EU brings the total supply to 128 EU. After a live reading, disable the MK I with charge remaining. Repeat the probe and require only the instruction to enable it. At both stops verify visitor denial, binding identity and unchanged charge.
+
 For NET-003d require three `GTIE PASS: MK I free slots` lines. Check 256/32/4 on first selection, 254/32/4 after cover removal and 254/31/3 with the far cable and sensor unloaded. Verify no chunk load during the query and no counts in the visitor’s denial.
 
 For NET-003c require `GTIE PASS: owner probe`. Inspect the far cable with the selected tool, unbind the near cable and inspect the far one again. The owner should see the path change from intact to split and back after reconnecting the near cable. Check the same far binding and UUID, no status for a visitor and an intact path on the rejoined terminal.

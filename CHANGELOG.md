@@ -1,5 +1,8 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004d lets the owner check a linked Monitoring Cover with the Configuration Tool to see how many server ticks have elapsed since a stale reading. Expired EU stays hidden.
+- NET-003e points the owner to the disconnected cable’s coordinates when a known cable removal interrupted the powered sensor path. A chunk unload gives no repair coordinates.
+- NET-004e tells the owner at the linked cover whether to enable the selected MK I or how much more EU it needs to pay for the next tick.
 - GUI-001f lets the player right-click a terminal position to follow that machine through state changes. Three coordinates now match the whole address. Partial searches still work with one or two numbers.
 - CONTENT-001d groups all seven network components in NEI, including the GregTech MK I. Search `%gtie`, `%gtie.lv` or `%gtie.mv` and open the existing Assembler recipes.
 - NET-003d shows the owner how many cables, sensors and terminals can still be bound when selecting an MK I with the Configuration Tool. Unloaded members keep their places.
