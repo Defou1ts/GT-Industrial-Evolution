@@ -390,11 +390,21 @@ Baseline 9c4232d passed all six workflows including Forge [push](https://github.
 
 Last development game batch on 16 December, 13:46–14:01 UTC. Loopback BQ ran seven recipes and twelve tasks. Save, restore and simulated v1 migration passed. Integrated Survival RU, EN and DE passed with supplied equipment. Inventories and UUIDs matched stopped saves. EN and DE each retained four dusts, 960 EU in the macerator, 2176 in the buffer and zero in the MK I. JDK 21 passed 322 network and 13 milestone assertions. Dedicated players were Forge fixtures. Real multiplayer, pack progression and GTNL remain open. Check disk space before more worlds. Dev logs still report 122 missing textures and IC2 rubber GT-ERR-01.
 
+## 16 December · network recipes, controller limits and exact machine lookup
+
+Baseline 30e5705 passed all six workflows including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49814798585) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49814812377). The following subtasks are complete in [69b2483](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/69b248380927f51caf9d15ec34e948c510bd91c6). Keep #3, #6 and #7 open. Check both events on the updated draft #12.
+
+- **CONTENT-001d**. [NEI](qa.md#finding-the-seven-network-recipes) groups four LV and three MV parts, including GT machine 29300. RU checked the search filters against the index. EN and DE opened all seven recipes from the visible `%gtie` panel. Each locale showed one Assembler recipe per output. Counts, non-consumed selectors 11/12, EU/t and duration matched.
+- **NET-003d**. Selecting an MK I with the tool reported 256/32/4 free slots in EN/RU/DE. Dedicated owner checks gave 254/32/4 after cover removal and 254/31/3 with the far chunk still absent. A visitor received no counts.
+- **GUI-001f**. [Right-click the position](qa.md#searching-across-two-pages) for all states at the exact address. RU followed `-821 129 -122` through power loss with blank EU and reset to 17 sensors. The stopped save contained 36 distinct node IDs. [DE](qa.md#delaying-sensor-polling) blocked the action on four STALE pages and recovered live readings. Four dusts, 960 EU in the macerator, 2176 in the buffer and zero in the MK I survived shutdown.
+
+Last development game batch on 16 December, 14:34–14:52 UTC. Both loopback servers ran all seven Assembler recipes. The second also passed twelve Better Questing tasks with the new query matching. JDK 21 passed 331 network and 13 milestone assertions. Survival clients used supplied stacks. Dedicated tests used Forge fake players. Keep full-pack NEI and tier gates, Survival sourcing, real multiplayer, claims, migration and GTNL open. Check disk space before new worlds. The dev profile still reports 122 missing textures and GT-ERR-01 for IC2 rubber.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**CONTENT-001d · find the seven MV network recipes in NEI** ([#7](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/7)). Check the existing GT Assembler handler first. An owner should be able to look up each output and see the right input count, circuit setting where required, tier and EU/t. Fix actual lookup or visibility gaps without adding duplicate recipes. If already supported, record the evidence as QA and move to the next unmet gameplay criterion. Keep full-pack tier and sourcing checks separate.
+**NET-004d · diagnose stale sensors** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). On an authorized tool check of a bound cover, show how many server ticks have passed since the last reading when it is STALE. Use the existing snapshot timestamp and scheduler clock. Verify the 100/101 boundary, recovery and visitor denial. Never expose expired EU or report a made-up age for a missing or future sample. Keep the terminal packet and save format unchanged.
 
 ## Batched QA queue
 
