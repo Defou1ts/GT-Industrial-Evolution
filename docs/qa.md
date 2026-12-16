@@ -103,6 +103,16 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit` on t
 4. Require seven non-consuming retrievals before placement. Use the ordinary ten client interactions, run the quartz recipe and stop on power loss. Require ten saved owner completions with the first seven timestamps intact, seven cables, one tool and the spare transceiver. Require seven `GTIE PASS: assembler` lines, `GTIE PASS: BQ Survival kit`, the client and recipe markers and `survival-kit.passed` containing the seven residual EU balances.
 5. Run the [cold restart](#cold-restart-of-a-survival-quest-world) on a copy. On a separate disposable copy change one balance in the kit marker. The restart must fail without a success marker. Also check rejection of a missing or empty balance record and selection of the wrong profile.
 
+### LV Assembler output through the Survival client
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-window` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit](#survival-assembler-kit) as the inventory API control.
+
+1. Let both component jobs finish without quest credit. The LV Assembler must contain eight transceivers after four batches costing 12,000 EU. Verify that the network site is out of range. The fixture moves the owner to a platform two blocks north of the Assembler.
+2. Select the empty MK I hotbar slot, leaving any starter book untouched. Press Use and wait for the actual Assembler window to render. Check its owner, position, window ID and output permissions.
+3. Left-click the output. The server must see all eight transceivers on the cursor, an empty machine output and no transceivers in the inventory. Hold for 20 ticks across a scheduled BQ check. Neither task nor quest may complete.
+4. Left-click inventory slot 9 and close the window after server confirmation. Require an empty cursor, unchanged machine EU and exactly one owner retrieval with all eight items retained. Only then return to the network site and collect the processors. The fixture still supplies upstream inputs and transfers the other stacks.
+5. Finish the usual kit placement and power test. Require `GTIE PASS: LV Assembler window`, `survival-kit-window.passed`, the client and recipe markers and ten saved completions. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check that the original LV timestamp, spare transceiver and seven EU balances persist. Reject a plain `kit` restart of this source.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -156,6 +166,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 |---|---|---|---|---|---|
 | `quests` | none | none | 10 | 4 / 1 | locked |
 | `kit` | `-PgtieQuestProfile=kit` | none | 10 | 4 / 1 | locked |
+| `kit-window` | `-PgtieQuestProfile=kit-window` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

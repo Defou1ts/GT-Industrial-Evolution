@@ -57,13 +57,17 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String PROFILE = System.getProperty("gtie.questProfile", "");
-    static final boolean KIT = PROFILE.equals("kit") || PROFILE.equals("kit-repair") || PROFILE.equals("kit-expand");
+    static final boolean WINDOW = PROFILE.equals("kit-window");
+    static final boolean KIT = WINDOW || PROFILE.equals("kit")
+        || PROFILE.equals("kit-repair")
+        || PROFILE.equals("kit-expand");
     static final boolean EXPAND = PROFILE.equals("expand") || PROFILE.equals("kit-expand");
     static final boolean REPAIR = EXPAND || PROFILE.equals("repair") || PROFILE.equals("kit-repair");
     private static final int TERMINAL_X = REPAIR ? -1 : 1, TERMINAL_Z = REPAIR ? -1 : 0;
     private static final boolean PAGES = Boolean.getBoolean("gtie.survivalPages");
     private static final String WORLD = "gtie-survival";
-    private static final int Y = 128, COVER = 4, MK = 5, CABLE = 6, TERMINAL = 7, TOOL = 8;
+    static final int MK = 5;
+    private static final int Y = 128, COVER = 4, CABLE = 6, TERMINAL = 7, TOOL = 8;
 
     private enum Action {
 
@@ -144,6 +148,10 @@ public final class SurvivalClientSmoke {
     public void interact(PlayerInteractEvent event) {
         if (event.world == null || event.world.isRemote || event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK)
             return;
+        if (confirmed < 0 && WINDOW) {
+            quests.assembler.interact(event);
+            return;
+        }
         check(confirmed >= 0 && clicks == confirmed && clicks < ACTIONS.length, "unexpected server click");
         Action target = ACTIONS[clicks];
         check(
@@ -639,7 +647,8 @@ public final class SurvivalClientSmoke {
         Files.createFile(Paths.get("survival-client.passed"));
         System.out.println(
             "GTIE PASS: Survival client, " + (REPAIR ? "thirteen" : "ten")
-                + " interactions, owner, cover consumed, live EU and safe stop");
+                + (WINDOW ? " network interactions after Assembler pickup" : " interactions")
+                + ", owner, cover consumed, live EU and safe stop");
         mc.shutdown();
     }
 

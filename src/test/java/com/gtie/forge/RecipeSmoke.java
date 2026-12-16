@@ -156,6 +156,16 @@ final class RecipeSmoke {
             inventory.getStackInSlot(TRANSCEIVERS) == null && inventory.getStackInSlot(PROCESSORS) == null,
             "occupied parts slots");
         inventory.setInventorySlotContents(TRANSCEIVERS, transceivers.extract(LV_BATCHES));
+        collectProcessors();
+    }
+
+    BaseMetaTileEntity transceiverAssembler() {
+        transceivers.check(transceivers.finished && transceivers.spent() == 12000, "unfinished LV batches");
+        return transceivers.tile;
+    }
+
+    void collectProcessors() {
+        processors.check(inventory.getStackInSlot(PROCESSORS) == null, "occupied processor slot");
         inventory.setInventorySlotContents(PROCESSORS, processors.extract(MV_BATCHES));
     }
 

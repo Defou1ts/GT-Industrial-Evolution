@@ -135,6 +135,8 @@ The cover consumes a subset of the tool ingredients. GT accepts extra items in t
 
 The [network kit](qa.md#network-kit) uses the inventory API of GT5 5.09.54.265. `MTEBasicMachine.onPostTick` can finish a batch and start the next on the same tick. The test checks the accumulated output against elapsed processing ticks and the actual EU debit. It moves intermediates via `BaseMetaTileEntity.decrStackSize`, which delegates to `CommonMetaTileEntity` to split a stack or clear the exhausted slot. The returned stack goes to the next machine's input. `MetaTileEntity.setInventorySlotContents` stores the selected circuit at count zero. GT serializes the real inventory in `CommonBaseMetaTileEntity` and the EU store in `BaseMetaTileEntity`. The test's balance record lives only in the disposable world.
 
+The [LV Assembler window test](qa.md#lv-assembler-output-through-the-survival-client) uses the default ModularUI2 path in GT5 5.09.54.265. `LoaderMetaTileEntities` builds the Assembler with `MTEBasicMachineWithRecipeBuilder`. `MTEBasicMachineWithRecipe.useMui2()` selects `MTEBasicMachineBaseGui.createItemOutputSlots`. Its `MachineModularSlot` allows extraction only. The client resolves the output by handler and machine slot index and the destination by player and inventory index. It sends two ordinary `PlayerControllerMP.windowClick` actions on the rendered window. The integrated server checks the actual tile, cursor and inventory between actions. The fixture moves the player into range for the interaction and leaves GT's access checks intact.
+
 ## CONTENT-001b
 
 ### Artwork provenance

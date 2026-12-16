@@ -25,6 +25,7 @@ final class SurvivalKitSmoke {
 
     private enum Stage {
         PARTS,
+        PICKUP,
         RETRIEVAL,
         EQUIPMENT,
         DELIVERED
@@ -62,17 +63,16 @@ final class SurvivalKitSmoke {
     }
 
     // Server thread only. No GTIE item is supplied by the fixture.
-    boolean equipmentReady(EntityPlayerMP player, QuestDatabase db) {
+    boolean equipmentReady(EntityPlayerMP player, QuestDatabase db, SurvivalAssemblerSmoke assembler) {
         if (stage == Stage.DELIVERED) return true;
         UUID owner = player.getUniqueID();
         ticks++;
         if (ticks % 20 == 1) EventHandler.schedulePlayerInventoryCheck(player);
         for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
-            if (stage != Stage.PARTS && (entry.getKey()
-                .equals(TRANSCEIVER)
-                || entry.getKey()
-                    .equals(PROCESSOR)))
-                continue;
+            if (stage != Stage.PARTS && entry.getKey()
+                .equals(TRANSCEIVER)) continue;
+            if ((stage == Stage.RETRIEVAL || stage == Stage.EQUIPMENT) && entry.getKey()
+                .equals(PROCESSOR)) continue;
             IQuest quest = entry.getValue();
             check(
                 !quest.isComplete(owner) && !quest.getTasks()
@@ -88,7 +88,20 @@ final class SurvivalKitSmoke {
                         && player.inventory.getStackInSlot(PROCESSORS) == null,
                     "empty parts slots during production");
                 if (!recipes.craftParts(ticks)) return false;
+                if (assembler != null) {
+                    assembler.start(player, recipes.transceiverAssembler());
+                    stage = Stage.PICKUP;
+                    break;
+                }
                 recipes.collectParts();
+                player.inventoryContainer.detectAndSendChanges();
+                stage = Stage.RETRIEVAL;
+                break;
+            case PICKUP:
+                check(ticks <= 540, "waiting for LV Assembler pickup");
+                if (!assembler.collected(player, db.get(TRANSCEIVER))) return false;
+                firstCredits = QuestClientSmoke.credits(db, owner, 1);
+                recipes.collectProcessors();
                 player.inventoryContainer.detectAndSendChanges();
                 stage = Stage.RETRIEVAL;
                 break;
@@ -99,7 +112,12 @@ final class SurvivalKitSmoke {
                     || !db.get(PROCESSOR)
                         .isComplete(owner))
                     return false;
-                firstCredits = QuestClientSmoke.credits(db, owner, 2);
+                Map<UUID, Long> both = QuestClientSmoke.credits(db, owner, 2);
+                if (firstCredits != null) check(
+                    both.entrySet()
+                        .containsAll(firstCredits.entrySet()),
+                    "changed LV credit");
+                firstCredits = both;
                 System.out.println("GTIE Survival kit: two retrievals before routing, all eleven items retained");
                 stage = Stage.EQUIPMENT;
                 break;
