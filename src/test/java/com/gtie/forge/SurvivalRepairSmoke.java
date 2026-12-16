@@ -154,12 +154,12 @@ final class SurvivalRepairSmoke {
 
     boolean observeSplit(TerminalProtocol page) {
         check(finishedRecipe && !sawSplit && page.sequence == 0, "unfiltered split after recipe");
-        if (split == null) {
-            split = page;
-        } else if (page != split) {
-            sawSplit = true;
-        }
-        return sawSplit;
+        if (split == null) split = page;
+        return page != split;
+    }
+
+    void leaveSplit() {
+        sawSplit = true;
     }
 
     void observeReopened(TerminalProtocol page) {

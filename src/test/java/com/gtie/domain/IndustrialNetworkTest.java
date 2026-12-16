@@ -994,6 +994,131 @@ public final class IndustrialNetworkTest {
         check(n.missingLinkCable(owner, terminal) == null, "No probe after shutdown");
     }
 
+    private static void sharedBreaks() {
+        UUID owner = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63), terminal = node(Kind.TERMINAL, 0, 63, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        n.setLoaded(root.id, true);
+        n.bind(owner, terminal);
+        n.setLoaded(terminal.id, true);
+        Node[] cable = new Node[19];
+        // Register the other branch first. A page-local filter would miss two matching rows.
+        for (int i = 0; i < cable.length; i++) {
+            int x = i == 0 ? -1 : i;
+            cable[i] = node(Kind.CABLE, x, 64, 0, 63);
+            Node sensor = node(Kind.SENSOR, x, 65, 0, Face.DOWN.mask());
+            n.bind(owner, cable[i]);
+            n.setLoaded(cable[i].id, true);
+            n.bind(owner, sensor);
+            n.setLoaded(sensor.id, true);
+        }
+        Node isolated = node(Kind.SENSOR, 25, 65, 0, Face.DOWN.mask());
+        n.bind(owner, isolated);
+        n.setLoaded(isolated.id, true);
+        n.setPowered(true);
+        n.beginTopologyTick(1);
+        n.unbind(owner, cable[0].id);
+        n.beginTopologyTick(2);
+        n.unbind(owner, cable[1].id);
+        n.beginTopologyTick(3);
+
+        TerminalQuery all = TerminalQuery.select("", Filter.AT_BREAK, null);
+        TerminalQuery east = TerminalQuery.select("1 64 0", Filter.AT_BREAK, null);
+        TerminalQuery west = TerminalQuery.select("-1 64 0", Filter.AT_BREAK, Face.DOWN);
+        java.util.function.Function<TerminalQuery, TerminalPage> read = q -> TerminalPage
+            .read(n, owner, terminal.id, 0, 3, a -> true, q);
+        check(
+            read.apply(TerminalQuery.of("", State.DISCONNECTED)).total == 20 && read.apply(all).total == 19,
+            "Generic disconnections have no repair address");
+        TerminalPage page = read.apply(east), second = TerminalPage.read(n, owner, terminal.id, 1, 3, a -> true, east);
+        check(
+            page.total == 18 && page.rows.size() == 16
+                && second.index == 1
+                && second.rows.size() == 2
+                && second.rows.get(1).x == 18,
+            "Filter by the shared cable before pagination");
+        for (TerminalPage part : new TerminalPage[] { page, second }) {
+            byte[] bytes = new TerminalProtocol(13, 2, part).encode();
+            check(
+                bytes.length <= TerminalProtocol.MAX_BYTES && TerminalProtocol.decode(bytes).page.rows.stream()
+                    .allMatch(
+                        r -> r.state == State.DISCONNECTED && r.stored == -1
+                            && r.capacity == -1
+                            && r.removedCable.coordinates()
+                                .equals(east.coordinates)),
+                "Only matching breaks without EU");
+        }
+        check(
+            read.apply(west).total == 1 && read.apply(west).rows.get(0).x == -1
+                && read.apply(TerminalQuery.select("-1", Filter.AT_BREAK, null)).total == 1
+                && read.apply(TerminalQuery.select("-1 64 0", Filter.AT_BREAK, Face.NORTH)).total == 0
+                && read.apply(TerminalQuery.select("1 65 0", Filter.AT_BREAK, null)).total == 0,
+            "Signed exact and partial cable addresses, host mismatch and face constraint");
+        check(
+            TerminalPage.read(n, UUID.randomUUID(), terminal.id, 0, 3, a -> true, east) == null
+                && TerminalPage.read(n, owner, terminal.id, 0, 3, a -> a.pos.x != 5, east).total == 17,
+            "Visitor and unverified host denied");
+        n.setLoaded(n.sensorAt(2).id, false);
+        check(read.apply(east).total == 17, "Unloaded sensor loses repair evidence");
+        n.beginTopologyTick(4);
+        check(n.bindAdjacentCable(owner, owner, cable[1]) && n.topologyReady(), "Repair the eastern line");
+        TerminalPage shrunk = TerminalPage.read(n, owner, terminal.id, 1, 4, a -> true, east);
+        check(shrunk.index == 0 && shrunk.total == 0 && read.apply(west).total == 1, "Independent repair and clamp");
+        n.setPowered(false);
+        check(read.apply(all).total == 0, "Lost power invalidates all break locations");
+    }
+
+    private static void returnToSearch(TerminalPage full, TerminalPage tail, TerminalPage hit) {
+        TerminalFeed feed = new TerminalFeed();
+        TerminalQuery original = TerminalQuery.select("65", Filter.NO_READING, Face.DOWN);
+        TerminalQuery focus = TerminalQuery.select("1 64 0", Filter.AT_BREAK, null);
+        feed.receive(new TerminalProtocol(17, 0, full), 0);
+        feed.select(original);
+        feed.request(0);
+        feed.receive(new TerminalProtocol(17, 1, full), 10);
+        check(feed.turn(1, 10) && !feed.focus(focus, 11), "Block focus while turning");
+        feed.request(200);
+        feed.receive(new TerminalProtocol(17, 2, tail), 210);
+        check(
+            feed.focus(focus, 211) && feed.detailTarget(0, 211) == null && !feed.back(212),
+            "No stale data or premature return");
+        byte[] request = feed.request(400);
+        check(
+            request[17] == 11 && focus.equals(TerminalProtocol.requestedQuery(request, 17, 2)) && !feed.back(401),
+            "Break selection uses the existing bounded request");
+        feed.receive(new TerminalProtocol(17, 3, hit), 405);
+        check(
+            feed.canReturn(406) && feed.back(407)
+                && !feed.back(408)
+                && original.equals(feed.query())
+                && feed.request(599) == null,
+            "One return restores all filters at the usual rate");
+        check(original.equals(TerminalProtocol.requestedQuery(feed.request(600), 17, 3)), "Request fresh results");
+        feed.receive(new TerminalProtocol(17, 4, full), 610);
+        check(
+            feed.visible(610) == null && feed.copyTarget(0, 610) == null
+                && !feed.turn(1, 610)
+                && feed.request(799) == null,
+            "Hide intermediate first page");
+        check(
+            TerminalProtocol.requestedPage(feed.request(800), 17, 4, full.total) == 1 && feed.visible(801) == null,
+            "Only request the original page after the fresh count arrives");
+        feed.receive(new TerminalProtocol(17, 5, tail), 810);
+        check(feed.visible(811).page == tail && !feed.canReturn(811), "Restored page two, no loop");
+        check(feed.focus(focus, 812), "Drill in again");
+        feed.request(1000);
+        feed.receive(new TerminalProtocol(17, 6, hit), 1010);
+        check(!feed.back(6010), "Expired response cannot start a return");
+        feed.receive(new TerminalProtocol(17, 6, hit), 6020);
+        check(feed.back(6021), "Live response restores the action");
+        feed.request(6021);
+        feed.receive(new TerminalProtocol(17, 7, hit), 6030);
+        check(feed.visible(6031).page == hit && feed.request(6300) == null, "Removed page needs no second request");
+        check(feed.focus(focus, 6301), "Focus before reset");
+        feed.select(TerminalQuery.ALL);
+        check(!feed.canReturn(6302), "Manual reset drops the return point");
+    }
+
     private static void terminalSelectors(TerminalProtocol initial) {
         for (State state : State.values()) {
             TerminalQuery single = TerminalQuery.of("", state);
@@ -1023,7 +1148,7 @@ public final class IndustrialNetworkTest {
         for (int code = 0; code <= 255; code++) {
             bytes[17] = (byte) code;
             TerminalQuery decoded = TerminalProtocol.requestedQuery(bytes, 17, 0);
-            if ((code >>> 4) > 6 || (code & 15) > 10) {
+            if ((code >>> 4) > 6 || (code & 15) > 11) {
                 if (decoded != null) throw new AssertionError("Invalid selector " + code);
             } else {
                 if (decoded == null || !java.util.Arrays.equals(initial.request(decoded), bytes))
@@ -1031,7 +1156,7 @@ public final class IndustrialNetworkTest {
                 accepted++;
             }
         }
-        check(accepted == 77, "All 11 filters with six faces or no face constraint");
+        check(accepted == 84, "All 12 filters with six faces or no face constraint");
     }
 
     private static void terminalFilters(IndustrialNetwork network, UUID owner, UUID endpoint, TerminalPage full) {
@@ -1170,6 +1295,7 @@ public final class IndustrialNetworkTest {
                 && !feed.turn(1, 501),
             "Queued page respects the five per second cap");
         check(feed.detailTarget(0, 501) == null, "Pending navigation hides details");
+        returnToSearch(full, tail, hit);
         check(feed.visible(501) == reset && feed.copyTarget(0, 501) == null, "Do not copy while turning pages");
         feed.receive(new TerminalProtocol(17, 3, tail), 550);
         check(
@@ -1515,6 +1641,7 @@ public final class IndustrialNetworkTest {
         liveCables();
         terminalRecovery();
         terminalCableProbe();
+        sharedBreaks();
         terminalPages();
         terminalRecipeObservation();
         terminalCoordinates();

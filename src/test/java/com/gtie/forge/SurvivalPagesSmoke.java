@@ -43,13 +43,14 @@ final class SurvivalPagesSmoke {
     private boolean turned, sawShrink;
     private String target;
     private TextFieldWidget search;
-    private boolean focused, restored;
+    private boolean focused, restored, returning;
 
     SurvivalPagesSmoke(Row first) {
         this.first = first;
     }
 
     boolean observe(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, boolean depleted) {
+        if (restored) return checkReturn(window, sync, message);
         if (message.sequence < 3) {
             observeRecovery(window, sync, message);
             return false;
@@ -65,7 +66,6 @@ final class SurvivalPagesSmoke {
         }
         boolean cold = sequence >= 4 && page.rows.get(0).state == State.NO_POWER;
         String footer = verify(window, page, cold);
-        if (restored) return cold && depleted;
 
         // Respect the client request interval without blocking the render thread.
         if (PageSync.now() < nextAction) return false;
@@ -139,6 +139,51 @@ final class SurvivalPagesSmoke {
         sequence++;
         nextAction = PageSync.now() + 250;
         return false;
+    }
+
+    private boolean checkReturn(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
+        if (message.sequence == 8) {
+            if (!returning) {
+                press(button(window, ">"), 0);
+                returning = true;
+            }
+        } else if (message.sequence == 9) {
+            check(message.page.index == 1 && message.page.total == 17, "second page before focus");
+            follow(window, sync, 0, "focus");
+        } else if (message.sequence == 10) {
+            check(message.page.total == 1 && target.equals(search.getText()), "focus from page two");
+            back(window, sync);
+        } else {
+            check(
+                message.sequence == 12 && message.page.index == 1
+                    && message.page.total == 17
+                    && target.equals(
+                        message.page.rows.get(0)
+                            .coordinates())
+                    && search.getText()
+                        .isEmpty()
+                    && sync.feed.query()
+                        .equals(TerminalQuery.ALL)
+                    && !sync.feed.canReturn(PageSync.now()),
+                "only show page two after restoring the original query");
+            checkEnergy(window, -1);
+            System.out
+                .println("GTIE PASS: restored page two after machine focus without exposing the intermediate page");
+            return true;
+        }
+        return false;
+    }
+
+    private static void back(GuiContainerWrapper window, PageSync sync) {
+        RichTooltip tooltip = button(window, "x").getTooltip();
+        tooltip.buildTooltip();
+        check(
+            ((RichText) tooltip.getRichText()).getAsStrings()
+                .contains(translated("back")),
+            "return hint");
+        press(button(window, "x"), 1);
+        check(!sync.feed.canReturn(PageSync.now()) && sync.display() == null, "pending return");
+        SurvivalFilterSmoke.blank(window, "updating");
     }
 
     private void observeRecovery(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
@@ -234,9 +279,38 @@ final class SurvivalPagesSmoke {
         throw new AssertionError("Missing first state cell");
     }
 
-    static void checkRepairCopy(GuiContainerWrapper window, PageSync sync, Row row, String hint) {
-        if (!CLIPBOARD) return;
-        Interactable cell = (Interactable) checkStateHint(window, hint, translated("copy_break"));
+    static void focusBreak(GuiContainerWrapper window, PageSync sync, Row row, String hint) {
+        if (CLIPBOARD) checkRepairCopy(window, sync, row, hint);
+        Interactable cell = (Interactable) checkStateHint(
+            window,
+            hint,
+            translated("copy_break"),
+            translated("focus_break"));
+        check(
+            cell.onMousePressed(1) == Interactable.Result.SUCCESS && sync.display() == null
+                && cell.onMousePressed(1) == Interactable.Result.IGNORE
+                && cell.onMousePressed(0) == Interactable.Result.IGNORE,
+            "focus once and block pending clicks");
+        if (CLIPBOARD) check("untouched".equals(GuiScreen.getClipboardString()), "focus changed clipboard");
+        SurvivalFilterSmoke.blank(window, "updating");
+    }
+
+    static void returnFromBreak(GuiContainerWrapper window, PageSync sync, Row row, String hint) {
+        button(window, translated("at_break"));
+        check(
+            sync.feed.query()
+                .equals(TerminalQuery.select(row.removedCable.coordinates(), TerminalQuery.Filter.AT_BREAK, null)),
+            "search by cable instead of machine");
+        checkStateHint(window, hint, translated("copy_break"));
+        back(window, sync);
+    }
+
+    private static void checkRepairCopy(GuiContainerWrapper window, PageSync sync, Row row, String hint) {
+        Interactable cell = (Interactable) checkStateHint(
+            window,
+            hint,
+            translated("copy_break"),
+            translated("focus_break"));
         String cable = row.removedCable.coordinates();
         check(
             !row.coordinates()
@@ -246,12 +320,12 @@ final class SurvivalPagesSmoke {
                     .equals(GuiScreen.getClipboardString()),
             "host coordinate copy");
         check(
-            cell.onMousePressed(1) == Interactable.Result.IGNORE && row.coordinates()
+            cell.onMousePressed(2) == Interactable.Result.IGNORE && row.coordinates()
                 .equals(GuiScreen.getClipboardString())
                 && cell.onMousePressed(0) == Interactable.Result.SUCCESS
                 && cable.equals(GuiScreen.getClipboardString()),
             "copy the visible repair position only on left click");
-        checkStateHint(window, hint, translated("copied"));
+        checkStateHint(window, hint, translated("copied"), translated("focus_break"));
 
         // Change the local filter between tooltip and click, before another request or draw.
         TerminalQuery original = sync.feed.query();
@@ -267,6 +341,7 @@ final class SurvivalPagesSmoke {
     }
 
     private static void checkNoRepairCopy(Interactable cell) {
+        check(cell.onMousePressed(1) == Interactable.Result.IGNORE, "old break selected");
         if (!CLIPBOARD) return;
         GuiScreen.setClipboardString("untouched");
         check(

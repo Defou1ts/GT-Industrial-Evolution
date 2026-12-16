@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001o groups sensors by a confirmed cable break in the MV terminal. Right-click a disconnected status to find all sensors affected by that break. Left-click still copies the repair coordinates. Use matching client and server builds.
+- GUI-001p brings back the previous search, filters and page. After following a machine, cover or break, right-click the reset button. Both controls support EN/RU/DE.
 - NET-003i lets the owner inspect a bound Data Cable with the Configuration Tool. The reply lists only accessible sides connected to loaded members of the selected network. Local connections remain visible on a split branch.
 - NET-003j points the owner toward the selected MK I along a shortest live path. Inspect again after a cut or repair to see the new direction. Both features support EN/RU/DE.
 - NET-004g lists the machine faces linked to the selected MK I when the owner inspects a bound Monitoring Cover. The inspected face comes first. Protected and unlinked faces stay hidden.

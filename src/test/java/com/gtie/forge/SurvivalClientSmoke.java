@@ -43,6 +43,7 @@ import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
+import com.gtie.domain.TerminalQuery;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.EventPriority;
@@ -620,10 +621,21 @@ public final class SurvivalClientSmoke {
             String cable = x + " " + Y + " " + z;
             check(row.removedCable != null && cable.equals(row.removedCable.coordinates()), "broken cable location");
             String hint = I18n.format("gtie.terminal.break_at", cable);
-            SurvivalPagesSmoke.checkStateHint(window, hint, translated("copy_break"));
             SurvivalPagesSmoke.checkEnergy(window, -1);
-            if (repair.observeSplit(page)) {
-                SurvivalPagesSmoke.checkRepairCopy(window, sync, row, hint);
+            if (page.sequence == 0) {
+                SurvivalPagesSmoke.checkStateHint(window, hint, translated("copy_break"), translated("focus_break"));
+                if (repair.observeSplit(page)) SurvivalPagesSmoke.focusBreak(window, sync, row, hint);
+            } else if (page.sequence == 1) {
+                SurvivalPagesSmoke.returnFromBreak(window, sync, row, hint);
+            } else {
+                check(
+                    page.sequence == 2 && sync.feed.query()
+                        .equals(TerminalQuery.ALL),
+                    "restored unfiltered split");
+                SurvivalPagesSmoke.checkStateHint(window, hint, translated("copy_break"), translated("focus_break"));
+                repair.leaveSplit();
+                System.out
+                    .println("GTIE PASS: focused the broken cable and returned to all sensors in the same window");
                 System.out.println("GTIE PASS: break tooltip " + hint);
                 System.out.println("GTIE Survival: two " + translated("disconnected") + " pages with blank EU");
                 Minecraft.getMinecraft().thePlayer.closeScreen();

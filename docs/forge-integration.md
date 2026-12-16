@@ -169,7 +169,7 @@ For [eight machines](questbook.md#eight-machines), the paid cable callback also 
 
 Right-click All states to select No reading. This includes every state except ACTIVE and IDLE. Even an empty buffer can give a valid reading. The row keeps its specific state and diagnostic. The adjacent face button cycles through all faces and the six localized side labels. Both buttons support left and right clicks. Editing coordinates retains both filters. Reset clears all three selections.
 
-Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
 
 ## GUI-001b — terminal search and diagnostics
 
@@ -250,6 +250,14 @@ Use matching builds. Bit 6 of the **row state** marks optional details. Each tag
 ## GUI-001m
 
 Hover a disconnected status with a confirmed break and left-click the status to copy the cable's signed X Y Z. The position cell still copies the host. ModularUI2 2.3.94 rebuilds the dynamic tooltip on draw. The press handler checks that the current visible row still has the same host, cover face and break as the tooltip. A changed filter, pending navigation, timeout or recovery blocks the copy. A successful write or clipboard failure replaces the prompt for 1.8 seconds. The action is local and sends no request.
+
+## GUI-001o and GUI-001p
+
+Right-click the disconnected status after its tooltip shows a break. The same host, cover face and cable coordinates must still be visible and current. The terminal selects Cable break, fills the search box with that address and clears the face constraint. Left-click still copies the break. The state selector also offers Cable break immediately after Disconnected. With this filter, an empty field lists every confirmed break, a fragment searches cable positions and a full X Y Z matches just that cable.
+
+The server checks up to 32 declarations in the authorized network before pagination. Only a verified DISCONNECTED row with current repair evidence can match. The coordinates never select a world lookup. Ordinary searches continue to match host addresses. Repaired or unconfirmed rows drop out on refresh. The existing send path records quest observations only for rows actually sent.
+
+After following a machine, cover or break, right-click the reset button to return. The client retains one previous query and page index in that window. A new focus replaces the return point. A manual edit or left-click reset discards it. The client requests the original query first. If the previous page still exists, it requests that page after the usual cooldown. The intermediate first page stays hidden. A reduced result set falls back to the last available page. No row data, permissions or quest state are stored for the return.
 
 ## CONTENT-001c
 

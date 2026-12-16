@@ -69,7 +69,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep;
+    private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, splitStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
@@ -183,6 +183,10 @@ public final class ToolSmoke {
             require(
                 controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
                 "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
+        }
+        if (ticks == 53 && faceStep == 16 && ++splitStep <= 17) {
+            checkBreakSearch();
+            return false;
         }
         if (ticks == 53 && ++faceStep <= 40) {
             checkLinkedFaces();
@@ -598,7 +602,8 @@ public final class ToolSmoke {
                         && split.page.rows.get(0).removedCable != null
                         && split.page.rows.get(0).state == State.DISCONNECTED,
                     "filtered break");
-                missingQuery = split.request(TerminalQuery.select("", Filter.NO_READING, null));
+                missingQuery = split.request(
+                    TerminalQuery.select(split.page.rows.get(0).removedCable.coordinates(), Filter.AT_BREAK, null));
                 click(stranger, x + 3, false, "gtie.tool.denied");
                 require(stranger.args.length == 0, "visitor received break position");
                 click(owner, x + 3, false, "gtie.tool.sensor_split");
@@ -827,6 +832,60 @@ public final class ToolSmoke {
     }
 
     // Extend the west cable around the corner to a second face of the same macerator.
+    // Two covers on one host lose different cables. Finish each traversal before creating another break.
+    private void checkBreakSearch() {
+        UUID actor = owner.getUniqueID();
+        Pos north = new Pos(world.provider.dimensionId, x + 3, Y, z - 1);
+        Pos west = near.node().pos;
+        if (splitStep == 1) {
+            place(new ItemStack(GtieMod.terminal), x - 1);
+            TerminalTile tile = (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL);
+            require(root.configureTerminal(actor, tile, false), "inspection terminal");
+            grouped = openTerminal();
+            require(root.unbindCable(actor, north) && root.topologyReady(), "split north cover");
+        } else if (splitStep == 2) {
+            require(root.unbindCable(actor, west) && root.topologyReady(), "split west cover");
+        } else if (splitStep == 3) {
+            TerminalProtocol all = grouped.page(owner, null);
+            require(
+                all.page.total == 2 && all.page.rows.stream()
+                    .allMatch(row -> row.removedCable != null),
+                "two confirmed repair locations");
+            missingQuery = all.request(TerminalQuery.select(west.x + " " + Y + " " + z, Filter.AT_BREAK, null));
+        } else if (splitStep == 6) {
+            require(grouped.page(owner, missingQuery) == null, "early break query");
+        } else if (splitStep == 7) {
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            long charge = controller.getStoredEU();
+            require(grouped.page(stranger, missingQuery) == null, "private break query");
+            TerminalProtocol match = grouped.page(owner, missingQuery);
+            require(
+                match.sequence == 1 && match.page.total == 1
+                    && match.page.rows.get(0).face == WEST.ordinal()
+                    && match.page.rows.get(0).stored == -1
+                    && match.page.rows.get(0).capacity == -1
+                    && controller.getStoredEU() == charge
+                    && world.getChunkProvider()
+                        .getLoadedChunkCount() == chunks,
+                "only WEST with hidden EU and no side effects");
+            require(root.bindCable(actor, west), "restore west branch");
+        } else if (splitStep == 11) {
+            TerminalProtocol repaired = grouped.page(owner, missingQuery);
+            require(repaired.sequence == 1 && repaired.page.total == 0, "repaired branch disappeared, replay ignored");
+            missingQuery = repaired.request(TerminalQuery.select("", Filter.AT_BREAK, null));
+        } else if (splitStep == 15) {
+            TerminalProtocol remaining = grouped.page(owner, missingQuery);
+            require(
+                remaining.sequence == 2 && remaining.page.total == 1
+                    && remaining.page.rows.get(0).face == NORTH.ordinal(),
+                "independent north branch");
+            owner.openContainer = owner.inventoryContainer;
+            require(world.setBlockToAir(x - 1, Y, z) && root.bindCable(actor, north), "restore fixture");
+            System.out.println("GTIE PASS: two cable breaks -> WEST -> none after repair, NORTH still isolated");
+        }
+    }
+
     private void checkLinkedFaces() {
         UUID actor = owner.getUniqueID();
         if (faceStep <= 2) {

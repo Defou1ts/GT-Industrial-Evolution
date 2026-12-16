@@ -28,9 +28,11 @@ public final class TerminalQuery {
         UNAVAILABLE,
         ERROR,
         STALE,
-        NO_READING;
+        NO_READING,
+        AT_BREAK;
 
         boolean matches(State state) {
+            if (this == AT_BREAK) return state == State.DISCONNECTED;
             if (this == NO_READING) return !state.hasReading();
             return this == ALL || name().equals(state.name());
         }

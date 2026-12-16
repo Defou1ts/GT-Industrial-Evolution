@@ -5,6 +5,8 @@ import java.awt.datatransfer.StringSelection;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -38,7 +40,20 @@ final class TerminalView {
 
     private static final int INK = 0xff192936, TEXT = 0xffdae8ed, CYAN = 0xff75deed;
 
-    private static final Filter[] FILTERS = Filter.values();
+    // Group both split filters in the UI without renumbering wire selectors or changing the No reading shortcut.
+    private static final List<Filter> FILTERS = Arrays.asList(
+        Filter.ALL,
+        Filter.UNLOADED,
+        Filter.DISCONNECTED,
+        Filter.AT_BREAK,
+        Filter.NO_POWER,
+        Filter.WAITING,
+        Filter.ACTIVE,
+        Filter.IDLE,
+        Filter.UNAVAILABLE,
+        Filter.ERROR,
+        Filter.STALE,
+        Filter.NO_READING);
     private static final Face[] FACES = Face.values();
 
     private TerminalView() {}
@@ -55,7 +70,11 @@ final class TerminalView {
             setPattern(Pattern.compile("[0-9 -]*"));
             autoUpdateOnChange(true);
             refreshHint();
-            tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.search_help")));
+            tooltipDynamic(
+                t -> t.addLine(
+                    IKey.lang(
+                        sync.feed.query().filter == Filter.AT_BREAK ? "gtie.terminal.break_search"
+                            : "gtie.terminal.search_help"))).tooltipAutoUpdate(true);
         }
 
         private void refreshHint() {
@@ -88,12 +107,24 @@ final class TerminalView {
             }
         }
 
-        boolean showAllStates(String coordinates, Face face) {
+        private void showQuery() {
+            String coordinates = sync.feed.query().coordinates;
+            previous = coordinates;
             setText(coordinates);
             handler.setCursor(0, 0, false);
             getStringValue().setStringValue(coordinates);
-            previous = coordinates;
-            sync.feed.select(TerminalQuery.select(coordinates, Filter.ALL, face));
+        }
+
+        boolean focus(TerminalQuery query) {
+            if (!sync.feed.focus(query, PageSync.now())) return false;
+            showQuery();
+            return true;
+        }
+
+        boolean reset(int button) {
+            if (button == 0) sync.feed.select(TerminalQuery.ALL);
+            else if (button != 1 || !sync.feed.back(PageSync.now())) return false;
+            showQuery();
             return true;
         }
     }
@@ -107,8 +138,8 @@ final class TerminalView {
             int next = Math.floorMod(old + step, FACES.length + 1);
             sync.feed.select(TerminalQuery.select(q.coordinates, q.filter, next == 0 ? null : FACES[next - 1]));
         } else {
-            int next = Math.floorMod(q.filter.ordinal() + step, FILTERS.length);
-            sync.feed.select(TerminalQuery.select(q.coordinates, FILTERS[next], q.face));
+            int next = Math.floorMod(FILTERS.indexOf(q.filter) + step, FILTERS.size());
+            sync.feed.select(TerminalQuery.select(q.coordinates, FILTERS.get(next), q.face));
         }
         return true;
     }
@@ -182,8 +213,12 @@ final class TerminalView {
             new ButtonWidget<>().pos(279, 17)
                 .size(25, 16)
                 .overlay(IKey.str("x"))
-                .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.reset")))
-                .onMousePressed(button -> button == 0 && search.showAllStates("", null)));
+                .tooltipDynamic(t -> {
+                    t.addLine(IKey.lang("gtie.terminal.reset"));
+                    if (sync.feed.canReturn(PageSync.now())) t.addLine(IKey.lang("gtie.terminal.back"));
+                })
+                .tooltipAutoUpdate(true)
+                .onMousePressed(search::reset));
         panel.child(
             new Rectangle().color(0xff10212b)
                 .asWidget()
@@ -206,7 +241,7 @@ final class TerminalView {
                     .color(TEXT)
                     .shadow(false));
             panel.child(
-                new StatusCell(sync, slot).pos(145, y)
+                new StatusCell(sync, slot, search).pos(145, y)
                     .size(75, 10)
                     .color(() -> color(row(sync, slot)))
                     .shadow(false));
@@ -292,10 +327,12 @@ final class TerminalView {
 
     private static final class StatusCell extends CopyCell {
 
+        private final Search search;
         private Row shown;
 
-        StatusCell(PageSync sync, int slot) {
+        StatusCell(PageSync sync, int slot, Search search) {
             super(sync, slot, IKey.dynamic(() -> status(row(sync, slot))), 75);
+            this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();
                 Row current = sync.feed.detailTarget(slot, now);
@@ -311,6 +348,7 @@ final class TerminalView {
                     shown = current;
                     t.addLine(IKey.lang("gtie.terminal.break_at", current.removedCable.coordinates()));
                     t.addLine(prompt(now, "gtie.terminal.copy_break"));
+                    if (!focused(current)) t.addLine(IKey.lang("gtie.terminal.focus_break"));
                     return;
                 }
                 if (current.staleTicks >= 0) t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
@@ -319,6 +357,12 @@ final class TerminalView {
                         "gtie.terminal.help." + current.state.name()
                             .toLowerCase(Locale.ROOT)));
             }).tooltipAutoUpdate(true);
+        }
+
+        private boolean focused(Row current) {
+            TerminalQuery q = sync.feed.query();
+            return q.filter == Filter.AT_BREAK && q.face == null
+                && q.coordinates.equals(current.removedCable.coordinates());
         }
 
         // The slot may have been refreshed, filtered or repaired since the tooltip was drawn.
@@ -337,9 +381,18 @@ final class TerminalView {
 
         @Override
         public Result onMousePressed(int button) {
-            if (button != 0) return Result.IGNORE;
+            if (button != 0 && button != 1) return Result.IGNORE;
             Row current = sync.feed.detailTarget(slot, PageSync.now());
-            if (sameBreak(current)) return copy(current.removedCable.coordinates());
+            if (sameBreak(current)) {
+                String cable = current.removedCable.coordinates();
+                if (button == 0) return copy(cable);
+                if (search.focus(TerminalQuery.select(cable, Filter.AT_BREAK, null))) {
+                    shown = null;
+                    feedback = null;
+                    return Result.SUCCESS;
+                }
+                return Result.IGNORE;
+            }
             shown = null;
             feedback = null;
             return Result.IGNORE;
@@ -393,8 +446,9 @@ final class TerminalView {
             Row current = target(PageSync.now());
             if (current == null) return Result.IGNORE;
             if (button == 1) {
-                search.showAllStates(current.coordinates(), focusFace(current) ? FACES[current.face] : null);
-                return Result.SUCCESS;
+                Face face = focusFace(current) ? FACES[current.face] : null;
+                return search.focus(TerminalQuery.select(current.coordinates(), Filter.ALL, face)) ? Result.SUCCESS
+                    : Result.IGNORE;
             }
             return copy(current.coordinates());
         }

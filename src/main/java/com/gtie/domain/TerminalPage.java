@@ -14,6 +14,7 @@ import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalQuery.Filter;
 
 /** Immutable, bounded view. Neither identities nor machine data outside the selected page leave the server. */
 public final class TerminalPage {
@@ -150,7 +151,7 @@ public final class TerminalPage {
         for (int i = start; i < end; i++) {
             Node sensor = network.sensorAt(i);
             if (query.face != null && sensor.faces != query.face.mask()) continue;
-            if (!query.matches(sensor.pos)) continue;
+            if (query.filter != Filter.AT_BREAK && !query.matches(sensor.pos)) continue;
             Snapshot sample = network.snapshot(sensor.id, tick);
             boolean valid;
             try {
@@ -162,6 +163,8 @@ public final class TerminalPage {
             if (!query.filter.matches(state)) continue;
             CableBreak split = state == State.DISCONNECTED ? network.cableBreak(sensor) : null;
             Pos cable = network.removedCable(split);
+            // Match the current verified evidence, never the host address or a client-supplied world lookup.
+            if (query.filter == Filter.AT_BREAK && (cable == null || !query.matches(cable))) continue;
             rows.add(
                 new Row(
                     sensor.pos.x,

@@ -13,6 +13,9 @@ public final class TerminalFeed {
     private long receivedAt, sentAt;
     private boolean sent;
     private int target = -1;
+    // One return point per open window. Never keep rows, power or quest evidence in history.
+    private TerminalQuery previous;
+    private int previousPage, restoring = -1;
 
     public synchronized void receive(TerminalProtocol next, long now) {
         if (next == null) return;
@@ -27,6 +30,8 @@ public final class TerminalFeed {
         if (target >= 0
             && (interrupted(now) || target == next.page.index || target >= TerminalPage.pages(next.page.total)))
             target = -1;
+        if (restoring >= 0 && (interrupted(now) || (confirmed.equals(desired)
+            && (next.page.index == restoring || restoring >= TerminalPage.pages(next.page.total))))) restoring = -1;
         latest = next;
         receivedAt = now;
     }
@@ -36,8 +41,9 @@ public final class TerminalFeed {
     }
 
     public synchronized TerminalProtocol visible(long now) {
-        return interrupted(now) || !confirmed.equals(desired) || (pending != null && !pending.equals(desired)) ? null
-            : latest;
+        return restoring >= 0 || interrupted(now)
+            || !confirmed.equals(desired)
+            || (pending != null && !pending.equals(desired)) ? null : latest;
     }
 
     /** A page may still be drawn during navigation. Hide its details until the next acknowledgement. */
@@ -60,9 +66,34 @@ public final class TerminalFeed {
     }
 
     public synchronized void select(TerminalQuery query) {
-        if (query == null || query.equals(desired)) return;
+        if (query == null) return;
+        previous = null;
+        restoring = -1;
         target = -1;
         desired = query;
+    }
+
+    /** Follow a visible row. A manual edit or reset starts a new search instead. */
+    public synchronized boolean focus(TerminalQuery query, long now) {
+        if (query == null || query.equals(desired) || target >= 0 || pending != null || visible(now) == null)
+            return false;
+        previous = confirmed;
+        previousPage = latest.page.index;
+        desired = query;
+        return true;
+    }
+
+    public synchronized boolean canReturn(long now) {
+        return previous != null && target < 0 && pending == null && visible(now) != null;
+    }
+
+    public synchronized boolean back(long now) {
+        if (!canReturn(now)) return false;
+        desired = previous;
+        previous = null;
+        // Queries return page zero. Wait for its fresh count before requesting a later page.
+        if (previousPage > 0) restoring = previousPage;
+        return true;
     }
 
     /** Accept one click even if the last filter reply arrived before the next send slot. */
@@ -80,13 +111,12 @@ public final class TerminalFeed {
         if (latest == null || interrupted(now) || pending != null || (sent && now - sentAt < REQUEST_INTERVAL_MS))
             return null;
         byte[] message;
-        if (target >= 0) {
+        if (!desired.equals(confirmed)) message = latest.request(desired);
+        else if (restoring >= 0) message = latest.request(restoring);
+        else if (target >= 0) {
             message = latest.request(target);
             target = -1;
-        } else {
-            if (desired.equals(confirmed)) return null;
-            message = latest.request(desired);
-        }
+        } else return null;
         if (message != null) {
             sentAt = now;
             sent = true;
