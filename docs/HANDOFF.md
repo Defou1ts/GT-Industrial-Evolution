@@ -422,11 +422,20 @@ Baseline 327d01c passed all six workflows including Forge [push](https://github.
 
 Last dev batch on 16 December, 16:42–17:06 UTC. JDK 21 passed 372 network and 13 milestone assertions. Both loopback servers used Forge fake players and passed seven Assembler jobs each. The BQ server passed twelve tasks. EN/RU/DE combined the existing Survival repair and polling-delay fixtures via a local Gradle setting. The checks built the actual ModularUI2 tooltips. Each stopped save retained both inventories, the new cable ID, eleven unclaimed quest completions, four dusts, 960 EU in the macerator, 2094 in the buffer and zero in the MK I. Supplies were scripted. Full-pack sourcing, multiplayer, claims, migration and GTNL remain open. The dev profile still logs 122 missing textures and GT-ERR-01 for IC2 rubber. Check disk space before more worlds.
 
+## 16 December · MV terminal filters
+
+Baseline 36498d6 passed six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49855227255) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49855244579). Two subtasks complete in [bc68a53](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/bc68a53b8ce11c6d13b23d6c927cceba15545436). Use matching builds for the [combined selector](forge-integration.md#gui-001i-and-gui-001j--missing-readings-and-cover-faces). Save format unchanged.
+
+- **GUI-001i**. Right-click All states for No reading. [Seventeen sensors](qa.md#searching-across-two-pages) filled two pages, shrank to one partial page and disappeared as power and polling returned. Valid 0 EU stayed out. RU exposed a lost page turn just after a fast filter reply. One click now waits for the next allowed send. Changing filters, losing the page or a timeout cancels it.
+- **GUI-001j**. Narrow the same query by address and cover face. On one machine with two sensors, WEST then NORTH each returned only the requested cover with blank EU. Reset restored nine sensors on eight machines.
+
+Last dev batch on 16 December, 17:42–18:15 UTC. Both scenarios passed in EN/RU/DE Survival with scripted supplies. EN pages passed on retry after an Xvfb clipboard hang. Each saved world retained both inventories and all node UUIDs (36 in `pages`, 21 in `expand`). All twelve BQ quests and tasks completed with eleven prior timestamps intact. Both loopback servers found the cable break and ran seven recipes each. Forge fake players verified denial for a visitor and for the owner after permission revocation. The BQ server passed twelve tasks. JDK 21 passed 407 network and 13 milestone assertions including all 256 selector values. Clean Gradle 9.3.1 on JDK 25 passed Spotless and 25 tests. The dev profile still reports 122 missing textures and GT-ERR-01 for IC2 rubber. Check free space before more worlds.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001i · filter for sensors without readings** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner find all rows without a current reading in a single status filter. Combine it with coordinate search before pagination. Check recovery out of the filter, page shrink, invalid requests and permission loss. Retain individual states and EN/RU/DE help. Keep the display read-only.
+**GUI-001k · owner recovery guidance** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). When the terminal cannot open, tell its verified local owner when to bind it with the Configuration Tool, wait for the controller or check a confirmed cable split. Check the loaded tile, identity, ownership, distance and permission before giving hints. Keep ambiguous and unauthorized failures generic. No location disclosure, chunk loads, writes or access changes. Verify EN/RU/DE, denial and recovery. Keep #6 open for multiplayer authorization.
 
 ## Batched QA queue
 
