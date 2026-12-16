@@ -370,14 +370,21 @@ Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industria
 - Hover over a live energy cell for stored EU, capacity and charge in EN/RU/DE. The client uses only the current authorized page. [Checks](qa.md#searching-across-two-pages) distinguish 123000 and 123999 EU under the same 123k label and cover full and nearly full signed-long buffers.
 - The RU Survival client built the real first-cell tooltip on 17 sensors, pages 1→2→1 (0→128→0 EU of 8192), coordinate search and reset. It cleared during search and on NO_POWER. EN/DE resource checks passed. Include visual hover, zero capacity, stale readings and EN/DE clients in the next GUI batch. The dedicated tests below preceded this client-only change.
 
+## 16 December · locate a sensor and check its data path
+
+Baseline 996879f passed all six workflows including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49787701180) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49787713524). Verify both events separately for the new PR head. The following subtasks are complete in [25fafd7](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/25fafd70b788c531c418d24a34cb29b75aace7d2). Keep #3, #6 and #7 open.
+
+- **GUI-001d**. Left-click a verified position to copy X Y Z. [Survival pages](qa.md#searching-across-two-pages) checked the actual ModularUI handler, localized feedback and clipboard against saved hosts on both pages. Empty cells, pending navigation and search left the sentinel untouched. Domain checks cover timeout, stale data and all nine states.
+- **CONTENT-001c**. Both item stacks returned the installation steps through the tooltip API. The dedicated server gave the owner the west cable position on a rejected bind, denied the visitor without arguments and accepted the same cover after both cables were bound.
+- **NET-003c**. Right-click a bound cable or terminal to check the path to the selected MK I. The dedicated BQ run verified intact → split → intact with the same far cable binding and UUID, visitor rejection and a rejoined terminal.
+
+Last development game batch on 16 December, 12:38–12:51 UTC. Three fresh integrated Survival clients tested 17 sensors, localized energy and item tooltips, search, reset and depletion. DE used positive coordinates before the seed change. RU and EN used negative X and Z. All 36 identities and the saved EU and inventories matched in each world. Both loopback servers ran seven recipes, the first before NET-003c. The second passed all twelve BQ tasks. JDK 21 passed 296 domain and 13 milestone assertions. Visual mouse targeting, clipboard failure, live stale hover, zero capacity and real multiplayer remain open. Development logs still flag 122 missing textures and IC2 rubber.
+
 ## Next
 
-Owner priority from 16 December 2026. Complete at least one new player-facing task per run under AGENTS.md. Check current code before starting and skip delivered work. Track IDs, evidence, remaining QA and the next feature here.
+Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-1. **GUI-001d · locate a sensor** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the player copy the selected visible sensor's exact coordinates from the terminal for field repairs. Include localized feedback, clear stale targets and preserve server authorization. Check negative coordinates and a changed page.
-2. **CONTENT-001c · installation guidance** ([#7](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/7)). Add contextual localized in-game guidance for the MV monitoring cover and configuration tool based on actual supported actions. Check the existing tooltips first. Cover a failed binding and show the next recovery action without exposing another owner's data.
-
-After these, select remaining functional gaps from the active milestone. Keep v0.2 separate until roadmap gates pass.
+**NET-002c · diagnose a stopped MK I** ([#2](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/2)). The hand tool currently reports idle for both a disabled controller and an empty buffer. Distinguish these causes for the owner on the existing diagnostic click. Verify the 16 EU boundary, disabled state and restored power without a diagnostic debit, stale values or foreign access. Keep the generic machine diagnostic intact.
 
 ## Batched QA queue
 
