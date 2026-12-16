@@ -374,6 +374,16 @@ public final class SurvivalClientSmoke {
                 .areItemStacksEqual(new ItemStack(GtieMod.configurationTool), player.inventory.getStackInSlot(TOOL));
     }
 
+    private static void checkGuide(EntityPlayer player, int slot, String name) {
+        List<String> lines = player.inventory.getStackInSlot(slot)
+            .getTooltip(player, false);
+        for (int i = 1; i <= 4; i++) {
+            String key = "item.gtie." + name + ".guide." + i;
+            String line = I18n.format(key);
+            check(!line.equals(key) && lines.contains(line), "missing item guide " + key + " in " + lines);
+        }
+    }
+
     static String translated(String name) {
         String key = "gtie.terminal." + name;
         String text = I18n.format(key);
@@ -549,10 +559,12 @@ public final class SurvivalClientSmoke {
             started = true;
             mc.gameSettings.pauseOnLostFocus = false;
             mc.gameSettings.showInventoryAchievementHint = false;
+            // Exercise both minus signs in the terminal clipboard and the subsequent X search.
+            long seed = PAGES ? 8L : 42L;
             mc.launchIntegratedServer(
                 WORLD,
                 WORLD,
-                new WorldSettings(42L, WorldSettings.GameType.SURVIVAL, false, false, WorldType.FLAT));
+                new WorldSettings(seed, WorldSettings.GameType.SURVIVAL, false, false, WorldType.FLAT));
             return;
         }
         check(++clientTicks < (KIT ? 2900 : REPAIR ? 1500 : 1200), "timeout sent=" + sent + " confirmed=" + confirmed);
@@ -567,6 +579,10 @@ public final class SurvivalClientSmoke {
                 .equals(owner) && !mc.playerController.isInCreativeMode(),
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
+        if (PAGES && sent == 0) {
+            checkGuide(mc.thePlayer, COVER, "monitoring_cover");
+            checkGuide(mc.thePlayer, TOOL, "configuration_tool");
+        }
         if ((!emptyChecked && sent == Action.OPEN_EMPTY.ordinal() + 1)
             || (!replacing && sent == Action.OPEN_SENSOR.ordinal() + 1)
             || sent == ACTIONS.length) {

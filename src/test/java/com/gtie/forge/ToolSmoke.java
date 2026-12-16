@@ -56,6 +56,7 @@ public final class ToolSmoke {
     private TerminalSmoke terminal;
     private int ticks, waiting, settle;
     private NBTTagCompound cableTag;
+    private Object farBinding;
     private boolean unloaded, reloaded;
     private boolean denyItem, denyBlock;
 
@@ -146,6 +147,18 @@ public final class ToolSmoke {
         ticks++;
         if (questStep != null) questStep.accept(ticks);
         switch (ticks) {
+            case 17:
+                click(owner, x, false, "gtie.tool.selected");
+                break;
+            case 21:
+                installSensor();
+                click(owner, x + 3, false, "gtie.tool.sensor_cable");
+                require(
+                    java.util.Arrays.equals(owner.args, new Object[] { (x + 2) + " " + Y + " " + z })
+                        && snapshot() == null
+                        && !far.connected(),
+                    "west repair target without binding");
+                break;
             case 25:
                 // Copy only the identity into a freshly placed second MK I. No live graph may be transferred.
                 NBTTagCompound original = new NBTTagCompound();
@@ -155,7 +168,6 @@ public final class ToolSmoke {
                 BaseMetaTileEntity duplicate = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
                 duplicate.getMetaTileEntity()
                     .loadNBTData(original);
-                installSensor();
                 click(stranger, x, false, "gtie.tool.denied");
                 click(owner, x, false, "gtie.tool.selected");
                 click(owner, x + 1, false, null);
@@ -182,6 +194,7 @@ public final class ToolSmoke {
                 break;
             case 34:
                 click(stranger, x + 3, false, "gtie.tool.denied");
+                require(stranger.args.length == 0, "no repair details for stranger");
                 break;
             case 37:
                 denyItem = true;
@@ -204,6 +217,7 @@ public final class ToolSmoke {
                 denyItem = false;
                 click(owner, x + 3, false, "gtie.tool.sensor_bound");
                 expect(State.NO_POWER);
+                System.out.println("GTIE PASS: west cable hint, stranger denied, two cables bound and cover retried");
                 break;
             case 48:
                 expect(State.IDLE);
@@ -355,6 +369,33 @@ public final class ToolSmoke {
             case 98:
                 require(snapshot() == null, "missing host still reported");
                 place(ItemList.Machine_MV_Macerator.get(1L), x + 3);
+                break;
+            case 99:
+                farBinding = far.binding();
+                click(owner, x + 2, false, "gtie.tool.link_ok");
+                require(far.connected() && far.binding() == farBinding, "probe left cable connected");
+                break;
+            case 103:
+                click(owner, x + 1, true, "gtie.tool.unbound");
+                break;
+            case 107:
+                click(owner, x + 2, false, "gtie.tool.link_split");
+                require(!far.connected() && far.binding() == farBinding, "probe preserved split membership");
+                click(stranger, x + 2, false, "gtie.tool.select");
+                break;
+            case 111:
+                click(owner, x + 1, false, "gtie.tool.bound");
+                break;
+            case 115:
+                click(owner, x + 2, false, "gtie.tool.link_ok");
+                require(
+                    far.connected() && far.binding() == farBinding && farId.equals(far.nodeId()),
+                    "same cable rejoined");
+                break;
+            case 119:
+                click(owner, x - 1, false, "gtie.tool.link_ok");
+                System.out
+                    .println("GTIE PASS: owner probe, intact -> split -> intact, same cable binding and terminal");
                 break;
             case 123:
                 installSensor();
@@ -523,6 +564,7 @@ public final class ToolSmoke {
     private static final class Tester extends FakePlayer {
 
         private String last;
+        private Object[] args;
 
         Tester(WorldServer world, String name) {
             super(world, new GameProfile(UUID.randomUUID(), name));
@@ -531,7 +573,10 @@ public final class ToolSmoke {
 
         @Override
         public void addChatComponentMessage(IChatComponent message) {
-            if (message instanceof ChatComponentTranslation) last = ((ChatComponentTranslation) message).getKey();
+            if (message instanceof ChatComponentTranslation) {
+                last = ((ChatComponentTranslation) message).getKey();
+                args = ((ChatComponentTranslation) message).getFormatArgs();
+            }
         }
     }
 }

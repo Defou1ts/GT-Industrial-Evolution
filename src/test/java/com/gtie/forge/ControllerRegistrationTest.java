@@ -96,6 +96,8 @@ public final class ControllerRegistrationTest {
 
     @Test
     public void toolFeedbackIsLocalized() throws Exception {
+        for (int i = 1; i <= 4; i++)
+            assertLocalized("item.gtie.monitoring_cover.guide." + i, "item.gtie.configuration_tool.guide." + i);
         assertLocalized(
             "gtie.diagnostic.denied",
             "gtie.diagnostic.unavailable",
@@ -105,11 +107,14 @@ public final class ControllerRegistrationTest {
             "gtie.tool.select",
             "gtie.tool.denied",
             "gtie.tool.bound",
+            "gtie.tool.link_ok",
+            "gtie.tool.link_split",
             "gtie.tool.unbound",
             "gtie.tool.rejected",
             "gtie.tool.sensor_bound",
             "gtie.tool.sensor_unbound",
             "gtie.tool.sensor_rejected",
+            "gtie.tool.sensor_cable",
             "gtie.tool.updating");
     }
 
@@ -122,6 +127,9 @@ public final class ControllerRegistrationTest {
             "gtie.tool.terminal_rejected",
             "gtie.terminal.denied",
             "gtie.terminal.position",
+            "gtie.terminal.copy",
+            "gtie.terminal.copied",
+            "gtie.terminal.copy_failed",
             "gtie.terminal.state",
             "gtie.terminal.energy",
             "gtie.terminal.empty",

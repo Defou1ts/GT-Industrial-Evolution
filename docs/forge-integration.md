@@ -39,6 +39,10 @@ An MK I grants at most 32 conductor expansions per world tick. Queries and edits
 
 The [crafted kit check](qa.md#deploying-a-crafted-kit) exercises the same Forge entry point for placement and tool clicks. GT5-Unofficial 5.09.54.265 `ItemMachines.placeBlockAt` reads the MTE ID from the stack and assigns the placing player's UUID. The monitoring item uses the south edge of the top face to reach the side behind the cable via `GTUtility.determineWrenchingSide`. The owner and visitor pass the same tool between them. The terminal and sensor must both deny the visitor.
 
+## NET-003c
+
+With the Configuration Tool, right-click an already bound cable or terminal to inspect the data path to the selected MK I. The server checks the actor, live tile, owner, network, loaded declaration and exact node before reporting reachability. While topology is being rebuilt, the existing retry message takes priority. The probe leaves binding and power unchanged. A connected path does not imply that the MK I has enough EU. Sneak-right-click still unbinds.
+
 ## NET-004a
 
 The LV Monitoring Cover uses the existing quest target `gtie:monitoring_cover`. The inventory item and installed cover use separate GTIE sprites. Sneak-right-click a free face of an owned GT machine. The server checks the actual Forge click and edit rights through the same superclass as the Configuration Tool. The client sends the normal interaction packet and leaves placement to the server.
@@ -158,6 +162,14 @@ The [processor input test](qa.md#load-all-three-processors-through-the-mv-window
 ## GUI-001c
 
 The [energy tooltip](qa.md#searching-across-two-pages) resolves the row via `PageSync.display()` on every ModularUI2 2.3.94 tooltip build. `RichTooltip.draw` invalidates auto-updating content and `buildTooltip` clears earlier lines before invoking the builder. Only ACTIVE and IDLE rows have readings. The decoder already rejects negative EU and stored EU above capacity. A zero capacity displays the no-storage message. For positive capacity the client divides decimal values before percent formatting and rounds down to two decimal places so only a full buffer reads 100%. No extra requests or world access.
+
+## GUI-001d
+
+Left-click a position to copy signed X Y Z with single spaces, suitable for the existing search field. The client checks the drawn face and position against the current authorized row. A pending request, timeout, empty row, STALE, UNLOADED, UNAVAILABLE or ERROR blocks copying. A verified host can still be located during a cable split, power loss or polling wait. No new packets or server state. The client uses the same clipboard write as Minecraft 1.7.10 and reports failure if the desktop refuses it. It never reads or clears the player's clipboard.
+
+## CONTENT-001c
+
+The LV cover and tool show installation and diagnostic controls through the client item tooltip. On a failed bind the server rechecks the selected controller and installed cover before consulting the completed network graph. For a missing reciprocal path, the hint gives the adjacent cable position on the effective GT face. It never looks up a neighboring tile or discloses another controller. Failed removals and ambiguous failures keep the generic message.
 
 ## CONTENT-001b
 

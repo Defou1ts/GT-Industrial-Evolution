@@ -250,6 +250,11 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return canConfigure(actor) && telemetry.configure(network, pos, face, remove);
     }
 
+    Pos missingSensorConnection(UUID actor, Pos pos, ForgeDirection face) {
+        if (!canConfigure(actor)) return null;
+        return network.missingSensorConnection(actor, telemetry.sensorAt(pos, face));
+    }
+
     /** Authorize even cached values against the live host before exposing a snapshot. */
     Snapshot sensorSnapshot(UUID actor, UUID id) {
         if (!canConfigure(actor) || telemetry.boundMachine(network, network.sensor(id)) == null) return null;

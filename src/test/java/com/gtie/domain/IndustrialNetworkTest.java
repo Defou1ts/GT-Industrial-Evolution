@@ -122,6 +122,10 @@ public final class IndustrialNetworkTest {
         check(!n.bindAdjacentSensor(other, owner, west), "Other actor");
         check(!n.bindAdjacentSensor(owner, other, west), "Other machine");
         check(!n.bindAdjacentSensor(owner, owner, top), "No neighbor on sensor face");
+        check(new Pos(0, 1, 65, 0).equals(n.missingSensorConnection(owner, top)), "Repair at upper cable");
+        check(
+            n.missingSensorConnection(other, top) == null && n.missingSensorConnection(owner, west) == null,
+            "No hints to strangers or on working faces");
         check(n.bindAdjacentSensor(owner, owner, west), "Sensor next to root");
         check(!n.bindAdjacentSensor(owner, owner, node(Kind.SENSOR, 1, 64, 0, west.faces)), "Duplicate face");
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, 63)), "Host is occupied");
@@ -135,6 +139,7 @@ public final class IndustrialNetworkTest {
         check(n.connected(west.id) && n.connected(top.id), "Independent paths");
         n.unbind(owner, upper.id);
         check(n.connected(west.id) && !n.connected(top.id), "Faces do not bridge");
+        check(n.missingSensorConnection(owner, top) == null, "Already bound sensor must not be reinstalled");
         n.unbind(owner, west.id);
         check(n.sensorCount() == 1 && n.sensor(top.id) == top, "Sibling remains");
         rejects(IllegalArgumentException.class, () -> n.bind(owner, node(Kind.TERMINAL, 1, 64, 0, 63)));
@@ -763,7 +768,9 @@ public final class IndustrialNetworkTest {
         check(TerminalProtocol.requestedQuery(bytes, 17, 0) == null, "Non-ASCII payload");
         TerminalFeed feed = new TerminalFeed();
         feed.receive(initial, 0);
+        check(feed.copyTarget(0, 0) == full.rows.get(0), "First visible host");
         feed.select(match);
+        check(feed.copyTarget(0, 0) == null, "No copy while editing");
         check(feed.visible(0) == null && feed.request(1, 0) == null, "Hide old page while changing filters");
         check(match.equals(TerminalProtocol.requestedQuery(feed.request(0, 0), 17, 0)), "Request selected filter");
         feed.select(TerminalQuery.of("99", null));
@@ -780,9 +787,14 @@ public final class IndustrialNetworkTest {
         check(
             feed.visible(350) == reset && feed.request(1, 499) == null && feed.request(1, 500) != null,
             "Five per second cap");
+        check(feed.visible(501) == reset && feed.copyTarget(0, 501) == null, "Do not copy while turning pages");
         feed.receive(new TerminalProtocol(17, 3, tail), 550);
+        check(
+            feed.copyTarget(0, 550) == tail.rows.get(0) && feed.copyTarget(14, 550) == null,
+            "Resolve the new slot and reject empty rows");
         feed.receive(new TerminalProtocol(18, 3, full), 5400);
         feed.receive(reset, 5401);
+        check(feed.copyTarget(0, 5550) == null, "Do not copy interrupted data");
         check(
             feed.visible(5549).page == tail && feed.visible(5550) == null
                 && feed.interrupted(5550)
@@ -790,6 +802,22 @@ public final class IndustrialNetworkTest {
             "Interrupted channel hides data, replays do not refresh it");
         feed.receive(new TerminalProtocol(17, 3, reduced), 5600);
         check(feed.visible(5600).page == reduced && !feed.interrupted(5600), "Resume on live update");
+    }
+
+    private static void terminalCoordinates() {
+        TerminalFeed feed = new TerminalFeed();
+        for (State state : State.values()) {
+            boolean live = state == State.IDLE || state == State.ACTIVE;
+            TerminalPage.Row row = new TerminalPage.Row(-29999999, 64, -17, 2, state, live ? 3 : -1, live ? 8 : -1);
+            TerminalPage page = new TerminalPage(0, 1, java.util.Collections.singletonList(row));
+            feed.receive(TerminalProtocol.decode(new TerminalProtocol(22, 0, page).encode()), 42);
+            TerminalPage.Row target = feed.copyTarget(0, 42);
+            if (state == State.STALE || state == State.UNLOADED || state == State.UNAVAILABLE || state == State.ERROR)
+                check(target == null, "Blocked copy for " + state);
+            else check(
+                target != null && "-29999999 64 -17".equals(target.coordinates()),
+                "Signed address for " + state);
+        }
     }
 
     private static void terminalRecipeObservation() {
@@ -981,6 +1009,7 @@ public final class IndustrialNetworkTest {
         liveCables();
         terminalPages();
         terminalRecipeObservation();
+        terminalCoordinates();
         sensorFaces();
         sampling();
         cableSamples();

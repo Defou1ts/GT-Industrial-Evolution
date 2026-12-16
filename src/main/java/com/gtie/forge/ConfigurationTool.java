@@ -74,23 +74,30 @@ public final class ConfigurationTool extends ServerInteractionItem {
             session.selection = null;
             return tell(player, "gtie.tool.select");
         }
+        boolean remove = player.isSneaking();
+        if (!remove && !selected.topologyReady()) return tell(player, "gtie.tool.updating");
+        if (!remove && endpoint) {
+            NetworkTile member = (NetworkTile) tile;
+            if (member.boundTo(actor, selected))
+                return tell(player, member.connected() ? "gtie.tool.link_ok" : "gtie.tool.link_split");
+        }
         if (tile instanceof TerminalTile) {
-            boolean remove = player.isSneaking();
-            if (!remove && !selected.topologyReady()) return tell(player, "gtie.tool.updating");
             if (!selected.configureTerminal(actor, (TerminalTile) tile, remove))
                 return tell(player, "gtie.tool.terminal_rejected");
             return tell(player, remove ? "gtie.tool.terminal_unbound" : "gtie.tool.terminal_bound");
         }
         if (sensor) {
-            boolean remove = player.isSneaking();
-            if (!remove && !selected.topologyReady()) return tell(player, "gtie.tool.updating");
-            if (!selected.configureSensor(actor, pos, face, remove)) return tell(player, "gtie.tool.sensor_rejected");
+            if (!selected.configureSensor(actor, pos, face, remove)) {
+                Pos cable = remove ? null : selected.missingSensorConnection(actor, pos, face);
+                if (cable != null)
+                    return tell(player, "gtie.tool.sensor_cable", cable.x + " " + cable.y + " " + cable.z);
+                return tell(player, "gtie.tool.sensor_rejected");
+            }
             return tell(player, remove ? "gtie.tool.sensor_unbound" : "gtie.tool.sensor_bound");
         }
-        if (player.isSneaking()) {
+        if (remove) {
             return tell(player, selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
         }
-        if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
         return tell(player, selected.bindCable(actor, pos) ? "gtie.tool.bound" : "gtie.tool.rejected");
     }
 

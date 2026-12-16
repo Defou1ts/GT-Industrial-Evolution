@@ -248,6 +248,22 @@ public final class IndustrialNetwork {
         return sensor != null && sensor.kind == Kind.SENSOR && bindAdjacent(actor, machineOwner, sensor);
     }
 
+    /** A repair hint for a rejected installation. Only consult this controller's completed graph. */
+    public Pos missingSensorConnection(UUID actor, Node sensor) {
+        if (!canEdit(actor) || !controllerLoaded()
+            || dirty
+            || sensor == null
+            || sensor.kind != Kind.SENSOR
+            || sensor.pos.dimension != controller.pos.dimension
+            || nodes.containsKey(sensor.id)
+            || sensorCount() >= MACHINE_LIMIT
+            || !positions.available(sensor)) return null;
+        Face side = Face.values()[Integer.numberOfTrailingZeros(sensor.faces)];
+        Node neighbor = reciprocalNeighbor(sensor, side);
+        if (neighbor != null && neighbor.conducts() && reachable.contains(neighbor.id)) return null;
+        return sensor.pos.adjacent(side);
+    }
+
     public boolean bindAdjacentTerminal(UUID actor, UUID placedBy, Node terminal) {
         return terminal != null && terminal.kind == Kind.TERMINAL && bindAdjacent(actor, placedBy, terminal);
     }

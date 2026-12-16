@@ -1,7 +1,9 @@
 package com.gtie.forge;
 
 import java.lang.ref.WeakReference;
+import java.util.List;
 
+import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
@@ -14,12 +16,21 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 
 import cpw.mods.fml.common.eventhandler.Event.Result;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 
 /** Validate the actual Forge interaction before handling it or handing it to GregTech. */
 public abstract class ServerInteractionItem extends Item {
 
     private static final int RANGE_SQUARED = 8 * 8;
     private WeakReference<PlayerInteractEvent> click;
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void addInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean advanced) {
+        String key = getUnlocalizedName(stack) + ".guide.";
+        for (int i = 1; i <= 4; i++) lines.add(I18n.format(key + i));
+    }
 
     @Override
     public boolean canItemEditBlocks() {

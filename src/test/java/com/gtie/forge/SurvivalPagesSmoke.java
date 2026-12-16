@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 
 import org.lwjgl.input.Keyboard;
@@ -32,6 +33,8 @@ import com.gtie.forge.TerminalUI.PageSync;
 /** Exercise both navigation buttons and a server-side search outside the visible page. */
 final class SurvivalPagesSmoke {
 
+    // Only opt in on a disposable display. Never overwrite the developer's clipboard in a normal test run.
+    private static final boolean CLIPBOARD = Boolean.getBoolean("gtie.smokeClipboard");
     private final Row first;
     private long nextAction;
     private int sequence;
@@ -60,9 +63,25 @@ final class SurvivalPagesSmoke {
         // Respect the client request interval without blocking the render thread.
         if (PageSync.now() < nextAction) return false;
         button(window, translated("all"));
+        if (CLIPBOARD && sequence <= 1) {
+            TextWidget<?> cell = positionCell(window, 0);
+            if (hint(cell).isEmpty()) return false; // First frame with the new address has not drawn yet.
+            Row row = page.rows.get(0);
+            check(row.x < 0 && row.z < 0, "signed clipboard fixture");
+            String expected = row.x + " " + row.y + " " + row.z;
+            check(hint(cell).equals(translated("copy")), "copy prompt");
+            check(
+                ((Interactable) cell).onMousePressed(0) == Interactable.Result.SUCCESS
+                    && expected.equals(GuiScreen.getClipboardString())
+                    && hint(cell).equals(translated("copied")),
+                "copy visible address " + expected);
+            System.out.println("GTIE PASS: copied " + expected + " on page " + (sequence + 1) + ", " + hint(cell));
+            if (sequence == 1) checkBlocked(window, 1);
+        }
         System.out.println("GTIE Survival: sequence " + sequence + ", " + footer + ", " + translated("idle"));
         if (sequence == 0) {
             press(button(window, ">"), 0);
+            if (CLIPBOARD) checkBlocked(window, 0);
         } else if (sequence == 1) {
             target = Integer.toString(page.rows.get(0).x);
             press(button(window, "<"), 0);
@@ -71,6 +90,7 @@ final class SurvivalPagesSmoke {
             check(search.onKeyPressed('\r', Keyboard.KEY_RETURN) == Interactable.Result.SUCCESS, "submit X");
             check(sync.display() == null, "hide first page during search");
             checkEnergy(window, -1);
+            if (CLIPBOARD) checkBlocked(window, 0);
         } else if (sequence == 3) {
             check(
                 sync.feed.query()
@@ -95,6 +115,34 @@ final class SurvivalPagesSmoke {
         sequence++;
         nextAction = PageSync.now() + 250;
         return false;
+    }
+
+    private static TextWidget<?> positionCell(GuiContainerWrapper window, int slot) {
+        for (IWidget widget : window.getScreen()
+            .getMainPanel()
+            .getChildren()) {
+            if (widget instanceof TextWidget<?> && widget instanceof Interactable
+                && widget.getArea().rx == 10
+                && widget.getArea().ry == 50 + slot * 10) return (TextWidget<?>) widget;
+        }
+        throw new AssertionError("Missing position cell " + slot);
+    }
+
+    private static String hint(TextWidget<?> cell) {
+        RichTooltip tooltip = cell.getTooltip();
+        tooltip.buildTooltip();
+        return tooltip.isEmpty() ? ""
+            : ((RichText) tooltip.getRichText()).getAsStrings()
+                .get(0);
+    }
+
+    private static void checkBlocked(GuiContainerWrapper window, int slot) {
+        TextWidget<?> cell = positionCell(window, slot);
+        GuiScreen.setClipboardString("untouched");
+        check(
+            ((Interactable) cell).onMousePressed(0) == Interactable.Result.IGNORE && hint(cell).isEmpty()
+                && "untouched".equals(GuiScreen.getClipboardString()),
+            "stale copy in slot " + slot);
     }
 
     private static void checkEnergy(GuiContainerWrapper window, int stored) {

@@ -1,5 +1,8 @@
 package com.gtie.domain;
 
+import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalPage.Row;
+
 /** Per-window client state. Coalesce edits and never display an old result under a new filter. */
 public final class TerminalFeed {
 
@@ -31,6 +34,16 @@ public final class TerminalFeed {
     public synchronized TerminalProtocol visible(long now) {
         return interrupted(now) || !confirmed.equals(desired) || (pending != null && !pending.equals(desired)) ? null
             : latest;
+    }
+
+    /** The old page may still be drawn during navigation. Never act on it or an unverified host. */
+    public synchronized Row copyTarget(int slot, long now) {
+        TerminalProtocol view = visible(now);
+        if (pending != null || view == null || slot < 0 || slot >= view.page.rows.size()) return null;
+        Row row = view.page.rows.get(slot);
+        return row.hasReading() || row.state == State.DISCONNECTED
+            || row.state == State.NO_POWER
+            || row.state == State.WAITING ? row : null;
     }
 
     public synchronized TerminalQuery query() {

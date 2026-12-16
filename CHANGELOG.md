@@ -1,5 +1,8 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003c lets an owner check the data path back to the selected MK I by right-clicking a bound cable or terminal with the Configuration Tool. A broken path keeps its binding.
+- GUI-001d lets the player left-click a verified sensor position in the MK I terminal to copy signed X Y Z for repairs. Pending navigation, stale data and interrupted updates disable copying.
+- CONTENT-001c adds EN/RU/DE installation steps to the LV Monitoring Cover and Configuration Tool. If a cover lacks a path to the selected MK I, its owner gets the exact cable position to check before retrying.
 - GUI-001c adds exact stored EU, capacity and charge on hover over a live terminal energy cell in English, Russian and German. The tooltip uses the current authorized page and disappears when the reading is unavailable.
 - GTNH Gradle and separate Forge CI; runner uses Java 25 for GTNHGradle 2.0.20.
 - Forge registration of three prototype items and a passive cable.

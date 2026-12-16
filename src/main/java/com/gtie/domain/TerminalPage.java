@@ -52,6 +52,10 @@ public final class TerminalPage {
         public boolean hasReading() {
             return state == State.ACTIVE || state == State.IDLE;
         }
+
+        public String coordinates() {
+            return x + " " + y + " " + z;
+        }
     }
 
     /** Record only verified, visible splits after sending this page. The owner may close the GUI to repair. */

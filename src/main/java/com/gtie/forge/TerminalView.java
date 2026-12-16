@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.NumberFormat;
@@ -8,8 +10,10 @@ import java.util.regex.Pattern;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.util.EnumChatFormatting;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -149,7 +153,11 @@ final class TerminalView {
                     .asWidget()
                     .pos(6, y)
                     .size(298, 10));
-            panel.child(label(IKey.dynamic(() -> position(row(sync, slot))), 10, y, 133, TEXT));
+            panel.child(
+                new PositionCell(sync, slot).pos(10, y)
+                    .size(133, 10)
+                    .color(TEXT)
+                    .shadow(false));
             panel.child(
                 label(IKey.dynamic(() -> status(row(sync, slot))), 145, y, 75, TEXT).color(() -> color(row(sync, slot)))
                     .tooltipDynamic(t -> {
@@ -191,7 +199,7 @@ final class TerminalView {
     }
 
     // Long negative coordinates and translated headings must never wrap into the next sensor row.
-    private static final class Cell extends TextWidget<Cell> {
+    private static class Cell extends TextWidget<Cell> {
 
         private final int width;
 
@@ -205,6 +213,61 @@ final class TerminalView {
             int pixels = Minecraft.getMinecraft().fontRenderer.getStringWidth(text);
             scale(pixels > width ? (float) width / pixels : 1F);
             super.onTextChanged(text);
+        }
+    }
+
+    private static final class PositionCell extends Cell implements Interactable {
+
+        private final PageSync sync;
+        private final int slot;
+        private String drawn = "";
+        private long feedbackUntil;
+        private String feedback;
+
+        PositionCell(PageSync sync, int slot) {
+            super(IKey.dynamic(() -> position(row(sync, slot))), 133);
+            this.sync = sync;
+            this.slot = slot;
+            tooltipDynamic(t -> {
+                long now = PageSync.now();
+                if (target(now) != null)
+                    t.addLine(IKey.lang(feedback != null && now < feedbackUntil ? feedback : "gtie.terminal.copy"));
+            }).tooltipAutoUpdate(true);
+        }
+
+        @Override
+        protected String checkString() {
+            String text = super.checkString();
+            String plain = EnumChatFormatting.getTextWithoutFormattingCodes(text);
+            if (!plain.equals(drawn)) feedback = null;
+            drawn = plain;
+            return text;
+        }
+
+        private Row target(long now) {
+            Row current = sync.feed.copyTarget(slot, now);
+            // A packet can replace this slot between rendering the label and handling the click.
+            if (current != null && drawn.equals(position(current))) return current;
+            feedback = null;
+            return null;
+        }
+
+        @Override
+        public Result onMousePressed(int button) {
+            if (button != 0) return Result.IGNORE;
+            Row current = target(PageSync.now());
+            if (current == null) return Result.IGNORE;
+            try {
+                // GuiScreen.setClipboardString swallows failures. Never read the player's clipboard.
+                Toolkit.getDefaultToolkit()
+                    .getSystemClipboard()
+                    .setContents(new StringSelection(current.coordinates()), null);
+                feedback = "gtie.terminal.copied";
+            } catch (RuntimeException unavailable) {
+                feedback = "gtie.terminal.copy_failed";
+            }
+            feedbackUntil = PageSync.now() + 1800;
+            return Result.SUCCESS;
         }
     }
 

@@ -90,7 +90,8 @@ public final class AssetTest {
                 int arguments = 0;
                 if (key.equals("gtie.terminal.page")) arguments = 3;
                 if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
-                    || key.equals("gtie.terminal.fill")) arguments = 1;
+                    || key.equals("gtie.terminal.fill")
+                    || key.equals("gtie.tool.sensor_cable")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")) arguments = 2;
                 String[] values = new String[arguments];
                 for (int i = 0; i < arguments; i++) values[i] = "<arg" + i + ">";

@@ -93,6 +93,18 @@ abstract class NetworkTile extends TileEntity {
         return current != null && current.connected(nodeId);
     }
 
+    /** A second click may inspect only a live, unchanged member of the selected controller. */
+    boolean boundTo(UUID actor, MTEIndustrialController selected) {
+        IndustrialNetwork current = network();
+        return current != null && worldObj != null
+            && ownedBy(actor)
+            && current.canEdit(actor)
+            && selected.serves(current)
+            && current.isLoaded(nodeId)
+            && loadedAt(worldObj, xCoord, yCoord, zCoord, kind) == this
+            && node().matches(current.node(nodeId));
+    }
+
     boolean unbind(UUID actor, IndustrialNetwork selected) {
         if (owner == null || !owner.equals(actor)
             || selected == null
