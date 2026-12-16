@@ -5,14 +5,22 @@ import static com.gtie.forge.SurvivalClientSmoke.translated;
 import static com.gtie.forge.SurvivalFilterSmoke.button;
 import static com.gtie.forge.SurvivalFilterSmoke.press;
 
+import java.text.NumberFormat;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
 
 import org.lwjgl.input.Keyboard;
 
+import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.api.widget.Interactable;
+import com.cleanroommc.modularui.drawable.text.RichText;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
+import com.cleanroommc.modularui.screen.RichTooltip;
+import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
@@ -62,6 +70,7 @@ final class SurvivalPagesSmoke {
             search = SurvivalFilterSmoke.typeCoordinates(window, sync, target);
             check(search.onKeyPressed('\r', Keyboard.KEY_RETURN) == Interactable.Result.SUCCESS, "submit X");
             check(sync.display() == null, "hide first page during search");
+            checkEnergy(window, -1);
         } else if (sequence == 3) {
             check(
                 sync.feed.query()
@@ -88,6 +97,32 @@ final class SurvivalPagesSmoke {
         return false;
     }
 
+    private static void checkEnergy(GuiContainerWrapper window, int stored) {
+        for (IWidget widget : window.getScreen()
+            .getMainPanel()
+            .getChildren()) {
+            if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 219 || widget.getArea().ry != 50) continue;
+            RichTooltip tooltip = ((TextWidget<?>) widget).getTooltip();
+            check(tooltip != null && tooltip.isAutoUpdate(), "dynamic energy tooltip");
+            tooltip.buildTooltip();
+            if (stored < 0) check(tooltip.isEmpty(), "old energy tooltip");
+            else {
+                Locale locale = Locale.forLanguageTag(Minecraft.getMinecraft().gameSettings.language.replace('_', '-'));
+                NumberFormat eu = NumberFormat.getIntegerInstance(locale);
+                List<String> lines = ((RichText) tooltip.getRichText()).getAsStrings();
+                check(
+                    lines.equals(
+                        Arrays.asList(
+                            I18n.format("gtie.terminal.stored", eu.format(stored)),
+                            I18n.format("gtie.terminal.capacity", eu.format(8192)),
+                            I18n.format("gtie.terminal.fill", TerminalView.fill(stored, 8192, locale)))),
+                    "energy tooltip " + lines);
+            }
+            return;
+        }
+        throw new AssertionError("Missing first energy cell");
+    }
+
     private String verify(GuiContainerWrapper window, TerminalPage page, boolean cold) {
         int index = sequence == 1 ? 1 : 0;
         int total = sequence == 3 ? 1 : 17;
@@ -97,6 +132,7 @@ final class SurvivalPagesSmoke {
         String footer = I18n.format("gtie.terminal.page", index + 1, total == 1 ? 1 : 2, total);
         int header = labels.indexOf(translated("energy"));
         check(header >= 0 && labels.contains(footer) && !footer.equals("gtie.terminal.page"), "page footer " + footer);
+        checkEnergy(window, cold ? -1 : count == 1 ? 128 : 0);
         for (int i = 0; i < 16; i++) {
             int cell = header + 1 + i * 3;
             if (i >= count) {

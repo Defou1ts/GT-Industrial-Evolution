@@ -182,46 +182,58 @@ final class RecipeSmoke {
         return cables.windowOutput(2400);
     }
 
-    static final class TransceiverInput {
+    static final class EquipmentInput {
 
         final BaseMetaTileEntity tile;
-        final int slot, count;
+        final int slot, count, processorSlot, processorCount;
 
-        private TransceiverInput(BaseMetaTileEntity tile, int slot, int count) {
+        private EquipmentInput(BaseMetaTileEntity tile, int slot, int count, int processorSlot, int processorCount) {
             this.tile = tile;
             this.slot = slot;
             this.count = count;
+            this.processorSlot = processorSlot;
+            this.processorCount = processorCount;
+        }
+
+        boolean loadedSlot(int target) {
+            return target == slot || (processorCount > 0 && target == processorSlot);
+        }
+
+        void verifyFull() {
+            verify(count, processorCount);
         }
 
         // Server only. Selectors and other ingredients must wait until all requested visits have finished.
-        void verify(int inserted) {
+        void verify(int inserted, int insertedProcessors) {
             for (int i = 0; i < tile.getSizeInventory(); i++) {
                 ItemStack expected = inserted > 0 && i == slot ? new ItemStack(GtieMod.dataTransceiver, inserted)
                     : null;
+                if (insertedProcessors > 0 && i == processorSlot)
+                    expected = new ItemStack(GtieMod.controlProcessor, insertedProcessors);
                 if (!ItemStack.areItemStacksEqual(expected, tile.getStackInSlot(i)))
                     throw new AssertionError("GTIE unexpected Assembler preload at slot " + i);
             }
         }
     }
 
-    TransceiverInput prepareCableInput() {
-        return cables.prepareInput(2, 1);
+    EquipmentInput prepareCableInput() {
+        return cables.prepareInput(2, 1, 0);
     }
 
-    TransceiverInput prepareCoverInput() {
-        return cover.prepareInput(1, 1);
+    EquipmentInput prepareCoverInput() {
+        return cover.prepareInput(1, 1, 0);
     }
 
-    TransceiverInput prepareToolInput() {
-        return tool.prepareInput(2, 1);
+    EquipmentInput prepareToolInput() {
+        return tool.prepareInput(2, 1, 0);
     }
 
-    TransceiverInput prepareControllerInput() {
-        return controller.prepareInput(2, 2);
+    EquipmentInput prepareControllerInput(boolean loadProcessors) {
+        return controller.prepareInput(2, 2, loadProcessors ? 2 : 0);
     }
 
-    TransceiverInput prepareTerminalInput() {
-        return terminal.prepareInput(2, 2);
+    EquipmentInput prepareTerminalInput(boolean loadProcessors) {
+        return terminal.prepareInput(2, 2, loadProcessors ? 1 : 0);
     }
 
     BaseMetaTileEntity coverAssembler() {
@@ -325,7 +337,7 @@ final class RecipeSmoke {
         private long supplied;
         private int start;
         private boolean finished, windowPickup;
-        private TransceiverInput windowInput;
+        private EquipmentInput windowInput;
 
         Job(ItemStack output, int eut, int duration, ItemStack... inputs) {
             this.output = output;
@@ -442,7 +454,7 @@ final class RecipeSmoke {
             }
         }
 
-        TransceiverInput prepareInput(int index, int count) {
+        EquipmentInput prepareInput(int index, int count, int processorCount) {
             int slot = machine.getInputSlot() + index;
             check(
                 inventory != null && mode == Mode.KIT
@@ -453,15 +465,22 @@ final class RecipeSmoke {
                     && machine.isIOSlot(slot)
                     && ItemStack.areItemStacksEqual(inputs[index], new ItemStack(GtieMod.dataTransceiver, count)),
                 "transceiver input setup");
-            windowInput = new TransceiverInput(tile, slot, count);
-            windowInput.verify(0);
+            int processorSlot = machine.getInputSlot() + 1;
+            if (processorCount > 0)
+                check(
+                    processorSlot != slot && machine.isIOSlot(processorSlot)
+                        && ItemStack
+                            .areItemStacksEqual(inputs[1], new ItemStack(GtieMod.controlProcessor, processorCount)),
+                    "processor input setup");
+            windowInput = new EquipmentInput(tile, slot, count, processorSlot, processorCount);
+            windowInput.verify(0, 0);
             return windowInput;
         }
 
         void verifyPreload() {
             if (windowInput == null) return;
             check(spent() == 0 && machine.mMaxProgresstime == 0, "premature equipment processing");
-            windowInput.verify(windowInput.count);
+            windowInput.verifyFull();
         }
 
         boolean tick(int now, int batches) {
@@ -473,7 +492,7 @@ final class RecipeSmoke {
                 int slot = machine.getInputSlot();
                 for (ItemStack input : inputs) {
                     int target = input.stackSize == 0 ? machine.getCircuitSlot() : slot++;
-                    if (windowInput != null && target == windowInput.slot) continue;
+                    if (windowInput != null && windowInput.loadedSlot(target)) continue;
                     tile.setInventorySlotContents(target, supply(input, batches));
                 }
             }

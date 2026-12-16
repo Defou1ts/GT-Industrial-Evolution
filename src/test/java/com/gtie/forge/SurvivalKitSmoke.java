@@ -173,11 +173,17 @@ final class SurvivalKitSmoke {
                 } else if (assembler.batch == Batch.COVER) {
                     assembler = SurvivalAssemblerSmoke.load(player, recipes.prepareToolInput(), Batch.TOOL, assembler);
                 } else if (SurvivalClientSmoke.CONTROLLER_INPUT && assembler.batch == Batch.TOOL) {
-                    assembler = SurvivalAssemblerSmoke
-                        .load(player, recipes.prepareControllerInput(), Batch.CONTROLLER, assembler);
+                    assembler = SurvivalAssemblerSmoke.load(
+                        player,
+                        recipes.prepareControllerInput(SurvivalClientSmoke.PROCESSOR_INPUT),
+                        Batch.CONTROLLER,
+                        assembler);
                 } else if (SurvivalClientSmoke.TERMINAL_INPUT && assembler.batch == Batch.CONTROLLER) {
-                    assembler = SurvivalAssemblerSmoke
-                        .load(player, recipes.prepareTerminalInput(), Batch.TERMINAL, assembler);
+                    assembler = SurvivalAssemblerSmoke.load(
+                        player,
+                        recipes.prepareTerminalInput(SurvivalClientSmoke.PROCESSOR_INPUT),
+                        Batch.TERMINAL,
+                        assembler);
                 } else stage = Stage.EQUIPMENT;
                 break;
             case EQUIPMENT:

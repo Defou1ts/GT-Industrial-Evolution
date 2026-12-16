@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001c adds exact stored EU, capacity and charge on hover over a live terminal energy cell in English, Russian and German. The tooltip uses the current authorized page and disappears when the reading is unavailable.
 - GTNH Gradle and separate Forge CI; runner uses Java 25 for GTNHGradle 2.0.20.
 - Forge registration of three prototype items and a passive cable.
 - Owner-scoped read-only GregTech diagnostic tool.
@@ -65,6 +66,7 @@
 - CONTENT-001a, QUEST-001b and QA-001a extend the Survival input test to the Monitoring Cover and Configuration Tool. Three LV Assemblers each receive one crafted transceiver through a window. The test checks the five remaining transceivers, three processors and quest progress before powering the machines.
 - CONTENT-001a, QUEST-001b and QA-001a add a Survival test that loads two crafted transceivers through the MV Assembler window for the MK I. The server verifies each right click separately and checks that the same machine delivers the controller.
 - CONTENT-001a, QUEST-001b and QA-001a add a Survival test that loads the last two required transceivers through the terminal Assembler window. It checks all five machines and the spare in the player’s inventory before supplying other ingredients.
+- CONTENT-001a, QUEST-001b and QA-001a extend the Survival test to move all three crafted processors through the MV Assembler windows. The controller receives two and the terminal receives the last one. The test checks the cursor, both input stacks and the owner’s remaining items after each click.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3

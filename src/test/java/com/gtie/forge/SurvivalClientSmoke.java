@@ -57,7 +57,8 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 public final class SurvivalClientSmoke {
 
     private static final String PROFILE = System.getProperty("gtie.questProfile", "");
-    static final boolean TERMINAL_INPUT = PROFILE.equals("kit-terminal-input");
+    static final boolean PROCESSOR_INPUT = PROFILE.equals("kit-processor-input");
+    static final boolean TERMINAL_INPUT = PROCESSOR_INPUT || PROFILE.equals("kit-terminal-input");
     static final boolean CONTROLLER_INPUT = TERMINAL_INPUT || PROFILE.equals("kit-controller-input");
     static final boolean LV_INPUT = CONTROLLER_INPUT || PROFILE.equals("kit-lv-input");
     static final boolean CABLE_INPUT = LV_INPUT || PROFILE.equals("kit-cable-input");

@@ -56,6 +56,8 @@ Keep the unfiltered recipe as a control. In another fresh directory run `gradle 
 
 ### Searching across two pages
 
+GUI-001c checks the first energy cell’s ModularUI2 tooltip on the live panel. Expect 0 / 8192 EU on page one, 128 / 8192 EU on page two and the corresponding localized charge. The tooltip must clear during a search and on power loss. For visual QA hover over a live row in each language, then hold the pointer still as readings change. Check a zero-capacity machine for the localized no-storage message. The automated check builds the widget tooltip directly and does not inspect pixels.
+
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=pages` on the same private display in a fresh directory for each of `en_US`, `ru_RU` and `de_DE`. Retain the single-machine idle, recipe and filter runs as controls.
 
 1. Repeat steps 1–4 of [Survival client placement](#survival-client-placement). Once the owner sees the unpowered machine, the integrated server adds 16 cables and 16 north-covered MV Macerators one level higher, extending east. These extra items and the finite GT input packets are supplied by the test.
@@ -202,6 +204,16 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-termi
 4. Compare `survival-kit-terminal-input.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check the owner, both inventories, four nodes, ten original completion timestamps and seven energy balances. Reject mismatched profiles in both directions with `kit-controller-input`. On a disposable copy change only the terminal Assembler balance to 3777 EU. Require a balance failure without a restart marker.
 5. In a temporary test build remove one transceiver from the terminal input at the start of `craftEquipment` on tick 41. Log entry to the cable job's ingredient supply block. Require a slot 7 failure before that log line and no success marker. Restore the original test classes before continuing.
 
+### Load all three processors through the MV windows
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-processor-input` on a [private display](#survival-client-placement) with fresh EN/RU/DE worlds. Use [kit-terminal-input](#load-the-terminal-pair-and-verify-all-five-assemblers) as the control. Keep the same seven output visits and five input visits.
+
+1. In controller window 6, return the three unused transceivers to player index 9. Pick up all three processors from player index 10. Right-click GT index 6 twice. Check one processor in the machine and two on the cursor, then two in the machine and one on the cursor. Return that last processor to index 10. Keep both transceivers at GT index 7.
+2. In terminal window 7, return the spare transceiver to index 9. Lift the last processor from index 10 and right-click GT index 6 once. Require an empty cursor and empty player index 10 before closing. Both MV machines must still hold their transceiver pairs.
+3. Through tick 41 verify all seven input stacks in the five equipment machines, the spare and the two original unclaimed retrieval timestamps. Only then supply the other ingredients. Movement, upstream materials and power remain scripted. Check all seven pickups, 22,800 LV EU and 144,000 MV EU spent, deployment, quartz processing and safe stop.
+4. Compare `survival-kit-processor-input.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Match both inventories, owner, four nodes, ten completion timestamps and seven balances. Reject mismatched profiles in both directions with `kit-terminal-input`. Change the processor Assembler balance from 6976 to 6977 EU on a disposable copy and require rejection without a restart marker.
+5. In a temporary test build remove the processor from the terminal Assembler at the start of `craftEquipment` on tick 41. Log entry to the cable job’s ingredient supply block. Require failure at slot 6 before that log line, with no client success marker. Restore the original test classes.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -264,6 +276,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `kit-lv-input` | `-PgtieQuestProfile=kit-lv-input` | none | 10 | 4 / 1 | locked |
 | `kit-controller-input` | `-PgtieQuestProfile=kit-controller-input` | none | 10 | 4 / 1 | locked |
 | `kit-terminal-input` | `-PgtieQuestProfile=kit-terminal-input` | none | 10 | 4 / 1 | locked |
+| `kit-processor-input` | `-PgtieQuestProfile=kit-processor-input` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

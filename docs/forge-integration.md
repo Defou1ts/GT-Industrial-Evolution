@@ -153,6 +153,12 @@ The [controller input test](qa.md#load-two-transceivers-through-the-controller-a
 
 The [terminal input test](qa.md#load-the-terminal-pair-and-verify-all-five-assemblers) uses the terminal Assembler’s third input for the last pair. Both the GT input and the empty player hotbar slot used to open the window have inventory index 7. Resolve the machine slot by its own handler and use its window-specific slot number. The fixture checks all preloaded machines in a separate pass before it supplies the first job. A missing part in the last machine therefore stops the test before any other job receives ingredients.
 
+The [processor input test](qa.md#load-all-three-processors-through-the-mv-windows) moves the processors in the same two MV windows as the transceivers. In GT5 5.09.54.265 both recipes place processors at `MTEBasicMachine.getInputSlot() + 1` (machine index 6). Resolve the player’s processor stack separately at inventory index 10. ModularUI2 2.3.94 `ModularContainer.slotClick` clears the cursor when a right click exhausts the held stack. Only the controller visit needs a return click. The integrated server checks both ingredients and the player’s inventory before authorizing the next click. The fixture skips both loaded inputs during supply.
+
+## GUI-001c
+
+The [energy tooltip](qa.md#searching-across-two-pages) resolves the row via `PageSync.display()` on every ModularUI2 2.3.94 tooltip build. `RichTooltip.draw` invalidates auto-updating content and `buildTooltip` clears earlier lines before invoking the builder. Only ACTIVE and IDLE rows have readings. The decoder already rejects negative EU and stored EU above capacity. A zero capacity displays the no-storage message. For positive capacity the client divides decimal values before percent formatting and rounds down to two decimal places so only a full buffer reads 100%. No extra requests or world access.
+
 ## CONTENT-001b
 
 ### Artwork provenance

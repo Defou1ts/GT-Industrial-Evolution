@@ -54,6 +54,16 @@ public final class AssetTest {
     }
 
     @Test
+    public void terminalChargeDistinguishesCompactValuesWithoutOverflow() {
+        assertEquals(TerminalView.compact(123000), TerminalView.compact(123999));
+        assertEquals("61.5%", TerminalView.fill(123000, 200000, Locale.US));
+        assertEquals("61.99%", TerminalView.fill(123999, 200000, Locale.US));
+        assertEquals("99.99%", TerminalView.fill(Long.MAX_VALUE - 1, Long.MAX_VALUE, Locale.US));
+        assertEquals("100%", TerminalView.fill(Long.MAX_VALUE, Long.MAX_VALUE, Locale.US));
+        assertEquals("0%", TerminalView.fill(0, Long.MAX_VALUE, Locale.US));
+    }
+
+    @Test
     public void languageFilesAgreeAndPreserveMessageArguments() throws IOException {
         Set<String> english = keys("en_US");
         assertEquals(english, keys("ru_RU"));
@@ -79,6 +89,8 @@ public final class AssetTest {
                         .isEmpty());
                 int arguments = 0;
                 if (key.equals("gtie.terminal.page")) arguments = 3;
+                if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
+                    || key.equals("gtie.terminal.fill")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")) arguments = 2;
                 String[] values = new String[arguments];
                 for (int i = 0; i < arguments; i++) values[i] = "<arg" + i + ">";

@@ -1,5 +1,8 @@
 package com.gtie.forge;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.NumberFormat;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -158,7 +161,20 @@ final class TerminalView {
                     })
                     .tooltipAutoUpdate(true));
             panel.child(
-                label(IKey.dynamic(() -> energy(row(sync, slot))), 219, y, 81, TEXT).textAlign(Alignment.CenterRight));
+                label(IKey.dynamic(() -> energy(row(sync, slot))), 219, y, 81, TEXT).textAlign(Alignment.CenterRight)
+                    .tooltipDynamic(t -> {
+                        // Resolve the visible row again even if the compact label has not changed.
+                        Row current = row(sync, slot);
+                        if (current == null || !current.hasReading()) return;
+                        Locale locale = Locale
+                            .forLanguageTag(Minecraft.getMinecraft().gameSettings.language.replace('_', '-'));
+                        NumberFormat eu = NumberFormat.getIntegerInstance(locale);
+                        t.addLine(IKey.lang("gtie.terminal.stored", eu.format(current.stored)));
+                        t.addLine(IKey.lang("gtie.terminal.capacity", eu.format(current.capacity)));
+                        if (current.capacity == 0) t.addLine(IKey.lang("gtie.terminal.no_capacity"));
+                        else t.addLine(IKey.lang("gtie.terminal.fill", fill(current.stored, current.capacity, locale)));
+                    })
+                    .tooltipAutoUpdate(true));
         }
         panel.child(label(IKey.dynamic(() -> message(sync)), 10, 120, 290, TEXT).textAlign(Alignment.Center));
         panel.child(label(IKey.dynamic(() -> page(sync.display())), 36, 218, 238, INK).textAlign(Alignment.Center));
@@ -225,7 +241,16 @@ final class TerminalView {
         return row == null || !row.hasReading() ? "" : compact(row.stored) + " / " + compact(row.capacity);
     }
 
-    private static String compact(long eu) {
+    // All live rows satisfy 0 <= stored <= capacity. Never round a partly filled buffer up to 100%.
+    static String fill(long stored, long capacity, Locale locale) {
+        BigDecimal fraction = BigDecimal.valueOf(stored)
+            .divide(BigDecimal.valueOf(capacity), 4, RoundingMode.DOWN);
+        NumberFormat percent = NumberFormat.getPercentInstance(locale);
+        percent.setMaximumFractionDigits(2);
+        return percent.format(fraction);
+    }
+
+    static String compact(long eu) {
         if (eu < 100000) return Long.toString(eu);
         int group = 0;
         for (; eu >= 1000; eu /= 1000) group++;
