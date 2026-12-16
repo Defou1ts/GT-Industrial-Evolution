@@ -5,6 +5,7 @@ import static com.gtie.forge.RecipeSmoke.TRANSCEIVERS;
 import static com.gtie.forge.SurvivalClientSmoke.MK;
 import static com.gtie.forge.SurvivalClientSmoke.check;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
@@ -22,6 +23,7 @@ import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.gtie.forge.RecipeSmoke.TransceiverInput;
 
 import betterquesting.api.questing.IQuest;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -90,7 +92,9 @@ final class SurvivalAssemblerSmoke {
     private final ItemStack initialSlotZero;
     private final long energy;
     private final SurvivalAssemblerSmoke previous;
+    private final TransceiverInput input;
     private final boolean loading;
+    private final int remaining;
     private int window;
     private boolean clicked;
     private int heldTicks;
@@ -98,24 +102,26 @@ final class SurvivalAssemblerSmoke {
     // Each visit has its own click acknowledgements. Keep earlier outputs empty across the whole sequence.
     SurvivalAssemblerSmoke(EntityPlayerMP player, BaseMetaTileEntity assembler, Batch batch,
         SurvivalAssemblerSmoke previous) {
-        this(player, assembler, batch, previous, false);
+        this(player, assembler, batch, previous, null);
     }
 
-    static SurvivalAssemblerSmoke loadCable(EntityPlayerMP player, BaseMetaTileEntity assembler,
+    static SurvivalAssemblerSmoke load(EntityPlayerMP player, TransceiverInput input, Batch batch,
         SurvivalAssemblerSmoke previous) {
-        return new SurvivalAssemblerSmoke(player, assembler, Batch.CABLE, previous, true);
+        return new SurvivalAssemblerSmoke(player, input.tile, batch, previous, input);
     }
 
     private SurvivalAssemblerSmoke(EntityPlayerMP player, BaseMetaTileEntity assembler, Batch batch,
-        SurvivalAssemblerSmoke previous, boolean loading) {
+        SurvivalAssemblerSmoke previous, TransceiverInput input) {
         this.previous = previous;
         this.batch = batch;
-        this.loading = loading;
+        this.input = input;
+        loading = input != null;
+        remaining = loading ? (previous.loading ? previous.remaining : Batch.LV.expected.stackSize) - 1 : 0;
         // After the MK I arrives, use the terminal's still-empty destination. Leave starter items alone.
         useSlot = batch == Batch.TERMINAL ? batch.destination : MK;
         check(player.inventory.getStackInSlot(useSlot) == null, "empty slot for Use before " + batch);
-        selector = batch == Batch.COVER ? GTUtility.getIntegratedCircuit(11)
-            : batch == Batch.TOOL ? GTUtility.getIntegratedCircuit(12) : null;
+        selector = !loading && batch == Batch.COVER ? GTUtility.getIntegratedCircuit(11)
+            : !loading && batch == Batch.TOOL ? GTUtility.getIntegratedCircuit(12) : null;
         tile = assembler;
         owner = player.getUniqueID();
         energy = tile.getStoredEU();
@@ -124,16 +130,21 @@ final class SurvivalAssemblerSmoke {
         x = tile.getXCoord();
         y = tile.getYCoord();
         z = tile.getZCoord();
-        boolean revisit = previous != null && previous.loading;
-        if (revisit) check(!loading && batch == Batch.CABLE && previous.tile == tile, "return to loaded Assembler");
-        else check(batch.predecessor == (previous == null ? null : previous.batch), "Assembler visit order");
+        // Input visits are between the MV pickup and the first equipment pickup.
+        SurvivalAssemblerSmoke predecessor = previous;
+        if (!loading) while (predecessor != null && predecessor.loading) predecessor = predecessor.previous;
+        check(batch.predecessor == (predecessor == null ? null : predecessor.batch), "Assembler visit order");
+        boolean revisit = false;
         for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous) {
+            boolean sameJob = prior.loading && !loading && prior.batch == batch;
             check(
-                prior.closed && prior.next == null
-                    && (prior.tile != tile || (revisit && prior == previous))
-                    && prior.owner.equals(owner),
+                prior.closed && prior.next == null && (prior.tile == tile) == sameJob && prior.owner.equals(owner),
                 "completed Assembler window before " + batch);
+            revisit |= sameJob;
         }
+        boolean expectedRevisit = batch == Batch.CABLE ? SurvivalClientSmoke.CABLE_INPUT
+            : (batch == Batch.COVER || batch == Batch.TOOL) && SurvivalClientSmoke.LV_INPUT;
+        check(revisit == (!loading && expectedRevisit), "return to loaded " + batch + " Assembler");
         check(
             player.worldObj.blockExists(x, y, z) && !tile.isUseableByPlayer(player)
                 && player.openContainer == player.inventoryContainer,
@@ -188,13 +199,18 @@ final class SurvivalAssemblerSmoke {
         checkWindow(player);
         ItemStack cursor = player.inventory.getItemStack();
         if (next == Step.TAKE && cursor != null) next = Step.INSERT_ONE;
-        else if (next == Step.INSERT_ONE && cursor != null && cursor.stackSize == 7) next = Step.STORE;
+        else if (next == Step.INSERT_ONE && cursor != null && cursor.stackSize == remaining) next = Step.STORE;
         else if (next == Step.STORE && cursor == null) next = Step.CLOSE;
         verify(player, next);
         if (next != Step.CLOSE || !closed || player.openContainer != player.inventoryContainer) return false;
         System.out.println(
-            "GTIE PASS: cable input window " + window
-                + ", one transceiver inserted, seven returned, three processors, 0 EU");
+            "GTIE PASS: " + batch.name()
+                .toLowerCase(Locale.ROOT)
+                + " input window "
+                + window
+                + ", one transceiver inserted, "
+                + remaining
+                + " returned, three processors, 0 EU");
         next = null;
         return true;
     }
@@ -257,6 +273,7 @@ final class SurvivalAssemblerSmoke {
                 && tile.getStoredEU() == energy,
             batch + " Assembler owner, tile and EU");
         MTEBasicMachine machine = (MTEBasicMachine) tile.getMetaTileEntity();
+        if (loading) check(energy == 0 && machine.mMaxProgresstime == 0, "unpowered " + batch + " Assembler");
         check(
             ItemStack.areItemStacksEqual(selector, tile.getStackInSlot(machine.getCircuitSlot())),
             batch + " Assembler selector");
@@ -285,40 +302,41 @@ final class SurvivalAssemblerSmoke {
 
     // verifyRetained checks each earlier destination, including the consumed processor slot.
     private boolean previousSlot(int slot) {
+        if (loading) return slot == TRANSCEIVERS || slot == PROCESSORS;
         for (Batch prior = batch.predecessor; prior != null; prior = prior.predecessor)
             if (slot == prior.destination) return true;
         return false;
     }
 
-    private static void checkSplit(EntityPlayer player, ItemStack input, Step step) {
+    private void checkSplit(EntityPlayer player, ItemStack part, Step step) {
         boolean inserted = step == Step.STORE || step == Step.CLOSE;
-        ItemStack stack = new ItemStack(GtieMod.dataTransceiver, inserted ? 7 : 8);
+        ItemStack stack = new ItemStack(GtieMod.dataTransceiver, inserted ? remaining : remaining + 1);
         boolean held = step == Step.INSERT_ONE || step == Step.STORE;
         check(
-            ItemStack.areItemStacksEqual(input, inserted ? new ItemStack(GtieMod.dataTransceiver) : null)
+            ItemStack.areItemStacksEqual(part, inserted ? new ItemStack(GtieMod.dataTransceiver) : null)
                 && ItemStack.areItemStacksEqual(player.inventory.getItemStack(), held ? stack : null)
                 && ItemStack.areItemStacksEqual(player.inventory.getStackInSlot(TRANSCEIVERS), held ? null : stack),
-            "cable input, cursor and inventory at " + step);
+            batch + " input, cursor and inventory at " + step);
     }
 
     void verifyRemainder(EntityPlayerMP player) {
-        check(loading && closed && next == null, "completed cable loading");
+        check(loading && closed && next == null, "completed transceiver loading");
+        if (SurvivalClientSmoke.LV_INPUT) check(batch == Batch.TOOL && remaining == 5, "all three LV inputs");
         verifyRetained(player);
-        checkSplit(
-            player,
-            tile.getStackInSlot(RecipeSmoke.cableInputSlot((MTEBasicMachine) tile.getMetaTileEntity())),
-            Step.CLOSE);
+        checkSplit(player, tile.getStackInSlot(input.slot), Step.CLOSE);
     }
 
     private void verify(EntityPlayerMP player, Step step) {
         verifyMachine(player, !loading && (step == Step.OPEN || step == Step.TAKE));
         check(tile.isUseableByPlayer(player), "usable Assembler at " + step);
-        for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous)
-            if (!prior.loading) prior.verifyMachine(player, false);
+        for (SurvivalAssemblerSmoke prior = previous; prior != null; prior = prior.previous) {
+            if (prior.loading && !loading) continue;
+            prior.verifyMachine(player, false);
+            if (prior.loading) prior.input.verify(true);
+        }
         if (loading) {
-            MTEBasicMachine machine = (MTEBasicMachine) tile.getMetaTileEntity();
-            check(energy == 0 && machine.mMaxProgresstime == 0, "unpowered cable Assembler");
-            checkSplit(player, tile.getStackInSlot(RecipeSmoke.cableInputSlot(machine)), step);
+            input.verify(step == Step.STORE || step == Step.CLOSE);
+            checkSplit(player, tile.getStackInSlot(input.slot), step);
         } else check(
             batch.matches(player.inventory.getItemStack(), step == Step.HOLD || step == Step.STORE),
             "server cursor at " + step);
@@ -400,7 +418,9 @@ final class SurvivalAssemblerSmoke {
             ModularSlot inventory = slot(menu, player, false);
             if (loading) {
                 checkSplit(player, machine.getStack(), step);
-                check(inventory.canTakeStack(player) && machine.isItemValid(Batch.LV.expected), "usable cable input");
+                check(
+                    inventory.canTakeStack(player) && machine.isItemValid(Batch.LV.expected),
+                    "usable " + batch + " input");
             } else {
                 if (step == Step.TAKE && machine.getStack() == null) return true;
                 check(
@@ -432,7 +452,7 @@ final class SurvivalAssemblerSmoke {
     private ModularSlot slot(ModularContainer menu, EntityPlayer player, boolean machineSlot) {
         BaseMetaTileEntity base = (BaseMetaTileEntity) player.worldObj.getTileEntity(x, y, z);
         MTEBasicMachine machine = (MTEBasicMachine) base.getMetaTileEntity();
-        int index = loading ? RecipeSmoke.cableInputSlot(machine) : machine.getOutputSlot();
+        int index = loading ? input.slot : machine.getOutputSlot();
         for (Object entry : menu.inventorySlots) {
             if (!(entry instanceof ModularSlot)) continue;
             ModularSlot slot = (ModularSlot) entry;

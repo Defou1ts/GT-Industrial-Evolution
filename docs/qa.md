@@ -164,6 +164,23 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-cable
 5. Reject a restart with `kit-all-ui` and the reverse combination. On a disposable copy only, change the second balance in `survival-kit-cable-input.passed` from 704 to 705 EU. Require `changed Assembler balances or replacement UUID` and no restart success marker.
 6. To check detection of a double withdrawal, compile a temporary copy of `RecipeSmoke` for one isolated test run. Let `Job.tick` supply the occupied input a second time by omitting the `windowInput` skip. After the successful input click, require `GTIE Survival: intermediate balance` before cable output and no client success marker. Restore and verify the original test classes before continuing.
 
+### Load transceivers through three LV Assembler windows
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-lv-input` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit-cable-input](#load-one-transceiver-through-the-cable-assembler-window) as the single-input control.
+
+1. Collect both component stacks. Open the cable, cover and tool Assemblers in that order. In each window lift the stack from player slot 9, right-click one transceiver into the machine and return the rest to slot 9. Close the window and leave reach before the next visit.
+
+   | Job | GT inventory index | Returned to player | Selector at pickup | EU left |
+   |---|---:|---:|---:|---:|
+   | Cable | 7 | 7 | none | 704 |
+   | Cover | 6 | 6 | 11 | 784 |
+   | Tool | 7 | 5 | 12 | 864 |
+
+2. During these visits require zero EU and no progress. Each loaded machine must still contain only its transceiver. Keep three processors, the starter item and the two original unclaimed completions. Check all three inputs through precharge. At tick 41 the fixture adds the remaining ingredients and selectors, skipping each occupied slot. The two MV jobs consume four transceivers and all three processors, leaving one spare.
+3. Reopen the same three machines for output, then collect the MK I and terminal. Require ten distinct windows, seven retrievals before placement and the same energy cost as the control. Movement, power, upstream supplies and MV input transfers remain scripted.
+4. Deploy the network and run the quartz test. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Verify both inventories, selectors, seven EU balances, four network members and ten original completion timestamps. Reject either direction of a profile mismatch with `kit-cable-input`.
+5. On a disposable copy change only the tool balance from 864 to 865 in `survival-kit-lv-input.passed`. Require a balance failure and no restart marker. Separately repeat the double withdrawal test above for the tool only. Require all three input visits to finish and the intermediate balance check to fail before any equipment pickup.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
@@ -223,6 +240,7 @@ Choose the same profile for both commands. The default remains strict. Reject mi
 | `kit-lv-ui` | `-PgtieQuestProfile=kit-lv-ui` | none | 10 | 4 / 1 | locked |
 | `kit-all-ui` | `-PgtieQuestProfile=kit-all-ui` | none | 10 | 4 / 1 | locked |
 | `kit-cable-input` | `-PgtieQuestProfile=kit-cable-input` | none | 10 | 4 / 1 | locked |
+| `kit-lv-input` | `-PgtieQuestProfile=kit-lv-input` | none | 10 | 4 / 1 | locked |
 | `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
 | `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |

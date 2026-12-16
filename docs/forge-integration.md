@@ -147,6 +147,8 @@ The [seven-window test](qa.md#collect-all-seven-assembler-outputs-through-window
 
 The [cable input test](qa.md#load-one-transceiver-through-the-cable-assembler-window) uses GT5 5.09.54.265 `MTEBasicMachineBaseGui.createItemInputSlots`. It builds a writable `MachineModularSlot` on `machine.inventoryHandler` at `getInputSlot() + i`. For this recipe, copper and rubber occupy the first two positions. The third input is machine index 7 (base 5 plus 2). Resolve it by handler and index, then use the rendered container's `slotNumber` for the click. ModularUI2 2.3.94 `ModularContainer.slotClick` in normal mode moves one item on a right click into a valid empty slot. The server checks the split and the closed window before precharge. The fixture skips that occupied input when routing components. Only the input and output visits for this job may reuse a machine, with different window IDs.
 
+For the [three LV input visits](qa.md#load-transceivers-through-three-lv-assembler-windows) the client resolves each slot against that machine’s own inventory handler. The transceiver goes into GT index 6 for the cover (after the sensor) and index 7 for the tool (after the circuit and sensor). The server checks that earlier inputs stay in place while the owner loads the next machine. Only the matching output visit can reuse a tile. The fixture adds the zero-count integrated circuits at `getCircuitSlot()` (index 4) after precharge. Both selectors must survive collection and restart.
+
 ## CONTENT-001b
 
 ### Artwork provenance

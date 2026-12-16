@@ -32,7 +32,7 @@ final class SurvivalKitSmoke {
         LV_PICKUP,
         MV_PICKUP,
         RETRIEVAL,
-        CABLE_INPUT,
+        LV_INPUT,
         EQUIPMENT,
         EQUIPMENT_PICKUP,
         DELIVERED
@@ -156,17 +156,23 @@ final class SurvivalKitSmoke {
                 firstCredits = both;
                 System.out.println("GTIE Survival kit: two retrievals before routing, all eleven items retained");
                 if (SurvivalClientSmoke.CABLE_INPUT) {
-                    assembler = SurvivalAssemblerSmoke.loadCable(player, recipes.prepareCableInput(), assembler);
-                    stage = Stage.CABLE_INPUT;
+                    assembler = SurvivalAssemblerSmoke
+                        .load(player, recipes.prepareCableInput(), Batch.CABLE, assembler);
+                    stage = Stage.LV_INPUT;
                     break;
                 }
                 stage = Stage.EQUIPMENT;
                 break;
-            case CABLE_INPUT:
-                check(ticks <= 540, "waiting for cable Assembler input");
+            case LV_INPUT:
+                check(ticks <= 540, "waiting for " + assembler.batch + " Assembler input");
                 if (!assembler.loaded(player)) return false;
                 returnToSite(player);
-                stage = Stage.EQUIPMENT;
+                if (SurvivalClientSmoke.LV_INPUT && assembler.batch == Batch.CABLE) {
+                    assembler = SurvivalAssemblerSmoke
+                        .load(player, recipes.prepareCoverInput(), Batch.COVER, assembler);
+                } else if (assembler.batch == Batch.COVER) {
+                    assembler = SurvivalAssemblerSmoke.load(player, recipes.prepareToolInput(), Batch.TOOL, assembler);
+                } else stage = Stage.EQUIPMENT;
                 break;
             case EQUIPMENT:
                 boolean finished = recipes.craftEquipment(ticks);

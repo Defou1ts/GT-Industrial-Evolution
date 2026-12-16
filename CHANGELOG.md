@@ -62,6 +62,7 @@
 - CONTENT-001a, QUEST-001b and QA-001a now test collecting the Monitoring Cover and Configuration Tool through two more LV Assembler windows. The test checks selectors 11 and 12, previously collected items and quest timestamps before the fixture delivers the controller and terminal.
 - CONTENT-001a, QUEST-001b and QA-001a add a Survival test that collects all seven GT Assembler outputs through their windows. The controller and terminal now reach the hotbar through separate clicks with individual quest checks before placement. Inputs, component routing and movement remain scripted.
 - CONTENT-001a, QUEST-001b and QA-001a now test loading a crafted transceiver through the cable Assembler window. The player returns the other seven to inventory. The test checks both quest timestamps and prevents a second withdrawal when the fixture adds the copper and rubber.
+- CONTENT-001a, QUEST-001b and QA-001a extend the Survival input test to the Monitoring Cover and Configuration Tool. Three LV Assemblers each receive one crafted transceiver through a window. The test checks the five remaining transceivers, three processors and quest progress before powering the machines.
 - Full-pack Survival progression, historical saves, further milestones, live multiplayer and one-time reward protection remain pending.
 
 ## 0.1.0-prealpha.3
