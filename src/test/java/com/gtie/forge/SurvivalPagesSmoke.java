@@ -41,7 +41,7 @@ final class SurvivalPagesSmoke {
     private int sequence;
     private String target;
     private TextFieldWidget search;
-    private boolean restored;
+    private boolean focused, restored;
 
     SurvivalPagesSmoke(Row first) {
         this.first = first;
@@ -57,7 +57,7 @@ final class SurvivalPagesSmoke {
             if (page.total < 17) return false;
             for (Row row : page.rows) if (row.state != State.IDLE) return false;
         }
-        boolean cold = restored && page.rows.get(0).state == State.NO_POWER;
+        boolean cold = sequence >= 4 && page.rows.get(0).state == State.NO_POWER;
         String footer = verify(window, page, cold);
         if (restored) return cold && depleted;
 
@@ -79,10 +79,10 @@ final class SurvivalPagesSmoke {
             System.out.println("GTIE PASS: copied " + expected + " on page " + (sequence + 1) + ", " + hint(cell));
             if (sequence == 1) checkBlocked(window, 1);
         }
-        System.out.println("GTIE Survival: sequence " + sequence + ", " + footer + ", " + translated("idle"));
+        if (!focused || sequence != 4) System.out.println("GTIE Survival: sequence " + sequence + ", " + footer);
         if (sequence == 0) {
             press(button(window, ">"), 0);
-            if (CLIPBOARD) checkBlocked(window, 0);
+            checkBlocked(window, 0);
         } else if (sequence == 1) {
             target = Integer.toString(page.rows.get(0).x);
             press(button(window, "<"), 0);
@@ -91,7 +91,7 @@ final class SurvivalPagesSmoke {
             check(search.onKeyPressed('\r', Keyboard.KEY_RETURN) == Interactable.Result.SUCCESS, "submit X");
             check(sync.display() == null, "hide first page during search");
             checkEnergy(window, -1);
-            if (CLIPBOARD) checkBlocked(window, 0);
+            checkBlocked(window, 0);
         } else if (sequence == 3) {
             check(
                 sync.feed.query()
@@ -100,6 +100,30 @@ final class SurvivalPagesSmoke {
                         .equals(target)
                     && !search.isFocused(),
                 "page-two X query");
+            TextWidget<?> cell = positionCell(window, 0);
+            if (hint(cell).isEmpty()) return false;
+            target = page.rows.get(0)
+                .coordinates();
+            check(
+                ((RichText) cell.getTooltip()
+                    .getRichText()).getAsStrings()
+                        .contains(translated("focus"))
+                    && ((Interactable) cell).onMousePressed(1) == Interactable.Result.SUCCESS
+                    && sync.display() == null,
+                "right-click to follow the machine");
+            checkBlocked(window, 0);
+        } else if (sequence == 4) {
+            check(
+                target.equals(search.getText()) && sync.feed.query()
+                    .equals(TerminalQuery.of(target, null))
+                    && target.equals(
+                        page.rows.get(0)
+                            .coordinates()),
+                "keep exact address across power loss");
+            if (!cold) focused = true;
+            if (!cold || !depleted) return false;
+            check(focused, "focused before power loss");
+            System.out.println("GTIE PASS: focused " + target + " from IDLE to NO_POWER with blank EU");
             SurvivalFilterSmoke.reset(window, sync);
         } else {
             check(
@@ -109,8 +133,8 @@ final class SurvivalPagesSmoke {
                         .equals(TerminalQuery.ALL),
                 "reset search");
             restored = true;
-            System.out
-                .println("GTIE Survival: page 1 -> 2 -> 1, unique X " + target + ", reset to 16 of 17, same window");
+            System.out.println(
+                "GTIE Survival: page 1 -> 2 -> 1, unique X " + (first.x + 15) + ", reset to 16 of 17, same window");
             return false;
         }
         sequence++;
@@ -137,11 +161,14 @@ final class SurvivalPagesSmoke {
                 .get(0);
     }
 
-    private static void checkBlocked(GuiContainerWrapper window, int slot) {
+    static void checkBlocked(GuiContainerWrapper window, int slot) {
         TextWidget<?> cell = positionCell(window, slot);
-        GuiScreen.setClipboardString("untouched");
+        if (CLIPBOARD) GuiScreen.setClipboardString("untouched");
         check(
-            ((Interactable) cell).onMousePressed(0) == Interactable.Result.IGNORE && hint(cell).isEmpty()
+            ((Interactable) cell).onMousePressed(1) == Interactable.Result.IGNORE && hint(cell).isEmpty(),
+            "stale focus in slot " + slot);
+        if (CLIPBOARD) check(
+            ((Interactable) cell).onMousePressed(0) == Interactable.Result.IGNORE
                 && "untouched".equals(GuiScreen.getClipboardString()),
             "stale copy in slot " + slot);
     }
@@ -205,8 +232,8 @@ final class SurvivalPagesSmoke {
 
     private String verify(GuiContainerWrapper window, TerminalPage page, boolean cold) {
         int index = sequence == 1 ? 1 : 0;
-        int total = sequence == 3 ? 1 : 17;
-        int count = sequence == 1 || sequence == 3 ? 1 : 16;
+        int total = sequence == 3 || sequence == 4 ? 1 : 17;
+        int count = sequence == 1 || total == 1 ? 1 : 16;
         check(page.index == index && page.total == total && page.rows.size() == count, "page bounds at " + sequence);
         List<String> labels = SurvivalClientSmoke.labels(window);
         String footer = I18n.format("gtie.terminal.page", index + 1, total == 1 ? 1 : 2, total);

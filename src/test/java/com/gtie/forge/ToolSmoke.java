@@ -153,7 +153,7 @@ public final class ToolSmoke {
                 require(java.util.Arrays.equals(owner.args, new Object[] { 0L, 8192L }), "generic GT machine");
                 break;
             case 17:
-                click(owner, x, false, "gtie.tool.selected");
+                checkSlots(256, 32, 4);
                 break;
             case 21:
                 installSensor();
@@ -174,6 +174,7 @@ public final class ToolSmoke {
                 duplicate.getMetaTileEntity()
                     .loadNBTData(original);
                 click(stranger, x, false, "gtie.tool.denied");
+                require(stranger.args.length == 0, "no slot counts for visitor");
                 click(owner, x, false, "gtie.tool.selected");
                 click(owner, x + 1, false, null);
                 require(!near.connected(), "rate limit");
@@ -270,6 +271,7 @@ public final class ToolSmoke {
             case 69:
                 expect(State.IDLE);
                 require(machine().detachCover(ForgeDirection.WEST) != null && snapshot() == null, "sensor removal");
+                checkSlots(254, 32, 4);
                 UUID previous = sensorId;
                 installSensor();
                 require(!previous.equals(sensorId) && snapshot() == null, "replacement sensor");
@@ -311,6 +313,7 @@ public final class ToolSmoke {
                         .find(owner.getUniqueID(), sensor),
                     "lost declarations on unload");
                 require(!declared.isLoaded(farId) && !declared.isLoaded(sensorId), "live reservations after unload");
+                checkSlots(254, 31, 3);
                 require(near.connected(), "near cable also disconnected");
                 require(snapshot() == null && !world.blockExists(x + 3, Y, z), "unloaded sensor");
                 require(
@@ -567,6 +570,12 @@ public final class ToolSmoke {
                     && GtieMod.TELEMETRY.tick() - sample.tick <= 1,
                 "live macerator telemetry");
         } else require(sample.reading == null, "stale value");
+    }
+
+    private void checkSlots(int cables, int sensors, int terminals) {
+        click(owner, x, false, "gtie.tool.selected");
+        require(java.util.Arrays.equals(owner.args, new Object[] { cables, sensors, terminals }), "MK I free slots");
+        System.out.println("GTIE PASS: MK I free slots " + java.util.Arrays.toString(owner.args));
     }
 
     private void checkSensorStatus(String state) {

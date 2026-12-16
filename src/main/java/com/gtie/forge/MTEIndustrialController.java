@@ -218,6 +218,10 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return cable != null && cable.unbind(actor, network);
     }
 
+    IndustrialNetwork.FreeSlots freeSlots(UUID actor) {
+        return canConfigure(actor) ? network.freeSlots(actor) : null;
+    }
+
     ControllerPower powerStatus(UUID actor) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (canConfigure(actor)) return network.controllerPower(actor, tile.isAllowedToWork(), getEUVar());

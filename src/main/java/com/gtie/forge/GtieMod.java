@@ -37,12 +37,13 @@ import gregtech.api.GregTechAPI;
 @Mod(
     modid = GtieMod.ID,
     name = "GregTech: Industrial Evolution",
-    version = "0.1.0-prealpha.4",
+    version = GtieMod.VERSION,
     acceptedMinecraftVersions = "[1.7.10]",
     dependencies = "required-after:gregtech;required-after:modularui2;after:betterquesting;after:bq_standard")
 public final class GtieMod {
 
     public static final String ID = "gtie";
+    static final String VERSION = "0.1.0-prealpha.4";
     public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
     public static Block dataCable, terminal;
     static final TelemetryScheduler TELEMETRY = new TelemetryScheduler();

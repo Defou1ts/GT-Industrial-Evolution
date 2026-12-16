@@ -88,7 +88,8 @@ public final class AssetTest {
                     message.trim()
                         .isEmpty());
                 int arguments = 0;
-                if (key.equals("gtie.terminal.page") || key.startsWith("gtie.diagnostic.mk1.")) arguments = 3;
+                if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
+                    || key.startsWith("gtie.diagnostic.mk1.")) arguments = 3;
                 if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
                     || key.startsWith("gtie.terminal.mk1.")
                     || key.equals("gtie.terminal.fill")

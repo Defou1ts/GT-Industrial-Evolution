@@ -89,6 +89,9 @@ public final class ControllerRegistrationTest {
     @Test
     public void remainingAssemblerOutputsAreLocalized() throws Exception {
         assertLocalized(
+            "nei.subsets.gtie",
+            "nei.subsets.gtie.lv",
+            "nei.subsets.gtie.mv",
             "item.gtie.data_transceiver.name",
             "item.gtie.control_processor.name",
             "item.gtie.configuration_tool.name",
@@ -130,6 +133,7 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.denied",
             "gtie.terminal.position",
             "gtie.terminal.copy",
+            "gtie.terminal.focus",
             "gtie.terminal.copied",
             "gtie.terminal.copy_failed",
             "gtie.terminal.state",

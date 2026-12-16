@@ -141,6 +141,7 @@ public final class SurvivalClientSmoke {
     private final SurvivalQuestSmoke quests = System.getProperty("gtie.survivalQuests") == null ? null
         : new SurvivalQuestSmoke();
     private final SurvivalRepairSmoke repair = REPAIR ? new SurvivalRepairSmoke(quests) : null;
+    private final SurvivalNeiSmoke nei = Boolean.getBoolean("gtie.survivalNei") ? new SurvivalNeiSmoke() : null;
     private boolean reviewing, replacing;
     private int livePages, activePages, finishedPages;
     private boolean lostPower;
@@ -587,6 +588,7 @@ public final class SurvivalClientSmoke {
                 .equals(owner) && !mc.playerController.isInCreativeMode(),
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
+        if (nei != null && sent == 0 && nei.beforePlacement(mc)) return;
         if (PAGES && sent == 0) {
             checkGuide(mc.thePlayer, COVER, "monitoring_cover");
             checkGuide(mc.thePlayer, TOOL, "configuration_tool");
@@ -698,6 +700,7 @@ public final class SurvivalClientSmoke {
         if (filter != null) Files.createFile(Paths.get("survival-filter.passed"));
         if (stale != null) Files.createFile(Paths.get("survival-stale.passed"));
         if (interruption != null) Files.createFile(Paths.get("survival-interrupt.passed"));
+        if (nei != null) Files.createFile(Paths.get("survival-nei.passed"));
         if (pages != null) Files.createFile(Paths.get("survival-pages.passed"));
         Files.createFile(Paths.get("survival-client.passed"));
         System.out.println(

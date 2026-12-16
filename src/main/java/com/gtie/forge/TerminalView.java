@@ -84,11 +84,12 @@ final class TerminalView {
             }
         }
 
-        boolean clearFilter() {
-            handler.clear();
-            getStringValue().setStringValue("");
-            previous = "";
-            sync.feed.select(TerminalQuery.ALL);
+        boolean showAllStates(String coordinates) {
+            setText(coordinates);
+            handler.setCursor(0, 0, false);
+            getStringValue().setStringValue(coordinates);
+            previous = coordinates;
+            sync.feed.select(TerminalQuery.of(coordinates, null));
             return true;
         }
     }
@@ -163,7 +164,7 @@ final class TerminalView {
                 .size(25, 16)
                 .overlay(IKey.str("x"))
                 .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.reset")))
-                .onMousePressed(button -> button == 0 && search.clearFilter()));
+                .onMousePressed(button -> button == 0 && search.showAllStates("")));
         panel.child(
             new Rectangle().color(0xff10212b)
                 .asWidget()
@@ -181,7 +182,7 @@ final class TerminalView {
                     .pos(6, y)
                     .size(298, 10));
             panel.child(
-                new PositionCell(sync, slot).pos(10, y)
+                new PositionCell(sync, slot, search).pos(10, y)
                     .size(133, 10)
                     .color(TEXT)
                     .shadow(false));
@@ -247,18 +248,22 @@ final class TerminalView {
 
         private final PageSync sync;
         private final int slot;
+        private final Search search;
         private String drawn = "";
         private long feedbackUntil;
         private String feedback;
 
-        PositionCell(PageSync sync, int slot) {
+        PositionCell(PageSync sync, int slot, Search search) {
             super(IKey.dynamic(() -> position(row(sync, slot))), 133);
             this.sync = sync;
             this.slot = slot;
+            this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();
-                if (target(now) != null)
+                if (target(now) != null) {
                     t.addLine(IKey.lang(feedback != null && now < feedbackUntil ? feedback : "gtie.terminal.copy"));
+                    t.addLine(IKey.lang("gtie.terminal.focus"));
+                }
             }).tooltipAutoUpdate(true);
         }
 
@@ -281,9 +286,13 @@ final class TerminalView {
 
         @Override
         public Result onMousePressed(int button) {
-            if (button != 0) return Result.IGNORE;
+            if (button != 0 && button != 1) return Result.IGNORE;
             Row current = target(PageSync.now());
             if (current == null) return Result.IGNORE;
+            if (button == 1) {
+                search.showAllStates(current.coordinates());
+                return Result.SUCCESS;
+            }
             try {
                 // GuiScreen.setClipboardString swallows failures. Never read the player's clipboard.
                 Toolkit.getDefaultToolkit()

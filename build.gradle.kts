@@ -190,8 +190,8 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 // Drive the local player's normal use key in a fresh single-player world.
 if (survivalMode.isPresent) {
     val mode = survivalMode.get()
-    require(survivalQuests || mode in listOf("", "true", "recipe", "filter", "pages", "interrupt", "stale")) {
-        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt, stale or one of $questModes"
+    require(survivalQuests || mode in listOf("", "true", "recipe", "filter", "pages", "interrupt", "stale", "nei")) {
+        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt, stale, nei or one of $questModes"
     }
     val recipe = survivalQuests || mode in listOf("recipe", "filter", "interrupt", "stale")
     require(!providers.gradleProperty("gtieQuestClient").isPresent && !providers.gradleProperty("gtieSmoke").isPresent) {
@@ -208,6 +208,7 @@ if (survivalMode.isPresent) {
         systemProperty("gtie.survivalClient", "true")
         systemProperty("gtie.survivalRecipe", recipe.toString())
         systemProperty("gtie.survivalFilter", (mode == "filter").toString())
+        systemProperty("gtie.survivalNei", (mode == "nei").toString())
         systemProperty("gtie.survivalPages", (mode == "pages").toString())
         systemProperty("gtie.survivalInterrupt", (mode == "interrupt").toString())
         systemProperty("gtie.survivalStale", (mode == "stale").toString())
@@ -218,6 +219,7 @@ if (survivalMode.isPresent) {
         val passed = directory.resolve("survival-client.passed")
         val recipePassed = directory.resolve("survival-recipe.passed")
         val filterPassed = directory.resolve("survival-filter.passed")
+        val neiPassed = directory.resolve("survival-nei.passed")
         val pagesPassed = directory.resolve("survival-pages.passed")
         val interruptPassed = directory.resolve("survival-interrupt.passed")
         val questMarkers = questModes.associateWith { directory.resolve("survival-$it.passed") }
@@ -226,6 +228,7 @@ if (survivalMode.isPresent) {
             check(!Files.isSymbolicLink(directory) &&
                 Files.notExists(directory.resolve("saves"), LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(filterPassed, LinkOption.NOFOLLOW_LINKS) &&
+                Files.notExists(neiPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(pagesPassed, LinkOption.NOFOLLOW_LINKS) &&
                 Files.notExists(interruptPassed, LinkOption.NOFOLLOW_LINKS) &&
                 questMarkers.values.all { Files.notExists(it, LinkOption.NOFOLLOW_LINKS) } &&
@@ -240,6 +243,7 @@ if (survivalMode.isPresent) {
             check(Files.isRegularFile(passed, LinkOption.NOFOLLOW_LINKS) &&
                 (!recipe || Files.isRegularFile(recipePassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "filter" || Files.isRegularFile(filterPassed, LinkOption.NOFOLLOW_LINKS)) &&
+                (mode != "nei" || Files.isRegularFile(neiPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "pages" || Files.isRegularFile(pagesPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (mode != "interrupt" || Files.isRegularFile(interruptPassed, LinkOption.NOFOLLOW_LINKS)) &&
                 (!survivalQuests || Files.isRegularFile(questMarkers.getValue(mode), LinkOption.NOFOLLOW_LINKS)) &&

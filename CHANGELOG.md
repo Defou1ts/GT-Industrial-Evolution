@@ -1,5 +1,8 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001f lets the player right-click a terminal position to follow that machine through state changes. Three coordinates now match the whole address. Partial searches still work with one or two numbers.
+- CONTENT-001d groups all seven network components in NEI, including the GregTech MK I. Search `%gtie`, `%gtie.lv` or `%gtie.mv` and open the existing Assembler recipes.
+- NET-003d shows the owner how many cables, sensors and terminals can still be bound when selecting an MK I with the Configuration Tool. Unloaded members keep their places.
 - NET-002c lets the owner sneak-right-click the MK I to distinguish disabled, low power, ready and running, with the exact buffer and demand.
 - GUI-001e adds live MK I status and EU to the terminal even without sensors. Hover for details. Match client and server builds for the extended page format.
 - NET-004c lets the owner inspect an already bound Monitoring Cover with the tool to check its current state or locate a broken connection without rebinding.

@@ -40,9 +40,12 @@ public final class IndustrialNetworkTest {
         IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
         Node first = node(Kind.CABLE, 1, 64, 0, 63), second = node(Kind.CABLE, 2, 64, 0, 63);
         check(!n.bindAdjacentCable(owner, owner, first), "Unloaded root");
+        check(n.freeSlots(owner) == null, "No counts on a cold root");
         n.setLoaded(root.id, true);
         long tick = 0;
         n.beginTopologyTick(++tick);
+        check(n.freeSlots(other) == null, "No counts for visitor");
+        IndustrialNetwork.FreeSlots empty = n.freeSlots(owner);
         check(!n.bindAdjacentCable(other, owner, first), "Non-owner actor");
         check(!n.bindAdjacentCable(owner, other, first), "Foreign cable");
         check(!n.bindAdjacentCable(owner, null, first), "Ownerless cable");
@@ -62,6 +65,7 @@ public final class IndustrialNetworkTest {
         Node third = node(Kind.CABLE, 3, 64, 0, 63);
         n.setLoaded(first.id, false);
         check(!n.connected(second.id) && !n.bindAdjacentCable(owner, owner, third), "Disconnected segment");
+        check(empty.cables == 256 && n.freeSlots(owner).cables == 254, "Immutable counts include offline cable");
         n.setLoaded(first.id, true);
         check(n.connected(second.id), "Rejoin");
         n.unbind(owner, first.id);
@@ -80,6 +84,7 @@ public final class IndustrialNetworkTest {
                 throw new AssertionError("Premature cable limit at " + x);
         }
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 257, 64, 0, 63)), "Cable cap");
+        check(n.freeSlots(owner).cables == 0 && n.freeSlots(owner).terminals == 4, "Cable cap after terminal removal");
         Node tail = node(Kind.SENSOR, 257, 64, 0, Face.WEST.mask());
         n.bind(owner, tail);
         n.setLoaded(tail.id, true);
@@ -739,6 +744,14 @@ public final class IndustrialNetworkTest {
             TerminalQuery.of("-44  65", null)
                 .matches(new Pos(0, -44, 65, 3)),
             "Negative coordinate");
+        TerminalQuery address = TerminalQuery.of(" 1  64 2 ", null);
+        check(address.matches(new Pos(0, 1, 64, 2)), "Full address");
+        check(!address.matches(new Pos(0, 11, 64, 23)), "Exclude overlapping digits");
+        check(!address.matches(new Pos(0, -1, 64, 2)), "Preserve sign");
+        check(
+            TerminalQuery.of("1 64", null)
+                .matches(new Pos(0, 11, 64, 23)),
+            "Keep partial search");
         check(
             TerminalQuery.of(".*", null) == null && TerminalQuery.of("1\n2", null) == null
                 && TerminalQuery.of(null, null) == null,
@@ -917,6 +930,8 @@ public final class IndustrialNetworkTest {
         n.beginTopologyTick(8);
         n.beginTopologyTick(9);
         check(!n.bindAdjacentTerminal(owner, owner, node(Kind.TERMINAL, 3, 63, 0, 63)), "Fifth denied");
+        IndustrialNetwork.FreeSlots full = n.freeSlots(owner);
+        check(full.sensors == 0 && full.terminals == 0 && full.cables == 224, "Independent sensor and terminal caps");
         n.setPowered(true);
         n.poll(10, 2, a -> new Reading(true, Long.MAX_VALUE - 2, Long.MAX_VALUE));
         check(TerminalPage.read(n, other, terminal.id, 0, 10, a -> true) == null, "Private view");

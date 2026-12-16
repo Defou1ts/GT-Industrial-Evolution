@@ -5,7 +5,7 @@ import java.util.Objects;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.State;
 
-/** A literal substring of the displayed X Y Z triple and an optional exact state. Never stored in a save. */
+/** Partial coordinate search or an exact X Y Z address, with an optional state. Never stored in a save. */
 public final class TerminalQuery {
 
     public static final int MAX_LENGTH = 32;
@@ -13,10 +13,12 @@ public final class TerminalQuery {
 
     public final String coordinates;
     public final State state;
+    private final boolean exact;
 
     private TerminalQuery(String coordinates, State state) {
         this.coordinates = coordinates;
         this.state = state;
+        exact = coordinates.matches("-?[0-9]+ -?[0-9]+ -?[0-9]+");
     }
 
     public static TerminalQuery of(String text, State state) {
@@ -31,7 +33,9 @@ public final class TerminalQuery {
     }
 
     boolean matches(Pos pos) {
-        return coordinates.isEmpty() || (pos.x + " " + pos.y + " " + pos.z).contains(coordinates);
+        if (coordinates.isEmpty()) return true;
+        String address = pos.x + " " + pos.y + " " + pos.z;
+        return exact ? address.equals(coordinates) : address.contains(coordinates);
     }
 
     @Override

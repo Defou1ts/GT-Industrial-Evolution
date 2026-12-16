@@ -365,6 +365,28 @@ public final class IndustrialNetwork {
         return sensors.size();
     }
 
+    /** One bounded pass over declarations. Offline nodes still occupy their reserved slots. */
+    public static final class FreeSlots {
+
+        public final int cables, sensors, terminals;
+
+        private FreeSlots(Iterable<Node> nodes) {
+            int c = CABLE_LIMIT, s = MACHINE_LIMIT, t = TERMINAL_LIMIT;
+            for (Node node : nodes) {
+                if (node.kind == Kind.CABLE) c--;
+                else if (node.kind == Kind.SENSOR) s--;
+                else if (node.kind == Kind.TERMINAL) t--;
+            }
+            cables = c;
+            sensors = s;
+            terminals = t;
+        }
+    }
+
+    public FreeSlots freeSlots(UUID actor) {
+        return canEdit(actor) && controllerLoaded() ? new FreeSlots(nodes.values()) : null;
+    }
+
     private boolean hasRoom(Kind kind) {
         int count = 0;
         for (Node n : nodes.values()) if (n.kind == kind) count++;

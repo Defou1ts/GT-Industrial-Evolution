@@ -14,6 +14,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.ControllerPower;
+import com.gtie.domain.IndustrialNetwork.FreeSlots;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.State;
@@ -63,11 +64,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return tell(player, "gtie.tool.denied");
         UUID actor = player.getUniqueID();
         if (root != null) {
-            if (!root.canConfigure(actor)) return tell(player, "gtie.tool.denied");
+            FreeSlots slots = root.freeSlots(actor);
+            if (slots == null) return tell(player, "gtie.tool.denied");
             session.root = pos;
             session.face = side;
             session.selection = new WeakReference<>(root);
-            return tell(player, "gtie.tool.selected");
+            return tell(player, "gtie.tool.selected", slots.cables, slots.sensors, slots.terminals);
         }
 
         MTEIndustrialController selected = session.selection == null ? null : session.selection.get();

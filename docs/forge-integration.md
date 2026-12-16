@@ -43,6 +43,10 @@ The [crafted kit check](qa.md#deploying-a-crafted-kit) exercises the same Forge 
 
 With the Configuration Tool, right-click an already bound cable or terminal to inspect the data path to the selected MK I. The server checks the actor, live tile, owner, network, loaded declaration and exact node before reporting reachability. While topology is being rebuilt, the existing retry message takes priority. The probe leaves binding and power unchanged. A connected path does not imply that the MK I has enough EU. Sneak-right-click still unbinds.
 
+## NET-003d
+
+When the owner selects a loaded MK I, the Configuration Tool reports free cable, sensor and terminal slots in that order. The server counts declarations once on selection, including disconnected and unloaded members. Unbinding frees the slot. It checks the live controller and owner before returning any counts. This query does not load chunks, poll sensors or change the registry.
+
 ## NET-004a
 
 The LV Monitoring Cover uses the existing quest target `gtie:monitoring_cover`. The inventory item and installed cover use separate GTIE sprites. Sneak-right-click a free face of an owned GT machine. The server checks the actual Forge click and edit rights through the same superclass as the Configuration Tool. The client sends the normal interaction packet and leaves placement to the server.
@@ -123,9 +127,13 @@ ModularUI2 invokes `TextFieldWidget.onTextChanged` synchronously when its handle
 
 The client uses ModularUI2 2.3.94-1.7.10 `TextFieldWidget` with a local value, a 32-character cap and a restricted pattern. No generic text sync handler or server widget is involved. `TerminalView` owns the widgets and dynamic status tooltips. `TerminalFeed` coalesces new edits, permits one outstanding request per window and spaces sends by at least 200 ms. Awaiting results for a new query hides the previous rows. After five seconds without a valid update the view hides readings until the same window resumes. This local timeout is separate from the server's STALE state for readings older than 100 ticks.
 
-Queries preserve the 17-byte navigation request and the same response format. A query uses the same nonce and next sequence followed by a negative length tag, a state selector (0 for all, otherwise ordinal + 1) and 0–32 ASCII bytes. The complete query is 18–50 bytes before framing. The tag prevents a truncated query being interpreted as navigation. The callback retains one message. The server tick rechecks authority and validates length, sequence, state and characters. The coordinate match is a literal substring of X Y Z with single spaces. Only digits, spaces and a minus sign are accepted.
+Queries preserve the 17-byte navigation request and the same response format. A query uses the same nonce and next sequence followed by a negative length tag, a state selector (0 for all, otherwise ordinal + 1) and 0–32 ASCII bytes. The complete query is 18–50 bytes before framing. The tag prevents a truncated query being interpreted as navigation. The callback retains one message. The server tick rechecks authority and validates length, sequence, state and characters. Three complete signed integers match the entire displayed X Y Z address after normalizing spaces. Shorter fragments keep literal substring search. Only digits, spaces and a minus sign are accepted.
 
 A query change starts on page one. The server filters up to 32 declarations before pagination, skipping coordinate misses and checking the live identity of loaded matches before applying the state filter. An unfiltered page still checks at most 16. Both paths read cached samples, skip world access for offline sensors and send at most 16 rows. A shrinking result clamps navigation to its last page. Searches and filter choices are per opening. No registry, NBT or machine settings change.
+
+## CONTENT-001d
+
+In NEI 2.8.160-GTNH, search `%gtie` to see all seven network parts, `%gtie.lv` for the first four recipes below or `%gtie.mv` for the remaining three. Hover an output and use the NEI recipe key. The client plugin registers two subsets via `API.addSubset`. The controller uses the GregTech machine stack with metadata 29300, so the set includes that machine alongside the six GTIE items and blocks. GregTech supplies the Assembler pages. No additional recipes or handlers are registered.
 
 ## CONTENT-001a
 
@@ -174,6 +182,10 @@ The [energy tooltip](qa.md#searching-across-two-pages) resolves the row via `Pag
 ## GUI-001d
 
 Left-click a position to copy signed X Y Z with single spaces, suitable for the existing search field. The client checks the drawn face and position against the current authorized row. A pending request, timeout, empty row, STALE, UNLOADED, UNAVAILABLE or ERROR blocks copying. A verified host can still be located during a cable split, power loss or polling wait. No new packets or server state. The client uses the same clipboard write as Minecraft 1.7.10 and reports failure if the desktop refuses it. It never reads or clears the player's clipboard.
+
+## GUI-001f
+
+Right-click the position of a machine to follow all its sensors at that address. The same authorization, freshness and rendered position checks apply as for copying. The search field and its ModularUI2 value receive the full signed address. Clearing the state filter keeps the machine visible through state changes. The normal rate-limited query runs on the next eligible update. Use the matching server build for exact three-coordinate matching. The request format is unchanged.
 
 ## CONTENT-001c
 

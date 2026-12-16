@@ -36,6 +36,10 @@ GUI-001e checks the controller separately from sensor rows. The empty network mu
 
 For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
 
+### Finding the seven network recipes
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=nei` in a fresh [isolated client](#survival-client-placement) for each language. The Survival fixture searches the NEI item panel for `%gtie`, checks the LV and MV filters and opens the Assembler screen for every result. Require four LV and three MV outputs, one recipe per item, correct input and output amounts, non-consumed selectors 11 and 12, EU/t and durations from the [recipe table](forge-integration.md#content-001a). Require seven `GTIE PASS: NEI recipe` records and both `survival-nei.passed` and `survival-client.passed`. The subsequent placement check uses supplied stacks. Full-pack sourcing and tier progression remain separate checks.
+
 ### Running the macerator in the open terminal
 
 Keep the short idle run as a control. In a fresh directory run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=recipe` on the same type of display. This repeats steps 1–4 and extends the powered phase without BetterQuesting.
@@ -58,6 +62,8 @@ Keep the unfiltered recipe as a control. In another fresh directory run `gradle 
 
 ### Searching across two pages
 
+GUI-001f uses the position widget’s right-click handler. A click on a blank or pending row must be ignored even when clipboard checks are off.
+
 GUI-001d and CONTENT-001c use the same run. The pages fixture uses flat seed 8 for negative X and Z on both pages. Check the eight localized instruction lines on the two actual item stacks before placement. On an isolated display with a disposable clipboard only, pass `-Dgtie.smokeClipboard=true` to the game JVM (for instance via `JAVA_TOOL_OPTIONS`). This opts into overwriting that display's clipboard. Require two `GTIE PASS: copied` lines with different signed triples matching the first saved host on each page. The test invokes the rendered cell's press handler and reads back the clipboard through Minecraft. Check that the translated prompt becomes confirmation and that a pending page change, empty cell and new search leave a sentinel untouched. Mouse targeting and visual layout require separate checks.
 
 GUI-001c checks the first energy cell’s ModularUI2 tooltip on the live panel. Expect 0 / 8192 EU on page one, 128 / 8192 EU on page two and the corresponding localized charge. The tooltip must clear during a search and on power loss. For visual QA hover over a live row in each language, then hold the pointer still as readings change. Check a zero-capacity machine for the localized no-storage message. The automated check builds the widget tooltip directly and does not inspect pixels.
@@ -66,8 +72,8 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=pages` on
 
 1. Repeat steps 1–4 of [Survival client placement](#survival-client-placement). Once the owner sees the unpowered machine, the integrated server adds 16 cables and 16 north-covered MV Macerators one level higher, extending east. These extra items and the finite GT input packets are supplied by the test.
 2. Require 17 reporting machines and the same read-only opening. The first page shows the original machine at 0 EU and 15 more at 128 EU each. All capacities are 8192 EU. Press `>` for the last host alone. Check the second-page footer and 45 empty cells. Record its X coordinate and press `<`.
-3. From page one type that X and press Enter. While waiting, all 48 cells must be blank. Require one result on one page at the recorded position. Reset with `x` and verify all 16 original rows and a total of 17 again. Compare the five logged footers (sequences 0 through 4) and IDLE text against the locale.
-4. After 128 paid ticks the MK I must stop. Require 16 NO_POWER rows with blank energy. After shutdown require `survival-pages.passed`, `survival-client.passed`, the saved level and registry. Match all 36 node UUIDs to their tiles or covers. Check the owner's inventory, 17 NORTH covers, the unique logged X on the last upper machine and unchanged machine balances.
+3. From page one type that X and press Enter. While waiting, all 48 cells must be blank. Require one result on one page at the recorded position. Right-click its position. Check the signed triple in the search field, a blank panel while waiting and one matching IDLE host after confirmation.
+4. After 128 paid ticks the MK I must stop. Check the same address with NO_POWER and blank energy, then reset with `x`. Check the six footers (sequences 0 through 5) and 16 NO_POWER rows out of 17 with blank energy. After shutdown require `survival-pages.passed`, `survival-client.passed`, the saved level and registry. Match all 36 node UUIDs to their tiles or covers. Check the owner's inventory, 17 NORTH covers, the unique logged X on the last upper machine and unchanged machine balances.
 
 ### Interrupting terminal updates
 
@@ -84,7 +90,7 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=stale` on
 
 1. The integrated server retains the sample from the 44th paid tick of the quartz run. It skips polling for the next 116 ticks while the machine consumes 16 EU/t and the terminal continues sending pages.
 2. At age 100 require ACTIVE and the original cached balance. At 101 require STALE, no reading and the original sample timestamp. On the first resumed poll, 117 ticks after the saved reading, check the new timestamp and the actual GT balance.
-3. In the same read-only window expect repeated ACTIVE pages followed by at least two distinct STALE pages. Check the position, face and translated `gtie.terminal.stale` label. Both wire energy fields must be -1 and the energy cell must be blank. A connection warning or loss of the row fails the run. Require ACTIVE again with the lower balance before the recipe finishes.
+3. In the same read-only window expect repeated ACTIVE pages followed by at least two distinct STALE pages. Check the position, face and translated `gtie.terminal.stale` label. Both wire energy fields must be -1 and the energy cell must be blank. Right-click on this stale position must be ignored. A connection warning or loss of the row fails the run. Require ACTIVE again with the lower balance before the recipe finishes.
 4. Check the ordinary recipe output, power loss and [saved balances](#running-the-macerator-in-the-open-terminal). Require `survival-stale.passed` plus the recipe and client markers.
 
 ### Live Survival quest line
@@ -327,6 +333,8 @@ In single-run mode also expect `GTIE PASS: server polling` and `GTIE PASS: tool 
 For NET-002c check the server’s `GTIE PASS: read-only` results on the covered MK I. At 15 EU expect low power, at 16 ready, after the paid tick running at 0, then disabled at 128. Changing the owner must yield denial without EU. Restoring ownership and power must report 112 EU. Every click must leave the charge and work flags unchanged. A bare macerator retains the ordinary idle diagnostic.
 
 For NET-004c require `GTIE PASS: owner cover probe`. A repeated click on the covered edge reports idle, then no power when disabled. A visitor receives no state. After disconnecting an upstream cable, inspect the bound cover and require a broken path. Reconnecting the cable must restore the same sensor without a rebind or an extra poll.
+
+For NET-003d require three `GTIE PASS: MK I free slots` lines. Check 256/32/4 on first selection, 254/32/4 after cover removal and 254/31/3 with the far cable and sensor unloaded. Verify no chunk load during the query and no counts in the visitor’s denial.
 
 For NET-003c require `GTIE PASS: owner probe`. Inspect the far cable with the selected tool, unbind the near cable and inspect the far one again. The owner should see the path change from intact to split and back after reconnecting the near cable. Check the same far binding and UUID, no status for a visitor and an intact path on the rejoined terminal.
 

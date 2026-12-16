@@ -87,6 +87,7 @@ final class SurvivalStaleSmoke {
             check(
                 repeated >= 2 && !row.hasReading() && row.stored == -1 && row.capacity == -1,
                 "blank stale reading after cached pages");
+            SurvivalPagesSmoke.checkBlocked(window, 0);
             expired++;
         } else {
             if (repeated > 0) {
