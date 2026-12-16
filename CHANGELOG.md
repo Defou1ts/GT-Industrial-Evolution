@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001l explains why the active MV terminal closed after losing the link to the MK I. The nearby owner gets one private recovery hint. Reopen after reconnecting.
+- NET-003g lets the owner select the MK I and use the Configuration Tool on a disconnected terminal to locate a single broken cable, even without power. Uncertain locations stay hidden. Both features support EN/RU/DE.
 - GUI-001k helps the owner open an offline MV terminal. Right-click for setup, rejoin or cable repair guidance. Other players receive no network details.
 - NET-003f distinguishes a missing path from a full cable or terminal allocation when connecting blocks with the Configuration Tool. Failed attempts leave all slots intact. Both changes include EN/RU/DE.
 - GUI-001i adds No reading to the MV terminal. Right-click All states to find every sensor without a current sample. The list shrinks automatically as readings return. An immediate page turn after a filter reply now waits for the next allowed send.

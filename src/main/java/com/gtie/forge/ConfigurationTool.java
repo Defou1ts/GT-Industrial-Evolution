@@ -87,7 +87,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
             NetworkTile member = (NetworkTile) tile;
             if (member.boundTo(actor, selected)) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
-                return tell(player, member.connected() ? "gtie.tool.link_ok" : "gtie.tool.link_split");
+                if (member.connected()) return tell(player, "gtie.tool.link_ok");
+                if (member instanceof TerminalTile) {
+                    Pos cable = member.network()
+                        .missingTerminalCable(actor, member.node());
+                    if (cable != null)
+                        return tell(player, "gtie.tool.terminal_split", cable.x + " " + cable.y + " " + cable.z);
+                }
+                return tell(player, "gtie.tool.link_split");
             }
             boolean terminal = member instanceof TerminalTile;
             BindResult result = selected.bindEndpoint(actor, member);

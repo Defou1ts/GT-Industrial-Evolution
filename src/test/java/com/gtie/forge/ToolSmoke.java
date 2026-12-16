@@ -57,7 +57,7 @@ public final class ToolSmoke {
     private final MTEIndustrialController root;
     private UUID sensorId;
     private Snapshot heldSample;
-    private TerminalSmoke terminal, grouped;
+    private TerminalSmoke terminal, grouped, retired, watching;
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
@@ -476,6 +476,10 @@ public final class ToolSmoke {
                         && TerminalSession.open(owner, branch) != null,
                     "open branch terminal");
                 branchBinding = branch.binding();
+                retired = new TerminalSmoke(owner, stranger, branch);
+                owner.openContainer = owner.inventoryContainer;
+                watching = new TerminalSmoke(owner, stranger, branch);
+                require(watching.page(owner, null) != null, "live branch window");
                 farBinding = far.binding();
                 click(owner, x + 2, false, "gtie.tool.link_ok");
                 require(far.connected() && far.binding() == farBinding, "probe left cable connected");
@@ -484,6 +488,11 @@ public final class ToolSmoke {
                 click(owner, x + 1, true, "gtie.tool.unbound");
                 break;
             case 107:
+                require(!retired.acceptsOwner() && owner.closeHints == 0, "silent after manual close");
+                require(watching.page(stranger, null) == null && stranger.closeHints == 0, "private loss");
+                require(!watching.acceptsOwner(), "container detects split");
+                checkClosure("closed_split", 1);
+                owner.openContainer = owner.inventoryContainer;
                 hint(stranger, branch, "denied");
                 hint(owner, branch, "split");
                 require(branch.binding() == branchBinding && !branch.connected(), "split hint changed binding");
@@ -501,7 +510,12 @@ public final class ToolSmoke {
                 require(
                     branch.binding() == branchBinding && TerminalSession.open(owner, branch) != null,
                     "repair reopens the same terminal");
+                require(!watching.acceptsOwner(), "repair cannot revive old window");
+                watching = new TerminalSmoke(owner, stranger, branch);
+                require(watching.page(owner, null) != null, "fresh branch window after repair");
                 require(world.setBlockToAir(x + 1, Y, z + 1), "remove branch terminal");
+                require(!watching.acceptsOwner() && owner.closeHints == 1, "no hint for removed tile");
+                owner.openContainer = owner.inventoryContainer;
                 require("gtie.terminal.denied".equals(TerminalSession.recovery(owner, branch)), "removed tile hint");
                 click(owner, x + 2, false, "gtie.tool.link_ok");
                 require(
@@ -567,7 +581,13 @@ public final class ToolSmoke {
                 expect(State.IDLE);
                 checkSensorStatus("idle");
                 System.out.println("GTIE PASS: owner cover probe, idle, no power, split, same sensor recovered");
+                require(owner.closeHints == 1, "no hint after losing permission or leaving range");
+                watching = openTerminal();
                 root.onUnload();
+                require(watching.page(owner, null) == null, "sender detects controller unload");
+                checkClosure("closed_rejoin", 2);
+                owner.openContainer = owner.inventoryContainer;
+                System.out.println("GTIE PASS: single private closure on split and unload, no stale pages or revival");
                 terminal.checkRevoked();
                 hint(owner, (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL), "rejoin");
                 require(!far.connected() && snapshot() == null, "controller unload retained live state");
@@ -601,6 +621,15 @@ public final class ToolSmoke {
                 break;
         }
         return false;
+    }
+
+    private void checkClosure(String reason, int total) {
+        require(!watching.acceptsOwner() && watching.page(owner, null) == null, "revoked window stays closed");
+        require(
+            owner.closeHints == total && ("gtie.terminal." + reason).equals(owner.last)
+                && owner.args.length == 0
+                && stranger.closeHints == 0,
+            "one private hint " + reason + " got " + owner.last);
     }
 
     private void hint(Tester player, TerminalTile tile, String expected) {
@@ -776,6 +805,7 @@ public final class ToolSmoke {
     private static final class Tester extends FakePlayer {
 
         private String last;
+        private int closeHints;
         private Object[] args;
 
         Tester(WorldServer world, String name) {
@@ -787,6 +817,7 @@ public final class ToolSmoke {
         public void addChatComponentMessage(IChatComponent message) {
             if (message instanceof ChatComponentTranslation) {
                 last = ((ChatComponentTranslation) message).getKey();
+                if (last.startsWith("gtie.terminal.closed_")) closeHints++;
                 args = ((ChatComponentTranslation) message).getFormatArgs();
             }
         }

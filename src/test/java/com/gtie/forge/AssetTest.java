@@ -98,6 +98,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.sensor_status")
                     || key.equals("gtie.tool.sensor_stale")
                     || key.equals("gtie.tool.sensor_split")
+                    || key.equals("gtie.tool.terminal_split")
                     || key.equals("gtie.tool.sensor_shortfall")
                     || key.equals("gtie.tool.sensor_cable")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")) arguments = 2;

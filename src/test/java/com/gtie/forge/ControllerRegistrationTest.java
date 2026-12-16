@@ -132,6 +132,7 @@ public final class ControllerRegistrationTest {
         assertLocalized(
             "tile.gtie.industrial_terminal.name",
             "gtie.tool.terminal_bound",
+            "gtie.tool.terminal_split",
             "gtie.tool.terminal_unbound",
             "gtie.tool.terminal_rejected",
             "gtie.tool.no_path",
@@ -140,6 +141,8 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.setup",
             "gtie.terminal.rejoin",
             "gtie.terminal.split",
+            "gtie.terminal.closed_split",
+            "gtie.terminal.closed_rejoin",
             "gtie.terminal.denied",
             "gtie.terminal.position",
             "gtie.terminal.copy",

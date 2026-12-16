@@ -63,6 +63,10 @@ final class TerminalSmoke {
         require(page(stranger, null) == null, "foreign viewer");
     }
 
+    boolean acceptsOwner() {
+        return container.canInteractWith(owner);
+    }
+
     TerminalProtocol page(EntityPlayerMP viewer, byte[] request) {
         byte[][] result = new byte[1][];
         session.send(viewer, GtieMod.TELEMETRY.tick(), request, bytes -> result[0] = bytes);

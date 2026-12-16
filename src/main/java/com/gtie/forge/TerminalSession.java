@@ -95,17 +95,28 @@ final class TerminalSession {
             return NetworkSavedData.unreserved(world, node) ? "gtie.terminal.setup" : denied;
         }
         if ((live != null && live != saved) || (saved.isLoaded(node.id) && live == null)) return denied;
-        Pos pos = saved.controllerPosition();
-        if (!world.blockExists(pos.x, pos.y, pos.z)) return saved.controllerLoaded() ? denied : waiting;
-        IGregTechTileEntity base = GtTelemetryAdapter.ownedMachine(world, pos, actor);
-        if (base == null || !(base.getMetaTileEntity() instanceof MTEIndustrialController)
-            || !((MTEIndustrialController) base.getMetaTileEntity()).matchesDeclaration(saved)) return denied;
+        if (!matchesController(world, saved, null)) return denied;
         return saved.confirmedTerminalSplit(actor, node) ? "gtie.terminal.split" : waiting;
+    }
+
+    private static boolean matchesController(World world, IndustrialNetwork saved, MTEIndustrialController expected) {
+        Pos pos = saved.controllerPosition();
+        if (!world.blockExists(pos.x, pos.y, pos.z)) return !saved.controllerLoaded();
+        IGregTechTileEntity base = GtTelemetryAdapter.ownedMachine(world, pos, saved.owner());
+        if (base == null || !(base.getMetaTileEntity() instanceof MTEIndustrialController)) return false;
+        MTEIndustrialController controller = (MTEIndustrialController) base.getMetaTileEntity();
+        return (expected == null || controller == expected) && controller.matchesDeclaration(saved);
+    }
+
+    private boolean currentWindow() {
+        if (!(player.openContainer instanceof ModularContainer)) return false;
+        Object opening = ((ModularContainer) player.openContainer).getGuiData();
+        return opening instanceof TerminalUI.Opening && ((TerminalUI.Opening) opening).session == this;
     }
 
     boolean valid(EntityPlayer actor) {
         if (actor != player || closed) return false;
-        closed = !(player.worldObj == world && localOwner(player, tile)
+        boolean sameEndpoint = player.worldObj == world && localOwner(player, tile)
             && tile.binding() == binding
             && tile.network() == network
             && endpoint != null
@@ -113,10 +124,18 @@ final class TerminalSession {
             && endpoint.kind == Kind.TERMINAL
             && tile.xCoord == endpoint.pos.x
             && tile.yCoord == endpoint.pos.y
-            && tile.zCoord == endpoint.pos.z
-            && root.serves(network)
-            && network.connected(tile.nodeId()));
-        return !closed;
+            && tile.zCoord == endpoint.pos.z;
+        if (sameEndpoint && root.serves(network) && network.connected(tile.nodeId())) return true;
+
+        // Either the page sender or the container check can get here first. Revoke before notifying.
+        closed = true;
+        if (sameEndpoint && currentWindow()
+            && NetworkSavedData.declared(world, player.getUniqueID(), tile.node()) == network
+            && matchesController(world, network, root)) {
+            boolean split = network.confirmedTerminalSplit(player.getUniqueID(), endpoint);
+            ServerInteractionItem.tell(player, split ? "gtie.terminal.closed_split" : "gtie.terminal.closed_rejoin");
+        }
+        return false;
     }
 
     boolean due(long tick) {
@@ -124,9 +143,7 @@ final class TerminalSession {
     }
 
     void send(EntityPlayer viewer, long tick, byte[] request, Consumer<byte[]> sender) {
-        if (!due(tick) || !valid(viewer) || !(viewer.openContainer instanceof ModularContainer)) return;
-        Object opening = ((ModularContainer) viewer.openContainer).getGuiData();
-        if (!(opening instanceof TerminalUI.Opening) || ((TerminalUI.Opening) opening).session != this) return;
+        if (!due(tick) || viewer != player || !currentWindow() || !valid(viewer)) return;
         nextUpdate = tick + INTERVAL;
         int total = network.sensorCount();
         TerminalQuery selection = TerminalProtocol.requestedQuery(request, nonce, sequence);

@@ -832,6 +832,57 @@ public final class IndustrialNetworkTest {
         check(registry.find(owner, terminal) == n && !n.confirmedTerminalSplit(owner, terminal), "Wait on cold root");
     }
 
+    private static void terminalCableProbe() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63), near = node(Kind.CABLE, 1, 64, 0, 63);
+        Node far = node(Kind.CABLE, 2, 64, 0, 63), terminal = node(Kind.TERMINAL, 3, 64, 0, 63);
+        Node other = node(Kind.TERMINAL, -1, 64, 0, 63);
+        NetworkRegistry registry = new NetworkRegistry(() -> {});
+        IndustrialNetwork n = registry.activate(owner, root);
+        n.beginTopologyTick(1);
+        check(
+            n.bindAdjacentCable(owner, owner, near) && n.bindAdjacentCable(owner, owner, far)
+                && n.bindAdjacentTerminal(owner, owner, terminal)
+                && n.bindAdjacentTerminal(owner, owner, other)
+                && n.connected(terminal.id),
+            "Two live terminals without controller power");
+        n.unbind(owner, near.id);
+        check(n.missingTerminalCable(owner, terminal) == null, "No location before traversal");
+        n.beginTopologyTick(2);
+        check(
+            near.pos.equals(n.missingTerminalCable(owner, terminal)) && n.missingTerminalCable(owner, other) == null
+                && n.missingTerminalCable(visitor, terminal) == null
+                && n.missingTerminalCable(owner, new Node(terminal.id, Kind.TERMINAL, other.pos, 63)) == null,
+            "Only the affected terminal and owner get the upstream position");
+        check(
+            n.bindAdjacentCable(owner, owner, near) && n.connected(terminal.id)
+                && n.missingTerminalCable(owner, terminal) == null,
+            "Rebind clears location");
+        n.setLoaded(near.id, false);
+        check(n.topologyReady() && n.missingTerminalCable(owner, terminal) == null, "No coordinates on unload");
+        n.setLoaded(near.id, true);
+        check(n.connected(terminal.id), "Reloaded route");
+        n.unbind(owner, near.id);
+        n.unbind(owner, far.id);
+        check(
+            n.topologyReady() && n.confirmedTerminalSplit(owner, terminal)
+                && n.missingTerminalCable(owner, terminal) == null,
+            "Two cuts cannot identify a repair point");
+        check(n.bindAdjacentCable(owner, owner, near) && n.bindAdjacentCable(owner, owner, far), "Restore both cables");
+        for (int x = 0; x <= 2; x++) {
+            check(n.bindAdjacentCable(owner, owner, node(Kind.CABLE, x, 65, 0, 63)), "Bypass");
+        }
+        n.beginTopologyTick(3);
+        n.unbind(owner, near.id);
+        check(n.connected(terminal.id) && n.missingTerminalCable(owner, terminal) == null, "Bypass stays connected");
+        n.unbind(owner, far.id);
+        check(n.topologyReady() && far.pos.equals(n.missingTerminalCable(owner, terminal)), "New cut after bypass");
+        registry.activate(visitor, node(Kind.CONTROLLER, 2, 64, 0, 63));
+        check(n.missingTerminalCable(owner, terminal) == null, "Another network now occupies the repair position");
+        n.deactivate();
+        check(n.missingTerminalCable(owner, terminal) == null, "No probe after shutdown");
+    }
+
     private static void terminalSelectors(TerminalProtocol initial) {
         for (State state : State.values()) {
             TerminalQuery single = TerminalQuery.of("", state);
@@ -1352,6 +1403,7 @@ public final class IndustrialNetworkTest {
         registryReservations();
         liveCables();
         terminalRecovery();
+        terminalCableProbe();
         terminalPages();
         terminalRecipeObservation();
         terminalCoordinates();

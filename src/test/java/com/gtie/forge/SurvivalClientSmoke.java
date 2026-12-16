@@ -91,6 +91,8 @@ public final class SurvivalClientSmoke {
         BIND_CABLE(0, TOOL, Y),
         BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         OPEN_EMPTY(TERMINAL_X, TERMINAL_Z, MK, Y),
+        PROBE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
+        RECONNECT(0, TOOL, Y),
         INSTALL(0, 1, COVER, Y),
         BIND_SENSOR(0, 1, TOOL, Y),
         OPEN_SENSOR(TERMINAL_X, TERMINAL_Z, MK, Y),
@@ -122,15 +124,20 @@ public final class SurvivalClientSmoke {
         List<Action> actions = new ArrayList<>(Arrays.asList(Action.values()));
         if (!REPAIR) actions.subList(actions.indexOf(Action.REPLACE), actions.size())
             .clear();
-        // Only the basic placement profile intentionally opens and binds out of order.
+        // Only the basic placement profile tests initial setup and loss of the terminal link.
         if (SurvivalPowerSmoke.RECIPE || PAGES || Boolean.getBoolean("gtie.survivalNei")) {
             actions.remove(Action.OPEN_UNBOUND);
             actions.remove(Action.BIND_EARLY);
+            actions.remove(Action.PROBE);
+            actions.remove(Action.RECONNECT);
         }
         return actions;
     }
 
-    private volatile boolean setupHint, pathHint;
+    private volatile boolean setupHint, pathHint, cutRequested, located;
+    private volatile int closeHints;
+    private UUID disconnectedCable;
+    private Object originalBinding;
     private UUID unboundId;
 
     @SubscribeEvent
@@ -139,6 +146,10 @@ public final class SurvivalClientSmoke {
         String text = event.message.getUnformattedText();
         if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
         if (text.equals(I18n.format("gtie.tool.no_path")) && !text.equals("gtie.tool.no_path")) pathHint = true;
+        if (text.equals(I18n.format("gtie.terminal.closed_split")) && !text.equals("gtie.terminal.closed_split"))
+            closeHints++;
+        String position = x + " " + Y + " " + z;
+        if (text.equals(I18n.format("gtie.tool.terminal_split", position)) && text.contains(position)) located = true;
     }
 
     // The server publishes coordinates and identity once, then acknowledges each interaction after it settles.
@@ -273,6 +284,19 @@ public final class SurvivalClientSmoke {
             check(stacks(player, 0), "equipment after BQ retrievals");
             confirmed = 0;
         }
+        if (cutRequested) {
+            cutRequested = false;
+            BaseMetaTileEntity base = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
+            MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
+            disconnectedCable = DataCableTile.loadedAt(world, x, Y, z)
+                .nodeId();
+            originalBinding = NetworkTile.loadedAt(world, x + 1, Y, z, Kind.TERMINAL)
+                .binding();
+            check(
+                player.openContainer instanceof ModularContainer && player.openContainer.canInteractWith(player)
+                    && root.unbindCable(owner, new Pos(0, x, Y, z)),
+                "fixture cuts the live terminal route");
+        }
         if (powerRequested && !depleted)
             depleted = PAGES ? branch.tick(pages.readyForPower) : power.tick(stale, repair);
         if (quests != null && depleted) quests.afterPower(player);
@@ -303,10 +327,19 @@ public final class SurvivalClientSmoke {
             check(unboundId.equals(terminal.nodeId()), "retry the original terminal");
             System.out.println("GTIE PASS: localized setup and path hints, original terminal bound on retry");
         }
-        if (action == Action.REPLACE) {
+        if (action == Action.PROBE || action == Action.RECONNECT) {
+            check(
+                player.openContainer == player.inventoryContainer && disconnectedCable.equals(cable.nodeId())
+                    && originalBinding == terminal.binding()
+                    && unboundId.equals(terminal.nodeId()),
+                "same cable and terminal, revoked window");
+        }
+        if (action == Action.PROBE) {
+            check(cable.binding() == null && !terminal.connected(), "probe must leave the cable disconnected");
+        } else if (action == Action.REPLACE) {
             repair.placed(cable);
         } else if (clicks > ACTIONS.indexOf(Action.BIND_CABLE)) check(cable.connected(), "tool cable binding");
-        if (clicks > ACTIONS.indexOf(Action.BIND_TERMINAL) && action != Action.REPLACE) {
+        if (clicks > ACTIONS.indexOf(Action.BIND_TERMINAL) && action != Action.REPLACE && action != Action.PROBE) {
             IndustrialNetwork network = terminal.network();
             MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
             boolean bound = clicks > ACTIONS.indexOf(Action.BIND_SENSOR);
@@ -657,6 +690,10 @@ public final class SurvivalClientSmoke {
         if (!stacks(mc.thePlayer, sent)) return;
         if (sent > 0 && ((ACTIONS.get(sent - 1) == Action.OPEN_UNBOUND && !setupHint)
             || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && !pathHint))) return;
+        if (emptyChecked && ACTIONS.contains(Action.PROBE)) {
+            if (closeHints == 0 || (sent > ACTIONS.indexOf(Action.PROBE) && !located)) return;
+            check(closeHints == 1, "exactly one private terminal closure");
+        }
         if (nei != null && sent == 0 && nei.beforePlacement(mc)) return;
         if (PAGES && sent == 0) {
             checkGuide(mc.thePlayer, COVER, "monitoring_cover");
@@ -698,7 +735,8 @@ public final class SurvivalClientSmoke {
                     "empty network shows the unpowered controller");
                 System.out.println("GTIE Survival: empty network " + labels(window).get(1));
                 emptyNonce = page.nonce;
-                mc.thePlayer.closeScreen();
+                if (ACTIONS.contains(Action.PROBE)) cutRequested = true;
+                else mc.thePlayer.closeScreen();
                 emptyChecked = true;
                 visible = 0;
                 System.out.println("GTIE Survival: empty page confirmed");
@@ -748,6 +786,16 @@ public final class SurvivalClientSmoke {
 
     private void finish(Minecraft mc) throws IOException {
         done = true;
+        if (ACTIONS.contains(Action.PROBE)) {
+            check(closeHints == 1 && located && sensorNonce != emptyNonce, "localized closure, probe and fresh window");
+            System.out.println(
+                "GTIE PASS: private terminal closure, tool located " + x
+                    + " "
+                    + Y
+                    + " "
+                    + z
+                    + ", cable rebound and fresh nonce");
+        }
         // Follow GuiIngameMenu's Save and Quit path. loadWorld(null) waits for the server to stop.
         MinecraftServer integrated = mc.getIntegratedServer();
         mc.thePlayer.closeScreen();

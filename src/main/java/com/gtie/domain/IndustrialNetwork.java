@@ -197,6 +197,9 @@ public final class IndustrialNetwork {
 
     private final Map<UUID, CableBreak> cableBreaks = new HashMap<>();
 
+    // At most four terminals. This evidence needs no sample or power and never grants quest credit.
+    private final Map<UUID, Node> terminalBreaks = new HashMap<>();
+
     CableBreak cableBreak(Node sensor) {
         return cableBreaks.get(sensor.id);
     }
@@ -345,6 +348,7 @@ public final class IndustrialNetwork {
     /** Keep declared members, but never carry a live reading, power or reachability across controller unload. */
     public void deactivate() {
         cableBreaks.clear();
+        terminalBreaks.clear();
         loaded.clear();
         pending.clear();
         for (Node node : nodes.values()) queueRejoin(node);
@@ -441,15 +445,8 @@ public final class IndustrialNetwork {
         if (controller.id.equals(nodeId)) throw new IllegalArgumentException("Controller cannot be unbound");
         Node node = nodes.remove(nodeId);
         if (node == null) return;
-        // Use the last complete traversal. Only a removed, live cable can cause a qualifying split.
-        if (node.kind == Kind.CABLE && powered && !dirty && reachable.contains(nodeId)) {
-            for (UUID sensor : sensors) {
-                if (reachable.contains(sensor)) cableBreaks.put(sensor, new CableBreak(node));
-            }
-        } else if (node.kind == Kind.CABLE && dirty) {
-            // Two cuts before traversal can implicate an unrelated branch. Preserve quest observations only.
-            for (CableBreak split : cableBreaks.values()) split.removed = null;
-        }
+        if (node.kind == Kind.CABLE) cableRemoved(node);
+        else if (node.kind == Kind.TERMINAL) terminalBreaks.remove(nodeId);
         cableBreaks.remove(nodeId);
         positions.remove(node);
         pending.remove(node);
@@ -459,6 +456,24 @@ public final class IndustrialNetwork {
         sensors.remove(nodeId);
         invalidateTopology();
         if (cursor >= sensors.size()) cursor = 0;
+    }
+
+    private void cableRemoved(Node cable) {
+        // A second cut can make the first location misleading even on an already isolated branch.
+        terminalBreaks.clear();
+        if (dirty) {
+            // Two cuts before traversal can implicate an unrelated branch. Preserve quest observations only.
+            for (CableBreak split : cableBreaks.values()) split.removed = null;
+            return;
+        }
+        if (!reachable.contains(cable.id)) return;
+        for (Node member : nodes.values()) {
+            if (member.kind == Kind.TERMINAL && reachable.contains(member.id)) terminalBreaks.put(member.id, cable);
+        }
+        if (!powered) return;
+        for (UUID sensor : sensors) {
+            if (reachable.contains(sensor)) cableBreaks.put(sensor, new CableBreak(cable));
+        }
     }
 
     private void checkOwner(UUID actor) {
@@ -476,7 +491,11 @@ public final class IndustrialNetwork {
         else {
             // A chunk going offline cannot demonstrate physical damage or its repair.
             if (node.kind == Kind.SENSOR) cableBreaks.remove(nodeId);
-            else if (node.conducts()) cableBreaks.clear();
+            else if (node.kind == Kind.TERMINAL) terminalBreaks.remove(nodeId);
+            else if (node.conducts()) {
+                cableBreaks.clear();
+                terminalBreaks.clear();
+            }
             queueRejoin(node);
         }
         invalidateTopology();
@@ -552,6 +571,8 @@ public final class IndustrialNetwork {
             }
         }
         dirty = !frontier.isEmpty();
+        if (!dirty && !terminalBreaks.isEmpty()) terminalBreaks.keySet()
+            .removeIf(reachable::contains);
         if (!dirty && !cableBreaks.isEmpty()) {
             // An alternate path or a repair before the terminal showed the split gives no evidence.
             cableBreaks.entrySet()
@@ -571,6 +592,15 @@ public final class IndustrialNetwork {
             || reachable.contains(terminal.id)) return false;
         for (Node offline : pending.keySet()) if (offline.kind == Kind.CABLE) return false;
         return true;
+    }
+
+    /** Owner tool probe only. A split alone does not establish which cable broke. */
+    public Pos missingTerminalCable(UUID actor, Node terminal) {
+        if (!confirmedTerminalSplit(actor, terminal)) return null;
+        Node removed = terminalBreaks.get(terminal.id);
+        if (removed == null || !positions.available(removed) || (registry != null && !registry.available(removed)))
+            return null;
+        return removed.pos;
     }
 
     public boolean connected(UUID id) {

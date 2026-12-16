@@ -111,6 +111,12 @@ An empty-hand activation that fails to open the window uses the same four-tick c
 
 When the owner clicks with the Configuration Tool, the same binding attempt returns its outcome. New blocks need a free slot and a reciprocal connection to the selected controller or one of its reachable cables. Bind from the MK I outwards. An existing offline reservation can rejoin even at capacity. A rejected attempt keeps the original binding and inventory. Selection, edit checks, unbinding and the four-tick limit still apply.
 
+## GUI-001l and NET-003g — recovering an open terminal
+
+Minecraft 1.7.10 calls `detectAndSendChanges` before the interaction check in `EntityPlayerMP`. Both paths revoke the session before sending any recovery message. Only the current ModularUI2 opening for the same local owner, tile, binding, endpoint and saved network qualifies. A loaded controller must still be the original machine. A confirmed split suggests a tool check. A cold controller or incomplete route suggests waiting. No coordinates, rows or automatic reopening follow revocation.
+
+With the MK I selected, use the Configuration Tool on the still-bound terminal. A live cable removal records its position for previously reachable terminals until the next completed traversal rules out bypasses. Only a verified, disconnected terminal can disclose the location. A second cut discards previous evidence. Unload, unbinding or reconnection clears the affected evidence. An occupied registry position suppresses the hint. The probe needs no EU, extra traversal, forced chunks, saved fields or quest credit.
+
 ## GUI-001a — Industrial Terminal MK I
 
 The [Survival client check](qa.md#survival-client-placement) uses Minecraft 1.7.10 `KeyBinding.onTick` for the hotbar and Use keys. It sets the viewing angles and checks the ray trace before each use. Minecraft handles the click and held-stack cleanup. `PlayerControllerMP.onPlayerRightClick` synchronizes the selected slot and sends the normal `C08PacketPlayerBlockPlacement`. The integrated server checks each `PlayerInteractEvent` against the local owner's UUID, slot and target. The client must receive a page through the `telemetry` sync handler of the current ModularUI2 container.
