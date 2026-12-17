@@ -547,11 +547,23 @@ Last dev game batch on 17 December, 04:42–04:51 UTC. The [loopback server](qa.
 
 JDK 21 passed 557 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 26 JUnit tests and reobfuscation on ad59caf. Both local JARs contained matching language resources and excluded test fixtures and server data. Keep #3 and #4 open for real multiplayer and pack QA.
 
+## 17 December · reading a sensor and locating the owner's network
+
+On a120c21 five checks passed including [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49981308748). [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49981300829) timed out resolving scala-parser-combinators 1.0.1 from gregtech.overminddl1.com at compileMcLauncherJava. No retry or dependency change.
+
+- **NET-004i** completed in [30adfe4](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/30adfe4d23a7f08fcbdb7d36897ef59048871d28). The cover probe reported 2288 / 8192 EU during the quartz recipe. Inspection at age 97 left the original IDLE sample valid at 100. Age 101 hid EU, polling resumed at 102. Splits, owner changes and disabled power suppressed readings.
+- **NET-003n** completed in the same commit. A fresh Forge fake player with the owner profile located the MK I via a cable, terminal and cover without selecting it. A protected controller side, foreign access and a split hid the address. Repair restored it. This checks tool session state only.
+- **NET-003o** completed in [0f0a774](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/0f0a774d31b270514c86945f823e3f8187923933). The cable offered the cover to its east unless it was protected, foreign or reserved. In Survival the southern option appeared only after freeing the last slot. The owner bound the same cover separately.
+
+Last dev game batch on 17 December, 05:43–05:55 UTC. Both [loopback servers](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) stopped after seven recipes each. BQ passed twelve tasks before NET-003o. The ordinary server exercised all three changes. [Survival](qa.md#survival-client-placement) in RU/EN/DE passed 22 actions each with supplied equipment. After five battery packets and 40 paid ticks, one extra 128 EU packet paid for eight tool-test ticks. Each client saw 128 / 8192 EU then a 16 EU shortfall with no old reading. Both saved inventories and all four node UUIDs matched. MK I, macerator and buffer retained 0/128/2122 EU.
+
+JDK 21 passed 571 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 at 0f0a774 passed Spotless, Checkstyle, 26 JUnit tests and reobfuscation. Local JAR checks found matching language files and no test or server data. Keep #3 and #4 open. Allow space for an isolated full pack and backup before QA-001b. Real login, reconnect and BQ sync remain outstanding. The dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004i · check the MK I reading at a covered machine** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). When the owner inspects a bound cover with the selected tool, include the MK I's latest valid stored EU and capacity alongside ACTIVE or IDLE. Keep this distinct from the direct center diagnostic. Verify that inspection never refreshes the sample and hides values after expiry, a split, power loss or access revocation in EN/RU/DE.
+**GUI-001w · check expansion space at the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner see how many cables, sensors and terminals the MK I can still accept from the terminal header, even with no matching rows. Use the existing server slot counts including offline reservations. Verify they agree with the tool after binding and unbinding, stay independent of filters, and disappear on timeout or lost access in EN/RU/DE.
 
 ## Batched QA queue
 
