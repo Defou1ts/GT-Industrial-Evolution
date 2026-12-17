@@ -693,11 +693,22 @@ Previous head [42bb70f](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 690 network and 13 milestone assertions. With a full MK I and one spare slot of each type on the other, domain lookup p95 was 8.940 µs for the terminal, 11.156 µs for the cover and 27.066 µs for denial (10,000 queries after 3,000 warmups each, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
 
+## Repairing cable breaks from the live side · 17 December 2026
+
+Previous [a4d3741](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/a4d37413ce7e627301309a07712a7846cc000fac) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50120097532) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50120111495). Both subtasks completed in [23467ee](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/23467ee20d903c3841c89bab396d377d3f1aa5b3). Keep #3 open. No save or packet changes.
+
+- **NET-003ae**. With 256 cable slots occupied, the owner found the single other MK I with a repairable split, selected it and bound the replacement. All 256 reservations survived and the terminal reconnected with a fresh EU sample. A plain extension, competing repairs, full alternative and denied joins hid the address.
+- **NET-003af**. The connected cable and MK I showed the first direction and the second position across a two-cable break. A protected far join hid the second address. Manual repair restored the same terminal and cover. Clients verified 48 EU left after five paid ticks from 128 EU.
+
+[Dev game batch](qa.md#repair-from-either-side-of-an-isolated-cable-branch) 18:39–18:53 UTC. Both loopback profiles passed both repairs, actual unload/rejoin and seven recipes. The quest profile passed twelve BQ tasks. Supplied Survival clients confirmed 65 actions each in RU/EN/DE. Stopped saves matched both inventories, seven spare cables, one tool, the owner, four node UUIDs, NORTH cover and 2122 EU buffer. All games stopped. Dev still logged 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 698 network and 13 milestone assertions after correcting a test coordinate passed as a dimension. Domain p95 with simulated access was 6.670 µs for a full-controller repair lookup, 20.145 µs for denial and 29.588 µs for the pair (256 and 254 cable reservations, 10,000 queries after 3,000 warmups each). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR inspections.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003ae · repair another owned network at the cable limit** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). If the selected MK I has 256 cables and no isolated cable to release, help the owner locate one other MK I whose split a loose cable can repair. Hide plain extensions, competing repairs, full networks and denied joins. Preserve the existing recovery hint and all 256 reservations. Verify explicit reselection, manual binding and a fresh reading.
+**GUI-001y · find machines using several sensor slots** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner filter the MV terminal to machines with multiple Monitoring Covers in this network. Identify shared positions before face filtering and pagination, preserve each face and its actual state, and remove singletons on refresh. Verify the server query, stable existing selectors, EN/RU/DE and no binding changes.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
