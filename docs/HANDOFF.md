@@ -535,11 +535,23 @@ Last dev game batch on 17 December, 03:37–03:59 UTC. Seven integrated Survival
 
 JDK 21 passed 557 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 26 JUnit tests and reobfuscation on 44cd4ff. Both local JARs matched all three language files and excluded smoke classes and server data.
 
+## 17 December · connecting the first terminal and finding unbound covers
+
+Baseline ecdccb9 passed six checks, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49972280203) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49972287124).
+
+- **NET-003l** completed in [4902149](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/49021497916d20abcd8afd87f75e0be10bb899b5). Early terminal binding identified the cable at `1067 128 751` in RU. The owner bound it and retried the same terminal. Denial on either face, ambiguous cables, a closed port, foreign ownership and separate offline UUID and position reservations all suppressed the address.
+- **NET-003m** completed in the same commit. The cable probe showed a terminal to the south and a cable to the east. Protection and four offline terminal reservations hid the affected choices. The western cable could rejoin over a northern bypass. A split without a bypass offered no extension. The first two dedicated attempts caught incorrect test expectations about the controller's protected face and the bypass. Both are now checked explicitly.
+- **NET-004h** completed in [ad59caf](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/ad59cafe5030ebd862e49d80017d93fc06dbb196). Sneak-right-clicking the top center of a macerator found the unbound NORTH cover behind the cable. With WEST and NORTH bound, only EAST appeared. Protected and offline-reserved faces stayed private. A visitor received no reading or side.
+
+Last dev game batch on 17 December, 04:42–04:51 UTC. The [loopback server](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) used Forge fake players, checked EU and chunk counts and passed seven Assembler recipes and twelve BQ tasks. Each [Survival client](qa.md#survival-client-placement) in RU/EN/DE used supplied equipment and 18 scripted interactions. Chat, explicit retry, both saved inventories, all four UUIDs and balances of 0/128/2122 EU for MK I, macerator and buffer matched. Test processes stopped.
+
+JDK 21 passed 557 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 26 JUnit tests and reobfuscation on ad59caf. Both local JARs contained matching language resources and excluded test fixtures and server data. Keep #3 and #4 open for real multiplayer and pack QA.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003l · find an unbound cable beside a new terminal** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When terminal binding returns NO_PATH, help the owner locate an adjacent unbound Data Cable to inspect first. Only name a loaded, owned, unreserved cable with permission on both faces. Keep generic guidance for hidden or ambiguous candidates. Check the early binding and retry path in EN/RU/DE without forcing chunks, binding on failure or changing inventory.
+**NET-004i · check the MK I reading at a covered machine** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). When the owner inspects a bound cover with the selected tool, include the MK I's latest valid stored EU and capacity alongside ACTIVE or IDLE. Keep this distinct from the direct center diagnostic. Verify that inspection never refreshes the sample and hides values after expiry, a split, power loss or access revocation in EN/RU/DE.
 
 ## Batched QA queue
 
