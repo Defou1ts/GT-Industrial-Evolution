@@ -671,11 +671,22 @@ Previous head [17d94c1](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 679 network and 13 milestone assertions. With 255 cables and three reserved terminal slots, domain lookup p95 was 4.785 µs for the terminal, 10.623 µs for repair and 16.765 µs for a denied far join (10,000 queries after 3,000 warmups each, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
 
+## One unbound cable with another MK I selected · 17 December 2026
+
+Previous head [50da234](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/50da234caabbf3ed45a2764606381c28d80dc81b) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50093084816) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50093100084). Both tasks completed in [1270818](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/1270818869362c39aec9ee5f68a85a8eabfc7bfc). Keep #3 and #4 open.
+
+- **NET-003ac**. The owner found the only eligible MK I and the unbound Data Cable in order from a new terminal. Direct routes and selected-network guidance retained priority. After explicit selection and manual bindings, the terminal opened with a fresh IDLE row.
+- **NET-004p**. The same lookup on the installed face of a Monitoring Cover identified the controller and cable for that sensor. The WEST cover delivered current EU after binding. Both endpoints hid the controller on ambiguity or denied access and preserved the other selection. Offline reservations and full networks blocked the corresponding routes in domain tests.
+
+[Dev game batch](qa.md#switch-between-owned-controllers) 16:42–16:54 UTC. Loopback dedicated with Forge fake players passed both paths, unload/rejoin, seven recipes and twelve BQ tasks. Integrated Survival with supplied items and scripted faults confirmed 61 actions each in RU/EN/DE, including the hidden DOWN cover. Each stopped save matched both inventories, seven spare cables, one tool, the owner, four node UUIDs, NORTH cover and 2122 EU buffer. All games stopped. Dev still logged 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 686 network and 13 milestone assertions. An initial test queried immediately after removing a reservation. The corrected test verifies suppression until traversal completes. At 255 cables, three terminals and 31 sensors, domain lookup p95 was 9.530 µs for the terminal, 10.015 µs for the cover and 34.995 µs for a denied terminal route (10,000 queries after 3,000 warmups each, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003ac · connect a new terminal across one unbound cable with another MK I selected** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). Preserve direct and selected-network guidance. If only one other eligible MK I can accept both the cable and the terminal, show the controller and cable in binding order. Hide ambiguous, full, reserved or inaccessible routes. Verify explicit selection, both manual binds and a live window.
+**NET-003ad · connect a fifth terminal without releasing a working terminal** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When the selected MK I has four terminals and no isolated slot to recover, let the owner locate a single other reachable MK I with a free slot. Keep all four reservations and the existing recovery hint. Hide ambiguous, full or protected alternatives. Verify explicit reselection, binding to the second network and a live window.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
