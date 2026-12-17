@@ -704,11 +704,22 @@ Previous [a4d3741](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/a4
 
 JDK 21 passed 698 network and 13 milestone assertions after correcting a test coordinate passed as a dimension. Domain p95 with simulated access was 6.670 µs for a full-controller repair lookup, 20.145 µs for denial and 29.588 µs for the pair (256 and 254 cable reservations, 10,000 queries after 3,000 warmups each). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR inspections.
 
+## Shared Monitoring Covers · 17 December 2026
+
+Previous [a0f4803](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/a0f4803cdf7bf189cd9cd252f15025fbc81a4039) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50131689847) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50131707476). Both subtasks completed in [f0e3d5c](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/f0e3d5ce02b1a85810ce93a6b0a68202de79fed5) for draft #12. Keep #4 and #6 open. Check both workflows on the published branch head separately.
+
+- **GUI-001y**. Right-click All states five times to find machines with at least two sensor reservations. The server groups by controller and position before face selection and pagination. Both loopback profiles rejected a visitor, kept WEST live and NORTH disconnected without EU, then removed the WEST match after a manual NORTH unlink. The model reduced 18 matches to 16 and returned to page one. Selector 15 uses the last low-nibble value. All 112 valid selectors round-tripped and the other 144 were rejected. No save or response format change.
+- **NET-004r**. Selecting the MK I with the Configuration Tool reports distinct reserved machine positions and additional sensor slots when a host has several covers. The dedicated chat codec confirmed one host plus one extra, no hint after unlinking, then 31 hosts plus one extra with 30 unloaded reservations. No change to bindings or controller EU during inspection.
+
+[Dev game batch](qa.md#survival-network-expansion) 19:38–19:51 UTC. Both dedicated profiles passed seven recipes each, the quest profile passed twelve BQ tasks. The RU/DE/EN integrated Survival clients each showed 9 → 2 → WEST → 9 and blank EU after power loss. Each stopped world retained 21 unique node IDs, both inventories, expected balances and twelve quest completions. The supplied expansion uses GT APIs. Dedicated actors were simulated. All processes stopped. Existing dev warnings include 122 missing textures, GT-ERR-01 for IC2 rubber, cape TLS and intermittent OpenGL 1282 before BQ rendering, also seen in an earlier expansion run.
+
+JDK 21 passed 704 network and 13 milestone assertions. For 32 sensors on 16 hosts, domain-only page read and codec p95 was 33.954 µs with simulated verification (10,000 samples after 3,000 warmups). Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001y · find machines using several sensor slots** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner filter the MV terminal to machines with multiple Monitoring Covers in this network. Identify shared positions before face filtering and pagination, preserve each face and its actual state, and remove singletons on refresh. Verify the server query, stable existing selectors, EN/RU/DE and no binding changes.
+**GUI-001z · find other sensors in the same state** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). From a current status cell, let the owner right-click to find that state across the network and return to the original search and page. Reuse existing state queries and preserve the dedicated cable-break action. Reject stale clicks after row replacement, loss of access or window timeout. Verify EN/RU/DE and no changes to bindings or energy.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
