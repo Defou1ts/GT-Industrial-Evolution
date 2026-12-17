@@ -726,11 +726,22 @@ Integrated dev Survival batch 20:41–20:55 UTC with supplied equipment. Each of
 
 JDK 21 passed 724 network and 13 milestone assertions including row replacement, expiry and the four-step limit. A local codec check restored the original address and face for all 54 state and face combinations. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections.
 
+## Live machine count and alternate cover · 17 December 2026
+
+Previous [0a63e80](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/0a63e804b4b0334d0e4790b9b21020e6846a5201) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50155935179) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50155941462) after a dependency timeout on the first PR attempt. Completed both subtasks in [769b459](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/769b459fc166944f631c80476862eaa96832af15) for draft #12. Keep #4 and #8 open. Verify both workflows on the published head.
+
+- **NET-004s**. Sneak-right-click the MK I with the Configuration Tool. Eight covers on seven reporting machines showed 7/8. A fresh eighth host gave 8/8 even with the quest locked, without granting credit. A changed owner or split dropped it to 7/8. Disabling the controller gave 0/8. Both dedicated profiles checked authorization, expiry at 101 ticks, real chunk unload, EU and loaded chunk counts.
+- **NET-004t**. Inspecting the broken NORTH cover retained its repair coordinates and identified WEST as IDLE on the same machine. Both loopback servers verified the chat components, hidden results for a broken or denied WEST face and unchanged bindings. No extra polls, new packet types or save fields.
+
+[Dev batch](qa.md#survival-network-expansion) 21:37–21:53 UTC. Both dedicated profiles passed seven recipes each, the BQ server passed twelve tasks. The RU/DE/EN integrated clients received 7/8 then 8/8 in chat. Each stopped save retained both inventories, 21 node IDs, expected EU after 456 paid ticks and twelve unclaimed completions. The test used supplied machines and simulated tool clicks. Updated the original empty-controller assertion for 0/8 and validated the two additional test clicks separately. All processes stopped. The dev clients still logged 122 missing textures, IC2 rubber GT-ERR-01, cape download failures and OpenGL 1282.
+
+JDK 21 passed 737 network and 13 milestone assertions. With 32 sensors and simulated identity checks, the count stopped after eight successes. The 7/8 case checked all 32 and measured 33.034 µs p95 over 10,000 domain calls after 3,000 warmups. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004s · show live progress toward eight reporting machines** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4), [#8](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/8)). When the owner diagnoses the MK I with the Configuration Tool, show progress against the existing [eight-machine criterion](questbook.md#eight-machines) in EN/RU/DE. Eight covers on seven reporting machines must show 7/8. A fresh verified eighth host reaches 8/8. Exclude stale, unloaded and unpowered readings. Reuse the bounded server check without additional polls, forced chunks, changes to EU or quest credit.
+**NET-004u · locate a machine missing from the live count** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). Below 8/8, let the owner diagnose the MK I to locate one loaded machine whose verified covers have all stopped reporting. Show its address and reason in EN/RU/DE. A disconnected NORTH face must not flag a machine with a reporting WEST face. Verify that repairs remove the hint, inaccessible or unverified targets stay hidden and inspection cannot refresh a sample, force a chunk, spend EU or grant credit.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
