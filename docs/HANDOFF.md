@@ -682,11 +682,22 @@ Previous head [50da234](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 686 network and 13 milestone assertions. An initial test queried immediately after removing a reservation. The corrected test verifies suppression until traversal completes. At 255 cables, three terminals and 31 sensors, domain lookup p95 was 9.530 µs for the terminal, 10.015 µs for the cover and 34.995 µs for a denied terminal route (10,000 queries after 3,000 warmups each, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
 
+## Connecting beyond a full MK I · 17 December 2026
+
+Previous head [42bb70f](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/42bb70f413c908d82cb576c38515c21bb78d096c) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50107272849) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50107287451). Both tasks completed in [90e8c93](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/90e8c93ba7e87e128f0180d86ca6eeddbffc58d7). Keep #3 and #4 open.
+
+- **NET-003ad**. With all four terminals connected and none isolated, the owner located another eligible MK I, selected it and bound the fifth terminal. The new window showed a live IDLE row. Four original links remained connected. Two competing feeds and a protected join hid the address.
+- **NET-004q**. With 32 sensor slots reserved, the owner located the alternative MK I through the installed WEST face. A denied contact hid it. Explicit selection and binding gave a fresh EU reading without changing the 32 reservations. Both lookups preserve selection and prioritize existing isolation guidance.
+
+[Dev game batch](qa.md#switch-between-owned-controllers) 17:35–17:54 UTC. The first quest server lost the live path at fixture step 65 near the 900-tick autosave. The fake-player test now holds the loaded machine chunk from step 53 and releases it before the actual unload. Both loopback profiles passed the new cases, unload/rejoin and seven recipes. The quest server passed twelve BQ tasks. The first RU integrated login failed in Minecraft's memory handshake before gameplay. A fresh world passed. Supplied Survival clients confirmed 63 actions each in RU/EN/DE, including both alternatives over a loose cable. Stopped saves matched both inventories, seven spare cables, one tool, the owner, four node UUIDs, NORTH cover and 2122 EU buffer. All games stopped. Dev still logged 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 690 network and 13 milestone assertions. With a full MK I and one spare slot of each type on the other, domain lookup p95 was 8.940 µs for the terminal, 11.156 µs for the cover and 27.066 µs for denial (10,000 queries after 3,000 warmups each, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003ad · connect a fifth terminal without releasing a working terminal** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When the selected MK I has four terminals and no isolated slot to recover, let the owner locate a single other reachable MK I with a free slot. Keep all four reservations and the existing recovery hint. Hide ambiguous, full or protected alternatives. Verify explicit reselection, binding to the second network and a live window.
+**NET-003ae · repair another owned network at the cable limit** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). If the selected MK I has 256 cables and no isolated cable to release, help the owner locate one other MK I whose split a loose cable can repair. Hide plain extensions, competing repairs, full networks and denied joins. Preserve the existing recovery hint and all 256 reservations. Verify explicit reselection, manual binding and a fresh reading.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
