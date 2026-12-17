@@ -90,6 +90,7 @@ public final class SurvivalClientSmoke {
         SELECT(-1, TOOL, Y),
         BIND_EARLY(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         BIND_CABLE(0, TOOL, Y),
+        CHECK_EXTENSION(0, TOOL, Y),
         BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         OPEN_EMPTY(TERMINAL_X, TERMINAL_Z, MK, Y),
         PROBE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
@@ -131,6 +132,7 @@ public final class SurvivalClientSmoke {
         if (SurvivalPowerSmoke.RECIPE || PAGES || Boolean.getBoolean("gtie.survivalNei")) {
             actions.remove(Action.OPEN_UNBOUND);
             actions.remove(Action.BIND_EARLY);
+            actions.remove(Action.CHECK_EXTENSION);
             actions.remove(Action.PROBE);
             actions.remove(Action.PROBE_CABLE);
             actions.remove(Action.RECONNECT);
@@ -139,8 +141,8 @@ public final class SurvivalClientSmoke {
         return actions;
     }
 
-    private volatile boolean setupHint, pathHint, cutRequested, located;
-    private volatile int closeHints, fullHints, cableHints;
+    private volatile boolean setupHint, cutRequested, located;
+    private volatile int closeHints, fullHints, cableHints, pathHints, extensions;
     private final List<Node> reservedSensors = new ArrayList<>();
     private UUID disconnectedCable;
     private Object originalBinding;
@@ -151,26 +153,41 @@ public final class SurvivalClientSmoke {
         if (!ACTIONS.contains(Action.OPEN_UNBOUND) || event.message == null) return;
         String text = event.message.getUnformattedText();
         if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
-        if (text.equals(I18n.format("gtie.tool.no_path")) && !text.equals("gtie.tool.no_path")) pathHint = true;
+        String position = x + " " + Y + " " + z;
+        if (text.equals(I18n.format("gtie.tool.terminal_cable", position)) && text.contains(position)) {
+            pathHints++;
+            System.out.println("GTIE PASS: localized unbound cable " + text);
+        }
         if (text.equals(I18n.format("gtie.terminal.closed_split")) && !text.equals("gtie.terminal.closed_split"))
             closeHints++;
         if (text.equals(I18n.format("gtie.tool.sensors_full")) && text.contains("32")) fullHints++;
         String west = I18n.format("gtie.tool.face.4");
+        String controller = I18n.format("gtie.tool.neighbor.controller", west);
+        String terminal = I18n.format("gtie.tool.neighbor.terminal", I18n.format("gtie.tool.face.5"));
+        String extension = I18n.format("gtie.tool.link_ok") + " · "
+            + I18n.format("gtie.tool.cable_faces", controller)
+            + " · "
+            + I18n.format("gtie.tool.cable_toward", west)
+            + " · "
+            + I18n.format("gtie.tool.can_bind", terminal);
+        if (text.equals(extension) && !text.contains("gtie.")) {
+            extensions++;
+            System.out.println("GTIE PASS: localized extension " + text);
+        }
         String links = I18n.format("gtie.tool.link_ok") + " · "
             + I18n.format(
                 "gtie.tool.cable_faces",
                 I18n.format("gtie.tool.neighbor.sensor", I18n.format("gtie.tool.face.3")))
             + ", "
-            + I18n.format("gtie.tool.neighbor.controller", west)
+            + controller
             + ", "
-            + I18n.format("gtie.tool.neighbor.terminal", I18n.format("gtie.tool.face.5"))
+            + terminal
             + " · "
             + I18n.format("gtie.tool.cable_toward", west);
         if (text.equals(links) && !text.contains("gtie.")) {
             cableHints++;
             System.out.println("GTIE PASS: localized cable junction " + text);
         }
-        String position = x + " " + Y + " " + z;
         if (text.equals(I18n.format("gtie.tool.terminal_split", position)) && text.contains(position)) located = true;
     }
 
@@ -336,11 +353,13 @@ public final class SurvivalClientSmoke {
         if (clicks > ACTIONS.indexOf(Action.PLACE_CABLE)) check(cable != null && cable.ownedBy(owner), "cable owner");
         if (clicks > ACTIONS.indexOf(Action.PLACE_TERMINAL))
             check(terminal != null && terminal.ownedBy(owner), "terminal owner");
-        if (action == Action.OPEN_UNBOUND || action == Action.BIND_EARLY) {
+        if (action == Action.OPEN_UNBOUND || action == Action.BIND_EARLY || action == Action.CHECK_EXTENSION) {
             if (action == Action.OPEN_UNBOUND) unboundId = terminal.nodeId();
             check(
                 unboundId.equals(terminal.nodeId()) && terminal.binding() == null
                     && player.openContainer == player.inventoryContainer
+                    && base.getStoredEU() == 0
+                    && (action == Action.CHECK_EXTENSION || cable.binding() == null)
                     && ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner).terminals == 4,
                 "hint must not bind or open the terminal");
         }
@@ -761,7 +780,8 @@ public final class SurvivalClientSmoke {
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
         if (sent > 0 && ((ACTIONS.get(sent - 1) == Action.OPEN_UNBOUND && !setupHint)
-            || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && !pathHint)
+            || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && pathHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
             || (ACTIONS.get(sent - 1) == Action.BIND_FULL && fullHints == 0))) return;
         if (emptyChecked && ACTIONS.contains(Action.PROBE)) {
@@ -863,6 +883,7 @@ public final class SurvivalClientSmoke {
     private void finish(Minecraft mc) throws IOException {
         done = true;
         if (ACTIONS.contains(Action.PROBE)) {
+            check(pathHints == 1 && extensions == 1, "one setup address and one extension before binding");
             check(cableHints == 1, "one localized junction with the direction to MK I");
             check(fullHints == 1, "one localized sensor capacity message");
             System.out.println("GTIE PASS: localized 32-sensor refusal, same installed cover bound on retry");

@@ -105,6 +105,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case FULL:
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
+                    if (terminal) return terminalPathHint(player, stack, member);
                     return tell(player, "gtie.tool.no_path");
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
@@ -159,6 +160,40 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
     }
 
+    // Only a failed, authorized binding of a new terminal can ask about a neighboring cable.
+    private static boolean terminalPathHint(EntityPlayer player, ItemStack stack, NetworkTile tile) {
+        Node terminal = tile.node();
+        if (!NetworkSavedData.unreserved(player.worldObj, terminal)) return tell(player, "gtie.tool.no_path");
+        Node candidate = null;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            Node other = unboundNeighbor(player, stack, terminal, side);
+            if (other == null) continue;
+            if (candidate != null) return tell(player, "gtie.tool.no_path");
+            candidate = other;
+        }
+        if (candidate == null) return tell(player, "gtie.tool.no_path");
+        Pos p = candidate.pos;
+        return tell(player, "gtie.tool.terminal_cable", p.x + " " + p.y + " " + p.z);
+    }
+
+    /** Read only loaded, reciprocal ports. A missing live link alone does not rule out an offline reservation. */
+    private static Node unboundNeighbor(EntityPlayer player, ItemStack stack, Node source, ForgeDirection side) {
+        if ((source.faces & side.flag) == 0) return null;
+        World world = player.worldObj;
+        Pos p = source.pos;
+        int x = p.x + side.offsetX, y = p.y + side.offsetY, z = p.z + side.offsetZ;
+        NetworkTile tile = DataCableTile.loadedAt(world, x, y, z);
+        if (tile == null && source.kind == Kind.CABLE) tile = NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL);
+        if (tile == null || tile.binding() != null || !tile.ownedBy(player.getUniqueID())) return null;
+        ForgeDirection opposite = side.getOpposite();
+        Node other = tile.node();
+        if (source.id.equals(other.id) || (other.faces & opposite.flag) == 0
+            || !editable(player, world, p, side.ordinal(), stack)
+            || !editable(player, world, other.pos, opposite.ordinal(), stack)
+            || !NetworkSavedData.unreserved(world, other)) return null;
+        return other;
+    }
+
     private static IChatComponent linkMessage(UUID actor, NetworkTile member) {
         if (member.connected()) return new ChatComponentTranslation("gtie.tool.link_ok");
         Pos cable = member.network()
@@ -176,21 +211,32 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Face upstream = network.towardController(actor, cable);
         ForgeDirection toward = null;
         boolean first = true;
+        FreeSlots slots = null;
+        IChatComponent options = null;
         message.appendText(" · ");
         for (Face face : Face.values()) {
-            Node other = network.cableNeighbor(actor, cable, face);
-            if (other == null) continue;
             ForgeDirection side = ForgeDirection.getOrientation(face.ordinal());
+            Node other = network.cableNeighbor(actor, cable, face);
+            if (other == null) {
+                // Only a reachable conductor can extend the selected network. No speculative binding.
+                if (upstream == null) continue;
+                Node next = unboundNeighbor(player, stack, cable, side);
+                if (next == null) continue;
+                if (slots == null) slots = network.freeSlots(actor);
+                if (slots == null || (next.kind == Kind.CABLE ? slots.cables : slots.terminals) == 0) continue;
+                IChatComponent option = neighborName(next.kind, side);
+                if (options == null) options = new ChatComponentTranslation("gtie.tool.can_bind", option);
+                else options.appendText(", ")
+                    .appendSibling(option);
+                continue;
+            }
             ForgeDirection opposite = side.getOpposite();
             World world = member.getWorldObj();
             if (!editable(player, world, cable.pos, side.ordinal(), stack)
                 || !editable(player, world, other.pos, opposite.ordinal(), stack)
                 || !liveNeighbor(world, actor, selected, other, opposite)) continue;
             if (face == upstream) toward = side;
-            IChatComponent connection = new ChatComponentTranslation(
-                "gtie.tool.neighbor." + other.kind.name()
-                    .toLowerCase(Locale.ROOT),
-                faceName(side));
+            IChatComponent connection = neighborName(other.kind, side);
             if (first) message.appendSibling(new ChatComponentTranslation("gtie.tool.cable_faces", connection));
             else message.appendText(", ")
                 .appendSibling(connection);
@@ -199,6 +245,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (first) message.appendSibling(new ChatComponentTranslation("gtie.tool.cable_none"));
         if (toward != null) message.appendText(" · ")
             .appendSibling(new ChatComponentTranslation("gtie.tool.cable_toward", faceName(toward)));
+        if (options != null) message.appendText(" · ")
+            .appendSibling(options);
+    }
+
+    private static IChatComponent neighborName(Kind kind, ForgeDirection side) {
+        return new ChatComponentTranslation(
+            "gtie.tool.neighbor." + kind.name()
+                .toLowerCase(Locale.ROOT),
+            faceName(side));
     }
 
     private static boolean liveNeighbor(World world, UUID actor, MTEIndustrialController selected, Node other,

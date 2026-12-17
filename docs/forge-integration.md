@@ -135,6 +135,14 @@ With the MK I selected, use the Configuration Tool on the still-bound terminal. 
 
 Select the MK I and right-click a still-bound Data Cable downstream of a break. Removing a reachable cable saves its identity and swaps the last complete set of reachable IDs with an empty set. The normal bounded traversal removes every ID reached again, including through a bypass. The tool gives the removed cable's coordinates only for a verified, loaded and disconnected cable or terminal from the previous set. A pending cable, unfinished traversal or new reservation at the break suppresses the location. A second cut or conductor unload discards the old evidence. The probe needs no power, additional traversal, chunk load or saved fields and awards no quest credit.
 
+## NET-003l and NET-003m
+
+Select the MK I and use the Configuration Tool on a new terminal. Only an authorized `NO_PATH` result with a free terminal identity and position can reveal the coordinates of an adjacent unbound Data Cable. Zero or multiple eligible neighbors keep the general path advice. The address tells the owner where to check the end of the line. Earlier cables may still need binding from the MK I outwards.
+
+Inspect a connected Data Cable to see **Ready to bind** after its current links. A direction back to the controller in the finished traversal proves reachability. The tool lists unbound Data Cables and terminals on the remaining sides by direction and type. The first candidate triggers one free-slot count including offline reservations. A full category disappears. The list describes individual options at inspection time. Binding still requires an explicit click and fresh server validation.
+
+Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
+
 ## NET-003k
 
 Each visible connection in the [cable probe](#net-003i-and-net-003j) now pairs the local direction with the verified neighbor kind. The owner can distinguish a cable continuing the line from a machine cover or terminal that ends a branch. Only a reciprocal neighbor that passed both edit checks and the live identity check contributes a localized chat component. The controller direction remains a separate hint. This uses the existing snapshot and sends no neighbor addresses or identities.
