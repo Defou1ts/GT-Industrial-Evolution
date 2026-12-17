@@ -570,11 +570,22 @@ Last dev game batch on 17 December, 06:45–07:05 UTC. Two loopback runs lost pl
 
 JDK 21 passed 595 network and 13 milestone assertions. Gradle 9.3.1 on JDK 25 passed clean Spotless, Checkstyle, 26 JUnit tests and reobfuscation at adab040. JAR checks passed for EN/RU/DE and excluded test and server data. Keep #6 open. Dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber. Reserve space for isolated GTNH 2.9.0 + GTNL and a current backup before QA-001b. Real dedicated login, reconnect, BQ sync, TPS and full-pack update remain unverified.
 
+## Cable setup from two targets · 17 December 2026
+
+Baseline 66e236c passed all six checks, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49997893022) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49997898522) after the dependency retry. Keep #3 and #4 open.
+
+- **NET-003p** completed in [e648a0b](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/e648a0bff9ebc2ee53956d82586743ffb4834799). Trying the far cable first identified the single missing binding. A closed input, foreign owner, competing path, one free slot or offline ID suppressed the address.
+- **NET-004j** completed in the same commit. The cover gave both coordinates in order. A protected join or insufficient space left only its face location. The [dedicated BQ run](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) with Forge fake players checked unchanged EU, inventory, slots and chunk count, then separate manual bindings, a live reading, unload and rejoin. Seven recipes and twelve tasks passed.
+
+Last dev game batch on 17 December, 07:43–07:52 UTC. [Integrated Survival](qa.md#survival-client-placement) in RU/EN/DE confirmed both chat messages and 24 actions each with supplied gear and a temporary upper branch. Each stopped world retained both inventories, one owner, four node IDs, seven cables and the tool. All games stopped. Save and packet formats unchanged.
+
+JDK 21 passed 602 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 26 JUnit tests, reobfuscation and both JAR inspections. The dev environment still reports 122 missing textures and GT-ERR-01 for IC2 rubber. [GTNL 0.2.7](qa.md#gtnh-290-with-gtnl) passed static version, digest and ID checks only. Provide more isolated disk space before full-pack QA-001b. Dedicated login and reconnect, BQ synchronization, TPS, backup and update of the current world remain open.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003p · find the first missing cable binding** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When the owner tries to bind a Data Cable one step too early, show the coordinates of a single adjacent unbound cable that can already connect to the selected MK I. Check reciprocal ports, ownership, edit access, availability and capacity. Use the generic hint on ambiguous or unavailable paths. Verify EN/RU/DE, separate manual binding, no chunk load and no state changes on the failed attempt.
+**NET-003q · recover the controller selection at a new cable** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). After a fresh login the tool can already locate an MK I from a bound cable. From an unbound replacement, let the owner locate the single MK I available through a live adjacent conductor. Require reciprocal ports, free capacity, unreserved identity and position, owner and edit access. Deduplicate routes to the same MK I. With no eligible controller or two different choices, keep the generic prompt. Verify EN/RU/DE, no chunk load and separate explicit selection and binding.
 
 ## Batched QA queue
 
