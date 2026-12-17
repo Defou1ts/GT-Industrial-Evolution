@@ -41,9 +41,10 @@ public final class NetworkSavedData extends WorldSavedData {
         return registry == null ? null : registry.find(actor, node);
     }
 
-    static Pos controllerFor(World world, UUID actor, Node candidate, Node cable, NetworkRegistry.RouteAccess access) {
+    static NetworkRegistry.Route routeFor(World world, UUID actor, Node candidate, Node cable,
+        NetworkRegistry.RouteAccess access) {
         NetworkRegistry registry = existing(world);
-        return registry == null ? null : registry.controllerFor(actor, candidate, cable, access);
+        return registry == null ? null : registry.routeFor(actor, candidate, cable, access);
     }
 
     /** No allocation of save data on a first click. A locked or unreadable file is never an empty registry. */

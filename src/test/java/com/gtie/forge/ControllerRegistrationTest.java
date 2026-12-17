@@ -154,6 +154,8 @@ public final class ControllerRegistrationTest {
             "gtie.tool.terminal_split",
             "gtie.tool.terminal_cable",
             "gtie.tool.terminal_pair",
+            "gtie.tool.terminal_via",
+            "gtie.tool.cover_via",
             "gtie.tool.cable_first",
             "gtie.tool.sensor_pair",
             "gtie.tool.terminal_unbound",

@@ -25,6 +25,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.SensorStatus;
 import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.NetworkRegistry.Route;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.util.GTUtility;
@@ -129,14 +130,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
                     Node node = member.node();
-                    if (member.binding() == null) {
-                        Pos other = eligibleController(player, stack, node, null, selected);
-                        if (other != null) return tell(
-                            player,
-                            terminal ? "gtie.tool.terminal_controller" : "gtie.tool.repair_controller",
-                            coordinates(other));
+                    if (terminal) {
+                        if (member.binding() == null && endpointPathHint(player, stack, selected, node)) return true;
+                        return tell(player, "gtie.tool.no_path");
                     }
-                    if (terminal) return terminalPathHint(player, stack, selected, node);
+                    if (member.binding() == null) {
+                        Route repair = eligibleRoute(player, stack, node, null, selected);
+                        if (repair != null)
+                            return tell(player, "gtie.tool.repair_controller", coordinates(repair.controller));
+                    }
                     Node first = firstCable(player, stack, selected, node);
                     if (first != null) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
                     return tell(player, "gtie.tool.no_path");
@@ -220,7 +222,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 && (member.binding() != null || NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, node.kind) != member))
                 return null;
             Node cable = node.kind == Kind.CABLE ? null : endpointCable(player, stack, node);
-            return eligibleController(player, stack, node, cable, null);
+            Route route = eligibleRoute(player, stack, node, cable, null);
+            return route == null ? null : route.controller;
         }
         if (network.linkedController(actor, node) == null) return null;
         MTEIndustrialController root = accessibleController(player, stack, network);
@@ -229,10 +232,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return live ? network.linkedController(actor, node) : null;
     }
 
-    private static Pos eligibleController(EntityPlayer player, ItemStack stack, Node node, Node cable,
+    private static Route eligibleRoute(EntityPlayer player, ItemStack stack, Node node, Node cable,
         MTEIndustrialController selected) {
         return NetworkSavedData
-            .controllerFor(player.worldObj, player.getUniqueID(), node, cable, (candidate, source, side, conductor) -> {
+            .routeFor(player.worldObj, player.getUniqueID(), node, cable, (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
                 if (root == null || root == selected || !accessibleJoin(player, stack, root, source, side, conductor))
                     return false;
@@ -266,18 +269,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Pos pos, ForgeDirection face) {
         World world = player.worldObj;
         Node sensor = GtTelemetryAdapter.sensorFacingCable(world, player.getUniqueID(), pos, face);
-        if (sensor != null && NetworkSavedData.unreserved(world, sensor)) {
-            Node last = unboundNeighbor(player, stack, sensor, face, true);
-            if (last != null) {
-                Node first = firstCable(player, stack, selected, last);
-                if (first != null && !first.id.equals(sensor.id))
-                    return tell(player, "gtie.tool.sensor_pair", coordinates(first.pos), coordinates(last.pos));
-            } else {
-                // A cover has one port. Recommend a switch only if that port already has a live feed.
-                Pos other = eligibleController(player, stack, sensor, null, selected);
-                if (other != null) return tell(player, "gtie.tool.cover_controller", coordinates(other));
-            }
-        }
+        if (sensor != null && endpointPathHint(player, stack, selected, sensor)) return true;
         // The face itself identifies this position even if there is no cable or the chunk is unavailable.
         Pos target = new Pos(pos.dimension, pos.x + face.offsetX, pos.y + face.offsetY, pos.z + face.offsetZ);
         return tell(player, "gtie.tool.sensor_cable", coordinates(target));
@@ -323,14 +315,31 @@ public final class ConfigurationTool extends ServerInteractionItem {
             && liveNeighbor(world, player.getUniqueID(), selected, feed, opposite);
     }
 
-    private static boolean terminalPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
-        Node terminal) {
-        Node last = endpointCable(player, stack, terminal);
-        if (last == null) return tell(player, "gtie.tool.no_path");
-        Node first = firstCable(player, stack, selected, last);
-        if (first != null && !first.id.equals(terminal.id))
-            return tell(player, "gtie.tool.terminal_pair", coordinates(first.pos), coordinates(last.pos));
-        return tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
+    /** Direct feeds take precedence. For a loose cable, keep any path to the selected MK I first. */
+    private static boolean endpointPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node endpoint) {
+        boolean terminal = endpoint.kind == Kind.TERMINAL;
+        Node last = endpointCable(player, stack, endpoint);
+        Route route = eligibleRoute(player, stack, endpoint, last, selected);
+        if (route != null && route.cable == null) return tell(
+            player,
+            terminal ? "gtie.tool.terminal_controller" : "gtie.tool.cover_controller",
+            coordinates(route.controller));
+        if (last == null) return false;
+        FreeSlots slots = selected.freeSlots(player.getUniqueID());
+        Node first = firstCable(player, stack, selected, last, slots);
+        if (first != null && !first.id.equals(endpoint.id)) return tell(
+            player,
+            terminal ? "gtie.tool.terminal_pair" : "gtie.tool.sensor_pair",
+            coordinates(first.pos),
+            coordinates(last.pos));
+        if (route != null && slots != null && (slots.cables == 0 || !hasFeed(player, stack, selected, last)))
+            return tell(
+                player,
+                terminal ? "gtie.tool.terminal_via" : "gtie.tool.cover_via",
+                coordinates(route.controller),
+                coordinates(route.cable));
+        return terminal && tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
     }
 
     private static Node endpointCable(EntityPlayer player, ItemStack stack, Node endpoint) {

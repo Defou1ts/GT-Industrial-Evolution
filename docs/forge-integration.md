@@ -153,6 +153,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003ac and NET-004p
+
+After a failed bind with `NO_PATH`, the Configuration Tool can [guide the owner](qa.md#switch-between-owned-controllers) to another MK I through one unbound Data Cable. A terminal needs one eligible adjacent cable. A Monitoring Cover uses only its installed face. The hint gives the MK I position first and the cable position second. Select that controller, bind the cable and retry the original endpoint.
+
+The registry returns positions for a single eligible route. A direct feed takes priority and two direct choices stop the search. For an indirect route the [existing lookup](#net-003s-and-net-003t) checks both slots, both joins, owner, reachability, live access and reservations. If the selected network can already accept the cable or offers a two-cable order, keep its guidance. Ambiguous or blocked routes give no controller address. Inspection keeps the selection and bindings, consumes no EU and takes no sample.
+
 ## NET-003aa and NET-003ab
 
 When the owner uses the Configuration Tool on an unbound terminal or Data Cable, the selected MK I gets the first binding attempt. Only `NO_PATH` can lead to an alternative controller suggestion. The server checks up to six reciprocal contacts in the registry. A candidate needs a finished traversal, a loaded conductor, space including offline reservations and permission to edit the MK I and both meeting faces.
@@ -167,7 +173,7 @@ After selecting the wrong MK I, use the Configuration Tool on the edge beside a 
 
 ## NET-004o
 
-For an unbound cover, only a verified `NO_PATH` response permits a suggestion to switch. The cover must face a reachable cable or controller of another owned network with room for the sensor. The indexed lookup checks edit access at the controller and both meeting faces. An unbound cable keeps the existing wiring guidance. Neither [lookup](qa.md#switch-between-owned-controllers) selects a controller, transfers a binding or polls a machine. The owner must select the indicated MK I and use the tool again.
+For an unbound cover, only a verified `NO_PATH` response permits a suggestion to switch. A direct suggestion requires a reachable cable or controller of another owned network with room for the sensor. The indexed lookup checks edit access at the controller and both meeting faces. For an unbound cable see [NET-004p](#net-003ac-and-net-004p). Neither [lookup](qa.md#switch-between-owned-controllers) selects a controller, transfers a binding or polls a machine. The owner must select the indicated MK I and use the tool again.
 
 ## NET-004m
 

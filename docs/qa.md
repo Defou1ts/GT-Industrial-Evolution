@@ -51,9 +51,13 @@ For each language, create a fresh test directory with only an `options.txt` cont
 
 ### Switch between owned controllers
 
-Run basic Survival in RU, EN and DE. Expect 58 server confirmations per client.
+Run basic Survival in RU, EN and DE. Expect 61 server confirmations per client.
 
-For [NET-003aa and NET-003ab](forge-integration.md#net-003aa-and-net-003ab), place the temporary second MK I after repairing the vertical branch.
+For [NET-003ac and NET-004p](forge-integration.md#net-003ac-and-net-004p), place the second MK I after the initial terminal lookup. Select it after the first cover lookup. Probe the hidden DOWN cover and then the terminal. Require `GTIE PASS: localized cover bridge` and `GTIE PASS: localized terminal bridge` with the original MK I and cable positions in that order. Check 256/32/4 free slots, zero EU, no binding and no window.
+
+On loopback dedicated, use one loose cable for a terminal and the WEST cover. Check selected-network priority, two competing controllers and denial on the feed side. Neither endpoint may switch the tool or reserve a slot. Probe the second network's own cable to verify selection. Select the original controller, bind the cable and both endpoints manually, then require `GTIE PASS: cover bridge` with a fresh EU reading and `GTIE PASS: terminal bridge` after opening a live window.
+
+For [NET-003aa and NET-003ab](forge-integration.md#net-003aa-and-net-003ab), continue after repairing the vertical branch.
 
 1. Select the second MK I and probe the unbound terminal. Require `GTIE PASS: localized terminal feed` with the original MK I position. All four slots must remain available. Select that controller, bind the original terminal and open its empty window.
 2. After the fixture cuts the cable, inspect the terminal and select the second MK I again. Probe the loose cable and require `GTIE PASS: localized repair feed`. The window must stay closed and the cable free. Reselect the original controller and reconnect the same cable. Check the terminal binding, fresh window nonce and live EU in the remaining Survival steps.
@@ -67,7 +71,7 @@ Continue with the cover and existing links.
 
 ### Locate a controller from an unbound cover
 
-For [NET-004m](forge-integration.md#net-004m), the basic Survival fixture places a temporary macerator over the player's unbound cable after the first cable lookup. Aim at the bottom edge of the north face. Require `GTIE PASS: localized cover lookup` with the MK I position. Check 256/32/4 free slots, no binding or GUI and zero EU. Remove the temporary host before selecting the controller. On dedicated, check the WEST cover through the unbound far cable. Denying EAST must hide the address. Require `GTIE PASS: WEST cover located MK I`.
+For [NET-004m](forge-integration.md#net-004m), the basic Survival fixture places a temporary macerator over the player's unbound cable after the first cable lookup. Aim at the bottom edge of the north face. Require `GTIE PASS: localized cover lookup` with the MK I position. Check 256/32/4 free slots, no binding or GUI and zero EU. Remove the temporary host after the second cover lookup. On dedicated, check the WEST cover through the unbound far cable. Denying EAST must hide the address. Require `GTIE PASS: WEST cover located MK I`.
 
 ### Recover a sensor slot
 

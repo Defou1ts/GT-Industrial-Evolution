@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003ac and NET-004p help you connect a new terminal or Monitoring Cover across one unbound Data Cable when you selected the wrong MK I. Use the Configuration Tool on the terminal or the machine edge beside the cover. If one other controller fits, the tool gives both positions in order. Select the MK I, bind the cable, then bind the terminal or cover. Available in EN/RU/DE.
 - NET-003aa helps you connect a new terminal when you have selected the wrong MK I. The Configuration Tool can locate a single reachable controller you own with room for the terminal.
 - NET-003ab helps you repair a severed link while another MK I is selected. Use the tool on a loose Data Cable to locate the controller whose branch it can reconnect. Both hints support EN/RU/DE. Select the indicated controller and bind the block yourself.
 - NET-004n and NET-003z help you find the right MK I when you have selected another one. Use the Configuration Tool on a connected Monitoring Cover, Data Cable or terminal to locate its controller. Right-click that MK I to switch. Both networks keep their bindings.

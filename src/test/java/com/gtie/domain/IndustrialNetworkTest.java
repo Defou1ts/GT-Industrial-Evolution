@@ -829,6 +829,47 @@ public final class IndustrialNetworkTest {
             "Manual repair affects only the chosen controller");
     }
 
+    private static void endpointRoutes() {
+        UUID owner = UUID.randomUUID();
+        NetworkRegistry registry = new NetworkRegistry(() -> {});
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork network = registry.activate(owner, root);
+        Node via = node(Kind.CABLE, 1, 64, 0, 63);
+        Node cover = node(Kind.SENSOR, 2, 64, 0, Face.WEST.mask());
+        NetworkRegistry.RouteAccess allow = (n, source, side, feed) -> true;
+        network.beginTopologyTick(1);
+        Node open = node(Kind.TERMINAL, 2, 64, 0, 63);
+        Node east = node(Kind.CONTROLLER, 3, 64, 0, 63);
+        Node above = node(Kind.CONTROLLER, 2, 65, 0, 63);
+        registry.activate(owner, east)
+            .beginTopologyTick(1);
+        NetworkRegistry.Route direct = registry.routeFor(owner, open, via, allow);
+        NetworkRegistry.Route indirect = registry.routeFor(owner, cover, via, allow);
+        check(
+            direct != null && east.pos.equals(direct.controller) && direct.cable == null,
+            "Direct terminal route wins over a possible cable");
+        check(
+            indirect != null && root.pos.equals(indirect.controller) && via.pos.equals(indirect.cable),
+            "Cover route includes only the cable on its installed face");
+        registry.activate(owner, above)
+            .beginTopologyTick(1);
+        check(registry.routeFor(owner, open, via, allow) == null, "Two direct choices suppress the indirect route");
+        registry.remove(owner, above);
+        registry.remove(owner, east);
+        NetworkRegistry.Route bridge = registry.routeFor(owner, open, via, allow);
+        check(
+            bridge != null && root.pos.equals(bridge.controller) && via.pos.equals(bridge.cable),
+            "Terminal route names the controller and the unbound cable");
+        network.bind(owner, new Node(via.id, Kind.CABLE, new Pos(0, 9, 65, 1), 63));
+        check(
+            registry.routeFor(owner, open, via, allow) == null && registry.routeFor(owner, cover, via, allow) == null,
+            "Offline reservation on the cable identity blocks both previews");
+        network.unbind(owner, via.id);
+        check(registry.routeFor(owner, open, via, allow) == null, "Wait for traversal after removing a reservation");
+        network.beginTopologyTick(2);
+        check(registry.routeFor(owner, open, via, allow) != null, "Route returns after traversal");
+    }
+
     private static void terminalLookup() {
         UUID owner = UUID.randomUUID();
         int[] edits = { 0 };
@@ -2420,6 +2461,7 @@ public final class IndustrialNetworkTest {
         registryReservations();
         controllerLookup();
         switchController();
+        endpointRoutes();
         terminalLookup();
         liveCables();
         terminalRecovery();

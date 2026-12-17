@@ -273,9 +273,10 @@ public final class ToolSmoke {
             checkSlotRecovery(slotStep <= 24 ? Kind.CABLE : Kind.TERMINAL, (slotStep - 1) % 24 + 1);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 136) {
+        if (ticks == 53 && ++controllerStep <= 204) {
             if (controllerStep <= 76) checkOtherController(controllerStep);
-            else checkControllerSwitch(controllerStep - 76);
+            else if (controllerStep <= 136) checkControllerSwitch(controllerStep - 76);
+            else if (controllerStep % 4 == 0) checkBridge((controllerStep - 136) / 4);
             return false;
         }
         if (heldSample != null) {
@@ -1450,6 +1451,10 @@ public final class ToolSmoke {
     }
 
     private void checkControllerHint(Tester player, int target, int targetZ, String key, boolean visible) {
+        checkRouteHint(player, target, targetZ, key, visible ? new Object[] { x + " " + Y + " " + z } : new Object[0]);
+    }
+
+    private void checkRouteHint(Tester player, int target, int targetZ, String key, Object... args) {
         long charge = controller.getStoredEU();
         long machineEU = machine().getStoredEU();
         ItemStack tool = player.getHeldItem()
@@ -1459,11 +1464,10 @@ public final class ToolSmoke {
         Object binding = far.binding();
         Snapshot sample = snapshot();
         clickAt(player, target, targetZ, false, key, target == x + 3 ? 0.125F : 0.5F, 0.5F);
-        Object[] args = visible ? new Object[] { x + " " + Y + " " + z } : new Object[0];
         require(
             java.util.Arrays.equals(player.args, args) && player.message.getSiblings()
                 .isEmpty(),
-            "only the verified controller address");
+            "only the verified route addresses");
         require(
             binding == far.binding() && charge == controller.getStoredEU()
                 && machineEU == machine().getStoredEU()
@@ -1471,7 +1475,7 @@ public final class ToolSmoke {
                 && chunks == world.getChunkProvider()
                     .getLoadedChunkCount()
                 && sensorId.equals(cover().nodeId())
-                && (sample.reading == null || sample == snapshot()),
+                && (sample == null ? snapshot() == null : sample.reading == null || sample == snapshot()),
             "controller lookup changed state");
     }
 
@@ -1580,10 +1584,6 @@ public final class ToolSmoke {
                 System.out.println(
                     "GTIE PASS: terminal controller unique, both faces protected, manual bind and live window");
             } else {
-                require(
-                    world.setBlockToAir(x + 2, Y, z + 1) && world.setBlockToAir(x - 3, Y, z)
-                        && world.setBlockToAir(x - 2, Y, z),
-                    "remove temporary networks");
                 System.out
                     .println("GTIE PASS: repair controller hidden on denied join, manual repair and fresh terminal");
             }
@@ -1608,6 +1608,57 @@ public final class ToolSmoke {
         } else if (step == 48) click(owner, x - 3, false, "gtie.tool.link_ok");
         else if (step == 52) click(owner, x, false, "gtie.tool.selected");
         else if (step == 56) click(owner, x + 1, false, "gtie.tool.bound");
+    }
+
+    // The same loose cable can serve the terminal to its south and the macerator to its east.
+    private void checkBridge(int step) {
+        UUID actor = owner.getUniqueID();
+        String mk = x + " " + Y + " " + z;
+        String cable = (x + 2) + " " + Y + " " + z;
+        if (step == 1) clickAt(owner, x + 2, z + 1, true, "gtie.tool.terminal_unbound", 0.5F, 0.5F);
+        else if (step == 2) click(owner, x + 3, true, "gtie.tool.sensor_unbound");
+        else if (step == 3) {
+            click(owner, x + 2, true, "gtie.tool.unbound");
+            place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x + 2, z - 1);
+        } else if (step == 4 || step == 6 || step == 8) {
+            // Preserve the selected feed, suppress two alternatives, then deny the remaining feed.
+            if (step == 8) {
+                owner.deniedX = x + 2;
+                owner.deniedFace = WEST;
+            }
+            checkRouteHint(owner, x + 2, z + 1, "gtie.tool.terminal_cable", cable);
+        } else if (step == 5) click(owner, x - 2, false, "gtie.tool.selected");
+        else if (step == 7 || step == 9) {
+            checkRouteHint(owner, x + 3, z, "gtie.tool.sensor_cable", cable);
+            if (step == 7) require(world.setBlockToAir(x + 2, Y, z - 1), "remove competing feed");
+            owner.deniedX = null;
+            owner.deniedFace = null;
+        } else if (step == 10) checkRouteHint(owner, x + 2, z + 1, "gtie.tool.terminal_via", mk, cable);
+        else if (step == 11) checkRouteHint(owner, x + 3, z, "gtie.tool.cover_via", mk, cable);
+        else if (step == 12) click(owner, x - 3, false, "gtie.tool.link_ok");
+        else if (step == 13) checkSlots(255, 32, 4);
+        else if (step == 14) click(owner, x + 2, false, "gtie.tool.bound");
+        else if (step == 15) click(owner, x + 3, false, "gtie.tool.sensor_bound");
+        else if (step == 16) clickAt(owner, x + 2, z + 1, false, "gtie.tool.terminal_bound", 0.5F, 0.5F);
+        else if (step == 17) {
+            require(
+                far.boundTo(actor, root) && branch.boundTo(actor, root) && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "explicit binding and fresh sample");
+            expect(State.IDLE);
+            checkSensorStatus("idle");
+            System.out.println("GTIE PASS: cover bridge on WEST, manual bind and live EU");
+            new TerminalSmoke(owner, stranger, branch).checkUnfilteredPage(State.IDLE, machine(), WEST);
+            owner.openContainer = owner.inventoryContainer;
+            require(
+                world.setBlockToAir(x + 2, Y, z + 1) && world.setBlockToAir(x - 3, Y, z)
+                    && world.setBlockToAir(x - 2, Y, z),
+                "remove temporary networks");
+            System.out
+                .println("GTIE PASS: terminal bridge, selected path first, ambiguity and denial hidden, live window");
+        }
+        if (step >= 4 && step <= 13) require(
+            far.binding() == null && branch.binding() == null && snapshot() == null,
+            "bridge lookup changed a binding");
     }
 
     private void checkNewCoverFeed(int step) {

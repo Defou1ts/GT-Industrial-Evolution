@@ -92,6 +92,9 @@ public final class SurvivalClientSmoke {
         LOCATE_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         LOCATE_MK(0, TOOL, Y),
         LOCATE_COVER(0, TOOL, Y + 1),
+        OTHER_BEFORE_BRIDGE(-2, TOOL, Y),
+        FIND_COVER_BRIDGE(0, TOOL, Y + 1),
+        FIND_TERMINAL_BRIDGE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         SELECT(-1, TOOL, Y),
         BIND_EARLY(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         COVER_GAP(0, TOOL, Y + 2),
@@ -188,9 +191,8 @@ public final class SurvivalClientSmoke {
         // Only the basic placement profile tests initial setup and loss of the terminal link.
         if (SurvivalPowerSmoke.RECIPE || PAGES || Boolean.getBoolean("gtie.survivalNei")) {
             actions.remove(Action.OPEN_UNBOUND);
-            actions.remove(Action.LOCATE_TERMINAL);
-            actions.remove(Action.LOCATE_MK);
-            actions.remove(Action.LOCATE_COVER);
+            actions.subList(actions.indexOf(Action.LOCATE_TERMINAL), actions.indexOf(Action.SELECT))
+                .clear();
             actions.remove(Action.BIND_EARLY);
             actions.remove(Action.COVER_GAP);
             actions.remove(Action.CABLE_GAP);
@@ -226,6 +228,7 @@ public final class SurvivalClientSmoke {
     private volatile int terminalHints, terminalLookups, coverLookups;
     private volatile int otherControllerHints, feedHints;
     private volatile int terminalFeeds, repairFeeds;
+    private volatile int terminalBridges, coverBridges;
     private UUID upperId, branchId;
     private Node branchSensor;
     private Object branchBinding;
@@ -247,6 +250,18 @@ public final class SurvivalClientSmoke {
         if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
         String position = x + " " + Y + " " + z;
         String mk = (x - 1) + " " + Y + " " + z;
+        if (sent > 0 && text.contains(mk) && text.contains(position)) {
+            Action action = ACTIONS.get(sent - 1);
+            if (action == Action.FIND_TERMINAL_BRIDGE
+                && text.equals(I18n.format("gtie.tool.terminal_via", mk, position))) {
+                terminalBridges++;
+                System.out.println("GTIE PASS: localized terminal bridge " + text);
+            }
+            if (action == Action.FIND_COVER_BRIDGE && text.equals(I18n.format("gtie.tool.cover_via", mk, position))) {
+                coverBridges++;
+                System.out.println("GTIE PASS: localized cover bridge " + text);
+            }
+        }
         if (text.equals(I18n.format("gtie.tool.terminal_controller", mk)) && text.contains(mk)) {
             terminalFeeds++;
             System.out.println("GTIE PASS: localized terminal feed " + text);
@@ -603,6 +618,9 @@ public final class SurvivalClientSmoke {
         if (action == Action.BIND_EARLY) prepareGap(player);
         if (action == Action.LOCATE_TERMINAL || action == Action.LOCATE_MK
             || action == Action.LOCATE_COVER
+            || action == Action.OTHER_BEFORE_BRIDGE
+            || action == Action.FIND_COVER_BRIDGE
+            || action == Action.FIND_TERMINAL_BRIDGE
             || (action == Action.SELECT && unboundId != null)) {
             IndustrialNetwork.FreeSlots free = ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner);
             check(
@@ -614,12 +632,14 @@ public final class SurvivalClientSmoke {
                     && player.openContainer == player.inventoryContainer,
                 "lookup and selection leave the first cable available");
             if (action == Action.LOCATE_MK) placeDownCover(player, Y + 1);
-            if (action == Action.LOCATE_COVER) {
+            if (action == Action.LOCATE_COVER || action == Action.FIND_COVER_BRIDGE) {
                 Node cover = new GtTelemetryAdapter(world, owner)
                     .sensorAt(new Pos(0, x, Y + 1, z), ForgeDirection.DOWN);
                 check(
-                    cover != null && NetworkSavedData.unreserved(world, cover) && world.setBlockToAir(x, Y + 1, z),
+                    cover != null && NetworkSavedData.unreserved(world, cover),
                     "lookup leaves the lower face unbound");
+                if (action == Action.FIND_COVER_BRIDGE)
+                    check(world.setBlockToAir(x, Y + 1, z), "remove temporary host");
             }
         }
         if (action == Action.COVER_GAP || action == Action.CABLE_GAP || action == Action.TERMINAL_GAP) {
@@ -659,7 +679,7 @@ public final class SurvivalClientSmoke {
             || action == Action.REPAIR_UPPER) {
             checkRepair(world, action, cable, base);
         }
-        if (action == Action.REPAIR_UPPER) {
+        if (action == Action.LOCATE_TERMINAL) {
             ItemStack other = controller();
             check(
                 world.isAirBlock(x - 2, Y, z) && ((ItemBlock) other.getItem())
@@ -1316,6 +1336,8 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.LOCATE_TERMINAL && terminalLookups == 0)
             || (ACTIONS.get(sent - 1) == Action.LOCATE_MK && controllerHints == 0)
             || (ACTIONS.get(sent - 1) == Action.LOCATE_COVER && coverLookups == 0)
+            || (ACTIONS.get(sent - 1) == Action.FIND_TERMINAL_BRIDGE && terminalBridges == 0)
+            || (ACTIONS.get(sent - 1) == Action.FIND_COVER_BRIDGE && coverBridges == 0)
             || (ACTIONS.get(sent - 1) == Action.SELECT && ACTIONS.contains(Action.LOCATE_MK) && startOptions == 0)
             || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && pathHints == 0)
             || (ACTIONS.get(sent - 1) == Action.COVER_GAP && pairHints == 0)
@@ -1454,6 +1476,7 @@ public final class SurvivalClientSmoke {
         double dz = tz + (action.onMachine() && action != Action.FIND_COVER ? 0.125 : 0.5) - mc.thePlayer.posZ;
         double dy = action.y + (top ? 1 : 0.5) - mc.thePlayer.posY;
         if (action == Action.REPAIR_COVER || action == Action.FREE_ISOLATED
+            || action == Action.OTHER_BEFORE_BRIDGE
             || action == Action.OTHER_BEFORE_TERMINAL
             || action == Action.OTHER_BEFORE_REPAIR
             || action == Action.CHOOSE_OTHER
@@ -1463,7 +1486,7 @@ public final class SurvivalClientSmoke {
             dz = tz - mc.thePlayer.posZ;
         }
         if (action == Action.TERMINAL_GAP && mc.theWorld.getBlock(tx, Y + 2, tz) != GtieMod.terminal) return;
-        if (action == Action.COVER_GAP || action == Action.LOCATE_COVER) {
+        if (action == Action.COVER_GAP || action == Action.LOCATE_COVER || action == Action.FIND_COVER_BRIDGE) {
             // Aim at the bottom edge of NORTH to inspect the hidden DOWN cover.
             if (mc.theWorld.getBlock(tx, action.y - 1, tz) != GtieMod.dataCable
                 || mc.theWorld.isAirBlock(tx, action.y, tz)) return;
@@ -1496,6 +1519,7 @@ public final class SurvivalClientSmoke {
             check(otherControllerHints == 3, "other MK I via cover, cable and terminal");
             check(feedHints == 1, "one eligible MK I before binding the cover");
             check(terminalFeeds == 1 && repairFeeds == 1, "one MK I for terminal setup and one for repair");
+            check(terminalBridges == 1 && coverBridges == 1, "one MK I and cable in order for each endpoint");
             check(feedRepairs == 1 && rootRepairs == 1, "one repair option from each live input");
             check(cableSlots == 1 && terminalSlots == 1, "one isolated address for each full block type");
             check(

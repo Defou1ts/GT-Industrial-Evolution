@@ -51,13 +51,30 @@ public final class NetworkRegistry {
         boolean allows(IndustrialNetwork network, Node source, Face side, Node conductor);
     }
 
+    /** Positions only. A direct route needs no intermediate cable. */
+    public static final class Route {
+
+        public final Pos controller;
+        public final Pos cable;
+
+        private Route(Pos controller, Pos cable) {
+            this.controller = controller;
+            this.cable = cable;
+        }
+    }
+
     /** Six indexed contacts at most. A second route to the same controller is not another choice. */
     public Pos controllerFor(UUID actor, Node candidate, RouteAccess access) {
         return controllerFor(actor, candidate, null, access);
     }
 
-    /** A terminal or cover without a direct choice may look across one verified, still unbound cable. */
     public Pos controllerFor(UUID actor, Node candidate, Node cable, RouteAccess access) {
+        Route route = routeFor(actor, candidate, cable, access);
+        return route == null ? null : route.controller;
+    }
+
+    /** A terminal or cover without a direct choice may look across one verified, still unbound cable. */
+    public Route routeFor(UUID actor, Node candidate, Node cable, RouteAccess access) {
         if (candidate == null || candidate.kind == Kind.CONTROLLER || !available(candidate)) return null;
         IndustrialNetwork match = null;
         for (Face side : Face.values()) {
@@ -72,7 +89,7 @@ public final class NetworkRegistry {
             if (match != null) return null;
             match = network;
         }
-        if (match != null) return match.controllerPosition();
+        if (match != null) return new Route(match.controllerPosition(), null);
         if (candidate.conducts() || cable == null || cable.kind != Kind.CABLE || candidate.id.equals(cable.id))
             return null;
         for (Face side : Face.values()) {
@@ -80,11 +97,12 @@ public final class NetworkRegistry {
                 .mask()) != 0
                 && candidate.pos.adjacent(side)
                     .equals(cable.pos)) {
-                return controllerFor(
+                Pos controller = controllerFor(
                     actor,
                     cable,
                     (network, source, face, feed) -> network.hasRoom(candidate.kind)
                         && access.allows(network, source, face, feed));
+                return controller == null ? null : new Route(controller, cable.pos);
             }
         }
         return null;
