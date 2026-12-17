@@ -826,8 +826,12 @@ public final class IndustrialNetwork {
         return null;
     }
 
-    /** Owner tool only. Every face of a candidate must be silent and independently verifiable. */
     public SensorStatus firstMissingMachine(UUID actor, long tick, Predicate<Node> verify) {
+        return nextMissingMachine(actor, tick, null, verify);
+    }
+
+    /** Advance by host, never by cover. Verify the current faces again even when wrapping. */
+    public SensorStatus nextMissingMachine(UUID actor, long tick, UUID previous, Predicate<Node> verify) {
         if (!canEdit(actor) || !powered || dirty || !controllerLoaded()) return null;
         Map<Pos, List<Node>> hosts = new LinkedHashMap<>();
         Set<Pos> excluded = new HashSet<>();
@@ -840,7 +844,11 @@ public final class IndustrialNetwork {
             else hosts.computeIfAbsent(sensor.pos, key -> new ArrayList<>())
                 .add(sensor);
         }
-        for (List<Node> faces : hosts.values()) {
+        Node prior = previous == null ? null : sensor(previous);
+        List<Pos> order = new ArrayList<>(hosts.keySet());
+        int start = prior == null ? 0 : order.indexOf(prior.pos) + 1;
+        for (int offset = 0; offset < order.size(); offset++) {
+            List<Node> faces = hosts.get(order.get((start + offset) % order.size()));
             Node first = faces.get(0);
             if (excluded.contains(first.pos)) continue;
             boolean valid = true;

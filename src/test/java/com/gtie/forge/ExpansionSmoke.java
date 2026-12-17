@@ -11,6 +11,7 @@ import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -47,6 +48,7 @@ final class ExpansionSmoke {
     private NBTTagCompound progress;
     private long creditedAt;
     private int step;
+    private ToolSmoke.Tester inspector;
 
     static ExpansionSmoke live(FakePlayer player, FakePlayer stranger, BaseMetaTileEntity controller) {
         return new ExpansionSmoke(player, stranger, controller, QuestDatabase.INSTANCE, null);
@@ -103,7 +105,7 @@ final class ExpansionSmoke {
             place(new ItemStack(GtieMod.dataCable), cable);
             check(root.bindCable(owner, cable), "bind branch");
             if (step <= 7) {
-                Pos pos = new Pos(cable.dimension, cable.x, cable.y + 1, cable.z);
+                Pos pos = hostPosition(step);
                 place(ItemList.Machine_MV_Macerator.get(1), pos);
                 hosts[step - 1] = (BaseMetaTileEntity) world.getTileEntity(pos.x, pos.y, pos.z);
             }
@@ -149,7 +151,7 @@ final class ExpansionSmoke {
                 break;
             case 61:
                 Pos gap = cable(7);
-                Pos host = new Pos(gap.dimension, gap.x, gap.y + 1, gap.z);
+                Pos host = hostPosition(7);
                 for (Pos denied : new Pos[] { gap, cable(6) }) {
                     ToolSmoke.checkMissing(
                         ToolSmoke.diagnose(controller, player.getGameProfile(), 7, denied),
@@ -199,6 +201,35 @@ final class ExpansionSmoke {
                 quest.update(player);
                 check(quest.isComplete(owner) && !quest.isComplete(foreign), "personal quest completion");
                 check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world database");
+                check(root.unbindCable(owner, cable(6)), "split the last two machines");
+                break;
+            case 92:
+                inspector = new ToolSmoke.Tester((WorldServer) world, player.getGameProfile());
+                checkNext(6, null);
+                break;
+            case 96:
+                ToolSmoke.checkMissing(
+                    ToolSmoke.diagnose(controller, player.getGameProfile(), 6, null),
+                    hostPosition(6),
+                    ForgeDirection.DOWN,
+                    "disconnected",
+                    cable(6));
+                checkNext(7, null);
+                break;
+            case 100:
+                checkNext(6, null);
+                break;
+            case 104:
+                checkNext(6, hostPosition(7));
+                break;
+            case 108:
+                checkNext(7, null);
+                check(root.bindCable(owner, cable(6)), "reconnect the last two machines");
+                break;
+            case 120:
+                ToolSmoke.checkNoMissing(ToolSmoke.diagnose(controller, inspector, 8, null));
+                check(task.isComplete(owner) && !task.isComplete(foreign), "changed completion after repair");
+                System.out.println("GTIE PASS: MK I cycle 6 7 6, protected 7 skipped, access restored, recovered 8/8");
                 removeBranch();
                 System.out.println("GTIE PASS: BQ network.expand eight MV hosts, nine covers, split, owner and power");
                 return true;
@@ -208,9 +239,23 @@ final class ExpansionSmoke {
         return false;
     }
 
+    private Pos hostPosition(int index) {
+        Pos p = cable(index);
+        return new Pos(p.dimension, p.x, p.y + 1, p.z);
+    }
+
+    private void checkNext(int index, Pos denied) {
+        ToolSmoke.checkMissing(
+            ToolSmoke.diagnose(controller, inspector, 6, denied),
+            hostPosition(index),
+            ForgeDirection.DOWN,
+            "disconnected",
+            cable(6));
+    }
+
     private void checkResumedRepair() {
         Pos gap = cable(7);
-        Pos host = new Pos(gap.dimension, gap.x, gap.y + 1, gap.z);
+        Pos host = hostPosition(7);
         check(root.inspectSensor(owner, host, ForgeDirection.DOWN).removedCable == null, "old cut after outage");
         ToolSmoke.checkMissing(
             ToolSmoke.diagnose(controller, player.getGameProfile(), 7, cable(6)),

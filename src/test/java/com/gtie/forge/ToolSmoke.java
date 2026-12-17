@@ -2095,7 +2095,7 @@ public final class ToolSmoke {
         return result;
     }
 
-    private static void checkNoMissing(IChatComponent result) {
+    static void checkNoMissing(IChatComponent result) {
         String json = IChatComponent.Serializer.func_150696_a(result);
         require(
             !json.contains("gtie.diagnostic.missing") && !json.contains("gtie.diagnostic.bind_cable")
@@ -2131,8 +2131,12 @@ public final class ToolSmoke {
 
     static IChatComponent diagnose(BaseMetaTileEntity controller, GameProfile profile, int expected,
         Pos protectedBlock) {
+        return diagnose(controller, new Tester((WorldServer) controller.getWorld(), profile), expected, protectedBlock);
+    }
+
+    static IChatComponent diagnose(BaseMetaTileEntity controller, Tester tester, int expected, Pos protectedBlock) {
         WorldServer world = (WorldServer) controller.getWorld();
-        Tester tester = new Tester(world, profile);
+        tester.message = null;
         tester.protectedBlock = protectedBlock;
         int x = controller.xCoord, y = controller.yCoord, z = controller.zCoord;
         tester.setPosition(x + 0.5, y + 1, z + 0.5);
@@ -2693,7 +2697,7 @@ public final class ToolSmoke {
         if (!ok) throw new AssertionError("GTIE tool smoke: " + test);
     }
 
-    private static final class Tester extends FakePlayer {
+    static final class Tester extends FakePlayer {
 
         private String last;
         private ForgeDirection deniedFace;

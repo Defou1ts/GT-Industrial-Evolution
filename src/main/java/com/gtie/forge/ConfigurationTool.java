@@ -41,6 +41,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
     private static final class Session {
 
         long nextUse;
+        UUID lastMissing;
         Pos root;
         int face;
         WeakReference<MTEIndustrialController> selection;
@@ -66,9 +67,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         long now = world.getTotalWorldTime();
         if (now < session.nextUse) return true;
         session.nextUse = now + INTERVAL;
+        if (root == null || !diagnostic) session.lastMissing = null;
         if (root != null && !diagnostic) session.selection = null;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
-        if (diagnostic) return diagnose(player, world, machine, pos, side);
+        if (diagnostic) return diagnose(player, world, machine, pos, side, session);
         if (sensor && (!player.getUniqueID()
             .equals(machine.getOwnerUuid()) || !editable(player, world, pos, face.ordinal(), stack)))
             return tell(player, "gtie.tool.denied");
@@ -620,12 +622,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return (MTEIndustrialController) base.getMetaTileEntity();
     }
 
-    private static void appendMissingMachine(IChatComponent message, EntityPlayer player,
-        MTEIndustrialController root) {
+    private static void appendMissingMachine(IChatComponent message, EntityPlayer player, MTEIndustrialController root,
+        SensorStatus missing) {
         UUID actor = player.getUniqueID();
         ItemStack stack = player.getHeldItem();
-        SensorStatus missing = root.firstMissingMachine(actor, sensor -> editableOnAllSides(player, stack, sensor.pos));
-        if (missing == null) return;
         ForgeDirection face = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(missing.sensor.faces));
         message.appendText(" ")
             .appendSibling(
@@ -653,7 +653,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     coordinates(gap)));
     }
 
-    private static boolean diagnose(EntityPlayer player, World world, IGregTechTileEntity machine, Pos pos, int side) {
+    private static boolean diagnose(EntityPlayer player, World world, IGregTechTileEntity machine, Pos pos, int side,
+        Session session) {
+        UUID previous = session.lastMissing;
+        session.lastMissing = null;
         if (!player.getUniqueID()
             .equals(machine.getOwnerUuid())) return tell(player, "gtie.diagnostic.denied");
         GtTelemetryAdapter adapter = new GtTelemetryAdapter(world, player.getUniqueID());
@@ -677,8 +680,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (needed > 0) message.appendText(" ")
                 .appendSibling(new ChatComponentTranslation("gtie.power.space", root.maxEUInput(), needed));
             int progress = root.expansionProgress(player.getUniqueID());
-            if (progress < MTEIndustrialController.EXPANSION_SIZE && power.status == ControllerPower.Status.RUNNING)
-                appendMissingMachine(message, player, root);
+            if (progress < MTEIndustrialController.EXPANSION_SIZE && power.status == ControllerPower.Status.RUNNING) {
+                SensorStatus missing = root.nextMissingMachine(
+                    player.getUniqueID(),
+                    previous,
+                    sensor -> editableOnAllSides(player, player.getHeldItem(), sensor.pos));
+                if (missing != null) {
+                    session.lastMissing = missing.sensor.id;
+                    appendMissingMachine(message, player, root, missing);
+                }
+            }
             message.appendText(" ")
                 .appendSibling(
                     new ChatComponentTranslation(

@@ -473,6 +473,20 @@ public final class IndustrialNetworkTest {
             corner.endpoint == line.far && corner.port == Face.WEST && corner.removed == line.near,
             "Follow DOWN then WEST at a junction");
         check(line.n.sensorRepair(UUID.randomUUID(), line.first) == null, "No upstream guidance for a visitor");
+        Node second = line.second;
+        check(line.n.nextMissingMachine(line.owner, 2, line.first.id, a -> true).sensor == second, "Next host");
+        check(
+            line.n.nextMissingMachine(line.owner, 2, second.id, a -> true).sensor == line.first,
+            "Wrap to first host");
+        check(
+            line.n.nextMissingMachine(line.owner, 2, line.first.id, a -> a != second).sensor == line.first,
+            "Recheck access on each step");
+        check(
+            line.n.nextMissingMachine(line.owner, 2, UUID.randomUUID(), a -> true).sensor == line.first,
+            "Ignore a cursor from another controller");
+        check(
+            line.n.nextMissingMachine(UUID.randomUUID(), 2, second.id, a -> { throw new AssertionError(); }) == null,
+            "A known sensor ID grants no access");
         check(
             line.n.poll(1, 2, line) == 0 && line.recoveries == 0,
             "Diagnosis cannot renew the poll budget or give credit");
@@ -484,6 +498,7 @@ public final class IndustrialNetworkTest {
         check(line.recoveries == 1, "One recovery for two valid readings, no duplicate");
         check(line.n.inspectSensor(line.owner, line.first.id, 4).removedCable == null, "Clear repaired position");
         check(line.n.sensorRepair(line.owner, line.first) == null, "Clear upstream guidance after recovery");
+        check(line.n.nextMissingMachine(line.owner, 4, second.id, a -> true) == null, "No cached host after repair");
         check(
             TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 4, a -> true).rows.get(0).removedCable == null,
             "Clear repaired terminal hint");
@@ -717,6 +732,9 @@ public final class IndustrialNetworkTest {
             n.firstMissingMachine(owner, 110, a -> a != duplicate).sensor == hosts[1],
             "Skip the whole stale host when one sibling fails verification");
         check(n.firstMissingMachine(owner, 110, a -> true).state == State.STALE, "Expired host");
+        check(
+            n.nextMissingMachine(owner, 110, duplicate.id, a -> true).sensor == hosts[1],
+            "Advance past both stale faces at the same position");
         check(!n.hasReportingMachines(owner, 9, 8, a -> a != hosts[1]), "Changed host invalidates a cached reading");
         check(!n.hasReportingMachines(owner, 9, 8, a -> {
             if (a == hosts[7]) throw new IllegalStateException("missing host");
