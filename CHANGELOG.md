@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003q lets the owner locate the only available MK I from an unbound cable, terminal or Monitoring Cover. Right-click with an unselected Configuration Tool. If several controllers qualify, choose one manually.
+- NET-003r lists nearby cables, terminals and Monitoring Covers ready to bind when selecting the MK I. Both hints use EN/RU/DE and leave binding to the owner.
 - NET-003p shows the owner which Data Cable to bind first when a click skips one link to the selected MK I. The tool gives coordinates only for a single usable route with room for both cables.
 - NET-004j shows both cable positions in binding order when the owner tries to link a Monitoring Cover across that gap. Bind each cable separately and retry the cover. Both hints support EN/RU/DE.
 - GUI-001w shows available cable, sensor and terminal slots when the owner hovers over the MK I charge. The counts include offline reservations even when a search finds no machines. Use matching client and server builds.

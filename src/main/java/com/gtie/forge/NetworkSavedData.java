@@ -29,13 +29,21 @@ public final class NetworkSavedData extends WorldSavedData {
         super(name);
     }
 
-    /** Read a saved declaration without creating or activating a network. */
-    static IndustrialNetwork declared(World world, UUID actor, Node node) {
+    /** Lookups must never create or activate a network. */
+    private static NetworkRegistry existing(World world) {
         if (world == null || world.isRemote) return null;
         WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
-        if (!(stored instanceof NetworkSavedData)) return null;
-        NetworkRegistry registry = ((NetworkSavedData) stored).registry;
+        return stored instanceof NetworkSavedData ? ((NetworkSavedData) stored).registry : null;
+    }
+
+    static IndustrialNetwork declared(World world, UUID actor, Node node) {
+        NetworkRegistry registry = existing(world);
         return registry == null ? null : registry.find(actor, node);
+    }
+
+    static Pos controllerFor(World world, UUID actor, Node candidate, NetworkRegistry.RouteAccess access) {
+        NetworkRegistry registry = existing(world);
+        return registry == null ? null : registry.controllerFor(actor, candidate, access);
     }
 
     /** No allocation of save data on a first click. A locked or unreadable file is never an empty registry. */

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -42,6 +43,31 @@ public final class NetworkRegistry {
     public IndustrialNetwork find(UUID owner, Node node) {
         IndustrialNetwork network = members.get(node.id);
         return network != null && network.canEdit(owner) && node.matches(network.node(node.id)) ? network : null;
+    }
+
+    @FunctionalInterface
+    public interface RouteAccess {
+
+        boolean allows(IndustrialNetwork network, Face side, Node conductor);
+    }
+
+    /** Six indexed contacts at most. A second route to the same controller is not another choice. */
+    public Pos controllerFor(UUID actor, Node candidate, RouteAccess access) {
+        if (candidate == null || candidate.kind == Kind.CONTROLLER || !available(candidate)) return null;
+        IndustrialNetwork match = null;
+        for (Face side : Face.values()) {
+            if ((candidate.faces & side.mask()) == 0) continue;
+            Node conductor = positions.at(candidate.pos.adjacent(side), side.opposite());
+            if (conductor == null || !conductor.conducts()) continue;
+            IndustrialNetwork network = members.get(conductor.id);
+            if (network == null || network == match
+                || network.extensionFeed(actor, candidate, side) != conductor
+                || !network.hasRoom(candidate.kind)
+                || !access.allows(network, side, conductor)) continue;
+            if (match != null) return null;
+            match = network;
+        }
+        return match == null ? null : match.controllerPosition();
     }
 
     public IndustrialNetwork activate(UUID owner, Node root) {

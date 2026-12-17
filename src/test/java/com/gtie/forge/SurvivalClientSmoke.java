@@ -89,6 +89,7 @@ public final class SurvivalClientSmoke {
         PLACE_CABLE(0, CABLE, Y - 1),
         PLACE_TERMINAL(TERMINAL_X, TERMINAL_Z, TERMINAL, Y - 1),
         OPEN_UNBOUND(TERMINAL_X, TERMINAL_Z, MK, Y),
+        LOCATE_MK(0, TOOL, Y),
         SELECT(-1, TOOL, Y),
         BIND_EARLY(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         COVER_GAP(0, TOOL, Y + 2),
@@ -148,6 +149,7 @@ public final class SurvivalClientSmoke {
         // Only the basic placement profile tests initial setup and loss of the terminal link.
         if (SurvivalPowerSmoke.RECIPE || PAGES || Boolean.getBoolean("gtie.survivalNei")) {
             actions.remove(Action.OPEN_UNBOUND);
+            actions.remove(Action.LOCATE_MK);
             actions.remove(Action.BIND_EARLY);
             actions.remove(Action.COVER_GAP);
             actions.remove(Action.CABLE_GAP);
@@ -171,7 +173,7 @@ public final class SurvivalClientSmoke {
     private volatile int liveHints, drainedHints, fullProbes, coverOptions;
     private int probeTicks;
     private volatile int closeHints, fullHints, cableHints, pathHints, extensions, unboundCovers;
-    private volatile int firstHints, pairHints;
+    private volatile int firstHints, pairHints, controllerHints, startOptions;
     private final List<Node> reservedSensors = new ArrayList<>();
     private final SurvivalSlotsSmoke slots = new SurvivalSlotsSmoke();
     private UUID disconnectedCable;
@@ -184,6 +186,18 @@ public final class SurvivalClientSmoke {
         String text = event.message.getUnformattedText();
         if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
         String position = x + " " + Y + " " + z;
+        String mk = (x - 1) + " " + Y + " " + z;
+        if (text.equals(I18n.format("gtie.tool.select_at", mk)) && text.contains(mk)) {
+            controllerHints++;
+            System.out.println("GTIE PASS: localized new cable lookup " + text);
+        }
+        String eastCable = I18n.format("gtie.tool.neighbor.cable", I18n.format("gtie.tool.face.5"));
+        String selected = I18n.format("gtie.tool.selected", 256, 32, 4) + " · "
+            + I18n.format("gtie.tool.can_bind", eastCable);
+        if (text.equals(selected) && !text.contains("gtie.")) {
+            startOptions++;
+            System.out.println("GTIE PASS: localized MK I options " + text);
+        }
         String upper = x + " " + (Y + 1) + " " + z;
         if (text.equals(I18n.format("gtie.tool.sensor_pair", position, upper)) && text.contains(position)
             && text.indexOf(upper) > text.indexOf(position)) {
@@ -448,6 +462,17 @@ public final class SurvivalClientSmoke {
                 "hint must not bind or open the terminal");
         }
         if (action == Action.BIND_EARLY) prepareGap(player);
+        if (action == Action.LOCATE_MK || (action == Action.SELECT && unboundId != null)) {
+            IndustrialNetwork.FreeSlots free = ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner);
+            check(
+                cable.binding() == null && terminal.binding() == null
+                    && free.cables == 256
+                    && free.sensors == 32
+                    && free.terminals == 4
+                    && base.getStoredEU() == 0
+                    && player.openContainer == player.inventoryContainer,
+                "lookup and selection leave the first cable available");
+        }
         if (action == Action.COVER_GAP || action == Action.CABLE_GAP) {
             DataCableTile upper = DataCableTile.loadedAt(world, x, Y + 1, z);
             IndustrialNetwork.FreeSlots free = ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner);
@@ -915,6 +940,8 @@ public final class SurvivalClientSmoke {
             "local Survival owner");
         if (!stacks(mc.thePlayer, sent)) return;
         if (sent > 0 && ((ACTIONS.get(sent - 1) == Action.OPEN_UNBOUND && !setupHint)
+            || (ACTIONS.get(sent - 1) == Action.LOCATE_MK && controllerHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.SELECT && ACTIONS.contains(Action.LOCATE_MK) && startOptions == 0)
             || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && pathHints == 0)
             || (ACTIONS.get(sent - 1) == Action.COVER_GAP && pairHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CABLE_GAP && firstHints == 0)
@@ -1061,6 +1088,7 @@ public final class SurvivalClientSmoke {
         if (ACTIONS.contains(Action.PROBE)) {
             check(pathHints == 1 && extensions == 1, "one setup address and one extension before binding");
             check(firstHints == 1 && pairHints == 1, "one cable order from each target");
+            check(controllerHints == 1 && startOptions == 1, "separate controller lookup and selection");
             check(fullProbes == 1 && coverOptions == 1, "cover offered only with the last slot free");
             check(cableHints == 1, "one localized junction with the direction to MK I");
             check(unboundCovers == 1, "one north cover in the local diagnostic");

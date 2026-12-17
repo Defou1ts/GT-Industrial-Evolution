@@ -233,6 +233,10 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return canConfigure(actor) ? network.freeSlots(actor) : null;
     }
 
+    Node readyController(UUID actor) {
+        return canConfigure(actor) ? network.readyController(actor) : null;
+    }
+
     Node cableFeed(UUID actor, Node cable, IndustrialNetwork.Face face) {
         Node feed = network == null ? null : network.cableFeed(actor, cable, face);
         return feed != null && canConfigure(actor) ? feed : null;

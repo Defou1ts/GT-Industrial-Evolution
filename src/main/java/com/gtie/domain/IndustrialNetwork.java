@@ -320,13 +320,17 @@ public final class IndustrialNetwork {
 
     /** Inspect one port of a new cable without spending traversal budget or reserving either end. */
     public Node cableFeed(UUID actor, Node cable, Face face) {
-        if (dirty || !controllerLoaded()
-            || !canEdit(actor)
-            || face == null
-            || cable == null
-            || cable.kind != Kind.CABLE
-            || !canInsert(cable)) return null;
-        return reachableConductor(cable, face);
+        return cable != null && cable.kind == Kind.CABLE ? extensionFeed(actor, cable, face) : null;
+    }
+
+    Node extensionFeed(UUID actor, Node candidate, Face face) {
+        if (dirty || !controllerLoaded() || !canEdit(actor) || face == null || !canInsert(candidate)) return null;
+        return reachableConductor(candidate, face);
+    }
+
+    /** Only a finished traversal can advertise immediate binding options. */
+    public Node readyController(UUID actor) {
+        return !dirty && controllerLoaded() && canEdit(actor) ? controller : null;
     }
 
     public Pos controllerPosition() {
@@ -433,7 +437,7 @@ public final class IndustrialNetwork {
         return new FreeSlots(cables, MACHINE_LIMIT - sensorCount(), terminals, unloaded);
     }
 
-    private boolean hasRoom(Kind kind) {
+    boolean hasRoom(Kind kind) {
         int count = 0;
         for (Node n : nodes.values()) if (n.kind == kind) count++;
         int limit = kind == Kind.SENSOR ? MACHINE_LIMIT : kind == Kind.CABLE ? CABLE_LIMIT : TERMINAL_LIMIT;

@@ -76,13 +76,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
             session.root = pos;
             session.face = side;
             session.selection = new WeakReference<>(root);
-            return tell(player, "gtie.tool.selected", slots.cables, slots.sensors, slots.terminals);
+            IChatComponent message = new ChatComponentTranslation(
+                "gtie.tool.selected",
+                slots.cables,
+                slots.sensors,
+                slots.terminals);
+            Node origin = root.readyController(actor);
+            if (origin != null) appendControllerOptions(message, player, stack, origin, slots);
+            player.addChatComponentMessage(message);
+            return true;
         }
 
         MTEIndustrialController selected = session.selection == null ? null : session.selection.get();
         if (selected == null && !player.isSneaking()) {
             Pos linked = locateController(player, stack, tile, pos, face);
-            if (linked != null) return tell(player, "gtie.tool.select_at", linked.x + " " + linked.y + " " + linked.z);
+            if (linked != null) return tell(player, "gtie.tool.select_at", coordinates(linked));
         }
         Pos target = session.root;
         if (selected == null || !editable(player, world, target, session.face, stack)
@@ -172,17 +180,33 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Node node = member == null ? new GtTelemetryAdapter(world, actor).sensorAt(pos, face) : member.node();
         if (node == null) return null;
         IndustrialNetwork network = NetworkSavedData.declared(world, actor, node);
-        if (network == null) return null;
+        if (network == null) {
+            if (member != null
+                && (member.binding() != null || NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, node.kind) != member))
+                return null;
+            return NetworkSavedData.controllerFor(world, actor, node, (candidate, side, conductor) -> {
+                MTEIndustrialController root = accessibleController(player, stack, candidate);
+                return root != null && accessibleFeed(player, stack, root, node, side, conductor);
+            });
+        }
         Pos target = network.linkedController(actor, node);
         if (target == null) return null;
+        MTEIndustrialController root = accessibleController(player, stack, network);
+        if (root == null) return null;
+        if (member != null) return member.boundTo(actor, root) ? target : null;
+        return root.inspectSensor(actor, pos, face) != null ? target : null;
+    }
+
+    private static MTEIndustrialController accessibleController(EntityPlayer player, ItemStack stack,
+        IndustrialNetwork network) {
+        Pos target = network.controllerPosition();
+        World world = player.worldObj;
         // No previous selection means no authorized controller face to reuse.
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if (!editable(player, world, target, side.ordinal(), stack)) return null;
         }
         MTEIndustrialController root = controller(world.getTileEntity(target.x, target.y, target.z));
-        if (root == null || !root.serves(network)) return null;
-        if (member != null) return member.boundTo(actor, root) ? target : null;
-        return root.inspectSensor(actor, pos, face) != null ? target : null;
+        return root != null && root.serves(network) ? root : null;
     }
 
     private static String coordinates(Pos pos) {
@@ -224,18 +248,22 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     private static boolean hasFeed(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node cable) {
-        World world = player.worldObj;
         UUID actor = player.getUniqueID();
         for (Face face : Face.values()) {
             Node feed = selected.cableFeed(actor, cable, face);
-            if (feed == null) continue;
-            ForgeDirection opposite = ForgeDirection.getOrientation(face.ordinal())
-                .getOpposite();
-            if (editable(player, world, cable.pos, face.ordinal(), stack)
-                && editable(player, world, feed.pos, opposite.ordinal(), stack)
-                && liveNeighbor(world, actor, selected, feed, opposite)) return true;
+            if (feed != null && accessibleFeed(player, stack, selected, cable, face, feed)) return true;
         }
         return false;
+    }
+
+    private static boolean accessibleFeed(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node source, Face face, Node feed) {
+        World world = player.worldObj;
+        ForgeDirection opposite = ForgeDirection.getOrientation(face.ordinal())
+            .getOpposite();
+        return editable(player, world, source.pos, face.ordinal(), stack)
+            && editable(player, world, feed.pos, opposite.ordinal(), stack)
+            && liveNeighbor(world, player.getUniqueID(), selected, feed, opposite);
     }
 
     private static boolean terminalPathHint(EntityPlayer player, ItemStack stack, NetworkTile tile) {
@@ -288,6 +316,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return new ChatComponentTranslation(key, cable.x + " " + cable.y + " " + cable.z);
     }
 
+    private static void appendControllerOptions(IChatComponent message, EntityPlayer player, ItemStack stack,
+        Node origin, FreeSlots slots) {
+        IChatComponent options = null;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            Node next = unboundNeighbor(player, stack, origin, side, false);
+            if (next != null && hasSlot(slots, next.kind)) options = appendOption(options, next.kind, side);
+        }
+        if (options != null) message.appendText(" · ")
+            .appendSibling(options);
+    }
+
+    private static IChatComponent appendOption(IChatComponent options, Kind kind, ForgeDirection side) {
+        IChatComponent option = neighborName(kind, side);
+        if (options == null) return new ChatComponentTranslation("gtie.tool.can_bind", option);
+        return options.appendText(", ")
+            .appendSibling(option);
+    }
+
     private static void appendCableLinks(IChatComponent message, EntityPlayer player, ItemStack stack,
         MTEIndustrialController selected, NetworkTile member) {
         UUID actor = player.getUniqueID();
@@ -309,10 +355,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 if (next == null) continue;
                 if (slots == null) slots = network.freeSlots(actor);
                 if (slots == null || !hasSlot(slots, next.kind)) continue;
-                IChatComponent option = neighborName(next.kind, side);
-                if (options == null) options = new ChatComponentTranslation("gtie.tool.can_bind", option);
-                else options.appendText(", ")
-                    .appendSibling(option);
+                options = appendOption(options, next.kind, side);
                 continue;
             }
             ForgeDirection opposite = side.getOpposite();

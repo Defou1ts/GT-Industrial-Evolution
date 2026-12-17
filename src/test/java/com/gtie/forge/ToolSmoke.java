@@ -14,7 +14,9 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.IChatComponent;
+import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -35,6 +37,7 @@ import com.gtie.domain.TerminalQuery;
 import com.gtie.domain.TerminalQuery.Filter;
 import com.mojang.authlib.GameProfile;
 
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.eventhandler.Event.Result;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -72,10 +75,12 @@ public final class ToolSmoke {
     private Object branchBinding;
     private byte[] missingQuery;
     private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep;
+    private Tester lookupPlayer, selectingPlayer;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
+    private ForgeChunkManager.Ticket repairTicket;
     private boolean denyItem, denyBlock;
 
     ToolSmoke(WorldServer world, QuestSmoke quests) {
@@ -411,6 +416,7 @@ public final class ToolSmoke {
                 expect(State.IDLE);
                 place(new ItemStack(GtieMod.terminal), x - 1);
                 TerminalTile fresh = (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL);
+                checkNewTarget(x - 1, true, null);
                 hint(stranger, fresh, "denied");
                 hint(owner, fresh, "setup");
                 require(
@@ -473,6 +479,16 @@ public final class ToolSmoke {
                 require(!far.connected(), "cold link after chunk reload");
                 require(reloaded, "missing chunk load event");
                 require(sensorId.equals(cover().nodeId()) && snapshot() == null, "cold sensor after reload");
+                // After the real unload/reload, stand in for a player keeping the repair site loaded.
+                // WorldServer.saveAllChunks can otherwise evict this chunk again during the repair.
+                Object mod = Loader.instance()
+                    .getIndexedModList()
+                    .get(GtieMod.ID)
+                    .getMod();
+                ForgeChunkManager.setForcedChunkLoadingCallback(mod, (tickets, level) -> {});
+                repairTicket = ForgeChunkManager.requestTicket(mod, world, ForgeChunkManager.Type.NORMAL);
+                require(repairTicket != null, "disposable repair fixture ticket");
+                ForgeChunkManager.forceChunk(repairTicket, new ChunkCoordIntPair((x + 2) >> 4, z >> 4));
                 machine().setOwnerUuid(stranger.getUniqueID());
                 cableTag = new NBTTagCompound();
                 far.writeToNBT(cableTag);
@@ -697,9 +713,9 @@ public final class ToolSmoke {
                             new Node(farId, Kind.CABLE, new Pos(world.provider.dimensionId, x + 2, Y, z), 63))
                         == null,
                     "leaked cable reservation");
-                // The playerless far chunk can unload again during the replacement controller's startup.
                 require(machine().detachCover(ForgeDirection.WEST) != null, "cleanup cover");
                 for (int i = 3; i >= 2; --i) require(world.setBlockToAir(x + i, Y, z), "far cleanup");
+                ForgeChunkManager.releaseTicket(repairTicket);
                 placeController();
                 break;
             case 164:
@@ -860,13 +876,65 @@ public final class ToolSmoke {
     private void checkSlots(int cables, int sensors, int terminals) {
         click(owner, x, false, "gtie.tool.selected");
         require(java.util.Arrays.equals(owner.args, new Object[] { cables, sensors, terminals }), "MK I free slots");
+        if (cables != 256) require(
+            owner.message.getSiblings()
+                .isEmpty(),
+            "already bound cable advertised");
         System.out.println("GTIE PASS: MK I free slots " + java.util.Arrays.toString(owner.args));
+    }
+
+    private Tester freshOwner() {
+        Tester player = new Tester(world, owner.getGameProfile());
+        player.setPosition(x + 0.5, Y + 1, z + 0.5);
+        return player;
+    }
+
+    private void checkNewTarget(int target, boolean visible, ForgeDirection denied) {
+        // Reuse this session so implicit selection would make the next click bind instead of locating.
+        if (lookupPlayer == null) lookupPlayer = freshOwner();
+        Tester player = lookupPlayer;
+        player.deniedFace = denied;
+        long charge = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        ItemStack held = player.getHeldItem()
+            .copy();
+        click(player, target, false, visible ? "gtie.tool.select_at" : "gtie.tool.select");
+        Object[] address = visible ? new Object[] { x + " " + Y + " " + z } : new Object[0];
+        require(
+            java.util.Arrays.equals(player.args, address) && player.message.getSiblings()
+                .isEmpty()
+                && ItemStack.areItemStacksEqual(held, player.getHeldItem())
+                && controller.getStoredEU() == charge
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount(),
+            "unbound target lookup");
+    }
+
+    private void checkStartOptions(boolean visible, ForgeDirection denied) {
+        if (selectingPlayer == null) selectingPlayer = freshOwner();
+        Tester player = selectingPlayer;
+        player.deniedFace = denied;
+        click(player, x, false, "gtie.tool.selected");
+        IChatComponent wire = IChatComponent.Serializer
+            .func_150699_a(IChatComponent.Serializer.func_150696_a(player.message));
+        java.util.List<IChatComponent> parts = wire.getSiblings();
+        require(parts.size() == (visible ? 2 : 0), "unexpected MK I options " + parts);
+        if (visible) {
+            ChatComponentTranslation label = (ChatComponentTranslation) parts.get(1);
+            require(
+                "gtie.tool.can_bind".equals(label.getKey()) && label.getSiblings()
+                    .isEmpty(),
+                "one free cable");
+            checkNeighbor((ChatComponentTranslation) label.getFormatArgs()[0], "cable", EAST);
+        }
     }
 
     private void checkEarlyTerminal(int step) {
         if (step == 1) {
             place(new ItemStack(GtieMod.terminal), x - 2);
             place(new ItemStack(GtieMod.dataCable), x - 1);
+            place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x + 1, z - 1);
         }
         TerminalTile terminal = (TerminalTile) NetworkTile.loadedAt(world, x - 2, Y, z, Kind.TERMINAL);
         DataCableTile cable = DataCableTile.loadedAt(world, x - 1, Y, z);
@@ -926,6 +994,13 @@ public final class ToolSmoke {
         if (step == 5 || step == 6) cable.readFromNBT(original);
         if (step >= 7) require(registry.remove(other, rootNode), "clear offline reservation");
         if (step == 8) {
+            BaseMetaTileEntity second = (BaseMetaTileEntity) world.getTileEntity(x + 1, Y, z - 1);
+            require(
+                ((MTEIndustrialController) second.getMetaTileEntity()).readyController(actor) != null
+                    && root.readyController(actor) != null,
+                "two live controllers");
+            checkNewTarget(x + 1, false, null);
+            require(near.binding() == null && world.setBlockToAir(x + 1, Y, z - 1), "ambiguous cable stayed free");
             require(world.setBlockToAir(x - 2, Y, z) && world.setBlockToAir(x - 1, Y, z), "clear setup branch");
             System.out.println(
                 "GTIE PASS: early terminal, both protections, ambiguity, ports, owner and offline ID/position");
@@ -962,7 +1037,8 @@ public final class ToolSmoke {
                 require(root.bindCable(actor, new Pos(world.provider.dimensionId, x + i, Y, z + 1)), "bound detour");
         }
         if (step == 5 || step == 6) {
-            for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT - 1; i++) offline.add(
+            int count = IndustrialNetwork.CABLE_LIMIT - (step == 5 ? 1 : 0);
+            for (int i = 0; i < count; i++) offline.add(
                 new Node(UUID.randomUUID(), Kind.CABLE, new Pos(world.provider.dimensionId, x + i, Y + 30, z), 63));
         }
         if (step == 7)
@@ -971,10 +1047,19 @@ public final class ToolSmoke {
         require(network.topologyReady(), "completed cable preview");
         int chunks = world.getChunkProvider()
             .getLoadedChunkCount();
-        int free = network.freeSlots(actor).cables;
         long charge = controller.getStoredEU();
         ItemStack tool = owner.getHeldItem()
             .copy();
+        boolean eligible = step == 0 || step == 4 || step == 5 || step == 8;
+        ForgeDirection denied = step == 1 ? EAST : null;
+        checkNewTarget(x + 1, eligible, denied);
+        checkStartOptions(eligible, denied);
+        if (step == 6) {
+            require(network.freeSlots(actor).cables == 0, "every cable slot occupied");
+            network.unbind(actor, offline.remove(offline.size() - 1).id);
+        }
+        int free = network.freeSlots(actor).cables;
+        if (step == 5 || step == 6) require(free == 1, "only one cable fits");
         String first = (x + 1) + " " + Y + " " + z, last = (x + 2) + " " + Y + " " + z;
         boolean sensor = step == 0 || step == 1 || step == 6;
         if (sensor) click(owner, x + 3, false, step == 0 ? "gtie.tool.sensor_pair" : "gtie.tool.sensor_cable");
@@ -1003,10 +1088,13 @@ public final class ToolSmoke {
         for (Node node : offline) network.unbind(actor, node.id);
         if (step == 8) System.out.println(
             "GTIE PASS: ordered cable and cover hints, protected, closed, foreign, ambiguous, capacity and reserved");
+        if (step == 8) System.out
+            .println("GTIE PASS: new cable lookup and MK I options, duplicate paths, two roots and last slot");
     }
 
     private void checkExtensions(int step) {
         if (step == 1) place(new ItemStack(GtieMod.terminal), x + 1, z + 1);
+        if (step == 1) checkNewTarget(x + 2, true, null);
         NetworkTile terminal = NetworkTile.loadedAt(world, x + 1, Y, z + 1, Kind.TERMINAL);
         IndustrialNetwork network = near.network();
         UUID actor = owner.getUniqueID();
@@ -1078,6 +1166,7 @@ public final class ToolSmoke {
         Node sensor = new Node(sensorId, Kind.SENSOR, sensorPos(), WEST.flag);
         IndustrialNetwork network = far.network();
         require(far.connected() && NetworkSavedData.unreserved(world, sensor), "available west cover");
+        if (step == 1) checkNewTarget(x + 3, true, null);
         if (step == 2) owner.deniedFace = WEST;
         if (step == 3) machine().setOwnerUuid(stranger.getUniqueID());
         if (step == 4) network.bind(actor, sensor);
@@ -1218,8 +1307,7 @@ public final class ToolSmoke {
 
     private void checkChargeSearch() {
         if (chargeStep == 1) {
-            returningOwner = new Tester(world, owner.getGameProfile());
-            returningOwner.setPosition(x + 0.5, Y + 1, z + 0.5);
+            returningOwner = freshOwner();
         } else if (chargeStep == 4) {
             checkControllerHint(x + 2, true);
             click(stranger, x + 2, false, "gtie.tool.select");

@@ -712,6 +712,73 @@ public final class IndustrialNetworkTest {
         check(scheduler.finishTick() == 0, "Server stop");
     }
 
+    private static void controllerLookup() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork first = registry.activate(owner, root);
+        Node gap = node(Kind.CABLE, 1, 64, 0, 63);
+        NetworkRegistry.RouteAccess allow = (network, side, conductor) -> true;
+        check(
+            first.readyController(owner) == null && registry.controllerFor(owner, gap, allow) == null,
+            "Lookup cannot start a pending traversal");
+        first.beginTopologyTick(1);
+        check(
+            first.readyController(owner) == root && first.readyController(visitor) == null,
+            "Only owner may inspect controller options");
+        check(
+            root.pos.equals(registry.controllerFor(owner, gap, allow))
+                && registry.controllerFor(visitor, gap, allow) == null
+                && registry.available(gap)
+                && edits[0] == 1,
+            "Private direct lookup reserves nothing");
+        check(
+            registry.controllerFor(owner, node(Kind.CABLE, 1, 64, 1, 63), allow) == null
+                && registry.controllerFor(owner, node(Kind.CABLE, 1, 64, 0, Face.EAST.mask()), allow) == null,
+            "Dimension and source ports");
+        Node a = node(Kind.CABLE, 0, 65, 0, 63), b = node(Kind.CABLE, 1, 65, 0, 63);
+        check(
+            first.bindAdjacentCable(owner, owner, a) && first.bindAdjacentCable(owner, owner, b)
+                && first.topologyReady(),
+            "Second path to the same root");
+        check(
+            root.pos.equals(registry.controllerFor(owner, gap, allow)) && root.pos
+                .equals(registry.controllerFor(owner, gap, (n, side, feed) -> side == Face.WEST && feed == root)),
+            "Deduplicate accessible paths and skip denied contacts");
+        Node other = node(Kind.CONTROLLER, 2, 64, 0, 63);
+        IndustrialNetwork second = registry.activate(owner, other);
+        second.beginTopologyTick(1);
+        check(
+            registry.controllerFor(owner, gap, allow) == null && registry.available(gap),
+            "Two eligible controllers must not choose by iteration order");
+        check(
+            other.pos.equals(registry.controllerFor(owner, gap, (n, side, feed) -> n == second)),
+            "Only the authorized network is a choice");
+        second.deactivate();
+        check(root.pos.equals(registry.controllerFor(owner, gap, allow)), "Ignore cold controller");
+        Node sensor = node(Kind.SENSOR, 1, 64, 0, Face.UP.mask());
+        check(root.pos.equals(registry.controllerFor(owner, sensor, allow)), "Sensor follows only the installed face");
+        first.setLoaded(a.id, false);
+        check(
+            first.topologyReady() && registry.controllerFor(owner, sensor, allow) == null,
+            "A split cable cannot point to its controller");
+        Node terminal = node(Kind.TERMINAL, 1, 64, 0, 63);
+        check(root.pos.equals(registry.controllerFor(owner, terminal, allow)), "Free terminal slot");
+        for (int i = 0; i < IndustrialNetwork.TERMINAL_LIMIT; i++)
+            first.bind(owner, node(Kind.TERMINAL, 10 + i, 64, 0, 63));
+        check(
+            first.topologyReady() && registry.controllerFor(owner, terminal, allow) == null
+                && root.pos.equals(registry.controllerFor(owner, gap, allow)),
+            "Offline reservations count by type");
+        second.bind(owner, new Node(gap.id, Kind.CABLE, new Pos(0, 25, 64, 0), 63));
+        check(registry.controllerFor(owner, gap, allow) == null, "Foreign offline identity");
+        second.bind(owner, node(Kind.CABLE, 1, 64, 0, 63));
+        check(
+            registry.controllerFor(owner, node(Kind.CABLE, 1, 64, 0, 63), allow) == null,
+            "Reserved position cannot borrow a nearby controller");
+    }
+
     private static void registryReservations() {
         int[] edits = { 0 };
         NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
@@ -1957,6 +2024,7 @@ public final class IndustrialNetworkTest {
         coldRejoin();
         recoveryBudgets();
         registryReservations();
+        controllerLookup();
         liveCables();
         terminalRecovery();
         terminalCableProbe();
