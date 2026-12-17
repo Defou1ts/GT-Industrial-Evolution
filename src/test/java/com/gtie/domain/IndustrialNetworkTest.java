@@ -57,16 +57,33 @@ public final class IndustrialNetworkTest {
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, Face.EAST.mask())), "Closed cable face");
         check(!n.bindAdjacentCable(owner, owner, second), "Gap");
         check(
+            n.cableFeed(owner, first, Face.WEST) == root && n.cableFeed(other, first, Face.WEST) == null,
+            "Only the owner can trace a cable to the controller");
+        check(
+            n.cableFeed(owner, second, Face.WEST) == null
+                && n.cableFeed(owner, node(Kind.CABLE, -1, 64, 0, 63), Face.EAST) == null
+                && n.cableFeed(owner, node(Kind.CABLE, 1, 64, 0, Face.EAST.mask()), Face.WEST) == null,
+            "A gap or either closed port hides the feed");
+        check(
             n.boundNodes()
                 .size() == 1,
             "Rejected cables do not mutate the graph");
         check(n.bindAdjacentCable(owner, owner, first), "Adjacent first cable");
+        check(
+            n.cableFeed(owner, second, Face.WEST) == null && n.topologyReady()
+                && n.cableFeed(owner, second, Face.WEST) == first
+                && n.cableFeed(owner, first, Face.WEST) == null,
+            "Only a completed path feeds a new cable");
+        check(
+            n.cableFeed(owner, new Node(first.id, Kind.CABLE, second.pos, 63), Face.WEST) == null,
+            "Reserved cable identity");
         check(!n.bindAdjacentCable(owner, owner, new Node(first.id, Kind.CABLE, second.pos, 63)), "Duplicate UUID");
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, 63)), "Occupied position");
         check(n.bindAdjacentCable(owner, owner, second) && n.connected(second.id), "Cable chain");
         Node third = node(Kind.CABLE, 3, 64, 0, 63);
         n.setLoaded(first.id, false);
         check(!n.connected(second.id) && !n.bindAdjacentCable(owner, owner, third), "Disconnected segment");
+        check(n.cableFeed(owner, third, Face.WEST) == null, "A split line cannot feed a cable");
         check(empty.cables == 256 && n.freeSlots(owner).cables == 254, "Immutable counts include offline cable");
         n.setLoaded(first.id, true);
         check(n.connected(second.id), "Rejoin");
@@ -82,6 +99,7 @@ public final class IndustrialNetworkTest {
         n.bind(owner, terminal);
         n.setLoaded(terminal.id, true);
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 4, 64, 0, 63)), "No extension through terminal");
+        check(n.cableFeed(owner, node(Kind.CABLE, 4, 64, 0, 63), Face.WEST) == null, "Terminal cannot feed a cable");
         n.unbind(owner, terminal.id);
         for (int x = 3; x <= IndustrialNetwork.CABLE_LIMIT; x++) {
             for (int i = 0; i < 10 && !n.topologyReady(); i++) n.beginTopologyTick(++tick);
@@ -885,6 +903,9 @@ public final class IndustrialNetworkTest {
         check(n.bindEndpoint(owner, visitor, terminal) == BindResult.REJECTED, "No hint on foreign endpoint");
         check(n.bindEndpoint(owner, owner, terminal) == BindResult.NO_PATH, "Missing adjacent conductor");
         check(n.bindEndpoint(owner, owner, node(Kind.CABLE, 3, 64, 0, 63)) == BindResult.NO_PATH, "Cable gap");
+        check(
+            n.cableFeed(owner, cable, Face.WEST) == root && registry.available(cable),
+            "Preview preserves the candidate and registry");
         check(
             registry.available(terminal) && edits[0] == 1 && n.freeSlots(owner).terminals == 4,
             "Failed connections reserve nothing");

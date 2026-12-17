@@ -153,6 +153,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003p and NET-004j
+
+Select an MK I, then try to bind the second of two new cables. On an authorized `NO_PATH` the Configuration Tool names the first cable if it is the only neighbor that can complete the connection. Trying the Monitoring Cover facing the second cable instead gives both positions in order from the MK I. Each step still requires a separate click and server validation.
+
+The tool checks for two free cable slots, including all offline reservations. It looks at most six ways out of the second cable and six possible inputs per candidate. The input must match a loaded conductor in the selected MK I's finished traversal. Both ends of each join require matching ports and edit access. The two cables must belong to the owner and have distinct, unreserved identities and positions. The cover also needs a free identity and face. A direct connection, ambiguous choice or unavailable route leaves the existing advice intact. A cover can always indicate the block touching its face. No preview binds a block, advances traversal or reads telemetry.
+
 ## NET-003o
 
 The cable's **Ready to bind** list can also point to a Monitoring Cover. The direction is from the cable to the machine. Only the opposite machine face can meet that cable. The server checks the GT host, its owner and the installed face UUID through the same adapter used when binding. Another MK I is never a candidate. Both meeting faces need edit access and the sensor needs a free UUID, a free face and room among the MK I's 32 declarations. No energy reading is taken. To finish, use the tool on the machine edge by the cable.

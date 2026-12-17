@@ -110,6 +110,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
                     if (terminal) return terminalPathHint(player, stack, member);
+                    Node first = firstCable(player, stack, selected, member.node());
+                    if (first != null) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
                     return tell(player, "gtie.tool.no_path");
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
@@ -152,11 +154,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
                 case NO_PATH:
-                    String targetCable = (pos.x + face.offsetX) + " "
-                        + (pos.y + face.offsetY)
-                        + " "
-                        + (pos.z + face.offsetZ);
-                    return tell(player, "gtie.tool.sensor_cable", targetCable);
+                    return sensorPathHint(player, stack, selected, pos, face);
                 default:
                     return tell(player, "gtie.tool.sensor_rejected");
             }
@@ -187,37 +185,89 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return root.inspectSensor(actor, pos, face) != null ? target : null;
     }
 
-    // Only a failed, authorized binding of a new terminal can ask about a neighboring cable.
+    private static String coordinates(Pos pos) {
+        return pos.x + " " + pos.y + " " + pos.z;
+    }
+
+    private static boolean sensorPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Pos pos, ForgeDirection face) {
+        World world = player.worldObj;
+        Node sensor = GtTelemetryAdapter.sensorFacingCable(world, player.getUniqueID(), pos, face);
+        if (sensor != null && NetworkSavedData.unreserved(world, sensor)) {
+            Node last = unboundNeighbor(player, stack, sensor, face, true);
+            if (last != null) {
+                Node first = firstCable(player, stack, selected, last);
+                if (first != null && !first.id.equals(sensor.id))
+                    return tell(player, "gtie.tool.sensor_pair", coordinates(first.pos), coordinates(last.pos));
+            }
+        }
+        // The face itself identifies this position even if there is no cable or the chunk is unavailable.
+        Pos target = new Pos(pos.dimension, pos.x + face.offsetX, pos.y + face.offsetY, pos.z + face.offsetZ);
+        return tell(player, "gtie.tool.sensor_cable", coordinates(target));
+    }
+
+    /** Only suggest an order if both new cables fit and exactly one neighbor can close the gap. */
+    private static Node firstCable(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node last) {
+        UUID actor = player.getUniqueID();
+        FreeSlots slots = selected.freeSlots(actor);
+        if (slots == null || slots.cables < 2 || !NetworkSavedData.unreserved(player.worldObj, last)) return null;
+        Node first = null;
+        for (Face face : Face.values()) {
+            // A cover may already face a cable which the owner can bind directly.
+            if (selected.cableFeed(actor, last, face) != null) return null;
+            Node next = unboundNeighbor(player, stack, last, ForgeDirection.getOrientation(face.ordinal()), true);
+            if (next == null || !hasFeed(player, stack, selected, next)) continue;
+            if (first != null) return null;
+            first = next;
+        }
+        return first;
+    }
+
+    private static boolean hasFeed(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node cable) {
+        World world = player.worldObj;
+        UUID actor = player.getUniqueID();
+        for (Face face : Face.values()) {
+            Node feed = selected.cableFeed(actor, cable, face);
+            if (feed == null) continue;
+            ForgeDirection opposite = ForgeDirection.getOrientation(face.ordinal())
+                .getOpposite();
+            if (editable(player, world, cable.pos, face.ordinal(), stack)
+                && editable(player, world, feed.pos, opposite.ordinal(), stack)
+                && liveNeighbor(world, actor, selected, feed, opposite)) return true;
+        }
+        return false;
+    }
+
     private static boolean terminalPathHint(EntityPlayer player, ItemStack stack, NetworkTile tile) {
         Node terminal = tile.node();
         if (!NetworkSavedData.unreserved(player.worldObj, terminal)) return tell(player, "gtie.tool.no_path");
         Node candidate = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            Node other = unboundNeighbor(player, stack, terminal, side);
+            Node other = unboundNeighbor(player, stack, terminal, side, true);
             if (other == null) continue;
             if (candidate != null) return tell(player, "gtie.tool.no_path");
             candidate = other;
         }
         if (candidate == null) return tell(player, "gtie.tool.no_path");
-        Pos p = candidate.pos;
-        return tell(player, "gtie.tool.terminal_cable", p.x + " " + p.y + " " + p.z);
+        return tell(player, "gtie.tool.terminal_cable", coordinates(candidate.pos));
     }
 
     /** Read only loaded, reciprocal ports. A missing live link alone does not rule out an offline reservation. */
-    private static Node unboundNeighbor(EntityPlayer player, ItemStack stack, Node source, ForgeDirection side) {
+    private static Node unboundNeighbor(EntityPlayer player, ItemStack stack, Node source, ForgeDirection side,
+        boolean cableOnly) {
         if ((source.faces & side.flag) == 0) return null;
         World world = player.worldObj;
         Pos p = source.pos;
         int x = p.x + side.offsetX, y = p.y + side.offsetY, z = p.z + side.offsetZ;
         NetworkTile tile = DataCableTile.loadedAt(world, x, y, z);
-        if (tile == null && source.kind == Kind.CABLE) tile = NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL);
+        if (tile == null && cableOnly) return null;
+        if (tile == null) tile = NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL);
         ForgeDirection opposite = side.getOpposite();
         Node other;
         if (tile != null) {
             if (tile.binding() != null || !tile.ownedBy(player.getUniqueID())) return null;
             other = tile.node();
         } else {
-            if (source.kind != Kind.CABLE) return null;
             other = GtTelemetryAdapter
                 .sensorFacingCable(world, player.getUniqueID(), new Pos(p.dimension, x, y, z), opposite);
             if (other == null) return null;
@@ -255,7 +305,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (other == null) {
                 // Only a reachable conductor can extend the selected network. No speculative binding.
                 if (upstream == null) continue;
-                Node next = unboundNeighbor(player, stack, cable, side);
+                Node next = unboundNeighbor(player, stack, cable, side, false);
                 if (next == null) continue;
                 if (slots == null) slots = network.freeSlots(actor);
                 if (slots == null || !hasSlot(slots, next.kind)) continue;

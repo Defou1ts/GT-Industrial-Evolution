@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003p shows the owner which Data Cable to bind first when a click skips one link to the selected MK I. The tool gives coordinates only for a single usable route with room for both cables.
+- NET-004j shows both cable positions in binding order when the owner tries to link a Monitoring Cover across that gap. Bind each cable separately and retry the cover. Both hints support EN/RU/DE.
 - GUI-001w shows available cable, sensor and terminal slots when the owner hovers over the MK I charge. The counts include offline reservations even when a search finds no machines. Use matching client and server builds.
 - GUI-001x lets the owner right-click the MK I charge to find unloaded sensors holding slots, then right-click reset to return to the previous search. Available in EN/RU/DE.
 - NET-003o lets the owner find a Monitoring Cover ready to bind from the connected Data Cable beside it. The tool lists the direction in EN/RU/DE only when the sensor faces the cable and the selected MK I has a free sensor slot.

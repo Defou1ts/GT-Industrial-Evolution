@@ -52,6 +52,8 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
+import gregtech.api.covers.CoverPlacer;
+import gregtech.api.covers.CoverRegistry;
 import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
@@ -89,6 +91,8 @@ public final class SurvivalClientSmoke {
         OPEN_UNBOUND(TERMINAL_X, TERMINAL_Z, MK, Y),
         SELECT(-1, TOOL, Y),
         BIND_EARLY(TERMINAL_X, TERMINAL_Z, TOOL, Y),
+        COVER_GAP(0, TOOL, Y + 2),
+        CABLE_GAP(0, TOOL, Y + 1),
         BIND_CABLE(0, TOOL, Y),
         CHECK_EXTENSION(0, TOOL, Y),
         BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
@@ -145,6 +149,8 @@ public final class SurvivalClientSmoke {
         if (SurvivalPowerSmoke.RECIPE || PAGES || Boolean.getBoolean("gtie.survivalNei")) {
             actions.remove(Action.OPEN_UNBOUND);
             actions.remove(Action.BIND_EARLY);
+            actions.remove(Action.COVER_GAP);
+            actions.remove(Action.CABLE_GAP);
             actions.remove(Action.CHECK_EXTENSION);
             actions.remove(Action.PROBE);
             actions.remove(Action.PROBE_CABLE);
@@ -165,6 +171,7 @@ public final class SurvivalClientSmoke {
     private volatile int liveHints, drainedHints, fullProbes, coverOptions;
     private int probeTicks;
     private volatile int closeHints, fullHints, cableHints, pathHints, extensions, unboundCovers;
+    private volatile int firstHints, pairHints;
     private final List<Node> reservedSensors = new ArrayList<>();
     private final SurvivalSlotsSmoke slots = new SurvivalSlotsSmoke();
     private UUID disconnectedCable;
@@ -177,6 +184,16 @@ public final class SurvivalClientSmoke {
         String text = event.message.getUnformattedText();
         if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
         String position = x + " " + Y + " " + z;
+        String upper = x + " " + (Y + 1) + " " + z;
+        if (text.equals(I18n.format("gtie.tool.sensor_pair", position, upper)) && text.contains(position)
+            && text.indexOf(upper) > text.indexOf(position)) {
+            pairHints++;
+            System.out.println("GTIE PASS: localized cover order " + text);
+        }
+        if (text.equals(I18n.format("gtie.tool.cable_first", position)) && text.contains(position)) {
+            firstHints++;
+            System.out.println("GTIE PASS: localized first cable " + text);
+        }
         if (text.equals(I18n.format("gtie.tool.terminal_cable", position)) && text.contains(position)) {
             pathHints++;
             System.out.println("GTIE PASS: localized unbound cable " + text);
@@ -430,6 +447,24 @@ public final class SurvivalClientSmoke {
                     && ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner).terminals == 4,
                 "hint must not bind or open the terminal");
         }
+        if (action == Action.BIND_EARLY) prepareGap(player);
+        if (action == Action.COVER_GAP || action == Action.CABLE_GAP) {
+            DataCableTile upper = DataCableTile.loadedAt(world, x, Y + 1, z);
+            IndustrialNetwork.FreeSlots free = ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner);
+            check(
+                upper != null && upper.ownedBy(owner)
+                    && upper.binding() == null
+                    && cable.binding() == null
+                    && terminal.binding() == null
+                    && free.cables == 256
+                    && free.sensors == 32
+                    && free.terminals == 4
+                    && base.getStoredEU() == 0
+                    && player.openContainer == player.inventoryContainer,
+                "read-only cable order");
+            if (action == Action.CABLE_GAP)
+                check(world.setBlockToAir(x, Y + 2, z) && world.setBlockToAir(x, Y + 1, z), "remove test branch");
+        }
         if (action == Action.BIND_TERMINAL && unboundId != null) {
             check(unboundId.equals(terminal.nodeId()), "retry the original terminal");
             System.out.println("GTIE PASS: localized setup and path hints, original terminal bound on retry");
@@ -533,6 +568,24 @@ public final class SurvivalClientSmoke {
         }
         System.out.println("GTIE Survival: server confirmed " + action);
         confirmed = clicks;
+    }
+
+    // A temporary vertical branch above the player's cable, separate from the supplied inventory.
+    private void prepareGap(EntityPlayerMP player) {
+        World world = player.worldObj;
+        ItemStack cable = new ItemStack(GtieMod.dataCable), machine = ItemList.Machine_MV_Macerator.get(1L);
+        check(
+            world.isAirBlock(x, Y + 1, z) && world.isAirBlock(x, Y + 2, z)
+                && ((ItemBlock) cable.getItem()).placeBlockAt(cable, player, world, x, Y + 1, z, 1, 0.5F, 0.5F, 0.5F, 0)
+                && ((ItemBlock) machine.getItem())
+                    .placeBlockAt(machine, player, world, x, Y + 2, z, 1, 0.5F, 0.5F, 0.5F, 0),
+            "temporary branch");
+        BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(x, Y + 2, z);
+        host.setFrontFacing(ForgeDirection.SOUTH);
+        ItemStack cover = new ItemStack(GtieMod.monitoringCover);
+        CoverPlacer placer = CoverRegistry.getCoverPlacer(cover);
+        check(placer.isCoverPlaceable(ForgeDirection.DOWN, cover, host), "free lower face");
+        placer.placeCover(player, cover, host, ForgeDirection.DOWN);
     }
 
     private void verifyCover(World world) {
@@ -863,6 +916,8 @@ public final class SurvivalClientSmoke {
         if (!stacks(mc.thePlayer, sent)) return;
         if (sent > 0 && ((ACTIONS.get(sent - 1) == Action.OPEN_UNBOUND && !setupHint)
             || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && pathHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.COVER_GAP && pairHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.CABLE_GAP && firstHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_FULL && fullProbes == 0)
@@ -979,6 +1034,13 @@ public final class SurvivalClientSmoke {
         double dx = tx + 0.5 - mc.thePlayer.posX;
         double dz = tz + (action.onMachine() && action != Action.FIND_COVER ? 0.125 : 0.5) - mc.thePlayer.posZ;
         double dy = action.y + (top ? 1 : 0.5) - mc.thePlayer.posY;
+        if (action == Action.COVER_GAP) {
+            // Aim at the bottom edge of NORTH to inspect the hidden DOWN cover.
+            if (mc.theWorld.getBlock(tx, Y + 1, tz) != GtieMod.dataCable || mc.theWorld.isAirBlock(tx, Y + 2, tz))
+                return;
+            dz = tz - mc.thePlayer.posZ;
+            dy = action.y + 0.125 - mc.thePlayer.posY;
+        }
         mc.thePlayer.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         mc.thePlayer.rotationPitch = (float) Math.toDegrees(Math.atan2(-dy, Math.hypot(dx, dz)));
         mc.entityRenderer.getMouseOver(1F);
@@ -998,6 +1060,7 @@ public final class SurvivalClientSmoke {
         done = true;
         if (ACTIONS.contains(Action.PROBE)) {
             check(pathHints == 1 && extensions == 1, "one setup address and one extension before binding");
+            check(firstHints == 1 && pairHints == 1, "one cable order from each target");
             check(fullProbes == 1 && coverOptions == 1, "cover offered only with the last slot free");
             check(cableHints == 1, "one localized junction with the direction to MK I");
             check(unboundCovers == 1, "one north cover in the local diagnostic");

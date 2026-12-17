@@ -71,7 +71,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int setupStep, extensionStep, diagnosticStep, coverStep;
+    private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
@@ -191,6 +191,10 @@ public final class ToolSmoke {
             if (conflictWait == 4 || conflictWait == 8) checkReservedCover(conflictWait == 8);
             return false;
         }
+        if (ticks == 21 && ++gapStep <= 28) {
+            if (gapStep % 4 == 0) checkGap(gapStep / 4);
+            return false;
+        }
         if (ticks == 45) {
             // Wait out the tool cooldown with too little EU for even one poll.
             if (++lowPowerTicks < 4) return false;
@@ -281,12 +285,7 @@ public final class ToolSmoke {
                 break;
             case 21:
                 installSensor();
-                click(owner, x + 3, false, "gtie.tool.sensor_cable");
-                require(
-                    java.util.Arrays.equals(owner.args, new Object[] { (x + 2) + " " + Y + " " + z })
-                        && snapshot() == null
-                        && !far.connected(),
-                    "west repair target without binding");
+                checkGap(0);
                 break;
             case 25:
                 // Copy only the identity into a freshly placed second MK I. No live graph may be transferred.
@@ -299,10 +298,7 @@ public final class ToolSmoke {
                     .loadNBTData(original);
                 click(stranger, x, false, "gtie.tool.denied");
                 require(stranger.args.length == 0, "no slot counts for visitor");
-                click(owner, x + 2, false, "gtie.tool.no_path");
-                require(
-                    far.network() == null && root.freeSlots(owner.getUniqueID()).cables == 256,
-                    "out-of-order cable reserved a slot");
+                checkGap(8);
                 click(owner, x + 1, false, null);
                 require(!near.connected(), "rate limit");
                 break;
@@ -934,6 +930,79 @@ public final class ToolSmoke {
             System.out.println(
                 "GTIE PASS: early terminal, both protections, ambiguity, ports, owner and offline ID/position");
         }
+    }
+
+    private void checkGap(int step) {
+        UUID actor = owner.getUniqueID();
+        NetworkRegistry registry = NetworkSavedData.get(world);
+        IndustrialNetwork network = registry.networks()
+            .stream()
+            .filter(root::serves)
+            .findFirst()
+            .get();
+        NBTTagCompound original = new NBTTagCompound();
+        near.writeToNBT(original);
+        java.util.List<Node> offline = new java.util.ArrayList<>();
+        if (step == 1) owner.deniedFace = EAST;
+        if (step == 2 || step == 3) {
+            NBTTagCompound changed = (NBTTagCompound) original.copy();
+            NBTTagCompound data = changed.getCompoundTag("gtieCable");
+            if (step == 2) data.setInteger("faces", EAST.flag);
+            else {
+                UUID other = stranger.getUniqueID();
+                data.setLong("ownerMost", other.getMostSignificantBits());
+                data.setLong("ownerLeast", other.getLeastSignificantBits());
+            }
+            near.readFromNBT(changed);
+        }
+        if (step == 4) {
+            // Two different first cables reach the far cable, one via an already bound detour.
+            for (int i = 0; i <= 2; i++) place(new ItemStack(GtieMod.dataCable), x + i, z + 1);
+            for (int i = 0; i < 2; i++)
+                require(root.bindCable(actor, new Pos(world.provider.dimensionId, x + i, Y, z + 1)), "bound detour");
+        }
+        if (step == 5 || step == 6) {
+            for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT - 1; i++) offline.add(
+                new Node(UUID.randomUUID(), Kind.CABLE, new Pos(world.provider.dimensionId, x + i, Y + 30, z), 63));
+        }
+        if (step == 7)
+            offline.add(new Node(near.nodeId(), Kind.CABLE, new Pos(world.provider.dimensionId, x, Y + 30, z), 63));
+        for (Node node : offline) network.bind(actor, node);
+        require(network.topologyReady(), "completed cable preview");
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        int free = network.freeSlots(actor).cables;
+        long charge = controller.getStoredEU();
+        ItemStack tool = owner.getHeldItem()
+            .copy();
+        String first = (x + 1) + " " + Y + " " + z, last = (x + 2) + " " + Y + " " + z;
+        boolean sensor = step == 0 || step == 1 || step == 6;
+        if (sensor) click(owner, x + 3, false, step == 0 ? "gtie.tool.sensor_pair" : "gtie.tool.sensor_cable");
+        else click(owner, x + 2, false, step == 8 ? "gtie.tool.cable_first" : "gtie.tool.no_path");
+        Object[] expected = step == 0 ? new Object[] { first, last }
+            : sensor ? new Object[] { last } : step == 8 ? new Object[] { first } : new Object[0];
+        require(
+            java.util.Arrays.equals(owner.args, expected) && owner.message.getSiblings()
+                .isEmpty(),
+            "ordered private cable addresses " + step);
+        require(
+            near.binding() == null && far.binding() == null
+                && snapshot() == null
+                && network.freeSlots(actor).cables == free
+                && network.freeSlots(actor).sensors == 32
+                && registry.available(far.node())
+                && registry.available(near.node()) == (step != 7)
+                && ItemStack.areItemStacksEqual(tool, owner.getHeldItem())
+                && controller.getStoredEU() == charge
+                && world.getChunkProvider()
+                    .getLoadedChunkCount() == chunks,
+            "gap preview changed state " + step);
+        owner.deniedFace = null;
+        if (step == 2 || step == 3) near.readFromNBT(original);
+        if (step == 4) for (int i = 2; i >= 0; i--) require(world.setBlockToAir(x + i, Y, z + 1), "clear detour");
+        for (Node node : offline) network.unbind(actor, node.id);
+        if (step == 8) System.out.println(
+            "GTIE PASS: ordered cable and cover hints, protected, closed, foreign, ambiguous, capacity and reserved");
     }
 
     private void checkExtensions(int step) {

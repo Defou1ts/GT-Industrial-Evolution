@@ -131,10 +131,12 @@ public final class AssetTest {
                     || key.equals("gtie.tool.cable_split")
                     || key.equals("gtie.tool.terminal_split")
                     || key.equals("gtie.tool.terminal_cable")
+                    || key.equals("gtie.tool.cable_first")
                     || key.equals("gtie.tool.sensor_shortfall")
                     || key.equals("gtie.tool.sensor_cable")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
-                    || key.equals("gtie.power.space")) arguments = 2;
+                    || key.equals("gtie.power.space")
+                    || key.equals("gtie.tool.sensor_pair")) arguments = 2;
                 String[] values = new String[arguments];
                 for (int i = 0; i < arguments; i++) values[i] = "<arg" + i + ">";
                 String rendered = String.format(Locale.ROOT, message, (Object[]) values);

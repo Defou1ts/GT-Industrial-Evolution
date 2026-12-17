@@ -304,14 +304,29 @@ public final class IndustrialNetwork {
         }
         if (!topologyReady()) return BindResult.UPDATING;
         for (Face face : Face.values()) {
-            Node other = reciprocalNeighbor(node, face);
-            if (other != null && other.conducts() && reachable.contains(other.id)) {
+            if (reachableConductor(node, face) != null) {
                 if (existing == null) insert(node);
                 setLoaded(node.id, true);
                 return BindResult.BOUND;
             }
         }
         return BindResult.NO_PATH;
+    }
+
+    private Node reachableConductor(Node node, Face face) {
+        Node other = reciprocalNeighbor(node, face);
+        return other != null && other.conducts() && reachable.contains(other.id) ? other : null;
+    }
+
+    /** Inspect one port of a new cable without spending traversal budget or reserving either end. */
+    public Node cableFeed(UUID actor, Node cable, Face face) {
+        if (dirty || !controllerLoaded()
+            || !canEdit(actor)
+            || face == null
+            || cable == null
+            || cable.kind != Kind.CABLE
+            || !canInsert(cable)) return null;
+        return reachableConductor(cable, face);
     }
 
     public Pos controllerPosition() {
