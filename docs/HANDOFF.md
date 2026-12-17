@@ -559,11 +559,22 @@ Last dev game batch on 17 December, 05:43–05:55 UTC. Both [loopback servers](q
 
 JDK 21 passed 571 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 at 0f0a774 passed Spotless, Checkstyle, 26 JUnit tests and reobfuscation. Local JAR checks found matching language files and no test or server data. Keep #3 and #4 open. Allow space for an isolated full pack and backup before QA-001b. Real login, reconnect and BQ sync remain outstanding. The dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber.
 
+## Terminal capacity and offline reservations · 17 December 2026
+
+Baseline a8b3200 passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49987881165) after a dependency retry and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49987887061).
+
+- **GUI-001w** completed in [adab040](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/adab040cceb64d9792e4c96d11ec5c0e413ff3f6). The MK I header and tool agreed at 254/31/3 after a real chunk unload. A cable unbind changed 254/31/3 to 255/31/3 under a filter. Visitor and revoked owner received no page. Use matching builds for the new 518-byte maximum. Save formats are unchanged.
+- **GUI-001x** completed in the same commit. In [integrated Survival](qa.md#survival-client-placement), right-clicking the header from an empty search showed the unloaded sensor's address without EU. Right-click reset restored the search. One scripted reservation changed free sensors from 32 to 31 and back. Release removed the action. EN/RU/DE passed with supplied gear, 22 confirmed interactions each and matching stopped inventories, four UUIDs and 0/128/2122 EU in the MK I, macerator and buffer.
+
+Last dev game batch on 17 December, 06:45–07:05 UTC. Two loopback runs lost playerless chunks during final cleanup. ToolSmoke now keeps the terminal at the spawn boundary and clears the far blocks after checking reservation release. The [dedicated BQ run](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) passed seven recipes, twelve tasks and actual machine chunk unload/reload with Forge fake players. On 55 single-host pages local send and decode took 0.141 ms median and 0.752 ms p95. The RU [timeout](qa.md#interrupting-terminal-updates) hid the header details and 48 cells after 5 seconds without updates, then showed 2352 EU after a 5150 ms gap. The RU 17-host run passed copy and page return. All games stopped.
+
+JDK 21 passed 595 network and 13 milestone assertions. Gradle 9.3.1 on JDK 25 passed clean Spotless, Checkstyle, 26 JUnit tests and reobfuscation at adab040. JAR checks passed for EN/RU/DE and excluded test and server data. Keep #6 open. Dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber. Reserve space for isolated GTNH 2.9.0 + GTNL and a current backup before QA-001b. Real dedicated login, reconnect, BQ sync, TPS and full-pack update remain unverified.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001w · check expansion space at the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner see how many cables, sensors and terminals the MK I can still accept from the terminal header, even with no matching rows. Use the existing server slot counts including offline reservations. Verify they agree with the tool after binding and unbinding, stay independent of filters, and disappear on timeout or lost access in EN/RU/DE.
+**NET-003p · find the first missing cable binding** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When the owner tries to bind a Data Cable one step too early, show the coordinates of a single adjacent unbound cable that can already connect to the selected MK I. Check reciprocal ports, ownership, edit access, availability and capacity. Use the generic hint on ambiguous or unavailable paths. Verify EN/RU/DE, separate manual binding, no chunk load and no state changes on the failed attempt.
 
 ## Batched QA queue
 
