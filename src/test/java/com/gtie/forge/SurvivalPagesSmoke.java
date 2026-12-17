@@ -6,6 +6,7 @@ import static com.gtie.forge.SurvivalFilterSmoke.button;
 import static com.gtie.forge.SurvivalFilterSmoke.press;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +42,7 @@ final class SurvivalPagesSmoke {
     private int sequence;
     volatile boolean readyForPower, readyForRefill;
     private boolean turned, sawShrink;
+    private boolean sawSpace, clearedSpace;
     private String target;
     private TextFieldWidget search;
     private boolean focused, restored, returning;
@@ -50,6 +52,14 @@ final class SurvivalPagesSmoke {
     }
 
     boolean observe(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, boolean depleted) {
+        if (!sawSpace && message.power.stored > 8064) {
+            sawSpace = true;
+            System.out.println(
+                "GTIE PASS: MK I " + I18n.format("gtie.power.reserve", message.power.stored / 16)
+                    + " "
+                    + I18n.format("gtie.power.space", 128, message.power.stored - 8064));
+        }
+        if (sawSpace && message.power.stored <= 8064) clearedSpace = true;
         if (restored) return checkReturn(window, sync, message);
         if (message.sequence < 3) {
             observeRecovery(window, sync, message);
@@ -183,6 +193,7 @@ final class SurvivalPagesSmoke {
             button(window, translated("empty_buffer"));
             SurvivalFilterSmoke.blank(window, "no_matches");
             checkEnergy(window, -1);
+            check(sawSpace && clearedSpace, "show then clear MV space hint on the open terminal");
             System.out.println("GTIE PASS: no empty buffers reported without controller power");
             return true;
         }
@@ -420,14 +431,24 @@ final class SurvivalPagesSmoke {
     }
 
     static void checkController(GuiContainerWrapper window, TerminalProtocol message) {
-        String expected = "", detail = "";
+        String expected = "";
+        List<String> details = new ArrayList<>();
         if (message != null) {
             ControllerPower power = message.power;
             check(power != ControllerPower.UNAVAILABLE, "missing MK I reading");
             String status = power.status.name()
                 .toLowerCase(Locale.ROOT);
             expected = I18n.format("gtie.terminal.mk1." + status, power.stored);
-            detail = I18n.format("gtie.diagnostic.mk1." + status, power.stored, 8192, 16);
+            String detail = I18n.format("gtie.diagnostic.mk1." + status, power.stored, 8192, 16);
+            details.add(detail);
+            String reserve = I18n.format("gtie.power.reserve", power.stored / 16);
+            check(!reserve.equals("gtie.power.reserve"), "localized MK I reserve");
+            details.add(reserve);
+            if (power.stored > 8064) {
+                String space = I18n.format("gtie.power.space", 128, power.stored - 8064);
+                check(!space.equals("gtie.power.space"), "localized MV space");
+                details.add(space);
+            }
             check(
                 expected.contains(power.stored + " EU") && detail.contains(power.stored + " / 8192 EU"),
                 "localized MK I buffer");
@@ -437,13 +458,14 @@ final class SurvivalPagesSmoke {
             .getChildren()) {
             if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 156 || widget.getArea().ry != 5) continue;
             TextWidget<?> cell = (TextWidget<?>) widget;
+            RichTooltip tooltip = cell.getTooltip();
+            tooltip.buildTooltip();
             check(
                 SurvivalClientSmoke.labels(window)
                     .get(1)
-                    .equals(expected)
-                    && cell.getTooltip()
-                        .isAutoUpdate()
-                    && hint(cell).equals(detail),
+                    .equals(expected) && tooltip.isAutoUpdate()
+                    && (details.isEmpty() ? tooltip.isEmpty()
+                        : details.equals(((RichText) tooltip.getRichText()).getAsStrings())),
                 "MK I header and tooltip " + expected);
             return;
         }

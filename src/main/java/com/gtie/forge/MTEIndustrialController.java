@@ -132,9 +132,13 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         // GT admits the last packet even if only one EU fits. Reserve room for a full MV packet.
         if (getBaseMetaTileEntity() == null) return 1;
         long stored = getEUVar();
-        // A persisted identity must first match the server registry, even if the tile starts disabled.
-        if (invalidIdentity != null || (controllerId != null && network == null)) return 0;
+        if (inputLocked()) return 0;
         return stored >= 0 && stored <= CAPACITY - maxEUInput() ? 1 : 0;
+    }
+
+    // A persisted identity must first match the server registry, even if the tile starts disabled.
+    boolean inputLocked() {
+        return invalidIdentity != null || (controllerId != null && network == null);
     }
 
     @Override

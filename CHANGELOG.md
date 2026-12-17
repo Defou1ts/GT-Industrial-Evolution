@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-002d shows the owner how many more full ticks the MK I can pay for without fresh EU. Hover over the terminal header or sneak-right-click the controller with the Configuration Tool.
+- NET-002e shows how much buffer space to free for the next 128 EU packet. The tool also explains how to unlock input on a verified disabled MK I after restart. Both features support EN/RU/DE.
 - GUI-001q adds Empty buffer to the MV terminal. Right-click All states twice to find machines that currently report exactly 0 EU. Machines with no storage or no reading stay out of the list.
 - GUI-001r adds Lowest charge. Right-click once more to see the least charged machines first across all pages, by percentage of capacity. Both views support EN/RU/DE and require matching client and server builds.
 - GUI-001o groups sensors by a confirmed cable break in the MV terminal. Right-click a disconnected status to find all sensors affected by that break. Left-click still copies the repair coordinates. Use matching client and server builds.

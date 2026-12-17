@@ -91,6 +91,7 @@ public final class AssetTest {
                 if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
                     || key.startsWith("gtie.diagnostic.mk1.")) arguments = 3;
                 if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
+                    || key.equals("gtie.power.reserve")
                     || key.startsWith("gtie.terminal.mk1.")
                     || key.equals("gtie.terminal.fill")
                     || key.equals("gtie.terminal.break_at")
@@ -105,7 +106,8 @@ public final class AssetTest {
                     || key.equals("gtie.tool.terminal_split")
                     || key.equals("gtie.tool.sensor_shortfall")
                     || key.equals("gtie.tool.sensor_cable")) arguments = 1;
-                if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")) arguments = 2;
+                if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
+                    || key.equals("gtie.power.space")) arguments = 2;
                 String[] values = new String[arguments];
                 for (int i = 0; i < arguments; i++) values[i] = "<arg" + i + ">";
                 String rendered = String.format(Locale.ROOT, message, (Object[]) values);

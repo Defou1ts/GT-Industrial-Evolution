@@ -22,6 +22,17 @@ public final class ControllerPower {
         this.stored = stored;
     }
 
+    /** Future full debits without further input. The current paid tick has already been deducted. */
+    public long reserveTicks() {
+        return status == Status.UNAVAILABLE ? -1 : stored / COST;
+    }
+
+    /** Space still needed for one complete packet. Zero does not imply that the input is enabled. */
+    public long spaceNeeded(long packetEU) {
+        if (status == Status.UNAVAILABLE || packetEU <= 0) return -1;
+        return Math.max(0, packetEU - (CAPACITY - stored));
+    }
+
     public static ControllerPower disabled(long stored) {
         return read(false, false, stored);
     }

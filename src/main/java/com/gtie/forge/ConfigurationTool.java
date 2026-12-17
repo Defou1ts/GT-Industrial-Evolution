@@ -248,13 +248,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
             MTEIndustrialController root = (MTEIndustrialController) machine.getMetaTileEntity();
             ControllerPower power = root.powerStatus(player.getUniqueID());
             if (power == ControllerPower.UNAVAILABLE) return tell(player, "gtie.diagnostic.unavailable");
-            return tell(
-                player,
+            IChatComponent message = new ChatComponentTranslation(
                 "gtie.diagnostic.mk1." + power.status.name()
                     .toLowerCase(Locale.ROOT),
                 power.stored,
                 ControllerPower.CAPACITY,
                 ControllerPower.COST);
+            message.appendText(" ")
+                .appendSibling(new ChatComponentTranslation("gtie.power.reserve", power.reserveTicks()));
+            if (root.inputLocked()) message.appendText(" ")
+                .appendSibling(new ChatComponentTranslation("gtie.power.locked"));
+            long needed = power.spaceNeeded(root.maxEUInput());
+            if (needed > 0) message.appendText(" ")
+                .appendSibling(new ChatComponentTranslation("gtie.power.space", root.maxEUInput(), needed));
+            player.addChatComponentMessage(message);
+            return true;
         }
         return tell(player, r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle", r.storedEU, r.capacityEU);
     }

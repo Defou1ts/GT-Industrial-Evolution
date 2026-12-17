@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.item.ItemBlock;
@@ -137,11 +138,37 @@ final class CoverSmoke {
             feedback != null && ("gtie.diagnostic." + key).equals(feedback.getKey())
                 && Arrays.equals(feedback.getFormatArgs(), args),
             "covered face diagnostic " + key + " got " + feedback);
+        IChatComponent wire = IChatComponent.Serializer
+            .func_150699_a(IChatComponent.Serializer.func_150696_a(feedback));
+        List<IChatComponent> parts = wire.getSiblings();
+        int count = 0;
+        if (key.startsWith("mk1.")) {
+            checkHint(parts, count + 1, "reserve", before / 16);
+            count += 2;
+            if ("restore".equals(mode)) {
+                checkHint(parts, count + 1, "locked");
+                count += 2;
+            }
+            if (before > 8064) {
+                checkHint(parts, count + 1, "space", 128, before - 8064);
+                count += 2;
+            }
+        }
+        require(parts.size() == count, "unexpected or unauthorized MK I hints " + key);
         require(
             before == controller.getStoredEU() && active == controller.isActive()
                 && enabled == controller.isAllowedToWork(),
             "diagnostic changed power");
         System.out.println("GTIE PASS: read-only " + key + " " + Arrays.toString(args));
+    }
+
+    private static void checkHint(List<IChatComponent> parts, int index, String name, long... values) {
+        ChatComponentTranslation hint = (ChatComponentTranslation) parts.get(index);
+        require(
+            ("gtie.power." + name).equals(hint.getKey()) && Arrays.toString(hint.getFormatArgs())
+                .equals(Arrays.toString(values)),
+            "serialized MK I " + name + " " + hint);
+        System.out.println("GTIE PASS: MK I " + name + " " + Arrays.toString(values));
     }
 
     private void exerciseMachine() {

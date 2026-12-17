@@ -34,6 +34,7 @@ import com.gtie.forge.TerminalUI.PageSync;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.enums.TierEU;
 
 @SideOnly(Side.CLIENT)
 final class TerminalView {
@@ -186,13 +187,17 @@ final class TerminalView {
             label(IKey.dynamic(() -> controller(power(sync))), 156, 5, 132, INK).textAlign(Alignment.CenterRight)
                 .tooltipDynamic(t -> {
                     ControllerPower power = power(sync);
-                    if (power != ControllerPower.UNAVAILABLE) t.addLine(
+                    if (power == ControllerPower.UNAVAILABLE) return;
+                    t.addLine(
                         IKey.lang(
                             "gtie.diagnostic.mk1." + power.status.name()
                                 .toLowerCase(Locale.ROOT),
                             power.stored,
                             ControllerPower.CAPACITY,
                             ControllerPower.COST));
+                    t.addLine(IKey.lang("gtie.power.reserve", power.reserveTicks()));
+                    long needed = power.spaceNeeded(TierEU.MV);
+                    if (needed > 0) t.addLine(IKey.lang("gtie.power.space", TierEU.MV, needed));
                 })
                 .tooltipAutoUpdate(true));
         Search search = new Search(sync);

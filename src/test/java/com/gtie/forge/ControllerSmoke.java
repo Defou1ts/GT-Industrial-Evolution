@@ -251,7 +251,9 @@ public final class ControllerSmoke {
             // Net 112 EU per tick. The last full packet must take the store from 8064 to 8192.
             expect(true, (step - 13) * 112);
             if (step == 14) cover.checkDiagnostic("mk1.running", 112L, 8192L, 16L);
+            if (step == 85) cover.checkDiagnostic("mk1.running", 8064L, 8192L, 16L);
             inject(128);
+            if (step == 85) cover.checkDiagnostic("mk1.running", 8192L, 8192L, 16L);
         } else {
             expect(true, 8192 - 16);
             require(tile.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 0, "no partial packet overflow");

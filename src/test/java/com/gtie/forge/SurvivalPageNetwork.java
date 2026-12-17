@@ -83,12 +83,17 @@ final class SurvivalPageNetwork {
         int elapsed = step - 45;
         if (elapsed < 0) return false;
 
-        // Finite MV packets through the GT input. The single-machine controls test physical battery power.
-        if (elapsed < 16) check(base.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "MV packet");
-        int paid = Math.min(128, elapsed);
+        // At 8064 EU, admit one EU, then realign the balance and admit a full MV packet at the same threshold.
+        if (elapsed == 72) check(base.getStoredEU() == 8064 && base.getInputAmperage() == 1, "room for MV");
+        int voltage = elapsed < 72 || elapsed == 74 ? 128 : elapsed == 72 ? 1 : elapsed == 73 ? 31 : 0;
+        if (voltage > 0) check(base.injectEnergyUnits(ForgeDirection.DOWN, voltage, 1) == 1, "controller input");
+        if (elapsed == 72) check(base.getStoredEU() == 8065 && base.getInputAmperage() == 0, "one EU short of MV");
+        int supplied = Math.min(72, elapsed + 1) * 128 + (elapsed >= 72 ? 1 : 0)
+            + (elapsed >= 73 ? 31 : 0)
+            + (elapsed >= 74 ? 128 : 0);
+        int paid = Math.min(586, elapsed);
         check(
-            base.getStoredEU() == Math.min(16, elapsed + 1) * 128 - paid * 16
-                && base.isActive() == (elapsed > 0 && elapsed <= 128),
+            base.getStoredEU() == supplied - paid * 16 && base.isActive() == (elapsed > 0 && elapsed <= 586),
             "page fixture controller balance");
         if (elapsed == 16) {
             GtTelemetryAdapter adapter = new GtTelemetryAdapter(world, owner);
@@ -103,7 +108,7 @@ final class SurvivalPageNetwork {
                 "17 verified reporting machines");
             System.out.println("GTIE Survival: 17 live sensors on 17 owned MV macerators");
         }
-        return elapsed >= 133;
+        return elapsed >= 591;
     }
 
     void extend(int index) {

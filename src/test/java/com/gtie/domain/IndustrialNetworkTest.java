@@ -1698,13 +1698,34 @@ public final class IndustrialNetworkTest {
                 && low.status == ControllerPower.Status.LOW_POWER
                 && ready.status == ControllerPower.Status.READY,
             "Paid tick, disabled override and exact start threshold");
-        for (ControllerPower power : new ControllerPower[] { last, off, low, ready }) {
+        check(
+            ControllerPower.UNAVAILABLE.reserveTicks() == -1 && ControllerPower.UNAVAILABLE.spaceNeeded(128) == -1
+                && last.reserveTicks() == 0
+                && low.reserveTicks() == 0
+                && ready.reserveTicks() == 1
+                && off.reserveTicks() == 512
+                && off.spaceNeeded(128) == 128
+                && off.spaceNeeded(0) == -1,
+            "No reserve for invalid readings or an already paid tick");
+        for (int balance = 0; balance <= 8192; balance++) {
+            ControllerPower current = ControllerPower.read(true, true, balance);
+            long remainder = balance - current.reserveTicks() * 16;
+            if (remainder < 0 || remainder >= 16 || current.spaceNeeded(128) != Math.max(0, balance - 8064))
+                throw new AssertionError("MK I reserve or MV space at " + balance);
+        }
+        TerminalFeed feed = new TerminalFeed();
+        feed.receive(new TerminalProtocol(42, 0, page, off), 0);
+        check(feed.visible(4999).power.reserveTicks() == 512 && feed.visible(5000) == null, "Expire MK I details");
+        for (ControllerPower power : new ControllerPower[] { last, off, low, ready,
+            ControllerPower.read(true, false, 128), ControllerPower.read(true, true, 8065) }) {
             byte[] bytes = new TerminalProtocol(42, 0, page, power).encode();
             TerminalProtocol copy = TerminalProtocol.decode(bytes);
             check(
                 bytes.length == 501 && bytes.length == TerminalProtocol.MAX_BYTES
                     && copy.power.status == power.status
                     && copy.power.stored == power.stored
+                    && copy.power.reserveTicks() == power.reserveTicks()
+                    && copy.power.spaceNeeded(128) == power.spaceNeeded(128)
                     && copy.page.rows.get(0).capacity == Long.MAX_VALUE,
                 "MK I round trip");
             for (int length = 498; length <= 502; length++) {
