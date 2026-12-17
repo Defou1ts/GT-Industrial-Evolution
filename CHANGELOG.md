@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003o lets the owner find a Monitoring Cover ready to bind from the connected Data Cable beside it. The tool lists the direction in EN/RU/DE only when the sensor faces the cable and the selected MK I has a free sensor slot.
 - NET-004i lets the owner check the selected MK I's last valid EU reading at a machine. Right-click the edge by its linked Monitoring Cover with the Configuration Tool. ACTIVE and IDLE show stored EU and capacity in EN/RU/DE. Expired or interrupted readings hide both numbers.
 - NET-003n helps the owner find the MK I when the tool has no selection. Right-click a connected cable, terminal or the edge by a linked cover to get the controller coordinates in EN/RU/DE. Select it separately to change the network.
 - NET-004h lets owners find unbound Monitoring Covers hidden behind cables. Sneak-right-click the center of a GT machine face with the Configuration Tool. The local diagnostic lists unbound sides in EN/RU/DE without changing any link.

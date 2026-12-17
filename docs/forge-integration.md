@@ -153,6 +153,10 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003o
+
+The cable's **Ready to bind** list can also point to a Monitoring Cover. The direction is from the cable to the machine. Only the opposite machine face can meet that cable. The server checks the GT host, its owner and the installed face UUID through the same adapter used when binding. Another MK I is never a candidate. Both meeting faces need edit access and the sensor needs a free UUID, a free face and room among the MK I's 32 declarations. No energy reading is taken. To finish, use the tool on the machine edge by the cable.
+
 ## NET-003n
 
 Without a controller selected, right-click a connected Data Cable, terminal or machine edge by a Monitoring Cover with the Configuration Tool. The owner gets the MK I coordinates and must still select it in person. This works even when the MK I has run out of EU. Sneaking never performs the lookup.

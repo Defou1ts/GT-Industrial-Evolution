@@ -65,7 +65,18 @@ final class GtTelemetryAdapter implements TelemetryPort {
     }
 
     Node sensorAt(Pos pos, ForgeDirection side) {
-        UUID id = installedId(ownedMachine(world, pos, owner), side);
+        return sensorAt(ownedMachine(world, pos, owner), pos, side);
+    }
+
+    static Node sensorFacingCable(World world, UUID owner, Pos pos, ForgeDirection side) {
+        IGregTechTileEntity machine = ownedMachine(world, pos, owner);
+        // Using the tool on another MK I would select it, never bind a cover.
+        if (machine == null || machine.getMetaTileEntity() instanceof MTEIndustrialController) return null;
+        return sensorAt(machine, pos, side);
+    }
+
+    private static Node sensorAt(IGregTechTileEntity machine, Pos pos, ForgeDirection side) {
+        UUID id = installedId(machine, side);
         return id == null ? null : new Node(id, Kind.SENSOR, pos, side.flag);
     }
 

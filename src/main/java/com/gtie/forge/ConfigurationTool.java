@@ -211,9 +211,17 @@ public final class ConfigurationTool extends ServerInteractionItem {
         int x = p.x + side.offsetX, y = p.y + side.offsetY, z = p.z + side.offsetZ;
         NetworkTile tile = DataCableTile.loadedAt(world, x, y, z);
         if (tile == null && source.kind == Kind.CABLE) tile = NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL);
-        if (tile == null || tile.binding() != null || !tile.ownedBy(player.getUniqueID())) return null;
         ForgeDirection opposite = side.getOpposite();
-        Node other = tile.node();
+        Node other;
+        if (tile != null) {
+            if (tile.binding() != null || !tile.ownedBy(player.getUniqueID())) return null;
+            other = tile.node();
+        } else {
+            if (source.kind != Kind.CABLE) return null;
+            other = GtTelemetryAdapter
+                .sensorFacingCable(world, player.getUniqueID(), new Pos(p.dimension, x, y, z), opposite);
+            if (other == null) return null;
+        }
         if (source.id.equals(other.id) || (other.faces & opposite.flag) == 0
             || !editable(player, world, p, side.ordinal(), stack)
             || !editable(player, world, other.pos, opposite.ordinal(), stack)
@@ -250,7 +258,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 Node next = unboundNeighbor(player, stack, cable, side);
                 if (next == null) continue;
                 if (slots == null) slots = network.freeSlots(actor);
-                if (slots == null || (next.kind == Kind.CABLE ? slots.cables : slots.terminals) == 0) continue;
+                if (slots == null || !hasSlot(slots, next.kind)) continue;
                 IChatComponent option = neighborName(next.kind, side);
                 if (options == null) options = new ChatComponentTranslation("gtie.tool.can_bind", option);
                 else options.appendText(", ")
@@ -274,6 +282,19 @@ public final class ConfigurationTool extends ServerInteractionItem {
             .appendSibling(new ChatComponentTranslation("gtie.tool.cable_toward", faceName(toward)));
         if (options != null) message.appendText(" · ")
             .appendSibling(options);
+    }
+
+    private static boolean hasSlot(FreeSlots slots, Kind kind) {
+        switch (kind) {
+            case CABLE:
+                return slots.cables > 0;
+            case TERMINAL:
+                return slots.terminals > 0;
+            case SENSOR:
+                return slots.sensors > 0;
+            default:
+                return false;
+        }
     }
 
     private static IChatComponent neighborName(Kind kind, ForgeDirection side) {

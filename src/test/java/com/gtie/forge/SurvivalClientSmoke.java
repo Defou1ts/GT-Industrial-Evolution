@@ -97,10 +97,14 @@ public final class SurvivalClientSmoke {
         RECONNECT(0, TOOL, Y),
         INSTALL(0, 1, COVER, Y),
         FIND_COVER(0, 1, TOOL, Y),
+        CHECK_FULL(0, TOOL, Y),
         BIND_FULL(0, 1, TOOL, Y),
+        CHECK_COVER(0, TOOL, Y),
         BIND_SENSOR(0, 1, TOOL, Y),
         PROBE_CABLE(0, TOOL, Y),
         OPEN_SENSOR(TERMINAL_X, TERMINAL_Z, MK, Y),
+        PROBE_SENSOR(0, 1, TOOL, Y),
+        PROBE_DRAINED(0, 1, TOOL, Y),
         REPLACE(0, CABLE, Y - 1),
         REBIND(0, TOOL, Y),
         REOPEN(TERMINAL_X, TERMINAL_Z, MK, Y);
@@ -119,7 +123,11 @@ public final class SurvivalClientSmoke {
         }
 
         boolean onMachine() {
-            return this == INSTALL || this == FIND_COVER || this == BIND_FULL || this == BIND_SENSOR;
+            return this == INSTALL || this == FIND_COVER
+                || this == BIND_FULL
+                || this == BIND_SENSOR
+                || this == PROBE_SENSOR
+                || this == PROBE_DRAINED;
         }
 
         boolean sneak() {
@@ -140,14 +148,22 @@ public final class SurvivalClientSmoke {
             actions.remove(Action.CHECK_EXTENSION);
             actions.remove(Action.PROBE);
             actions.remove(Action.PROBE_CABLE);
+            actions.remove(Action.PROBE_SENSOR);
+            actions.remove(Action.PROBE_DRAINED);
             actions.remove(Action.RECONNECT);
             actions.remove(Action.FIND_COVER);
+            actions.remove(Action.CHECK_FULL);
             actions.remove(Action.BIND_FULL);
+            actions.remove(Action.CHECK_COVER);
         }
         return actions;
     }
 
     private volatile boolean setupHint, cutRequested, located;
+    private boolean checkingCover;
+    private volatile boolean probeReady;
+    private volatile int liveHints, drainedHints, fullProbes, coverOptions;
+    private int probeTicks;
     private volatile int closeHints, fullHints, cableHints, pathHints, extensions, unboundCovers;
     private final List<Node> reservedSensors = new ArrayList<>();
     private UUID disconnectedCable;
@@ -173,6 +189,16 @@ public final class SurvivalClientSmoke {
             unboundCovers++;
             System.out.println("GTIE PASS: localized hidden cover " + text);
         }
+        String faces = " · " + I18n.format("gtie.tool.linked_faces", I18n.format("gtie.tool.face.2"));
+        String reading = I18n.format("gtie.tool.sensor_reading", I18n.format("gtie.terminal.idle"), 128, 8192);
+        if (text.equals(reading + faces) && !text.contains("gtie.")) {
+            liveHints++;
+            System.out.println("GTIE PASS: localized MK I reading " + text);
+        }
+        if (text.equals(I18n.format("gtie.tool.sensor_shortfall", 16) + faces) && !text.contains("gtie.")) {
+            drainedHints++;
+            System.out.println("GTIE PASS: localized cover after depletion " + text);
+        }
         String west = I18n.format("gtie.tool.face.4");
         String controller = I18n.format("gtie.tool.neighbor.controller", west);
         String terminal = I18n.format("gtie.tool.neighbor.terminal", I18n.format("gtie.tool.face.5"));
@@ -186,10 +212,20 @@ public final class SurvivalClientSmoke {
             extensions++;
             System.out.println("GTIE PASS: localized extension " + text);
         }
+        String south = I18n.format("gtie.tool.neighbor.sensor", I18n.format("gtie.tool.face.3"));
+        String beforeBinding = I18n.format("gtie.tool.link_ok") + " · "
+            + I18n.format("gtie.tool.cable_faces", controller)
+            + ", "
+            + terminal
+            + " · "
+            + I18n.format("gtie.tool.cable_toward", west);
+        if (text.equals(beforeBinding) && !text.contains("gtie.")) fullProbes++;
+        if (text.equals(beforeBinding + " · " + I18n.format("gtie.tool.can_bind", south)) && !text.contains("gtie.")) {
+            coverOptions++;
+            System.out.println("GTIE PASS: localized cover option " + text);
+        }
         String links = I18n.format("gtie.tool.link_ok") + " · "
-            + I18n.format(
-                "gtie.tool.cable_faces",
-                I18n.format("gtie.tool.neighbor.sensor", I18n.format("gtie.tool.face.3")))
+            + I18n.format("gtie.tool.cable_faces", south)
             + ", "
             + controller
             + ", "
@@ -350,6 +386,21 @@ public final class SurvivalClientSmoke {
         }
         if (powerRequested && !depleted) depleted = PAGES ? branch.tick(pages) : power.tick(stale, repair);
         if (quests != null && depleted) quests.afterPower(player);
+        // After the original battery test, pay for eight more ticks with one isolated MV packet.
+        if (depleted && confirmed == ACTIONS.indexOf(Action.PROBE_SENSOR)
+            && player.openContainer == player.inventoryContainer
+            && player.inventory.currentItem == TOOL) {
+            BaseMetaTileEntity mk = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
+            if (probeTicks++ == 0) {
+                check(mk.getStoredEU() == 0 && mk.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "probe supply");
+            } else if (probeTicks <= 9) {
+                check(mk.isActive() && mk.getStoredEU() == 128 - 16 * (probeTicks - 1), "probe debit");
+                probeReady = true;
+            } else {
+                check(!mk.isActive() && mk.getStoredEU() == 0 && clicks > confirmed, "finite probe supply exhausted");
+            }
+            if (probeTicks <= 9) return;
+        }
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;
         Action action = ACTIONS.get(confirmed);
@@ -424,16 +475,26 @@ public final class SurvivalClientSmoke {
                     reservedSensors.add(offline);
                 }
             }
-            if (action == Action.FIND_COVER || action == Action.BIND_FULL) {
+            if (action == Action.FIND_COVER || action == Action.CHECK_FULL
+                || action == Action.BIND_FULL
+                || action == Action.CHECK_COVER) {
                 check(
-                    network.sensor(sensor) == null && root.freeSlots(owner).sensors == 0
+                    network.sensor(sensor) == null
+                        && root.freeSlots(owner).sensors == (action == Action.CHECK_COVER ? 1 : 0)
                         && base.getStoredEU() == 0
                         && reservedSensors.stream()
                             .allMatch(n -> network.sensor(n.id) == n),
                     "diagnosis and full refusal must preserve all reservations");
                 if (action == Action.BIND_FULL) network.unbind(owner, reservedSensors.remove(0).id);
             }
-            if (bound && clicks <= ACTIONS.indexOf(Action.OPEN_SENSOR) + 1) {
+            if (action == Action.PROBE_SENSOR || action == Action.PROBE_DRAINED) {
+                check(
+                    ((BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1)).getStoredEU() == 128
+                        && player.openContainer == player.inventoryContainer,
+                    "inspection without EU or GUI changes");
+            }
+            if (bound && (clicks <= ACTIONS.indexOf(Action.OPEN_SENSOR) + 1 || action == Action.PROBE_SENSOR
+                || action == Action.PROBE_DRAINED)) {
                 Snapshot sample = root.sensorSnapshot(owner, sensor);
                 check(
                     network.connected(sensor) && sample != null
@@ -795,6 +856,8 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && pathHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.CHECK_FULL && fullProbes == 0)
+            || (ACTIONS.get(sent - 1) == Action.CHECK_COVER && coverOptions == 0)
             || (ACTIONS.get(sent - 1) == Action.FIND_COVER && unboundCovers == 0)
             || (ACTIONS.get(sent - 1) == Action.BIND_FULL && fullHints == 0))) return;
         if (emptyChecked && ACTIONS.contains(Action.PROBE)) {
@@ -806,8 +869,17 @@ public final class SurvivalClientSmoke {
             checkGuide(mc.thePlayer, COVER, "monitoring_cover");
             checkGuide(mc.thePlayer, TOOL, "configuration_tool");
         }
+        if (checkingCover) {
+            if (sent > ACTIONS.indexOf(Action.PROBE_SENSOR) && liveHints == 0) return;
+            if (sent == ACTIONS.size()) {
+                if (drainedHints == 0) return;
+                check(liveHints == 1 && drainedHints == 1, "one cover reading and one shortfall");
+                finish(mc);
+                return;
+            }
+        }
         if ((!emptyChecked && sent == ACTIONS.indexOf(Action.OPEN_EMPTY) + 1)
-            || (!replacing && sent == ACTIONS.indexOf(Action.OPEN_SENSOR) + 1)
+            || (!replacing && !checkingCover && sent == ACTIONS.indexOf(Action.OPEN_SENSOR) + 1)
             || sent == ACTIONS.size()) {
             if (!(mc.thePlayer.openContainer instanceof ModularContainer)
                 || !(mc.currentScreen instanceof GuiContainerWrapper)) return;
@@ -859,7 +931,10 @@ public final class SurvivalClientSmoke {
                     && mc.theWorld.getBlock(x, Y, z) == GtieMod.dataCable
                     && mc.theWorld.getBlock(x + TERMINAL_X, Y, z + TERMINAL_Z) == GtieMod.terminal,
                 "client blocks after server confirmation");
-            if (quests == null) finish(mc);
+            if (ACTIONS.contains(Action.PROBE_SENSOR)) {
+                checkingCover = true;
+                mc.thePlayer.closeScreen();
+            } else if (quests == null) finish(mc);
             else reviewing = true;
             return;
         }
@@ -872,6 +947,7 @@ public final class SurvivalClientSmoke {
             KeyBinding.onTick(mc.gameSettings.keyBindsHotbar[action.slot].getKeyCode());
             return;
         }
+        if (action == Action.PROBE_SENSOR && !probeReady) return;
         int tx = x + action.offset, tz = z + action.depth;
         // The cable hides NORTH. Aim at the top center for diagnosis and at the northern strip for cover edits.
         // In the repair layout the terminal stands in front of the controller.
@@ -898,6 +974,7 @@ public final class SurvivalClientSmoke {
         done = true;
         if (ACTIONS.contains(Action.PROBE)) {
             check(pathHints == 1 && extensions == 1, "one setup address and one extension before binding");
+            check(fullProbes == 1 && coverOptions == 1, "cover offered only with the last slot free");
             check(cableHints == 1, "one localized junction with the direction to MK I");
             check(unboundCovers == 1, "one north cover in the local diagnostic");
             check(fullHints == 1, "one localized sensor capacity message");

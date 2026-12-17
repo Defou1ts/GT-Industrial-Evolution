@@ -71,7 +71,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int setupStep, extensionStep, diagnosticStep;
+    private int setupStep, extensionStep, diagnosticStep, coverStep;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
@@ -178,6 +178,10 @@ public final class ToolSmoke {
         }
         if (ticks == 37 && ++extensionStep <= 16) {
             if (extensionStep % 4 == 0) checkExtensions(extensionStep / 4);
+            return false;
+        }
+        if (ticks == 41 && ++coverStep <= 16) {
+            if (coverStep % 4 == 0) checkCoverExtension(coverStep / 4);
             return false;
         }
         if (ticks == 21 && ++conflictWait <= 8) {
@@ -961,6 +965,48 @@ public final class ToolSmoke {
             for (Node slot : reserved) network.unbind(actor, slot.id);
             require(world.setBlockToAir(x + 1, Y, z + 1), "remove unbound terminal");
             System.out.println("GTIE PASS: extension SOUTH terminal and EAST cable, both protections and terminal cap");
+        }
+    }
+
+    private void checkCoverExtension(int step) {
+        UUID actor = owner.getUniqueID();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        long charge = controller.getStoredEU();
+        Node sensor = new Node(sensorId, Kind.SENSOR, sensorPos(), WEST.flag);
+        IndustrialNetwork network = far.network();
+        require(far.connected() && NetworkSavedData.unreserved(world, sensor), "available west cover");
+        if (step == 2) owner.deniedFace = WEST;
+        if (step == 3) machine().setOwnerUuid(stranger.getUniqueID());
+        if (step == 4) network.bind(actor, sensor);
+        click(owner, x + 2, false, "gtie.tool.link_ok");
+        IChatComponent reply = IChatComponent.Serializer
+            .func_150699_a(IChatComponent.Serializer.func_150696_a(owner.message));
+        java.util.List<IChatComponent> parts = reply.getSiblings();
+        if (step == 1) {
+            require(parts.size() == 6, "connection, direction and cover");
+            ChatComponentTranslation ready = (ChatComponentTranslation) parts.get(5);
+            require(
+                "gtie.tool.can_bind".equals(ready.getKey()) && ready.getSiblings()
+                    .isEmpty(),
+                "one bind option");
+            checkNeighbor((ChatComponentTranslation) ready.getFormatArgs()[0], "sensor", EAST);
+        } else require(
+            !IChatComponent.Serializer.func_150696_a(reply)
+                .contains("gtie.tool.can_bind"),
+            "protected, foreign or reserved cover visible");
+        require(
+            !network.isLoaded(sensorId) && network.sensorCount() == (step == 4 ? 1 : 0)
+                && sensorId.equals(cover().nodeId())
+                && charge == controller.getStoredEU()
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount(),
+            "cable probe changed the cover or world");
+        owner.deniedFace = null;
+        if (step == 3) machine().setOwnerUuid(actor);
+        if (step == 4) {
+            network.unbind(actor, sensorId);
+            System.out.println("GTIE PASS: EAST cover offered only when editable, owned and unreserved");
         }
     }
 
