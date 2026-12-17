@@ -28,6 +28,7 @@ import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.FreeSlots;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
 import com.gtie.domain.TerminalPage.Location;
@@ -189,13 +190,13 @@ final class TerminalView {
     static void populate(ModularPanel panel, PageSync sync) {
         panel.child(ButtonWidget.panelCloseButton());
         panel.child(label(IKey.lang("tile.gtie.industrial_terminal.name"), 8, 5, 144, INK));
+        Search search = new Search(sync);
         panel.child(
-            new ControllerCell(sync).pos(156, 5)
+            new ControllerCell(sync, search).pos(156, 5)
                 .size(132, 10)
                 .color(INK)
                 .shadow(false)
                 .textAlign(Alignment.CenterRight));
-        Search search = new Search(sync);
         panel.child(
             search.pos(6, 17)
                 .size(136, 16));
@@ -334,17 +335,23 @@ final class TerminalView {
 
     private static final class ControllerCell extends CopyCell {
 
+        private static final TerminalQuery UNLOADED = TerminalQuery.of("", State.UNLOADED);
+        private final Search search;
         private String shown;
+        private int shownUnloaded;
 
-        ControllerCell(PageSync sync) {
+        ControllerCell(PageSync sync, Search search) {
             super(sync, IKey.dynamic(() -> controller(power(sync))), 132);
+            this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();
-                Location location = target(now);
+                TerminalProtocol view = target(now);
+                Location location = view == null ? null : view.controller;
                 String current = location == null ? null : location.coordinates();
                 if (current == null || !current.equals(shown)) feedback = null;
                 shown = current;
-                ControllerPower power = power(sync);
+                shownUnloaded = 0;
+                ControllerPower power = view == null ? power(sync) : view.power;
                 if (power == ControllerPower.UNAVAILABLE) return;
                 t.addLine(
                     IKey.lang(
@@ -357,6 +364,14 @@ final class TerminalView {
                 long needed = power.spaceNeeded(TierEU.MV);
                 if (needed > 0) t.addLine(IKey.lang("gtie.power.space", TierEU.MV, needed));
                 if (shown != null) {
+                    FreeSlots slots = view.slots;
+                    if (slots != null) {
+                        t.addLine(IKey.lang("gtie.terminal.free_slots", slots.cables, slots.sensors, slots.terminals));
+                        if (slots.unloadedSensors > 0 && !UNLOADED.equals(sync.feed.query())) {
+                            shownUnloaded = slots.unloadedSensors;
+                            t.addLine(IKey.lang("gtie.terminal.show_unloaded", shownUnloaded));
+                        }
+                    }
                     t.addLine(IKey.lang("gtie.terminal.controller_at", shown));
                     addOffset(t, location);
                     t.addLine(prompt(now, "gtie.terminal.copy"));
@@ -364,22 +379,28 @@ final class TerminalView {
             }).tooltipAutoUpdate(true);
         }
 
-        private Location target(long now) {
+        private TerminalProtocol target(long now) {
             Minecraft mc = Minecraft.getMinecraft();
             if (!sync.isValid() || mc.thePlayer == null
                 || mc.thePlayer.openContainer != sync.getSyncManager()
                     .getContainer())
                 return null;
-            return sync.feed.controllerTarget(now);
+            return sync.feed.controllerDetails(now);
         }
 
         @Override
         public Result onMousePressed(int button) {
-            if (button != 0) return Result.IGNORE;
             // Never substitute a new address between drawing the tooltip and receiving the click.
-            Location current = target(PageSync.now());
-            if (current != null && current.coordinates()
-                .equals(shown)) return copy(shown);
+            TerminalProtocol current = target(PageSync.now());
+            if (current != null && current.controller.coordinates()
+                .equals(shown)) {
+                if (button == 0) return copy(shown);
+                if (button == 1 && shownUnloaded > 0
+                    && current.slots != null
+                    && current.slots.unloadedSensors == shownUnloaded
+                    && search.focus(UNLOADED)) return Result.SUCCESS;
+                return Result.IGNORE;
+            }
             shown = null;
             feedback = null;
             return Result.IGNORE;

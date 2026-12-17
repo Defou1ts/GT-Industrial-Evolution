@@ -170,9 +170,15 @@ final class TerminalSession {
             query);
         if (snapshot == null) return;
         page = snapshot.index;
+        UUID actor = player.getUniqueID();
         sender.accept(
-            new TerminalProtocol(nonce, sequence, snapshot, root.powerStatus(player.getUniqueID()), controller)
-                .encode());
+            new TerminalProtocol(
+                nonce,
+                sequence,
+                snapshot,
+                root.powerStatus(actor),
+                controller,
+                network.freeSlots(actor)).encode());
         if (NetworkMilestone.DIAGNOSE.listener != null) snapshot.recordDisconnections();
         if (NetworkMilestone.TELEMETRY.listener != null && observation.sent(snapshot)) {
             NetworkMilestone.TELEMETRY.fire(root, player.getUniqueID());

@@ -397,23 +397,25 @@ public final class IndustrialNetwork {
     /** One bounded pass over declarations. Offline nodes still occupy their reserved slots. */
     public static final class FreeSlots {
 
-        public final int cables, sensors, terminals;
+        public final int cables, sensors, terminals, unloadedSensors;
 
-        private FreeSlots(Iterable<Node> nodes) {
-            int c = CABLE_LIMIT, s = MACHINE_LIMIT, t = TERMINAL_LIMIT;
-            for (Node node : nodes) {
-                if (node.kind == Kind.CABLE) c--;
-                else if (node.kind == Kind.SENSOR) s--;
-                else if (node.kind == Kind.TERMINAL) t--;
-            }
-            cables = c;
-            sensors = s;
-            terminals = t;
+        FreeSlots(int cables, int sensors, int terminals, int unloadedSensors) {
+            this.cables = cables;
+            this.sensors = sensors;
+            this.terminals = terminals;
+            this.unloadedSensors = unloadedSensors;
         }
     }
 
     public FreeSlots freeSlots(UUID actor) {
-        return canEdit(actor) && controllerLoaded() ? new FreeSlots(nodes.values()) : null;
+        if (!canEdit(actor) || !controllerLoaded()) return null;
+        int cables = CABLE_LIMIT, terminals = TERMINAL_LIMIT, unloaded = 0;
+        for (Node node : nodes.values()) {
+            if (node.kind == Kind.CABLE) cables--;
+            else if (node.kind == Kind.TERMINAL) terminals--;
+            else if (node.kind == Kind.SENSOR && !isLoaded(node.id)) unloaded++;
+        }
+        return new FreeSlots(cables, MACHINE_LIMIT - sensorCount(), terminals, unloaded);
     }
 
     private boolean hasRoom(Kind kind) {

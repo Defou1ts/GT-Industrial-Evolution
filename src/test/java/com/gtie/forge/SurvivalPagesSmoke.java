@@ -209,7 +209,7 @@ final class SurvivalPagesSmoke {
         return false;
     }
 
-    private static void back(GuiContainerWrapper window, PageSync sync) {
+    static void back(GuiContainerWrapper window, PageSync sync) {
         RichTooltip tooltip = button(window, "x").getTooltip();
         tooltip.buildTooltip();
         check(
@@ -514,7 +514,7 @@ final class SurvivalPagesSmoke {
     }
 
     static void copyController(GuiContainerWrapper window, TerminalProtocol message, String address) {
-        TextWidget<?> cell = checkController(window, message, message.controller);
+        TextWidget<?> cell = checkController(window, message, message);
         if (!CLIPBOARD) return;
         GuiScreen.setClipboardString("untouched");
         Interactable header = (Interactable) cell;
@@ -540,7 +540,12 @@ final class SurvivalPagesSmoke {
     }
 
     static TextWidget<?> checkController(GuiContainerWrapper window, TerminalProtocol message,
-        TerminalPage.Location target) {
+        TerminalProtocol target) {
+        return checkController(window, message, target, false);
+    }
+
+    static TextWidget<?> checkController(GuiContainerWrapper window, TerminalProtocol message, TerminalProtocol target,
+        boolean listingUnloaded) {
         String expected = "";
         List<String> details = new ArrayList<>();
         if (message != null) {
@@ -560,7 +565,22 @@ final class SurvivalPagesSmoke {
                 details.add(space);
             }
             if (target != null) {
-                String address = target.coordinates();
+                check(target == message && target.slots != null, "same page with MK I counts");
+                String counts = I18n.format(
+                    "gtie.terminal.free_slots",
+                    target.slots.cables,
+                    target.slots.sensors,
+                    target.slots.terminals);
+                check(counts.contains(Integer.toString(target.slots.cables)), "localized slot counts");
+                details.add(counts);
+                if (target.slots.unloadedSensors > 0 && !listingUnloaded) {
+                    String prompt = I18n.format("gtie.terminal.show_unloaded", target.slots.unloadedSensors);
+                    check(
+                        prompt.contains(Integer.toString(target.slots.unloadedSensors)),
+                        "localized reservation hint");
+                    details.add(prompt);
+                }
+                String address = target.controller.coordinates();
                 String location = I18n.format("gtie.terminal.controller_at", address);
                 check(location.contains(address), "localized MK I address");
                 details.add(location);
@@ -576,6 +596,9 @@ final class SurvivalPagesSmoke {
             .getChildren()) {
             if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 156 || widget.getArea().ry != 5) continue;
             TextWidget<?> cell = (TextWidget<?>) widget;
+            if (target == null) check(
+                ((Interactable) cell).onMousePressed(1) == Interactable.Result.IGNORE,
+                "old reservation shortcut");
             if (target == null && CLIPBOARD) {
                 // Try the previously drawn address before rebuilding the tooltip.
                 GuiScreen.setClipboardString("untouched");
@@ -592,7 +615,7 @@ final class SurvivalPagesSmoke {
                     .equals(expected) && tooltip.isAutoUpdate()
                     && (details.isEmpty() ? tooltip.isEmpty()
                         : details.equals(((RichText) tooltip.getRichText()).getAsStrings())),
-                "MK I header and tooltip " + expected);
+                "MK I header and tooltip " + expected + " " + details);
             return cell;
         }
         throw new AssertionError("Missing MK I header");

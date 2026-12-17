@@ -1674,6 +1674,7 @@ public final class IndustrialNetworkTest {
         terminalFilters(n, owner, terminal.id, first);
         controllerReadout(n, owner, other, first);
         controllerLocation(first, second);
+        controllerSlots(first, full, empty);
         byte[] packet = new TerminalProtocol(42, 1, first).encode();
         TerminalProtocol decoded = TerminalProtocol.decode(packet);
         check(
@@ -1732,6 +1733,21 @@ public final class IndustrialNetworkTest {
             tail.rows.size() == 1 && tail.rows.get(0).state == State.UNLOADED
                 && TerminalProtocol.decode(new TerminalProtocol(42, 2, tail).encode()).page.rows.size() == 1,
             "Offline partial page");
+        IndustrialNetwork.FreeSlots available = n.freeSlots(owner);
+        check(
+            available.sensors == 15 && available.unloadedSensors == 1 && full.sensors == 0 && full.unloadedSensors == 0,
+            "Offline reservations and immutable counts");
+        TerminalPage.Location location = new TerminalPage.Location(root.pos);
+        check(
+            TerminalProtocol.decode(
+                new TerminalProtocol(42, 2, tail, ControllerPower.disabled(0), location, available)
+                    .encode()).slots.unloadedSensors
+                == 1,
+            "Offline row on second page");
+        check(
+            TerminalProtocol.decode(
+                new TerminalProtocol(42, 2, tail, ControllerPower.disabled(0), location, full).encode()) == null,
+            "Offline row requires a reservation");
         TerminalQuery missing = TerminalQuery.select("", Filter.NO_READING, null);
         TerminalPage offline = TerminalPage.read(n, owner, terminal.id, 1, 114, a -> a.pos.x != 17, missing);
         check(
@@ -1814,13 +1830,55 @@ public final class IndustrialNetworkTest {
         }
     }
 
+    private static void controllerSlots(TerminalPage first, IndustrialNetwork.FreeSlots full, TerminalPage empty) {
+        ControllerPower power = ControllerPower.disabled(0);
+        TerminalPage.Location root = new TerminalPage.Location(1, 64, -2);
+        byte[] packet = new TerminalProtocol(17, 0, first, power, root, full).encode();
+        TerminalProtocol decoded = TerminalProtocol.decode(packet);
+        check(
+            packet.length == 518 && TerminalProtocol.MAX_BYTES == packet.length
+                && decoded.slots.cables == 224
+                && decoded.slots.sensors == 0
+                && decoded.slots.terminals == 0
+                && decoded.slots.unloadedSensors == 0,
+            "Full page and fully reserved terminal and sensor slots");
+        for (int size = 513; size <= 519; size++) {
+            if (size != packet.length) check(
+                TerminalProtocol.decode(java.util.Arrays.copyOf(packet, size)) == null,
+                "Slot flag fixes trailer length");
+        }
+        for (int[] invalid : new int[][] { { 0, -1 }, { 0, 1 }, { 2, -1 }, { 2, 1 }, { 3, -1 }, { 3, 4 }, { 4, -1 },
+            { 4, 17 }, { 4, 33 } }) {
+            byte[] bad = packet.clone();
+            bad[513 + invalid[0]] = (byte) invalid[1];
+            check(TerminalProtocol.decode(bad) == null, "Impossible count or mismatch with selected rows");
+        }
+        byte[] bare = new TerminalProtocol(17, 0, empty, ControllerPower.UNAVAILABLE, root, full).encode();
+        check(bare.length == 18 && TerminalProtocol.decode(bare).slots == null, "No counts for invalid controller");
+        byte[] forged = java.util.Arrays.copyOf(bare, 23);
+        forged[16] |= 0x10;
+        check(TerminalProtocol.decode(forged) == null, "No standalone slot trailer");
+        TerminalFeed feed = new TerminalFeed();
+        feed.receive(decoded, 0);
+        feed.select(TerminalQuery.of("123", null));
+        check(feed.request(1) != null && feed.controllerDetails(1) == null, "No counts from old selection");
+        IndustrialNetwork.FreeSlots offline = new IndustrialNetwork.FreeSlots(256, 0, 3, 32);
+        feed.receive(TerminalProtocol.decode(new TerminalProtocol(17, 1, empty, power, root, offline).encode()), 2);
+        check(
+            feed.controllerDetails(5001).slots.cables == 256 && feed.controllerDetails(5001).slots.unloadedSensors == 32
+                && feed.controllerDetails(5002) == null,
+            "Empty search retains all offline slots until timeout");
+        feed.receive(new TerminalProtocol(17, 1, empty, power, root), 5003);
+        check(feed.controllerDetails(5003).slots == null, "Legacy update drops previous counts");
+    }
+
     private static void controllerLocation(TerminalPage first, TerminalPage second) {
         ControllerPower power = ControllerPower.disabled(0);
         TerminalPage.Location root = new TerminalPage.Location(-30000000, 255, 29999999);
         byte[] bytes = new TerminalProtocol(17, 0, first, power, root).encode();
         TerminalProtocol page = TerminalProtocol.decode(bytes);
         check(
-            bytes.length == 513 && bytes.length == TerminalProtocol.MAX_BYTES
+            bytes.length == 513 && page.slots == null
                 && page.page.index == 0
                 && page.page.rows.size() == 16
                 && page.power.stored == 0
@@ -1848,37 +1906,30 @@ public final class IndustrialNetworkTest {
         feed.receive(page, 0);
         check(
             root.coordinates()
-                .equals(
-                    feed.controllerTarget(0)
-                        .coordinates()),
+                .equals(feed.controllerDetails(0).controller.coordinates()),
             "Disabled MK I is still locatable");
         check(
-            feed.turn(1, 1) && feed.controllerTarget(1) == null
+            feed.turn(1, 1) && feed.controllerDetails(1) == null
                 && feed.request(1) != null
-                && feed.controllerTarget(2) == null,
+                && feed.controllerDetails(2) == null,
             "Pending turn cannot copy the controller");
         feed.receive(TerminalProtocol.decode(new TerminalProtocol(17, 1, second, power, root).encode()), 3);
         check(
             root.coordinates()
-                .equals(
-                    feed.controllerTarget(3)
-                        .coordinates()),
+                .equals(feed.controllerDetails(3).controller.coordinates()),
             "Restore after turn");
         feed.select(TerminalQuery.of("123", null));
         check(
-            feed.controllerTarget(4) == null && feed.request(201) != null && feed.controllerTarget(202) == null,
+            feed.controllerDetails(4) == null && feed.request(201) != null && feed.controllerDetails(202) == null,
             "Hide MK I address during search");
         TerminalPage empty = new TerminalPage(0, 0, java.util.Collections.emptyList());
         feed.receive(TerminalProtocol.decode(new TerminalProtocol(17, 2, empty, power, root).encode()), 203);
         check(
             root.coordinates()
-                .equals(
-                    feed.controllerTarget(5202)
-                        .coordinates())
-                && feed.controllerTarget(5203) == null,
+                .equals(feed.controllerDetails(5202).controller.coordinates()) && feed.controllerDetails(5203) == null,
             "Empty page expires at five seconds");
         feed.receive(new TerminalProtocol(17, 2, empty, power), 5204);
-        check(feed.controllerTarget(5204) == null, "A legacy power update clears the location");
+        check(feed.controllerDetails(5204) == null, "A legacy power update clears the location");
     }
 
     public static void main(String[] args) {

@@ -44,7 +44,7 @@ import gregtech.api.covers.CoverRegistry;
 import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
-/** Single-run fixture. Only this disposable test explicitly prepares and reloads its two non-spawn chunks. */
+/** Single-run fixture. Only this disposable test explicitly prepares and reloads the machine chunk. */
 public final class ToolSmoke {
 
     private final WorldServer world;
@@ -81,7 +81,10 @@ public final class ToolSmoke {
     ToolSmoke(WorldServer world, QuestSmoke quests) {
         this.world = world;
         ChunkCoordinates spawn = world.getSpawnPoint();
-        x = ((spawn.posX >> 4) + 32) * 16 + 14;
+        // ChunkProviderServer keeps centers up to 128 blocks from spawn. Straddle its east boundary
+        // so autosave cannot evict the terminal while the adjacent machine chunk is tested offline.
+        int lastSpawnChunk = (spawn.posX + 128 - 8) >> 4;
+        x = lastSpawnChunk * 16 + 14;
         z = (spawn.posZ >> 4) * 16 + 8;
         world.theChunkProviderServer.loadChunk(x >> 4, z >> 4);
         world.theChunkProviderServer.loadChunk((x + 2) >> 4, z >> 4);
@@ -445,6 +448,17 @@ public final class ToolSmoke {
                     "lost declarations on unload");
                 require(!declared.isLoaded(farId) && !declared.isLoaded(sensorId), "live reservations after unload");
                 checkSlots(254, 31, 3);
+                TerminalProtocol reserved = openTerminal().page(owner, null);
+                require(
+                    reserved != null && reserved.slots != null
+                        && java.util.Arrays.equals(
+                            owner.args,
+                            new Object[] { reserved.slots.cables, reserved.slots.sensors, reserved.slots.terminals })
+                        && reserved.slots.unloadedSensors == 1
+                        && reserved.page.rows.get(0).state == State.UNLOADED,
+                    "terminal and tool agree after real chunk unload");
+                owner.openContainer = owner.inventoryContainer;
+                System.out.println("GTIE PASS: terminal matches tool 254/31/3 with one unloaded sensor");
                 require(near.connected(), "near cable also disconnected");
                 require(snapshot() == null && !world.blockExists(x + 3, Y, z), "unloaded sensor");
                 require(
@@ -622,6 +636,7 @@ public final class ToolSmoke {
                 expect(State.IDLE);
                 grouped = openTerminal();
                 TerminalProtocol live = grouped.page(owner, null);
+                checkTerminalSlots(live, 254);
                 missingQuery = live.request(
                     TerminalQuery.select(
                         live.page.rows.get(0)
@@ -636,6 +651,7 @@ public final class ToolSmoke {
                 expect(State.DISCONNECTED);
                 require(grouped.page(stranger, missingQuery) == null, "private missing readings");
                 TerminalProtocol split = grouped.page(owner, missingQuery);
+                checkTerminalSlots(split, 255);
                 require(
                     split.sequence == 1 && split.page.total == 1
                         && split.page.rows.get(0).removedCable != null
@@ -685,6 +701,9 @@ public final class ToolSmoke {
                             new Node(farId, Kind.CABLE, new Pos(world.provider.dimensionId, x + 2, Y, z), 63))
                         == null,
                     "leaked cable reservation");
+                // The playerless far chunk can unload again during the replacement controller's startup.
+                require(machine().detachCover(ForgeDirection.WEST) != null, "cleanup cover");
+                for (int i = 3; i >= 2; --i) require(world.setBlockToAir(x + i, Y, z), "far cleanup");
                 placeController();
                 break;
             case 164:
@@ -693,10 +712,9 @@ public final class ToolSmoke {
                 click(owner, x + 1, false, "gtie.tool.select");
                 require(!near.connected(), "replaced controller invalidates selection");
                 MinecraftForge.EVENT_BUS.unregister(this);
-                require(machine().detachCover(ForgeDirection.WEST) != null, "cleanup cover");
                 System.out.println(
                     "GTIE PASS: server polling, protected sensor binding, split, owner, replacement and unload");
-                for (int i = 3; i >= -1; --i) require(world.setBlockToAir(x + i, Y, z), "cleanup");
+                for (int i = 1; i >= -1; --i) require(world.setBlockToAir(x + i, Y, z), "near cleanup");
                 System.out.println(
                     "GTIE PASS: tool authorization, split/rejoin, chunk unload/reload and replacement, wait ticks "
                         + waiting);
@@ -826,6 +844,21 @@ public final class ToolSmoke {
                     && GtieMod.TELEMETRY.tick() - sample.tick <= 1,
                 "live macerator telemetry");
         } else require(sample.reading == null, "stale value");
+    }
+
+    private void checkTerminalSlots(TerminalProtocol message, int cables) {
+        IndustrialNetwork.FreeSlots selected = root.freeSlots(owner.getUniqueID());
+        require(
+            message != null && message.slots != null
+                && message.slots.cables == cables
+                && message.slots.sensors == 31
+                && message.slots.terminals == 3
+                && message.slots.unloadedSensors == 0
+                && selected.cables == message.slots.cables
+                && selected.sensors == message.slots.sensors
+                && selected.terminals == message.slots.terminals,
+            "live terminal slots disagree with selection");
+        System.out.println("GTIE PASS: terminal matches MK I " + cables + "/31/3");
     }
 
     private void checkSlots(int cables, int sensors, int terminals) {

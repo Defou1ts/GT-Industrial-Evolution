@@ -104,6 +104,7 @@ public final class AssetTest {
                         .isEmpty());
                 int arguments = 0;
                 if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
+                    || key.equals("gtie.terminal.free_slots")
                     || key.equals("gtie.tool.sensor_reading")
                     || key.startsWith("gtie.diagnostic.mk1.")) arguments = 3;
                 if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
@@ -112,6 +113,7 @@ public final class AssetTest {
                     || key.equals("gtie.terminal.fill")
                     || key.equals("gtie.terminal.break_at")
                     || key.equals("gtie.terminal.controller_at")
+                    || key.equals("gtie.terminal.show_unloaded")
                     || key.equals("gtie.terminal.cover_side")
                     || key.equals("gtie.terminal.offset")
                     || key.startsWith("gtie.terminal.offset.")

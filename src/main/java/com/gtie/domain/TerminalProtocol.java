@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.FreeSlots;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Location;
 import com.gtie.domain.TerminalPage.Row;
@@ -21,7 +22,11 @@ public final class TerminalProtocol {
     // Mark extended pages explicitly so a truncated update cannot pass for a legacy page.
     private static final int WITH_POWER = 0x40, POWER_BYTES = 3;
     private static final int WITH_CONTROLLER = 0x20, CONTROLLER_BYTES = 12;
-    public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES + POWER_BYTES + CONTROLLER_BYTES;
+    private static final int WITH_SLOTS = 0x10, SLOT_BYTES = 5;
+    public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES
+        + POWER_BYTES
+        + CONTROLLER_BYTES
+        + SLOT_BYTES;
     // Tagged rows reuse the 16-byte payload of non-reporting sensors. Untagged pages stay compatible.
     private static final int WITH_DETAIL = 0x40;
     private static final State[] STATES = State.values();
@@ -32,6 +37,7 @@ public final class TerminalProtocol {
     public final TerminalPage page;
     public final ControllerPower power;
     public final Location controller;
+    public final FreeSlots slots;
 
     public TerminalProtocol(long nonce, long sequence, TerminalPage page) {
         this(nonce, sequence, page, ControllerPower.UNAVAILABLE);
@@ -42,11 +48,17 @@ public final class TerminalProtocol {
     }
 
     public TerminalProtocol(long nonce, long sequence, TerminalPage page, ControllerPower power, Location controller) {
+        this(nonce, sequence, page, power, controller, null);
+    }
+
+    public TerminalProtocol(long nonce, long sequence, TerminalPage page, ControllerPower power, Location controller,
+        FreeSlots slots) {
         this.nonce = nonce;
         this.sequence = sequence;
         this.page = page;
         this.power = power;
         this.controller = power == ControllerPower.UNAVAILABLE ? null : controller;
+        this.slots = this.controller == null ? null : slots;
     }
 
     public byte[] request(int target) {
@@ -100,7 +112,8 @@ public final class TerminalProtocol {
 
     public byte[] encode() {
         boolean extended = power != ControllerPower.UNAVAILABLE;
-        int flags = (extended ? WITH_POWER : 0) | (controller != null ? WITH_CONTROLLER : 0);
+        int flags = (extended ? WITH_POWER : 0) | (controller != null ? WITH_CONTROLLER : 0)
+            | (slots != null ? WITH_SLOTS : 0);
         ByteBuffer buf = ByteBuffer.allocate(HEADER + page.rows.size() * ROW_BYTES + trailerSize(flags));
         buf.putLong(nonce)
             .putLong(sequence)
@@ -132,11 +145,16 @@ public final class TerminalProtocol {
         if (controller != null) buf.putInt(controller.x)
             .putInt(controller.y)
             .putInt(controller.z);
+        if (slots != null) buf.putShort((short) slots.cables)
+            .put((byte) slots.sensors)
+            .put((byte) slots.terminals)
+            .put((byte) slots.unloadedSensors);
         return buf.array();
     }
 
     private static int trailerSize(int flags) {
-        return ((flags & WITH_POWER) == 0 ? 0 : POWER_BYTES) + ((flags & WITH_CONTROLLER) == 0 ? 0 : CONTROLLER_BYTES);
+        return ((flags & WITH_POWER) == 0 ? 0 : POWER_BYTES) + ((flags & WITH_CONTROLLER) == 0 ? 0 : CONTROLLER_BYTES)
+            + ((flags & WITH_SLOTS) == 0 ? 0 : SLOT_BYTES);
     }
 
     public static TerminalProtocol decode(byte[] bytes) {
@@ -146,8 +164,9 @@ public final class TerminalProtocol {
         int tagged = buf.get(), total = buf.get();
         boolean extended = (tagged & WITH_POWER) != 0;
         boolean located = (tagged & WITH_CONTROLLER) != 0;
-        if (located && !extended) return null;
-        int index = tagged & ~(WITH_POWER | WITH_CONTROLLER);
+        boolean counted = (tagged & WITH_SLOTS) != 0;
+        if ((located && !extended) || (counted && !located)) return null;
+        int index = tagged & ~(WITH_POWER | WITH_CONTROLLER | WITH_SLOTS);
         if (sequence < 0 || total < 0
             || total > IndustrialNetwork.MACHINE_LIMIT
             || index < 0
@@ -194,6 +213,23 @@ public final class TerminalProtocol {
                 || controller.z < -30000000
                 || controller.z >= 30000000) return null;
         }
-        return new TerminalProtocol(nonce, sequence, new TerminalPage(index, total, rows), power, controller);
+        FreeSlots slots = null;
+        if (counted) {
+            int cables = buf.getShort(), sensors = buf.get(), terminals = buf.get(), unloaded = buf.get();
+            // This terminal occupies one slot. The query can hide sensors but cannot create them.
+            int bound = IndustrialNetwork.MACHINE_LIMIT - sensors;
+            if (cables < 0 || cables > IndustrialNetwork.CABLE_LIMIT
+                || terminals < 0
+                || terminals >= IndustrialNetwork.TERMINAL_LIMIT
+                || sensors < 0
+                || total > bound
+                || unloaded < 0
+                || unloaded > bound) return null;
+            int offlineRows = 0;
+            for (Row row : rows) if (row.state == State.UNLOADED) offlineRows++;
+            if (offlineRows > unloaded || count - offlineRows > bound - unloaded) return null;
+            slots = new FreeSlots(cables, sensors, terminals, unloaded);
+        }
+        return new TerminalProtocol(nonce, sequence, new TerminalPage(index, total, rows), power, controller, slots);
     }
 }

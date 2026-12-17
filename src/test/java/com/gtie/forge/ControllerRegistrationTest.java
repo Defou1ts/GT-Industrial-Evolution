@@ -159,6 +159,8 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.position",
             "gtie.terminal.copy",
             "gtie.terminal.controller_at",
+            "gtie.terminal.free_slots",
+            "gtie.terminal.show_unloaded",
             "gtie.terminal.offset",
             "gtie.terminal.focus",
             "gtie.terminal.focus_face",
