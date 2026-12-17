@@ -39,7 +39,7 @@ final class SurvivalPagesSmoke {
     private final Row first;
     private long nextAction;
     private int sequence;
-    volatile boolean readyForPower;
+    volatile boolean readyForPower, readyForRefill;
     private boolean turned, sawShrink;
     private String target;
     private TextFieldWidget search;
@@ -55,9 +55,13 @@ final class SurvivalPagesSmoke {
             observeRecovery(window, sync, message);
             return false;
         }
+        if (message.sequence < 5) {
+            observeCharge(window, sync, message);
+            return false;
+        }
         // A page turn keeps the last confirmed page visible until the server replies.
-        if ((sequence == 1 || sequence == 2) && message.sequence == sequence + 2) return false;
-        check(message.sequence == sequence + 3, "page sequence " + sequence);
+        if ((sequence == 1 || sequence == 2) && message.sequence == sequence + 4) return false;
+        check(message.sequence == sequence + 5, "page sequence " + sequence);
         TerminalPage page = message.page;
         if (sequence == 0) {
             // Wait through construction and the first round of two GT reads per tick.
@@ -142,21 +146,20 @@ final class SurvivalPagesSmoke {
     }
 
     private boolean checkReturn(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
-        if (message.sequence == 8) {
+        if (message.sequence == 10) {
             if (!returning) {
                 press(button(window, ">"), 0);
                 returning = true;
             }
-        } else if (message.sequence == 9) {
+        } else if (message.sequence == 11) {
             check(message.page.index == 1 && message.page.total == 17, "second page before focus");
             follow(window, sync, 0, "focus");
-        } else if (message.sequence == 10) {
+        } else if (message.sequence == 12) {
             check(message.page.total == 1 && target.equals(search.getText()), "focus from page two");
             back(window, sync);
-        } else {
+        } else if (message.sequence == 14) {
             check(
-                message.sequence == 12 && message.page.index == 1
-                    && message.page.total == 17
+                message.page.index == 1 && message.page.total == 17
                     && target.equals(
                         message.page.rows.get(0)
                             .coordinates())
@@ -169,6 +172,18 @@ final class SurvivalPagesSmoke {
             checkEnergy(window, -1);
             System.out
                 .println("GTIE PASS: restored page two after machine focus without exposing the intermediate page");
+            press(button(window, translated("all")), 1);
+            press(button(window, translated("no_reading")), 1);
+            SurvivalFilterSmoke.blank(window, "updating");
+        } else {
+            check(
+                message.sequence == 15 && message.page.total == 0
+                    && message.power.status == ControllerPower.Status.LOW_POWER,
+                "no empty matches after MK I stops");
+            button(window, translated("empty_buffer"));
+            SurvivalFilterSmoke.blank(window, "no_matches");
+            checkEnergy(window, -1);
+            System.out.println("GTIE PASS: no empty buffers reported without controller power");
             return true;
         }
         return false;
@@ -217,6 +232,49 @@ final class SurvivalPagesSmoke {
             check(sawShrink, "missing partial recovery");
             SurvivalFilterSmoke.blank(window, "no_matches");
             System.out.println("GTIE PASS: " + translated("no_reading") + ", 17 -> partial page one -> 0");
+            press(button(window, translated("no_reading")), 1);
+            press(button(window, translated("empty_buffer")), 1);
+            SurvivalFilterSmoke.blank(window, "updating");
+        }
+    }
+
+    private void observeCharge(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
+        boolean ranked = message.sequence == 3;
+        String filter = ranked ? "lowest_charge" : "empty_buffer";
+        RichTooltip tooltip = button(window, translated(filter)).getTooltip();
+        tooltip.buildTooltip();
+        check(
+            tooltip.isAutoUpdate() && ((RichText) tooltip.getRichText()).getAsStrings()
+                .contains(translated(filter + "_help")),
+            "localized charge hint");
+        TerminalPage page = message.page;
+        check(
+            page.index == 0 && page.total > 0
+                && page.rows.get(0)
+                    .coordinates()
+                    .equals(first.coordinates()),
+            "original empty machine first");
+        checkEnergy(window, 0);
+        for (int i = 0; i < page.rows.size(); i++) {
+            Row row = page.rows.get(i);
+            check(
+                row.state == State.IDLE && row.stored == (i < 2 ? 0 : 128) && row.capacity == 8192,
+                "current charge order " + i);
+            if (i == 1) check(
+                row.x == first.x + 15 && row.y == first.y + 1 && row.z == first.z,
+                "empty machine moved from the second page");
+        }
+        if (ranked) {
+            check(page.total == 17 && page.rows.size() == 16, "rank all live machines before pagination");
+            press(button(window, translated(filter)), 0);
+            SurvivalFilterSmoke.blank(window, "updating");
+            checkEnergy(window, -1);
+        } else if (page.total == 2) {
+            readyForRefill = true;
+        } else {
+            check(readyForRefill && page.total == 1, "drop the charged host after a fresh sample");
+            System.out.println(
+                "GTIE PASS: " + translated("lowest_charge") + " 17, " + translated(filter) + " 2 -> 1 after 128 EU");
             SurvivalFilterSmoke.reset(window, sync);
             nextAction = PageSync.now() + 250;
         }

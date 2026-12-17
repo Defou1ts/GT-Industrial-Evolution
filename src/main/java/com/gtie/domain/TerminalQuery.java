@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.State;
 
 /**
@@ -29,9 +30,16 @@ public final class TerminalQuery {
         ERROR,
         STALE,
         NO_READING,
-        AT_BREAK;
+        AT_BREAK,
+        EMPTY_BUFFER,
+        LOWEST_CHARGE;
 
-        boolean matches(State state) {
+        boolean matches(State state, Reading reading) {
+            if (this == EMPTY_BUFFER || this == LOWEST_CHARGE) {
+                return state.hasReading() && reading != null
+                    && reading.capacityEU > 0
+                    && (this == LOWEST_CHARGE || reading.storedEU == 0);
+            }
             if (this == AT_BREAK) return state == State.DISCONNECTED;
             if (this == NO_READING) return !state.hasReading();
             return this == ALL || name().equals(state.name());

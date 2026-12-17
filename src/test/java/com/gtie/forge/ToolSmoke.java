@@ -69,7 +69,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, splitStep;
+    private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
@@ -183,6 +183,10 @@ public final class ToolSmoke {
             require(
                 controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
                 "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
+        }
+        if (ticks == 53 && faceStep == 16 && ++chargeStep <= 12) {
+            checkChargeSearch();
+            return false;
         }
         if (ticks == 53 && faceStep == 16 && ++splitStep <= 17) {
             checkBreakSearch();
@@ -831,6 +835,44 @@ public final class ToolSmoke {
         expect(State.NO_POWER);
     }
 
+    private void checkChargeSearch() {
+        if (chargeStep == 1) {
+            place(new ItemStack(GtieMod.terminal), x - 1);
+            TerminalTile tile = (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL);
+            require(root.configureTerminal(owner.getUniqueID(), tile, false), "inspection terminal");
+            grouped = openTerminal();
+            TerminalProtocol all = grouped.page(owner, null);
+            missingQuery = all.request(
+                TerminalQuery.select(
+                    all.page.rows.get(0)
+                        .coordinates(),
+                    Filter.EMPTY_BUFFER,
+                    Face.NORTH));
+        } else if (chargeStep == 4) {
+            require(grouped.page(owner, missingQuery) == null, "early charge query");
+        } else if (chargeStep == 5 || chargeStep == 9) {
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            long charge = controller.getStoredEU();
+            require(grouped.page(stranger, missingQuery) == null, "private charge query");
+            TerminalProtocol result = grouped.page(owner, missingQuery);
+            require(
+                result.page.rows.stream()
+                    .allMatch(r -> r.state == State.IDLE && r.stored == 0 && r.capacity == 8192)
+                    && charge == controller.getStoredEU()
+                    && machine().getStoredEU() == 0
+                    && chunks == world.getChunkProvider()
+                        .getLoadedChunkCount(),
+                "read-only charge filter");
+            if (chargeStep == 5) {
+                require(
+                    result.sequence == 1 && result.page.total == 1 && result.page.rows.get(0).face == NORTH.ordinal(),
+                    "one empty north buffer");
+                missingQuery = result.request(TerminalQuery.select("", Filter.LOWEST_CHARGE, null));
+            } else require(result.sequence == 2 && result.page.total == 2, "both reporting faces");
+        }
+    }
+
     // Extend the west cable around the corner to a second face of the same macerator.
     // Two covers on one host lose different cables. Finish each traversal before creating another break.
     private void checkBreakSearch() {
@@ -838,14 +880,17 @@ public final class ToolSmoke {
         Pos north = new Pos(world.provider.dimensionId, x + 3, Y, z - 1);
         Pos west = near.node().pos;
         if (splitStep == 1) {
-            place(new ItemStack(GtieMod.terminal), x - 1);
-            TerminalTile tile = (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL);
-            require(root.configureTerminal(actor, tile, false), "inspection terminal");
-            grouped = openTerminal();
             require(root.unbindCable(actor, north) && root.topologyReady(), "split north cover");
         } else if (splitStep == 2) {
             require(root.unbindCable(actor, west) && root.topologyReady(), "split west cover");
         } else if (splitStep == 3) {
+            TerminalProtocol disconnected = grouped.page(owner, missingQuery);
+            require(
+                disconnected.sequence == 2 && disconnected.page.total == 0,
+                "replay ignored and both splits hidden");
+            owner.openContainer = owner.inventoryContainer;
+            System.out.println("GTIE PASS: private empty NORTH, both faces ranked, disconnected readings removed");
+            grouped = openTerminal();
             TerminalProtocol all = grouped.page(owner, null);
             require(
                 all.page.total == 2 && all.page.rows.stream()

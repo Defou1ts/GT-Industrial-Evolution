@@ -53,6 +53,8 @@ final class TerminalView {
         Filter.UNAVAILABLE,
         Filter.ERROR,
         Filter.STALE,
+        Filter.LOWEST_CHARGE,
+        Filter.EMPTY_BUFFER,
         Filter.NO_READING);
     private static final Face[] FACES = Face.values();
 
@@ -201,7 +203,13 @@ final class TerminalView {
             new ButtonWidget<>().pos(145, 17)
                 .size(92, 16)
                 .overlay(IKey.dynamic(() -> filter(sync)))
-                .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.filter_help")))
+                .tooltipDynamic(t -> {
+                    Filter selected = sync.feed.query().filter;
+                    if (selected == Filter.EMPTY_BUFFER) t.addLine(IKey.lang("gtie.terminal.empty_buffer_help"));
+                    if (selected == Filter.LOWEST_CHARGE) t.addLine(IKey.lang("gtie.terminal.lowest_charge_help"));
+                    t.addLine(IKey.lang("gtie.terminal.filter_help"));
+                })
+                .tooltipAutoUpdate(true)
                 .onMousePressed(button -> cycle(sync, button, false)));
         panel.child(
             new ButtonWidget<>().pos(239, 17)

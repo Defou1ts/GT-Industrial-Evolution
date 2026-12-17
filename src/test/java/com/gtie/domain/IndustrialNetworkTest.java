@@ -1127,10 +1127,10 @@ public final class IndustrialNetworkTest {
                 request[17] == state.ordinal() + 1 && single.equals(TerminalProtocol.requestedQuery(request, 17, 0)),
                 "Keep single-state query selectors");
             for (State candidate : State.values()) {
-                if (single.filter.matches(candidate) != (state == candidate)) throw new AssertionError(state);
+                if (single.filter.matches(candidate, null) != (state == candidate)) throw new AssertionError(state);
             }
             check(
-                Filter.NO_READING.matches(state) == (state != State.ACTIVE && state != State.IDLE),
+                Filter.NO_READING.matches(state, null) == (state != State.ACTIVE && state != State.IDLE),
                 "Missing-reading group " + state);
         }
         TerminalQuery query = TerminalQuery.select(" -1  65 0 ", Filter.NO_READING, Face.WEST);
@@ -1148,7 +1148,7 @@ public final class IndustrialNetworkTest {
         for (int code = 0; code <= 255; code++) {
             bytes[17] = (byte) code;
             TerminalQuery decoded = TerminalProtocol.requestedQuery(bytes, 17, 0);
-            if ((code >>> 4) > 6 || (code & 15) > 11) {
+            if ((code >>> 4) > 6 || (code & 15) > 13) {
                 if (decoded != null) throw new AssertionError("Invalid selector " + code);
             } else {
                 if (decoded == null || !java.util.Arrays.equals(initial.request(decoded), bytes))
@@ -1156,7 +1156,99 @@ public final class IndustrialNetworkTest {
                 accepted++;
             }
         }
-        check(accepted == 84, "All 12 filters with six faces or no face constraint");
+        check(accepted == 98, "All 14 filters with six faces or no face constraint");
+        check(
+            Filter.AT_BREAK.ordinal() == 11 && Filter.EMPTY_BUFFER.ordinal() == 12
+                && Filter.LOWEST_CHARGE.ordinal() == 13,
+            "Keep wire selectors independent of button order");
+    }
+
+    private static void terminalCharge() {
+        UUID owner = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node terminal = node(Kind.TERMINAL, -1, 64, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        n.setLoaded(root.id, true);
+        n.bind(owner, terminal);
+        n.setLoaded(terminal.id, true);
+        for (int x = 1; x <= 24; x++) {
+            Node cable = node(Kind.CABLE, x, 64, 0, 63), sensor = node(Kind.SENSOR, x, 65, 0, Face.DOWN.mask());
+            n.bind(owner, cable);
+            n.bind(owner, sensor);
+            n.setLoaded(cable.id, true);
+            n.setLoaded(sensor.id, true);
+        }
+        n.beginTopologyTick(1);
+        n.beginTopologyTick(2);
+        n.setPowered(true);
+        TerminalQuery empty = TerminalQuery.select("", Filter.EMPTY_BUFFER, null);
+        TerminalQuery lowest = TerminalQuery.select("", Filter.LOWEST_CHARGE, null);
+        java.util.function.BiFunction<TerminalQuery, Integer, TerminalPage> read = (q, page) -> TerminalPage
+            .read(n, owner, terminal.id, page, 15, a -> a.pos.x != 2, q);
+        check(read.apply(empty, 0).total == 0 && read.apply(lowest, 0).total == 0, "No samples yet");
+        long max = Long.MAX_VALUE;
+        for (int tick = 3; tick < 15; tick++) n.poll(tick, 2, a -> {
+            switch (a.pos.x) {
+                case 1:
+                    return new Reading(false, 0, 0);
+                case 3:
+                    return new Reading(true, 1, 2);
+                case 4:
+                    return new Reading(false, 50, 100);
+                case 5:
+                    return new Reading(false, max - 1, max);
+                case 6:
+                    return new Reading(true, max - 2, max - 1);
+                case 7:
+                    return new Reading(true, 5, 20);
+                default:
+                    return new Reading(a.pos.x % 2 == 0, 0, 8192);
+            }
+        });
+        TerminalPage zero = read.apply(empty, 0), tail = read.apply(empty, 1);
+        check(
+            zero.total == 17 && zero.rows.size() == 16
+                && zero.rows.get(0).x == 8
+                && zero.rows.get(0).state == State.ACTIVE
+                && zero.rows.get(1).state == State.IDLE
+                && tail.rows.size() == 1
+                && tail.rows.get(0).x == 24,
+            "Exclude 0/0 and rejected host before paginating empty buffers");
+        for (Filter filter : new Filter[] { Filter.EMPTY_BUFFER, Filter.LOWEST_CHARGE }) {
+            TerminalQuery exact = TerminalQuery.select("24 65 0", filter, Face.DOWN);
+            check(
+                read.apply(exact, 0).total == 1
+                    && read.apply(TerminalQuery.select("24 65 0", filter, Face.NORTH), 0).total == 0,
+                "Energy selection with exact address and face");
+            check(
+                TerminalPage.read(n, UUID.randomUUID(), terminal.id, 0, 15, a -> true, exact) == null,
+                "Private charge search");
+            check(
+                TerminalPage.read(n, owner, terminal.id, 0, 114, a -> true, exact).total == 1
+                    && TerminalPage.read(n, owner, terminal.id, 0, 115, a -> true, exact).total == 0,
+                "A stale 0 EU sample is not a charge level");
+        }
+        TerminalPage first = read.apply(lowest, 0), second = read.apply(lowest, 1);
+        check(
+            first.total == 22 && first.rows.get(0).x == 8 && first.rows.get(15).x == 23,
+            "Prioritize the least charged across the entire result set");
+        int[] order = { 24, 7, 3, 4, 6, 5 };
+        TerminalPage decoded = TerminalProtocol.decode(new TerminalProtocol(17, 1, second).encode()).page;
+        check(decoded.rows.size() == order.length, "Charge page size");
+        for (int i = 0; i < order.length; i++)
+            check(decoded.rows.get(i).x == order[i], "Stable fractions, including sub-ulp differences at " + i);
+        check(
+            TerminalPage.read(n, owner, terminal.id, 0, 15, a -> true).rows.get(0).x == 1,
+            "Ranking did not reorder declarations");
+        for (int tick = 16; tick <= 27; tick++) n.poll(tick, 2, a -> new Reading(false, 1, 1_000_000));
+        check(
+            TerminalPage.read(n, owner, terminal.id, 1, 27, a -> true, empty).total == 0,
+            "A single EU removes the match even when rounded down to zero percent");
+        n.setPowered(false);
+        check(
+            TerminalPage.read(n, owner, terminal.id, 0, 28, a -> true, lowest).total == 0
+                && TerminalPage.read(n, owner, terminal.id, 0, 28, a -> true, empty).total == 0,
+            "No power is not a zero reading");
     }
 
     private static void terminalFilters(IndustrialNetwork network, UUID owner, UUID endpoint, TerminalPage full) {
@@ -1643,6 +1735,7 @@ public final class IndustrialNetworkTest {
         terminalCableProbe();
         sharedBreaks();
         terminalPages();
+        terminalCharge();
         terminalRecipeObservation();
         terminalCoordinates();
         sensorFaces();

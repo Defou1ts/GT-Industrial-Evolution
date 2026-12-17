@@ -317,8 +317,7 @@ public final class SurvivalClientSmoke {
                     && root.unbindCable(owner, new Pos(0, x, Y, z)),
                 "fixture cuts the live terminal route");
         }
-        if (powerRequested && !depleted)
-            depleted = PAGES ? branch.tick(pages.readyForPower) : power.tick(stale, repair);
+        if (powerRequested && !depleted) depleted = PAGES ? branch.tick(pages) : power.tick(stale, repair);
         if (quests != null && depleted) quests.afterPower(player);
         if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
         settle = 0;

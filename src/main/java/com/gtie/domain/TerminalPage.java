@@ -1,5 +1,6 @@
 package com.gtie.domain;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -12,6 +13,7 @@ import com.gtie.domain.IndustrialNetwork.CableBreak;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalQuery.Filter;
@@ -78,6 +80,18 @@ public final class TerminalPage {
 
         public boolean hasReading() {
             return state.hasReading();
+        }
+
+        // Both capacities are positive here. Compare the actual fractions, even for long-sized GT buffers.
+        private int compareCharge(Row other) {
+            if (capacity == other.capacity) return Long.compare(stored, other.stored);
+            if (stored <= Long.MAX_VALUE / other.capacity && other.stored <= Long.MAX_VALUE / capacity)
+                return Long.compare(stored * other.capacity, other.stored * capacity);
+            return BigInteger.valueOf(stored)
+                .multiply(BigInteger.valueOf(other.capacity))
+                .compareTo(
+                    BigInteger.valueOf(other.stored)
+                        .multiply(BigInteger.valueOf(capacity)));
         }
 
         public String coordinates() {
@@ -160,7 +174,8 @@ public final class TerminalPage {
                 valid = false;
             }
             State state = valid ? sample.state : State.UNAVAILABLE;
-            if (!query.filter.matches(state)) continue;
+            Reading reading = valid ? sample.reading : null;
+            if (!query.filter.matches(state, reading)) continue;
             CableBreak split = state == State.DISCONNECTED ? network.cableBreak(sensor) : null;
             Pos cable = network.removedCable(split);
             // Match the current verified evidence, never the host address or a client-supplied world lookup.
@@ -172,8 +187,8 @@ public final class TerminalPage {
                     sensor.pos.z,
                     Integer.numberOfTrailingZeros(sensor.faces),
                     state,
-                    valid && sample.reading != null ? sample.reading.storedEU : -1,
-                    valid && sample.reading != null ? sample.reading.capacityEU : -1,
+                    reading != null ? reading.storedEU : -1,
+                    reading != null ? reading.capacityEU : -1,
                     valid ? sample.staleTicks(tick) : -1,
                     cable == null ? null : new CableLocation(cable.x, cable.y, cable.z),
                     sensor,
@@ -181,6 +196,8 @@ public final class TerminalPage {
                     split));
         }
         if (!filtered) return new TerminalPage(index, count, rows);
+        // Stable across equal charge levels. Sort only the authorized rows before taking a page.
+        if (query.filter == Filter.LOWEST_CHARGE) rows.sort(Row::compareCharge);
         int total = rows.size();
         int page = Math.min(index, pages(total) - 1);
         return new TerminalPage(page, total, rows.subList(page * SIZE, Math.min((page + 1) * SIZE, total)));

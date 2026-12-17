@@ -34,6 +34,7 @@ final class SurvivalPageNetwork {
     private final IndustrialNetwork network;
     private final BaseMetaTileEntity[] hosts = new BaseMetaTileEntity[16];
     private int ticks;
+    private boolean refilled;
 
     SurvivalPageNetwork(EntityPlayerMP player, BaseMetaTileEntity base, TerminalTile terminal) {
         this.player = player;
@@ -57,18 +58,28 @@ final class SurvivalPageNetwork {
             "same owner, network and open server terminal");
     }
 
-    boolean tick(boolean readyForPower) {
+    boolean tick(SurvivalPagesSmoke pages) {
         checkWindow();
         // One topology edit per tick. Give GT time to initialize the last host before placing covers.
         // Align the first packet with the next page, after this tick's controller debit.
         if (ticks == 45) {
-            if (!readyForPower) return false;
+            if (!pages.readyForPower) return false;
             TerminalSession session = ((TerminalUI.Opening) ((ModularContainer) window).getGuiData()).session;
             if (!session.due(GtieMod.TELEMETRY.tick() + 1)) return false;
         }
         int step = ticks++;
         if (step < hosts.length) extend(step);
-        if (step >= 25 && step < 25 + hosts.length) connect(step - 25);
+        // Delay the last packet until the terminal finds the uncharged machine beyond the first page.
+        int last = hosts.length - 1;
+        if (step >= 25 && step < 25 + last) connect(step - 25);
+        if (step == 25 + last) install(hosts[last], ForgeDirection.NORTH);
+        if (pages.readyForRefill && !refilled) {
+            check(
+                hosts[last].getStoredEU() == 0 && hosts[last].injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1
+                    && hosts[last].getStoredEU() == 128,
+                "one MV packet into the last idle machine");
+            refilled = true;
+        }
         int elapsed = step - 45;
         if (elapsed < 0) return false;
 

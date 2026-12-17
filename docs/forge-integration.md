@@ -169,7 +169,13 @@ For [eight machines](questbook.md#eight-machines), the paid cable callback also 
 
 Right-click All states to select No reading. This includes every state except ACTIVE and IDLE. Even an empty buffer can give a valid reading. The row keeps its specific state and diagnostic. The adjacent face button cycles through all faces and the six localized side labels. Both buttons support left and right clicks. Editing coordinates retains both filters. Reset clears all three selections.
 
-Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. Values 12 and 13 select Empty buffer and Lowest charge. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+
+## GUI-001q and GUI-001r
+
+Right-click All states twice for Empty buffer or three times for Lowest charge. Both modes keep the address and face filters. The server uses only verified ACTIVE or IDLE samples with positive capacity. Empty buffer requires exactly 0 EU, even if a small positive charge would display as 0%. A fresh sample after a refill removes the match. No reading still includes sensors without power or with expired data.
+
+Lowest charge orders all eligible sensors by stored EU divided by capacity before slicing the requested page. Equal fractions retain declaration order. The comparison uses exact integer cross products with a BigInteger fallback for overflow. Each update sorts at most 32 temporary rows, sends at most 16 and records quest observations only for the sent page. The two modes reuse scheduled GT samples and leave the saved order unchanged.
 
 ## GUI-001b — terminal search and diagnostics
 
