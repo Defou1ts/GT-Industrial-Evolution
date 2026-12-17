@@ -638,11 +638,24 @@ Previous head [e382348](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 661 network and 13 milestone assertions. With 256 isolated cables, domain-only lookup p95 was 4.64 µs offline, 1.23 µs on first approval and 1.89 µs at the eight-candidate cap (10,000 queries after 3,000 warmups per case, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, Checkstyle, reobfuscation and both JAR checks. No save or packet changes. QA-001b still needs the full GTNL client, one authenticated owner joining and reconnecting, BQ sync, TPS with a player, a populated save upgrade with backup and unaided Survival. The last official pack run used 4eca4d0 on an empty dedicated server. Check free space before staging.
 
+## Monitoring Cover lookup and slot recovery · 17 December 2026
+
+Previous head [0c2eed5](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/0c2eed5365eff60a26aea864162b1aa92e9a8a1b) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50056620301) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50056627238).
+
+- **NET-004l** completed in [6b5a0e4](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/6b5a0e4b2c69c96aaa6a8be545c2ee2060d733b0). At 32 sensors, the owner found an isolated cover by machine and face. A protected face and an offline reciprocal cable hid the address. Manual NORTH unlink and EAST retry preserved all three covers and 30 offline reservations. WEST and EAST reported live EU.
+- **NET-004m** completed in the same commit. An owner with no selection found the only eligible MK I through the unbound cable facing a new cover. A denied join hid the address. No automatic selection or binding. Domain checks rejected a wrong face, ambiguous controllers and full cable or sensor capacity. Keep #4 open.
+
+[Dev game batch](qa.md#recover-a-sensor-slot) 13:38–13:57 UTC. The first dedicated run exposed a one-tick fixture assumption. With 32 sensors, allow one 16-tick rotation. The second reached a missing expansion reading across autosave. The fake-player fixture now holds the loaded machine chunk during the BQ sequence and releases it before the real unload. The final loopback run passed both features, unload/rejoin, access checks, seven recipes and twelve BQ tasks. Integrated Survival with supplied items and scripted reservations passed 45 actions per RU/EN/DE client. All saves matched both inventories, seven cables, one tool, four node UUIDs, NORTH cover and 2122 EU buffer. All games stopped. Dev still logged 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 671 network and 13 milestone assertions. For 32 isolated sensors, domain lookup p95 was 0.780 µs offline, 0.118 µs on first approval and 0.242 µs at eight denials (10,000 queries after 3,000 warmups per case with simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004l · locate an isolated Monitoring Cover at the sensor limit** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). When all 32 slots are reserved, help the owner locate an isolated cover by machine position and exact face. Verify the live host, owner, cover UUID, selected network and edit permissions. Preserve reservations and give no address when the face could reconnect to an offline conductor. Verify manual unlink and retry without removing the cover or disturbing the other faces, readings, items or EU. Continue QA-001b separately on isolated copies.
+**NET-004n · locate the correct controller after selecting another owned MK I** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). When the owner probes a cover already linked to their other MK I, identify its controller only after checking the live binding, connectivity and edit access. Keep both networks and the selection unchanged. Suppress the address on an unverified, inaccessible or disconnected path. Require explicit reselection and verify a fresh reading.
+
+QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
 ## Batched QA queue
 
