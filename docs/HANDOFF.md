@@ -501,11 +501,22 @@ Last dev batch on 17 December, 00:43–00:52 UTC. The loopback BQ server tested 
 
 JDK 21 passed 506 network and 13 milestone assertions. Clean Gradle 9.3.1 with JDK 25 passed Spotless, 25 JUnit tests and reobfuscation on 6aff770. The three translations matched in both JARs. No smoke classes or server data were packaged.
 
+## 17 December · MK I reserve and input diagnostics
+
+Baseline d6376ea passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49945620653) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49945631311). Completed [both owner diagnostics](forge-integration.md#net-002d-and-net-002e) in [c962b19](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/c962b194869b1a785e268306626f08f9290c5f90). No change to EU transactions, save format or packet layout. Keep #2 and #6 open for full-pack and multiplayer acceptance.
+
+- **NET-002d**. Hover over the MK I balance or sneak-right-click the controller with the Configuration Tool. The owner sees full ticks left without input. After chat serialization, 15, 16, 0 on the last paid tick, 128 while disabled and 8192 EU yielded 0, 1, 0, 8 and 512 ticks respectively.
+- **NET-002e**. The same views show missing space for one MV packet above 8064 EU. The integrated server verified 1 A at 8064 EU and 0 A at 8065. The tool reported both a locked input and 112 EU of missing space on cold restore at 8176 EU. Inspection left the lock, balance and work flags unchanged. A different owner or missing registry received no details.
+
+Last dev batch on 17 December, 01:41–01:57 UTC. Loopback save, restore and pre-registry migration passed with Forge fake players and stable fixture IDs. [Integrated Survival](qa.md#searching-across-two-pages) used staged machines and GT input in RU/DE/EN. In each client the warning appeared and cleared in the same window. Hover captures on the isolated display confirmed the rendered text in all three languages. Stopped saves matched both inventories, 36 nodes, 17 covers, 16 × 128 EU, one empty host and a depleted MK I after 586 paid ticks. The EN interruption test withheld 25 pages. The header, tooltip and all 48 cells cleared at 5107 ms. The same window resumed with fresh machine EU. Real logins, claims, historical saves, unaided progression and GTNH 2.9.0 with GTNL remain open. Dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber. Check disk space before new worlds.
+
+JDK 21 passed 518 network and 13 milestone assertions, plus a sweep of all 8193 balances. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 25 JUnit tests and reobfuscation. Both local JARs included matching translations and excluded smoke classes and server data.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-002d · check the MK I power reserve** ([#2](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/2)). Let the owner see how many more full server ticks the current buffer can pay for without further EU input via the terminal header and Configuration Tool. Use the existing validated balance and 16 EU/t cost. Distinguish stored reserve from running state, especially on the last paid tick and while disabled. Verify 0, 15, 16, 128 and 8192 EU, timeout and access loss, EN/RU/DE. Avoid extra packets or persistence.
+**GUI-001s · locate the MK I from the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner see and copy the controller's X Y Z from the header to find the power input, even when the machine list is empty. Use only the currently authorized, loaded root. Verify signed coordinates, revoked access, pending queries, timeout, bounded decoding and EN/RU/DE. Keep the server read-only and avoid chunk loads.
 
 ## Batched QA queue
 
