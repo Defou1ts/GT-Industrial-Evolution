@@ -660,11 +660,22 @@ Previous head [43a1705](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 674 network and 13 milestone assertions. At 256 live cables and 31 sensors, domain lookup p95 was 0.377 µs for a bound cover and 4.389 µs for a new one (10,000 queries after 3,000 warmups per case, simulated access, no world calls). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
 
+## Terminal setup and cable repair with another MK I selected · 17 December 2026
+
+Previous head [17d94c1](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/17d94c1d633a33ba55ad83d23f4cab2c38051bdf) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50082757682) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50082762662). Both tasks completed in [8343a7b](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/8343a7bf924c9ae6352a7ec18ce8ffe937482125). Keep #3 open.
+
+- **NET-003aa**. A new terminal identified one eligible owned MK I across a live conductor. Two controllers and denial on either meeting face hid the address. Manual selection and binding opened a live terminal. Offline reservations counted toward the four slots.
+- **NET-003ab**. A loose cable identified the MK I whose split branch it could reconnect. Denying the far join hid the address. The owner verified the previous selection through its own cable, then switched and repaired the link. The same terminal showed a current IDLE reading. Domain checks suppressed two competing repairs and excluded an unloaded target.
+
+[Dev game batch](qa.md#switch-between-owned-controllers) 15:35–15:46 UTC. Loopback dedicated with Forge fake players passed both paths, unload/rejoin, seven recipes and twelve BQ tasks. Integrated Survival clients with supplied items and scripted faults confirmed 58 actions each in RU/EN/DE. Each stopped save matched both inventories, seven spare cables, one tool, the owner, four node UUIDs, NORTH cover and 2122 EU buffer. All games stopped. Dev still logged 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 679 network and 13 milestone assertions. With 255 cables and three reserved terminal slots, domain lookup p95 was 4.785 µs for the terminal, 10.623 µs for repair and 16.765 µs for a denied far join (10,000 queries after 3,000 warmups each, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003aa · connect a new terminal after selecting the wrong MK I** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). On NO_PATH, identify a unique eligible owned controller through a live adjacent conductor. Respect all meeting faces, controller access and terminal reservations. Suppress ambiguous, split and full routes. Keep selection and bindings manual. Verify a fresh terminal window after switching and binding.
+**NET-003ac · connect a new terminal across one unbound cable with another MK I selected** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). Preserve direct and selected-network guidance. If only one other eligible MK I can accept both the cable and the terminal, show the controller and cable in binding order. Hide ambiguous, full, reserved or inaccessible routes. Verify explicit selection, both manual binds and a live window.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
