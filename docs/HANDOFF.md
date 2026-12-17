@@ -512,11 +512,22 @@ Last dev batch on 17 December, 01:41–01:57 UTC. Loopback save, restore and pre
 
 JDK 21 passed 518 network and 13 milestone assertions, plus a sweep of all 8193 balances. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 25 JUnit tests and reobfuscation. Both local JARs included matching translations and excluded smoke classes and server data.
 
+## 17 December · locating the MK I and cable breaks
+
+Baseline 4bb86fe passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49955327859) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49955334031).
+
+- **GUI-001s** completed in [5dee1f4](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5dee1f4a15b4f1f2056aab0ac980993a34130976). Hover over the balance and left-click to copy the authorized MK I position. The owner copied `-840 128 -138` with zero sensors. Pending queries, page changes and a 5103 ms interruption blocked copying. With 25 pages withheld all 48 cells cleared, then fresh readings returned in the same window. Use matching builds for the optional address (513 bytes maximum per page).
+- **GUI-001t** completed in [3d8de1f](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/3d8de1f5a0bc440d746ce24d09d24b1baa5105bd). Hover over the balance or a confirmed cable break to see distances along world axes from the player's feet. EN/RU/DE showed one block west and two south for the MK I. RU/DE showed only two south for the break and cleared the hint after repair. The clipboard kept absolute coordinates. Tests cover six directions, negative fractions and coincident blocks.
+
+Last dev batch on 17 December, 02:41–03:05 UTC. On the loopback server, the owner located `94 128 -536` without loading chunks. Forge fake players verified that visitors, players who lost edit rights and sessions with unloaded roots received no location. Six integrated Survival runs used staged equipment, real hover captures and widget handlers for clipboard actions. Both 17-machine saves retained 36 node IDs and 17 covers. Keep [#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6) open for dedicated multiplayer. Check disk space before another world.
+
+JDK 21 passed 549 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 26 JUnit tests and reobfuscation on 3d8de1f. Both local JARs contained matching translations and excluded smoke classes and server data.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001s · locate the MK I from the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner see and copy the controller's X Y Z from the header to find the power input, even when the machine list is empty. Use only the currently authorized, loaded root. Verify signed coordinates, revoked access, pending queries, timeout, bounded decoding and EN/RU/DE. Keep the server read-only and avoid chunk loads.
+**GUI-001u · find machines nearest to the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner find nearby machines with live readings across both pages. Apply coordinate and face filters first. Order permitted ACTIVE and IDLE rows by squared block distance from the terminal before pagination. Keep ties stable and use the existing server snapshot without extra world reads. Verify a nearer match on page two, lost access, stale readings and EN/RU/DE.
 
 ## Batched QA queue
 
