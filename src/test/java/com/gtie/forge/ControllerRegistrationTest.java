@@ -20,6 +20,7 @@ import org.junit.Test;
 
 import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.State;
 
 import gregtech.api.GregTechAPI;
@@ -190,6 +191,9 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.interrupted",
             "gtie.terminal.updating",
             "gtie.terminal.no_matches");
+        for (Kind kind : Kind.values()) assertLocalized(
+            "gtie.tool.neighbor." + kind.name()
+                .toLowerCase(Locale.ROOT));
         for (Face face : Face.values()) {
             assertLocalized("gtie.terminal.face." + face.ordinal());
             assertLocalized("gtie.terminal.offset." + face.ordinal());

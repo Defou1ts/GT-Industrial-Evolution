@@ -135,6 +135,10 @@ With the MK I selected, use the Configuration Tool on the still-bound terminal. 
 
 Select the MK I and right-click a still-bound Data Cable downstream of a break. Removing a reachable cable saves its identity and swaps the last complete set of reachable IDs with an empty set. The normal bounded traversal removes every ID reached again, including through a bypass. The tool gives the removed cable's coordinates only for a verified, loaded and disconnected cable or terminal from the previous set. A pending cable, unfinished traversal or new reservation at the break suppresses the location. A second cut or conductor unload discards the old evidence. The probe needs no power, additional traversal, chunk load or saved fields and awards no quest credit.
 
+## NET-003k
+
+Each visible connection in the [cable probe](#net-003i-and-net-003j) now pairs the local direction with the verified neighbor kind. The owner can distinguish a cable continuing the line from a machine cover or terminal that ends a branch. Only a reciprocal neighbor that passed both edit checks and the live identity check contributes a localized chat component. The controller direction remains a separate hint. This uses the existing snapshot and sends no neighbor addresses or identities.
+
 ## NET-003i and NET-003j
 
 Select the MK I and use the Configuration Tool on a bound cable. The private [probe](#net-003c) now lists local connections even when the MK I is unreachable from that cable. Each direction must match both port masks and a loaded declaration in the same network. Check edit access on both meeting faces, then check the live controller instance, bound cable or terminal identity, or exact linked Monitoring Cover on the opposite side. A protected connection and an absent connection look alike. The [break location](#net-003h) is independent of the list.

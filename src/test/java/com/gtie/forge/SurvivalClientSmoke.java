@@ -157,11 +157,13 @@ public final class SurvivalClientSmoke {
         if (text.equals(I18n.format("gtie.tool.sensors_full")) && text.contains("32")) fullHints++;
         String west = I18n.format("gtie.tool.face.4");
         String links = I18n.format("gtie.tool.link_ok") + " · "
-            + I18n.format("gtie.tool.cable_faces", I18n.format("gtie.tool.face.3"))
+            + I18n.format(
+                "gtie.tool.cable_faces",
+                I18n.format("gtie.tool.neighbor.sensor", I18n.format("gtie.tool.face.3")))
             + ", "
-            + west
+            + I18n.format("gtie.tool.neighbor.controller", west)
             + ", "
-            + I18n.format("gtie.tool.face.5")
+            + I18n.format("gtie.tool.neighbor.terminal", I18n.format("gtie.tool.face.5"))
             + " · "
             + I18n.format("gtie.tool.cable_toward", west);
         if (text.equals(links) && !text.contains("gtie.")) {

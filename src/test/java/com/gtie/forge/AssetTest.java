@@ -118,6 +118,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.sensor_status")
                     || key.equals("gtie.tool.linked_faces")
                     || key.equals("gtie.tool.cable_faces")
+                    || key.startsWith("gtie.tool.neighbor.")
                     || key.equals("gtie.tool.cable_toward")
                     || key.equals("gtie.tool.sensor_stale")
                     || key.equals("gtie.tool.sensor_split")

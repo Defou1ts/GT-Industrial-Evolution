@@ -535,7 +535,7 @@ public final class ToolSmoke {
                 int chunks = world.getChunkProvider()
                     .getLoadedChunkCount();
                 click(owner, x + 2, false, "gtie.tool.cable_split");
-                checkCableMessage(null, SOUTH);
+                checkCableMessage(x + 2, null, SOUTH);
                 require(
                     java.util.Arrays.equals(owner.args, new Object[] { (x + 1) + " " + Y + " " + z })
                         && controller.getStoredEU() == charge
@@ -1028,7 +1028,7 @@ public final class ToolSmoke {
             probeCable(x + 2, WEST, NORTH, WEST, EAST);
             require(world.setBlockToAir(x, Y, z - 1) && world.setBlockToAir(x + 1, Y, z - 1), "remove bypass");
             System.out.println(
-                "GTIE PASS: cable junction NORTH WEST EAST, protected sides hidden, MK I WEST -> NORTH -> WEST");
+                "GTIE PASS: cable junction NORTH WEST EAST, cables NORTH WEST and sensor EAST, protected sides hidden, MK I WEST -> NORTH -> WEST");
         } else if (faceStep == 37) {
             require(machine().detachCover(ForgeDirection.NORTH) != null, "remove linked cover");
             require(machine().detachCover(ForgeDirection.EAST) != null, "remove unlinked cover");
@@ -1042,14 +1042,14 @@ public final class ToolSmoke {
             .getLoadedChunkCount();
         Snapshot sample = target == x + 2 ? snapshot() : null;
         click(owner, target, false, "gtie.tool.link_ok");
-        checkCableMessage(toward, faces);
+        checkCableMessage(target, toward, faces);
         require(
             controller.getStoredEU() == charge && world.getChunkProvider()
                 .getLoadedChunkCount() == chunks && (sample == null || sample.reading == null || sample == snapshot()),
             "probe changed EU, chunks or sample");
     }
 
-    private void checkCableMessage(ForgeDirection toward, ForgeDirection... faces) {
+    private void checkCableMessage(int target, ForgeDirection toward, ForgeDirection... faces) {
         IChatComponent wire = IChatComponent.Serializer
             .func_150699_a(IChatComponent.Serializer.func_150696_a(owner.message));
         java.util.List<IChatComponent> parts = wire.getSiblings();
@@ -1069,6 +1069,15 @@ public final class ToolSmoke {
                 part = (ChatComponentTranslation) part.getFormatArgs()[0];
             }
             ForgeDirection face = route ? toward : faces[i];
+            if (!route) {
+                // Only the near cable touches the MK I. The far junction has a machine east and a terminal south.
+                String expected = face == EAST ? "sensor"
+                    : face == SOUTH ? "terminal" : target == x + 1 && face == WEST ? "controller" : "cable";
+                require(
+                    ("gtie.tool.neighbor." + expected).equals(part.getKey()) && part.getFormatArgs().length == 1,
+                    "wrong neighbor on " + face + " " + parts);
+                part = (ChatComponentTranslation) part.getFormatArgs()[0];
+            }
             require(("gtie.tool.face." + face.ordinal()).equals(part.getKey()), "expected " + face + " in " + parts);
         }
     }

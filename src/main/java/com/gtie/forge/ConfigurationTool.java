@@ -187,9 +187,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 || !editable(player, world, other.pos, opposite.ordinal(), stack)
                 || !liveNeighbor(world, actor, selected, other, opposite)) continue;
             if (face == upstream) toward = side;
-            if (first) message.appendSibling(new ChatComponentTranslation("gtie.tool.cable_faces", faceName(side)));
+            IChatComponent connection = new ChatComponentTranslation(
+                "gtie.tool.neighbor." + other.kind.name()
+                    .toLowerCase(Locale.ROOT),
+                faceName(side));
+            if (first) message.appendSibling(new ChatComponentTranslation("gtie.tool.cable_faces", connection));
             else message.appendText(", ")
-                .appendSibling(faceName(side));
+                .appendSibling(connection);
             first = false;
         }
         if (first) message.appendSibling(new ChatComponentTranslation("gtie.tool.cable_none"));

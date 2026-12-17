@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003k lets the owner identify the block or cover connected to each visible side of a bound Data Cable. Select the MK I and right-click the cable with the Configuration Tool. The reply distinguishes data cables, monitoring covers, terminals and the controller in EN/RU/DE.
 - GUI-001u adds Nearest first. Right-click All states four times to find machines with live readings closest to the open terminal across both pages. Use matching client and server builds.
 - GUI-001v shows directions from the player to a live machine and the side carrying its monitoring cover. Hover over the machine coordinates in EN/RU/DE.
 - GUI-001t shows how many blocks north, south, east, west, up or down the MK I or a confirmed cable break lies from your current position. Hover over the controller balance or the disconnected status in EN/RU/DE.
