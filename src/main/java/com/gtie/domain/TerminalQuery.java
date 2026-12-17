@@ -33,7 +33,8 @@ public final class TerminalQuery {
         AT_BREAK,
         EMPTY_BUFFER,
         LOWEST_CHARGE,
-        NEAREST;
+        NEAREST,
+        MULTI_COVER;
 
         boolean matches(State state, Reading reading) {
             if (this == NEAREST) return state.hasReading() && reading != null;
@@ -44,7 +45,7 @@ public final class TerminalQuery {
             }
             if (this == AT_BREAK) return state == State.DISCONNECTED;
             if (this == NO_READING) return !state.hasReading();
-            return this == ALL || name().equals(state.name());
+            return this == ALL || this == MULTI_COVER || name().equals(state.name());
         }
     }
 

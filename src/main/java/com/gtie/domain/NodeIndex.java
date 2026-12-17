@@ -14,6 +14,18 @@ final class NodeIndex {
 
     private final Map<Pos, Node[]> positions = new HashMap<>();
 
+    int positionCount() {
+        return positions.size();
+    }
+
+    boolean hasOtherCover(Node sensor) {
+        Node[] slots = positions.get(sensor.pos);
+        if (sensor.kind != Kind.SENSOR || slots == null || slots[Integer.numberOfTrailingZeros(sensor.faces)] != sensor)
+            return false;
+        for (Node other : slots) if (other != null && other != sensor) return true;
+        return false;
+    }
+
     boolean available(Node node) {
         Node[] slots = positions.get(node.pos);
         return slots == null || (node.kind == Kind.SENSOR && slots[Integer.numberOfTrailingZeros(node.faces)] == null);

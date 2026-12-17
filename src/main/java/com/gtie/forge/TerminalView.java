@@ -60,6 +60,7 @@ final class TerminalView {
         Filter.UNAVAILABLE,
         Filter.ERROR,
         Filter.STALE,
+        Filter.MULTI_COVER,
         Filter.NEAREST,
         Filter.LOWEST_CHARGE,
         Filter.EMPTY_BUFFER,
@@ -209,6 +210,7 @@ final class TerminalView {
                     if (selected == Filter.EMPTY_BUFFER) t.addLine(IKey.lang("gtie.terminal.empty_buffer_help"));
                     if (selected == Filter.LOWEST_CHARGE) t.addLine(IKey.lang("gtie.terminal.lowest_charge_help"));
                     if (selected == Filter.NEAREST) t.addLine(IKey.lang("gtie.terminal.nearest_help"));
+                    if (selected == Filter.MULTI_COVER) t.addLine(IKey.lang("gtie.terminal.multi_cover_help"));
                     t.addLine(IKey.lang("gtie.terminal.filter_help"));
                 })
                 .tooltipAutoUpdate(true)

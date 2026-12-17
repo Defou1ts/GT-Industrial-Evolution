@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001y adds **2+ covers** to the MV terminal. Find machines with several sensor slots reserved on the same MK I, then narrow the list to one face. Each row keeps its own status, even if the other face has lost its cable.
+- NET-004r shows how many machines have reservations and how many extra slots their other covers use when you select the MK I with the Configuration Tool. The hint appears only when a machine uses more than one slot. Both features support EN/RU/DE.
 - NET-003ae lets you find the MK I a loose cable can reconnect when the selected MK I already has 256 cables. Select the indicated controller and bind the cable yourself. All existing links stay in place.
 - NET-003af adds a repair order to the Configuration Tool on the live side of a two-cable gap. Inspect a connected cable or select the MK I to see the first direction and the second cable’s coordinates. Both repair hints support EN/RU/DE.
 - NET-003ad and NET-004q let you connect a fifth terminal or a 33rd Monitoring Cover to another MK I you own. If the selected controller is full and the tool finds no isolated link to release, it can point to a single accessible controller with room. Select it, bind the indicated cable if needed and retry the terminal or cover. All existing bindings stay in place. Available in EN/RU/DE.

@@ -9,13 +9,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.lwjgl.input.Keyboard;
 
 import com.cleanroommc.modularui.api.widget.Interactable;
+import com.cleanroommc.modularui.drawable.text.RichText;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
+import com.cleanroommc.modularui.screen.RichTooltip;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -102,6 +105,7 @@ final class SurvivalExpansionSmoke {
 
     // Client only. After the unfiltered control, isolate each cover at the same address.
     private boolean selectFace(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, String address) {
+        if (message.sequence >= 8) return sharedCovers(window, sync, message, address);
         if (message.sequence == 0) {
             press(button(window, translated("all")), 1);
             press(button(window, translated("all_faces")), 1);
@@ -121,7 +125,10 @@ final class SurvivalExpansionSmoke {
             }
             System.out.println("GTIE PASS: WEST and NORTH isolated at " + address + ", reset to nine covers");
             System.out.println("GTIE PASS: position focus 9 -> 2 -> WEST -> 2 -> 9, " + translated("focus_face"));
-            return true;
+            for (String name : new String[] { "all", "no_reading", "empty_buffer", "lowest_charge", "nearest" })
+                press(button(window, translated(name)), 1);
+            SurvivalFilterSmoke.blank(window, "updating");
+            return false;
         }
         if (message.sequence >= 4) {
             boolean west = message.sequence == 5;
@@ -158,6 +165,46 @@ final class SurvivalExpansionSmoke {
         } else {
             button(window, translated("face.2"));
             SurvivalFilterSmoke.reset(window, sync);
+        }
+        return false;
+    }
+
+    private boolean sharedCovers(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, String address) {
+        check(message.slots.sensors == 23 && message.slots.unloadedSensors == 0, "nine reservations unchanged");
+        String label = translated("multi_cover");
+        if (message.sequence == 10) {
+            check(
+                message.page.total == 9 && sync.feed.query()
+                    .equals(TerminalQuery.ALL),
+                "shared filter reset");
+            System.out.println("GTIE PASS: shared covers 9 -> 2 -> WEST -> 9, " + label);
+            return true;
+        }
+        boolean west = message.sequence == 9;
+        RichTooltip tooltip = button(window, label).getTooltip();
+        tooltip.buildTooltip();
+        check(
+            Minecraft.getMinecraft().fontRenderer.getStringWidth(label) <= 88 && tooltip.isAutoUpdate()
+                && ((RichText) tooltip.getRichText()).getAsStrings()
+                    .contains(translated("multi_cover_help")),
+            "localized shared cover label and hint");
+        check(
+            sync.feed.query()
+                .equals(
+                    TerminalQuery
+                        .select("", TerminalQuery.Filter.MULTI_COVER, west ? IndustrialNetwork.Face.WEST : null))
+                && message.page.total == (west ? 1 : 2)
+                && message.page.rows.get(0).face == (west ? 4 : 2)
+                && (west || message.page.rows.get(1).face == 4),
+            "match shared positions before face selection");
+        for (Row row : message.page.rows) check(
+            address.equals(row.coordinates()) && row.state == State.NO_POWER && row.stored == -1 && row.capacity == -1,
+            "shared unpowered face without old EU");
+        if (west) SurvivalFilterSmoke.reset(window, sync);
+        else {
+            press(button(window, translated("all_faces")), 1);
+            press(button(window, translated("face.5")), 1);
+            SurvivalFilterSmoke.blank(window, "updating");
         }
         return false;
     }

@@ -1821,7 +1821,7 @@ public final class IndustrialNetworkTest {
         for (int code = 0; code <= 255; code++) {
             bytes[17] = (byte) code;
             TerminalQuery decoded = TerminalProtocol.requestedQuery(bytes, 17, 0);
-            if ((code >>> 4) > 6 || (code & 15) > 14) {
+            if ((code >>> 4) > 6) {
                 if (decoded != null) throw new AssertionError("Invalid selector " + code);
             } else {
                 if (decoded == null || !java.util.Arrays.equals(initial.request(decoded), bytes))
@@ -1829,11 +1829,12 @@ public final class IndustrialNetworkTest {
                 accepted++;
             }
         }
-        check(accepted == 105, "All 15 filters with six faces or no face constraint");
+        check(accepted == 112 && Filter.values().length == 16, "Sixteen filters exhaust the low nibble");
         check(
             Filter.AT_BREAK.ordinal() == 11 && Filter.EMPTY_BUFFER.ordinal() == 12
                 && Filter.LOWEST_CHARGE.ordinal() == 13
-                && Filter.NEAREST.ordinal() == 14,
+                && Filter.NEAREST.ordinal() == 14
+                && Filter.MULTI_COVER.ordinal() == 15,
             "Keep wire selectors independent of button order");
     }
 
@@ -1870,6 +1871,83 @@ public final class IndustrialNetworkTest {
         check(
             TerminalPage.read(network, owner, remote.id, 0, 115, a -> true, nearest).total == 0,
             "No expired locations");
+    }
+
+    private static void sharedCoverHosts() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node terminal = node(Kind.TERMINAL, -1, 64, 0, 63);
+        IndustrialNetwork n = new IndustrialNetwork(root.id, owner, root);
+        n.bind(owner, terminal);
+        n.setLoaded(root.id, true);
+        n.setLoaded(terminal.id, true);
+        // Declare every second face beyond page one. The first north face is offline.
+        for (int x = 1; x <= 16; x++) {
+            Node cable = node(Kind.CABLE, x, 64, 0, 63), down = node(Kind.SENSOR, x, 65, 0, Face.DOWN.mask());
+            n.bind(owner, cable);
+            n.bind(owner, down);
+            n.setLoaded(cable.id, true);
+            n.setLoaded(down.id, true);
+        }
+        Node last = null;
+        for (int x = 1; x <= 9; x++) {
+            last = node(Kind.SENSOR, x, 65, 0, Face.NORTH.mask());
+            n.bind(owner, last);
+            if (x != 1) n.setLoaded(last.id, true);
+        }
+        n.beginTopologyTick(1);
+        n.beginTopologyTick(2);
+        n.setPowered(true);
+        n.poll(3, 2, a -> new Reading(false, 17, 128));
+        TerminalQuery shared = TerminalQuery.select("", Filter.MULTI_COVER, null);
+        check(
+            n.reservedSensorHosts(visitor) == -1 && TerminalPage.read(
+                n,
+                visitor,
+                terminal.id,
+                0,
+                3,
+                a -> { throw new AssertionError("Private sensor lookup"); },
+                shared) == null,
+            "Private host grouping");
+        java.util.List<Node> before = n.boundNodes();
+        java.util.function.BiFunction<TerminalQuery, Integer, TerminalPage> read = (q, page) -> TerminalPage
+            .read(n, owner, terminal.id, page, 3, a -> {
+                if (!n.isLoaded(a.id) || a.pos.x > 9) throw new AssertionError("Unnecessary lookup");
+                return a.pos.x != 2;
+            }, q);
+        TerminalPage first = read.apply(shared, 0), tail = read.apply(shared, 1);
+        check(
+            first.total == 18 && first.rows.size() == 16
+                && tail.rows.size() == 2
+                && first.rows.get(0).stored == 17
+                && first.rows.get(1).state == State.UNAVAILABLE
+                && first.rows.get(1).stored == -1
+                && first.rows.get(9).state == State.UNLOADED
+                && tail.rows.get(1).x == 9
+                && tail.rows.get(1).state == State.DISCONNECTED,
+            "Shared positions retain independent readings and failures across pages");
+        TerminalQuery down = TerminalQuery.select("1 65 0", Filter.MULTI_COVER, Face.DOWN);
+        check(
+            read.apply(down, 1).total == 1 && read.apply(down, 0).rows.get(0).x == 1
+                && read.apply(TerminalQuery.select("10 65 0", Filter.MULTI_COVER, null), 0).total == 0,
+            "Apply exact address and face after checking all reservations");
+        check(
+            before.equals(n.boundNodes()) && n.reservedSensorHosts(owner) == 16 && n.freeSlots(owner).sensors == 7,
+            "Nine extra slots without changing declarations");
+        n.unbind(owner, last.id);
+        n.beginTopologyTick(4);
+        n.beginTopologyTick(5);
+        TerminalPage refreshed = TerminalPage.read(n, owner, terminal.id, 1, 5, a -> true, shared);
+        check(
+            refreshed.index == 0 && refreshed.total == 16
+                && refreshed.rows.stream()
+                    .noneMatch(r -> r.x == 9)
+                && n.reservedSensorHosts(owner) == 16
+                && n.freeSlots(owner).sensors == 8,
+            "Refresh drops both rows and clamps after releasing one face");
+        n.deactivate();
+        check(n.reservedSensorHosts(owner) == -1, "Cold controller hides host count");
     }
 
     private static void terminalCharge() {
@@ -2599,6 +2677,7 @@ public final class IndustrialNetworkTest {
         sharedBreaks();
         terminalPages();
         terminalCharge();
+        sharedCoverHosts();
         terminalRecipeObservation();
         terminalCoordinates();
         sensorFaces();

@@ -291,7 +291,13 @@ For [eight machines](questbook.md#eight-machines), the paid cable callback also 
 
 Right-click All states to select No reading. This includes every state except ACTIVE and IDLE. Even an empty buffer can give a valid reading. The row keeps its specific state and diagnostic. The adjacent face button cycles through all faces and the six localized side labels. Both buttons support left and right clicks. Editing coordinates retains both filters. Reset clears all three selections.
 
-Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. Values 12 and 13 select Empty buffer and Lowest charge. Value 14 selects Nearest first. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. Values 12 and 13 select Empty buffer and Lowest charge. Value 14 selects Nearest first. Value 15 selects 2+ covers and uses the last available filter code. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+
+## GUI-001y and NET-004r
+
+Right-click All states five times for **2+ covers**. For each of at most 32 declared sensors the server checks the six face slots at that position in the authorized network’s index. An unloaded reservation still occupies its face. Unlinked covers and faces on other networks do not qualify. Coordinate and face filters narrow the result before pagination. Each row keeps its own verification, reading and cable diagnosis. Unlinking the penultimate cover removes the remaining singleton from this view on refresh.
+
+When selecting the MK I with the Configuration Tool, each controller, cable and terminal occupies a separate position. Subtract these blocks from the indexed position count to get distinct sensor hosts. If the number of reserved sensors exceeds that count, show the owner both the host count and the difference. Neither operation loads a host to count its covers or uses extra telemetry polls. The [expansion quest](questbook.md#eight-machines) still requires fresh readings from distinct machines.
 
 ## GUI-001u and GUI-001v
 

@@ -178,6 +178,8 @@ public final class TerminalPage {
         int end = filtered ? count : Math.min(start + SIZE, count);
         for (int i = start; i < end; i++) {
             Node sensor = network.sensorAt(i);
+            // Consult all reservations in this controller's index, including other faces and off-page sensors.
+            if (query.filter == Filter.MULTI_COVER && !network.sharesHost(sensor)) continue;
             if (query.face != null && sensor.faces != query.face.mask()) continue;
             if (query.filter != Filter.AT_BREAK && !query.matches(sensor.pos)) continue;
             Snapshot sample = network.snapshot(sensor.id, tick);

@@ -82,7 +82,7 @@ public final class TerminalProtocol {
 
     /** A negative length tag keeps truncated queries distinct from ordinary navigation. */
     public byte[] request(TerminalQuery query) {
-        if (query == null || sequence == Long.MAX_VALUE) return null;
+        if (query == null || sequence == Long.MAX_VALUE || query.filter.ordinal() > 0x0f) return null;
         byte[] text = query.coordinates.getBytes(StandardCharsets.US_ASCII);
         // High nibble 0 keeps old queries unchanged. Values 1–6 select one cover face.
         int face = query.face == null ? 0 : query.face.ordinal() + 1;

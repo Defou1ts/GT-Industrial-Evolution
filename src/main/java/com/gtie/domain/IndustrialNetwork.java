@@ -453,6 +453,17 @@ public final class IndustrialNetwork {
         return sensors.size();
     }
 
+    boolean sharesHost(Node sensor) {
+        return positions.hasOtherCover(sensor);
+    }
+
+    /** Only sensors can share a position. Count reservations even when the host is unloaded. */
+    public int reservedSensorHosts(UUID actor) {
+        if (!canEdit(actor) || !controllerLoaded()) return -1;
+        int blocks = nodes.size() - sensorCount();
+        return positions.positionCount() - blocks;
+    }
+
     /** One bounded pass over declarations. Offline nodes still occupy their reserved slots. */
     public static final class FreeSlots {
 

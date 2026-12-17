@@ -82,6 +82,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 slots.cables,
                 slots.sensors,
                 slots.terminals);
+            int hosts = root.reservedSensorHosts(actor);
+            int used = IndustrialNetwork.MACHINE_LIMIT - slots.sensors;
+            if (hosts > 0 && hosts < used) message.appendText(" · ")
+                .appendSibling(new ChatComponentTranslation("gtie.tool.shared_slots", hosts, used - hosts));
             Node origin = root.readyController(actor);
             if (origin != null) appendControllerOptions(message, player, stack, root, origin, slots);
             player.addChatComponentMessage(message);

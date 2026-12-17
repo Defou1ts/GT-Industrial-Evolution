@@ -255,7 +255,7 @@ public final class ToolSmoke {
             checkChargeSearch();
             return false;
         }
-        if (ticks == 53 && faceStep == 16 && ++splitStep <= 21) {
+        if (ticks == 53 && faceStep == 16 && ++splitStep <= 33) {
             checkBreakSearch();
             return false;
         }
@@ -1965,10 +1965,72 @@ public final class ToolSmoke {
                 remaining.sequence == 2 && remaining.page.total == 1
                     && remaining.page.rows.get(0).face == NORTH.ordinal(),
                 "independent north branch");
-            owner.openContainer = owner.inventoryContainer;
-            require(world.setBlockToAir(x - 1, Y, z) && root.bindCable(actor, north), "restore fixture");
+            missingQuery = remaining.request(TerminalQuery.select("", Filter.MULTI_COVER, null));
             System.out.println("GTIE PASS: two cable breaks -> WEST -> none after repair, NORTH still isolated");
+        } else if (splitStep == 23) {
+            long charge = controller.getStoredEU();
+            java.util.List<Node> before = near.network()
+                .boundNodes();
+            require(grouped.page(stranger, missingQuery) == null, "private shared cover query");
+            TerminalProtocol pair = grouped.page(owner, missingQuery);
+            checkSharedSlots(1);
+            require(
+                pair.sequence == 3 && pair.page.total == 2
+                    && pair.page.rows.get(0).face == WEST.ordinal()
+                    && pair.page.rows.get(0).state == State.IDLE
+                    && pair.page.rows.get(0).capacity == 8192
+                    && pair.page.rows.get(1).face == NORTH.ordinal()
+                    && pair.page.rows.get(1).state == State.DISCONNECTED
+                    && pair.page.rows.get(1).removedCable != null
+                    && pair.page.rows.get(1).stored == -1
+                    && charge == controller.getStoredEU()
+                    && before.equals(
+                        near.network()
+                            .boundNodes()),
+                "shared host retained live and disconnected faces without mutation");
+            missingQuery = pair.request(TerminalQuery.select("", Filter.MULTI_COVER, Face.WEST));
+        } else if (splitStep == 27) {
+            TerminalProtocol single = grouped.page(owner, missingQuery);
+            require(
+                single.sequence == 4 && single.page.total == 1 && single.page.rows.get(0).face == WEST.ordinal(),
+                "filter by WEST after grouping");
+            click(owner, x + 3, true, "gtie.tool.sensor_unbound", 0.5F, 0.125F);
+        } else if (splitStep == 31) {
+            TerminalProtocol refreshed = grouped.page(owner, null);
+            require(
+                refreshed.sequence == 4 && refreshed.page.total == 0
+                    && refreshed.slots.sensors == 31
+                    && near.network()
+                        .connected(sensorId),
+                "WEST alone no longer shares a host");
+            checkSharedSlots(0);
+            owner.openContainer = owner.inventoryContainer;
+            require(
+                world.setBlockToAir(x - 1, Y, z) && root.bindCable(actor, north)
+                    && root.bindSensor(actor, sensorPos(), NORTH) == IndustrialNetwork.BindResult.BOUND,
+                "restore fixture");
+            System.out.println("GTIE PASS: shared covers WEST live, NORTH split, WEST filter empty after NORTH unlink");
         }
+    }
+
+    private void checkSharedSlots(int hosts) {
+        Tester player = freshOwner();
+        click(player, x, false, "gtie.tool.selected");
+        IChatComponent wire = IChatComponent.Serializer
+            .func_150699_a(IChatComponent.Serializer.func_150696_a(player.message));
+        java.util.List<IChatComponent> parts = wire.getSiblings();
+        if (hosts == 0) {
+            require(parts.isEmpty(), "obsolete shared slot hint");
+            return;
+        }
+        ChatComponentTranslation hint = (ChatComponentTranslation) parts.get(1);
+        require(
+            "gtie.tool.shared_slots".equals(hint.getKey()) && hint.getFormatArgs().length == 2
+                && Integer.toString(hosts)
+                    .equals(String.valueOf(hint.getFormatArgs()[0]))
+                && "1".equals(String.valueOf(hint.getFormatArgs()[1])),
+            "distinct hosts and additional reservations");
+        System.out.println("GTIE PASS: MK I reserved hosts " + hosts + ", extra slots 1");
     }
 
     private void checkLinkedFaces() {
@@ -2097,7 +2159,8 @@ public final class ToolSmoke {
                 network.bind(actor, offline);
                 offlineSensors.add(offline);
             }
-        } else if (step == 24 || step == 44 || step == 48) {
+        } else if (step == 20) checkSharedSlots(31);
+        else if (step == 24 || step == 44 || step == 48) {
             Snapshot sample = fullNetworkSample(sensorId);
             long charge = controller.getStoredEU(), machineEU = machine().getStoredEU();
             int chunks = world.getChunkProvider()
