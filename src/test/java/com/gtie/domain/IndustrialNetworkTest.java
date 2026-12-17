@@ -852,6 +852,32 @@ public final class IndustrialNetworkTest {
             network.topologyReady() && registry.controllerFor(owner, cover, via, allow) == null
                 && root.pos.equals(registry.controllerFor(owner, via, allow)),
             "Sensor reservations count behind a cable");
+        check(
+            network.bindAdjacentCable(owner, owner, via) && network.topologyReady()
+                && registry.controllerFor(owner, cover, allow) == null,
+            "Full controller cannot accept a new cover even on a live cable");
+        for (Node member : network.boundNodes()) {
+            if (member.kind == Kind.SENSOR) {
+                network.unbind(owner, member.id);
+                break;
+            }
+        }
+        int before = edits[0];
+        check(
+            network.topologyReady()
+                && root.pos.equals(
+                    registry.controllerFor(
+                        owner,
+                        cover,
+                        (n, source, side, feed) -> n == network && source == cover && side == Face.WEST && feed == via))
+                && registry.controllerFor(owner, cover, (n, source, side, feed) -> false) == null
+                && registry.available(cover)
+                && edits[0] == before,
+            "A live feed with one slot requires access and does not claim the cover");
+        network.setLoaded(via.id, false);
+        check(
+            network.topologyReady() && registry.controllerFor(owner, cover, allow) == null,
+            "Offline feed cannot recommend a controller");
     }
 
     private static void registryReservations() {

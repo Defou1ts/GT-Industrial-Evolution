@@ -119,6 +119,8 @@ public final class AssetTest {
                     || key.startsWith("gtie.terminal.offset.")
                     || key.equals("gtie.terminal.sample_age")
                     || key.equals("gtie.tool.select_at")
+                    || key.equals("gtie.tool.other_controller")
+                    || key.equals("gtie.tool.cover_controller")
                     || key.equals("gtie.tool.sensor_status")
                     || key.equals("gtie.tool.linked_faces")
                     || key.equals("gtie.tool.unbound_covers")

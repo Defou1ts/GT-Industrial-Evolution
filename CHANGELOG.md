@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004n and NET-003z help you find the right MK I when you have selected another one. Use the Configuration Tool on a connected Monitoring Cover, Data Cable or terminal to locate its controller. Right-click that MK I to switch. Both networks keep their bindings.
+- NET-004o helps you connect a new Monitoring Cover when its face already meets a live conductor from another MK I you own. The tool points to that controller if it has a sensor slot and you can edit the connection. Select it and retry the cover. Both features support EN/RU/DE.
 - NET-004m lets the owner find a single eligible MK I through the unbound Data Cable facing a new Monitoring Cover. Use the Configuration Tool on the edge beside the cover before selecting a controller. Selection and binding remain manual.
 - NET-004l helps the owner free a sensor slot when all 32 are taken. The Configuration Tool can now identify an isolated Monitoring Cover by machine coordinates and face. Sneak-right-click the machine edge beside that cover to unlink it without removing it, then retry the original cover. Available in EN/RU/DE.
 - NET-003x helps the owner find an isolated Data Cable when all 256 cable slots are taken. Use the Configuration Tool to sneak-right-click the suggested cable, then retry the original binding.

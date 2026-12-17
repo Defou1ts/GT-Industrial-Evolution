@@ -89,7 +89,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
         MTEIndustrialController selected = session.selection == null ? null : session.selection.get();
         if (selected == null && !player.isSneaking()) {
-            Pos linked = locateController(player, stack, tile, pos, face);
+            Pos linked = locateController(player, stack, tile, pos, face, null);
             if (linked != null) return tell(player, "gtie.tool.select_at", coordinates(linked));
         }
         Pos target = session.root;
@@ -135,7 +135,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
                 default:
-                    return tell(player, terminal ? "gtie.tool.terminal_rejected" : "gtie.tool.rejected");
+                    return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }
         if (tile instanceof TerminalTile) {
@@ -182,15 +182,23 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case NO_PATH:
                     return sensorPathHint(player, stack, selected, pos, face);
                 default:
-                    return tell(player, "gtie.tool.sensor_rejected");
+                    return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
     }
 
-    /** After a new login, locate the owner's MK I without selecting it or changing a binding. */
+    private static boolean rejectedLink(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,
+        ForgeDirection face, MTEIndustrialController selected) {
+        Pos linked = locateController(player, stack, tile, pos, face, selected);
+        if (linked != null) return tell(player, "gtie.tool.other_controller", coordinates(linked));
+        if (tile instanceof TerminalTile) return tell(player, "gtie.tool.terminal_rejected");
+        return tell(player, tile instanceof NetworkTile ? "gtie.tool.rejected" : "gtie.tool.sensor_rejected");
+    }
+
+    /** A rejected bind may identify an existing link only. New routes are for tools without a selection. */
     private static Pos locateController(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,
-        ForgeDirection face) {
+        ForgeDirection face, MTEIndustrialController selected) {
         UUID actor = player.getUniqueID();
         World world = player.worldObj;
         NetworkTile member = tile instanceof NetworkTile ? (NetworkTile) tile : null;
@@ -199,21 +207,27 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (node == null) return null;
         IndustrialNetwork network = NetworkSavedData.declared(world, actor, node);
         if (network == null) {
+            if (selected != null) return null;
             if (member != null
                 && (member.binding() != null || NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, node.kind) != member))
                 return null;
             Node cable = node.kind == Kind.CABLE ? null : endpointCable(player, stack, node);
-            return NetworkSavedData.controllerFor(world, actor, node, cable, (candidate, source, side, conductor) -> {
-                MTEIndustrialController root = accessibleController(player, stack, candidate);
-                return root != null && accessibleJoin(player, stack, root, source, side, conductor);
-            });
+            return eligibleController(player, stack, node, cable, null);
         }
-        Pos target = network.linkedController(actor, node);
-        if (target == null) return null;
+        if (network.linkedController(actor, node) == null) return null;
         MTEIndustrialController root = accessibleController(player, stack, network);
-        if (root == null) return null;
-        if (member != null) return member.boundTo(actor, root) ? target : null;
-        return root.inspectSensor(actor, pos, face) != null ? target : null;
+        if (root == null || root == selected) return null;
+        boolean live = member != null ? member.boundTo(actor, root) : root.inspectSensor(actor, pos, face) != null;
+        return live ? network.linkedController(actor, node) : null;
+    }
+
+    private static Pos eligibleController(EntityPlayer player, ItemStack stack, Node node, Node cable,
+        MTEIndustrialController selected) {
+        return NetworkSavedData
+            .controllerFor(player.worldObj, player.getUniqueID(), node, cable, (candidate, source, side, conductor) -> {
+                MTEIndustrialController root = accessibleController(player, stack, candidate);
+                return root != null && root != selected && accessibleJoin(player, stack, root, source, side, conductor);
+            });
     }
 
     private static MTEIndustrialController accessibleController(EntityPlayer player, ItemStack stack,
@@ -247,6 +261,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 Node first = firstCable(player, stack, selected, last);
                 if (first != null && !first.id.equals(sensor.id))
                     return tell(player, "gtie.tool.sensor_pair", coordinates(first.pos), coordinates(last.pos));
+            } else {
+                // A cover has one port. Recommend a switch only if that port already has a live feed.
+                Pos other = eligibleController(player, stack, sensor, null, selected);
+                if (other != null) return tell(player, "gtie.tool.cover_controller", coordinates(other));
             }
         }
         // The face itself identifies this position even if there is no cable or the chunk is unavailable.

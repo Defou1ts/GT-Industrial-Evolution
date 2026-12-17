@@ -111,6 +111,8 @@ public final class ControllerRegistrationTest {
             "gtie.tool.selected",
             "gtie.tool.select",
             "gtie.tool.select_at",
+            "gtie.tool.other_controller",
+            "gtie.tool.cover_controller",
             "gtie.tool.denied",
             "gtie.tool.bound",
             "gtie.tool.link_ok",

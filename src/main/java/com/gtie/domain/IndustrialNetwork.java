@@ -662,7 +662,7 @@ public final class IndustrialNetwork {
             && member.matches(nodes.get(member.id));
     }
 
-    /** A tool without a selection can follow only a complete, live path. Never advance a rebuild here. */
+    /** The tool can follow only a complete, live path. Never advance a rebuild here. */
     public Pos linkedController(UUID actor, Node member) {
         return inspectableMember(actor, member) && reachable.contains(member.id) ? controller.pos : null;
     }

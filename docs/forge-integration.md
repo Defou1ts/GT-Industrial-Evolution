@@ -153,6 +153,14 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-004n and NET-003z
+
+After selecting the wrong MK I, use the Configuration Tool on the edge beside a bound Monitoring Cover, a Data Cable or a terminal. On a rejected binding attempt the server looks up the exact declaration by owner, UUID, position, type and ports. A different MK I must serve that network and allow edits on all sides. The server checks the live tile or installed cover and requires a completed, connected path before returning only the controller position. Offline reservations, disconnected paths and denied access retain the generic refusal. Sneaking never requests a controller address.
+
+## NET-004o
+
+For an unbound cover, only a verified `NO_PATH` response permits a suggestion to switch. The cover must face a reachable cable or controller of another owned network with room for the sensor. The indexed lookup checks edit access at the controller and both meeting faces. An unbound cable keeps the existing wiring guidance. Neither [lookup](qa.md#switch-between-owned-controllers) selects a controller, transfers a binding or polls a machine. The owner must select the indicated MK I and use the tool again.
+
 ## NET-004m
 
 Before selecting an MK I, use the Configuration Tool on the machine edge beside an unbound Monitoring Cover. If there is no direct feed, the [terminal lookup](#net-003s-and-net-003t) can now follow one unbound Data Cable facing that specific cover. The matching sensor and cable slots must both be available. Terminal capacity does not affect a cover. The owner receives the existing localized controller address only for one eligible MK I. Select it explicitly, then bind the cable and cover.
@@ -377,7 +385,7 @@ After following a machine, cover or break, right-click the reset button to retur
 
 ## CONTENT-001c
 
-The LV cover and tool show installation and diagnostic controls through the client item tooltip. On a failed bind the server rechecks the selected controller and installed cover before consulting the completed network graph. For a missing reciprocal path, the hint gives the adjacent cable position on the effective GT face. It never looks up a neighboring tile or discloses another controller. Failed removals and ambiguous failures keep the generic message.
+The LV cover and tool show installation and diagnostic controls through the client item tooltip. On a failed bind the server rechecks the selected controller and installed cover before consulting the completed network graph. For a missing reciprocal path, the fallback hint gives the adjacent cable position on the effective GT face. See [NET-004o](#net-004o) for a verified alternative. Failed removals and ambiguous failures keep the generic message.
 
 ## CONTENT-001b
 

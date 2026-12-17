@@ -79,6 +79,7 @@ public final class ToolSmoke {
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
     private int slotStep;
+    private int controllerStep;
     private int sensorSlotStep;
     private Node isolatedNorth, targetEast;
     private final java.util.List<Node> offlineSensors = new java.util.ArrayList<>();
@@ -270,6 +271,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && ++slotStep <= 48) {
             checkSlotRecovery(slotStep <= 24 ? Kind.CABLE : Kind.TERMINAL, (slotStep - 1) % 24 + 1);
+            return false;
+        }
+        if (ticks == 53 && ++controllerStep <= 76) {
+            checkOtherController(controllerStep);
             return false;
         }
         if (heldSample != null) {
@@ -1436,24 +1441,127 @@ public final class ToolSmoke {
 
     // A fresh server-side player object has no tool session, even with the same owner UUID.
     private void checkControllerHint(int target, boolean visible) {
+        checkControllerHint(returningOwner, target, visible ? "gtie.tool.select_at" : "gtie.tool.select", visible);
+    }
+
+    private void checkControllerHint(Tester player, int target, String key, boolean visible) {
         long charge = controller.getStoredEU();
+        long machineEU = machine().getStoredEU();
+        ItemStack tool = player.getHeldItem()
+            .copy();
         int chunks = world.getChunkProvider()
             .getLoadedChunkCount();
         Object binding = far.binding();
         Snapshot sample = snapshot();
-        click(returningOwner, target, false, visible ? "gtie.tool.select_at" : "gtie.tool.select");
+        click(player, target, false, key);
         Object[] args = visible ? new Object[] { x + " " + Y + " " + z } : new Object[0];
         require(
-            java.util.Arrays.equals(returningOwner.args, args) && returningOwner.message.getSiblings()
+            java.util.Arrays.equals(player.args, args) && player.message.getSiblings()
                 .isEmpty(),
             "only the verified controller address");
         require(
             binding == far.binding() && charge == controller.getStoredEU()
+                && machineEU == machine().getStoredEU()
+                && ItemStack.areItemStacksEqual(tool, player.getHeldItem())
                 && chunks == world.getChunkProvider()
                     .getLoadedChunkCount()
                 && sensorId.equals(cover().nodeId())
                 && (sample.reading == null || sample == snapshot()),
             "controller lookup changed state");
+    }
+
+    private void checkOtherController(int step) {
+        UUID actor = owner.getUniqueID();
+        if (step == 1) {
+            place(new ItemStack(GtieMod.terminal), x - 1);
+            branch = (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL);
+            require(root.configureTerminal(actor, branch, false), "original terminal");
+            branchBinding = branch.binding();
+            place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x - 2);
+            place(new ItemStack(GtieMod.dataCable), x - 3);
+            return;
+        }
+        if (step % 4 != 0) return;
+        BaseMetaTileEntity base = (BaseMetaTileEntity) world.getTileEntity(x - 2, Y, z);
+        MTEIndustrialController other = (MTEIndustrialController) base.getMetaTileEntity();
+        DataCableTile cable = DataCableTile.loadedAt(world, x - 3, Y, z);
+        if (step == 4) {
+            require(other.bindCable(actor, cable.node().pos), "second network");
+            click(owner, x - 2, false, "gtie.tool.selected");
+        } else if (step == 8 || step == 12 || step == 16 || step == 40) {
+            int target = step == 12 ? x + 2 : step == 16 ? x - 1 : x + 3;
+            expect(State.IDLE);
+            checkControllerHint(owner, target, "gtie.tool.other_controller", true);
+        } else if (step == 20 || step == 24) {
+            owner.deniedFace = NORTH;
+            if (step == 20) checkControllerHint(owner, x + 3, "gtie.tool.sensor_rejected", false);
+            else checkControllerHint(owner, x - 1, "gtie.tool.terminal_rejected", false);
+            owner.deniedFace = null;
+        } else if (step == 28) {
+            click(owner, x - 3, false, "gtie.tool.link_ok");
+            require(root.unbindCable(actor, near.node().pos), "cut first network");
+        } else if (step == 32 || step == 36) {
+            expect(State.DISCONNECTED);
+            if (step == 32) checkControllerHint(owner, x + 3, "gtie.tool.sensor_rejected", false);
+            else {
+                checkControllerHint(owner, x + 2, "gtie.tool.rejected", false);
+                require(root.bindCable(actor, near.node().pos), "restore first network");
+            }
+        } else if (step == 44) checkSlots(254, 31, 3);
+        else if (step == 48 || step == 76) {
+            require(snapshot().tick == GtieMod.TELEMETRY.tick(), "fresh after reselection");
+            checkSensorStatus("idle");
+        } else checkNewCoverFeed(step);
+        IndustrialNetwork.FreeSlots free = other.freeSlots(actor);
+        require(
+            branch.binding() == branchBinding && branch.boundTo(actor, root)
+                && far.boundTo(actor, root)
+                && sensorId.equals(cover().nodeId())
+                && cable.boundTo(actor, other)
+                && cable.connected()
+                && free.cables == 255
+                && free.sensors == 32
+                && free.terminals == 4
+                && base.getStoredEU() == 0,
+            "other controller probe changed a network");
+        if (step == 76) {
+            for (int i = 3; i > 0; i--) require(world.setBlockToAir(x - i, Y, z), "remove second network fixture");
+            System.out.println("GTIE PASS: live cover feed hidden on denied cable face, same cover bound manually");
+            System.out.println(
+                "GTIE PASS: other MK I via cover, cable and terminal, protected and split hidden, selection retained, fresh IDLE after switch");
+        }
+    }
+
+    private void checkNewCoverFeed(int step) {
+        if (step == 52) click(owner, x + 3, true, "gtie.tool.sensor_unbound");
+        else if (step == 56) click(owner, x - 2, false, "gtie.tool.selected");
+        else if (step == 60 || step == 64) {
+            long charge = controller.getStoredEU();
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            if (step == 60) {
+                owner.deniedFace = EAST;
+                owner.deniedX = x + 2;
+            }
+            click(owner, x + 3, false, step == 60 ? "gtie.tool.sensor_cable" : "gtie.tool.cover_controller");
+            owner.deniedFace = null;
+            owner.deniedX = null;
+            int target = step == 60 ? x + 2 : x;
+            require(
+                java.util.Arrays.equals(owner.args, new Object[] { target + " " + Y + " " + z })
+                    && owner.message.getSiblings()
+                        .isEmpty()
+                    && charge == controller.getStoredEU()
+                    && chunks == world.getChunkProvider()
+                        .getLoadedChunkCount(),
+                "only a verified live feed");
+        } else if (step == 68) checkSlots(254, 32, 3);
+        else if (step == 72) {
+            click(owner, x + 3, false, "gtie.tool.sensor_bound");
+            require(root.freeSlots(owner.getUniqueID()).sensors == 31, "manual cover binding");
+            return;
+        }
+        require(snapshot() == null && root.freeSlots(owner.getUniqueID()).sensors == 32, "no automatic cover binding");
     }
 
     private void checkChargeSearch() {
@@ -2083,6 +2191,7 @@ public final class ToolSmoke {
 
         private String last;
         private ForgeDirection deniedFace;
+        private Integer deniedX;
         private IChatComponent message;
         private int closeHints;
         private Object[] args;
@@ -2098,7 +2207,8 @@ public final class ToolSmoke {
 
         @Override
         public boolean canPlayerEdit(int x, int y, int z, int side, ItemStack stack) {
-            return (deniedFace == null || side != deniedFace.ordinal()) && super.canPlayerEdit(x, y, z, side, stack);
+            if (deniedFace != null && side == deniedFace.ordinal() && (deniedX == null || x == deniedX)) return false;
+            return super.canPlayerEdit(x, y, z, side, stack);
         }
 
         @Override
