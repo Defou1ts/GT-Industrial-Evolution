@@ -1,4 +1,4 @@
-# Codex handoff — 2026-12-16
+# Codex handoff — 2026-12-17
 
 Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 1.0 first. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
@@ -479,11 +479,22 @@ Last dev game batch on 16 December, 22:42–22:53 UTC. Both loopback servers use
 
 JDK 21 passed 462 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, all 25 JUnit tests and reobfuscation on 10cb9a7. Both local JARs matched the three language files and excluded fixtures and server data.
 
+## 16–17 December · cable break search and return
+
+Baseline 080fc2e passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49925876268) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49925890358). Completed both [terminal actions](forge-integration.md#gui-001o-and-gui-001p) in [c9df099](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/c9df0997a45047694a5e52522b1100ff1175261f). Use matching builds for selector 11. Keep #6 open for dedicated multiplayer authorization.
+
+- **GUI-001o**. Right-click a confirmed break to find its sensors. Left-click still copies the cable address. A model returned 16 + 2 matching sensors and excluded another branch and an unknown split. Both loopback servers isolated WEST from NORTH on one host. Repairing WEST cleared its results and left NORTH in the general break list. The query left EU and loaded chunks unchanged. Visitor access, loss of edit rights, early requests and replays were checked.
+- **GUI-001p**. Right-click reset after following a machine, face or break to recover the previous filters and page. The window keeps only the query and index. With 17 sensors the live client returned to page two without showing page one. The model also checked a shrinking result set, timeout and manual edits.
+
+Last dev batch 16 December 23:42 to 17 December 00:00:57 UTC. Forge fake players passed seven recipes on each server and 12 BQ tasks with quests enabled. In RU/EN/DE integrated Survival, repair returned to all sensors and saved 11/12 tasks, four owned nodes and 960/2094/0 EU in the macerator, buffer and MK I after 456 paid ticks. Each two-page world retained 36 node UUIDs including 17 covers. Both saved inventories matched in all six worlds. Parts, power and damage were staged. Tests called real widget handlers. Physical mouse targeting remains unverified. Dev logs still report 122 missing textures, IC2 rubber GT-ERR-01 and OpenGL 1282 before opening the terminal in the repair scenario.
+
+JDK 21 passed 486 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 25 JUnit tests and reobfuscation on c9df099. Both local JARs contained the three language files and excluded fixtures and server data.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001o · find sensors affected by the same cable break** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). In the MV terminal, right-click a disconnected status with a confirmed repair location to isolate readings with that exact break across pages. Preserve left-click copying and provide a way back. Hide unconfirmed, expired and repaired matches. Verify two affected branches, pending replies, the existing rate and payload limits, owner checks and EN/RU/DE.
+**GUI-001q · find machines with empty EU buffers** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Filter verified ACTIVE or IDLE readings with positive capacity and exactly zero stored EU before pagination. Combine with address and face. Confirm that refilling, disconnecting, stale samples and loss of controller power remove the match. Preserve owner checks and request limits. Verify EN/RU/DE.
 
 ## Batched QA queue
 
