@@ -1117,6 +1117,79 @@ public final class IndustrialNetworkTest {
             "Only replacement cables added");
     }
 
+    private static void isolatedBranch() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node first = node(Kind.CABLE, 1, 64, 0, 63), last = node(Kind.CABLE, 2, 64, 0, 63);
+        Node branch = node(Kind.CABLE, 3, 64, 0, 63), terminal = node(Kind.TERMINAL, 4, 64, 0, 63);
+        Node cover = node(Kind.SENSOR, 3, 65, 0, Face.DOWN.mask());
+        int[] edits = { 0 };
+        IndustrialNetwork n = new NetworkRegistry(() -> edits[0]++).activate(owner, root);
+        n.beginTopologyTick(1);
+        check(
+            n.bindAdjacentCable(owner, owner, first) && n.bindAdjacentCable(owner, owner, last)
+                && n.bindAdjacentCable(owner, owner, branch)
+                && n.bindAdjacentTerminal(owner, owner, terminal)
+                && n.bindAdjacentSensor(owner, owner, cover)
+                && n.connected(cover.id),
+            "Working cable branch");
+        n.unbind(owner, first.id);
+        n.unbind(owner, last.id);
+        Node a = node(Kind.CABLE, 1, 64, 0, 63), b = node(Kind.CABLE, 2, 64, 0, 63);
+        check(
+            !n.reconnects(owner, a, Face.WEST, (side, target) -> true) && !n.confirmedSplit(owner, branch),
+            "No preview while dirty");
+        n.beginTopologyTick(2);
+        check(
+            n.confirmedSplit(owner, branch) && n.missingLinkCable(owner, branch) == null
+                && n.cableNeighbor(owner, branch, Face.UP) == cover
+                && n.cableNeighbor(owner, branch, Face.EAST) == terminal,
+            "Double cut keeps local branch without break evidence");
+        check(
+            !n.reconnects(owner, a, Face.WEST, (side, target) -> true)
+                && !n.reconnects(owner, b, Face.WEST, (side, target) -> true),
+            "Neither replacement alone completes a two-cable route");
+        check(n.bindAdjacentCable(owner, owner, a) && n.topologyReady(), "Bind first replacement");
+        int before = edits[0];
+        check(
+            n.reconnects(owner, b, Face.WEST, (side, target) -> side == Face.EAST && target == branch)
+                && !n.reconnects(visitor, b, Face.WEST, (side, target) -> true)
+                && !n.reconnects(owner, b, Face.EAST, (side, target) -> true)
+                && !n.reconnects(owner, b, Face.WEST, (side, target) -> false)
+                && !n.reconnects(
+                    owner,
+                    new Node(b.id, Kind.CABLE, b.pos, Face.WEST.mask()),
+                    Face.WEST,
+                    (side, target) -> true)
+                && !n.reconnects(owner, new Node(cover.id, Kind.CABLE, b.pos, 63), Face.WEST, (side, target) -> true),
+            "Only a free cable with authorized reciprocal contacts restores the isolated branch");
+        check(edits[0] == before && n.freeSlots(owner).cables == 254 && !n.connected(cover.id), "Read-only preview");
+        n.setLoaded(branch.id, false);
+        check(n.topologyReady() && !n.reconnects(owner, b, Face.WEST, (side, target) -> true), "Pending branch");
+        n.setLoaded(branch.id, true);
+        check(
+            n.bindAdjacentCable(owner, owner, b) && n.connected(terminal.id)
+                && n.connected(cover.id)
+                && n.node(branch.id) == branch
+                && edits[0] == before + 1,
+            "Only bind the remaining cable");
+        n.beginTopologyTick(3);
+        n.unbind(owner, a.id);
+        check(
+            n.topologyReady() && n.reconnects(owner, a, Face.WEST, (side, target) -> target == b)
+                && a.pos.equals(n.missingLinkCable(owner, branch)),
+            "MK I repair preserves the known single cut");
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT - 2; i++) {
+            Node spare = node(Kind.CABLE, i, 70, 0, 63);
+            n.bind(owner, spare);
+            n.setLoaded(spare.id, true);
+        }
+        check(
+            n.topologyReady() && n.freeSlots(owner).cables == 0
+                && !n.reconnects(owner, a, Face.WEST, (side, target) -> true),
+            "No repair option at the cable limit");
+    }
+
     private static void terminalCableProbe() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63), near = node(Kind.CABLE, 1, 64, 0, 63);
@@ -2136,6 +2209,7 @@ public final class IndustrialNetworkTest {
         terminalRecovery();
         terminalCableProbe();
         replacementCables();
+        isolatedBranch();
         sharedBreaks();
         terminalPages();
         terminalCharge();

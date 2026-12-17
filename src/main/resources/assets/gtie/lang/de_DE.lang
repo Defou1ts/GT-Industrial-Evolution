@@ -43,6 +43,7 @@ gtie.tool.updating=Die Verbindungen werden aktualisiert. Versuche es gleich noch
 gtie.tool.unbound_covers=Unverbundene Überwachungsabdeckungen · %s
 gtie.tool.linked_faces=Gekoppelte Maschinenseiten · %s
 gtie.tool.can_bind=Jetzt verbindbar · %s
+gtie.tool.reconnect=%s (Datenkabel, stellt eine Verbindung wieder her)
 gtie.tool.cable_faces=Anschlüsse · %s
 gtie.tool.neighbor.controller=%s (MK I)
 gtie.tool.neighbor.cable=%s (Datenkabel)

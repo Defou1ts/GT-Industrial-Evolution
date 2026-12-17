@@ -49,6 +49,13 @@ The first 128 EU packet can arrive after the controller has ticked. In the two-p
 
 For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
 
+### Repair from either side of an isolated cable branch
+
+For [NET-003v and NET-003w](forge-integration.md#net-003v-and-net-003w), use the dedicated tool smoke and the basic [Survival placement](#survival-client-placement) profile.
+
+1. Require `GTIE PASS: isolated cable branch` on dedicated. The fixture cuts a bypass twice and replaces both cables. Check the isolated junction for the two positions in binding order and then the remaining position. A denied face hides the route and the protected terminal. Check that a hidden far join gives no repair marker from the live side. Binding just the two replacements must restore the original cable, terminal session access and a fresh IDLE sample from the same sensor.
+2. On the integrated client, bind the lower replacement and inspect it. Require `GTIE PASS: localized cable repair option` with UP marked for repair and the separate EAST terminal offered normally. After the later window closure, select the MK I again. Require `GTIE PASS: localized MK I repair option` with EAST marked for repair and 256/32/3 free. Check RU/EN/DE, 36 server confirmations each. Probing must leave each split intact until the player binds the cable.
+
 ### Repair from a linked terminal or cover
 
 The basic [Survival placement](#survival-client-placement) profile exercises [NET-003u and NET-004k](forge-integration.md#net-003u-and-net-004k) before removing the temporary branch. A second MV Macerator faces the upper cable with a west cover. The fixture binds the cover and replaces both cables with new UUIDs. The player's seven spares and Configuration Tool stay in place.

@@ -102,12 +102,14 @@ public final class SurvivalClientSmoke {
         REPAIR_TERMINAL(0, TOOL, Y + 2),
         REPAIR_COVER(1, TOOL, Y + 1),
         REPAIR_LOWER(0, TOOL, Y),
+        CHECK_FEED(0, TOOL, Y),
         CHECK_REMAINING(0, TOOL, Y + 2),
         REPAIR_UPPER(0, TOOL, Y + 1),
         CHECK_EXTENSION(0, TOOL, Y),
         BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         OPEN_EMPTY(TERMINAL_X, TERMINAL_Z, MK, Y),
         PROBE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
+        CHECK_ROOT(-1, TOOL, Y),
         RECONNECT(0, TOOL, Y),
         INSTALL(0, 1, COVER, Y),
         FIND_COVER(0, 1, TOOL, Y),
@@ -168,6 +170,7 @@ public final class SurvivalClientSmoke {
                 .clear();
             actions.remove(Action.CHECK_EXTENSION);
             actions.remove(Action.PROBE);
+            actions.remove(Action.CHECK_ROOT);
             actions.remove(Action.PROBE_CABLE);
             actions.remove(Action.PROBE_SENSOR);
             actions.remove(Action.PROBE_DRAINED);
@@ -192,6 +195,7 @@ public final class SurvivalClientSmoke {
     private Node branchSensor;
     private Object branchBinding;
     private volatile int terminalRepairs, coverRepairs, remainingHints;
+    private volatile int feedRepairs, rootRepairs;
     private final List<Node> reservedSensors = new ArrayList<>();
     private final SurvivalSlotsSmoke slots = new SurvivalSlotsSmoke();
     private UUID disconnectedCable;
@@ -277,12 +281,24 @@ public final class SurvivalClientSmoke {
         String west = I18n.format("gtie.tool.face.4");
         String controller = I18n.format("gtie.tool.neighbor.controller", west);
         String terminal = I18n.format("gtie.tool.neighbor.terminal", I18n.format("gtie.tool.face.5"));
-        String extension = I18n.format("gtie.tool.link_ok") + " · "
+        String east = I18n.format("gtie.tool.reconnect", I18n.format("gtie.tool.face.5"));
+        String rootRepair = I18n.format("gtie.tool.selected", 256, 32, 3) + " · "
+            + I18n.format("gtie.tool.can_bind", east);
+        if (text.equals(rootRepair) && !text.contains("gtie.")) {
+            rootRepairs++;
+            System.out.println("GTIE PASS: localized MK I repair option " + text);
+        }
+        String feed = I18n.format("gtie.tool.link_ok") + " · "
             + I18n.format("gtie.tool.cable_faces", controller)
             + " · "
             + I18n.format("gtie.tool.cable_toward", west)
-            + " · "
-            + I18n.format("gtie.tool.can_bind", terminal);
+            + " · ";
+        String up = I18n.format("gtie.tool.reconnect", I18n.format("gtie.tool.face.1"));
+        if (text.equals(feed + I18n.format("gtie.tool.can_bind", up) + ", " + terminal) && !text.contains("gtie.")) {
+            feedRepairs++;
+            System.out.println("GTIE PASS: localized cable repair option " + text);
+        }
+        String extension = feed + I18n.format("gtie.tool.can_bind", terminal);
         if (text.equals(extension) && !text.contains("gtie.")) {
             extensions++;
             System.out.println("GTIE PASS: localized extension " + text);
@@ -554,6 +570,7 @@ public final class SurvivalClientSmoke {
         }
         if (action == Action.REPAIR_TERMINAL || action == Action.REPAIR_COVER
             || action == Action.REPAIR_LOWER
+            || action == Action.CHECK_FEED
             || action == Action.CHECK_REMAINING
             || action == Action.REPAIR_UPPER) {
             checkRepair(world, action, cable, base);
@@ -562,21 +579,22 @@ public final class SurvivalClientSmoke {
             check(unboundId.equals(terminal.nodeId()), "retry the original terminal");
             System.out.println("GTIE PASS: localized setup and path hints, original terminal bound on retry");
         }
-        if (action == Action.PROBE || action == Action.RECONNECT) {
+        boolean inspectingBreak = action == Action.PROBE || action == Action.CHECK_ROOT;
+        if (inspectingBreak || action == Action.RECONNECT) {
             check(
                 player.openContainer == player.inventoryContainer && disconnectedCable.equals(cable.nodeId())
                     && originalBinding == terminal.binding()
                     && unboundId.equals(terminal.nodeId()),
                 "same cable and terminal, revoked window");
         }
-        if (action == Action.PROBE) {
+        if (inspectingBreak) {
             check(cable.binding() == null && !terminal.connected(), "probe must leave the cable disconnected");
         } else if (action == Action.REPLACE) {
             repair.placed(cable);
         } else if (clicks > ACTIONS.indexOf(Action.BIND_CABLE) && action != Action.REPAIR_TERMINAL
             && action != Action.REPAIR_COVER
             && action != Action.BIND_BRANCH) check(cable.connected(), "tool cable binding");
-        if (clicks > ACTIONS.indexOf(Action.BIND_TERMINAL) && action != Action.REPLACE && action != Action.PROBE) {
+        if (clicks > ACTIONS.indexOf(Action.BIND_TERMINAL) && action != Action.REPLACE && !inspectingBreak) {
             IndustrialNetwork network = terminal.network();
             MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
             boolean bound = clicks > ACTIONS.indexOf(Action.BIND_SENSOR);
@@ -1118,6 +1136,8 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.REPAIR_TERMINAL && terminalRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.REPAIR_COVER && coverRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_REMAINING && remainingHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.CHECK_FEED && feedRepairs == 0)
+            || (ACTIONS.get(sent - 1) == Action.CHECK_ROOT && rootRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_FULL && fullProbes == 0)
@@ -1268,6 +1288,7 @@ public final class SurvivalClientSmoke {
             check(firstHints == 1 && pairHints == 1, "one cable order from each target");
             check(controllerHints == 1 && startOptions == 1, "separate controller lookup and selection");
             check(terminalLookups == 1 && terminalHints == 1, "one terminal lookup and one cable order");
+            check(feedRepairs == 1 && rootRepairs == 1, "one repair option from each live input");
             check(
                 terminalRepairs == 1 && coverRepairs == 1 && remainingHints == 1,
                 "live repair route once per target");

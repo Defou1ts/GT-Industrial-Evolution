@@ -4,6 +4,7 @@ import static com.gtie.domain.ControllerPower.CAPACITY;
 import static com.gtie.domain.ControllerPower.COST;
 
 import java.util.UUID;
+import java.util.function.BiPredicate;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -240,6 +241,11 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     Node cableFeed(UUID actor, Node cable, IndustrialNetwork.Face face) {
         Node feed = network == null ? null : network.cableFeed(actor, cable, face);
         return feed != null && canConfigure(actor) ? feed : null;
+    }
+
+    boolean reconnects(UUID actor, Node cable, IndustrialNetwork.Face input,
+        BiPredicate<IndustrialNetwork.Face, Node> accessible) {
+        return canConfigure(actor) && network.reconnects(actor, cable, input, accessible);
     }
 
     ControllerPower powerStatus(UUID actor) {

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /** Server-thread confined, dependency-free network aggregate. Not a Forge mod. */
@@ -321,6 +322,17 @@ public final class IndustrialNetwork {
     /** Inspect one port of a new cable without spending traversal budget or reserving either end. */
     public Node cableFeed(UUID actor, Node cable, Face face) {
         return cable != null && cable.kind == Kind.CABLE ? extensionFeed(actor, cable, face) : null;
+    }
+
+    /** Preview one bindable cable from a verified input. The caller checks live access at the far join. */
+    public boolean reconnects(UUID actor, Node cable, Face input, BiPredicate<Face, Node> accessible) {
+        if (cableFeed(actor, cable, input) == null || !hasRoom(Kind.CABLE)) return false;
+        for (Face side : Face.values()) {
+            if (side == input) continue;
+            Node target = reciprocalNeighbor(cable, side);
+            if (confirmedSplit(actor, target) && accessible.test(side, target)) return true;
+        }
+        return false;
     }
 
     Node extensionFeed(UUID actor, Node candidate, Face face) {

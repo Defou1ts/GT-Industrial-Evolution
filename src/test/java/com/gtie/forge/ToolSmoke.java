@@ -77,6 +77,7 @@ public final class ToolSmoke {
     private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep, routeStep;
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
+    private int branchStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
@@ -233,6 +234,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && ++faceStep <= 40) {
             checkLinkedFaces();
+            return false;
+        }
+        if (ticks == 53 && ++branchStep <= 28) {
+            checkBranchRepair(branchStep);
             return false;
         }
         if (heldSample != null) {
@@ -1633,6 +1638,91 @@ public final class ToolSmoke {
             require(machine().detachCover(ForgeDirection.NORTH) != null, "remove linked cover");
             require(machine().detachCover(ForgeDirection.EAST) != null, "remove unlinked cover");
             require(world.setBlockToAir(x + 3, Y, z - 1) && world.setBlockToAir(x + 2, Y, z - 1), "remove north path");
+        }
+    }
+
+    private void checkBranchRepair(int step) {
+        UUID actor = owner.getUniqueID();
+        if (step == 1) {
+            place(new ItemStack(GtieMod.terminal), x + 2, z + 1);
+            branch = (TerminalTile) NetworkTile.loadedAt(world, x + 2, Y, z + 1, Kind.TERMINAL);
+            require(root.configureTerminal(actor, branch, false) && branch.connected(), "attach downstream terminal");
+            branchBinding = branch.binding();
+            farBinding = far.binding();
+            for (int i = 0; i <= 2; i++) {
+                place(new ItemStack(GtieMod.dataCable), x + i, z - 1);
+                require(root.bindCable(actor, new Pos(world.provider.dimensionId, x + i, Y, z - 1)), "bypass");
+            }
+            require(world.setBlockToAir(x + 1, Y, z) && branch.connected(), "only bypass remaining");
+            // Two cuts before the graph settles. No single missing cable can explain this split.
+            for (int i = 1; i <= 2; i++) {
+                require(
+                    root.unbindCable(actor, new Pos(world.provider.dimensionId, x + i, Y, z - 1))
+                        && world.setBlockToAir(x + i, Y, z - 1),
+                    "remove bypass cable");
+                place(new ItemStack(GtieMod.dataCable), x + i, z - 1);
+            }
+        } else if (step == 4 || step == 8 || step == 16) {
+            long charge = controller.getStoredEU();
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            String first = (x + 1) + " " + Y + " " + (z - 1), last = (x + 2) + " " + Y + " " + (z - 1);
+            if (step == 4) owner.deniedFace = NORTH;
+            click(
+                owner,
+                x + 2,
+                false,
+                step == 4 ? "gtie.tool.link_split" : step == 8 ? "gtie.tool.repair_pair" : "gtie.tool.repair_one");
+            owner.deniedFace = null;
+            // NORTH also protects the reciprocal terminal face south of this cable.
+            if (step == 4) checkCableMessage(x + 2, null, null, EAST);
+            else checkCableMessage(x + 2, null, null, SOUTH, EAST);
+            Object[] expected = step == 4 ? new Object[0]
+                : step == 8 ? new Object[] { first, last } : new Object[] { last };
+            require(
+                java.util.Arrays.equals(owner.args, expected) && !far.connected()
+                    && !branch.connected()
+                    && controller.getStoredEU() == charge
+                    && world.getChunkProvider()
+                        .getLoadedChunkCount() == chunks,
+                "private read-only repair order on the isolated cable");
+            expect(State.DISCONNECTED);
+        } else if (step == 12 || step == 24) {
+            clickAt(owner, x + step / 12, z - 1, false, "gtie.tool.bound", 0.5F, 0.5F);
+        } else if (step == 20) {
+            terminalPlayer.deniedFace = NORTH;
+            for (Tester player : new Tester[] { owner, terminalPlayer }) {
+                clickAt(player, x + 1, z - 1, false, "gtie.tool.link_ok", 0.5F, 0.5F);
+                String json = IChatComponent.Serializer.func_150696_a(player.message);
+                require(
+                    json.contains("gtie.tool.can_bind") && json.contains("gtie.tool.reconnect") == (player == owner),
+                    "repair marker requires access to the far join");
+            }
+            terminalPlayer.deniedFace = null;
+        } else if (step == 28) {
+            expect(State.IDLE);
+            IndustrialNetwork.FreeSlots free = root.freeSlots(actor);
+            require(
+                far.connected() && far.binding() == farBinding
+                    && farId.equals(far.nodeId())
+                    && branch.binding() == branchBinding
+                    && TerminalSession.open(owner, branch) != null
+                    && sensorId.equals(cover().nodeId())
+                    && free.cables == 252
+                    && free.sensors == 31
+                    && free.terminals == 3,
+                "same cable, terminal and sensor after bypass repair");
+            place(new ItemStack(GtieMod.dataCable), x + 1);
+            near = DataCableTile.loadedAt(world, x + 1, Y, z);
+            require(
+                root.bindCable(actor, near.node().pos) && world.setBlockToAir(x + 2, Y, z + 1),
+                "restore direct path");
+            for (int i = 2; i >= 0; i--) require(world.setBlockToAir(x + i, Y, z - 1), "clear bypass");
+            require(
+                far.connected() && root.freeSlots(actor).cables == 254 && root.freeSlots(actor).terminals == 4,
+                "original path restored");
+            System.out.println(
+                "GTIE PASS: isolated cable branch, two replacements then one, protected join hidden, fresh IDLE");
         }
     }
 

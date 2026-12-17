@@ -43,6 +43,7 @@ gtie.tool.updating=Идёт пересчёт связей сети. Повтор
 gtie.tool.unbound_covers=Непривязанные датчики · %s
 gtie.tool.linked_faces=Привязанные грани станка · %s
 gtie.tool.can_bind=Можно привязать · %s
+gtie.tool.reconnect=%s (кабель данных, восстановит связь)
 gtie.tool.cable_faces=Подключения · %s
 gtie.tool.neighbor.controller=%s (MK I)
 gtie.tool.neighbor.cable=%s (кабель данных)

@@ -153,6 +153,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003v and NET-003w
+
+With the original MK I selected, probe a still-bound cable on the isolated side. A known cut takes priority. Otherwise the cable uses the [same repair checks as a terminal](#net-003u-and-net-004k) and keeps its list of accessible connections. Bind the indicated replacement nearest the controller first. Probe again for the remaining position.
+
+From the live side, select the MK I or probe a connected cable. The tool marks a bindable cable that would restore a link to an isolated member of this network. It checks the input and at most five other faces of each candidate against the current graph. Both joins require reciprocal ports, edit access and live identities. A protected far join leaves only the ordinary expansion option. A pending cable suppresses repair guidance. This preview neither reserves a slot nor changes the graph, advances a quest or spends EU.
+
 ## NET-003u and NET-004k
 
 Select the original MK I and use the Configuration Tool on the disconnected terminal or the edge beside the installed Monitoring Cover. A confirmed [cable break](#net-003h) keeps its existing message. When there is no recorded position, the owner may see a proposed repair. Bind the indicated cables in order from the MK I. After the first binding a fresh probe can point to the remaining cable. Reopen the terminal or wait for a new paid reading from the same face. Neither endpoint needs rebinding.

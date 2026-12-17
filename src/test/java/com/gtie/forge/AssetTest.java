@@ -124,6 +124,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.unbound_covers")
                     || key.equals("gtie.tool.cable_faces")
                     || key.equals("gtie.tool.can_bind")
+                    || key.equals("gtie.tool.reconnect")
                     || key.startsWith("gtie.tool.neighbor.")
                     || key.equals("gtie.tool.cable_toward")
                     || key.equals("gtie.tool.sensor_stale")

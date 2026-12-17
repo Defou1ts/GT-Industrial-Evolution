@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003v lets the owner probe an isolated Data Cable with the Configuration Tool to find the order for binding one or two replacement cables. The tool still lists local connections and gives a known break priority.
+- NET-003w marks nearby Data Cables that would restore a connection when selecting the MK I or inspecting a connected cable. The owner chooses which cable to bind. Available in EN/RU/DE.
 - NET-003u lets the owner use the Configuration Tool on a disconnected terminal to find a possible repair through one or two replacement cables. Bind them in the suggested order and reopen the same terminal.
 - NET-004k gives the same repair guidance on the edge of a machine with a linked Monitoring Cover. The cover keeps its face and binding. A confirmed break still takes priority. Available in EN/RU/DE.
 - NET-003s shows the owner both Data Cable positions in binding order when a new terminal is two unbound cables from the selected MK I. Bind the cables separately, then retry the terminal.

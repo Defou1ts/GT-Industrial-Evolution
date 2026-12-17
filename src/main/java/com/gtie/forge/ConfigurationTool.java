@@ -82,7 +82,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 slots.sensors,
                 slots.terminals);
             Node origin = root.readyController(actor);
-            if (origin != null) appendControllerOptions(message, player, stack, origin, slots);
+            if (origin != null) appendControllerOptions(message, player, stack, root, origin, slots);
             player.addChatComponentMessage(message);
             return true;
         }
@@ -187,7 +187,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             Node cable = node.kind == Kind.TERMINAL ? terminalCable(player, stack, node) : null;
             return NetworkSavedData.controllerFor(world, actor, node, cable, (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
-                return root != null && accessibleFeed(player, stack, root, source, side, conductor);
+                return root != null && accessibleJoin(player, stack, root, source, side, conductor);
             });
         }
         Pos target = network.linkedController(actor, node);
@@ -256,12 +256,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         UUID actor = player.getUniqueID();
         for (Face face : Face.values()) {
             Node feed = selected.cableFeed(actor, cable, face);
-            if (feed != null && accessibleFeed(player, stack, selected, cable, face, feed)) return true;
+            if (feed != null && accessibleJoin(player, stack, selected, cable, face, feed)) return true;
         }
         return false;
     }
 
-    private static boolean accessibleFeed(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+    private static boolean accessibleJoin(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Node source, Face face, Node feed) {
         World world = player.worldObj;
         ForgeDirection opposite = ForgeDirection.getOrientation(face.ordinal())
@@ -328,13 +328,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (member.connected()) return new ChatComponentTranslation("gtie.tool.link_ok");
         Pos cable = member.network()
             .missingLinkCable(player.getUniqueID(), member.node());
-        if (cable == null && member instanceof TerminalTile) return repairHint(player, stack, selected, member.node());
-        if (cable == null) return new ChatComponentTranslation("gtie.tool.link_split");
+        if (cable == null) return repairHint(player, stack, selected, member.node());
         String key = member instanceof TerminalTile ? "gtie.tool.terminal_split" : "gtie.tool.cable_split";
         return new ChatComponentTranslation(key, coordinates(cable));
     }
 
-    /** Suggest an available route only when there is no recorded break to show. Never rebind the endpoint. */
+    /** Suggest an available route only when there is no recorded break to show. Never rebind the isolated node. */
     private static IChatComponent repairHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Node endpoint) {
         IChatComponent fallback = new ChatComponentTranslation("gtie.tool.link_split");
@@ -353,18 +352,28 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     private static void appendControllerOptions(IChatComponent message, EntityPlayer player, ItemStack stack,
-        Node origin, FreeSlots slots) {
+        MTEIndustrialController root, Node origin, FreeSlots slots) {
         IChatComponent options = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             Node next = unboundNeighbor(player, stack, origin, side, false);
-            if (next != null && hasSlot(slots, next.kind)) options = appendOption(options, next.kind, side);
+            if (next != null && hasSlot(slots, next.kind))
+                options = appendOption(options, player, stack, root, next, side);
         }
         if (options != null) message.appendText(" · ")
             .appendSibling(options);
     }
 
-    private static IChatComponent appendOption(IChatComponent options, Kind kind, ForgeDirection side) {
-        IChatComponent option = neighborName(kind, side);
+    private static IChatComponent appendOption(IChatComponent options, EntityPlayer player, ItemStack stack,
+        MTEIndustrialController selected, Node next, ForgeDirection side) {
+        // unboundNeighbor already checked both faces between the clicked block and this option.
+        boolean repair = next.kind == Kind.CABLE && selected.reconnects(
+            player.getUniqueID(),
+            next,
+            Face.values()[side.getOpposite()
+                .ordinal()],
+            (face, target) -> accessibleJoin(player, stack, selected, next, face, target));
+        IChatComponent option = repair ? new ChatComponentTranslation("gtie.tool.reconnect", faceName(side))
+            : neighborName(next.kind, side);
         if (options == null) return new ChatComponentTranslation("gtie.tool.can_bind", option);
         return options.appendText(", ")
             .appendSibling(option);
@@ -391,7 +400,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 if (next == null) continue;
                 if (slots == null) slots = network.freeSlots(actor);
                 if (slots == null || !hasSlot(slots, next.kind)) continue;
-                options = appendOption(options, next.kind, side);
+                options = appendOption(options, player, stack, selected, next, side);
                 continue;
             }
             ForgeDirection opposite = side.getOpposite();

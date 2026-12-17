@@ -127,6 +127,7 @@ public final class ControllerRegistrationTest {
             "gtie.tool.unbound_covers",
             "gtie.tool.cable_faces",
             "gtie.tool.can_bind",
+            "gtie.tool.reconnect",
             "gtie.tool.cable_none",
             "gtie.tool.cable_toward",
             "gtie.tool.sensor_stale",
