@@ -11,6 +11,10 @@ GTNH 2.9.0 / Minecraft 1.7.10 / modid gtie. Preserve original recipes, progressi
 
 Work from feature/prealpha-4 or its reviewed successor, never directly on main. Inspect current HEAD, CI and existing changes before editing. Deliver one or more complete player-facing tasks per hourly iteration. Inspect the diff, commit and report evidence. Do not stop at tool discovery or planning. If blocked, record exact command/error and try a safe alternative. Do not duplicate an active CI job. Keep a short updated handoff with next task and test results; do not claim game-tested from compilation alone.
 
+## Current priority · 17 December 2026
+
+Target one owner on a dedicated GTNH 2.9.0 server with GTNL. Keep client and server startup, single-player login and reconnect, BQ sync, server-side authorization, resource conservation, current-world persistence and safe updates on isolated backups. Check affected migrations immediately if formats change. Defer dedicated work on multiple simultaneous users, team flows, third-party land claims and archived legacy GTIE worlds until public qualification or an earlier owner request. Keep existing automated checks. These deferred scenarios do not block ongoing feature development or assessment of this private use case. Preserve all public release gates.
+
 ## Hourly delivery policy · 16 December 2026
 
 - Finish at least one substantive task delivering a new player capability each run. Pick an unmet milestone criterion, give it an ID and define observable acceptance before coding. Wire it into gameplay. Close the subtask only with implementation, focused verification and a published SHA. Keep broader issues open until all criteria pass. If time remains, complete another related task.

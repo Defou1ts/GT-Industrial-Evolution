@@ -38,7 +38,8 @@ Cross-cutting workstreams are not promised complete at the first listed release.
 - QUEST-001a: preserve 62 stable quest IDs and use validated generator; import only supported retrieval fragments and real milestones.
 - QUEST-001b: test BetterQuesting runtime in new/existing world; verify rewards once and team ownership.
 - QA-001a: reproducible minimal client/dedicated boot, survival tests and unload/restart; document automation capabilities.
-- QA-001b: multiplayer permissions, GTNL coexistence, TPS, resource conservation, migration backup; report pass/fail/unrun.
+- QA-001b (private target, 17 December 2026) — one owner on dedicated GTNH with GTNL, reconnect, owner checks, TPS, resource conservation, backup and current save upgrades. Report pass/fail/unrun.
+- QA-001b (deferred public qualification) — multiple users and team permissions, third-party claims and archived historical GTIE worlds. Keep these open outside the private target. Revisit before public release or on owner request.
 - REL-001: publish first installable alpha only after gates. Do not close issues on drafts or compile alone.
 
 ## Thematic epic map
