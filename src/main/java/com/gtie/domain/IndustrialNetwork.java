@@ -789,18 +789,41 @@ public final class IndustrialNetwork {
         return cable != null && positions.available(cable) ? cable.pos : null;
     }
 
-    /** A direct, confirmed cut is the only gap we can prove would feed this exact face again. */
-    public Node directRepairCable(UUID actor, Node sensor) {
+    /** A port to check in the world. Only an observed removal can justify placing a new cable. */
+    public static final class SensorRepair {
+
+        public final Node endpoint, removed;
+        public final Face port;
+        public final Pos gap;
+
+        private SensorRepair(Node endpoint, Face port, Node removed) {
+            this.endpoint = endpoint;
+            this.port = port;
+            this.removed = removed;
+            gap = endpoint.pos.adjacent(port);
+        }
+    }
+
+    /** Follow the cover's single port and at most one intact conductor. Never guess a direction at a junction. */
+    public SensorRepair sensorRepair(UUID actor, Node sensor) {
         if (!powered || !confirmedSplit(actor, sensor) || sensor.kind != Kind.SENSOR || !hasRoom(Kind.CABLE))
             return null;
-        CableBreak split = cableBreaks.get(sensor.id);
-        if (removedCable(split) == null) return null;
         Face face = Face.values()[Integer.numberOfTrailingZeros(sensor.faces)];
-        Node cable = split.removed;
-        return sensor.pos.adjacent(face)
-            .equals(cable.pos)
-            && (cable.faces & face.opposite()
-                .mask()) != 0 ? cable : null;
+        Node neighbor = reciprocalNeighbor(sensor, face);
+        CableBreak split = cableBreaks.get(sensor.id);
+        // Power loss clears observations. A loose cable on this face can still prove a live route.
+        if (split == null) return neighbor == null ? new SensorRepair(sensor, face, null) : null;
+        Node cut = split.removed;
+        if (cut == null || !canInsert(cut)) return null;
+        if (neighbor == null)
+            return sensor.matches(reciprocalNeighbor(cut, face.opposite())) ? new SensorRepair(sensor, face, cut)
+                : null;
+        if (neighbor.kind != Kind.CABLE || !loaded.contains(neighbor.id) || reachable.contains(neighbor.id))
+            return null;
+        for (Face side : Face.values()) {
+            if (reciprocalNeighbor(cut, side) == neighbor) return new SensorRepair(neighbor, side.opposite(), cut);
+        }
+        return null;
     }
 
     /** Owner tool only. Every face of a candidate must be silent and independently verifiable. */

@@ -332,6 +332,10 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-repai
 
 ### Survival network expansion
 
+For NET-004w use the dedicated WEST fixture. Leave the cable against the cover bound and unlink the one beside the MK I. Check that the controller identifies the upstream cable. Deny access to each position separately and require the action to disappear. On the BQ server also break the upstream block, check placement in air, then binding of its replacement. Verify that inspection alone cannot arm recovery and that a fresh reading clears the hint.
+
+For NET-004x leave the seventh branch cable loose through a controller power cycle. After power returns require 7/8, no recorded cut and the correct bind action. Denying access to the feed or removing the loose block must suppress the action. Restore the link, check 8/8 and verify just one owner completion.
+
 For NET-004u and NET-004v check the MK I at 7/8 with a split machine on the dedicated quest server. Require its coordinates, DOWN face, disconnected state and loose cable address. Hide the host after an owner change and clear the fault on recovery. Both dedicated profiles must hide protected and unloaded machines, suppress the hint when WEST still reports through a NORTH outage and identify STALE at 101 ticks without renewing the sample.
 
 On the integrated client require two localized repair messages in order during the cable diagnosis. The first must direct placement and binding at the empty gap. The second must identify the existing replacement for binding. Require the original NORTH face and machine coordinates in each. Check that these simulated tool clicks do not grant the diagnosis task and that the first fresh reading clears the advice.

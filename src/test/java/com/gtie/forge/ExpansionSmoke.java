@@ -168,16 +168,25 @@ final class ExpansionSmoke {
                 ToolSmoke.checkReporting(controller, player.getGameProfile(), 7);
                 hosts[6].setOwnerUuid(owner);
                 check(!root.hasExpandedNetwork(owner) && !task.isComplete(owner), "split credited");
-                check(root.bindCable(owner, cable(7)), "restore branch");
                 controller.disableWorking();
                 break;
             case 64:
+                ToolSmoke.checkReporting(controller, player.getGameProfile(), 0);
+                check(!task.isComplete(owner), "disabled split credited");
+                controller.enableWorking();
+                break;
+            case 71:
+                checkResumedRepair();
+                check(root.bindCable(owner, cable(7)), "restore branch");
+                controller.disableWorking();
+                break;
+            case 74:
                 ToolSmoke.checkReporting(controller, player.getGameProfile(), 0);
                 check(!task.isComplete(owner) && !root.hasExpandedNetwork(owner), "unpowered expansion");
                 System.out.println("GTIE PASS: reporting machines 7/8, 8/8, foreign or split 7/8, disabled 0/8");
                 controller.enableWorking();
                 break;
-            case 74:
+            case 84:
                 ToolSmoke.checkReporting(controller, player.getGameProfile(), 8);
                 System.out.println("GTIE PASS: MK I 7/8 split, changed owner hidden, 8/8 repair cleared hint");
                 NetworkMilestone.EXPAND.listener = original;
@@ -197,6 +206,35 @@ final class ExpansionSmoke {
                 break;
         }
         return false;
+    }
+
+    private void checkResumedRepair() {
+        Pos gap = cable(7);
+        Pos host = new Pos(gap.dimension, gap.x, gap.y + 1, gap.z);
+        check(root.inspectSensor(owner, host, ForgeDirection.DOWN).removedCable == null, "old cut after outage");
+        ToolSmoke.checkMissing(
+            ToolSmoke.diagnose(controller, player.getGameProfile(), 7, cable(6)),
+            host,
+            ForgeDirection.DOWN,
+            "disconnected",
+            null);
+        ToolSmoke.checkMissing(
+            ToolSmoke.diagnose(controller, player.getGameProfile(), 7, null),
+            host,
+            ForgeDirection.DOWN,
+            "disconnected",
+            gap);
+        check(world.setBlockToAir(gap.x, gap.y, gap.z), "remove loose cable");
+        ToolSmoke.checkMissing(
+            ToolSmoke.diagnose(controller, player.getGameProfile(), 7, null),
+            host,
+            ForgeDirection.DOWN,
+            "disconnected",
+            null);
+        place(new ItemStack(GtieMod.dataCable), gap);
+        check(!task.isComplete(owner) && !root.hasExpandedNetwork(owner), "diagnosis after outage gave credit");
+        System.out
+            .println("GTIE PASS: MK I after power loss located loose cable, no guess in air or without feed access");
     }
 
     private boolean tickLive() {

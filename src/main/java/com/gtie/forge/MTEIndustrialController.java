@@ -318,8 +318,9 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             sensor -> accessible.test(sensor) && serves(current) && telemetry.verified(current, sensor) != null);
     }
 
-    Node directRepairCable(UUID actor, Node sensor) {
-        return canConfigure(actor) ? network.directRepairCable(actor, sensor) : null;
+    IndustrialNetwork.SensorRepair sensorRepair(UUID actor, Node sensor) {
+        return canConfigure(actor) && getBaseMetaTileEntity().isAllowedToWork() ? network.sensorRepair(actor, sensor)
+            : null;
     }
 
     /** Called only for an unlocked, unfinished expansion task after a paid cable sample. */

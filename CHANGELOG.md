@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004w lets the owner locate a break one cable beyond a silent machine. Sneak-right-click the running MK I with the Configuration Tool to find the gap and see whether to place or just bind a Data Cable. Leave the cable against the cover in place.
+- NET-004x helps after a power outage. Once the MK I is running again, the same diagnostic can identify an existing loose cable at the cover that will restore the connection. Both features use the EN/RU/DE repair messages.
 - NET-004u helps you find a machine missing from the live count. Below 8/8, sneak-right-click the running MK I with the Configuration Tool for its coordinates, cover face and fault. A machine with a working second face still counts as online.
 - NET-004v gives the next repair step for a confirmed break beside that cover. The tool tells you where to place and bind a Data Cable or which existing cable to bind. Both diagnostics support EN/RU/DE.
 - NET-004s shows live progress toward eight reporting machines. Sneak-right-click the MK I with the Configuration Tool. Two covers on one machine count once. Losing power clears live progress and leaves earned quests intact.

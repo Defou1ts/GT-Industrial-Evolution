@@ -24,6 +24,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.SensorRepair;
 import com.gtie.domain.IndustrialNetwork.SensorStatus;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.NetworkRegistry.Route;
@@ -633,12 +634,17 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     coordinates(missing.sensor.pos),
                     faceName(face),
                     stateName(missing.state)));
-        if (missing.removedCable == null) return;
-        Node cut = root.directRepairCable(actor, missing.sensor);
-        if (cut == null || !editableOnAllSides(player, stack, cut.pos)) return;
-        Pos gap = cut.pos;
+        if (missing.state != State.DISCONNECTED) return;
+        SensorRepair repair = root.sensorRepair(actor, missing.sensor);
+        if (repair == null) return;
+        Node endpoint = repair.endpoint;
+        if (endpoint.kind == Kind.CABLE && (!editableOnAllSides(player, stack, endpoint.pos)
+            || !liveNeighbor(player.worldObj, actor, root, endpoint, face.getOpposite()))) return;
+        Pos gap = repair.gap;
+        if (!editableOnAllSides(player, stack, gap)) return;
         boolean empty = player.worldObj.getBlock(gap.x, gap.y, gap.z) == Blocks.air;
-        Node cable = empty ? cut : unboundNeighbor(player, stack, missing.sensor, face, true);
+        Node cable = empty ? repair.removed
+            : unboundNeighbor(player, stack, endpoint, ForgeDirection.getOrientation(repair.port.ordinal()), true);
         if (cable == null || !hasFeed(player, stack, root, cable)) return;
         message.appendText(" ")
             .appendSibling(

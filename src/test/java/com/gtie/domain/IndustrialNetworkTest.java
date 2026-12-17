@@ -10,6 +10,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.SensorRepair;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalQuery.Filter;
 
@@ -461,7 +462,20 @@ public final class IndustrialNetworkTest {
         check(
             line.near.pos.equals(line.n.inspectSensor(line.owner, line.first.id, 2).removedCable),
             "Locate the cut upstream of the cover");
-        check(line.n.directRepairCable(line.owner, line.first) == null, "No direct fix for an upstream break");
+        SensorRepair upstream = line.n.sensorRepair(line.owner, line.first);
+        check(
+            upstream.endpoint == line.far && upstream.port == Face.WEST
+                && upstream.removed == line.near
+                && upstream.gap.equals(line.near.pos),
+            "Find the upstream gap without replacing the intact cable");
+        SensorRepair corner = line.n.sensorRepair(line.owner, line.second);
+        check(
+            corner.endpoint == line.far && corner.port == Face.WEST && corner.removed == line.near,
+            "Follow DOWN then WEST at a junction");
+        check(line.n.sensorRepair(UUID.randomUUID(), line.first) == null, "No upstream guidance for a visitor");
+        check(
+            line.n.poll(1, 2, line) == 0 && line.recoveries == 0,
+            "Diagnosis cannot renew the poll budget or give credit");
         broken.recordDisconnections();
         broken.recordDisconnections();
         check(line.recoveries == 0, "Observation alone gives no credit");
@@ -469,6 +483,7 @@ public final class IndustrialNetworkTest {
         line.n.poll(4, 2, line);
         check(line.recoveries == 1, "One recovery for two valid readings, no duplicate");
         check(line.n.inspectSensor(line.owner, line.first.id, 4).removedCable == null, "Clear repaired position");
+        check(line.n.sensorRepair(line.owner, line.first) == null, "Clear upstream guidance after recovery");
         check(
             TerminalPage.read(line.n, line.owner, line.terminal.id, 0, 4, a -> true).rows.get(0).removedCable == null,
             "Clear repaired terminal hint");
@@ -488,12 +503,27 @@ public final class IndustrialNetworkTest {
         check(line.recoveries == 0, "Wire, hidden, failed verification and unsent pages cannot arm repair");
         Line direct = new Line();
         direct.n.unbind(direct.owner, direct.far.id);
+        check(direct.n.sensorRepair(direct.owner, direct.first) == null, "Never traverse dirty topology on diagnosis");
         direct.n.beginTopologyTick(2);
         IndustrialNetwork.SensorStatus fault = direct.n.firstMissingMachine(direct.owner, 2, a -> true);
+        SensorRepair immediate = direct.n.sensorRepair(direct.owner, fault.sensor);
         check(
-            fault.sensor == direct.first && direct.n.directRepairCable(direct.owner, fault.sensor) == direct.far,
+            fault.sensor == direct.first && immediate.endpoint == direct.first
+                && immediate.removed == direct.far
+                && immediate.port == Face.WEST
+                && immediate.gap.equals(direct.far.pos),
             "Immediate cable on the affected face");
-        check(direct.n.directRepairCable(UUID.randomUUID(), fault.sensor) == null, "Private cable diagnosis");
+        check(direct.n.sensorRepair(UUID.randomUUID(), fault.sensor) == null, "Private cable diagnosis");
+        direct.n.setPowered(false);
+        check(direct.n.sensorRepair(direct.owner, fault.sensor) == null, "No repair advice without power");
+        direct.n.setPowered(true);
+        SensorRepair resumed = direct.n.sensorRepair(direct.owner, direct.first);
+        check(
+            resumed.removed == null && resumed.endpoint == direct.first && resumed.gap.equals(direct.far.pos),
+            "Only check for a loose cable after power loss, never infer a missing block");
+        check(
+            direct.n.sensorRepair(direct.owner, node(Kind.SENSOR, 3, 64, 0, Face.WEST.mask())) == null,
+            "No recovery on a substituted sensor");
         check(direct.n.bindAdjacentCable(direct.owner, direct.owner, direct.far), "Rebind after diagnosis");
         direct.n.poll(3, 2, direct);
         check(
@@ -547,6 +577,7 @@ public final class IndustrialNetworkTest {
             .recordDisconnections();
         line.n.setPowered(false);
         line.n.setPowered(true);
+        check(line.n.sensorRepair(line.owner, line.first) == null, "No upstream guess after power loss");
         line.repair();
         check(line.recoveries == 0, "Loss of power interrupts observation");
 
@@ -574,6 +605,7 @@ public final class IndustrialNetworkTest {
         broken = line.cut();
         check(broken.rows.get(0).state == State.WAITING, "Removing a redundant cable leaves a live route");
         check(line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null, "No hint with a bypass");
+        check(line.n.sensorRepair(line.owner, line.first) == null, "An alternate path still feeds the host");
         broken.recordDisconnections();
         line.repair();
         check(line.recoveries == 0, "Bypass is not a repair");
@@ -585,6 +617,7 @@ public final class IndustrialNetworkTest {
         line.n.unbind(line.owner, line.near.id);
         check(line.page().rows.get(0).state == State.DISCONNECTED, "Two removals before traversal");
         check(line.page().rows.get(0).removedCable == null, "Ambiguous split on terminal");
+        check(line.n.sensorRepair(line.owner, line.first) == null, "Ambiguous cut has no repair route");
         check(
             line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null,
             "An ambiguous cut must not point to the unrelated side branch");
@@ -726,7 +759,7 @@ public final class IndustrialNetworkTest {
         missing = n.firstMissingMachine(owner, 25, a -> true);
         check(
             missing.sensor == hosts[7] && missing.state == State.DISCONNECTED
-                && n.directRepairCable(owner, missing.sensor) == null,
+                && n.sensorRepair(owner, missing.sensor) == null,
             "Unloading is not a confirmed cable removal");
         n.setLoaded(cables[8].id, true);
         for (int tick = 26; tick <= 30; tick++) {

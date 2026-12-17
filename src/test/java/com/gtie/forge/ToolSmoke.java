@@ -850,6 +850,12 @@ public final class ToolSmoke {
                 expect(State.DISCONNECTED);
                 TerminalProtocol hidden = terminal.page(owner, idleFilter);
                 require(hidden != null && hidden.page.total == 0, "filtered split");
+                checkMissing(
+                    diagnose(controller, owner.getGameProfile(), 0, null),
+                    sensorPos(),
+                    WEST,
+                    "disconnected",
+                    near.node().pos);
                 owner.openContainer = owner.inventoryContainer;
                 click(owner, x + 1, false, "gtie.tool.bound");
                 break;
@@ -859,6 +865,13 @@ public final class ToolSmoke {
                 break;
             case 10:
                 expect(State.DISCONNECTED);
+                checkMissing(
+                    diagnose(controller, owner.getGameProfile(), 0, null),
+                    sensorPos(),
+                    WEST,
+                    "disconnected",
+                    new Pos(world.provider.dimensionId, x + 1, Y, z),
+                    true);
                 terminal = openTerminal();
                 terminal.checkPage(State.DISCONNECTED, machine());
                 owner.openContainer = owner.inventoryContainer;
@@ -871,11 +884,20 @@ public final class ToolSmoke {
                 break;
             case 14:
                 expect(State.DISCONNECTED);
+                checkMissing(
+                    diagnose(controller, owner.getGameProfile(), 0, null),
+                    sensorPos(),
+                    WEST,
+                    "disconnected",
+                    near.node().pos);
                 click(owner, x + 1, false, "gtie.tool.bound");
                 expect(State.WAITING);
                 break;
             case 18:
                 expect(State.IDLE);
+                checkReporting(controller, owner.getGameProfile(), 1);
+                System.out
+                    .println("GTIE PASS: MK I upstream gap, replacement bind, recovery without diagnostic credit");
                 break;
             default:
                 break;
@@ -1934,16 +1956,25 @@ public final class ToolSmoke {
             missingQuery = disconnected.request(TerminalQuery.select("", Filter.LOWEST_CHARGE, null));
         } else if (splitStep == 7) {
             checkAlternate(false, false);
-            // WEST lost an upstream cable. The direct neighbor is still bound.
+            Object intact = far.binding();
+            require(intact != null && near.binding() == null, "only first WEST cable still bound");
+            for (Pos denied : new Pos[] { west, far.node().pos }) {
+                checkMissing(
+                    diagnose(controller, owner.getGameProfile(), 0, denied),
+                    sensorPos(),
+                    WEST,
+                    "disconnected",
+                    null);
+            }
             checkMissing(
                 diagnose(controller, owner.getGameProfile(), 0, null),
                 sensorPos(),
                 WEST,
                 "disconnected",
-                null);
+                west);
             checkNoMissing(diagnose(controller, owner.getGameProfile(), 0, sensorPos()));
-            System.out
-                .println("GTIE PASS: MK I located silent host, no direct fix for upstream cut, protected host hidden");
+            require(far.binding() == intact && near.binding() == null, "diagnosis changed WEST bindings");
+            System.out.println("GTIE PASS: MK I located silent host and WEST upstream gap, protected joins hidden");
             TerminalProtocol empty = grouped.page(owner, missingQuery);
             require(empty.sequence == 4 && empty.page.total == 0, "no charge results after disconnect");
             owner.openContainer = owner.inventoryContainer;
@@ -1975,6 +2006,7 @@ public final class ToolSmoke {
             require(root.bindCable(actor, west), "restore west branch");
         } else if (splitStep == 15) {
             TerminalProtocol repaired = grouped.page(owner, missingQuery);
+            checkReporting(controller, owner.getGameProfile(), 1);
             require(repaired.sequence == 1 && repaired.page.total == 0, "repaired branch disappeared, replay ignored");
             missingQuery = repaired.request(TerminalQuery.select("", Filter.AT_BREAK, null));
         } else if (splitStep == 19) {
@@ -2072,10 +2104,15 @@ public final class ToolSmoke {
     }
 
     static void checkMissing(IChatComponent result, Pos host, ForgeDirection face, String state, Pos loose) {
+        checkMissing(result, host, face, state, loose, false);
+    }
+
+    private static void checkMissing(IChatComponent result, Pos host, ForgeDirection face, String state, Pos cable,
+        boolean place) {
         java.util.List<IChatComponent> parts = IChatComponent.Serializer
             .func_150699_a(IChatComponent.Serializer.func_150696_a(result))
             .getSiblings();
-        ChatComponentTranslation missing = (ChatComponentTranslation) parts.get(parts.size() - (loose == null ? 3 : 5));
+        ChatComponentTranslation missing = (ChatComponentTranslation) parts.get(parts.size() - (cable == null ? 3 : 5));
         Object[] args = missing.getFormatArgs();
         require(
             "gtie.diagnostic.missing".equals(missing.getKey()) && args.length == 3
@@ -2083,12 +2120,13 @@ public final class ToolSmoke {
                 && ("gtie.tool.face." + face.ordinal()).equals(((ChatComponentTranslation) args[1]).getKey())
                 && ("gtie.terminal." + state).equals(((ChatComponentTranslation) args[2]).getKey()),
             "silent host " + state + " in " + parts);
-        if (loose == null) return;
+        if (cable == null) return;
         ChatComponentTranslation action = (ChatComponentTranslation) parts.get(parts.size() - 3);
+        String key = place ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable";
         require(
-            "gtie.diagnostic.bind_cable".equals(action.getKey()) && action.getFormatArgs().length == 1
-                && (loose.x + " " + loose.y + " " + loose.z).equals(action.getFormatArgs()[0]),
-            "reuse existing cable");
+            key.equals(action.getKey()) && action.getFormatArgs().length == 1
+                && (cable.x + " " + cable.y + " " + cable.z).equals(action.getFormatArgs()[0]),
+            "expected cable action " + key);
     }
 
     static IChatComponent diagnose(BaseMetaTileEntity controller, GameProfile profile, int expected,
