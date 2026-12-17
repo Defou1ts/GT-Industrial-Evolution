@@ -490,11 +490,22 @@ Last dev batch 16 December 23:42 to 17 December 00:00:57 UTC. Forge fake players
 
 JDK 21 passed 486 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 25 JUnit tests and reobfuscation on c9df099. Both local JARs contained the three language files and excluded fixtures and server data.
 
+## 17 December · empty buffers and charge order
+
+Baseline bb9d3db passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49937487310) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49937497564). Completed both [terminal views](forge-integration.md#gui-001q-and-gui-001r) in [6aff770](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/6aff7705128ae6eaca5c919e4f295a1d6a36ad5d). Use matching builds for selectors 12 and 13. Keep #6 open for dedicated multiplayer.
+
+- **GUI-001q**. Right-click All states twice. Empty buffer showed two machines, then one after a 128 EU packet reached the last macerator and none when the MK I stopped. The model also excluded positive balances rounded to 0%, zero capacity, rejected hosts and samples at age 101.
+- **GUI-001r**. Right-click once more. Lowest charge brought the last of 17 machines to the second row beside the other empty one. A 24-sensor model checked unequal capacities, stable ties and near-equal fractions at the long limit across two pages.
+
+Last dev batch on 17 December, 00:43–00:52 UTC. The loopback BQ server tested authorized NORTH only, both faces, visitor denial, early queries, replay and loss of both routes with Forge fake players. The queries left machine EU, controller EU and the loaded chunk count unchanged. Seven recipes and 12 quests passed. [Integrated Survival](qa.md#searching-across-two-pages) passed in RU/EN/DE with staged machines and power, using real widget handlers. Each stopped world matched both inventories, 36 owned nodes, 17 covers and 16 × 128 EU plus one empty host and a depleted MK I. Physical mouse targeting, real logins, claims and full-pack compatibility remain open. Dev logs still show 122 missing textures and IC2 rubber GT-ERR-01. Check free disk space before more worlds.
+
+JDK 21 passed 506 network and 13 milestone assertions. Clean Gradle 9.3.1 with JDK 25 passed Spotless, 25 JUnit tests and reobfuscation on 6aff770. The three translations matched in both JARs. No smoke classes or server data were packaged.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001q · find machines with empty EU buffers** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Filter verified ACTIVE or IDLE readings with positive capacity and exactly zero stored EU before pagination. Combine with address and face. Confirm that refilling, disconnecting, stale samples and loss of controller power remove the match. Preserve owner checks and request limits. Verify EN/RU/DE.
+**NET-002d · check the MK I power reserve** ([#2](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/2)). Let the owner see how many more full server ticks the current buffer can pay for without further EU input via the terminal header and Configuration Tool. Use the existing validated balance and 16 EU/t cost. Distinguish stored reserve from running state, especially on the last paid tick and while disabled. Verify 0, 15, 16, 128 and 8192 EU, timeout and access loss, EN/RU/DE. Avoid extra packets or persistence.
 
 ## Batched QA queue
 
