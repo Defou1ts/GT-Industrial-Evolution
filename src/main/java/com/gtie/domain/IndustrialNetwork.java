@@ -582,13 +582,22 @@ public final class IndustrialNetwork {
         return !dirty;
     }
 
-    private boolean inspectableCable(UUID actor, Node cable) {
+    private boolean inspectableMember(UUID actor, Node member) {
         return !dirty && canEdit(actor)
             && controllerLoaded()
-            && cable != null
-            && cable.kind == Kind.CABLE
-            && loaded.contains(cable.id)
-            && cable.matches(nodes.get(cable.id));
+            && member != null
+            && member.kind != Kind.CONTROLLER
+            && loaded.contains(member.id)
+            && member.matches(nodes.get(member.id));
+    }
+
+    /** A tool without a selection can follow only a complete, live path. Never advance a rebuild here. */
+    public Pos linkedController(UUID actor, Node member) {
+        return inspectableMember(actor, member) && reachable.contains(member.id) ? controller.pos : null;
+    }
+
+    private boolean inspectableCable(UUID actor, Node cable) {
+        return inspectableMember(actor, cable) && cable.kind == Kind.CABLE;
     }
 
     /** A split segment can still have local connections. The caller must verify the live tile and access. */
@@ -646,15 +655,17 @@ public final class IndustrialNetwork {
         return s;
     }
 
-    /** Read-only tool response. Never expose a cached reading or mark a break as observed by the terminal. */
+    /** Read-only tool response from the same validated snapshot as the terminal. No quest observation. */
     public static final class SensorStatus {
 
         public final State state;
+        public final Reading reading;
         public final long staleTicks;
         public final Pos removedCable;
 
         private SensorStatus(Snapshot sample, long now, Pos removedCable) {
             state = sample.state;
+            reading = state.hasReading() ? sample.reading : null;
             staleTicks = sample.staleTicks(now);
             this.removedCable = removedCable;
         }

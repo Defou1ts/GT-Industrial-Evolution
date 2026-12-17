@@ -101,6 +101,10 @@ Sneak-right-click the center of a face on an owned GT machine with the Configura
 
 The tool checks at most six sides of the verified host. Each listed side must be editable and have a valid installed sensor with both UUID and face free in the save registry. Offline reservations remain hidden. A full controller can still leave a cover unbound. The list makes no promise of capacity or connectivity. To bind, select an MK I, release Sneak and use the tool on the edge by that cover.
 
+## NET-004i
+
+With the MK I selected, inspect a linked cover at the machine edge. The owner sees the state and exact stored EU and capacity from the same immutable network sample as the terminal. The first face in the reply identifies that sensor. A genuine zero is visible. Only ACTIVE and IDLE carry readings. A sample aged 100 server ticks remains valid, while age 101 hides the values. Inspection cannot renew the sample, poll a machine or count toward BQ telemetry. The separate center diagnostic still reads the local machine directly.
+
 ## DATA-001a
 
 Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Minecraft wraps the payload in the `data` compound in `data/gtie_networks.dat`. No additional file writer or chunk scan runs.
@@ -148,6 +152,12 @@ Select the MK I and use the Configuration Tool on a new terminal. Only an author
 Inspect a connected Data Cable to see **Ready to bind** after its current links. A direction back to the controller in the finished traversal proves reachability. The tool lists unbound Data Cables and terminals on the remaining sides by direction and type. The first candidate triggers one free-slot count including offline reservations. A full category disappears. The list describes individual options at inspection time. Binding still requires an explicit click and fresh server validation.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
+
+## NET-003n
+
+Without a controller selected, right-click a connected Data Cable, terminal or machine edge by a Monitoring Cover with the Configuration Tool. The owner gets the MK I coordinates and must still select it in person. This works even when the MK I has run out of EU. Sneaking never performs the lookup.
+
+The server matches the exact node in the registry and the live binding, requires a completed route and checks the loaded controller. With no selected controller face to reuse, a denied edit on any controller side suppresses the address. Unloaded or mismatched members, splits and pending traversals retain the ordinary selection prompt. The lookup cannot advance traversal or restore a binding.
 
 ## NET-003k
 

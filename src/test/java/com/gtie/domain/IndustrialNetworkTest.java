@@ -244,6 +244,12 @@ public final class IndustrialNetworkTest {
         check(n.poll(1, 100, sensor -> reading) == 2, "Pair sampled");
         check(n.poll(1, 2, sensor -> { throw new AssertionError(); }) == 0, "Same tick cannot renew budget");
         check(n.snapshot(a.id, 101).state == State.ACTIVE, "Age 100 valid");
+        check(
+            n.inspectSensor(n.owner(), a.id, 101).reading == reading,
+            "Tool returns the original ACTIVE reading at age 100");
+        check(n.inspectSensor(UUID.randomUUID(), a.id, 101) == null, "No valid EU for a visitor");
+        check(n.inspectSensor(n.owner(), a.id, 0).reading == null, "No future EU");
+        check(n.inspectSensor(n.owner(), a.id, 102).reading == null, "No EU at age 101");
         check(n.inspectSensor(n.owner(), a.id, 101).staleTicks == -1, "No stale age at the limit");
         check(n.inspectSensor(n.owner(), a.id, 0).staleTicks == -1, "No age for a future sample");
         check(n.inspectSensor(UUID.randomUUID(), a.id, 102) == null, "No age for a visitor");
@@ -261,6 +267,7 @@ public final class IndustrialNetworkTest {
             n.snapshot(a.id, 102).state == State.ERROR && n.snapshot(a.id, 102).reading == null
                 && n.snapshot(b.id, 102).state == State.ACTIVE,
             "Failed port isolated");
+        check(n.inspectSensor(n.owner(), a.id, 102).reading == null, "No previous EU on error");
         check(n.inspectSensor(n.owner(), a.id, 102).staleTicks == -1, "No old age after failed read");
         n.poll(103, 2, sensor -> reading);
         check(n.snapshot(a.id, 103).state == State.ACTIVE, "Good sample recovers");
@@ -305,8 +312,26 @@ public final class IndustrialNetworkTest {
         check(n.poll(1, 2, port) == 0 && port.batches == 0, "No unpowered sample");
         n.setPowered(true);
         check(n.poll(2, 2, port) == 2 && port.batches == 1, "One notification per accepted cable batch");
+        check(
+            root.pos.equals(n.linkedController(owner, cable)) && root.pos.equals(n.linkedController(owner, first)),
+            "Cable and cover locate the same MK I");
+        check(
+            n.linkedController(UUID.randomUUID(), first) == null && n.linkedController(owner, root) == null,
+            "No controller lookup for visitor or root");
+        check(
+            n.linkedController(owner, new Node(cable.id, Kind.CABLE, cable.pos, Face.WEST.mask())) == null,
+            "Changed ports do not identify the root");
+        check(n.inspectSensor(owner, first.id, 2).reading.storedEU == 0, "A real zero is visible");
+        n.setPowered(false);
+        check(n.inspectSensor(owner, first.id, 2).reading == null, "Stop hides sensor EU");
+        n.setPowered(true);
+        check(n.inspectSensor(owner, first.id, 2).reading == null, "Restart waits for another poll");
         check(n.poll(2, 2, port) == 0 && port.batches == 1, "No duplicate poll or cached credit");
         n.setLoaded(cable.id, false);
+        check(
+            n.linkedController(owner, first) == null && n.linkedController(owner, cable) == null,
+            "No MK I across an unloaded cable");
+        check(n.inspectSensor(owner, first.id, 3).reading == null, "No EU across a split");
         check(n.poll(3, 2, port) == 0 && port.batches == 1, "Split cable has no sample");
         n.setLoaded(cable.id, true);
         port.source = sensor -> {
@@ -314,6 +339,7 @@ public final class IndustrialNetworkTest {
             return null;
         };
         check(n.poll(4, 2, port) == 2 && port.batches == 1, "Errors and unavailable samples are not evidence");
+        check(n.inspectSensor(owner, second.id, 4).reading == null, "Unavailable sample hides EU");
         port.source = sensor -> {
             if (sensor == second) n.setLoaded(cable.id, false);
             return new Reading(true, 1, 2);

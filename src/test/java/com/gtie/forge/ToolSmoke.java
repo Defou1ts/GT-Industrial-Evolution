@@ -49,6 +49,7 @@ public final class ToolSmoke {
 
     private final WorldServer world;
     private final Tester owner, stranger;
+    private Tester returningOwner;
     private final IntConsumer questStep;
     private final QuestSmoke quests;
     private TelemetrySmoke telemetry;
@@ -65,6 +66,7 @@ public final class ToolSmoke {
     private final MTEIndustrialController root;
     private UUID sensorId;
     private Snapshot heldSample;
+    private boolean probedActive;
     private TerminalSmoke terminal, grouped, retired, watching;
     private TerminalTile branch;
     private Object branchBinding;
@@ -135,11 +137,16 @@ public final class ToolSmoke {
     private void checkSampleAge() {
         long now = GtieMod.TELEMETRY.tick();
         long age = now - heldSample.tick;
-        if (age == 100) {
+        if (age == 97) {
+            checkSensorStatus("idle");
+            require(snapshot() == heldSample, "old but valid probe renewed the reading");
+        } else if (age == 100) {
             require(snapshot() == heldSample && heldSample.state == State.IDLE, "sample valid at 100 ticks");
             require(
-                root.inspectSensor(owner.getUniqueID(), sensorPos(), ForgeDirection.WEST).staleTicks == -1,
-                "age shown before expiry");
+                root.inspectSensor(owner.getUniqueID(), sensorPos(), ForgeDirection.WEST).staleTicks == -1
+                    && root.inspectSensor(owner.getUniqueID(), sensorPos(), ForgeDirection.WEST).reading
+                        == heldSample.reading,
+                "original reading at the expiry boundary");
         } else if (age == 101) {
             expect(State.STALE);
             click(stranger, x + 3, false, "gtie.tool.denied");
@@ -213,7 +220,13 @@ public final class ToolSmoke {
             return false;
         }
         if (telemetry != null) {
+            if (!probedActive && machine().isActive() && snapshot().state == State.ACTIVE) {
+                checkSensorStatus("active");
+                probedActive = true;
+                System.out.println("GTIE PASS: active cover sample " + owner.args[1] + " / " + owner.args[2] + " EU");
+            }
             if (telemetry.tick()) {
+                require(probedActive, "cover probe during the real macerator recipe");
                 telemetry = null;
                 diagnosis = quests.verifyDiagnosis(owner, stranger);
             }
@@ -362,6 +375,7 @@ public final class ToolSmoke {
             case 55:
                 expect(State.IDLE);
                 machine().setOwnerUuid(stranger.getUniqueID());
+                require(root.inspectSensor(owner.getUniqueID(), sensorPos(), WEST) == null, "owner changed after poll");
                 break;
             case 56:
                 require(snapshot() == null, "owner changed");
@@ -1032,7 +1046,43 @@ public final class ToolSmoke {
         expect(State.NO_POWER);
     }
 
+    // A fresh server-side player object has no tool session, even with the same owner UUID.
+    private void checkControllerHint(int target, boolean visible) {
+        long charge = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        Object binding = far.binding();
+        Snapshot sample = snapshot();
+        click(returningOwner, target, false, visible ? "gtie.tool.select_at" : "gtie.tool.select");
+        Object[] args = visible ? new Object[] { x + " " + Y + " " + z } : new Object[0];
+        require(
+            java.util.Arrays.equals(returningOwner.args, args) && returningOwner.message.getSiblings()
+                .isEmpty(),
+            "only the verified controller address");
+        require(
+            binding == far.binding() && charge == controller.getStoredEU()
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount()
+                && sensorId.equals(cover().nodeId())
+                && (sample.reading == null || sample == snapshot()),
+            "controller lookup changed state");
+    }
+
     private void checkChargeSearch() {
+        if (chargeStep == 1) {
+            returningOwner = new Tester(world, owner.getGameProfile());
+            returningOwner.setPosition(x + 0.5, Y + 1, z + 0.5);
+        } else if (chargeStep == 4) {
+            checkControllerHint(x + 2, true);
+            click(stranger, x + 2, false, "gtie.tool.select");
+            require(stranger.args.length == 0, "foreign cable revealed MK I");
+        } else if (chargeStep == 8) checkControllerHint(x - 1, true);
+        else if (chargeStep == 12) checkControllerHint(x + 3, true);
+        else if (chargeStep == 16) {
+            returningOwner.deniedFace = NORTH;
+            checkControllerHint(x + 2, false);
+            returningOwner.deniedFace = null;
+        }
         if (chargeStep == 1) {
             place(new ItemStack(GtieMod.terminal), x - 1);
             TerminalTile tile = (TerminalTile) NetworkTile.loadedAt(world, x - 1, Y, z, Kind.TERMINAL);
@@ -1086,6 +1136,13 @@ public final class ToolSmoke {
         UUID actor = owner.getUniqueID();
         Pos north = new Pos(world.provider.dimensionId, x + 3, Y, z - 1);
         Pos west = near.node().pos;
+        if (splitStep == 4) checkControllerHint(x + 3, false);
+        if (splitStep == 8) checkControllerHint(x + 2, false);
+        if (splitStep == 15) {
+            checkControllerHint(x + 3, true);
+            System.out.println(
+                "GTIE PASS: fresh owner located MK I via cable, terminal and cover, protected and split hidden");
+        }
         if (splitStep == 1) {
             require(root.unbindCable(actor, north) && root.topologyReady(), "split north cover");
         } else if (splitStep == 2) {
@@ -1298,13 +1355,21 @@ public final class ToolSmoke {
 
     private void checkSensorStatus(String state) {
         Snapshot before = snapshot();
-        click(owner, x + 3, false, "gtie.tool.sensor_status");
+        long stored = controller.getStoredEU(), machineEU = machine().getStoredEU();
+        click(owner, x + 3, false, "gtie.tool.sensor_reading");
         require(
-            owner.args.length == 1 && owner.args[0] instanceof ChatComponentTranslation
+            before.reading != null && owner.args.length == 3
+                && Long.valueOf(before.reading.storedEU)
+                    .equals(owner.args[1])
+                && Long.valueOf(before.reading.capacityEU)
+                    .equals(owner.args[2])
+                && owner.args[0] instanceof ChatComponentTranslation
                 && ("gtie.terminal." + state).equals(((ChatComponentTranslation) owner.args[0]).getKey()),
             "bound sensor status " + state);
         require(
-            sensorId.equals(cover().nodeId()) && (before.reading == null || before == snapshot()),
+            sensorId.equals(cover().nodeId()) && before == snapshot()
+                && stored == controller.getStoredEU()
+                && machineEU == machine().getStoredEU(),
             "inspection changed the sensor or refreshed its reading");
     }
 
@@ -1321,6 +1386,12 @@ public final class ToolSmoke {
         require(
             handled && java.util.Objects.equals(expected, player.last),
             "tick " + ticks + " expected " + expected + " got " + player.last);
+        if (target == x + 3 && expected != null && !expected.equals("gtie.tool.sensor_reading")) {
+            require(
+                !IChatComponent.Serializer.func_150696_a(player.message)
+                    .contains("gtie.tool.sensor_reading"),
+                "invalid or private sample in chat");
+        }
         // NetHandlerPlayServer replaces the held stack with a copy after each right click.
         player.inventory.mainInventory[player.inventory.currentItem] = held.copy();
     }
@@ -1354,7 +1425,11 @@ public final class ToolSmoke {
         private Object[] args;
 
         Tester(WorldServer world, String name) {
-            super(world, new GameProfile(UUID.randomUUID(), name));
+            this(world, new GameProfile(UUID.randomUUID(), name));
+        }
+
+        Tester(WorldServer world, GameProfile profile) {
+            super(world, profile);
             inventory.mainInventory[inventory.currentItem] = new ItemStack(GtieMod.configurationTool);
         }
 

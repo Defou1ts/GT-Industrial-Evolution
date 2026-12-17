@@ -80,6 +80,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
 
         MTEIndustrialController selected = session.selection == null ? null : session.selection.get();
+        if (selected == null && !player.isSneaking()) {
+            Pos linked = locateController(player, stack, tile, pos, face);
+            if (linked != null) return tell(player, "gtie.tool.select_at", linked.x + " " + linked.y + " " + linked.z);
+        }
         Pos target = session.root;
         if (selected == null || !editable(player, world, target, session.face, stack)
             || controller(world.getTileEntity(target.x, target.y, target.z)) != selected
@@ -158,6 +162,29 @@ public final class ConfigurationTool extends ServerInteractionItem {
             }
         }
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
+    }
+
+    /** After a new login, locate the owner's MK I without selecting it or changing a binding. */
+    private static Pos locateController(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,
+        ForgeDirection face) {
+        UUID actor = player.getUniqueID();
+        World world = player.worldObj;
+        NetworkTile member = tile instanceof NetworkTile ? (NetworkTile) tile : null;
+        if (member != null && !member.ownedBy(actor)) return null;
+        Node node = member == null ? new GtTelemetryAdapter(world, actor).sensorAt(pos, face) : member.node();
+        if (node == null) return null;
+        IndustrialNetwork network = NetworkSavedData.declared(world, actor, node);
+        if (network == null) return null;
+        Pos target = network.linkedController(actor, node);
+        if (target == null) return null;
+        // No previous selection means no authorized controller face to reuse.
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (!editable(player, world, target, side.ordinal(), stack)) return null;
+        }
+        MTEIndustrialController root = controller(world.getTileEntity(target.x, target.y, target.z));
+        if (root == null || !root.serves(network)) return null;
+        if (member != null) return member.boundTo(actor, root) ? target : null;
+        return root.inspectSensor(actor, pos, face) != null ? target : null;
     }
 
     // Only a failed, authorized binding of a new terminal can ask about a neighboring cable.
@@ -283,11 +310,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (cable == null) return new ChatComponentTranslation("gtie.tool.link_split");
             return new ChatComponentTranslation("gtie.tool.sensor_split", cable.x + " " + cable.y + " " + cable.z);
         }
-        return new ChatComponentTranslation(
-            "gtie.tool.sensor_status",
-            new ChatComponentTranslation(
-                "gtie.terminal." + status.state.name()
-                    .toLowerCase(Locale.ROOT)));
+        IChatComponent state = new ChatComponentTranslation(
+            "gtie.terminal." + status.state.name()
+                .toLowerCase(Locale.ROOT));
+        Reading sample = status.reading;
+        if (sample == null) return new ChatComponentTranslation("gtie.tool.sensor_status", state);
+        return new ChatComponentTranslation("gtie.tool.sensor_reading", state, sample.storedEU, sample.capacityEU);
     }
 
     private static MTEIndustrialController controller(TileEntity tile) {
