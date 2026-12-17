@@ -148,7 +148,25 @@ final class ExpansionSmoke {
                 check(root.unbindCable(owner, cable(7)), "split the last machine");
                 break;
             case 61:
+                Pos gap = cable(7);
+                Pos host = new Pos(gap.dimension, gap.x, gap.y + 1, gap.z);
+                for (Pos denied : new Pos[] { gap, cable(6) }) {
+                    ToolSmoke.checkMissing(
+                        ToolSmoke.diagnose(controller, player.getGameProfile(), 7, denied),
+                        host,
+                        ForgeDirection.DOWN,
+                        "disconnected",
+                        null);
+                }
+                ToolSmoke.checkMissing(
+                    ToolSmoke.diagnose(controller, player.getGameProfile(), 7, null),
+                    host,
+                    ForgeDirection.DOWN,
+                    "disconnected",
+                    gap);
+                hosts[6].setOwnerUuid(foreign);
                 ToolSmoke.checkReporting(controller, player.getGameProfile(), 7);
+                hosts[6].setOwnerUuid(owner);
                 check(!root.hasExpandedNetwork(owner) && !task.isComplete(owner), "split credited");
                 check(root.bindCable(owner, cable(7)), "restore branch");
                 controller.disableWorking();
@@ -160,6 +178,8 @@ final class ExpansionSmoke {
                 controller.enableWorking();
                 break;
             case 74:
+                ToolSmoke.checkReporting(controller, player.getGameProfile(), 8);
+                System.out.println("GTIE PASS: MK I 7/8 split, changed owner hidden, 8/8 repair cleared hint");
                 NetworkMilestone.EXPAND.listener = original;
                 check(task.isComplete(owner) && !task.isComplete(foreign), "powered recovery");
                 check(

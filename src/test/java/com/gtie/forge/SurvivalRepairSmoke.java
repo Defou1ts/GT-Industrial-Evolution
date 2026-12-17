@@ -9,6 +9,9 @@ import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -51,6 +54,35 @@ final class SurvivalRepairSmoke {
         sensor = id;
     }
 
+    private BaseMetaTileEntity diagnosticTarget;
+
+    private void diagnose(EntityPlayerMP owner, BaseMetaTileEntity base, int expected) {
+        diagnosticTarget = base;
+        owner.addChatComponentMessage(
+            expected == 0 ? ToolSmoke.diagnose(base, owner.getGameProfile(), 0, null)
+                : ToolSmoke.checkReporting(base, owner.getGameProfile(), expected));
+        check(diagnosticTarget == null, "missing MK I click");
+    }
+
+    boolean diagnosticClick(PlayerInteractEvent event) {
+        BaseMetaTileEntity base = diagnosticTarget;
+        if (base == null) return false;
+        check(
+            event.entityPlayer instanceof FakePlayer && network.owner()
+                .equals(event.entityPlayer.getUniqueID())
+                && event.entityPlayer.isSneaking()
+                && event.entityPlayer.getHeldItem()
+                    .getItem() == GtieMod.configurationTool
+                && event.world == base.getWorld()
+                && event.x == base.xCoord
+                && event.y == base.yCoord
+                && event.z == base.zCoord
+                && event.face == ForgeDirection.UP.ordinal(),
+            "unexpected diagnostic click");
+        diagnosticTarget = null;
+        return true;
+    }
+
     void beforePolling() {
         if (broken && !restored) quests.checkDiagnosis(false);
     }
@@ -83,6 +115,8 @@ final class SurvivalRepairSmoke {
             CableSmoke.remove(world, position, cable);
             broken = true;
             check(disconnected(network.snapshot(sensor, GtieMod.TELEMETRY.tick())), "live cable removed");
+            diagnose(player, controller, 0);
+            quests.checkDiagnosis(false);
             System.out.println("GTIE Survival: removed live sensor cable after ten completions");
         } else if (!restored) {
             check(
@@ -95,14 +129,20 @@ final class SurvivalRepairSmoke {
                 "fresh reading after binding replacement");
             quests.checkDiagnosis(true);
             restored = true;
+            diagnose(player, controller, 1);
             System.out.println("GTIE Survival: diagnosis task on first fresh paid reading");
         } else if (SurvivalClientSmoke.EXPAND && recoveredPages >= 2 && quests.readyToExpand(player)) {
             check(repairedNodes != null, "repaired server window before expansion");
-            expansion = new SurvivalExpansionSmoke(player, controller, terminal, quests);
+            expansion = new SurvivalExpansionSmoke(
+                player,
+                controller,
+                terminal,
+                quests,
+                expected -> diagnose(player, controller, expected));
         }
     }
 
-    void placed(DataCableTile cable) {
+    void placed(DataCableTile cable, EntityPlayerMP player, BaseMetaTileEntity controller) {
         check(
             broken && sawSplit
                 && !restored
@@ -114,6 +154,8 @@ final class SurvivalRepairSmoke {
         quests.checkDiagnosis(false);
         replacement = cable;
         replacementId = cable.nodeId();
+        diagnose(player, controller, 0);
+        quests.checkDiagnosis(false);
     }
 
     void reopened(EntityPlayerMP player, TerminalTile tile, DataCableTile cable) {

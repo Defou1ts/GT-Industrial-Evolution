@@ -332,6 +332,10 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-repai
 
 ### Survival network expansion
 
+For NET-004u and NET-004v check the MK I at 7/8 with a split machine on the dedicated quest server. Require its coordinates, DOWN face, disconnected state and loose cable address. Hide the host after an owner change and clear the fault on recovery. Both dedicated profiles must hide protected and unloaded machines, suppress the hint when WEST still reports through a NORTH outage and identify STALE at 101 ticks without renewing the sample.
+
+On the integrated client require two localized repair messages in order during the cable diagnosis. The first must direct placement and binding at the empty gap. The second must identify the existing replacement for binding. Require the original NORTH face and machine coordinates in each. Check that these simulated tool clicks do not grant the diagnosis task and that the first fresh reading clears the advice.
+
 For NET-004s the integrated server forwards two actual tool replies from a simulated owner interaction while the terminal stays open. Require localized 7/8 then 8/8 in client chat. In the dedicated quest run check 8/8 with the prerequisite locked, 7/8 after owner replacement or a cable split and 0/8 when disabled. The diagnostic must never grant credit. Both dedicated profiles check sample ages 100 and 101, real chunk unload, denial and unchanged controller EU.
 
 For NET-004t inspect the disconnected NORTH cover in the dedicated two-break scenario. Require the original repair address and no alternate while both links are down. After restoring WEST, deny access to WEST and check that its name and state are absent. Restore access and require WEST and IDLE through the chat codec with no copied EU.

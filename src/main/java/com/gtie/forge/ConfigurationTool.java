@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
@@ -618,6 +619,34 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return (MTEIndustrialController) base.getMetaTileEntity();
     }
 
+    private static void appendMissingMachine(IChatComponent message, EntityPlayer player,
+        MTEIndustrialController root) {
+        UUID actor = player.getUniqueID();
+        ItemStack stack = player.getHeldItem();
+        SensorStatus missing = root.firstMissingMachine(actor, sensor -> editableOnAllSides(player, stack, sensor.pos));
+        if (missing == null) return;
+        ForgeDirection face = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(missing.sensor.faces));
+        message.appendText(" ")
+            .appendSibling(
+                new ChatComponentTranslation(
+                    "gtie.diagnostic.missing",
+                    coordinates(missing.sensor.pos),
+                    faceName(face),
+                    stateName(missing.state)));
+        if (missing.removedCable == null) return;
+        Node cut = root.directRepairCable(actor, missing.sensor);
+        if (cut == null || !editableOnAllSides(player, stack, cut.pos)) return;
+        Pos gap = cut.pos;
+        boolean empty = player.worldObj.getBlock(gap.x, gap.y, gap.z) == Blocks.air;
+        Node cable = empty ? cut : unboundNeighbor(player, stack, missing.sensor, face, true);
+        if (cable == null || !hasFeed(player, stack, root, cable)) return;
+        message.appendText(" ")
+            .appendSibling(
+                new ChatComponentTranslation(
+                    empty ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable",
+                    coordinates(gap)));
+    }
+
     private static boolean diagnose(EntityPlayer player, World world, IGregTechTileEntity machine, Pos pos, int side) {
         if (!player.getUniqueID()
             .equals(machine.getOwnerUuid())) return tell(player, "gtie.diagnostic.denied");
@@ -641,11 +670,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
             long needed = power.spaceNeeded(root.maxEUInput());
             if (needed > 0) message.appendText(" ")
                 .appendSibling(new ChatComponentTranslation("gtie.power.space", root.maxEUInput(), needed));
+            int progress = root.expansionProgress(player.getUniqueID());
+            if (progress < MTEIndustrialController.EXPANSION_SIZE && power.status == ControllerPower.Status.RUNNING)
+                appendMissingMachine(message, player, root);
             message.appendText(" ")
                 .appendSibling(
                     new ChatComponentTranslation(
                         "gtie.diagnostic.reporting",
-                        root.expansionProgress(player.getUniqueID()),
+                        progress,
                         MTEIndustrialController.EXPANSION_SIZE));
             player.addChatComponentMessage(message);
             return true;

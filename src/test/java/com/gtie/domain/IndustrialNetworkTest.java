@@ -461,6 +461,7 @@ public final class IndustrialNetworkTest {
         check(
             line.near.pos.equals(line.n.inspectSensor(line.owner, line.first.id, 2).removedCable),
             "Locate the cut upstream of the cover");
+        check(line.n.directRepairCable(line.owner, line.first) == null, "No direct fix for an upstream break");
         broken.recordDisconnections();
         broken.recordDisconnections();
         check(line.recoveries == 0, "Observation alone gives no credit");
@@ -485,6 +486,19 @@ public final class IndustrialNetworkTest {
             .recordDisconnections();
         line.repair();
         check(line.recoveries == 0, "Wire, hidden, failed verification and unsent pages cannot arm repair");
+        Line direct = new Line();
+        direct.n.unbind(direct.owner, direct.far.id);
+        direct.n.beginTopologyTick(2);
+        IndustrialNetwork.SensorStatus fault = direct.n.firstMissingMachine(direct.owner, 2, a -> true);
+        check(
+            fault.sensor == direct.first && direct.n.directRepairCable(direct.owner, fault.sensor) == direct.far,
+            "Immediate cable on the affected face");
+        check(direct.n.directRepairCable(UUID.randomUUID(), fault.sensor) == null, "Private cable diagnosis");
+        check(direct.n.bindAdjacentCable(direct.owner, direct.owner, direct.far), "Rebind after diagnosis");
+        direct.n.poll(3, 2, direct);
+        check(
+            direct.recoveries == 0 && direct.n.firstMissingMachine(direct.owner, 3, a -> true) == null,
+            "Tool inspection cannot arm a quest recovery");
         line.cut();
         broken.recordDisconnections();
         line.n.bindAdjacentCable(line.owner, line.owner, line.near);
@@ -639,10 +653,12 @@ public final class IndustrialNetworkTest {
         check(n.reportingMachines(owner, 4, 0, a -> { throw new AssertionError(); }) == 0, "Invalid target");
         check(n.bindAdjacentSensor(owner, owner, hosts[7]), "Eighth machine binding");
         check(n.reportingMachines(owner, 4, 8, a -> { throw new AssertionError(); }) == 0, "No dirty traversal");
+        check(n.firstMissingMachine(owner, 4, a -> { throw new AssertionError(); }) == null, "No dirty diagnosis");
         for (int tick = 5; tick <= 8; tick++) {
             n.beginTopologyTick(tick);
             n.poll(tick, 2, read);
             check(!n.hasReportingMachines(owner, tick, 8, a -> true), "An unsampled declaration cannot count");
+            check(n.firstMissingMachine(owner, tick, a -> { throw new AssertionError(); }) == null, "Still sampling");
         }
         n.poll(9, 2, read);
         Set<Pos> checked = new HashSet<>();
@@ -661,6 +677,13 @@ public final class IndustrialNetworkTest {
         check(n.reportingMachines(UUID.randomUUID(), 9, 8, a -> { throw new AssertionError(); }) == 0, "Private count");
         check(n.reportingMachines(owner, 0, 8, a -> { throw new AssertionError(); }) == 0, "No future progress");
         check(n.reportingMachines(owner, 110, 8, a -> { throw new AssertionError(); }) == 0, "No stale progress");
+        check(
+            n.firstMissingMachine(UUID.randomUUID(), 110, a -> { throw new AssertionError(); }) == null,
+            "No visitor diagnosis");
+        check(
+            n.firstMissingMachine(owner, 110, a -> a != duplicate).sensor == hosts[1],
+            "Skip the whole stale host when one sibling fails verification");
+        check(n.firstMissingMachine(owner, 110, a -> true).state == State.STALE, "Expired host");
         check(!n.hasReportingMachines(owner, 9, 8, a -> a != hosts[1]), "Changed host invalidates a cached reading");
         check(!n.hasReportingMachines(owner, 9, 8, a -> {
             if (a == hosts[7]) throw new IllegalStateException("missing host");
@@ -671,14 +694,26 @@ public final class IndustrialNetworkTest {
         check(!n.hasReportingMachines(owner, 110, 8, a -> true), "Stale samples");
         check(n.poll(9, 2, read) == 0, "Counting cannot refresh or reset polling slots");
 
-        for (int tick = 10; tick <= 14; tick++) n.poll(tick, 2, a -> a == hosts[7] ? null : read.read(a));
+        for (int tick = 10; tick <= 14; tick++)
+            n.poll(tick, 2, a -> a == hosts[0] || a == hosts[7] ? null : read.read(a));
         check(!n.hasReportingMachines(owner, 14, 8, a -> true), "A failed sensor replaces its previous reading");
         check(n.reportingMachines(owner, 14, 8, a -> true) == 7, "No stale success after failed read");
+        IndustrialNetwork.SensorStatus missing = n.firstMissingMachine(owner, 14, a -> {
+            check(a == hosts[7], "Never probe an alternate face of a reporting host");
+            return true;
+        });
+        check(
+            missing.sensor == hosts[7] && missing.state == State.UNAVAILABLE && missing.reading == null,
+            "Find the actual missing machine without stale EU");
+        check(
+            n.firstMissingMachine(owner, 14, a -> { throw new IllegalStateException(); }) == null,
+            "No address on identity failure");
         for (int tick = 15; tick <= 19; tick++) n.poll(tick, 2, read);
         check(n.hasReportingMachines(owner, 19, 8, a -> true), "Fresh readings after recovery");
         n.setPowered(false);
         check(!n.hasReportingMachines(owner, 19, 8, a -> true), "No unpowered expansion");
         check(n.reportingMachines(owner, 19, 8, a -> { throw new AssertionError(); }) == 0, "No unpowered progress");
+        check(n.firstMissingMachine(owner, 19, a -> { throw new AssertionError(); }) == null, "No power");
         n.setPowered(true);
         check(!n.hasReportingMachines(owner, 20, 8, a -> true), "Power cycle cannot retain success");
         n.setLoaded(cables[8].id, false);
@@ -688,12 +723,18 @@ public final class IndustrialNetworkTest {
         }
         check(!n.hasReportingMachines(owner, 25, 8, a -> true), "Split excludes disconnected hosts");
         check(n.reportingMachines(owner, 25, 8, a -> true) == 7, "Ignore isolated eighth host");
+        missing = n.firstMissingMachine(owner, 25, a -> true);
+        check(
+            missing.sensor == hosts[7] && missing.state == State.DISCONNECTED
+                && n.directRepairCable(owner, missing.sensor) == null,
+            "Unloading is not a confirmed cable removal");
         n.setLoaded(cables[8].id, true);
         for (int tick = 26; tick <= 30; tick++) {
             n.beginTopologyTick(tick);
             n.poll(tick, 2, read);
         }
         check(n.hasReportingMachines(owner, 30, 8, a -> true), "Rejoined branch has fresh data");
+        check(n.firstMissingMachine(owner, 30, a -> { throw new AssertionError(); }) == null, "Clear on recovery");
         check(!n.hasReportingMachines(owner, 30, 8, a -> {
             n.setLoaded(hosts[0].id, false);
             return true;

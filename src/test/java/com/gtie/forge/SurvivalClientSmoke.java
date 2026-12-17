@@ -251,9 +251,27 @@ public final class SurvivalClientSmoke {
     private Object originalBinding;
     private UUID unboundId;
 
+    private int repairDiagnostics;
+
+    private void checkRepairDiagnostic(String text) {
+        if (repairDiagnostics >= 2 || !text.endsWith(I18n.format("gtie.diagnostic.reporting", 0, 8))) return;
+        String host = I18n.format(
+            "gtie.diagnostic.missing",
+            x + " " + Y + " " + (z + 1),
+            I18n.format("gtie.tool.face.2"),
+            translated("disconnected"));
+        String action = I18n.format(
+            repairDiagnostics == 0 ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable",
+            x + " " + Y + " " + z);
+        check(!text.contains("gtie.") && text.contains(host + " " + action), "localized repair diagnostic " + text);
+        repairDiagnostics++;
+        System.out.println("GTIE PASS: localized MK I repair " + host + " " + action);
+    }
+
     @SubscribeEvent
     public void chat(ClientChatReceivedEvent event) {
         if (event.message == null) return;
+        if (REPAIR) checkRepairDiagnostic(event.message.getUnformattedText());
         if (EXPAND && repair.expansion != null) repair.expansion.chat(event.message.getUnformattedText());
         if (!ACTIONS.contains(Action.OPEN_UNBOUND)) return;
         String text = event.message.getUnformattedText();
@@ -499,7 +517,7 @@ public final class SurvivalClientSmoke {
     public void interact(PlayerInteractEvent event) {
         if (event.world == null || event.world.isRemote || event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK)
             return;
-        if (EXPAND && repair.expansion != null && repair.expansion.diagnosticClick(event)) return;
+        if (REPAIR && repair.diagnosticClick(event)) return;
         if (confirmed < 0 && WINDOW) {
             SurvivalAssemblerSmoke assembler = quests.assembler();
             check(assembler != null, "unexpected click outside Assembler pickup");
@@ -787,7 +805,7 @@ public final class SurvivalClientSmoke {
         if (inspectingBreak) {
             check(cable.binding() == null && !terminal.connected(), "probe must leave the cable disconnected");
         } else if (action == Action.REPLACE) {
-            repair.placed(cable);
+            repair.placed(cable, player, base);
         } else if (clicks > ACTIONS.indexOf(Action.BIND_CABLE) && action != Action.REPAIR_TERMINAL
             && action != Action.REPAIR_COVER
             && action != Action.CHECK_PAIR_ROOT
@@ -1635,6 +1653,7 @@ public final class SurvivalClientSmoke {
         check(
             integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
             "return to main menu after shutdown");
+        if (REPAIR) check(repairDiagnostics == 2, "missing localized place and bind hints");
         UUID replacement = repair == null ? null : repair.verifySave(owner);
         if (quests != null) {
             quests.verifySave(Paths.get("saves", WORLD, "betterquesting"), mc.gameSettings.language);

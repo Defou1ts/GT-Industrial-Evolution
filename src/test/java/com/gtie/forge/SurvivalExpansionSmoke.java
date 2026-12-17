@@ -8,13 +8,12 @@ import static com.gtie.forge.SurvivalFilterSmoke.press;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 import org.lwjgl.input.Keyboard;
 
@@ -39,21 +38,18 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 final class SurvivalExpansionSmoke {
 
     private final SurvivalPageNetwork branch;
-    private final EntityPlayerMP owner;
-    private final BaseMetaTileEntity base;
+    private final IntConsumer diagnose;
     private final SurvivalQuestSmoke quests;
     private final IndustrialNetwork network;
     private final MTEIndustrialController root;
     private int step;
     private List<Node> expanded;
     private volatile boolean sawDuplicate;
-    private boolean expectingDiagnostic;
 
     SurvivalExpansionSmoke(EntityPlayerMP player, BaseMetaTileEntity controller, TerminalTile terminal,
-        SurvivalQuestSmoke quests) {
+        SurvivalQuestSmoke quests, IntConsumer diagnose) {
         branch = new SurvivalPageNetwork(player, controller, terminal);
-        owner = player;
-        base = controller;
+        this.diagnose = diagnose;
         this.quests = quests;
         network = terminal.network();
         root = (MTEIndustrialController) controller.getMetaTileEntity();
@@ -69,7 +65,7 @@ final class SurvivalExpansionSmoke {
         if (current == 31) branch.duplicateFace();
         if (sawDuplicate && network.sensorCount() == 8) {
             check(reportingHosts() == 7, "eight sensors reporting from seven hosts");
-            diagnose(7);
+            diagnose.accept(7);
             quests.checkExpansion(false);
             branch.connect(6);
             check(reportingHosts() == 0, "cached readings after eighth host binding");
@@ -80,35 +76,11 @@ final class SurvivalExpansionSmoke {
         quests.checkExpansion(ready);
         if (ready && expanded == null) {
             check(sawDuplicate && network.sensorCount() == 9, "missing duplicate-face control");
-            diagnose(8);
+            diagnose.accept(8);
             expanded = network.boundNodes();
             System.out.println("GTIE Survival: expansion task on first eight distinct fresh readings");
         }
         if (expanded != null) check(ready, "lost powered expansion");
-    }
-
-    private void diagnose(int expected) {
-        expectingDiagnostic = true;
-        owner.addChatComponentMessage(ToolSmoke.checkReporting(base, owner.getGameProfile(), expected));
-        check(!expectingDiagnostic, "missing MK I click");
-    }
-
-    boolean diagnosticClick(PlayerInteractEvent event) {
-        if (!expectingDiagnostic) return false;
-        check(
-            event.entityPlayer instanceof FakePlayer && network.owner()
-                .equals(event.entityPlayer.getUniqueID())
-                && event.entityPlayer.isSneaking()
-                && event.entityPlayer.getHeldItem()
-                    .getItem() == GtieMod.configurationTool
-                && event.world == base.getWorld()
-                && event.x == base.xCoord
-                && event.y == base.yCoord
-                && event.z == base.zCoord
-                && event.face == ForgeDirection.UP.ordinal(),
-            "unexpected diagnostic click");
-        expectingDiagnostic = false;
-        return true;
     }
 
     private int reportingHosts() {

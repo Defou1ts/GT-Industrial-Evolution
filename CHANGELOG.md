@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004u helps you find a machine missing from the live count. Below 8/8, sneak-right-click the running MK I with the Configuration Tool for its coordinates, cover face and fault. A machine with a working second face still counts as online.
+- NET-004v gives the next repair step for a confirmed break beside that cover. The tool tells you where to place and bind a Data Cable or which existing cable to bind. Both diagnostics support EN/RU/DE.
 - NET-004s shows live progress toward eight reporting machines. Sneak-right-click the MK I with the Configuration Tool. Two covers on one machine count once. Losing power clears live progress and leaves earned quests intact.
 - NET-004t helps diagnose a missing reading. Inspect the affected cover with the tool to see which other face of that machine still reports to the selected MK I. The original fault and cable location remain visible. Both diagnostics support EN/RU/DE.
 - GUI-001z lets you right-click a sensor status to find all sensors in that state on the same MK I. A confirmed cable break still leads to the affected sensors. Available in EN/RU/DE.

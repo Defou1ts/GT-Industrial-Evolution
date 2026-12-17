@@ -106,9 +106,12 @@ public final class AssetTest {
                 if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
                     || key.equals("gtie.terminal.free_slots")
                     || key.equals("gtie.tool.sensor_reading")
+                    || key.equals("gtie.diagnostic.missing")
                     || key.startsWith("gtie.diagnostic.mk1.")) arguments = 3;
                 if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
                     || key.equals("gtie.power.reserve")
+                    || key.equals("gtie.diagnostic.place_cable")
+                    || key.equals("gtie.diagnostic.bind_cable")
                     || key.startsWith("gtie.terminal.mk1.")
                     || key.equals("gtie.terminal.fill")
                     || key.equals("gtie.terminal.break_at")

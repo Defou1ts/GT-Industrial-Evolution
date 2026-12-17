@@ -789,6 +789,52 @@ public final class IndustrialNetwork {
         return cable != null && positions.available(cable) ? cable.pos : null;
     }
 
+    /** A direct, confirmed cut is the only gap we can prove would feed this exact face again. */
+    public Node directRepairCable(UUID actor, Node sensor) {
+        if (!powered || !confirmedSplit(actor, sensor) || sensor.kind != Kind.SENSOR || !hasRoom(Kind.CABLE))
+            return null;
+        CableBreak split = cableBreaks.get(sensor.id);
+        if (removedCable(split) == null) return null;
+        Face face = Face.values()[Integer.numberOfTrailingZeros(sensor.faces)];
+        Node cable = split.removed;
+        return sensor.pos.adjacent(face)
+            .equals(cable.pos)
+            && (cable.faces & face.opposite()
+                .mask()) != 0 ? cable : null;
+    }
+
+    /** Owner tool only. Every face of a candidate must be silent and independently verifiable. */
+    public SensorStatus firstMissingMachine(UUID actor, long tick, Predicate<Node> verify) {
+        if (!canEdit(actor) || !powered || dirty || !controllerLoaded()) return null;
+        Map<Pos, List<Node>> hosts = new LinkedHashMap<>();
+        Set<Pos> excluded = new HashSet<>();
+        for (UUID id : sensors) {
+            Node sensor = nodes.get(id);
+            State state = snapshot(id, tick).state;
+            // A live sibling covers this position. Do not diagnose pending first samples or absent hosts.
+            if (state.hasReading() || state == State.WAITING || state == State.UNLOADED || state == State.NO_POWER)
+                excluded.add(sensor.pos);
+            else hosts.computeIfAbsent(sensor.pos, key -> new ArrayList<>())
+                .add(sensor);
+        }
+        for (List<Node> faces : hosts.values()) {
+            Node first = faces.get(0);
+            if (excluded.contains(first.pos)) continue;
+            boolean valid = true;
+            for (Node face : faces) {
+                try {
+                    valid = verify.test(face);
+                } catch (RuntimeException unavailable) {
+                    valid = false;
+                }
+                if (dirty || !powered || !controllerLoaded()) return null;
+                if (!valid) break;
+            }
+            if (valid) return inspectSensor(actor, first.id, tick);
+        }
+        return null;
+    }
+
     /** A milestone needs no world checks until enough distinct hosts have fresh samples. */
     public boolean hasReportingMachines(UUID actor, long tick, int required, Predicate<Node> verify) {
         return required > 0 && countReportingMachines(actor, tick, required, required, verify) == required;

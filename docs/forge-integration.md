@@ -293,6 +293,12 @@ Sneak-right-click the MK I with the Configuration Tool to see how many different
 
 Select the MK I and right-click the edge by a linked cover. If that face has no reading, the tool checks the existing linked-face list for the first fresh ACTIVE or IDLE reading in Forge direction order. Only another editable face on this host and controller qualifies. The message identifies that face and its state alongside the original fault. It never substitutes the other face's EU. Neither diagnostic polls a machine, spends energy, loads a chunk or changes a binding.
 
+## NET-004u and NET-004v
+
+Below 8/8 the running MK I can name one machine missing from the live count. In declaration order, group up to 32 cached snapshots by host. A fresh face, an unloaded face or a pending first sample excludes the whole position. Check edit access on all sides, ownership and each installed cover’s identity and binding before showing the first affected face and its state. A failed check skips the machine. Dirty topology suppresses the lookup.
+
+For a confirmed cut immediately beside that face, check the cable limit, reservations, access and a live input from this MK I. In air, show where to place and bind a Data Cable. For an existing loose cable, check its actual owner, ports and identity before recommending just the bind. A blocked site, pending cable rejoin or upstream cut gives no such instruction. The owner still performs the repair locally. This inspection neither marks a break observed for BQ nor changes the selected controller.
+
 ## GUI-001i and GUI-001j — missing readings and cover faces
 
 Right-click All states to select No reading. This includes every state except ACTIVE and IDLE. Even an empty buffer can give a valid reading. The row keeps its specific state and diagnostic. The adjacent face button cycles through all faces and the six localized side labels. Both buttons support left and right clicks. Editing coordinates retains both filters. Reset clears all three selections.

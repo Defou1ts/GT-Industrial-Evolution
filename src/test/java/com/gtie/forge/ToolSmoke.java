@@ -185,7 +185,8 @@ public final class ToolSmoke {
                         == heldSample.reading,
                 "original reading at the expiry boundary");
         } else if (age == 101) {
-            checkReporting(controller, owner.getGameProfile(), 0);
+            IChatComponent result = diagnose(controller, owner.getGameProfile(), 0, null);
+            checkMissing(result, sensorPos(), WEST, "stale", null);
             expect(State.STALE);
             click(stranger, x + 3, false, "gtie.tool.denied");
             require(stranger.args.length == 0, "visitor received sample age");
@@ -197,6 +198,7 @@ public final class ToolSmoke {
                 "inspection side effects");
         } else if (age == 102) {
             expect(State.IDLE);
+            checkReporting(controller, owner.getGameProfile(), 1);
             require(snapshot().tick == now, "first resumed sample");
         } else if (age == 105) {
             checkSensorStatus("idle");
@@ -1932,6 +1934,16 @@ public final class ToolSmoke {
             missingQuery = disconnected.request(TerminalQuery.select("", Filter.LOWEST_CHARGE, null));
         } else if (splitStep == 7) {
             checkAlternate(false, false);
+            // WEST lost an upstream cable. The direct neighbor is still bound.
+            checkMissing(
+                diagnose(controller, owner.getGameProfile(), 0, null),
+                sensorPos(),
+                WEST,
+                "disconnected",
+                null);
+            checkNoMissing(diagnose(controller, owner.getGameProfile(), 0, sensorPos()));
+            System.out
+                .println("GTIE PASS: MK I located silent host, no direct fix for upstream cut, protected host hidden");
             TerminalProtocol empty = grouped.page(owner, missingQuery);
             require(empty.sequence == 4 && empty.page.total == 0, "no charge results after disconnect");
             owner.openContainer = owner.inventoryContainer;
@@ -2046,8 +2058,44 @@ public final class ToolSmoke {
 
     // A separate owner interaction leaves the open terminal and its inventory untouched.
     static IChatComponent checkReporting(BaseMetaTileEntity controller, GameProfile profile, int expected) {
+        IChatComponent result = diagnose(controller, profile, expected, null);
+        checkNoMissing(result);
+        return result;
+    }
+
+    private static void checkNoMissing(IChatComponent result) {
+        String json = IChatComponent.Serializer.func_150696_a(result);
+        require(
+            !json.contains("gtie.diagnostic.missing") && !json.contains("gtie.diagnostic.bind_cable")
+                && !json.contains("gtie.diagnostic.place_cable"),
+            "unexpected machine or cable hint");
+    }
+
+    static void checkMissing(IChatComponent result, Pos host, ForgeDirection face, String state, Pos loose) {
+        java.util.List<IChatComponent> parts = IChatComponent.Serializer
+            .func_150699_a(IChatComponent.Serializer.func_150696_a(result))
+            .getSiblings();
+        ChatComponentTranslation missing = (ChatComponentTranslation) parts.get(parts.size() - (loose == null ? 3 : 5));
+        Object[] args = missing.getFormatArgs();
+        require(
+            "gtie.diagnostic.missing".equals(missing.getKey()) && args.length == 3
+                && (host.x + " " + host.y + " " + host.z).equals(args[0])
+                && ("gtie.tool.face." + face.ordinal()).equals(((ChatComponentTranslation) args[1]).getKey())
+                && ("gtie.terminal." + state).equals(((ChatComponentTranslation) args[2]).getKey()),
+            "silent host " + state + " in " + parts);
+        if (loose == null) return;
+        ChatComponentTranslation action = (ChatComponentTranslation) parts.get(parts.size() - 3);
+        require(
+            "gtie.diagnostic.bind_cable".equals(action.getKey()) && action.getFormatArgs().length == 1
+                && (loose.x + " " + loose.y + " " + loose.z).equals(action.getFormatArgs()[0]),
+            "reuse existing cable");
+    }
+
+    static IChatComponent diagnose(BaseMetaTileEntity controller, GameProfile profile, int expected,
+        Pos protectedBlock) {
         WorldServer world = (WorldServer) controller.getWorld();
         Tester tester = new Tester(world, profile);
+        tester.protectedBlock = protectedBlock;
         int x = controller.xCoord, y = controller.yCoord, z = controller.zCoord;
         tester.setPosition(x + 0.5, y + 1, z + 0.5);
         tester.setSneaking(true);
@@ -2612,6 +2660,7 @@ public final class ToolSmoke {
         private String last;
         private ForgeDirection deniedFace;
         private Integer deniedX;
+        private Pos protectedBlock;
         private IChatComponent message;
         private int closeHints;
         private Object[] args;
@@ -2627,6 +2676,7 @@ public final class ToolSmoke {
 
         @Override
         public boolean canPlayerEdit(int x, int y, int z, int side, ItemStack stack) {
+            if (protectedBlock != null && protectedBlock.equals(new Pos(dimension, x, y, z))) return false;
             if (deniedFace != null && side == deniedFace.ordinal() && (deniedX == null || x == deniedX)) return false;
             return super.canPlayerEdit(x, y, z, side, stack);
         }
