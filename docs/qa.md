@@ -49,12 +49,20 @@ The first 128 EU packet can arrive after the controller has ticked. In the two-p
 
 For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
 
+### Recover a cable or terminal slot
+
+Exercise [NET-003x and NET-003y](forge-integration.md#net-003x-and-net-003y) with the dedicated tool smoke and basic [Survival placement](#survival-client-placement) profile. The fixture binds a block above a temporary bridge, removes that bridge, puts the new target in its place and fills the remaining capacity with offline reservations.
+
+1. On dedicated, verify that an offline reciprocal neighbor and a protected face each leave the refusal free of coordinates. Then require the isolated block's position. The probe must preserve the tool, EU, cached reading, bindings and loaded chunk count.
+2. On each RU/EN/DE client, require `GTIE PASS: localized isolated cable` and `GTIE PASS: localized isolated terminal`. Sneak-right-click the upper block, retry the lower one and confirm the original target UUID. Expect 42 server confirmations in the basic profile.
+3. Require `GTIE PASS: isolated CABLE manual release and retry` and the corresponding TERMINAL marker in both environments. Free slots must go from 0 to 1 to 0. Check all offline declarations, the live terminal's sensor reading and the stopped client's saved inventories.
+
 ### Repair from either side of an isolated cable branch
 
 For [NET-003v and NET-003w](forge-integration.md#net-003v-and-net-003w), use the dedicated tool smoke and the basic [Survival placement](#survival-client-placement) profile.
 
 1. Require `GTIE PASS: isolated cable branch` on dedicated. The fixture cuts a bypass twice and replaces both cables. Check the isolated junction for the two positions in binding order and then the remaining position. A denied face hides the route and the protected terminal. Check that a hidden far join gives no repair marker from the live side. Binding just the two replacements must restore the original cable, terminal session access and a fresh IDLE sample from the same sensor.
-2. On the integrated client, bind the lower replacement and inspect it. Require `GTIE PASS: localized cable repair option` with UP marked for repair and the separate EAST terminal offered normally. After the later window closure, select the MK I again. Require `GTIE PASS: localized MK I repair option` with EAST marked for repair and 256/32/3 free. Check RU/EN/DE, 36 server confirmations each. Probing must leave each split intact until the player binds the cable.
+2. On the integrated client, bind the lower replacement and inspect it. Require `GTIE PASS: localized cable repair option` with UP marked for repair and the separate EAST terminal offered normally. After the later window closure, select the MK I again. Require `GTIE PASS: localized MK I repair option` with EAST marked for repair and 256/32/3 free. Check RU/EN/DE. Probing must leave each split intact until the player binds the cable.
 
 ### Repair from a linked terminal or cover
 

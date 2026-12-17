@@ -78,6 +78,9 @@ public final class ToolSmoke {
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
+    private int slotStep;
+    private SlotRecoverySmoke slots;
+    private Node offlineContact;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
@@ -238,6 +241,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && ++branchStep <= 28) {
             checkBranchRepair(branchStep);
+            return false;
+        }
+        if (ticks == 53 && ++slotStep <= 48) {
+            checkSlotRecovery(slotStep <= 24 ? Kind.CABLE : Kind.TERMINAL, (slotStep - 1) % 24 + 1);
             return false;
         }
         if (heldSample != null) {
@@ -1641,6 +1648,81 @@ public final class ToolSmoke {
         }
     }
 
+    private void checkSlotRecovery(Kind kind, int step) {
+        UUID actor = owner.getUniqueID();
+        boolean cable = kind == Kind.CABLE;
+        if (step == 1) {
+            if (cable) {
+                place(new ItemStack(GtieMod.terminal), x + 2, z + 1);
+                branch = (TerminalTile) NetworkTile.loadedAt(world, x + 2, Y, z + 1, Kind.TERMINAL);
+                require(root.configureTerminal(actor, branch, false), "monitor during recovery");
+                branchBinding = branch.binding();
+            }
+            slots = new SlotRecoverySmoke(owner, root, near, kind);
+            offlineContact = new Node(
+                UUID.randomUUID(),
+                cable ? Kind.TERMINAL : Kind.CABLE,
+                new Pos(world.provider.dimensionId, x + 1, Y + 3, z),
+                63);
+            near.network()
+                .bind(actor, offlineContact);
+        } else if (step == 4 || step == 8 || step == 12) {
+            expect(State.IDLE);
+            Snapshot sample = snapshot();
+            long charge = controller.getStoredEU();
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            ItemStack tool = owner.getHeldItem()
+                .copy();
+            if (step == 8) owner.deniedFace = NORTH;
+            String refusal = cable ? "gtie.tool.cables_full" : "gtie.tool.terminals_full";
+            String suggestion = cable ? "gtie.tool.isolated_cable" : "gtie.tool.isolated_terminal";
+            clickAtHeight(owner, x + 1, Y + 1, z, false, step == 12 ? suggestion : refusal, 0.5F, 0.5F);
+            owner.deniedFace = null;
+            Object[] expected = step == 12 ? new Object[] { (x + 1) + " " + (Y + 2) + " " + z } : new Object[0];
+            slots.refused();
+            require(
+                java.util.Arrays.equals(owner.args, expected) && owner.message.getSiblings()
+                    .isEmpty()
+                    && charge == controller.getStoredEU()
+                    && chunks == world.getChunkProvider()
+                        .getLoadedChunkCount()
+                    && sample == snapshot()
+                    && ItemStack.areItemStacksEqual(tool, owner.getHeldItem()),
+                "private slot hint, no power, inventory, telemetry or chunk changes");
+            if (step == 4) near.network()
+                .unbind(actor, offlineContact.id);
+        } else if (step == 16) {
+            clickAtHeight(
+                owner,
+                x + 1,
+                Y + 2,
+                z,
+                true,
+                cable ? "gtie.tool.unbound" : "gtie.tool.terminal_unbound",
+                0.5F,
+                0.5F);
+            slots.released();
+        } else if (step == 20) {
+            clickAtHeight(
+                owner,
+                x + 1,
+                Y + 1,
+                z,
+                false,
+                cable ? "gtie.tool.bound" : "gtie.tool.terminal_bound",
+                0.5F,
+                0.5F);
+        } else if (step == 24) {
+            expect(State.IDLE);
+            require(branch.binding() == branchBinding && sensorId.equals(cover().nodeId()), "original endpoints");
+            new TerminalSmoke(owner, stranger, branch).checkUnfilteredPage(State.IDLE, machine(), WEST);
+            owner.openContainer = owner.inventoryContainer;
+            slots.finish();
+            if (!cable) require(world.setBlockToAir(x + 2, Y, z + 1), "remove temporary terminal");
+        }
+    }
+
     private void checkBranchRepair(int step) {
         UUID actor = owner.getUniqueID();
         if (step == 1) {
@@ -1821,11 +1903,16 @@ public final class ToolSmoke {
 
     private void clickAt(Tester player, int target, int targetZ, boolean sneak, String expected, float hitX,
         float hitZ) {
+        clickAtHeight(player, target, Y, targetZ, sneak, expected, hitX, hitZ);
+    }
+
+    private void clickAtHeight(Tester player, int target, int height, int targetZ, boolean sneak, String expected,
+        float hitX, float hitZ) {
         player.last = null;
         player.setSneaking(sneak);
         ItemStack held = player.getHeldItem();
         boolean handled = player.theItemInWorldManager
-            .activateBlockOrUseItem(player, world, held, target, Y, targetZ, 1, hitX, 1, hitZ);
+            .activateBlockOrUseItem(player, world, held, target, height, targetZ, 1, hitX, 1, hitZ);
         require(
             handled && java.util.Objects.equals(expected, player.last),
             "tick " + ticks + " expected " + expected + " got " + player.last);

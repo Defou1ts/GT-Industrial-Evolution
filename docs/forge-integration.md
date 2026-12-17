@@ -153,6 +153,14 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003x and NET-003y
+
+When an authorized binding attempt returns FULL, the Configuration Tool may give the position of an isolated cable or terminal of the same type. The owner can inspect it, sneak-right-click it to unlink, then retry the original block. No automatic release, remote edit or item transfer occurs.
+
+The MK I tracks members without reciprocal contacts as declarations are added or removed. A removal rechecks only the former neighbors. Saved declarations rebuild this index on load. A reciprocal neighbor counts even while its chunk is unloaded. A dirty graph, an offline controller or an unauthorized actor cannot supply an address.
+
+One refusal checks at most eight loaded candidates of the requested kind in isolation order. The tool requires edit access on all six faces, a matching live tile, owner, binding, UUID, position and ports in the selected registry. If none passes, the ordinary full message remains. No chunk loads, traversal steps, polling, save fields or packets are required for this lookup.
+
 ## NET-003v and NET-003w
 
 With the original MK I selected, probe a still-bound cable on the isolated side. A known cut takes priority. Otherwise the cable uses the [same repair checks as a terminal](#net-003u-and-net-004k) and keeps its list of accessible connections. Bind the indicated replacement nearest the controller first. Probe again for the remaining position.

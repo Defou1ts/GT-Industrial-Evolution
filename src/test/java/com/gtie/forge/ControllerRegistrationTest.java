@@ -155,6 +155,8 @@ public final class ControllerRegistrationTest {
             "gtie.tool.terminal_rejected",
             "gtie.tool.no_path",
             "gtie.tool.cables_full",
+            "gtie.tool.isolated_cable",
+            "gtie.tool.isolated_terminal",
             "gtie.tool.terminals_full",
             "gtie.terminal.setup",
             "gtie.terminal.rejoin",

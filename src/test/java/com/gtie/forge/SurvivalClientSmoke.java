@@ -118,6 +118,12 @@ public final class SurvivalClientSmoke {
         CHECK_COVER(0, TOOL, Y),
         BIND_SENSOR(0, 1, TOOL, Y),
         PROBE_CABLE(0, TOOL, Y),
+        CABLE_LIMIT(0, TOOL, Y + 1),
+        FREE_CABLE(0, TOOL, Y + 2),
+        RETRY_CABLE(0, TOOL, Y + 1),
+        TERMINAL_LIMIT(0, TOOL, Y + 1),
+        FREE_TERMINAL(0, TOOL, Y + 2),
+        RETRY_TERMINAL(0, TOOL, Y + 1),
         OPEN_SENSOR(TERMINAL_X, TERMINAL_Z, MK, Y),
         PROBE_SENSOR(0, 1, TOOL, Y),
         PROBE_DRAINED(0, 1, TOOL, Y),
@@ -147,7 +153,7 @@ public final class SurvivalClientSmoke {
         }
 
         boolean sneak() {
-            return this == INSTALL || this == FIND_COVER;
+            return this == INSTALL || this == FIND_COVER || this == FREE_CABLE || this == FREE_TERMINAL;
         }
     }
 
@@ -171,7 +177,8 @@ public final class SurvivalClientSmoke {
             actions.remove(Action.CHECK_EXTENSION);
             actions.remove(Action.PROBE);
             actions.remove(Action.CHECK_ROOT);
-            actions.remove(Action.PROBE_CABLE);
+            actions.subList(actions.indexOf(Action.PROBE_CABLE), actions.indexOf(Action.OPEN_SENSOR))
+                .clear();
             actions.remove(Action.PROBE_SENSOR);
             actions.remove(Action.PROBE_DRAINED);
             actions.remove(Action.RECONNECT);
@@ -198,6 +205,8 @@ public final class SurvivalClientSmoke {
     private volatile int feedRepairs, rootRepairs;
     private final List<Node> reservedSensors = new ArrayList<>();
     private final SurvivalSlotsSmoke slots = new SurvivalSlotsSmoke();
+    private SlotRecoverySmoke recovery;
+    private volatile int cableSlots, terminalSlots;
     private UUID disconnectedCable;
     private Object originalBinding;
     private UUID unboundId;
@@ -226,6 +235,17 @@ public final class SurvivalClientSmoke {
             System.out.println("GTIE PASS: localized MK I options " + text);
         }
         String upper = x + " " + (Y + 1) + " " + z;
+        String spare = x + " " + (Y + 2) + " " + z;
+        if (text.contains(spare) && !text.contains("gtie.")) {
+            if (text.equals(I18n.format("gtie.tool.isolated_cable", spare))) {
+                cableSlots++;
+                System.out.println("GTIE PASS: localized isolated cable " + text);
+            }
+            if (text.equals(I18n.format("gtie.tool.isolated_terminal", spare))) {
+                terminalSlots++;
+                System.out.println("GTIE PASS: localized isolated terminal " + text);
+            }
+        }
         String route = I18n.format("gtie.tool.repair_pair", position, upper);
         if (route.contains(position) && route.indexOf(upper) > route.indexOf(position)) {
             if (text.equals(route)) {
@@ -606,11 +626,12 @@ public final class SurvivalClientSmoke {
                 for (Node offline : reservedSensors) network.unbind(owner, offline.id);
                 reservedSensors.clear();
             }
+            int extra = recovery == null ? 0 : recovery.extraBindings();
             check(
                 terminal.connected() && network == cable.network()
                     && network.canEdit(owner)
                     && network.boundNodes()
-                        .size() == (bound ? 4 : 3) + reservedSensors.size()
+                        .size() == (bound ? 4 : 3) + reservedSensors.size() + extra
                     && network.sensorCount() == (bound ? 1 : 0) + reservedSensors.size()
                     && root.serves(network),
                 "one connected network");
@@ -654,6 +675,14 @@ public final class SurvivalClientSmoke {
                         && sample.reading == null
                         && base.getStoredEU() == 0,
                     "connected sensor without power");
+            }
+            if (action == Action.PROBE_CABLE) recovery = new SlotRecoverySmoke(player, root, cable, Kind.CABLE);
+            if (action == Action.CABLE_LIMIT || action == Action.TERMINAL_LIMIT) recovery.refused();
+            if (action == Action.FREE_CABLE || action == Action.FREE_TERMINAL) recovery.released();
+            if (action == Action.RETRY_CABLE || action == Action.RETRY_TERMINAL) {
+                recovery.finish();
+                recovery = action == Action.RETRY_CABLE ? new SlotRecoverySmoke(player, root, cable, Kind.TERMINAL)
+                    : null;
             }
         }
         if (action == Action.OPEN_EMPTY || action == Action.OPEN_SENSOR || action == Action.REOPEN) {
@@ -1140,6 +1169,8 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.CHECK_ROOT && rootRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.CABLE_LIMIT && cableSlots == 0)
+            || (ACTIONS.get(sent - 1) == Action.TERMINAL_LIMIT && terminalSlots == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_FULL && fullProbes == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_COVER && coverOptions == 0)
             || (ACTIONS.get(sent - 1) == Action.FIND_COVER && unboundCovers == 0)
@@ -1248,6 +1279,8 @@ public final class SurvivalClientSmoke {
         }
         if (action == Action.PROBE_SENSOR && !probeReady) return;
         int tx = x + action.offset, tz = z + action.depth;
+        if ((action == Action.CABLE_LIMIT || action == Action.TERMINAL_LIMIT) && mc.theWorld.getBlock(tx, action.y, tz)
+            != (action == Action.CABLE_LIMIT ? GtieMod.dataCable : GtieMod.terminal)) return;
         // The cable hides NORTH. Aim at the top center for diagnosis and at the northern strip for cover edits.
         // In the repair layout the terminal stands in front of the controller.
         boolean top = action.onMachine() || action.y < Y || (REPAIR && action == Action.SELECT);
@@ -1289,6 +1322,7 @@ public final class SurvivalClientSmoke {
             check(controllerHints == 1 && startOptions == 1, "separate controller lookup and selection");
             check(terminalLookups == 1 && terminalHints == 1, "one terminal lookup and one cable order");
             check(feedRepairs == 1 && rootRepairs == 1, "one repair option from each live input");
+            check(cableSlots == 1 && terminalSlots == 1, "one isolated address for each full block type");
             check(
                 terminalRepairs == 1 && coverRepairs == 1 && remainingHints == 1,
                 "live repair route once per target");

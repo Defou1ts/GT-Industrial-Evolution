@@ -115,6 +115,18 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case BOUND:
                     return tell(player, terminal ? "gtie.tool.terminal_bound" : "gtie.tool.bound");
                 case FULL:
+                    Pos spare = selected.isolatedAtLimit(actor, terminal ? Kind.TERMINAL : Kind.CABLE, node -> {
+                        Pos p = node.pos;
+                        if (!editableOnAllSides(player, stack, p)) return false;
+                        NetworkTile tileAtSlot = NetworkTile.loadedAt(world, p.x, p.y, p.z, node.kind);
+                        return tileAtSlot != null && tileAtSlot.boundTo(actor, selected)
+                            && node.matches(tileAtSlot.node())
+                            && tileAtSlot.network() == NetworkSavedData.declared(world, actor, node);
+                    });
+                    if (spare != null) return tell(
+                        player,
+                        terminal ? "gtie.tool.isolated_terminal" : "gtie.tool.isolated_cable",
+                        coordinates(spare));
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
                     if (terminal) return terminalPathHint(player, stack, selected, member.node());
@@ -202,12 +214,17 @@ public final class ConfigurationTool extends ServerInteractionItem {
         IndustrialNetwork network) {
         Pos target = network.controllerPosition();
         World world = player.worldObj;
-        // No previous selection means no authorized controller face to reuse.
-        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            if (!editable(player, world, target, side.ordinal(), stack)) return null;
-        }
+        if (!editableOnAllSides(player, stack, target)) return null;
         MTEIndustrialController root = controller(world.getTileEntity(target.x, target.y, target.z));
         return root != null && root.serves(network) ? root : null;
+    }
+
+    // A remote hint has no authorized click face to reuse.
+    private static boolean editableOnAllSides(EntityPlayer player, ItemStack stack, Pos target) {
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (!editable(player, player.worldObj, target, side.ordinal(), stack)) return false;
+        }
+        return true;
     }
 
     private static String coordinates(Pos pos) {

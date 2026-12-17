@@ -1117,6 +1117,76 @@ public final class IndustrialNetworkTest {
             "Only replacement cables added");
     }
 
+    private static void isolatedSlots() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
+            int limit = kind == Kind.CABLE ? IndustrialNetwork.CABLE_LIMIT : IndustrialNetwork.TERMINAL_LIMIT;
+            Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+            int[] edits = { 0 };
+            IndustrialNetwork n = new NetworkRegistry(() -> edits[0]++).activate(owner, root);
+            n.beginTopologyTick(1);
+            Node live = node(kind, 1, 64, 0, 63), spare = node(kind, 0, 66, 0, 63);
+            Node bridge = node(Kind.CABLE, 0, 65, 0, 63);
+            Node replacement = node(kind, -1, 64, 0, 63);
+            check(
+                n.bindEndpoint(owner, owner, live) == BindResult.BOUND && n.bindAdjacentCable(owner, owner, bridge)
+                    && n.bindEndpoint(owner, owner, spare) == BindResult.BOUND
+                    && n.connected(spare.id),
+                "Attached " + kind);
+            n.unbind(owner, bridge.id);
+            for (int i = 0; i < limit - 2; i++) n.bind(owner, node(kind, i, 74, 0, 63));
+            check(n.isolatedAtLimit(owner, kind, node -> true) == null, "No suggestion before the graph settles");
+            n.beginTopologyTick(2);
+            int before = edits[0];
+            check(
+                n.bindEndpoint(owner, owner, replacement) == BindResult.FULL
+                    && n.isolatedAtLimit(visitor, kind, node -> true) == null
+                    && n.isolatedAtLimit(owner, kind, node -> false) == null
+                    && spare.pos.equals(n.isolatedAtLimit(owner, kind, node -> true))
+                    && edits[0] == before
+                    && n.connected(live.id)
+                    && n.node(replacement.id) == null,
+                "Read-only " + kind);
+            n.setLoaded(spare.id, false);
+            check(n.topologyReady() && n.isolatedAtLimit(owner, kind, node -> true) == null, "Offline reservation");
+            n.setLoaded(spare.id, true);
+            Node away = node(Kind.SENSOR, 0, 67, 0, Face.UP.mask());
+            Node facing = node(Kind.SENSOR, 0, 67, 0, Face.DOWN.mask());
+            n.bind(owner, away);
+            check(n.topologyReady() && spare.pos.equals(n.isolatedAtLimit(owner, kind, node -> true)), "Closed port");
+            n.bind(owner, facing);
+            check(n.topologyReady() && n.isolatedAtLimit(owner, kind, node -> true) == null, "Offline reciprocal port");
+            n.unbind(owner, facing.id);
+            check(
+                n.topologyReady() && spare.pos.equals(n.isolatedAtLimit(owner, kind, node -> true)),
+                "Last contact removed");
+            n.unbind(owner, spare.id);
+            check(
+                n.topologyReady() && n.isolatedAtLimit(owner, kind, node -> true) == null
+                    && n.bindEndpoint(owner, owner, replacement) == BindResult.BOUND
+                    && n.connected(replacement.id)
+                    && n.connected(live.id)
+                    && n.isolatedAtLimit(owner, kind, node -> true) == null,
+                "Manual retry " + kind);
+        }
+        IndustrialNetwork full = new NetworkRegistry(() -> {}).activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT; i++) {
+            Node isolated = node(Kind.CABLE, 2 * i, 70, 0, 63);
+            full.bind(owner, isolated);
+            full.setLoaded(isolated.id, true);
+        }
+        full.beginTopologyTick(1);
+        int[] probes = { 0 };
+        check(full.isolatedAtLimit(owner, Kind.CABLE, node -> {
+            probes[0]++;
+            return false;
+        }) == null && probes[0] == IndustrialNetwork.SLOT_HINT_PROBES, "Bounded access checks at capacity");
+        check(full.isolatedAtLimit(owner, Kind.CABLE, node -> {
+            full.setLoaded(node.id, false);
+            return true;
+        }) == null, "Unload during inspection hides the address");
+    }
+
     private static void isolatedBranch() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
@@ -2210,6 +2280,7 @@ public final class IndustrialNetworkTest {
         terminalCableProbe();
         replacementCables();
         isolatedBranch();
+        isolatedSlots();
         sharedBreaks();
         terminalPages();
         terminalCharge();

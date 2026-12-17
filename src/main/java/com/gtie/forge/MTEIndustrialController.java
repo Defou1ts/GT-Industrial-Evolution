@@ -5,6 +5,7 @@ import static com.gtie.domain.ControllerPower.COST;
 
 import java.util.UUID;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -232,6 +233,10 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     IndustrialNetwork.FreeSlots freeSlots(UUID actor) {
         return canConfigure(actor) ? network.freeSlots(actor) : null;
+    }
+
+    Pos isolatedAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
+        return canConfigure(actor) ? network.isolatedAtLimit(actor, kind, accessible) : null;
     }
 
     Node readyController(UUID actor) {

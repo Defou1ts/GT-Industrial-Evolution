@@ -7,6 +7,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,6 +22,7 @@ public final class IndustrialNetwork {
     public static final int MACHINE_LIMIT = 32, CABLE_LIMIT = 256, TERMINAL_LIMIT = 4;
     public static final int TOPOLOGY_BUDGET = 32;
     static final int REJOIN_PER_TICK = 8, RETRY_DELAY = 10;
+    static final int SLOT_HINT_PROBES = 8;
 
     public static final int READS_PER_TICK = 2, MAX_SAMPLE_AGE = 100;
 
@@ -206,6 +208,8 @@ public final class IndustrialNetwork {
     private final Node controller;
     private final Map<UUID, Node> nodes = new LinkedHashMap<>();
     private final NodeIndex positions = new NodeIndex();
+    // Derived from declarations, including offline neighbors. Loading a chunk never makes a slot look disposable.
+    private final Set<Node> isolated = new LinkedHashSet<>();
     private final NetworkRegistry registry;
     private final Set<UUID> loaded = new HashSet<>();
     private Set<UUID> reachable = new HashSet<>();
@@ -460,6 +464,14 @@ public final class IndustrialNetwork {
         if (lastCut != null && (lastCut.id.equals(node.id) || lastCut.pos.equals(node.pos))) clearCut();
         nodes.put(node.id, node);
         positions.add(node);
+        boolean joined = false;
+        for (Face face : Face.values()) {
+            Node other = reciprocalNeighbor(node, face);
+            if (other == null) continue;
+            joined = true;
+            isolated.remove(other);
+        }
+        if (!joined && (node.kind == Kind.CABLE || node.kind == Kind.TERMINAL)) isolated.add(node);
         queueRejoin(node);
         if (registry != null) registry.added(this, node);
         if (node.kind == Kind.SENSOR) sensors.add(node.id);
@@ -475,6 +487,12 @@ public final class IndustrialNetwork {
         else if (node.kind == Kind.TERMINAL) beforeCut.remove(nodeId);
         cableBreaks.remove(nodeId);
         positions.remove(node);
+        isolated.remove(node);
+        for (Face face : Face.values()) {
+            Node other = reciprocalNeighbor(node, face);
+            if (other != null && (other.kind == Kind.CABLE || other.kind == Kind.TERMINAL)
+                && !hasDeclaredNeighbor(other)) isolated.add(other);
+        }
         pending.remove(node);
         if (registry != null) registry.removed(this, node);
         loaded.remove(nodeId);
@@ -482,6 +500,29 @@ public final class IndustrialNetwork {
         sensors.remove(nodeId);
         invalidateTopology();
         if (cursor >= sensors.size()) cursor = 0;
+    }
+
+    private boolean hasDeclaredNeighbor(Node node) {
+        for (Face face : Face.values()) if (reciprocalNeighbor(node, face) != null) return true;
+        return false;
+    }
+
+    /** Only suggest a manual unlink after a full refusal. Never advance traversal or release a reservation. */
+    public Pos isolatedAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
+        if ((kind != Kind.CABLE && kind != Kind.TERMINAL) || dirty
+            || !controllerLoaded()
+            || !canEdit(actor)
+            || hasRoom(kind)) return null;
+        int remainingChecks = SLOT_HINT_PROBES;
+        for (Node node : isolated) {
+            if (node.kind != kind || !loaded.contains(node.id)) continue;
+            boolean visible = accessible.test(node);
+            // An access hook can invalidate the live member or its neighbors.
+            if (dirty) return null;
+            if (visible) return node.pos;
+            if (--remainingChecks == 0) break;
+        }
+        return null;
     }
 
     private void clearCut() {

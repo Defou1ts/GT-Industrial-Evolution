@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003x helps the owner find an isolated Data Cable when all 256 cable slots are taken. Use the Configuration Tool to sneak-right-click the suggested cable, then retry the original binding.
+- NET-003y helps the owner free one of four terminal slots by locating a terminal without connections. Both hints require edit access, preserve offline reservations and leave the decision to the owner. Available in EN/RU/DE.
 - NET-003v lets the owner probe an isolated Data Cable with the Configuration Tool to find the order for binding one or two replacement cables. The tool still lists local connections and gives a known break priority.
 - NET-003w marks nearby Data Cables that would restore a connection when selecting the MK I or inspecting a connected cable. The owner chooses which cable to bind. Available in EN/RU/DE.
 - NET-003u lets the owner use the Configuration Tool on a disconnected terminal to find a possible repair through one or two replacement cables. Bind them in the suggested order and reopen the same terminal.
