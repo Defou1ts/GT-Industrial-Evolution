@@ -153,6 +153,14 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003ae and NET-003af
+
+At the cable limit, use the Configuration Tool on an unbound replacement. An [isolated cable](qa.md#recover-a-cable-or-terminal-slot) on the selected network still takes priority. Otherwise a completed traversal allows the [single-cable repair lookup](#net-003aa-and-net-003ab) on other owned controllers. It requires one eligible MK I with a free slot, a live feed and an accessible disconnected member. A plain extension cannot qualify. Select that MK I explicitly and bind the replacement.
+
+To [repair a two-cable gap](qa.md#repair-from-either-side-of-an-isolated-cable-branch), select the MK I or probe its connected cable next to the first replacement. A direct repair takes priority. Otherwise the tool checks up to six sides for a single accessible loose cable beside the first. The second cable must reach a confirmed split and have no direct feed from this network. The message gives the first direction and the second position in binding order.
+
+Both cables need available identities and positions, two free slots and reciprocal ports. The server checks loaded tiles and edit rights on both faces of each join. A pending cable or a protected far join suppresses the repair address. These lookups run only on interaction and never change selection, bindings, traversal budget or EU. The existing manual bind still validates each action.
+
 ## NET-003ad and NET-004q
 
 When the selected MK I has four terminals or 32 sensors, the Configuration Tool first looks for an isolated member of the same type. If that check finds none, a new terminal or installed cover can [identify another owned MK I](qa.md#switch-between-owned-controllers) with room. The message names the exhausted limit and the alternative route. The owner must select the other controller and bind each block explicitly.

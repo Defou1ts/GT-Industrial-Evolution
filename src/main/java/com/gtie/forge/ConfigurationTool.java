@@ -127,8 +127,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         player,
                         terminal ? "gtie.tool.isolated_terminal" : "gtie.tool.isolated_cable",
                         coordinates(spare.pos));
-                    if (terminal && member.binding() == null
-                        && alternativeAtLimit(player, stack, selected, member.node())) return true;
+                    if (member.binding() == null && alternativeAtLimit(player, stack, selected, member.node()))
+                        return true;
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
                     Node node = member.node();
@@ -323,6 +323,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
     private static boolean alternativeAtLimit(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Node endpoint) {
         if (endpoint == null || selected.readyController(player.getUniqueID()) == null) return false;
+        if (endpoint.kind == Kind.CABLE) {
+            Route repair = eligibleRoute(player, stack, endpoint, null, selected);
+            return repair != null && tell(
+                player,
+                "gtie.tool.cable_limit",
+                new ChatComponentTranslation("gtie.tool.repair_controller", coordinates(repair.controller)));
+        }
         Route route = eligibleRoute(player, stack, endpoint, endpointCable(player, stack, endpoint), selected);
         if (route == null) return false;
         boolean terminal = endpoint.kind == Kind.TERMINAL;
@@ -459,17 +466,29 @@ public final class ConfigurationTool extends ServerInteractionItem {
             (face, target) -> accessibleJoin(player, stack, root, cable, face, target));
     }
 
+    private static IChatComponent bindingOption(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node next, ForgeDirection side) {
+        if (next.kind == Kind.CABLE) {
+            Face input = Face.values()[side.getOpposite()
+                .ordinal()];
+            if (reconnects(player, stack, selected, next, input))
+                return new ChatComponentTranslation("gtie.tool.reconnect", faceName(side));
+            // The first join is already authorized. Require a unique loose neighbor and check both remaining joins.
+            Node last = adjacentCable(player, stack, next);
+            if (last != null && selected.reconnectsThrough(
+                player.getUniqueID(),
+                next,
+                input,
+                last,
+                (face, target) -> accessibleJoin(player, stack, selected, last, face, target)))
+                return new ChatComponentTranslation("gtie.tool.reconnect_pair", faceName(side), coordinates(last.pos));
+        }
+        return neighborName(next.kind, side);
+    }
+
     private static IChatComponent appendOption(IChatComponent options, EntityPlayer player, ItemStack stack,
         MTEIndustrialController selected, Node next, ForgeDirection side) {
-        boolean repair = next.kind == Kind.CABLE && reconnects(
-            player,
-            stack,
-            selected,
-            next,
-            Face.values()[side.getOpposite()
-                .ordinal()]);
-        IChatComponent option = repair ? new ChatComponentTranslation("gtie.tool.reconnect", faceName(side))
-            : neighborName(next.kind, side);
+        IChatComponent option = bindingOption(player, stack, selected, next, side);
         if (options == null) return new ChatComponentTranslation("gtie.tool.can_bind", option);
         return options.appendText(", ")
             .appendSibling(option);

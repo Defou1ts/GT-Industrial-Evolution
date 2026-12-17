@@ -29,6 +29,19 @@ final class SlotRecoverySmoke {
     private final Node replacement;
     private final int initial;
 
+    static List<Node> fillCables(IndustrialNetwork network) {
+        UUID actor = network.owner();
+        Pos p = network.controllerPosition();
+        int count = network.freeSlots(actor).cables;
+        List<Node> added = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            Node node = new Node(UUID.randomUUID(), Kind.CABLE, new Pos(p.dimension, p.x + i, p.y + 40, p.z), 63);
+            network.bind(actor, node);
+            added.add(node);
+        }
+        return added;
+    }
+
     /** Reserve only the remaining endpoint slots of the test's second MK I. */
     static List<Node> fillEndpoints(IndustrialNetwork network) {
         UUID owner = network.owner();

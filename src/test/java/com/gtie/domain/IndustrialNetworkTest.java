@@ -829,6 +829,55 @@ public final class IndustrialNetworkTest {
             "Manual repair affects only the chosen controller");
     }
 
+    private static void fullCableRepair() {
+        UUID owner = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        IndustrialNetwork selected = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+        IndustrialNetwork next = registry.activate(owner, node(Kind.CONTROLLER, 2, 64, 0, 63));
+        IndustrialNetwork third = registry.activate(owner, node(Kind.CONTROLLER, 1, 65, 0, 63));
+        Node gap = node(Kind.CABLE, 1, 64, 0, 63);
+        Node terminal = node(Kind.TERMINAL, 1, 63, 0, Face.UP.mask());
+        Node split = new Node(UUID.randomUUID(), Kind.SENSOR, new Pos(0, 1, 64, 1), Face.NORTH.mask());
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT; i++) selected.bind(owner, node(Kind.CABLE, i, 82, 0, 63));
+        java.util.List<Node> reserved = selected.boundNodes();
+        NetworkRegistry.RouteAccess repair = (n, source, side, feed) -> n != selected
+            && n.reconnects(owner, source, side, (output, target) -> true);
+        for (IndustrialNetwork network : registry.networks()) network.beginTopologyTick(1);
+        check(
+            selected.bindEndpoint(owner, owner, gap) == BindResult.FULL
+                && selected.isolatedAtLimit(owner, Kind.CABLE, t -> true) == null
+                && registry.controllerFor(owner, gap, repair) == null,
+            "A full selection and two ordinary extensions do not imply a repair");
+        next.bind(owner, terminal);
+        third.bind(owner, split);
+        next.setLoaded(terminal.id, true);
+        third.setLoaded(split.id, true);
+        check(
+            next.topologyReady() && third.topologyReady() && registry.controllerFor(owner, gap, repair) == null,
+            "Competing live repairs hide both controllers");
+        third.setLoaded(split.id, false);
+        int before = edits[0];
+        check(
+            third.topologyReady() && next.controllerPosition()
+                .equals(registry.controllerFor(owner, gap, repair))
+                && registry.controllerFor(UUID.randomUUID(), gap, repair) == null
+                && edits[0] == before
+                && registry.available(gap)
+                && !next.connected(terminal.id),
+            "Only one authorized live repair, still unbound");
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT; i++) {
+            Node occupied = node(Kind.CABLE, i, 83, 0, 63);
+            next.bind(owner, occupied);
+            next.setLoaded(occupied.id, true);
+        }
+        check(
+            next.topologyReady() && next.confirmedSplit(owner, terminal)
+                && registry.controllerFor(owner, gap, repair) == null
+                && reserved.equals(selected.boundNodes()),
+            "A second full MK I cannot take the repair");
+    }
+
     private static void fullControllerAlternatives() {
         UUID owner = UUID.randomUUID();
         int[] edits = { 0 };
@@ -1445,6 +1494,36 @@ public final class IndustrialNetworkTest {
             !n.reconnects(owner, a, Face.WEST, (side, target) -> true)
                 && !n.reconnects(owner, b, Face.WEST, (side, target) -> true),
             "Neither replacement alone completes a two-cable route");
+        int preview = edits[0];
+        check(
+            n.reconnectsThrough(owner, a, Face.WEST, b, (side, target) -> side == Face.EAST && target == branch)
+                && !n.reconnectsThrough(visitor, a, Face.WEST, b, (s, t) -> true)
+                && !n.reconnectsThrough(owner, a, Face.EAST, b, (s, t) -> true)
+                && !n.reconnectsThrough(owner, a, Face.WEST, b, (s, t) -> false)
+                && !n.reconnectsThrough(owner, a, Face.WEST, new Node(a.id, Kind.CABLE, b.pos, 63), (s, t) -> true)
+                && !n.reconnectsThrough(
+                    owner,
+                    a,
+                    Face.WEST,
+                    new Node(b.id, Kind.CABLE, b.pos, Face.EAST.mask()),
+                    (s, t) -> true)
+                && !n.reconnectsThrough(
+                    owner,
+                    a,
+                    Face.WEST,
+                    new Node(b.id, Kind.CABLE, b.pos, Face.WEST.mask()),
+                    (s, t) -> true)
+                && edits[0] == preview
+                && !n.connected(terminal.id),
+            "Two reciprocal replacements, owner and both contacts required");
+        n.setLoaded(branch.id, false);
+        check(n.topologyReady() && !n.reconnectsThrough(owner, a, Face.WEST, b, (s, t) -> true), "Unloaded target");
+        n.setLoaded(branch.id, true);
+        check(n.topologyReady() && !n.reconnectsThrough(owner, a, Face.WEST, b, (s, t) -> {
+            n.setLoaded(branch.id, false);
+            return true;
+        }), "The access check invalidated the target");
+        n.setLoaded(branch.id, true);
         check(n.bindAdjacentCable(owner, owner, a) && n.topologyReady(), "Bind first replacement");
         int before = edits[0];
         check(
@@ -1484,6 +1563,11 @@ public final class IndustrialNetworkTest {
             n.topologyReady() && n.freeSlots(owner).cables == 0
                 && !n.reconnects(owner, a, Face.WEST, (side, target) -> true),
             "No repair option at the cable limit");
+        n.unbind(owner, b.id);
+        check(
+            n.topologyReady() && n.freeSlots(owner).cables == 1
+                && !n.reconnectsThrough(owner, a, Face.WEST, b, (s, t) -> true),
+            "Two replacements need two free slots");
     }
 
     private static void terminalCableProbe() {
@@ -2502,6 +2586,7 @@ public final class IndustrialNetworkTest {
         controllerLookup();
         switchController();
         fullControllerAlternatives();
+        fullCableRepair();
         endpointRoutes();
         terminalLookup();
         liveCables();

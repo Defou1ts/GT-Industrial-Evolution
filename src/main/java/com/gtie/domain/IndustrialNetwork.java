@@ -331,10 +331,34 @@ public final class IndustrialNetwork {
     /** Preview one bindable cable from a verified input. The caller checks live access at the far join. */
     public boolean reconnects(UUID actor, Node cable, Face input, BiPredicate<Face, Node> accessible) {
         if (cableFeed(actor, cable, input) == null || !hasRoom(Kind.CABLE)) return false;
+        return reachesSplit(actor, cable, input, accessible);
+    }
+
+    /** The tool has verified both ends of the middle join. Never recommend a redundant first cable. */
+    public boolean reconnectsThrough(UUID actor, Node first, Face input, Node last,
+        BiPredicate<Face, Node> accessible) {
+        if (cableFeed(actor, first, input) == null || last == null
+            || last.kind != Kind.CABLE
+            || first.id.equals(last.id)
+            || !canInsert(last)
+            || freeSlots(actor).cables < 2) return false;
+        Face back = null;
+        for (Face side : Face.values()) {
+            if ((last.faces & side.mask()) == 0) continue;
+            if (reachableConductor(last, side) != null) return false;
+            if ((first.faces & side.opposite()
+                .mask()) != 0 && last.pos.adjacent(side)
+                    .equals(first.pos))
+                back = side;
+        }
+        return back != null && reachesSplit(actor, last, back, accessible);
+    }
+
+    private boolean reachesSplit(UUID actor, Node cable, Face input, BiPredicate<Face, Node> accessible) {
         for (Face side : Face.values()) {
             if (side == input) continue;
             Node target = reciprocalNeighbor(cable, side);
-            if (confirmedSplit(actor, target) && accessible.test(side, target)) return true;
+            if (confirmedSplit(actor, target) && accessible.test(side, target)) return !dirty;
         }
         return false;
     }

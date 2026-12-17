@@ -80,6 +80,7 @@ public final class ToolSmoke {
     private int branchStep;
     private int slotStep;
     private int controllerStep;
+    private int limitRepairStep;
     private java.util.List<Node> fullNetwork;
     private int sensorSlotStep;
     private Node isolatedNorth, targetEast;
@@ -272,6 +273,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && ++slotStep <= 48) {
             checkSlotRecovery(slotStep <= 24 ? Kind.CABLE : Kind.TERMINAL, (slotStep - 1) % 24 + 1);
+            return false;
+        }
+        if (ticks == 53 && controllerStep == 136 && ++limitRepairStep <= 40) {
+            if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
             return false;
         }
         if (ticks == 53 && ++controllerStep <= 256) {
@@ -1618,6 +1623,65 @@ public final class ToolSmoke {
         else if (step == 56) click(owner, x + 1, false, "gtie.tool.bound");
     }
 
+    private void checkLimitRepair(int step) {
+        UUID actor = owner.getUniqueID();
+        DataCableTile input = DataCableTile.loadedAt(world, x - 3, Y, z);
+        IndustrialNetwork other = input.network();
+        if (step == 1) {
+            click(owner, x + 1, true, "gtie.tool.unbound");
+            require(
+                SlotRecoverySmoke.fillCables(other)
+                    .size() == 255,
+                "reserve remaining cable slots");
+            fullNetwork = other.boundNodes();
+            place(new ItemStack(GtieMod.dataCable), x, z - 1);
+        } else if (step == 2) {
+            click(owner, x - 2, false, "gtie.tool.selected");
+            require(java.util.Arrays.equals(owner.args, new Object[] { 0, 32, 4 }), "full cable selection");
+        } else if (step == 3) {
+            checkRouteHint(owner, x, z - 1, "gtie.tool.cables_full");
+            require(world.setBlockToAir(x, Y, z - 1), "remove plain extension");
+        } else if (step == 4 || step == 5) {
+            owner.deniedX = step == 4 ? x + 1 : x + 2;
+            owner.deniedFace = WEST;
+            checkRouteHint(owner, x + 1, z, "gtie.tool.cables_full");
+            owner.deniedFace = null;
+            owner.deniedX = null;
+        } else if (step == 6) checkRouteHint(
+            owner,
+            x + 1,
+            z,
+            "gtie.tool.cable_limit",
+            new ChatComponentTranslation("gtie.tool.repair_controller", x + " " + Y + " " + z));
+        else if (step == 7) click(owner, x - 3, false, "gtie.tool.link_ok");
+        else if (step == 8) click(owner, x, false, "gtie.tool.selected");
+        else if (step == 9) click(owner, x + 1, false, "gtie.tool.bound");
+        require(
+            other.boundNodes()
+                .equals(fullNetwork) && other.freeSlots(actor).cables == 0
+                && input.connected()
+                && far.binding() == farBinding
+                && branch.binding() == branchBinding,
+            "original reservations and identities");
+        if (step >= 2 && step < 9) {
+            expect(State.DISCONNECTED);
+            require(near.binding() == null && !branch.connected(), "manual cable repair required");
+        }
+        if (step == 10) {
+            expect(State.IDLE);
+            require(
+                near.boundTo(actor, root) && branch.connected()
+                    && branch.binding() == branchBinding
+                    && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "live after switching away from the full controller");
+            for (Node node : fullNetwork)
+                if (node.kind == Kind.CABLE && !other.isLoaded(node.id)) other.unbind(actor, node.id);
+            require(other.freeSlots(actor).cables == 255, "only the fixture reservations cleared");
+            System.out
+                .println("GTIE PASS: cable limit, extension and denied joins hidden, 256 reservations and fresh EU");
+        }
+    }
+
     // The same loose cable can serve the terminal to its south and the macerator to its east.
     private void checkBridge(int step) {
         UUID actor = owner.getUniqueID();
@@ -2203,6 +2267,22 @@ public final class ToolSmoke {
             int chunks = world.getChunkProvider()
                 .getLoadedChunkCount();
             String first = (x + 1) + " " + Y + " " + (z - 1), last = (x + 2) + " " + Y + " " + (z - 1);
+            if (step != 16) {
+                if (step == 4) {
+                    terminalPlayer.deniedX = x + 2;
+                    terminalPlayer.deniedFace = NORTH;
+                }
+                clickAt(terminalPlayer, x, z - 1, false, "gtie.tool.link_ok", 0.5F, 0.5F);
+                String wire = IChatComponent.Serializer.func_150696_a(terminalPlayer.message);
+                require(
+                    wire.contains("gtie.tool.can_bind") && wire.contains("gtie.tool.reconnect_pair") == (step == 8)
+                        && wire.contains(last) == (step == 8),
+                    "only reveal second cable with an authorized far join");
+                terminalPlayer.deniedX = null;
+                terminalPlayer.deniedFace = null;
+                if (step == 8)
+                    System.out.println("GTIE PASS: upstream cable shows two-step repair only across accessible joins");
+            }
             if (step == 4) owner.deniedFace = NORTH;
             click(
                 owner,

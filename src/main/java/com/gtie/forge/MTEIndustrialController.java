@@ -260,6 +260,11 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return canConfigure(actor) && network.reconnects(actor, cable, input, accessible);
     }
 
+    boolean reconnectsThrough(UUID actor, Node first, IndustrialNetwork.Face input, Node last,
+        BiPredicate<IndustrialNetwork.Face, Node> accessible) {
+        return canConfigure(actor) && network.reconnectsThrough(actor, first, input, last, accessible);
+    }
+
     ControllerPower powerStatus(UUID actor) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (canConfigure(actor)) return network.controllerPower(actor, tile.isAllowedToWork(), getEUVar());

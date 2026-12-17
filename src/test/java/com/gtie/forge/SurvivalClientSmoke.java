@@ -107,6 +107,7 @@ public final class SurvivalClientSmoke {
         BIND_BRANCH(0, TOOL, Y + 2),
         REPAIR_TERMINAL(0, TOOL, Y + 2),
         REPAIR_COVER(1, TOOL, Y + 1),
+        CHECK_PAIR_ROOT(-1, TOOL, Y),
         REPAIR_LOWER(0, TOOL, Y),
         CHECK_FEED(0, TOOL, Y),
         CHECK_REMAINING(0, TOOL, Y + 2),
@@ -120,6 +121,7 @@ public final class SurvivalClientSmoke {
         PROBE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         OTHER_BEFORE_REPAIR(-2, TOOL, Y),
         FIND_REPAIR_FEED(0, TOOL, Y),
+        REPAIR_AT_LIMIT(0, TOOL, Y),
         CHECK_ROOT(-1, TOOL, Y),
         RECONNECT(0, TOOL, Y),
         INSTALL(0, 1, COVER, Y),
@@ -230,6 +232,7 @@ public final class SurvivalClientSmoke {
     private volatile int terminalHints, terminalLookups, coverLookups;
     private volatile int otherControllerHints, feedHints;
     private volatile int terminalFeeds, repairFeeds;
+    private volatile int pairOptions, limitRepairs;
     private volatile int terminalBridges, coverBridges;
     private volatile int terminalAlternatives, coverAlternatives;
     private List<Node> secondReservations;
@@ -285,6 +288,12 @@ public final class SurvivalClientSmoke {
         if (text.equals(I18n.format("gtie.tool.repair_controller", mk)) && text.contains(mk)) {
             repairFeeds++;
             System.out.println("GTIE PASS: localized repair feed " + text);
+        }
+        if (text.contains(mk) && text.contains("256")
+            && !text.contains("gtie.")
+            && text.equals(I18n.format("gtie.tool.cable_limit", I18n.format("gtie.tool.repair_controller", mk)))) {
+            limitRepairs++;
+            System.out.println("GTIE PASS: localized cable limit repair " + text);
         }
         if (text.equals(I18n.format("gtie.tool.cover_controller", mk)) && text.contains(mk)) {
             feedHints++;
@@ -388,6 +397,13 @@ public final class SurvivalClientSmoke {
         String controller = I18n.format("gtie.tool.neighbor.controller", west);
         String terminal = I18n.format("gtie.tool.neighbor.terminal", I18n.format("gtie.tool.face.5"));
         String east = I18n.format("gtie.tool.reconnect", I18n.format("gtie.tool.face.5"));
+        String pair = I18n.format("gtie.tool.reconnect_pair", I18n.format("gtie.tool.face.5"), upper);
+        String pairRepair = I18n.format("gtie.tool.selected", 256, 31, 3) + " · "
+            + I18n.format("gtie.tool.can_bind", pair);
+        if (text.equals(pairRepair) && text.contains(upper) && !text.contains("gtie.")) {
+            pairOptions++;
+            System.out.println("GTIE PASS: localized upstream pair " + text);
+        }
         String rootRepair = I18n.format("gtie.tool.selected", 256, 32, 3) + " · "
             + I18n.format("gtie.tool.can_bind", east);
         if (text.equals(rootRepair) && !text.contains("gtie.")) {
@@ -711,6 +727,7 @@ public final class SurvivalClientSmoke {
             checkBranch(player, action, cable, (MTEIndustrialController) base.getMetaTileEntity());
         }
         if (action == Action.REPAIR_TERMINAL || action == Action.REPAIR_COVER
+            || action == Action.CHECK_PAIR_ROOT
             || action == Action.REPAIR_LOWER
             || action == Action.CHECK_FEED
             || action == Action.CHECK_REMAINING
@@ -739,7 +756,23 @@ public final class SurvivalClientSmoke {
         }
         boolean inspectingBreak = action == Action.PROBE || action == Action.CHECK_ROOT
             || action == Action.OTHER_BEFORE_REPAIR
-            || action == Action.FIND_REPAIR_FEED;
+            || action == Action.FIND_REPAIR_FEED
+            || action == Action.REPAIR_AT_LIMIT;
+        if (action == Action.FIND_REPAIR_FEED || action == Action.REPAIR_AT_LIMIT) {
+            BaseMetaTileEntity other = (BaseMetaTileEntity) world.getTileEntity(x - 2, Y, z);
+            MTEIndustrialController selected = (MTEIndustrialController) other.getMetaTileEntity();
+            IndustrialNetwork network = NetworkSavedData.declared(world, owner, selected.readyController(owner));
+            check(network != null && selected.serves(network) && other.getStoredEU() == 0, "other MK I for repair");
+            if (action == Action.FIND_REPAIR_FEED) secondReservations = SlotRecoverySmoke.fillCables(network);
+            else {
+                check(
+                    secondReservations.size() == 256 && secondReservations.stream()
+                        .allMatch(n -> network.node(n.id) == n && !network.isLoaded(n.id)),
+                    "all 256 cable reservations");
+                for (Node n : secondReservations) network.unbind(owner, n.id);
+                secondReservations.clear();
+            }
+        }
         if (inspectingBreak || action == Action.RECONNECT) {
             check(
                 player.openContainer == player.inventoryContainer && disconnectedCable.equals(cable.nodeId())
@@ -753,6 +786,7 @@ public final class SurvivalClientSmoke {
             repair.placed(cable);
         } else if (clicks > ACTIONS.indexOf(Action.BIND_CABLE) && action != Action.REPAIR_TERMINAL
             && action != Action.REPAIR_COVER
+            && action != Action.CHECK_PAIR_ROOT
             && action != Action.BIND_BRANCH) check(cable.connected(), "tool cable binding");
         if (clicks > ACTIONS.indexOf(Action.BIND_TERMINAL) && action != Action.REPLACE && !inspectingBreak) {
             IndustrialNetwork network = terminal.network();
@@ -945,7 +979,8 @@ public final class SurvivalClientSmoke {
         NetworkTile upper = DataCableTile.loadedAt(world, x, Y + 1, z);
         NetworkTile branch = NetworkTile.loadedAt(world, x, Y + 2, z, Kind.TERMINAL);
         MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
-        boolean lower = action != Action.REPAIR_TERMINAL && action != Action.REPAIR_COVER;
+        boolean lower = action != Action.REPAIR_TERMINAL && action != Action.REPAIR_COVER
+            && action != Action.CHECK_PAIR_ROOT;
         boolean done = action == Action.REPAIR_UPPER;
         IndustrialNetwork.FreeSlots free = root.freeSlots(owner);
         Snapshot sample = root.sensorSnapshot(owner, branchSensor.id);
@@ -1385,12 +1420,14 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.TERMINAL_GAP && terminalHints == 0)
             || (ACTIONS.get(sent - 1) == Action.REPAIR_TERMINAL && terminalRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.REPAIR_COVER && coverRepairs == 0)
+            || (ACTIONS.get(sent - 1) == Action.CHECK_PAIR_ROOT && pairOptions == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_REMAINING && remainingHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_FEED && feedRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_ROOT && rootRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.FIND_TERMINAL_FEED && terminalFeeds == 0)
             || (ACTIONS.get(sent - 1) == Action.FIND_REPAIR_FEED && repairFeeds == 0)
+            || (ACTIONS.get(sent - 1) == Action.REPAIR_AT_LIMIT && limitRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
             || (ACTIONS.get(sent - 1) == Action.TRACE_FEED && feedHints == 0)
             || (ACTIONS.get(sent - 1) == Action.TRACE_COVER && otherControllerHints < 1)
@@ -1561,6 +1598,7 @@ public final class SurvivalClientSmoke {
             check(otherControllerHints == 3, "other MK I via cover, cable and terminal");
             check(feedHints == 1, "one eligible MK I before binding the cover");
             check(terminalFeeds == 1 && repairFeeds == 1, "one MK I for terminal setup and one for repair");
+            check(pairOptions == 1 && limitRepairs == 1, "one pair preview and one alternative at the cable limit");
             check(terminalBridges == 1 && coverBridges == 1, "one MK I and cable in order for each endpoint");
             check(terminalAlternatives == 1 && coverAlternatives == 1, "one alternative for each full endpoint type");
             check(feedRepairs == 1 && rootRepairs == 1, "one repair option from each live input");

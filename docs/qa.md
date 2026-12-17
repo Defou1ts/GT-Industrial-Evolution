@@ -51,7 +51,9 @@ For each language, create a fresh test directory with only an `options.txt` cont
 
 ### Switch between owned controllers
 
-Run basic Survival in RU, EN and DE. Expect 63 server confirmations per client.
+Run basic Survival in RU, EN and DE. Expect 65 server confirmations per client.
+
+For [NET-003ae](forge-integration.md#net-003ae-and-net-003af), try the loose cable after the terminal disconnects. Fill the selected second MK I and require `GTIE PASS: localized cable limit repair` with 256 and the original MK I address. Check that all 256 reservations remain and the original terminal stays disconnected until manual repair. On dedicated require `GTIE PASS: cable limit`. Test a plain extension and denial at either join, then select the original MK I and bind the replacement. Verify a fresh reading from the same sensor.
 
 For [NET-003ac and NET-004p](forge-integration.md#net-003ac-and-net-004p), place the second MK I after the initial terminal lookup. Select it after the first cover lookup. Probe the hidden DOWN cover and then the terminal. Require `GTIE PASS: localized cover bridge` and `GTIE PASS: localized terminal bridge` with the original MK I and cable positions in that order. Check 256/32/4 free slots, zero EU, no binding and no window.
 
@@ -94,6 +96,8 @@ Exercise [NET-003x and NET-003y](forge-integration.md#net-003x-and-net-003y) wit
 3. Require `GTIE PASS: isolated CABLE manual release and retry` and the corresponding TERMINAL marker in both environments. Free slots must go from 0 to 1 to 0. Check all offline declarations, the live terminal's sensor reading and the stopped client's saved inventories.
 
 ### Repair from either side of an isolated cable branch
+
+For [NET-003af](forge-integration.md#net-003ae-and-net-003af), inspect the connected cable before binding either replacement. Require `GTIE PASS: upstream cable shows` on dedicated. Protect the far join and check that only the ordinary extension remains. On RU/EN/DE clients select the original MK I and require `GTIE PASS: localized upstream pair` with EAST and the upper cable position. Verify zero EU and no sample until the repair. Bind both in order, then verify the original terminal and cover, a fresh IDLE sample and 48 EU remaining from 128 EU after five paid ticks.
 
 For [NET-003v and NET-003w](forge-integration.md#net-003v-and-net-003w), use the dedicated tool smoke and the basic [Survival placement](#survival-client-placement) profile.
 
