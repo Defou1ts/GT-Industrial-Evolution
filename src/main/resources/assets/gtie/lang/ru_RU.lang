@@ -72,6 +72,7 @@ gtie.terminal.rejoin=Привязка терминала сохранена. П�
 gtie.terminal.split=Терминал по-прежнему привязан. Проверьте кабели до MK I и привяжите заменённые кабели инструментом настройки.
 gtie.terminal.denied=Подключённый терминал доступен владельцу в радиусе восьми блоков.
 gtie.terminal.position=X  Y  Z   Грань
+gtie.terminal.controller_at=Контроллер MK I в точке %s
 gtie.terminal.copy=ЛКМ — скопировать X Y Z
 gtie.terminal.focus=ПКМ — показать все грани и состояния станка
 gtie.terminal.focus_face=ПКМ — следить только за этой крышкой

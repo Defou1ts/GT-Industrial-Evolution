@@ -26,11 +26,15 @@ public final class TerminalPage {
     public final List<Row> rows;
 
     /** Same dimension as the open terminal. No binding or quest identity travels with the hint. */
-    public static final class CableLocation {
+    public static final class Location {
 
         public final int x, y, z;
 
-        CableLocation(int x, int y, int z) {
+        public Location(Pos pos) {
+            this(pos.x, pos.y, pos.z);
+        }
+
+        Location(int x, int y, int z) {
             this.x = x;
             this.y = y;
             this.z = z;
@@ -47,7 +51,7 @@ public final class TerminalPage {
         public final State state;
         public final long stored, capacity;
         public final long staleTicks;
-        public final CableLocation removedCable;
+        public final Location removedCable;
         // Only the server's selected rows carry evidence. Decoding a packet cannot reconstruct it.
         private final Node sensor;
         private final Snapshot sample;
@@ -58,12 +62,12 @@ public final class TerminalPage {
         }
 
         Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
-            CableLocation removedCable) {
+            Location removedCable) {
             this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, null, null, null);
         }
 
         private Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
-            CableLocation removedCable, Node sensor, Snapshot sample, CableBreak cableBreak) {
+            Location removedCable, Node sensor, Snapshot sample, CableBreak cableBreak) {
             this.staleTicks = staleTicks;
             this.removedCable = removedCable;
             this.cableBreak = cableBreak;
@@ -190,7 +194,7 @@ public final class TerminalPage {
                     reading != null ? reading.storedEU : -1,
                     reading != null ? reading.capacityEU : -1,
                     valid ? sample.staleTicks(tick) : -1,
-                    cable == null ? null : new CableLocation(cable.x, cable.y, cable.z),
+                    cable == null ? null : new Location(cable),
                     sensor,
                     valid ? sample : null,
                     split));

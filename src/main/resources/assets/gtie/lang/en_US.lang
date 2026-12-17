@@ -72,6 +72,7 @@ gtie.terminal.rejoin=Terminal binding saved. Check that the MK I is loaded and e
 gtie.terminal.split=Terminal still bound. Check the cables back to the MK I and bind any replacements with the Configuration Tool.
 gtie.terminal.denied=Only the owner can view a connected terminal within eight blocks.
 gtie.terminal.position=X  Y  Z   Face
+gtie.terminal.controller_at=MK I controller at %s
 gtie.terminal.copy=Left-click to copy X Y Z
 gtie.terminal.focus=Right-click to show all faces and states of this machine
 gtie.terminal.focus_face=Right-click to follow only this cover

@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001s lets the owner find the MK I even without sensors or power. Hover over the controller balance in the terminal header and left-click to copy its X Y Z. Available in EN/RU/DE. Use matching client and server builds.
 - NET-002d shows the owner how many more full ticks the MK I can pay for without fresh EU. Hover over the terminal header or sneak-right-click the controller with the Configuration Tool.
 - NET-002e shows how much buffer space to free for the next 128 EU packet. The tool also explains how to unlock input on a verified disabled MK I after restart. Both features support EN/RU/DE.
 - GUI-001q adds Empty buffer to the MV terminal. Right-click All states twice to find machines that currently report exactly 0 EU. Machines with no storage or no reading stay out of the list.

@@ -64,6 +64,8 @@ Keep the unfiltered recipe as a control. In another fresh directory run `gradle 
 
 ### Searching across two pages
 
+For [GUI-001s](forge-integration.md#gui-001s--locating-the-controller) check the MK I header on the empty network, then verify the same address with machines connected. Expect the actual controller block one block west of the first cable. On a disposable clipboard with `-Dgtie.smokeClipboard=true`, require `GTIE PASS: copied MK I` and the localized confirmation. The right button leaves the clipboard alone. A queued page turn, a pending search and the five-second interruption must remove the address and reject a click before the next tooltip draw. Repeat across EN/RU/DE.
+
 GUI-001f uses the position widget’s right-click handler. A click on a blank or pending row must be ignored even when clipboard checks are off.
 
 GUI-001d and CONTENT-001c use the same run. The pages fixture uses flat seed 8 for negative X and Z on both pages. Check the eight localized instruction lines on the two actual item stacks before placement. On an isolated display with a disposable clipboard only, pass `-Dgtie.smokeClipboard=true` to the game JVM (for instance via `JAVA_TOOL_OPTIONS`). This opts into overwriting that display's clipboard. Require two `GTIE PASS: copied` lines with different signed triples matching the first saved host on each page. The test invokes the rendered cell's press handler and reads back the clipboard through Minecraft. Check that the translated prompt becomes confirmation and that a pending page change, empty cell and new search leave a sentinel untouched. Mouse targeting and visual layout require separate checks.
@@ -321,6 +323,8 @@ enable-query=false
 ```
 
 Run `gradle --console=plain runServer -PgtieSmoke`. The test mod places an MK I in loaded air above spawn, injects EU through the GT interface and checks real server ticks. It also places two cable blocks above the controller through the Forge item API. It removes all three blocks, writes a success marker and requests shutdown. Expect `GTIE PASS: monitoring cover`, `GTIE PASS: data cable` and `GTIE PASS: controller smoke`, followed by `BUILD SUCCESSFUL`. A failed test can leave a block behind. Use a new test world for retries. Only the opt-in task adds test classes to the launch classpath. No EULA, server settings or test mod ship in the JAR.
+
+For GUI-001s require `GTIE PASS: branch terminal located MK I`. The dedicated container must send the placed controller's position to its owner without increasing the loaded chunk count. No payload may reach a visitor, a revoked owner or a window after the controller unloads.
 
 For [terminal recovery](forge-integration.md#gui-001k-and-net-003f--connecting-a-terminal), require `GTIE PASS: terminal setup, rejoin, private split and repair, cable retry`. Try the far cable before its neighbor. Check that all 256 cable slots remain available and that the same cable binds later. Use a second terminal behind the near cable. Disconnect the cable and require a repair hint only for the owner. A visitor or an owner who loses edit permission gets the generic denial. Check unchanged chunk count, zero message arguments and no window on failure. Rebind the cable and reopen without rebinding the terminal. Verify the wait hint on unload and setup after controller removal. The domain suite also checks both full limits, conflicting reservations and incomplete traversal.
 

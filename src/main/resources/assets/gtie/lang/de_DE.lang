@@ -72,6 +72,7 @@ gtie.terminal.rejoin=Terminalbindung gespeichert. Prüfe, ob der MK I geladen un
 gtie.terminal.split=Terminal weiterhin gekoppelt. Prüfe die Kabel bis zum MK I und verbinde Ersatzkabel mit dem Konfigurationswerkzeug.
 gtie.terminal.denied=Nur der Besitzer kann ein verbundenes Terminal im Umkreis von acht Blöcken öffnen.
 gtie.terminal.position=X  Y  Z   Seite
+gtie.terminal.controller_at=MK-I-Controller bei %s
 gtie.terminal.copy=Linksklick kopiert X Y Z
 gtie.terminal.focus=Rechtsklick zeigt alle Seiten und Zustände dieser Maschine
 gtie.terminal.focus_face=Rechtsklick zeigt nur diese Abdeckung

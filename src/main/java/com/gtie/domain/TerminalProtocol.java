@@ -7,7 +7,7 @@ import java.util.List;
 
 import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.State;
-import com.gtie.domain.TerminalPage.CableLocation;
+import com.gtie.domain.TerminalPage.Location;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalQuery.Filter;
 
@@ -20,7 +20,8 @@ public final class TerminalProtocol {
     private static final int HEADER = 18, ROW_BYTES = 30;
     // Mark extended pages explicitly so a truncated update cannot pass for a legacy page.
     private static final int WITH_POWER = 0x40, POWER_BYTES = 3;
-    public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES + POWER_BYTES;
+    private static final int WITH_CONTROLLER = 0x20, CONTROLLER_BYTES = 12;
+    public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES + POWER_BYTES + CONTROLLER_BYTES;
     // Tagged rows reuse the 16-byte payload of non-reporting sensors. Untagged pages stay compatible.
     private static final int WITH_DETAIL = 0x40;
     private static final State[] STATES = State.values();
@@ -30,16 +31,22 @@ public final class TerminalProtocol {
     public final long nonce, sequence;
     public final TerminalPage page;
     public final ControllerPower power;
+    public final Location controller;
 
     public TerminalProtocol(long nonce, long sequence, TerminalPage page) {
         this(nonce, sequence, page, ControllerPower.UNAVAILABLE);
     }
 
     public TerminalProtocol(long nonce, long sequence, TerminalPage page, ControllerPower power) {
+        this(nonce, sequence, page, power, null);
+    }
+
+    public TerminalProtocol(long nonce, long sequence, TerminalPage page, ControllerPower power, Location controller) {
         this.nonce = nonce;
         this.sequence = sequence;
         this.page = page;
         this.power = power;
+        this.controller = power == ControllerPower.UNAVAILABLE ? null : controller;
     }
 
     public byte[] request(int target) {
@@ -93,10 +100,11 @@ public final class TerminalProtocol {
 
     public byte[] encode() {
         boolean extended = power != ControllerPower.UNAVAILABLE;
-        ByteBuffer buf = ByteBuffer.allocate(HEADER + page.rows.size() * ROW_BYTES + (extended ? POWER_BYTES : 0));
+        int flags = (extended ? WITH_POWER : 0) | (controller != null ? WITH_CONTROLLER : 0);
+        ByteBuffer buf = ByteBuffer.allocate(HEADER + page.rows.size() * ROW_BYTES + trailerSize(flags));
         buf.putLong(nonce)
             .putLong(sequence)
-            .put((byte) (page.index | (extended ? WITH_POWER : 0)))
+            .put((byte) (page.index | flags))
             .put((byte) page.total);
         for (Row row : page.rows) {
             buf.putInt(row.x)
@@ -105,7 +113,7 @@ public final class TerminalProtocol {
                 .put((byte) row.face);
             int state = row.state.ordinal();
             if (row.state == State.DISCONNECTED && row.removedCable != null) {
-                CableLocation cable = row.removedCable;
+                Location cable = row.removedCable;
                 buf.put((byte) (state | WITH_DETAIL))
                     .putInt(cable.x)
                     .putInt(cable.y)
@@ -121,22 +129,31 @@ public final class TerminalProtocol {
         }
         if (extended) buf.put((byte) power.status.ordinal())
             .putShort((short) power.stored);
+        if (controller != null) buf.putInt(controller.x)
+            .putInt(controller.y)
+            .putInt(controller.z);
         return buf.array();
+    }
+
+    private static int trailerSize(int flags) {
+        return ((flags & WITH_POWER) == 0 ? 0 : POWER_BYTES) + ((flags & WITH_CONTROLLER) == 0 ? 0 : CONTROLLER_BYTES);
     }
 
     public static TerminalProtocol decode(byte[] bytes) {
         if (bytes == null || bytes.length < HEADER || bytes.length > MAX_BYTES) return null;
         ByteBuffer buf = ByteBuffer.wrap(bytes);
         long nonce = buf.getLong(), sequence = buf.getLong();
-        int index = buf.get(), total = buf.get();
-        boolean extended = (index & WITH_POWER) != 0;
-        index &= ~WITH_POWER;
+        int tagged = buf.get(), total = buf.get();
+        boolean extended = (tagged & WITH_POWER) != 0;
+        boolean located = (tagged & WITH_CONTROLLER) != 0;
+        if (located && !extended) return null;
+        int index = tagged & ~(WITH_POWER | WITH_CONTROLLER);
         if (sequence < 0 || total < 0
             || total > IndustrialNetwork.MACHINE_LIMIT
             || index < 0
             || index >= TerminalPage.pages(total)) return null;
         int count = Math.min(TerminalPage.SIZE, total - index * TerminalPage.SIZE);
-        if (buf.remaining() != count * ROW_BYTES + (extended ? POWER_BYTES : 0)) return null;
+        if (buf.remaining() != count * ROW_BYTES + trailerSize(tagged)) return null;
         List<Row> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int x = buf.getInt(), y = buf.getInt(), z = buf.getInt(), face = buf.get(), state = buf.get();
@@ -144,12 +161,12 @@ public final class TerminalProtocol {
             state &= ~WITH_DETAIL;
             if (face < 0 || face >= 6 || state < 0 || state >= STATES.length || y < 0 || y >= 256) return null;
             long stored = -1, capacity = -1, age = -1;
-            CableLocation cable = null;
+            Location cable = null;
             if (!detail) {
                 stored = buf.getLong();
                 capacity = buf.getLong();
             } else if (STATES[state] == State.DISCONNECTED) {
-                cable = new CableLocation(buf.getInt(), buf.getInt(), buf.getInt());
+                cable = new Location(buf.getInt(), buf.getInt(), buf.getInt());
                 if (cable.y < 0 || cable.y >= 256 || buf.getInt() != -1) return null;
             } else if (STATES[state] == State.STALE) {
                 age = buf.getLong();
@@ -168,6 +185,15 @@ public final class TerminalProtocol {
                 buf.getShort());
             if (power == ControllerPower.UNAVAILABLE || power.status.ordinal() != state) return null;
         }
-        return new TerminalProtocol(nonce, sequence, new TerminalPage(index, total, rows), power);
+        Location controller = null;
+        if (located) {
+            controller = new Location(buf.getInt(), buf.getInt(), buf.getInt());
+            if (controller.x < -30000000 || controller.x >= 30000000
+                || controller.y < 0
+                || controller.y >= 256
+                || controller.z < -30000000
+                || controller.z >= 30000000) return null;
+        }
+        return new TerminalProtocol(nonce, sequence, new TerminalPage(index, total, rows), power, controller);
     }
 }

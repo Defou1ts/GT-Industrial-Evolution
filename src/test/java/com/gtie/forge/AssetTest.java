@@ -95,6 +95,7 @@ public final class AssetTest {
                     || key.startsWith("gtie.terminal.mk1.")
                     || key.equals("gtie.terminal.fill")
                     || key.equals("gtie.terminal.break_at")
+                    || key.equals("gtie.terminal.controller_at")
                     || key.equals("gtie.terminal.sample_age")
                     || key.equals("gtie.tool.sensor_status")
                     || key.equals("gtie.tool.linked_faces")

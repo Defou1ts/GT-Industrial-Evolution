@@ -580,7 +580,7 @@ public final class SurvivalClientSmoke {
             sensorNonce = page.nonce;
         }
         check(window == sensorWindow && page.nonce == sensorNonce && page.nonce != emptyNonce, "same sensor window");
-        SurvivalPagesSmoke.checkController(window, page);
+        SurvivalPagesSmoke.checkController(window, page, sync.feed.controllerTarget(TerminalUI.PageSync.now()));
         if (!page.page.rows.isEmpty()) {
             Row first = page.page.rows.get(0);
             if (first.hasReading()) check(page.power.status == ControllerPower.Status.RUNNING, "paid MK I");
@@ -787,11 +787,13 @@ public final class SurvivalClientSmoke {
                     && (page.page.index == 0 || pages != null)
                     && mc.thePlayer.getHeldItem() == null,
                 "read-only client page");
+            String address = (x - 1) + " " + Y + " " + z;
+            check(page.controller != null && address.equals(page.controller.coordinates()), "owner MK I location");
             if (!emptyChecked) {
                 check(page.page.total == 0 && page.page.rows.isEmpty(), "empty client page");
                 if (++visible < 20) return;
                 verifyLabels(window, null);
-                SurvivalPagesSmoke.checkController(window, page);
+                SurvivalPagesSmoke.copyController(window, page, address);
                 check(
                     page.power.status == ControllerPower.Status.LOW_POWER && page.power.stored == 0,
                     "empty network shows the unpowered controller");

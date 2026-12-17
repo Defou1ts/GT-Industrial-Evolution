@@ -152,6 +152,7 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.denied",
             "gtie.terminal.position",
             "gtie.terminal.copy",
+            "gtie.terminal.controller_at",
             "gtie.terminal.focus",
             "gtie.terminal.focus_face",
             "gtie.terminal.copied",

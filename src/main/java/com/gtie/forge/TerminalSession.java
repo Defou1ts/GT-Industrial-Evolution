@@ -29,6 +29,7 @@ final class TerminalSession {
     private final Node endpoint;
     private final IndustrialNetwork network;
     private final MTEIndustrialController root;
+    private final TerminalPage.Location controller;
     private final GtTelemetryAdapter adapter;
     private final long nonce = UUID.randomUUID()
         .getMostSignificantBits();
@@ -47,6 +48,7 @@ final class TerminalSession {
         this.endpoint = network.node(tile.nodeId());
         this.network = network;
         this.root = root;
+        this.controller = new TerminalPage.Location(network.controllerPosition());
         this.adapter = new GtTelemetryAdapter(world, player.getUniqueID());
     }
 
@@ -168,7 +170,9 @@ final class TerminalSession {
             query);
         if (snapshot == null) return;
         page = snapshot.index;
-        sender.accept(new TerminalProtocol(nonce, sequence, snapshot, root.powerStatus(player.getUniqueID())).encode());
+        sender.accept(
+            new TerminalProtocol(nonce, sequence, snapshot, root.powerStatus(player.getUniqueID()), controller)
+                .encode());
         if (NetworkMilestone.DIAGNOSE.listener != null) snapshot.recordDisconnections();
         if (NetworkMilestone.TELEMETRY.listener != null && observation.sent(snapshot)) {
             NetworkMilestone.TELEMETRY.fire(root, player.getUniqueID());

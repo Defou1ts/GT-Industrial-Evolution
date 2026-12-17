@@ -1607,6 +1607,7 @@ public final class IndustrialNetworkTest {
         check(second.rows.get(0).x == 17 && second.rows.get(15).x == 32, "Second page");
         terminalFilters(n, owner, terminal.id, first);
         controllerReadout(n, owner, other, first);
+        controllerLocation(first, second);
         byte[] packet = new TerminalProtocol(42, 1, first).encode();
         TerminalProtocol decoded = TerminalProtocol.decode(packet);
         check(
@@ -1721,7 +1722,7 @@ public final class IndustrialNetworkTest {
             byte[] bytes = new TerminalProtocol(42, 0, page, power).encode();
             TerminalProtocol copy = TerminalProtocol.decode(bytes);
             check(
-                bytes.length == 501 && bytes.length == TerminalProtocol.MAX_BYTES
+                bytes.length == 501 && copy.controller == null
                     && copy.power.status == power.status
                     && copy.power.stored == power.stored
                     && copy.power.reserveTicks() == power.reserveTicks()
@@ -1745,6 +1746,66 @@ public final class IndustrialNetworkTest {
                 .putShort(499, balance);
             check(TerminalProtocol.decode(bad) == null, "Invalid MK I EU");
         }
+    }
+
+    private static void controllerLocation(TerminalPage first, TerminalPage second) {
+        ControllerPower power = ControllerPower.disabled(0);
+        TerminalPage.Location root = new TerminalPage.Location(-30000000, 255, 29999999);
+        byte[] bytes = new TerminalProtocol(17, 0, first, power, root).encode();
+        TerminalProtocol page = TerminalProtocol.decode(bytes);
+        check(
+            bytes.length == 513 && bytes.length == TerminalProtocol.MAX_BYTES
+                && page.page.index == 0
+                && page.page.rows.size() == 16
+                && page.power.stored == 0
+                && "-30000000 255 29999999".equals(page.controller.coordinates()),
+            "Full page with controller at signed world limits");
+        for (int length = 498; length <= 514; length++) {
+            if (length != bytes.length) check(
+                TerminalProtocol.decode(java.util.Arrays.copyOf(bytes, length)) == null,
+                "Reject truncated or padded controller address");
+        }
+        for (int axis = 0; axis < 3; axis++) {
+            for (int value : axis == 1 ? new int[] { -1, 256 } : new int[] { -30000001, 30000000 }) {
+                byte[] bad = bytes.clone();
+                java.nio.ByteBuffer.wrap(bad)
+                    .putInt(501 + axis * 4, value);
+                check(TerminalProtocol.decode(bad) == null, "Out-of-world MK I coordinate");
+            }
+        }
+        byte[] bare = new TerminalProtocol(17, 0, first, ControllerPower.UNAVAILABLE, root).encode();
+        check(bare.length == 498 && TerminalProtocol.decode(bare).controller == null, "No address without power data");
+        byte[] forged = java.util.Arrays.copyOf(bare, bare.length + 12);
+        forged[16] |= 0x20;
+        check(TerminalProtocol.decode(forged) == null, "Address flag requires a power record");
+        TerminalFeed feed = new TerminalFeed();
+        feed.receive(page, 0);
+        check(
+            root.coordinates()
+                .equals(feed.controllerTarget(0)),
+            "Disabled MK I is still locatable");
+        check(
+            feed.turn(1, 1) && feed.controllerTarget(1) == null
+                && feed.request(1) != null
+                && feed.controllerTarget(2) == null,
+            "Pending turn cannot copy the controller");
+        feed.receive(TerminalProtocol.decode(new TerminalProtocol(17, 1, second, power, root).encode()), 3);
+        check(
+            root.coordinates()
+                .equals(feed.controllerTarget(3)),
+            "Restore after turn");
+        feed.select(TerminalQuery.of("123", null));
+        check(
+            feed.controllerTarget(4) == null && feed.request(201) != null && feed.controllerTarget(202) == null,
+            "Hide MK I address during search");
+        TerminalPage empty = new TerminalPage(0, 0, java.util.Collections.emptyList());
+        feed.receive(TerminalProtocol.decode(new TerminalProtocol(17, 2, empty, power, root).encode()), 203);
+        check(
+            root.coordinates()
+                .equals(feed.controllerTarget(5202)) && feed.controllerTarget(5203) == null,
+            "Empty page expires at five seconds");
+        feed.receive(new TerminalProtocol(17, 2, empty, power), 5204);
+        check(feed.controllerTarget(5204) == null, "A legacy power update clears the location");
     }
 
     public static void main(String[] args) {

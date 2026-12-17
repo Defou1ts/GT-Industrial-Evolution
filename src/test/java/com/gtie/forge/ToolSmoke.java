@@ -510,7 +510,10 @@ public final class ToolSmoke {
                 retired = new TerminalSmoke(owner, stranger, branch);
                 owner.openContainer = owner.inventoryContainer;
                 watching = new TerminalSmoke(owner, stranger, branch);
-                require(watching.page(owner, null) != null, "live branch window");
+                TerminalProtocol branchPage = watching.page(owner, null);
+                String address = controller.xCoord + " " + controller.yCoord + " " + controller.zCoord;
+                require(branchPage != null && address.equals(branchPage.controller.coordinates()), "live branch MK I");
+                System.out.println("GTIE PASS: branch terminal located MK I " + address);
                 farBinding = far.binding();
                 // The replacement host to the east has no cover. Only the terminal is still linked locally on a cut.
                 probeCable(x + 2, WEST, SOUTH, WEST);

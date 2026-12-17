@@ -102,6 +102,7 @@ final class SurvivalPagesSmoke {
         if (!focused || sequence != 4) System.out.println("GTIE Survival: sequence " + sequence + ", " + footer);
         if (sequence == 0) {
             press(button(window, ">"), 0);
+            checkController(window, message, null);
             checkStateHint(window);
             checkEnergy(window, -1);
             checkBlocked(window, 0);
@@ -112,6 +113,7 @@ final class SurvivalPagesSmoke {
             search = SurvivalFilterSmoke.typeCoordinates(window, sync, target);
             check(search.onKeyPressed('\r', Keyboard.KEY_RETURN) == Interactable.Result.SUCCESS, "submit X");
             check(sync.display() == null, "hide first page during search");
+            checkController(window, null, null);
             checkEnergy(window, -1);
             checkBlocked(window, 0);
         } else if (sequence == 3) {
@@ -430,7 +432,28 @@ final class SurvivalPagesSmoke {
             "stale copy in slot " + slot);
     }
 
-    static void checkController(GuiContainerWrapper window, TerminalProtocol message) {
+    static void copyController(GuiContainerWrapper window, TerminalProtocol message, String address) {
+        TextWidget<?> cell = checkController(window, message, address);
+        if (!CLIPBOARD) return;
+        GuiScreen.setClipboardString("untouched");
+        Interactable header = (Interactable) cell;
+        check(
+            header.onMousePressed(1) == Interactable.Result.IGNORE
+                && "untouched".equals(GuiScreen.getClipboardString()),
+            "wrong button copied MK I");
+        check(
+            header.onMousePressed(0) == Interactable.Result.SUCCESS && address.equals(GuiScreen.getClipboardString()),
+            "copy MK I with no sensors");
+        RichTooltip tooltip = cell.getTooltip();
+        tooltip.buildTooltip();
+        check(
+            ((RichText) tooltip.getRichText()).getAsStrings()
+                .contains(translated("copied")),
+            "MK I copy feedback");
+        System.out.println("GTIE PASS: copied MK I " + address + " without sensors, " + translated("copied"));
+    }
+
+    static TextWidget<?> checkController(GuiContainerWrapper window, TerminalProtocol message, String address) {
         String expected = "";
         List<String> details = new ArrayList<>();
         if (message != null) {
@@ -449,6 +472,12 @@ final class SurvivalPagesSmoke {
                 check(!space.equals("gtie.power.space"), "localized MV space");
                 details.add(space);
             }
+            if (address != null) {
+                String location = I18n.format("gtie.terminal.controller_at", address);
+                check(location.contains(address), "localized MK I address");
+                details.add(location);
+                details.add(translated("copy"));
+            }
             check(
                 expected.contains(power.stored + " EU") && detail.contains(power.stored + " / 8192 EU"),
                 "localized MK I buffer");
@@ -458,6 +487,14 @@ final class SurvivalPagesSmoke {
             .getChildren()) {
             if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 156 || widget.getArea().ry != 5) continue;
             TextWidget<?> cell = (TextWidget<?>) widget;
+            if (address == null && CLIPBOARD) {
+                // Try the previously drawn address before rebuilding the tooltip.
+                GuiScreen.setClipboardString("untouched");
+                check(
+                    ((Interactable) cell).onMousePressed(0) == Interactable.Result.IGNORE
+                        && "untouched".equals(GuiScreen.getClipboardString()),
+                    "old MK I location copied");
+            }
             RichTooltip tooltip = cell.getTooltip();
             tooltip.buildTooltip();
             check(
@@ -467,7 +504,7 @@ final class SurvivalPagesSmoke {
                     && (details.isEmpty() ? tooltip.isEmpty()
                         : details.equals(((RichText) tooltip.getRichText()).getAsStrings())),
                 "MK I header and tooltip " + expected);
-            return;
+            return cell;
         }
         throw new AssertionError("Missing MK I header");
     }

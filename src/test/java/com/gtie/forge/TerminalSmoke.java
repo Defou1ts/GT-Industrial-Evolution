@@ -22,6 +22,7 @@ import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.WidgetTree;
 import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
@@ -69,8 +70,27 @@ final class TerminalSmoke {
 
     TerminalProtocol page(EntityPlayerMP viewer, byte[] request) {
         byte[][] result = new byte[1][];
+        int chunks = tile.getWorldObj()
+            .getChunkProvider()
+            .getLoadedChunkCount();
         session.send(viewer, GtieMod.TELEMETRY.tick(), request, bytes -> result[0] = bytes);
-        return TerminalProtocol.decode(result[0]);
+        require(
+            tile.getWorldObj()
+                .getChunkProvider()
+                .getLoadedChunkCount() == chunks,
+            "terminal loaded a chunk");
+        if (result[0] == null) return null;
+        TerminalProtocol data = TerminalProtocol.decode(result[0]);
+        Pos root = tile.network()
+            .controllerPosition();
+        require(
+            viewer == owner && data != null
+                && data.controller != null
+                && data.controller.x == root.x
+                && data.controller.y == root.y
+                && data.controller.z == root.z,
+            "unexpected MK I address or viewer");
+        return data;
     }
 
     ControllerPower checkPage(State state, BaseMetaTileEntity machine) {

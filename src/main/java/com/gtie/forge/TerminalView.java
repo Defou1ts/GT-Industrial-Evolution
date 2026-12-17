@@ -184,22 +184,11 @@ final class TerminalView {
         panel.child(ButtonWidget.panelCloseButton());
         panel.child(label(IKey.lang("tile.gtie.industrial_terminal.name"), 8, 5, 144, INK));
         panel.child(
-            label(IKey.dynamic(() -> controller(power(sync))), 156, 5, 132, INK).textAlign(Alignment.CenterRight)
-                .tooltipDynamic(t -> {
-                    ControllerPower power = power(sync);
-                    if (power == ControllerPower.UNAVAILABLE) return;
-                    t.addLine(
-                        IKey.lang(
-                            "gtie.diagnostic.mk1." + power.status.name()
-                                .toLowerCase(Locale.ROOT),
-                            power.stored,
-                            ControllerPower.CAPACITY,
-                            ControllerPower.COST));
-                    t.addLine(IKey.lang("gtie.power.reserve", power.reserveTicks()));
-                    long needed = power.spaceNeeded(TierEU.MV);
-                    if (needed > 0) t.addLine(IKey.lang("gtie.power.space", TierEU.MV, needed));
-                })
-                .tooltipAutoUpdate(true));
+            new ControllerCell(sync).pos(156, 5)
+                .size(132, 10)
+                .color(INK)
+                .shadow(false)
+                .textAlign(Alignment.CenterRight));
         Search search = new Search(sync);
         panel.child(
             search.pos(6, 17)
@@ -309,14 +298,12 @@ final class TerminalView {
     private abstract static class CopyCell extends Cell implements Interactable {
 
         final PageSync sync;
-        final int slot;
         private long feedbackUntil;
         String feedback;
 
-        CopyCell(PageSync sync, int slot, IKey text, int width) {
+        CopyCell(PageSync sync, IKey text, int width) {
             super(text, width);
             this.sync = sync;
-            this.slot = slot;
         }
 
         IKey prompt(long now, String action) {
@@ -338,13 +325,65 @@ final class TerminalView {
         }
     }
 
+    private static final class ControllerCell extends CopyCell {
+
+        private String shown;
+
+        ControllerCell(PageSync sync) {
+            super(sync, IKey.dynamic(() -> controller(power(sync))), 132);
+            tooltipDynamic(t -> {
+                long now = PageSync.now();
+                String current = target(now);
+                if (current == null || !current.equals(shown)) feedback = null;
+                shown = current;
+                ControllerPower power = power(sync);
+                if (power == ControllerPower.UNAVAILABLE) return;
+                t.addLine(
+                    IKey.lang(
+                        "gtie.diagnostic.mk1." + power.status.name()
+                            .toLowerCase(Locale.ROOT),
+                        power.stored,
+                        ControllerPower.CAPACITY,
+                        ControllerPower.COST));
+                t.addLine(IKey.lang("gtie.power.reserve", power.reserveTicks()));
+                long needed = power.spaceNeeded(TierEU.MV);
+                if (needed > 0) t.addLine(IKey.lang("gtie.power.space", TierEU.MV, needed));
+                if (shown != null) {
+                    t.addLine(IKey.lang("gtie.terminal.controller_at", shown));
+                    t.addLine(prompt(now, "gtie.terminal.copy"));
+                }
+            }).tooltipAutoUpdate(true);
+        }
+
+        private String target(long now) {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (!sync.isValid() || mc.thePlayer == null
+                || mc.thePlayer.openContainer != sync.getSyncManager()
+                    .getContainer())
+                return null;
+            return sync.feed.controllerTarget(now);
+        }
+
+        @Override
+        public Result onMousePressed(int button) {
+            if (button != 0) return Result.IGNORE;
+            // Never substitute a new address between drawing the tooltip and receiving the click.
+            if (shown != null && shown.equals(target(PageSync.now()))) return copy(shown);
+            shown = null;
+            feedback = null;
+            return Result.IGNORE;
+        }
+    }
+
     private static final class StatusCell extends CopyCell {
 
+        private final int slot;
         private final Search search;
         private Row shown;
 
         StatusCell(PageSync sync, int slot, Search search) {
-            super(sync, slot, IKey.dynamic(() -> status(row(sync, slot))), 75);
+            super(sync, IKey.dynamic(() -> status(row(sync, slot))), 75);
+            this.slot = slot;
             this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();
@@ -414,11 +453,13 @@ final class TerminalView {
 
     private static final class PositionCell extends CopyCell {
 
+        private final int slot;
         private final Search search;
         private String drawn = "";
 
         PositionCell(PageSync sync, int slot, Search search) {
-            super(sync, slot, IKey.dynamic(() -> position(row(sync, slot))), 133);
+            super(sync, IKey.dynamic(() -> position(row(sync, slot))), 133);
+            this.slot = slot;
             this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();

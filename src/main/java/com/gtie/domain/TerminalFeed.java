@@ -47,9 +47,18 @@ public final class TerminalFeed {
     }
 
     /** A page may still be drawn during navigation. Hide its details until the next acknowledgement. */
+    private TerminalProtocol details(long now) {
+        return target >= 0 || pending != null ? null : visible(now);
+    }
+
+    public synchronized String controllerTarget(long now) {
+        TerminalProtocol view = details(now);
+        return view == null || view.controller == null ? null : view.controller.coordinates();
+    }
+
     public synchronized Row detailTarget(int slot, long now) {
-        TerminalProtocol view = visible(now);
-        if (target >= 0 || pending != null || view == null || slot < 0 || slot >= view.page.rows.size()) return null;
+        TerminalProtocol view = details(now);
+        if (view == null || slot < 0 || slot >= view.page.rows.size()) return null;
         return view.page.rows.get(slot);
     }
 
