@@ -153,6 +153,14 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003aa and NET-003ab
+
+When the owner uses the Configuration Tool on an unbound terminal or Data Cable, the selected MK I gets the first binding attempt. Only `NO_PATH` can lead to an alternative controller suggestion. The server checks up to six reciprocal contacts in the registry. A candidate needs a finished traversal, a loaded conductor, space including offline reservations and permission to edit the MK I and both meeting faces.
+
+For a terminal, the owner can select the single eligible MK I and bind the terminal. For a cable, an alternative MK I must also have a confirmed split on another port of that cable. The [existing repair check](#net-003v-and-net-003w) verifies the live target and both faces of the far join. A plain extension gives no repair hint. Multiple qualifying controllers suppress the address, even when each route would work. Multiple contacts to the same controller count once.
+
+The tool sends only the MK I position. It retains the current selection, makes no reservation and spends no EU. A subsequent manual selection and bind recheck permissions and connectivity. See the [game checks](qa.md#switch-between-owned-controllers).
+
 ## NET-004n and NET-003z
 
 After selecting the wrong MK I, use the Configuration Tool on the edge beside a bound Monitoring Cover, a Data Cable or a terminal. On a rejected binding attempt the server looks up the exact declaration by owner, UUID, position, type and ports. A different MK I must serve that network and allow edits on all sides. The server checks the live tile or installed cover and requires a completed, connected path before returning only the controller position. Offline reservations, disconnected paths and denied access retain the generic refusal. Sneaking never requests a controller address.

@@ -128,8 +128,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         coordinates(spare.pos));
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
-                    if (terminal) return terminalPathHint(player, stack, selected, member.node());
-                    Node first = firstCable(player, stack, selected, member.node());
+                    Node node = member.node();
+                    if (member.binding() == null) {
+                        Pos other = eligibleController(player, stack, node, null, selected);
+                        if (other != null) return tell(
+                            player,
+                            terminal ? "gtie.tool.terminal_controller" : "gtie.tool.repair_controller",
+                            coordinates(other));
+                    }
+                    if (terminal) return terminalPathHint(player, stack, selected, node);
+                    Node first = firstCable(player, stack, selected, node);
                     if (first != null) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
                     return tell(player, "gtie.tool.no_path");
                 case UPDATING:
@@ -196,7 +204,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return tell(player, tile instanceof NetworkTile ? "gtie.tool.rejected" : "gtie.tool.sensor_rejected");
     }
 
-    /** A rejected bind may identify an existing link only. New routes are for tools without a selection. */
+    /** A rejected bind may identify an existing link only. The initial lookup also previews new routes. */
     private static Pos locateController(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,
         ForgeDirection face, MTEIndustrialController selected) {
         UUID actor = player.getUniqueID();
@@ -226,7 +234,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return NetworkSavedData
             .controllerFor(player.worldObj, player.getUniqueID(), node, cable, (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
-                return root != null && root != selected && accessibleJoin(player, stack, root, source, side, conductor);
+                if (root == null || root == selected || !accessibleJoin(player, stack, root, source, side, conductor))
+                    return false;
+                // A new cable could extend many networks. Recommend switching only for a proven repair.
+                return selected == null || node.kind != Kind.CABLE || reconnects(player, stack, root, source, side);
             });
     }
 
@@ -404,15 +415,25 @@ public final class ConfigurationTool extends ServerInteractionItem {
             .appendSibling(options);
     }
 
+    /** The caller has checked both faces of the live input. Verify the far join independently. */
+    private static boolean reconnects(EntityPlayer player, ItemStack stack, MTEIndustrialController root, Node cable,
+        Face input) {
+        return root.reconnects(
+            player.getUniqueID(),
+            cable,
+            input,
+            (face, target) -> accessibleJoin(player, stack, root, cable, face, target));
+    }
+
     private static IChatComponent appendOption(IChatComponent options, EntityPlayer player, ItemStack stack,
         MTEIndustrialController selected, Node next, ForgeDirection side) {
-        // unboundNeighbor already checked both faces between the clicked block and this option.
-        boolean repair = next.kind == Kind.CABLE && selected.reconnects(
-            player.getUniqueID(),
+        boolean repair = next.kind == Kind.CABLE && reconnects(
+            player,
+            stack,
+            selected,
             next,
             Face.values()[side.getOpposite()
-                .ordinal()],
-            (face, target) -> accessibleJoin(player, stack, selected, next, face, target));
+                .ordinal()]);
         IChatComponent option = repair ? new ChatComponentTranslation("gtie.tool.reconnect", faceName(side))
             : neighborName(next.kind, side);
         if (options == null) return new ChatComponentTranslation("gtie.tool.can_bind", option);

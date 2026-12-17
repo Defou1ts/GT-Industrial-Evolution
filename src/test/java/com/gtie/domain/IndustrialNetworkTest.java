@@ -779,6 +779,56 @@ public final class IndustrialNetworkTest {
             "Reserved position cannot borrow a nearby controller");
     }
 
+    private static void switchController() {
+        UUID owner = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        IndustrialNetwork selected = registry.activate(owner, node(Kind.CONTROLLER, 12, 64, 0, 63));
+        IndustrialNetwork left = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+        IndustrialNetwork right = registry.activate(owner, node(Kind.CONTROLLER, 2, 64, 0, 63));
+        for (IndustrialNetwork network : registry.networks()) network.beginTopologyTick(1);
+        Node terminal = node(Kind.TERMINAL, 1, 64, 0, 63);
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63);
+        NetworkRegistry.RouteAccess allow = (n, source, side, feed) -> true;
+        check(
+            selected.bindEndpoint(owner, owner, terminal) == BindResult.NO_PATH
+                && registry.controllerFor(owner, terminal, allow) == null,
+            "Do not pick between two live networks after a failed terminal bind");
+        for (int i = 0; i < IndustrialNetwork.TERMINAL_LIMIT; i++) right.bind(owner, node(Kind.TERMINAL, i, 80, 0, 63));
+        check(
+            right.topologyReady() && left.controllerPosition()
+                .equals(registry.controllerFor(owner, terminal, allow))
+                && registry.controllerFor(owner, terminal, (n, source, side, feed) -> side != Face.WEST) == null,
+            "A full network cannot take over when the only free join is protected");
+        Node upper = node(Kind.TERMINAL, 1, 65, 0, Face.DOWN.mask());
+        Node lower = node(Kind.CABLE, 1, 63, 0, Face.UP.mask());
+        left.bind(owner, upper);
+        right.bind(owner, lower);
+        left.setLoaded(upper.id, true);
+        right.setLoaded(lower.id, true);
+        NetworkRegistry.RouteAccess repair = (n, source, side, feed) -> n
+            .reconnects(owner, source, side, (output, target) -> true);
+        check(
+            left.topologyReady() && right.topologyReady()
+                && selected.bindEndpoint(owner, owner, cable) == BindResult.NO_PATH
+                && registry.controllerFor(owner, cable, repair) == null,
+            "Two possible repairs are ambiguous");
+        right.setLoaded(lower.id, false);
+        int before = edits[0];
+        check(
+            right.topologyReady() && left.controllerPosition()
+                .equals(registry.controllerFor(owner, cable, repair))
+                && registry.available(cable)
+                && edits[0] == before
+                && !left.connected(upper.id),
+            "Only a loaded branch can qualify, preview changes nothing");
+        check(
+            left.bindAdjacentCable(owner, owner, cable) && left.connected(upper.id)
+                && !right.connected(lower.id)
+                && selected.freeSlots(owner).cables == 256,
+            "Manual repair affects only the chosen controller");
+    }
+
     private static void terminalLookup() {
         UUID owner = UUID.randomUUID();
         int[] edits = { 0 };
@@ -2369,6 +2419,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         controllerLookup();
+        switchController();
         terminalLookup();
         liveCables();
         terminalRecovery();

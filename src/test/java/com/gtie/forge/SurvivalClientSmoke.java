@@ -107,9 +107,14 @@ public final class SurvivalClientSmoke {
         CHECK_REMAINING(0, TOOL, Y + 2),
         REPAIR_UPPER(0, TOOL, Y + 1),
         CHECK_EXTENSION(0, TOOL, Y),
+        OTHER_BEFORE_TERMINAL(-2, TOOL, Y),
+        FIND_TERMINAL_FEED(TERMINAL_X, TERMINAL_Z, TOOL, Y),
+        SELECT_TERMINAL_FEED(-1, TOOL, Y),
         BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         OPEN_EMPTY(TERMINAL_X, TERMINAL_Z, MK, Y),
         PROBE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
+        OTHER_BEFORE_REPAIR(-2, TOOL, Y),
+        FIND_REPAIR_FEED(0, TOOL, Y),
         CHECK_ROOT(-1, TOOL, Y),
         RECONNECT(0, TOOL, Y),
         INSTALL(0, 1, COVER, Y),
@@ -190,11 +195,10 @@ public final class SurvivalClientSmoke {
             actions.remove(Action.COVER_GAP);
             actions.remove(Action.CABLE_GAP);
             actions.remove(Action.TERMINAL_GAP);
-            actions.subList(actions.indexOf(Action.BIND_UPPER), actions.indexOf(Action.CHECK_EXTENSION))
+            actions.subList(actions.indexOf(Action.BIND_UPPER), actions.indexOf(Action.BIND_TERMINAL))
                 .clear();
-            actions.remove(Action.CHECK_EXTENSION);
-            actions.remove(Action.PROBE);
-            actions.remove(Action.CHECK_ROOT);
+            actions.subList(actions.indexOf(Action.PROBE), actions.indexOf(Action.RECONNECT))
+                .clear();
             actions.subList(actions.indexOf(Action.PROBE_CABLE), actions.indexOf(Action.OPEN_SENSOR))
                 .clear();
             actions.remove(Action.PROBE_SENSOR);
@@ -221,6 +225,7 @@ public final class SurvivalClientSmoke {
     private volatile int firstHints, pairHints, controllerHints, startOptions;
     private volatile int terminalHints, terminalLookups, coverLookups;
     private volatile int otherControllerHints, feedHints;
+    private volatile int terminalFeeds, repairFeeds;
     private UUID upperId, branchId;
     private Node branchSensor;
     private Object branchBinding;
@@ -242,6 +247,14 @@ public final class SurvivalClientSmoke {
         if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
         String position = x + " " + Y + " " + z;
         String mk = (x - 1) + " " + Y + " " + z;
+        if (text.equals(I18n.format("gtie.tool.terminal_controller", mk)) && text.contains(mk)) {
+            terminalFeeds++;
+            System.out.println("GTIE PASS: localized terminal feed " + text);
+        }
+        if (text.equals(I18n.format("gtie.tool.repair_controller", mk)) && text.contains(mk)) {
+            repairFeeds++;
+            System.out.println("GTIE PASS: localized repair feed " + text);
+        }
         if (text.equals(I18n.format("gtie.tool.cover_controller", mk)) && text.contains(mk)) {
             feedHints++;
             System.out.println("GTIE PASS: localized cover feed " + text);
@@ -646,11 +659,29 @@ public final class SurvivalClientSmoke {
             || action == Action.REPAIR_UPPER) {
             checkRepair(world, action, cable, base);
         }
+        if (action == Action.REPAIR_UPPER) {
+            ItemStack other = controller();
+            check(
+                world.isAirBlock(x - 2, Y, z) && ((ItemBlock) other.getItem())
+                    .placeBlockAt(other, player, world, x - 2, Y, z, 1, 0.5F, 0.5F, 0.5F, 0),
+                "temporary second MK I");
+        }
+        if (action == Action.OTHER_BEFORE_TERMINAL || action == Action.FIND_TERMINAL_FEED
+            || action == Action.SELECT_TERMINAL_FEED) {
+            check(
+                unboundId.equals(terminal.nodeId()) && terminal.binding() == null
+                    && ((MTEIndustrialController) base.getMetaTileEntity()).freeSlots(owner).terminals == 4
+                    && base.getStoredEU() == 0
+                    && player.openContainer == player.inventoryContainer,
+                "terminal still awaits an explicit bind");
+        }
         if (action == Action.BIND_TERMINAL && unboundId != null) {
             check(unboundId.equals(terminal.nodeId()), "retry the original terminal");
             System.out.println("GTIE PASS: localized setup and path hints, original terminal bound on retry");
         }
-        boolean inspectingBreak = action == Action.PROBE || action == Action.CHECK_ROOT;
+        boolean inspectingBreak = action == Action.PROBE || action == Action.CHECK_ROOT
+            || action == Action.OTHER_BEFORE_REPAIR
+            || action == Action.FIND_REPAIR_FEED;
         if (inspectingBreak || action == Action.RECONNECT) {
             check(
                 player.openContainer == player.inventoryContainer && disconnectedCable.equals(cable.nodeId())
@@ -748,13 +779,6 @@ public final class SurvivalClientSmoke {
             }
             if (action == Action.PROBE_CABLE) recovery = new SlotRecoverySmoke(player, root, cable, Kind.CABLE);
             if (action == Action.CABLE_LIMIT || action == Action.TERMINAL_LIMIT) recovery.refused();
-            if (action == Action.FREE_ISOLATED) {
-                ItemStack other = controller();
-                check(
-                    world.isAirBlock(x - 2, Y, z) && ((ItemBlock) other.getItem())
-                        .placeBlockAt(other, player, world, x - 2, Y, z, 1, 0.5F, 0.5F, 0.5F, 0),
-                    "temporary second MK I");
-            }
             if (action == Action.CHOOSE_OTHER || action == Action.TRACE_FEED
                 || action == Action.SELECT_FEED
                 || action == Action.SELECT_OTHER
@@ -1303,6 +1327,8 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.CHECK_FEED && feedRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_ROOT && rootRepairs == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
+            || (ACTIONS.get(sent - 1) == Action.FIND_TERMINAL_FEED && terminalFeeds == 0)
+            || (ACTIONS.get(sent - 1) == Action.FIND_REPAIR_FEED && repairFeeds == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
             || (ACTIONS.get(sent - 1) == Action.TRACE_FEED && feedHints == 0)
             || (ACTIONS.get(sent - 1) == Action.TRACE_COVER && otherControllerHints < 1)
@@ -1428,6 +1454,8 @@ public final class SurvivalClientSmoke {
         double dz = tz + (action.onMachine() && action != Action.FIND_COVER ? 0.125 : 0.5) - mc.thePlayer.posZ;
         double dy = action.y + (top ? 1 : 0.5) - mc.thePlayer.posY;
         if (action == Action.REPAIR_COVER || action == Action.FREE_ISOLATED
+            || action == Action.OTHER_BEFORE_TERMINAL
+            || action == Action.OTHER_BEFORE_REPAIR
             || action == Action.CHOOSE_OTHER
             || action == Action.SELECT_OTHER) {
             if (mc.theWorld.isAirBlock(tx, action.y, tz)) return;
@@ -1467,6 +1495,7 @@ public final class SurvivalClientSmoke {
             check(coverLookups == 1, "one cover lookup through its facing cable");
             check(otherControllerHints == 3, "other MK I via cover, cable and terminal");
             check(feedHints == 1, "one eligible MK I before binding the cover");
+            check(terminalFeeds == 1 && repairFeeds == 1, "one MK I for terminal setup and one for repair");
             check(feedRepairs == 1 && rootRepairs == 1, "one repair option from each live input");
             check(cableSlots == 1 && terminalSlots == 1, "one isolated address for each full block type");
             check(

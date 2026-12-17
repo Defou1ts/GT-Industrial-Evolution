@@ -273,8 +273,9 @@ public final class ToolSmoke {
             checkSlotRecovery(slotStep <= 24 ? Kind.CABLE : Kind.TERMINAL, (slotStep - 1) % 24 + 1);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 76) {
-            checkOtherController(controllerStep);
+        if (ticks == 53 && ++controllerStep <= 136) {
+            if (controllerStep <= 76) checkOtherController(controllerStep);
+            else checkControllerSwitch(controllerStep - 76);
             return false;
         }
         if (heldSample != null) {
@@ -1445,6 +1446,10 @@ public final class ToolSmoke {
     }
 
     private void checkControllerHint(Tester player, int target, String key, boolean visible) {
+        checkControllerHint(player, target, z, key, visible);
+    }
+
+    private void checkControllerHint(Tester player, int target, int targetZ, String key, boolean visible) {
         long charge = controller.getStoredEU();
         long machineEU = machine().getStoredEU();
         ItemStack tool = player.getHeldItem()
@@ -1453,7 +1458,7 @@ public final class ToolSmoke {
             .getLoadedChunkCount();
         Object binding = far.binding();
         Snapshot sample = snapshot();
-        click(player, target, false, key);
+        clickAt(player, target, targetZ, false, key, target == x + 3 ? 0.125F : 0.5F, 0.5F);
         Object[] args = visible ? new Object[] { x + " " + Y + " " + z } : new Object[0];
         require(
             java.util.Arrays.equals(player.args, args) && player.message.getSiblings()
@@ -1525,11 +1530,84 @@ public final class ToolSmoke {
                 && base.getStoredEU() == 0,
             "other controller probe changed a network");
         if (step == 76) {
-            for (int i = 3; i > 0; i--) require(world.setBlockToAir(x - i, Y, z), "remove second network fixture");
+            require(world.setBlockToAir(x - 1, Y, z), "remove first terminal");
             System.out.println("GTIE PASS: live cover feed hidden on denied cable face, same cover bound manually");
             System.out.println(
                 "GTIE PASS: other MK I via cover, cable and terminal, protected and split hidden, selection retained, fresh IDLE after switch");
         }
+    }
+
+    private void checkControllerSwitch(int step) {
+        UUID actor = owner.getUniqueID();
+        if (step == 1) {
+            place(new ItemStack(GtieMod.terminal), x + 2, z + 1);
+            branch = (TerminalTile) NetworkTile.loadedAt(world, x + 2, Y, z + 1, Kind.TERMINAL);
+            place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x + 1, z + 1);
+            farBinding = far.binding();
+        }
+        if (step % 4 != 0) return;
+        if (step == 4 || step == 36) click(owner, x - 2, false, "gtie.tool.selected");
+        else if (step <= 20) {
+            // The new terminal can initially reach two different controllers. Then deny each meeting face.
+            if (step == 12 || step == 16) {
+                owner.deniedX = x + 2;
+                owner.deniedFace = step == 12 ? NORTH : SOUTH;
+            }
+            checkControllerHint(
+                owner,
+                x + 2,
+                z + 1,
+                step == 20 ? "gtie.tool.terminal_controller" : "gtie.tool.no_path",
+                step == 20);
+            owner.deniedX = null;
+            owner.deniedFace = null;
+            require(branch.binding() == null && root.freeSlots(actor).terminals == 4, "terminal not claimed");
+            if (step == 8) require(world.setBlockToAir(x + 1, Y, z + 1), "remove competing controller");
+        } else if (step == 24) checkSlots(254, 31, 4);
+        else if (step == 28) {
+            clickAt(owner, x + 2, z + 1, false, "gtie.tool.terminal_bound", 0.5F, 0.5F);
+            branchBinding = branch.binding();
+        } else if (step == 32 || step == 60) {
+            require(
+                branch.binding() == branchBinding && branch.boundTo(actor, root)
+                    && far.binding() == farBinding
+                    && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "same terminal and fresh sensor");
+            new TerminalSmoke(owner, stranger, branch).checkUnfilteredPage(State.IDLE, machine(), WEST);
+            owner.openContainer = owner.inventoryContainer;
+            if (step == 32) {
+                click(owner, x + 1, true, "gtie.tool.unbound");
+                System.out.println(
+                    "GTIE PASS: terminal controller unique, both faces protected, manual bind and live window");
+            } else {
+                require(
+                    world.setBlockToAir(x + 2, Y, z + 1) && world.setBlockToAir(x - 3, Y, z)
+                        && world.setBlockToAir(x - 2, Y, z),
+                    "remove temporary networks");
+                System.out
+                    .println("GTIE PASS: repair controller hidden on denied join, manual repair and fresh terminal");
+            }
+        } else if (step == 40 || step == 44) {
+            expect(State.DISCONNECTED);
+            if (step == 40) {
+                owner.deniedX = x + 2;
+                owner.deniedFace = WEST;
+            }
+            checkControllerHint(
+                owner,
+                x + 1,
+                step == 44 ? "gtie.tool.repair_controller" : "gtie.tool.no_path",
+                step == 44);
+            owner.deniedX = null;
+            owner.deniedFace = null;
+            require(
+                near.binding() == null && !branch.connected()
+                    && branch.binding() == branchBinding
+                    && root.freeSlots(actor).cables == 255,
+                "manual repair required");
+        } else if (step == 48) click(owner, x - 3, false, "gtie.tool.link_ok");
+        else if (step == 52) click(owner, x, false, "gtie.tool.selected");
+        else if (step == 56) click(owner, x + 1, false, "gtie.tool.bound");
     }
 
     private void checkNewCoverFeed(int step) {

@@ -51,7 +51,15 @@ For each language, create a fresh test directory with only an `options.txt` cont
 
 ### Switch between owned controllers
 
-Run basic Survival in RU, EN and DE. Expect 53 server confirmations per client.
+Run basic Survival in RU, EN and DE. Expect 58 server confirmations per client.
+
+For [NET-003aa and NET-003ab](forge-integration.md#net-003aa-and-net-003ab), place the temporary second MK I after repairing the vertical branch.
+
+1. Select the second MK I and probe the unbound terminal. Require `GTIE PASS: localized terminal feed` with the original MK I position. All four slots must remain available. Select that controller, bind the original terminal and open its empty window.
+2. After the fixture cuts the cable, inspect the terminal and select the second MK I again. Probe the loose cable and require `GTIE PASS: localized repair feed`. The window must stay closed and the cable free. Reselect the original controller and reconnect the same cable. Check the terminal binding, fresh window nonce and live EU in the remaining Survival steps.
+3. On loopback dedicated require `GTIE PASS: terminal controller unique` and `GTIE PASS: repair controller hidden`. Two live terminal routes, each denied contact and a protected far end during repair must hide the controller. Verify the second selection through its own cable and read the current IDLE sample in a fresh terminal window after repair.
+
+Continue with the cover and existing links.
 
 1. With one sensor slot free, select the temporary second MK I. Use the tool on the top edge beside the unbound NORTH cover. Require `GTIE PASS: localized cover feed` at the original MK I, 31 unchanged offline reservations and no automatic binding. Select the original MK I and bind the same cover.
 2. After the cable and terminal slot checks, select the second MK I again. Require three `GTIE PASS: localized other controller` replies with the first controller position, one each for the cover, cable and terminal. Check that the second MK I stays empty. Reselect the first MK I before opening the terminal and checking the powered reading.
