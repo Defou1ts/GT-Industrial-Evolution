@@ -287,6 +287,12 @@ For [cable diagnosis](questbook.md#cable-diagnosis), `NetworkTile.invalidate` re
 
 For [eight machines](questbook.md#eight-machines), the paid cable callback also checks for at least eight sensors. A controller can have at most six direct neighbors, so eight distinct hosts always involve a cable. Only an unfinished, unlocked owner task triggers the position check. Scan up to 32 cached sensor snapshots, then verify identities in loaded chunks only if eight different positions qualify. Stop at the eighth verified host. The checks spend no additional telemetry slots and leave the poll cursor unchanged.
 
+## NET-004s and NET-004t
+
+Sneak-right-click the MK I with the Configuration Tool to see how many different machines currently report toward the [eight-machine target](questbook.md#eight-machines). The owner diagnostic uses the same distinct positions, snapshot age and loaded cover verification as the expansion task. It stops at eight, works without BQ and never fires the task. An empty cache, a topology rebuild or a stopped controller gives 0/8. Earned completions persist.
+
+Select the MK I and right-click the edge by a linked cover. If that face has no reading, the tool checks the existing linked-face list for the first fresh ACTIVE or IDLE reading in Forge direction order. Only another editable face on this host and controller qualifies. The message identifies that face and its state alongside the original fault. It never substitutes the other face's EU. Neither diagnostic polls a machine, spends energy, loads a chunk or changes a binding.
+
 ## GUI-001i and GUI-001j — missing readings and cover faces
 
 Right-click All states to select No reading. This includes every state except ACTIVE and IDLE. Even an empty buffer can give a valid reading. The row keeps its specific state and diagnostic. The adjacent face button cycles through all faces and the six localized side labels. Both buttons support left and right clicks. Editing coordinates retains both filters. Reset clears all three selections.

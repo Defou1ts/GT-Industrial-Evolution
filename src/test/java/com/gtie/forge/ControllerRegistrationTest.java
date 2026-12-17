@@ -110,6 +110,8 @@ public final class ControllerRegistrationTest {
             "gtie.diagnostic.idle",
             "gtie.tool.selected",
             "gtie.tool.shared_slots",
+            "gtie.diagnostic.reporting",
+            "gtie.tool.reporting_face",
             "gtie.tool.select",
             "gtie.tool.select_at",
             "gtie.tool.other_controller",

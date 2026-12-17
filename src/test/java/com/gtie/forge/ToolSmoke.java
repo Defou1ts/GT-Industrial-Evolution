@@ -177,6 +177,7 @@ public final class ToolSmoke {
             checkSensorStatus("idle");
             require(snapshot() == heldSample, "old but valid probe renewed the reading");
         } else if (age == 100) {
+            checkReporting(controller, owner.getGameProfile(), 1);
             require(snapshot() == heldSample && heldSample.state == State.IDLE, "sample valid at 100 ticks");
             require(
                 root.inspectSensor(owner.getUniqueID(), sensorPos(), ForgeDirection.WEST).staleTicks == -1
@@ -184,6 +185,7 @@ public final class ToolSmoke {
                         == heldSample.reading,
                 "original reading at the expiry boundary");
         } else if (age == 101) {
+            checkReporting(controller, owner.getGameProfile(), 0);
             expect(State.STALE);
             click(stranger, x + 3, false, "gtie.tool.denied");
             require(stranger.args.length == 0, "visitor received sample age");
@@ -379,6 +381,8 @@ public final class ToolSmoke {
                 click(stranger, x + 1, false, "gtie.tool.select");
                 click(owner, x, true, "gtie.diagnostic.mk1.low_power");
                 require(java.util.Arrays.equals(owner.args, new Object[] { 0L, 8192L, 16L }), "empty MK I");
+                checkReporting(controller, owner.getGameProfile(), 0);
+                checkReporting(controller, stranger.getGameProfile(), -1);
                 break;
             case 33:
                 owner.capabilities.allowEdit = false;
@@ -526,6 +530,7 @@ public final class ToolSmoke {
                     "terminal and tool agree after real chunk unload");
                 owner.openContainer = owner.inventoryContainer;
                 System.out.println("GTIE PASS: terminal matches tool 254/31/3 with one unloaded sensor");
+                checkReporting(controller, owner.getGameProfile(), 0);
                 require(near.connected(), "near cable also disconnected");
                 require(snapshot() == null && !world.blockExists(x + 3, Y, z), "unloaded sensor");
                 require(
@@ -1926,6 +1931,7 @@ public final class ToolSmoke {
                 "nearest replay ignored and both splits hidden");
             missingQuery = disconnected.request(TerminalQuery.select("", Filter.LOWEST_CHARGE, null));
         } else if (splitStep == 7) {
+            checkAlternate(false, false);
             TerminalProtocol empty = grouped.page(owner, missingQuery);
             require(empty.sequence == 4 && empty.page.total == 0, "no charge results after disconnect");
             owner.openContainer = owner.inventoryContainer;
@@ -1960,6 +1966,7 @@ public final class ToolSmoke {
             require(repaired.sequence == 1 && repaired.page.total == 0, "repaired branch disappeared, replay ignored");
             missingQuery = repaired.request(TerminalQuery.select("", Filter.AT_BREAK, null));
         } else if (splitStep == 19) {
+            checkAlternate(true, false);
             TerminalProtocol remaining = grouped.page(owner, missingQuery);
             require(
                 remaining.sequence == 2 && remaining.page.total == 1
@@ -1973,6 +1980,8 @@ public final class ToolSmoke {
                 .boundNodes();
             require(grouped.page(stranger, missingQuery) == null, "private shared cover query");
             TerminalProtocol pair = grouped.page(owner, missingQuery);
+            checkAlternate(false, true);
+            checkReporting(controller, owner.getGameProfile(), 1);
             checkSharedSlots(1);
             require(
                 pair.sequence == 3 && pair.page.total == 2
@@ -2013,12 +2022,67 @@ public final class ToolSmoke {
         }
     }
 
+    private void checkAlternate(boolean denyWest, boolean visible) {
+        owner.deniedFace = denyWest ? WEST : null;
+        click(owner, x + 3, false, "gtie.tool.sensor_split", 0.5F, 0.125F);
+        owner.deniedFace = null;
+        require((x + 3 + " " + Y + " " + (z - 1)).equals(owner.args[0]), "original NORTH break");
+        java.util.List<IChatComponent> parts = decodedParts(owner);
+        require(parts.size() == (visible ? 6 : denyWest ? 2 : 4), "alternate face privacy");
+        if (!visible) return;
+        ChatComponentTranslation hint = (ChatComponentTranslation) parts.get(5);
+        require(
+            "gtie.tool.reporting_face".equals(hint.getKey()) && hint.getFormatArgs().length == 2
+                && "gtie.tool.face.4".equals(((ChatComponentTranslation) hint.getFormatArgs()[0]).getKey())
+                && "gtie.terminal.idle".equals(((ChatComponentTranslation) hint.getFormatArgs()[1]).getKey()),
+            "alternate face and current state");
+        System.out.println("GTIE PASS: NORTH break retained, live WEST identified, split and denied WEST hidden");
+    }
+
+    private static java.util.List<IChatComponent> decodedParts(Tester player) {
+        return IChatComponent.Serializer.func_150699_a(IChatComponent.Serializer.func_150696_a(player.message))
+            .getSiblings();
+    }
+
+    // A separate owner interaction leaves the open terminal and its inventory untouched.
+    static IChatComponent checkReporting(BaseMetaTileEntity controller, GameProfile profile, int expected) {
+        WorldServer world = (WorldServer) controller.getWorld();
+        Tester tester = new Tester(world, profile);
+        int x = controller.xCoord, y = controller.yCoord, z = controller.zCoord;
+        tester.setPosition(x + 0.5, y + 1, z + 0.5);
+        tester.setSneaking(true);
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        long stored = controller.getStoredEU();
+        ItemStack tool = tester.getHeldItem();
+        require(
+            tester.theItemInWorldManager.activateBlockOrUseItem(tester, world, tool, x, y, z, 1, 0.5F, 1, 0.5F)
+                && tester.message != null
+                && tool.stackSize == 1
+                && controller.getStoredEU() == stored
+                && world.getChunkProvider()
+                    .getLoadedChunkCount() == chunks,
+            "read-only MK I diagnostic");
+        java.util.List<IChatComponent> parts = decodedParts(tester);
+        if (expected < 0) {
+            require("gtie.diagnostic.denied".equals(tester.last) && parts.isEmpty(), "private expansion progress");
+        } else {
+            ChatComponentTranslation hint = (ChatComponentTranslation) parts.get(parts.size() - 1);
+            require(
+                tester.last.startsWith("gtie.diagnostic.mk1.") && "gtie.diagnostic.reporting".equals(hint.getKey())
+                    && hint.getFormatArgs().length == 2
+                    && Integer.toString(expected)
+                        .equals(String.valueOf(hint.getFormatArgs()[0]))
+                    && "8".equals(String.valueOf(hint.getFormatArgs()[1])),
+                "expected live machine count " + expected);
+        }
+        return tester.message;
+    }
+
     private void checkSharedSlots(int hosts) {
         Tester player = freshOwner();
         click(player, x, false, "gtie.tool.selected");
-        IChatComponent wire = IChatComponent.Serializer
-            .func_150699_a(IChatComponent.Serializer.func_150696_a(player.message));
-        java.util.List<IChatComponent> parts = wire.getSiblings();
+        java.util.List<IChatComponent> parts = decodedParts(player);
         if (hosts == 0) {
             require(parts.isEmpty(), "obsolete shared slot hint");
             return;

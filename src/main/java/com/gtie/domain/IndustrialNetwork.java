@@ -789,16 +789,27 @@ public final class IndustrialNetwork {
         return cable != null && positions.available(cable) ? cable.pos : null;
     }
 
-    /** Count current host positions, never accumulated visits or multiple faces of one machine. */
+    /** A milestone needs no world checks until enough distinct hosts have fresh samples. */
     public boolean hasReportingMachines(UUID actor, long tick, int required, Predicate<Node> verify) {
-        if (!canEdit(actor) || !powered || dirty || !controllerLoaded() || required < 1 || readings.size() < required)
-            return false;
-        // Check cached evidence first. A sparse or duplicate-only network needs no extra world lookups.
+        return required > 0 && countReportingMachines(actor, tick, required, required, verify) == required;
+    }
+
+    /** Live progress up to the target. Multiple faces at one position count once. */
+    public int reportingMachines(UUID actor, long tick, int target, Predicate<Node> verify) {
+        return countReportingMachines(actor, tick, 1, target, verify);
+    }
+
+    private int countReportingMachines(UUID actor, long tick, int minimum, int target, Predicate<Node> verify) {
+        if (!canEdit(actor) || !powered
+            || dirty
+            || !controllerLoaded()
+            || target < minimum
+            || readings.size() < minimum) return 0;
         Set<Pos> candidates = new HashSet<>();
         for (UUID id : sensors) {
             if (snapshot(id, tick).reading != null) candidates.add(nodes.get(id).pos);
         }
-        if (candidates.size() < required) return false;
+        if (candidates.size() < minimum) return 0;
         int verified = 0;
         for (UUID id : sensors) {
             Node sensor = nodes.get(id);
@@ -810,13 +821,13 @@ public final class IndustrialNetwork {
             } catch (RuntimeException unavailable) {
                 valid = false;
             }
-            if (dirty || !powered) return false;
+            if (dirty || !powered) return 0;
             if (valid) {
                 candidates.remove(sensor.pos);
-                if (++verified == required) return true;
+                if (++verified == target) break;
             }
         }
-        return false;
+        return verified;
     }
 
     /** Each examined slot spends budget, including disconnected and failing sensors. */

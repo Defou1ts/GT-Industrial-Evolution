@@ -153,6 +153,12 @@ final class CoverSmoke {
                 checkHint(parts, count + 1, "space", 128, before - 8064);
                 count += 2;
             }
+            ChatComponentTranslation progress = (ChatComponentTranslation) parts.get(count + 1);
+            require(
+                "gtie.diagnostic.reporting".equals(progress.getKey())
+                    && "[0, 8]".equals(Arrays.toString(progress.getFormatArgs())),
+                "no reporting hosts before binding");
+            count += 2;
         }
         require(parts.size() == count, "unexpected or unauthorized MK I hints " + key);
         require(

@@ -635,7 +635,10 @@ public final class IndustrialNetworkTest {
             !n.hasReportingMachines(owner, 4, 8, a -> { throw new AssertionError(); }),
             "Two faces on one host cannot supply the eighth position");
         check(n.hasReportingMachines(owner, 4, 7, a -> true), "Seven simultaneous hosts");
+        check(n.reportingMachines(owner, 4, 8, a -> true) == 7, "Eight covers on seven machines");
+        check(n.reportingMachines(owner, 4, 0, a -> { throw new AssertionError(); }) == 0, "Invalid target");
         check(n.bindAdjacentSensor(owner, owner, hosts[7]), "Eighth machine binding");
+        check(n.reportingMachines(owner, 4, 8, a -> { throw new AssertionError(); }) == 0, "No dirty traversal");
         for (int tick = 5; tick <= 8; tick++) {
             n.beginTopologyTick(tick);
             n.poll(tick, 2, read);
@@ -647,6 +650,17 @@ public final class IndustrialNetworkTest {
             n.hasReportingMachines(owner, 9, 8, a -> checked.add(a.pos)) && checked.size() == 8,
             "Eight live hosts, one identity check per valid position");
         check(n.hasReportingMachines(owner, 9, 8, a -> a != hosts[0]), "Second valid face can represent its host");
+        check(n.reportingMachines(owner, 9, 8, a -> a != hosts[0]) == 8, "Alternate face still reports");
+        check(n.reportingMachines(owner, 9, 8, a -> a != hosts[1]) == 7, "Skip a replaced single-face machine");
+        checked.clear();
+        check(n.reportingMachines(owner, 9, 3, a -> checked.add(a.pos)) == 3 && checked.size() == 3, "Stop at target");
+        check(n.reportingMachines(owner, 9, 8, a -> {
+            if (a == hosts[7]) throw new IllegalStateException("missing host");
+            return true;
+        }) == 7, "An unavailable host cannot hide the other seven");
+        check(n.reportingMachines(UUID.randomUUID(), 9, 8, a -> { throw new AssertionError(); }) == 0, "Private count");
+        check(n.reportingMachines(owner, 0, 8, a -> { throw new AssertionError(); }) == 0, "No future progress");
+        check(n.reportingMachines(owner, 110, 8, a -> { throw new AssertionError(); }) == 0, "No stale progress");
         check(!n.hasReportingMachines(owner, 9, 8, a -> a != hosts[1]), "Changed host invalidates a cached reading");
         check(!n.hasReportingMachines(owner, 9, 8, a -> {
             if (a == hosts[7]) throw new IllegalStateException("missing host");
@@ -659,10 +673,12 @@ public final class IndustrialNetworkTest {
 
         for (int tick = 10; tick <= 14; tick++) n.poll(tick, 2, a -> a == hosts[7] ? null : read.read(a));
         check(!n.hasReportingMachines(owner, 14, 8, a -> true), "A failed sensor replaces its previous reading");
+        check(n.reportingMachines(owner, 14, 8, a -> true) == 7, "No stale success after failed read");
         for (int tick = 15; tick <= 19; tick++) n.poll(tick, 2, read);
         check(n.hasReportingMachines(owner, 19, 8, a -> true), "Fresh readings after recovery");
         n.setPowered(false);
         check(!n.hasReportingMachines(owner, 19, 8, a -> true), "No unpowered expansion");
+        check(n.reportingMachines(owner, 19, 8, a -> { throw new AssertionError(); }) == 0, "No unpowered progress");
         n.setPowered(true);
         check(!n.hasReportingMachines(owner, 20, 8, a -> true), "Power cycle cannot retain success");
         n.setLoaded(cables[8].id, false);
@@ -671,6 +687,7 @@ public final class IndustrialNetworkTest {
             n.poll(tick, 2, read);
         }
         check(!n.hasReportingMachines(owner, 25, 8, a -> true), "Split excludes disconnected hosts");
+        check(n.reportingMachines(owner, 25, 8, a -> true) == 7, "Ignore isolated eighth host");
         n.setLoaded(cables[8].id, true);
         for (int tick = 26; tick <= 30; tick++) {
             n.beginTopologyTick(tick);

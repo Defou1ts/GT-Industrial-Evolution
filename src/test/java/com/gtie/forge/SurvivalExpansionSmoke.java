@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.Set;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 import org.lwjgl.input.Keyboard;
 
@@ -36,16 +39,21 @@ import gregtech.api.metatileentity.BaseMetaTileEntity;
 final class SurvivalExpansionSmoke {
 
     private final SurvivalPageNetwork branch;
+    private final EntityPlayerMP owner;
+    private final BaseMetaTileEntity base;
     private final SurvivalQuestSmoke quests;
     private final IndustrialNetwork network;
     private final MTEIndustrialController root;
     private int step;
     private List<Node> expanded;
     private volatile boolean sawDuplicate;
+    private boolean expectingDiagnostic;
 
     SurvivalExpansionSmoke(EntityPlayerMP player, BaseMetaTileEntity controller, TerminalTile terminal,
         SurvivalQuestSmoke quests) {
         branch = new SurvivalPageNetwork(player, controller, terminal);
+        owner = player;
+        base = controller;
         this.quests = quests;
         network = terminal.network();
         root = (MTEIndustrialController) controller.getMetaTileEntity();
@@ -61,6 +69,7 @@ final class SurvivalExpansionSmoke {
         if (current == 31) branch.duplicateFace();
         if (sawDuplicate && network.sensorCount() == 8) {
             check(reportingHosts() == 7, "eight sensors reporting from seven hosts");
+            diagnose(7);
             quests.checkExpansion(false);
             branch.connect(6);
             check(reportingHosts() == 0, "cached readings after eighth host binding");
@@ -71,10 +80,35 @@ final class SurvivalExpansionSmoke {
         quests.checkExpansion(ready);
         if (ready && expanded == null) {
             check(sawDuplicate && network.sensorCount() == 9, "missing duplicate-face control");
+            diagnose(8);
             expanded = network.boundNodes();
             System.out.println("GTIE Survival: expansion task on first eight distinct fresh readings");
         }
         if (expanded != null) check(ready, "lost powered expansion");
+    }
+
+    private void diagnose(int expected) {
+        expectingDiagnostic = true;
+        owner.addChatComponentMessage(ToolSmoke.checkReporting(base, owner.getGameProfile(), expected));
+        check(!expectingDiagnostic, "missing MK I click");
+    }
+
+    boolean diagnosticClick(PlayerInteractEvent event) {
+        if (!expectingDiagnostic) return false;
+        check(
+            event.entityPlayer instanceof FakePlayer && network.owner()
+                .equals(event.entityPlayer.getUniqueID())
+                && event.entityPlayer.isSneaking()
+                && event.entityPlayer.getHeldItem()
+                    .getItem() == GtieMod.configurationTool
+                && event.world == base.getWorld()
+                && event.x == base.xCoord
+                && event.y == base.yCoord
+                && event.z == base.zCoord
+                && event.face == ForgeDirection.UP.ordinal(),
+            "unexpected diagnostic click");
+        expectingDiagnostic = false;
+        return true;
     }
 
     private int reportingHosts() {
@@ -212,6 +246,16 @@ final class SurvivalExpansionSmoke {
     // Two distinct packets per stage, same window and no filter.
     private TerminalProtocol previous;
     private int duplicatePages, expandedPages, coldPages;
+    private int nextProgress = 7;
+
+    // The server forwards the tool result so the client can keep the same read-only terminal open.
+    void chat(String text) {
+        String progress = I18n.format("gtie.diagnostic.reporting", nextProgress, 8);
+        if (!text.endsWith(progress)) return;
+        check(!text.contains("gtie.") && progress.contains(nextProgress + "/8"), "localized live progress");
+        System.out.println("GTIE PASS: localized MK I progress " + progress);
+        nextProgress++;
+    }
 
     boolean observe(GuiContainerWrapper window, PageSync sync, TerminalProtocol message, int x, int y, int z,
         boolean depleted) {
@@ -256,6 +300,7 @@ final class SurvivalExpansionSmoke {
                 "branch labels " + i);
         }
         if (cold) {
+            check(nextProgress == 9, "missing live progress in client chat");
             check(count == 9 && expandedPages >= 2, "lost power before expansion");
             if (++coldPages == 2) System.out.println("GTIE Survival: two NO_POWER pages with nine blank EU cells");
             return coldPages >= 2 && depleted && SurvivalClientSmoke.KIT;

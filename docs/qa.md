@@ -332,6 +332,10 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-repai
 
 ### Survival network expansion
 
+For NET-004s the integrated server forwards two actual tool replies from a simulated owner interaction while the terminal stays open. Require localized 7/8 then 8/8 in client chat. In the dedicated quest run check 8/8 with the prerequisite locked, 7/8 after owner replacement or a cable split and 0/8 when disabled. The diagnostic must never grant credit. Both dedicated profiles check sample ages 100 and 101, real chunk unload, denial and unchanged controller EU.
+
+For NET-004t inspect the disconnected NORTH cover in the dedicated two-break scenario. Require the original repair address and no alternate while both links are down. After restoring WEST, deny access to WEST and check that its name and state are absent. Restore access and require WEST and IDLE through the chat codec with no copied EU.
+
 Use `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=expand` in fresh EN/RU/DE directories on the [private display](#survival-client-placement). Keep `repair` as an independent control. Repeat the [cable diagnosis](#survival-cable-diagnosis) through the two recovered IDLE responses. Record the eleven unclaimed timestamps before expanding. Leave the repaired window open.
 
 1. The integrated server supplies seven additional MV Macerators on a second level. Run seven cables east above the repaired cable and two around the west end. Check loaded air before placement. After GT initialization connect six north faces and a second cover on the west face of the first new host. Inject one 128 V packet per new machine, including the last one only when it joins.

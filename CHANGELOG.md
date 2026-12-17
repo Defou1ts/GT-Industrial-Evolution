@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004s shows live progress toward eight reporting machines. Sneak-right-click the MK I with the Configuration Tool. Two covers on one machine count once. Losing power clears live progress and leaves earned quests intact.
+- NET-004t helps diagnose a missing reading. Inspect the affected cover with the tool to see which other face of that machine still reports to the selected MK I. The original fault and cable location remain visible. Both diagnostics support EN/RU/DE.
 - GUI-001z lets you right-click a sensor status to find all sensors in that state on the same MK I. A confirmed cable break still leads to the affected sensors. Available in EN/RU/DE.
 - GUI-001aa lets you retrace up to four searches in the open terminal. Right-click `x` to go back one step with fresh readings. Editing a filter or left-clicking `x` clears the history.
 - GUI-001y adds **2+ covers** to the MV terminal. Find machines with several sensor slots reserved on the same MK I, then narrow the list to one face. Each row keeps its own status, even if the other face has lost its cable.

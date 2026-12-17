@@ -42,7 +42,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     static final int ID = 29300;
     static final String NAME = "gtie.industrial_controller.mk1";
 
-    private static final int EXPANSION_SIZE = 8;
+    static final int EXPANSION_SIZE = 8;
     private static final String IDENTITY = "gtieController";
     // Register once before atlas stitching. GT caches custom icons by path alone.
     private static final ITexture OFF = TextureFactory.of(Textures.BlockIcons.custom(GtieMod.ID, "gtie/controller"));
@@ -296,6 +296,17 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             && tile.isServerSide()
             && tile.getMetaTileEntity() == this
             && GtTelemetryAdapter.ownedMachine(tile.getWorld(), network.controllerPosition(), actor) == tile;
+    }
+
+    /** A tool inspection never fires a milestone or asks the scheduler for a sample. */
+    int expansionProgress(UUID actor) {
+        if (!canConfigure(actor) || !getBaseMetaTileEntity().isAllowedToWork()) return 0;
+        IndustrialNetwork current = network;
+        return current.reportingMachines(
+            actor,
+            GtieMod.TELEMETRY.tick(),
+            EXPANSION_SIZE,
+            sensor -> telemetry.verified(current, sensor) != null);
     }
 
     /** Called only for an unlocked, unfinished expansion task after a paid cable sample. */

@@ -113,6 +113,7 @@ final class ExpansionSmoke {
         if (step == 32) install(hosts[0], ForgeDirection.SOUTH);
         if (step == 40) {
             checkTerminal(7);
+            ToolSmoke.checkReporting(controller, player.getGameProfile(), 7);
             check(!root.hasExpandedNetwork(owner) && !task.isComplete(owner), "duplicate face");
             if (!live) {
                 progress = parent.writeProgressToNBT(new NBTTagCompound(), null);
@@ -126,6 +127,8 @@ final class ExpansionSmoke {
         switch (step) {
             case 48:
                 checkTerminal(8);
+                ToolSmoke.checkReporting(controller, player.getGameProfile(), 8);
+                check(!task.isComplete(owner), "diagnostic credited locked task");
                 check(root.hasExpandedNetwork(owner), "eight fresh readings while locked");
                 parent.setComplete(foreign, System.currentTimeMillis());
                 NetworkMilestone.EXPAND.listener.accept(root, foreign);
@@ -134,6 +137,7 @@ final class ExpansionSmoke {
                 check(parent.isComplete(owner) && !parent.isComplete(foreign), "restore diagnosis");
                 // Change ownership between polls while the cache still contains nine valid EU readings.
                 hosts[6].setOwnerUuid(foreign);
+                ToolSmoke.checkReporting(controller, player.getGameProfile(), 7);
                 NetworkMilestone.EXPAND.listener.accept(root, owner);
                 check(!task.isComplete(owner), "cached foreign host");
                 hosts[6].setOwnerUuid(owner);
@@ -144,12 +148,15 @@ final class ExpansionSmoke {
                 check(root.unbindCable(owner, cable(7)), "split the last machine");
                 break;
             case 61:
+                ToolSmoke.checkReporting(controller, player.getGameProfile(), 7);
                 check(!root.hasExpandedNetwork(owner) && !task.isComplete(owner), "split credited");
                 check(root.bindCable(owner, cable(7)), "restore branch");
                 controller.disableWorking();
                 break;
             case 64:
+                ToolSmoke.checkReporting(controller, player.getGameProfile(), 0);
                 check(!task.isComplete(owner) && !root.hasExpandedNetwork(owner), "unpowered expansion");
+                System.out.println("GTIE PASS: reporting machines 7/8, 8/8, foreign or split 7/8, disabled 0/8");
                 controller.enableWorking();
                 break;
             case 74:

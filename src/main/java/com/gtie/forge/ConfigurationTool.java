@@ -169,13 +169,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 // Keep the inspected face first. Other covers may belong to another controller or be protected.
                 message.appendText(" · ")
                     .appendSibling(new ChatComponentTranslation("gtie.tool.linked_faces", faceName(face)));
+                IChatComponent alternate = null;
                 for (ForgeDirection other : ForgeDirection.VALID_DIRECTIONS) {
                     if (other == face || !(machine.getCoverAtSide(other) instanceof MonitoringCover)
-                        || !editable(player, world, pos, other.ordinal(), stack)
-                        || selected.inspectSensor(actor, pos, other) == null) continue;
+                        || !editable(player, world, pos, other.ordinal(), stack)) continue;
+                    SensorStatus linked = selected.inspectSensor(actor, pos, other);
+                    if (linked == null) continue;
                     message.appendText(", ")
                         .appendSibling(faceName(other));
+                    if (status.reading == null && alternate == null && linked.reading != null) {
+                        alternate = new ChatComponentTranslation(
+                            "gtie.tool.reporting_face",
+                            faceName(other),
+                            stateName(linked.state));
+                    }
                 }
+                if (alternate != null && selected.powerStatus(actor).status == ControllerPower.Status.RUNNING)
+                    message.appendText(" · ")
+                        .appendSibling(alternate);
                 player.addChatComponentMessage(message);
                 return true;
             }
@@ -588,12 +599,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (status.removedCable == null) return repairHint(player, stack, selected, status.sensor);
             return new ChatComponentTranslation("gtie.tool.sensor_split", coordinates(status.removedCable));
         }
-        IChatComponent state = new ChatComponentTranslation(
-            "gtie.terminal." + status.state.name()
-                .toLowerCase(Locale.ROOT));
+        IChatComponent state = stateName(status.state);
         Reading sample = status.reading;
         if (sample == null) return new ChatComponentTranslation("gtie.tool.sensor_status", state);
         return new ChatComponentTranslation("gtie.tool.sensor_reading", state, sample.storedEU, sample.capacityEU);
+    }
+
+    private static IChatComponent stateName(State state) {
+        return new ChatComponentTranslation(
+            "gtie.terminal." + state.name()
+                .toLowerCase(Locale.ROOT));
     }
 
     private static MTEIndustrialController controller(TileEntity tile) {
@@ -626,6 +641,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
             long needed = power.spaceNeeded(root.maxEUInput());
             if (needed > 0) message.appendText(" ")
                 .appendSibling(new ChatComponentTranslation("gtie.power.space", root.maxEUInput(), needed));
+            message.appendText(" ")
+                .appendSibling(
+                    new ChatComponentTranslation(
+                        "gtie.diagnostic.reporting",
+                        root.expansionProgress(player.getUniqueID()),
+                        MTEIndustrialController.EXPANSION_SIZE));
             player.addChatComponentMessage(message);
             return true;
         }

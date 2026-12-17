@@ -253,7 +253,9 @@ public final class SurvivalClientSmoke {
 
     @SubscribeEvent
     public void chat(ClientChatReceivedEvent event) {
-        if (!ACTIONS.contains(Action.OPEN_UNBOUND) || event.message == null) return;
+        if (event.message == null) return;
+        if (EXPAND && repair.expansion != null) repair.expansion.chat(event.message.getUnformattedText());
+        if (!ACTIONS.contains(Action.OPEN_UNBOUND)) return;
         String text = event.message.getUnformattedText();
         if (text.equals(I18n.format("gtie.terminal.setup")) && !text.equals("gtie.terminal.setup")) setupHint = true;
         String position = x + " " + Y + " " + z;
@@ -497,6 +499,7 @@ public final class SurvivalClientSmoke {
     public void interact(PlayerInteractEvent event) {
         if (event.world == null || event.world.isRemote || event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK)
             return;
+        if (EXPAND && repair.expansion != null && repair.expansion.diagnosticClick(event)) return;
         if (confirmed < 0 && WINDOW) {
             SurvivalAssemblerSmoke assembler = quests.assembler();
             check(assembler != null, "unexpected click outside Assembler pickup");
