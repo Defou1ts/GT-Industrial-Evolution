@@ -300,8 +300,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
     private static boolean diagnose(EntityPlayer player, World world, IGregTechTileEntity machine, Pos pos, int side) {
         if (!player.getUniqueID()
             .equals(machine.getOwnerUuid())) return tell(player, "gtie.diagnostic.denied");
-        Reading r = new GtTelemetryAdapter(world, player.getUniqueID())
-            .diagnose(pos, ForgeDirection.getOrientation(side));
+        GtTelemetryAdapter adapter = new GtTelemetryAdapter(world, player.getUniqueID());
+        Reading r = adapter.diagnose(pos, ForgeDirection.getOrientation(side));
         if (r == null) return tell(player, "gtie.diagnostic.unavailable");
         if (machine.getMetaTileEntity() instanceof MTEIndustrialController) {
             MTEIndustrialController root = (MTEIndustrialController) machine.getMetaTileEntity();
@@ -323,7 +323,25 @@ public final class ConfigurationTool extends ServerInteractionItem {
             player.addChatComponentMessage(message);
             return true;
         }
-        return tell(player, r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle", r.storedEU, r.capacityEU);
+        IChatComponent message = new ChatComponentTranslation(
+            r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle",
+            r.storedEU,
+            r.capacityEU);
+        // A cover may be hidden behind a cable. Diagnose only the host, independent of the tool selection.
+        boolean first = true;
+        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) {
+            if (!(machine.getCoverAtSide(face) instanceof MonitoringCover)
+                || !editable(player, world, pos, face.ordinal(), player.getHeldItem())) continue;
+            Node sensor = adapter.sensorAt(pos, face);
+            if (sensor == null || !NetworkSavedData.unreserved(world, sensor)) continue;
+            if (first) message.appendText(" · ")
+                .appendSibling(new ChatComponentTranslation("gtie.tool.unbound_covers", faceName(face)));
+            else message.appendText(", ")
+                .appendSibling(faceName(face));
+            first = false;
+        }
+        player.addChatComponentMessage(message);
+        return true;
     }
 
 }

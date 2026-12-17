@@ -69,7 +69,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int setupStep, extensionStep;
+    private int setupStep, extensionStep, diagnosticStep;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
@@ -173,8 +173,8 @@ public final class ToolSmoke {
             if (extensionStep % 4 == 0) checkExtensions(extensionStep / 4);
             return false;
         }
-        if (ticks == 21 && ++conflictWait <= 4) {
-            if (conflictWait == 4) checkReservedCover();
+        if (ticks == 21 && ++conflictWait <= 8) {
+            if (conflictWait == 4 || conflictWait == 8) checkReservedCover(conflictWait == 8);
             return false;
         }
         if (ticks == 45) {
@@ -191,6 +191,10 @@ public final class ToolSmoke {
             require(
                 controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
                 "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
+        }
+        if (ticks == 53 && faceStep == 16 && ++diagnosticStep <= 8) {
+            if (diagnosticStep == 4 || diagnosticStep == 8) checkUnboundCover(diagnosticStep == 8);
+            return false;
         }
         if (ticks == 53 && faceStep == 16 && ++chargeStep <= 16) {
             checkChargeSearch();
@@ -946,7 +950,44 @@ public final class ToolSmoke {
         }
     }
 
-    private void checkReservedCover() {
+    private void checkUnboundCover(boolean protectedFace) {
+        Snapshot sample = snapshot();
+        long charge = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        owner.deniedFace = protectedFace ? EAST : null;
+        click(owner, x + 3, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+        owner.deniedFace = null;
+        owner.setSneaking(false);
+        IChatComponent wire = IChatComponent.Serializer
+            .func_150699_a(IChatComponent.Serializer.func_150696_a(owner.message));
+        java.util.List<IChatComponent> parts = wire.getSiblings();
+        require(parts.size() == (protectedFace ? 0 : 2), "unbound cover disclosure " + parts);
+        if (!protectedFace) {
+            ChatComponentTranslation label = (ChatComponentTranslation) parts.get(1);
+            require(
+                "gtie.tool.unbound_covers".equals(label.getKey()) && label.getFormatArgs().length == 1
+                    && "gtie.tool.face.5".equals(((ChatComponentTranslation) label.getFormatArgs()[0]).getKey()),
+                "only EAST should lack a binding");
+            click(stranger, x + 3, true, "gtie.diagnostic.denied", 0.5F, 0.5F);
+            require(
+                stranger.args.length == 0 && stranger.message.getSiblings()
+                    .isEmpty(),
+                "visitor saw unbound covers");
+            stranger.setSneaking(false);
+        }
+        require(
+            sample == snapshot() && near.network()
+                .sensorCount() == 2
+                && controller.getStoredEU() == charge
+                && world.getChunkProvider()
+                    .getLoadedChunkCount() == chunks,
+            "cover diagnosis changed network");
+        if (protectedFace)
+            System.out.println("GTIE PASS: unbound EAST only, protected and visitor diagnostics private");
+    }
+
+    private void checkReservedCover(boolean diagnostic) {
         // An offline network owns this exact UUID and face while the selected MK I still lacks a cable.
         NetworkRegistry registry = NetworkSavedData.get(world);
         UUID other = stranger.getUniqueID();
@@ -959,10 +1000,19 @@ public final class ToolSmoke {
         Node sensor = new Node(sensorId, Kind.SENSOR, sensorPos(), ForgeDirection.WEST.flag);
         reserved.bind(other, sensor);
         long stored = controller.getStoredEU();
-        click(owner, x + 3, false, "gtie.tool.sensor_rejected");
+        if (diagnostic) {
+            click(owner, x + 3, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+            owner.setSneaking(false);
+            require(
+                owner.message.getSiblings()
+                    .isEmpty(),
+                "reserved sensor listed as unbound");
+        } else {
+            click(owner, x + 3, false, "gtie.tool.sensor_rejected");
+            require(owner.args.length == 0, "conflicting cover received setup details");
+        }
         require(
-            owner.args.length == 0 && sensorId.equals(cover().nodeId())
-                && controller.getStoredEU() == stored
+            sensorId.equals(cover().nodeId()) && controller.getStoredEU() == stored
                 && registry.find(other, sensor) == reserved
                 && reserved.sensorCount() == 1
                 && root.freeSlots(owner.getUniqueID()).sensors == IndustrialNetwork.MACHINE_LIMIT,

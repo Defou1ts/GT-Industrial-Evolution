@@ -96,6 +96,7 @@ public final class SurvivalClientSmoke {
         PROBE(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         RECONNECT(0, TOOL, Y),
         INSTALL(0, 1, COVER, Y),
+        FIND_COVER(0, 1, TOOL, Y),
         BIND_FULL(0, 1, TOOL, Y),
         BIND_SENSOR(0, 1, TOOL, Y),
         PROBE_CABLE(0, TOOL, Y),
@@ -118,7 +119,11 @@ public final class SurvivalClientSmoke {
         }
 
         boolean onMachine() {
-            return this == INSTALL || this == BIND_FULL || this == BIND_SENSOR;
+            return this == INSTALL || this == FIND_COVER || this == BIND_FULL || this == BIND_SENSOR;
+        }
+
+        boolean sneak() {
+            return this == INSTALL || this == FIND_COVER;
         }
     }
 
@@ -136,13 +141,14 @@ public final class SurvivalClientSmoke {
             actions.remove(Action.PROBE);
             actions.remove(Action.PROBE_CABLE);
             actions.remove(Action.RECONNECT);
+            actions.remove(Action.FIND_COVER);
             actions.remove(Action.BIND_FULL);
         }
         return actions;
     }
 
     private volatile boolean setupHint, cutRequested, located;
-    private volatile int closeHints, fullHints, cableHints, pathHints, extensions;
+    private volatile int closeHints, fullHints, cableHints, pathHints, extensions, unboundCovers;
     private final List<Node> reservedSensors = new ArrayList<>();
     private UUID disconnectedCable;
     private Object originalBinding;
@@ -161,6 +167,12 @@ public final class SurvivalClientSmoke {
         if (text.equals(I18n.format("gtie.terminal.closed_split")) && !text.equals("gtie.terminal.closed_split"))
             closeHints++;
         if (text.equals(I18n.format("gtie.tool.sensors_full")) && text.contains("32")) fullHints++;
+        String diagnostic = I18n.format("gtie.diagnostic.idle", 0, 8192) + " · "
+            + I18n.format("gtie.tool.unbound_covers", I18n.format("gtie.tool.face.2"));
+        if (text.equals(diagnostic) && !text.contains("gtie.")) {
+            unboundCovers++;
+            System.out.println("GTIE PASS: localized hidden cover " + text);
+        }
         String west = I18n.format("gtie.tool.face.4");
         String controller = I18n.format("gtie.tool.neighbor.controller", west);
         String terminal = I18n.format("gtie.tool.neighbor.terminal", I18n.format("gtie.tool.face.5"));
@@ -249,7 +261,7 @@ public final class SurvivalClientSmoke {
                 && event.y == target.y
                 && event.z == z + target.depth
                 && (!target.onMachine() || event.face == ForgeDirection.UP.ordinal())
-                && event.entityPlayer.isSneaking() == (target == Action.INSTALL),
+                && event.entityPlayer.isSneaking() == target.sneak(),
             "server target " + target);
         clicks++;
     }
@@ -412,14 +424,14 @@ public final class SurvivalClientSmoke {
                     reservedSensors.add(offline);
                 }
             }
-            if (action == Action.BIND_FULL) {
+            if (action == Action.FIND_COVER || action == Action.BIND_FULL) {
                 check(
                     network.sensor(sensor) == null && root.freeSlots(owner).sensors == 0
                         && base.getStoredEU() == 0
                         && reservedSensors.stream()
                             .allMatch(n -> network.sensor(n.id) == n),
-                    "full refusal must preserve all reservations");
-                network.unbind(owner, reservedSensors.remove(0).id);
+                    "diagnosis and full refusal must preserve all reservations");
+                if (action == Action.BIND_FULL) network.unbind(owner, reservedSensors.remove(0).id);
             }
             if (bound && clicks <= ACTIONS.indexOf(Action.OPEN_SENSOR) + 1) {
                 Snapshot sample = root.sensorSnapshot(owner, sensor);
@@ -783,6 +795,7 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.BIND_EARLY && pathHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.FIND_COVER && unboundCovers == 0)
             || (ACTIONS.get(sent - 1) == Action.BIND_FULL && fullHints == 0))) return;
         if (emptyChecked && ACTIONS.contains(Action.PROBE)) {
             if (closeHints == 0 || (sent > ACTIONS.indexOf(Action.PROBE) && !located)) return;
@@ -852,7 +865,7 @@ public final class SurvivalClientSmoke {
         }
         if (mc.currentScreen != null || !mc.thePlayer.onGround) return;
         Action action = ACTIONS.get(sent);
-        boolean sneak = action == Action.INSTALL;
+        boolean sneak = action.sneak();
         KeyBinding.setKeyBindState(mc.gameSettings.keyBindSneak.getKeyCode(), sneak);
         if (mc.thePlayer.isSneaking() != sneak) return;
         if (mc.thePlayer.inventory.currentItem != action.slot) {
@@ -860,10 +873,11 @@ public final class SurvivalClientSmoke {
             return;
         }
         int tx = x + action.offset, tz = z + action.depth;
-        // The cable hides NORTH. Aim at the northern strip of the top face on GT's wrenching grid.
+        // The cable hides NORTH. Aim at the top center for diagnosis and at the northern strip for cover edits.
         // In the repair layout the terminal stands in front of the controller.
         boolean top = action.onMachine() || action.y < Y || (REPAIR && action == Action.SELECT);
-        double dx = tx + 0.5 - mc.thePlayer.posX, dz = tz + (action.onMachine() ? 0.125 : 0.5) - mc.thePlayer.posZ;
+        double dx = tx + 0.5 - mc.thePlayer.posX;
+        double dz = tz + (action.onMachine() && action != Action.FIND_COVER ? 0.125 : 0.5) - mc.thePlayer.posZ;
         double dy = action.y + (top ? 1 : 0.5) - mc.thePlayer.posY;
         mc.thePlayer.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         mc.thePlayer.rotationPitch = (float) Math.toDegrees(Math.atan2(-dy, Math.hypot(dx, dz)));
@@ -885,6 +899,7 @@ public final class SurvivalClientSmoke {
         if (ACTIONS.contains(Action.PROBE)) {
             check(pathHints == 1 && extensions == 1, "one setup address and one extension before binding");
             check(cableHints == 1, "one localized junction with the direction to MK I");
+            check(unboundCovers == 1, "one north cover in the local diagnostic");
             check(fullHints == 1, "one localized sensor capacity message");
             System.out.println("GTIE PASS: localized 32-sensor refusal, same installed cover bound on retry");
             check(closeHints == 1 && located && sensorNonce != emptyNonce, "localized closure, probe and fresh window");

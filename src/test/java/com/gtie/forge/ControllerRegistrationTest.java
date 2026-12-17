@@ -120,6 +120,7 @@ public final class ControllerRegistrationTest {
             "gtie.tool.rejected",
             "gtie.tool.sensor_status",
             "gtie.tool.linked_faces",
+            "gtie.tool.unbound_covers",
             "gtie.tool.cable_faces",
             "gtie.tool.can_bind",
             "gtie.tool.cable_none",

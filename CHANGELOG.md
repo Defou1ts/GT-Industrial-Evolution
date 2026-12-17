@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004h lets owners find unbound Monitoring Covers hidden behind cables. Sneak-right-click the center of a GT machine face with the Configuration Tool. The local diagnostic lists unbound sides in EN/RU/DE without changing any link.
 - NET-003l helps an owner who tries to bind a new terminal too early. The Configuration Tool gives the location of a single eligible unbound Data Cable beside the terminal. Bind the line from the MK I, then retry the terminal.
 - NET-003m adds Ready to bind to a connected cable's inspection in EN/RU/DE. It lists nearby cables and terminals by side when the network has space. Right-click the desired block separately to bind it.
 - NET-003k lets the owner identify the block or cover connected to each visible side of a bound Data Cable. Select the MK I and right-click the cable with the Configuration Tool. The reply distinguishes data cables, monitoring covers, terminals and the controller in EN/RU/DE.

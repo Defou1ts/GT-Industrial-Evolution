@@ -37,6 +37,7 @@ gtie.tool.bound=Cable bound.
 gtie.tool.unbound=Cable unbound.
 gtie.tool.rejected=Cannot change this cable. Check ownership, connections and network limits.
 gtie.tool.updating=Updating network connections. Try again shortly.
+gtie.tool.unbound_covers=Unbound Monitoring Covers · %s
 gtie.tool.linked_faces=Linked machine faces · %s
 gtie.tool.can_bind=Ready to bind · %s
 gtie.tool.cable_faces=Connections · %s

@@ -95,6 +95,12 @@ For an unlinked Monitoring Cover the tool uses the result of the actual bind att
 
 Select the MK I and right-click the machine edge by a bound cover. The status applies to the first listed face. The other names identify installed covers bound to the same controller, even if a cable has been disconnected. The server checks at most five additional faces on the loaded host. Each needs edit permission and a live link with the matching owner, UUID, position and face. The tool reuses read-only inspection and sends translatable chat components in one private reply. It does not poll the host or mark a repair. An unfinished traversal still yields the wait message.
 
+## NET-004h
+
+Sneak-right-click the center of a face on an owned GT machine with the Configuration Tool. The normal local diagnostic also lists unbound Monitoring Covers on that machine. Aim at the center because sneaking on an edge can unbind a cover. No controller selection is needed to inspect a machine. The MK I retains its own power diagnostic.
+
+The tool checks at most six sides of the verified host. Each listed side must be editable and have a valid installed sensor with both UUID and face free in the save registry. Offline reservations remain hidden. A full controller can still leave a cover unbound. The list makes no promise of capacity or connectivity. To bind, select an MK I, release Sneak and use the tool on the edge by that cover.
+
 ## DATA-001a
 
 Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Minecraft wraps the payload in the `data` compound in `data/gtie_networks.dat`. No additional file writer or chunk scan runs.
