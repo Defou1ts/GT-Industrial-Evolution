@@ -153,6 +153,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003ad and NET-004q
+
+When the selected MK I has four terminals or 32 sensors, the Configuration Tool first looks for an isolated member of the same type. If that check finds none, a new terminal or installed cover can [identify another owned MK I](qa.md#switch-between-owned-controllers) with room. The message names the exhausted limit and the alternative route. The owner must select the other controller and bind each block explicitly.
+
+`bindAdjacent` can report `FULL` before traversal completes. Require `readyController` on the selected network before looking for an alternative. Reuse the [direct and one-cable checks](#net-003ac-and-net-004p) on the new network, including capacity for both the endpoint and any loose cable. Multiple eligible controllers, reservations on the target or denied access suppress the address. A cover contributes only its installed face. The lookup never changes the current selection, frees a reservation or moves a reading to another network.
+
 ## NET-003ac and NET-004p
 
 After a failed bind with `NO_PATH`, the Configuration Tool can [guide the owner](qa.md#switch-between-owned-controllers) to another MK I through one unbound Data Cable. A terminal needs one eligible adjacent cable. A Monitoring Cover uses only its installed face. The hint gives the MK I position first and the cable position second. Select that controller, bind the cable and retry the original endpoint.
@@ -161,7 +167,7 @@ The registry returns positions for a single eligible route. A direct feed takes 
 
 ## NET-003aa and NET-003ab
 
-When the owner uses the Configuration Tool on an unbound terminal or Data Cable, the selected MK I gets the first binding attempt. Only `NO_PATH` can lead to an alternative controller suggestion. The server checks up to six reciprocal contacts in the registry. A candidate needs a finished traversal, a loaded conductor, space including offline reservations and permission to edit the MK I and both meeting faces.
+When the owner uses the Configuration Tool on an unbound terminal or Data Cable, the selected MK I gets the first binding attempt. On `NO_PATH` the server checks up to six reciprocal contacts in the registry. A candidate needs a finished traversal, a loaded conductor, space including offline reservations and permission to edit the MK I and both meeting faces. See [NET-003ad](#net-003ad-and-net-004q) for the separate terminal limit case.
 
 For a terminal, the owner can select the single eligible MK I and bind the terminal. For a cable, an alternative MK I must also have a confirmed split on another port of that cable. The [existing repair check](#net-003v-and-net-003w) verifies the live target and both faces of the far join. A plain extension gives no repair hint. Multiple qualifying controllers suppress the address, even when each route would work. Multiple contacts to the same controller count once.
 
@@ -173,7 +179,7 @@ After selecting the wrong MK I, use the Configuration Tool on the edge beside a 
 
 ## NET-004o
 
-For an unbound cover, only a verified `NO_PATH` response permits a suggestion to switch. A direct suggestion requires a reachable cable or controller of another owned network with room for the sensor. The indexed lookup checks edit access at the controller and both meeting faces. For an unbound cable see [NET-004p](#net-003ac-and-net-004p). Neither [lookup](qa.md#switch-between-owned-controllers) selects a controller, transfers a binding or polls a machine. The owner must select the indicated MK I and use the tool again.
+For an unbound cover, a verified `NO_PATH` response or [full sensor list](#net-003ad-and-net-004q) can lead to a suggestion to switch. A direct suggestion requires a reachable cable or controller of another owned network with room for the sensor. The indexed lookup checks edit access at the controller and both meeting faces. For an unbound cable see [NET-004p](#net-003ac-and-net-004p). Neither [lookup](qa.md#switch-between-owned-controllers) selects a controller, transfers a binding or polls a machine. The owner must select the indicated MK I and use the tool again.
 
 ## NET-004m
 
@@ -183,7 +189,7 @@ Before selecting an MK I, use the Configuration Tool on the machine edge beside 
 
 When all 32 sensor slots are reserved, trying to bind another Monitoring Cover can identify one isolated cover by machine coordinates and localized face. The hint uses the [same bounded lookup](#net-003x-and-net-003y) as cables and terminals. Each cover has one port. A connection on a different face of the same machine does not disqualify it. A reciprocal declaration facing the cover, even offline, blocks the suggestion.
 
-The selected MK I verifies the registry, loaded host, owner, installed face, cover UUID and live binding after the edit checks. A failed lookup keeps the ordinary capacity message. To free a slot, sneak-right-click the edge beside the suggested face with the Configuration Tool. Release Sneak and retry the original cover. The two interactions use the existing server checks and leave the covers installed.
+The selected MK I verifies the registry, loaded host, owner, installed face, cover UUID and live binding after the edit checks. To free a slot, sneak-right-click the edge beside the suggested face with the Configuration Tool. Release Sneak and retry the original cover. The two interactions use the existing server checks and leave the covers installed.
 
 ## NET-003x and NET-003y
 
@@ -191,7 +197,7 @@ When an authorized binding attempt returns FULL, the Configuration Tool may give
 
 The MK I tracks members without reciprocal contacts as declarations are added or removed. A removal rechecks only the former neighbors. Saved declarations rebuild this index on load. A reciprocal neighbor counts even while its chunk is unloaded. A dirty graph, an offline controller or an unauthorized actor cannot supply an address.
 
-One refusal checks at most eight loaded candidates of the requested kind in isolation order. The tool requires edit access on all six faces, a matching live tile, owner, binding, UUID, position and ports in the selected registry. If none passes, the ordinary full message remains. No chunk loads, traversal steps, polling, save fields or packets are required for this lookup.
+One refusal checks at most eight loaded candidates of the requested kind in isolation order. The tool requires edit access on all six faces, a matching live tile, owner, binding, UUID, position and ports in the selected registry. If neither an isolated member nor an [alternative route](#net-003ad-and-net-004q) qualifies, the ordinary full message remains. No chunk loads, traversal steps, polling, save fields or new packets are required for this lookup.
 
 ## NET-003v and NET-003w
 

@@ -127,6 +127,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         player,
                         terminal ? "gtie.tool.isolated_terminal" : "gtie.tool.isolated_cable",
                         coordinates(spare.pos));
+                    if (terminal && member.binding() == null
+                        && alternativeAtLimit(player, stack, selected, member.node())) return true;
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
                     Node node = member.node();
@@ -186,6 +188,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         "gtie.tool.isolated_sensor",
                         coordinates(spare.pos),
                         faceName(ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(spare.faces))));
+                    Node cover = GtTelemetryAdapter.sensorFacingCable(world, actor, pos, face);
+                    if (alternativeAtLimit(player, stack, selected, cover)) return true;
                     return tell(player, "gtie.tool.sensors_full");
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
@@ -315,16 +319,39 @@ public final class ConfigurationTool extends ServerInteractionItem {
             && liveNeighbor(world, player.getUniqueID(), selected, feed, opposite);
     }
 
+    /** FULL precedes traversal in bindAdjacent. Never advance the selected graph to offer an alternative. */
+    private static boolean alternativeAtLimit(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node endpoint) {
+        if (endpoint == null || selected.readyController(player.getUniqueID()) == null) return false;
+        Route route = eligibleRoute(player, stack, endpoint, endpointCable(player, stack, endpoint), selected);
+        if (route == null) return false;
+        boolean terminal = endpoint.kind == Kind.TERMINAL;
+        return tell(
+            player,
+            terminal ? "gtie.tool.terminal_limit" : "gtie.tool.sensor_limit",
+            routeMessage(terminal, route));
+    }
+
+    private static IChatComponent routeMessage(boolean terminal, Route route) {
+        if (route.cable == null) return new ChatComponentTranslation(
+            terminal ? "gtie.tool.terminal_controller" : "gtie.tool.cover_controller",
+            coordinates(route.controller));
+        return new ChatComponentTranslation(
+            terminal ? "gtie.tool.terminal_via" : "gtie.tool.cover_via",
+            coordinates(route.controller),
+            coordinates(route.cable));
+    }
+
     /** Direct feeds take precedence. For a loose cable, keep any path to the selected MK I first. */
     private static boolean endpointPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Node endpoint) {
         boolean terminal = endpoint.kind == Kind.TERMINAL;
         Node last = endpointCable(player, stack, endpoint);
         Route route = eligibleRoute(player, stack, endpoint, last, selected);
-        if (route != null && route.cable == null) return tell(
-            player,
-            terminal ? "gtie.tool.terminal_controller" : "gtie.tool.cover_controller",
-            coordinates(route.controller));
+        if (route != null && route.cable == null) {
+            player.addChatComponentMessage(routeMessage(terminal, route));
+            return true;
+        }
         if (last == null) return false;
         FreeSlots slots = selected.freeSlots(player.getUniqueID());
         Node first = firstCable(player, stack, selected, last, slots);
@@ -333,12 +360,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
             terminal ? "gtie.tool.terminal_pair" : "gtie.tool.sensor_pair",
             coordinates(first.pos),
             coordinates(last.pos));
-        if (route != null && slots != null && (slots.cables == 0 || !hasFeed(player, stack, selected, last)))
-            return tell(
-                player,
-                terminal ? "gtie.tool.terminal_via" : "gtie.tool.cover_via",
-                coordinates(route.controller),
-                coordinates(route.cable));
+        if (route != null && slots != null && (slots.cables == 0 || !hasFeed(player, stack, selected, last))) {
+            player.addChatComponentMessage(routeMessage(terminal, route));
+            return true;
+        }
         return terminal && tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
     }
 

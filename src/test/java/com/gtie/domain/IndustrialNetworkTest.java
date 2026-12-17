@@ -829,6 +829,46 @@ public final class IndustrialNetworkTest {
             "Manual repair affects only the chosen controller");
     }
 
+    private static void fullControllerAlternatives() {
+        UUID owner = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        IndustrialNetwork selected = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+        IndustrialNetwork next = registry.activate(owner, node(Kind.CONTROLLER, 2, 64, 0, 63));
+        Node terminal = node(Kind.TERMINAL, 1, 64, 0, 63);
+        Node cover = node(Kind.SENSOR, 2, 65, 0, Face.DOWN.mask());
+        for (int i = 0; i < IndustrialNetwork.TERMINAL_LIMIT; i++)
+            selected.bind(owner, node(Kind.TERMINAL, i, 70, 0, 63));
+        for (int i = 0; i < IndustrialNetwork.MACHINE_LIMIT; i++)
+            selected.bind(owner, node(Kind.SENSOR, i, 72, 0, Face.DOWN.mask()));
+        int before = edits[0];
+        check(
+            selected.bindEndpoint(owner, owner, terminal) == BindResult.FULL
+                && selected.bindSensor(owner, owner, cover) == BindResult.FULL
+                && selected.readyController(owner) == null,
+            "Capacity refusal alone does not prove a finished traversal");
+        selected.beginTopologyTick(1);
+        next.beginTopologyTick(1);
+        NetworkRegistry.RouteAccess allow = (network, source, side, feed) -> network != selected;
+        for (Node endpoint : new Node[] { terminal, cover }) {
+            check(
+                selected.isolatedAtLimit(owner, endpoint.kind, n -> true) == null && next.controllerPosition()
+                    .equals(registry.controllerFor(owner, endpoint, allow))
+                    && registry.controllerFor(UUID.randomUUID(), endpoint, allow) == null
+                    && registry.available(endpoint)
+                    && edits[0] == before,
+                "Only the owner sees the available controller");
+        }
+        check(
+            next.bindAdjacentTerminal(owner, owner, terminal) && next.bindAdjacentSensor(owner, owner, cover)
+                && selected.bindEndpoint(owner, owner, terminal) == BindResult.REJECTED
+                && selected.bindSensor(owner, owner, cover) == BindResult.REJECTED
+                && selected.freeSlots(owner).terminals == 0
+                && selected.freeSlots(owner).unloadedSensors == 32
+                && edits[0] == before + 2,
+            "Foreign reservations take precedence over FULL after manual binding");
+    }
+
     private static void endpointRoutes() {
         UUID owner = UUID.randomUUID();
         NetworkRegistry registry = new NetworkRegistry(() -> {});
@@ -2461,6 +2501,7 @@ public final class IndustrialNetworkTest {
         registryReservations();
         controllerLookup();
         switchController();
+        fullControllerAlternatives();
         endpointRoutes();
         terminalLookup();
         liveCables();

@@ -11,6 +11,7 @@ import net.minecraft.world.World;
 
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.BindResult;
+import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -27,6 +28,25 @@ final class SlotRecoverySmoke {
     private final Object original;
     private final Node replacement;
     private final int initial;
+
+    /** Reserve only the remaining endpoint slots of the test's second MK I. */
+    static List<Node> fillEndpoints(IndustrialNetwork network) {
+        UUID owner = network.owner();
+        Pos p = network.controllerPosition();
+        IndustrialNetwork.FreeSlots free = network.freeSlots(owner);
+        List<Node> added = new ArrayList<>();
+        for (int i = 0; i < free.terminals + free.sensors; i++) {
+            boolean terminal = i < free.terminals;
+            Node node = new Node(
+                UUID.randomUUID(),
+                terminal ? Kind.TERMINAL : Kind.SENSOR,
+                new Pos(p.dimension, p.x, p.y + 10 + i, p.z),
+                terminal ? 63 : Face.DOWN.mask());
+            network.bind(owner, node);
+            added.add(node);
+        }
+        return added;
+    }
 
     SlotRecoverySmoke(EntityPlayerMP owner, MTEIndustrialController root, DataCableTile cable, Kind kind) {
         this.owner = owner;

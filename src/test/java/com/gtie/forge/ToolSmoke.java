@@ -80,6 +80,7 @@ public final class ToolSmoke {
     private int branchStep;
     private int slotStep;
     private int controllerStep;
+    private java.util.List<Node> fullNetwork;
     private int sensorSlotStep;
     private Node isolatedNorth, targetEast;
     private final java.util.List<Node> offlineSensors = new java.util.ArrayList<>();
@@ -273,10 +274,13 @@ public final class ToolSmoke {
             checkSlotRecovery(slotStep <= 24 ? Kind.CABLE : Kind.TERMINAL, (slotStep - 1) % 24 + 1);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 204) {
+        if (ticks == 53 && ++controllerStep <= 256) {
             if (controllerStep <= 76) checkOtherController(controllerStep);
             else if (controllerStep <= 136) checkControllerSwitch(controllerStep - 76);
-            else if (controllerStep % 4 == 0) checkBridge((controllerStep - 136) / 4);
+            else if (controllerStep % 4 == 0) {
+                if (controllerStep <= 204) checkBridge((controllerStep - 136) / 4);
+                else checkFullController((controllerStep - 204) / 4);
+            }
             return false;
         }
         if (heldSample != null) {
@@ -429,6 +433,8 @@ public final class ToolSmoke {
                 click(owner, x + 1, false, "gtie.tool.bound");
                 require(far.connected(), "tool rejoin");
                 expect(State.WAITING);
+                // The controller-switch sequence can now cross autosave even without the quest fixture.
+                holdMachineChunk();
                 break;
             case 55:
                 expect(State.IDLE);
@@ -449,6 +455,9 @@ public final class ToolSmoke {
                 require(snapshot() == null, "explicit sensor unbind");
                 break;
             case 65:
+                require(
+                    !unloaded && far.boundTo(owner.getUniqueID(), root) && far.connected(),
+                    "original cable must stay live until the deliberate unload");
                 click(owner, x + 3, false, "gtie.tool.sensor_bound");
                 break;
             case 69:
@@ -476,7 +485,6 @@ public final class ToolSmoke {
                 break;
             case 78:
                 if (quests != null) {
-                    holdMachineChunk();
                     telemetry = quests.beginTelemetry(
                         owner,
                         stranger,
@@ -485,7 +493,7 @@ public final class ToolSmoke {
                 }
                 break;
             case 79:
-                if (quests != null) releaseMachineChunk();
+                releaseMachineChunk();
                 require(!unloaded && fixtureTicket == null, "start independent chunk unload");
                 world.theChunkProviderServer.unloadChunksIfNotNearSpawn((x + 2) >> 4, z >> 4);
                 break;
@@ -1649,16 +1657,92 @@ public final class ToolSmoke {
             System.out.println("GTIE PASS: cover bridge on WEST, manual bind and live EU");
             new TerminalSmoke(owner, stranger, branch).checkUnfilteredPage(State.IDLE, machine(), WEST);
             owner.openContainer = owner.inventoryContainer;
-            require(
-                world.setBlockToAir(x + 2, Y, z + 1) && world.setBlockToAir(x - 3, Y, z)
-                    && world.setBlockToAir(x - 2, Y, z),
-                "remove temporary networks");
             System.out
                 .println("GTIE PASS: terminal bridge, selected path first, ambiguity and denial hidden, live window");
         }
         if (step >= 4 && step <= 13) require(
             far.binding() == null && branch.binding() == null && snapshot() == null,
             "bridge lookup changed a binding");
+    }
+
+    private void checkFullController(int step) {
+        UUID actor = owner.getUniqueID();
+        DataCableTile input = DataCableTile.loadedAt(world, x - 3, Y, z);
+        IndustrialNetwork other = input.network();
+        String mk = x + " " + Y + " " + z;
+        if (step == 1) {
+            // Four working terminals, two touching the MK I and two touching its cable.
+            for (int i = 0; i < IndustrialNetwork.TERMINAL_LIMIT; i++) {
+                int tx = x - 2 - i / 2, tz = z + (i % 2 == 0 ? 1 : -1);
+                place(new ItemStack(GtieMod.terminal), tx, tz);
+                NetworkTile tile = NetworkTile.loadedAt(world, tx, Y, tz, Kind.TERMINAL);
+                require(
+                    tile.bind(actor, other) == IndustrialNetwork.BindResult.BOUND && tile.connected(),
+                    "working terminal");
+            }
+            require(
+                SlotRecoverySmoke.fillEndpoints(other)
+                    .size() == 32,
+                "all sensor slots reserved");
+            fullNetwork = other.boundNodes();
+            clickAt(owner, x + 2, z + 1, true, "gtie.tool.terminal_unbound", 0.5F, 0.5F);
+        } else if (step == 2) click(owner, x + 3, true, "gtie.tool.sensor_unbound");
+        else if (step == 3) {
+            click(owner, x - 2, false, "gtie.tool.selected");
+            require(java.util.Arrays.equals(owner.args, new Object[] { 255, 0, 0 }), "full selected controller");
+            place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x + 1, z + 1);
+        } else if (step == 4 || step == 5 || step == 6) {
+            if (step > 4) {
+                owner.deniedX = x + 2;
+                owner.deniedFace = step == 5 ? SOUTH : EAST;
+            }
+            if (step == 6) checkRouteHint(owner, x + 3, z, "gtie.tool.sensors_full");
+            else checkRouteHint(owner, x + 2, z + 1, "gtie.tool.terminals_full");
+            owner.deniedX = null;
+            owner.deniedFace = null;
+            if (step == 4) require(world.setBlockToAir(x + 1, Y, z + 1), "remove competing controller");
+        } else if (step == 7) checkRouteHint(
+            owner,
+            x + 2,
+            z + 1,
+            "gtie.tool.terminal_limit",
+            new ChatComponentTranslation("gtie.tool.terminal_controller", mk));
+        else if (step == 8) checkRouteHint(
+            owner,
+            x + 3,
+            z,
+            "gtie.tool.sensor_limit",
+            new ChatComponentTranslation("gtie.tool.cover_controller", mk));
+        else if (step == 9) click(owner, x - 3, false, "gtie.tool.link_ok");
+        else if (step == 10) checkSlots(254, 32, 4);
+        else if (step == 11) click(owner, x + 3, false, "gtie.tool.sensor_bound");
+        else if (step == 12) clickAt(owner, x + 2, z + 1, false, "gtie.tool.terminal_bound", 0.5F, 0.5F);
+        require(
+            other.boundNodes()
+                .equals(fullNetwork) && input.connected()
+                && fullNetwork.stream()
+                    .filter(n -> n.kind == Kind.TERMINAL)
+                    .allMatch(n -> other.connected(n.id)),
+            "all four live terminals and 32 reservations preserved");
+        if (step >= 3 && step <= 10) require(branch.binding() == null && snapshot() == null, "manual switch required");
+        if (step == 13) {
+            expect(State.IDLE);
+            require(
+                branch.boundTo(actor, root) && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "current endpoint network");
+            checkSensorStatus("idle");
+            System.out.println("GTIE PASS: full sensor network, denied join hidden, 32 reservations and fresh WEST EU");
+            new TerminalSmoke(owner, stranger, branch).checkUnfilteredPage(State.IDLE, machine(), WEST);
+            owner.openContainer = owner.inventoryContainer;
+            for (Node node : fullNetwork) if (node.kind == Kind.TERMINAL)
+                require(world.setBlockToAir(node.pos.x, Y, node.pos.z), "remove test terminal");
+            require(
+                world.setBlockToAir(x + 2, Y, z + 1) && world.setBlockToAir(x - 3, Y, z)
+                    && world.setBlockToAir(x - 2, Y, z),
+                "remove temporary networks");
+            System.out
+                .println("GTIE PASS: fifth terminal, four live bindings, ambiguity and denial hidden, live window");
+        }
     }
 
     private void checkNewCoverFeed(int step) {

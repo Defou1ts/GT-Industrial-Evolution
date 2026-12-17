@@ -122,6 +122,8 @@ public final class AssetTest {
                     || key.equals("gtie.tool.other_controller")
                     || key.equals("gtie.tool.cover_controller")
                     || key.equals("gtie.tool.terminal_controller")
+                    || key.equals("gtie.tool.terminal_limit")
+                    || key.equals("gtie.tool.sensor_limit")
                     || key.equals("gtie.tool.repair_controller")
                     || key.equals("gtie.tool.sensor_status")
                     || key.equals("gtie.tool.linked_faces")
