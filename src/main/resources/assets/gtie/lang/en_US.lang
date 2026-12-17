@@ -72,6 +72,7 @@ gtie.tool.terminal_unbound=Terminal disconnected.
 gtie.tool.terminal_rejected=Check terminal ownership, connection and the four-terminal limit.
 gtie.tool.terminal_cable=No path to the MK I. Check the unbound Data Cable at %s. Bind cables in order from the MK I, then retry the terminal.
 gtie.tool.cable_first=Bind the Data Cable at %s first, then bind this cable.
+gtie.tool.terminal_pair=Bind the Data Cable at %s first, then the one at %s. Now bind this terminal.
 gtie.tool.sensor_pair=Bind the Data Cable at %s first, then the one at %s. Try the cover again.
 gtie.tool.no_path=No path to the MK I. Bind adjacent cables starting at the controller, then try this block again.
 gtie.tool.cables_full=All 256 cable slots are reserved. Sneak-right-click an unused cable with the tool to unlink it.

@@ -136,6 +136,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.sensor_cable")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.power.space")
+                    || key.equals("gtie.tool.terminal_pair")
                     || key.equals("gtie.tool.sensor_pair")) arguments = 2;
                 String[] values = new String[arguments];
                 for (int i = 0; i < arguments; i++) values[i] = "<arg" + i + ">";

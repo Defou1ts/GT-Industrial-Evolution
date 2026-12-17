@@ -153,6 +153,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003s and NET-003t
+
+After selecting an MK I, use the Configuration Tool on a terminal with two unbound cables in the way. The ordinary [terminal hint](#net-003l-and-net-003m) identifies a single adjacent cable. If only one more cable can link it to the selected network, the tool gives both positions in order from the MK I. The [two-cable checks](#net-003p-and-net-004j) apply, including two available cable slots and three distinct node identities. Otherwise the owner still gets the existing advice about the last accessible cable or the generic path message.
+
+Before selecting a controller, use the tool on a new terminal with one unbound cable next to it. A direct controller lookup takes priority. Two eligible direct controllers stop the lookup. With no direct match, the owner can locate one eligible MK I through a single adjacent unbound cable. The server checks the terminal and cable ports and permissions, then at most six indexed cable contacts. Both the terminal and cable must fit, including offline reservations. The same MK I reached twice counts once. The owner still selects it in person. Neither hint changes a binding, spends EU, advances the traversal or loads a chunk.
+
 ## NET-003p and NET-004j
 
 Select an MK I, then try to bind the second of two new cables. On an authorized `NO_PATH` the Configuration Tool names the first cable if it is the only neighbor that can complete the connection. Trying the Monitoring Cover facing the second cable instead gives both positions in order from the MK I. Each step still requires a separate click and server validation.

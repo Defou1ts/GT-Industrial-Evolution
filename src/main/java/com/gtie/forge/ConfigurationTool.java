@@ -117,7 +117,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case FULL:
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
-                    if (terminal) return terminalPathHint(player, stack, member);
+                    if (terminal) return terminalPathHint(player, stack, selected, member.node());
                     Node first = firstCable(player, stack, selected, member.node());
                     if (first != null) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
                     return tell(player, "gtie.tool.no_path");
@@ -184,9 +184,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (member != null
                 && (member.binding() != null || NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, node.kind) != member))
                 return null;
-            return NetworkSavedData.controllerFor(world, actor, node, (candidate, side, conductor) -> {
+            Node cable = node.kind == Kind.TERMINAL ? terminalCable(player, stack, node) : null;
+            return NetworkSavedData.controllerFor(world, actor, node, cable, (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
-                return root != null && accessibleFeed(player, stack, root, node, side, conductor);
+                return root != null && accessibleFeed(player, stack, root, source, side, conductor);
             });
         }
         Pos target = network.linkedController(actor, node);
@@ -266,18 +267,26 @@ public final class ConfigurationTool extends ServerInteractionItem {
             && liveNeighbor(world, player.getUniqueID(), selected, feed, opposite);
     }
 
-    private static boolean terminalPathHint(EntityPlayer player, ItemStack stack, NetworkTile tile) {
-        Node terminal = tile.node();
-        if (!NetworkSavedData.unreserved(player.worldObj, terminal)) return tell(player, "gtie.tool.no_path");
+    private static boolean terminalPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node terminal) {
+        Node last = terminalCable(player, stack, terminal);
+        if (last == null) return tell(player, "gtie.tool.no_path");
+        Node first = firstCable(player, stack, selected, last);
+        if (first != null && !first.id.equals(terminal.id))
+            return tell(player, "gtie.tool.terminal_pair", coordinates(first.pos), coordinates(last.pos));
+        return tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
+    }
+
+    private static Node terminalCable(EntityPlayer player, ItemStack stack, Node terminal) {
+        if (!NetworkSavedData.unreserved(player.worldObj, terminal)) return null;
         Node candidate = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             Node other = unboundNeighbor(player, stack, terminal, side, true);
             if (other == null) continue;
-            if (candidate != null) return tell(player, "gtie.tool.no_path");
+            if (candidate != null) return null;
             candidate = other;
         }
-        if (candidate == null) return tell(player, "gtie.tool.no_path");
-        return tell(player, "gtie.tool.terminal_cable", coordinates(candidate.pos));
+        return candidate;
     }
 
     /** Read only loaded, reciprocal ports. A missing live link alone does not rule out an offline reservation. */

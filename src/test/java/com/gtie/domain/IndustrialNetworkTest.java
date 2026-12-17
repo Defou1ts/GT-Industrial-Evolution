@@ -719,7 +719,7 @@ public final class IndustrialNetworkTest {
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
         IndustrialNetwork first = registry.activate(owner, root);
         Node gap = node(Kind.CABLE, 1, 64, 0, 63);
-        NetworkRegistry.RouteAccess allow = (network, side, conductor) -> true;
+        NetworkRegistry.RouteAccess allow = (network, source, side, conductor) -> true;
         check(
             first.readyController(owner) == null && registry.controllerFor(owner, gap, allow) == null,
             "Lookup cannot start a pending traversal");
@@ -743,8 +743,8 @@ public final class IndustrialNetworkTest {
                 && first.topologyReady(),
             "Second path to the same root");
         check(
-            root.pos.equals(registry.controllerFor(owner, gap, allow)) && root.pos
-                .equals(registry.controllerFor(owner, gap, (n, side, feed) -> side == Face.WEST && feed == root)),
+            root.pos.equals(registry.controllerFor(owner, gap, allow)) && root.pos.equals(
+                registry.controllerFor(owner, gap, (n, source, side, feed) -> side == Face.WEST && feed == root)),
             "Deduplicate accessible paths and skip denied contacts");
         Node other = node(Kind.CONTROLLER, 2, 64, 0, 63);
         IndustrialNetwork second = registry.activate(owner, other);
@@ -753,7 +753,7 @@ public final class IndustrialNetworkTest {
             registry.controllerFor(owner, gap, allow) == null && registry.available(gap),
             "Two eligible controllers must not choose by iteration order");
         check(
-            other.pos.equals(registry.controllerFor(owner, gap, (n, side, feed) -> n == second)),
+            other.pos.equals(registry.controllerFor(owner, gap, (n, source, side, feed) -> n == second)),
             "Only the authorized network is a choice");
         second.deactivate();
         check(root.pos.equals(registry.controllerFor(owner, gap, allow)), "Ignore cold controller");
@@ -777,6 +777,61 @@ public final class IndustrialNetworkTest {
         check(
             registry.controllerFor(owner, node(Kind.CABLE, 1, 64, 0, 63), allow) == null,
             "Reserved position cannot borrow a nearby controller");
+    }
+
+    private static void terminalLookup() {
+        UUID owner = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork network = registry.activate(owner, root);
+        Node via = node(Kind.CABLE, 1, 64, 0, 63);
+        Node terminal = node(Kind.TERMINAL, 2, 64, 0, Face.WEST.mask());
+        NetworkRegistry.RouteAccess allow = (n, source, side, feed) -> true;
+        check(registry.controllerFor(owner, terminal, via, allow) == null, "Pending network");
+        network.beginTopologyTick(1);
+        check(
+            root.pos.equals(
+                registry.controllerFor(
+                    owner,
+                    terminal,
+                    via,
+                    (n, source, side, feed) -> source == via && side == Face.WEST && feed == root))
+                && registry.available(via)
+                && registry.available(terminal)
+                && edits[0] == 1,
+            "New terminal can locate a controller through a cable without binding");
+        check(
+            registry.controllerFor(UUID.randomUUID(), terminal, via, allow) == null
+                && registry.controllerFor(owner, terminal, via, (n, source, side, feed) -> false) == null,
+            "Owner and live access required");
+        check(
+            registry.controllerFor(owner, terminal, node(Kind.CABLE, 1, 64, 0, Face.WEST.mask()), allow) == null
+                && registry.controllerFor(owner, node(Kind.TERMINAL, 2, 64, 0, Face.EAST.mask()), via, allow) == null
+                && registry.controllerFor(owner, new Node(terminal.id, Kind.CABLE, terminal.pos, 63), via, allow)
+                    == null,
+            "Both ends need reciprocal ports and a terminal");
+        check(
+            registry.controllerFor(owner, terminal, new Node(terminal.id, Kind.CABLE, via.pos, 63), allow) == null
+                && registry.controllerFor(owner, node(Kind.TERMINAL, 3, 64, 0, 63), via, allow) == null,
+            "No duplicate identity or distant bridge");
+        Node other = node(Kind.CONTROLLER, 1, 65, 0, 63);
+        registry.activate(owner, other)
+            .beginTopologyTick(1);
+        check(registry.controllerFor(owner, terminal, via, allow) == null, "Two choices behind cable");
+        registry.remove(owner, other);
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT; i++)
+            network.bind(owner, node(Kind.CABLE, 10 + i, 70, 0, 63));
+        check(
+            network.topologyReady() && registry.controllerFor(owner, terminal, via, allow) == null,
+            "Offline cables reserve capacity");
+        for (Node member : network.boundNodes()) if (member.kind == Kind.CABLE) network.unbind(owner, member.id);
+        for (int i = 0; i < IndustrialNetwork.TERMINAL_LIMIT; i++)
+            network.bind(owner, node(Kind.TERMINAL, 10 + i, 64, 0, 63));
+        check(
+            network.topologyReady() && registry.controllerFor(owner, terminal, via, allow) == null
+                && root.pos.equals(registry.controllerFor(owner, via, allow)),
+            "Offline terminals reserve capacity");
     }
 
     private static void registryReservations() {
@@ -2025,6 +2080,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         controllerLookup();
+        terminalLookup();
         liveCables();
         terminalRecovery();
         terminalCableProbe();

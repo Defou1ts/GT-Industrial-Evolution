@@ -75,7 +75,7 @@ public final class ToolSmoke {
     private Object branchBinding;
     private byte[] missingQuery;
     private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep;
-    private Tester lookupPlayer, selectingPlayer;
+    private Tester lookupPlayer, selectingPlayer, terminalPlayer;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private NBTTagCompound cableTag;
     private Object farBinding;
@@ -287,6 +287,8 @@ public final class ToolSmoke {
                 break;
             case 17:
                 checkSlots(256, 32, 4);
+                terminalPlayer = freshOwner();
+                click(terminalPlayer, x, false, "gtie.tool.selected");
                 break;
             case 21:
                 installSensor();
@@ -974,6 +976,7 @@ public final class ToolSmoke {
             .getLoadedChunkCount();
         long charge = controller.getStoredEU();
         click(owner, x - 2, false, step == 1 ? "gtie.tool.terminal_cable" : "gtie.tool.no_path");
+        if (step < 8) checkNewTarget(x - 2, step == 1, owner.deniedFace);
         Object[] expected = step == 1 ? new Object[] { (x - 1) + " " + Y + " " + z } : new Object[0];
         require(
             java.util.Arrays.equals(owner.args, expected) && owner.message.getSiblings()
@@ -1009,6 +1012,7 @@ public final class ToolSmoke {
 
     private void checkGap(int step) {
         UUID actor = owner.getUniqueID();
+        if (step == 0) place(new ItemStack(GtieMod.terminal), x + 2, z - 1);
         NetworkRegistry registry = NetworkSavedData.get(world);
         IndustrialNetwork network = registry.networks()
             .stream()
@@ -1061,6 +1065,26 @@ public final class ToolSmoke {
         int free = network.freeSlots(actor).cables;
         if (step == 5 || step == 6) require(free == 1, "only one cable fits");
         String first = (x + 1) + " " + Y + " " + z, last = (x + 2) + " " + Y + " " + z;
+        NetworkTile end = NetworkTile.loadedAt(world, x + 2, Y, z - 1, Kind.TERMINAL);
+        boolean pair = step == 0 || step == 8;
+        terminalPlayer.deniedFace = denied;
+        clickAt(
+            terminalPlayer,
+            x + 2,
+            z - 1,
+            false,
+            pair ? "gtie.tool.terminal_pair" : "gtie.tool.terminal_cable",
+            0.5F,
+            0.5F);
+        require(
+            java.util.Arrays.equals(terminalPlayer.args, pair ? new Object[] { first, last } : new Object[] { last })
+                && terminalPlayer.message.getSiblings()
+                    .isEmpty()
+                && end != null
+                && end.binding() == null
+                && registry.available(end.node())
+                && network.freeSlots(actor).terminals == 4,
+            "private terminal order " + step);
         boolean sensor = step == 0 || step == 1 || step == 6;
         if (sensor) click(owner, x + 3, false, step == 0 ? "gtie.tool.sensor_pair" : "gtie.tool.sensor_cable");
         else click(owner, x + 2, false, step == 8 ? "gtie.tool.cable_first" : "gtie.tool.no_path");
@@ -1086,6 +1110,10 @@ public final class ToolSmoke {
         if (step == 2 || step == 3) near.readFromNBT(original);
         if (step == 4) for (int i = 2; i >= 0; i--) require(world.setBlockToAir(x + i, Y, z + 1), "clear detour");
         for (Node node : offline) network.unbind(actor, node.id);
+        if (step == 8) {
+            require(world.setBlockToAir(x + 2, Y, z - 1), "clear temporary terminal");
+            System.out.println("GTIE PASS: ordered terminal hints and unselected lookup, reservations and access");
+        }
         if (step == 8) System.out.println(
             "GTIE PASS: ordered cable and cover hints, protected, closed, foreign, ambiguous, capacity and reserved");
         if (step == 8) System.out
@@ -1614,11 +1642,16 @@ public final class ToolSmoke {
     }
 
     private void click(Tester player, int target, boolean sneak, String expected, float hitX, float hitZ) {
+        clickAt(player, target, z, sneak, expected, hitX, hitZ);
+    }
+
+    private void clickAt(Tester player, int target, int targetZ, boolean sneak, String expected, float hitX,
+        float hitZ) {
         player.last = null;
         player.setSneaking(sneak);
         ItemStack held = player.getHeldItem();
         boolean handled = player.theItemInWorldManager
-            .activateBlockOrUseItem(player, world, held, target, Y, z, 1, hitX, 1, hitZ);
+            .activateBlockOrUseItem(player, world, held, target, Y, targetZ, 1, hitX, 1, hitZ);
         require(
             handled && java.util.Objects.equals(expected, player.last),
             "tick " + ticks + " expected " + expected + " got " + player.last);

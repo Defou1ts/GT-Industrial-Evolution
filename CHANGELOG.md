@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003s shows the owner both Data Cable positions in binding order when a new terminal is two unbound cables from the selected MK I. Bind the cables separately, then retry the terminal.
+- NET-003t lets the owner locate the MK I from a new terminal across one unbound cable before selecting a controller. The tool checks access and space for both blocks. Both hints support EN/RU/DE.
 - NET-003q lets the owner locate the only available MK I from an unbound cable, terminal or Monitoring Cover. Right-click with an unselected Configuration Tool. If several controllers qualify, choose one manually.
 - NET-003r lists nearby cables, terminals and Monitoring Covers ready to bind when selecting the MK I. Both hints use EN/RU/DE and leave binding to the owner.
 - NET-003p shows the owner which Data Cable to bind first when a click skips one link to the selected MK I. The tool gives coordinates only for a single usable route with room for both cables.

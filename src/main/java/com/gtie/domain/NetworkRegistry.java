@@ -48,11 +48,16 @@ public final class NetworkRegistry {
     @FunctionalInterface
     public interface RouteAccess {
 
-        boolean allows(IndustrialNetwork network, Face side, Node conductor);
+        boolean allows(IndustrialNetwork network, Node source, Face side, Node conductor);
     }
 
     /** Six indexed contacts at most. A second route to the same controller is not another choice. */
     public Pos controllerFor(UUID actor, Node candidate, RouteAccess access) {
+        return controllerFor(actor, candidate, null, access);
+    }
+
+    /** Only a terminal without a direct choice may look across one verified, still unbound cable. */
+    public Pos controllerFor(UUID actor, Node candidate, Node cable, RouteAccess access) {
         if (candidate == null || candidate.kind == Kind.CONTROLLER || !available(candidate)) return null;
         IndustrialNetwork match = null;
         for (Face side : Face.values()) {
@@ -63,11 +68,27 @@ public final class NetworkRegistry {
             if (network == null || network == match
                 || network.extensionFeed(actor, candidate, side) != conductor
                 || !network.hasRoom(candidate.kind)
-                || !access.allows(network, side, conductor)) continue;
+                || !access.allows(network, candidate, side, conductor)) continue;
             if (match != null) return null;
             match = network;
         }
-        return match == null ? null : match.controllerPosition();
+        if (match != null) return match.controllerPosition();
+        if (candidate.kind != Kind.TERMINAL || cable == null
+            || cable.kind != Kind.CABLE
+            || candidate.id.equals(cable.id)) return null;
+        for (Face side : Face.values()) {
+            if ((candidate.faces & side.mask()) != 0 && (cable.faces & side.opposite()
+                .mask()) != 0
+                && candidate.pos.adjacent(side)
+                    .equals(cable.pos)) {
+                return controllerFor(
+                    actor,
+                    cable,
+                    (network, source, face, feed) -> network.hasRoom(Kind.TERMINAL)
+                        && access.allows(network, source, face, feed));
+            }
+        }
+        return null;
     }
 
     public IndustrialNetwork activate(UUID owner, Node root) {
