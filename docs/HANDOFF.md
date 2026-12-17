@@ -737,11 +737,22 @@ Previous [0a63e80](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/0a
 
 JDK 21 passed 737 network and 13 milestone assertions. With 32 sensors and simulated identity checks, the count stopped after eight successes. The 7/8 case checked all 32 and measured 33.034 µs p95 over 10,000 domain calls after 3,000 warmups. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections.
 
+## MK I fault location and direct cable repair · 17 December 2026
+
+Previous [7c9dcdf](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/7c9dcdfe962ffd1c6627b97db943f95edc3ceabc) passed 6/6, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50167015491) after a dependency retry and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50167023078). Completed in [30e4870](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/30e4870423b478531fea1dae41461fb0675cb651) for draft #12. Keep #4 and #8 open. Check both events on the published head.
+
+- **NET-004u**. Below 8/8, sneak-right-click the running MK I with the Configuration Tool to locate one machine with no reporting face. Dedicated checks covered 7/8 with a disconnected DOWN cover, hidden changed-owner, protected and unloaded hosts, WEST reporting despite a NORTH split, expiry at tick age 101 and cleared advice on recovery.
+- **NET-004v**. At a confirmed direct cut, RU/DE/EN clients received the NORTH host address and the exact gap. Placement and binding changed to binding alone once the cable existed. Denying access to the loose cable or its feed suppressed the action. The first test incorrectly expected a direct fix for an upstream cut. Corrected that assertion and tested the direct cut separately.
+
+[Dev batch](qa.md#survival-network-expansion) 22:36–22:54 UTC. Both loopback dedicated profiles passed seven recipes each and the BQ profile passed twelve tasks. Three stopped Survival saves matched both inventories, 21 node IDs, 456 paid ticks and 12 unclaimed completions. Simulated tool clicks and supplied machines. No saved format or packet changes. All processes stopped. Existing dev warnings include 122 missing textures, IC2 rubber GT-ERR-01, cape downloads and OpenGL 1282.
+
+JDK 21 passed 756 network and 13 milestone assertions. The lookup verified at most 32 simulated identities across 32 stale hosts, stopping at the first valid host. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. About 62 MiB remained on disk. Plan more isolated storage for QA-001b.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004u · locate a machine missing from the live count** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). Below 8/8, let the owner diagnose the MK I to locate one loaded machine whose verified covers have all stopped reporting. Show its address and reason in EN/RU/DE. A disconnected NORTH face must not flag a machine with a reporting WEST face. Verify that repairs remove the hint, inaccessible or unverified targets stay hidden and inspection cannot refresh a sample, force a chunk, spend EU or grant credit.
+**NET-004w · locate an upstream repair from the MK I** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). If a silent host’s first cable is intact but the next link was cut, let the owner find the upstream gap without visiting the host. Require a verified reciprocal path through the still-bound cable, a confirmed cut, free capacity, loaded editable endpoints and a live feed. Check the WEST fixture, suppress ambiguous or inaccessible routes and remove the hint after recovery. Keep polling, EU, BQ and bindings unchanged.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
