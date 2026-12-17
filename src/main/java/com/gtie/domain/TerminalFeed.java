@@ -1,5 +1,8 @@
 package com.gtie.domain;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage.Row;
 
@@ -8,14 +11,26 @@ public final class TerminalFeed {
 
     public static final long TIMEOUT_MS = 5000;
     private static final long REQUEST_INTERVAL_MS = 200;
+    private static final int HISTORY_LIMIT = 4;
     private TerminalProtocol latest;
     private TerminalQuery desired = TerminalQuery.ALL, confirmed = TerminalQuery.ALL, pending;
     private long receivedAt, sentAt;
     private boolean sent;
     private int target = -1;
-    // One return point per open window. Never keep rows, power or quest evidence in history.
-    private TerminalQuery previous;
-    private int previousPage, restoring = -1;
+    private int restoring = -1;
+    private final Deque<ReturnPoint> history = new ArrayDeque<>();
+
+    // Window-local navigation only. Get fresh rows and power from the server on every return.
+    private static final class ReturnPoint {
+
+        final TerminalQuery query;
+        final int page;
+
+        ReturnPoint(TerminalQuery query, int page) {
+            this.query = query;
+            this.page = page;
+        }
+    }
 
     public synchronized void receive(TerminalProtocol next, long now) {
         if (next == null) return;
@@ -76,32 +91,47 @@ public final class TerminalFeed {
 
     public synchronized void select(TerminalQuery query) {
         if (query == null) return;
-        previous = null;
+        history.clear();
         restoring = -1;
         target = -1;
         desired = query;
+    }
+
+    /** Follow the status the player saw. A refresh may change EU without changing the selected state. */
+    public synchronized boolean focusState(int slot, Row shown, long now) {
+        Row current = detailTarget(slot, now);
+        if (shown == null || current == null
+            || current.state != shown.state
+            || current.x != shown.x
+            || current.y != shown.y
+            || current.z != shown.z
+            || current.face != shown.face
+            || current.removedCable != null
+            || shown.removedCable != null
+            || (current.state == State.NO_POWER && latest.power.status == ControllerPower.Status.READY)) return false;
+        return focus(TerminalQuery.of("", current.state), now);
     }
 
     /** Follow a visible row. A manual edit or reset starts a new search instead. */
     public synchronized boolean focus(TerminalQuery query, long now) {
         if (query == null || query.equals(desired) || target >= 0 || pending != null || visible(now) == null)
             return false;
-        previous = confirmed;
-        previousPage = latest.page.index;
+        if (history.size() == HISTORY_LIMIT) history.removeFirst();
+        history.addLast(new ReturnPoint(confirmed, latest.page.index));
         desired = query;
         return true;
     }
 
     public synchronized boolean canReturn(long now) {
-        return previous != null && target < 0 && pending == null && visible(now) != null;
+        return !history.isEmpty() && target < 0 && pending == null && visible(now) != null;
     }
 
     public synchronized boolean back(long now) {
         if (!canReturn(now)) return false;
-        desired = previous;
-        previous = null;
+        ReturnPoint previous = history.removeLast();
+        desired = previous.query;
         // Queries return page zero. Wait for its fresh count before requesting a later page.
-        if (previousPage > 0) restoring = previousPage;
+        if (previous.page > 0) restoring = previous.page;
         return true;
     }
 

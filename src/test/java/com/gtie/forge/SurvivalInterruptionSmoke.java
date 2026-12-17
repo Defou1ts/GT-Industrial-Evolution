@@ -8,6 +8,7 @@ import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.ModularContainer;
 import com.gtie.domain.IndustrialNetwork.State;
@@ -29,6 +30,7 @@ final class SurvivalInterruptionSmoke {
     private long lastVisibleEU, lastSeen;
     private int warnings;
     private boolean recovered;
+    private Interactable status;
 
     void attach(EntityPlayerMP owner) {
         player = owner;
@@ -66,6 +68,8 @@ final class SurvivalInterruptionSmoke {
             // Include any page already in flight when the second active reading arrived.
             lastSeen = PageSync.now();
             lastVisibleEU = row.stored;
+            status = (Interactable) SurvivalPagesSmoke
+                .checkStateHint(window, translated("help.active"), translated("focus_state"));
             withholding = true;
             return;
         }
@@ -88,6 +92,8 @@ final class SurvivalInterruptionSmoke {
     void missing(GuiContainerWrapper window, PageSync sync) {
         long now = PageSync.now();
         check(sync != null && !recovered && hiddenEU > 0 && sync.feed.interrupted(now), "connection timeout");
+        check(status.onMousePressed(1) == Interactable.Result.IGNORE, "interrupted status search");
+        SurvivalPagesSmoke.checkStateHint(window);
         SurvivalFilterSmoke.blank(window, "interrupted");
         List<String> text = labels(window);
         check(

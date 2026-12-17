@@ -31,6 +31,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 
 import com.cleanroommc.modularui.api.widget.IWidget;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.ModularContainer;
 import com.cleanroommc.modularui.widgets.TextWidget;
@@ -1283,7 +1284,7 @@ public final class SurvivalClientSmoke {
                     page.sequence == 2 && sync.feed.query()
                         .equals(TerminalQuery.ALL),
                     "restored unfiltered split");
-                SurvivalPagesSmoke.checkStateHint(
+                TextWidget<?> splitStatus = SurvivalPagesSmoke.checkStateHint(
                     window,
                     hint,
                     SurvivalPagesSmoke.expectedOffset(false),
@@ -1295,6 +1296,7 @@ public final class SurvivalClientSmoke {
                 System.out.println("GTIE PASS: break tooltip " + hint + " " + SurvivalPagesSmoke.expectedOffset(false));
                 System.out.println("GTIE Survival: two " + translated("disconnected") + " pages with blank EU");
                 Minecraft.getMinecraft().thePlayer.closeScreen();
+                SurvivalPagesSmoke.checkNoRepairCopy((Interactable) splitStatus);
                 sensorWindow = null;
                 replacing = true;
             }

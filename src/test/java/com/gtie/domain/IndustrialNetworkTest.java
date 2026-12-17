@@ -1792,6 +1792,77 @@ public final class IndustrialNetworkTest {
         check(!feed.canReturn(6302), "Manual reset drops the return point");
     }
 
+    private static void statusNavigation() {
+        TerminalFeed feed = new TerminalFeed();
+        TerminalPage.Row idle = new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 15, 128);
+        TerminalPage.Row refreshed = new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 31, 128);
+        TerminalPage.Row cold = new TerminalPage.Row(2, 65, 0, 2, State.NO_POWER, -1, -1);
+        java.util.function.Function<TerminalPage.Row, TerminalPage> single = row -> new TerminalPage(
+            0,
+            1,
+            java.util.Collections.singletonList(row));
+        for (TerminalPage.Row changed : new TerminalPage.Row[] { new TerminalPage.Row(3, 65, 0, 2, State.IDLE, 15, 128),
+            new TerminalPage.Row(2, 65, 0, 4, State.IDLE, 15, 128), cold }) {
+            feed.receive(new TerminalProtocol(51, 0, single.apply(changed)), 0);
+            check(!feed.focusState(0, idle, 1) && feed.request(1) == null, "Replaced row cannot select prior state");
+        }
+        feed.receive(new TerminalProtocol(51, 0, single.apply(cold), ControllerPower.read(true, false, 128)), 5);
+        check(!feed.focusState(0, cold, 6), "Waiting for the first paid tick");
+        TerminalPage.Row split = new TerminalPage.Row(
+            2,
+            65,
+            0,
+            2,
+            State.DISCONNECTED,
+            -1,
+            -1,
+            -1,
+            new TerminalPage.Location(new Pos(0, 2, 65, -1)));
+        feed.receive(new TerminalProtocol(51, 0, single.apply(split)), 7);
+        check(!feed.focusState(0, split, 8), "Cable action takes precedence");
+        TerminalPage page = single.apply(refreshed);
+        feed.receive(new TerminalProtocol(51, 0, page), 10);
+        check(!feed.focusState(0, idle, 5010) && !feed.canReturn(5010), "No expired status shortcut");
+        feed.receive(new TerminalProtocol(51, 0, page), 5020);
+        TerminalQuery byState = TerminalQuery.of("", State.IDLE);
+        check(
+            !feed.focusState(1, idle, 5020) && feed.focusState(0, idle, 5020)
+                && !feed.focusState(0, idle, 5020)
+                && feed.visible(5020) == null
+                && byState.equals(TerminalProtocol.requestedQuery(feed.request(5020), 51, 0)),
+            "Fresh EU, same state");
+        feed.receive(new TerminalProtocol(51, 1, page), 5030);
+        check(!feed.focusState(0, idle, 5030), "No self-navigation");
+        // Five actions in all. The oldest return point must drop out.
+        TerminalQuery host = TerminalQuery.of(idle.coordinates(), null);
+        TerminalQuery face = TerminalQuery.select(idle.coordinates(), Filter.ALL, Face.NORTH);
+        TerminalQuery[] route = { byState, host, face, byState, host };
+        int seq = 1;
+        for (int i = 1; i < route.length; i++) {
+            long now = 5020 + seq * 200;
+            check(feed.focus(route[i], now) && !feed.back(now) && feed.request(now) != null, "Nested focus");
+            feed.receive(new TerminalProtocol(51, ++seq, page), now + 1);
+        }
+        for (int i = route.length - 2; i >= 0; i--) {
+            long now = 5020 + seq * 200;
+            check(
+                feed.back(now) && !feed.back(now)
+                    && feed.visible(now) == null
+                    && route[i].equals(TerminalProtocol.requestedQuery(feed.request(now), 51, seq)),
+                "Return once to each recent query in reverse order");
+            feed.receive(new TerminalProtocol(51, ++seq, page), now + 1);
+        }
+        check(
+            !feed.back(6900) && feed.query()
+                .equals(byState),
+            "History stops after four returns");
+        check(feed.focus(host, 6900) && feed.request(7020) != null, "Focus after return");
+        feed.receive(new TerminalProtocol(51, ++seq, page), 7030);
+        check(feed.focus(face, 7040), "Second level before manual edit");
+        feed.select(host);
+        check(feed.visible(7041) != null && !feed.canReturn(7041), "Manual selection clears all levels");
+    }
+
     private static void terminalSelectors(TerminalProtocol initial) {
         for (State state : State.values()) {
             TerminalQuery single = TerminalQuery.of("", state);
@@ -2678,6 +2749,7 @@ public final class IndustrialNetworkTest {
         terminalPages();
         terminalCharge();
         sharedCoverHosts();
+        statusNavigation();
         terminalRecipeObservation();
         terminalCoordinates();
         sensorFaces();

@@ -415,7 +415,15 @@ Right-click the disconnected status after its tooltip shows a break. The same ho
 
 The server checks up to 32 declarations in the authorized network before pagination. Only a verified DISCONNECTED row with current repair evidence can match. The coordinates never select a world lookup. Ordinary searches continue to match host addresses. Repaired or unconfirmed rows drop out on refresh. The existing send path records quest observations only for rows actually sent.
 
-After following a machine, cover or break, right-click the reset button to return. The client retains one previous query and page index in that window. A new focus replaces the return point. A manual edit or left-click reset discards it. The client requests the original query first. If the previous page still exists, it requests that page after the usual cooldown. The intermediate first page stays hidden. A reduced result set falls back to the last available page. No row data, permissions or quest state are stored for the return.
+After following a machine, cover or break, right-click the reset button to return. The client requests the original query first. If the previous page still exists, it requests that page after the usual cooldown. The intermediate first page stays hidden. A reduced result set falls back to the last available page.
+
+## GUI-001z and GUI-001aa
+
+Hover over a status and right-click to find all sensors in that state on this MK I. This clears coordinate and face constraints. A confirmed cable break retains its own copy and search actions. While the controller awaits its first paid tick, the waiting hint takes precedence over a NO_POWER shortcut. A STALE report has a searchable state and no EU. A window that stops receiving updates loses its actions after five seconds.
+
+The status shortcut rechecks the open container, slot, address, face, state and absence of a confirmed break. A new balance alone leaves it usable. The same selection cannot add another return point. All searches use existing selectors and server permission checks.
+
+Right-click `x` once per step to retrace up to four searches in the current window. Keep only each query and page index. A fifth step drops the oldest entry. A manual edit or left-click reset clears the entire history. Each return waits for fresh data. See the [two-page check](qa.md#searching-across-two-pages).
 
 ## CONTENT-001c
 

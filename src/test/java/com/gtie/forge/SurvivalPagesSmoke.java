@@ -177,7 +177,7 @@ final class SurvivalPagesSmoke {
         } else if (step == 2) {
             check(message.page.total == 1 && target.equals(search.getText()), "focus from page two");
             back(window, sync);
-        } else if (step == 4) {
+        } else if (step == 4 || step == 9) {
             check(
                 message.page.index == 1 && message.page.total == 17
                     && target.equals(
@@ -190,14 +190,53 @@ final class SurvivalPagesSmoke {
                     && !sync.feed.canReturn(PageSync.now()),
                 "only show page two after restoring the original query");
             checkEnergy(window, -1);
-            System.out
-                .println("GTIE PASS: restored page two after machine focus without exposing the intermediate page");
+            if (step == 4) {
+                System.out
+                    .println("GTIE PASS: restored page two after machine focus without exposing the intermediate page");
+                Interactable status = (Interactable) checkStateHint(
+                    window,
+                    translated("help.no_power"),
+                    translated("focus_state"));
+                check(
+                    status.onMousePressed(1) == Interactable.Result.SUCCESS && sync.display() == null
+                        && status.onMousePressed(1) == Interactable.Result.IGNORE,
+                    "one state search from page two");
+                SurvivalFilterSmoke.blank(window, "updating");
+                return false;
+            }
+            System.out.println(
+                "GTIE PASS: page two -> NO_POWER -> machine -> NO_POWER -> page two, " + translated("focus_state"));
             press(button(window, translated("all")), 1);
             press(button(window, translated("no_reading")), 1);
             SurvivalFilterSmoke.blank(window, "updating");
+        } else if (step == 5 || step == 7) {
+            check(
+                sync.feed.query()
+                    .equals(TerminalQuery.of("", State.NO_POWER))
+                    && search.getText()
+                        .isEmpty()
+                    && message.page.index == 0
+                    && message.page.total == 17
+                    && message.page.rows.stream()
+                        .allMatch(r -> r.state == State.NO_POWER && !r.hasReading()),
+                "network-wide state results without EU");
+            button(window, translated("no_power"));
+            Interactable status = (Interactable) checkStateHint(window, translated("help.no_power"));
+            check(status.onMousePressed(1) == Interactable.Result.IGNORE, "no recursive state search");
+            if (step == 5) follow(window, sync, 0, "focus");
+            else back(window, sync);
+        } else if (step == 6) {
+            check(
+                message.page.total == 1 && search.getText()
+                    .equals(first.coordinates())
+                    && message.page.rows.get(0)
+                        .coordinates()
+                        .equals(first.coordinates()),
+                "machine inside state search");
+            back(window, sync);
         } else {
             check(
-                step == 5 && message.page.total == 0 && message.power.status == ControllerPower.Status.LOW_POWER,
+                step == 10 && message.page.total == 0 && message.power.status == ControllerPower.Status.LOW_POWER,
                 "no empty matches after MK I stops");
             button(window, translated("empty_buffer"));
             SurvivalFilterSmoke.blank(window, "no_matches");
@@ -489,15 +528,20 @@ final class SurvivalPagesSmoke {
     }
 
     static void checkRepairedState(GuiContainerWrapper window) {
-        checkNoRepairCopy((Interactable) checkStateHint(window, translated("help.idle")));
+        Interactable status = (Interactable) checkStateHint(window, translated("help.idle"), translated("focus_state"));
+        checkNoCableAddress(status);
     }
 
-    private static void checkNoRepairCopy(Interactable cell) {
+    static void checkNoRepairCopy(Interactable cell) {
         check(cell.onMousePressed(1) == Interactable.Result.IGNORE, "old break selected");
-        if (!CLIPBOARD) return;
-        GuiScreen.setClipboardString("untouched");
+        checkNoCableAddress(cell);
+    }
+
+    private static void checkNoCableAddress(Interactable cell) {
+        if (CLIPBOARD) GuiScreen.setClipboardString("untouched");
         check(
-            cell.onMousePressed(0) == Interactable.Result.IGNORE && "untouched".equals(GuiScreen.getClipboardString()),
+            cell.onMousePressed(0) == Interactable.Result.IGNORE
+                && (!CLIPBOARD || "untouched".equals(GuiScreen.getClipboardString())),
             "old repair location copied");
     }
 

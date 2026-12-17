@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001z lets you right-click a sensor status to find all sensors in that state on the same MK I. A confirmed cable break still leads to the affected sensors. Available in EN/RU/DE.
+- GUI-001aa lets you retrace up to four searches in the open terminal. Right-click `x` to go back one step with fresh readings. Editing a filter or left-clicking `x` clears the history.
 - GUI-001y adds **2+ covers** to the MV terminal. Find machines with several sensor slots reserved on the same MK I, then narrow the list to one face. Each row keeps its own status, even if the other face has lost its cable.
 - NET-004r shows how many machines have reservations and how many extra slots their other covers use when you select the MK I with the Configuration Tool. The hint appears only when a machine uses more than one slot. Both features support EN/RU/DE.
 - NET-003ae lets you find the MK I a loose cable can reconnect when the selected MK I already has 256 cables. Select the indicated controller and bind the cable yourself. All existing links stay in place.

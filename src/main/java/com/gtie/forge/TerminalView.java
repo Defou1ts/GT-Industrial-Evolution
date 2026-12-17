@@ -69,6 +69,13 @@ final class TerminalView {
 
     private TerminalView() {}
 
+    private static boolean currentWindow(PageSync sync) {
+        EntityClientPlayerMP player = Minecraft.getMinecraft().thePlayer;
+        return sync.isValid() && player != null
+            && player.openContainer == sync.getSyncManager()
+                .getContainer();
+    }
+
     private static final class Search extends TextFieldWidget {
 
         private final PageSync sync;
@@ -127,12 +134,19 @@ final class TerminalView {
         }
 
         boolean focus(TerminalQuery query) {
-            if (!sync.feed.focus(query, PageSync.now())) return false;
+            if (!currentWindow(sync) || !sync.feed.focus(query, PageSync.now())) return false;
+            showQuery();
+            return true;
+        }
+
+        boolean focusState(int slot, Row shown) {
+            if (!currentWindow(sync) || !sync.feed.focusState(slot, shown, PageSync.now())) return false;
             showQuery();
             return true;
         }
 
         boolean reset(int button) {
+            if (!currentWindow(sync)) return false;
             if (button == 0) sync.feed.select(TerminalQuery.ALL);
             else if (button != 1 || !sync.feed.back(PageSync.now())) return false;
             showQuery();
@@ -382,12 +396,7 @@ final class TerminalView {
         }
 
         private TerminalProtocol target(long now) {
-            Minecraft mc = Minecraft.getMinecraft();
-            if (!sync.isValid() || mc.thePlayer == null
-                || mc.thePlayer.openContainer != sync.getSyncManager()
-                    .getContainer())
-                return null;
-            return sync.feed.controllerDetails(now);
+            return currentWindow(sync) ? sync.feed.controllerDetails(now) : null;
         }
 
         @Override
@@ -421,7 +430,7 @@ final class TerminalView {
             this.search = search;
             tooltipDynamic(t -> {
                 long now = PageSync.now();
-                Row current = sync.feed.detailTarget(slot, now);
+                Row current = currentWindow(sync) ? sync.feed.detailTarget(slot, now) : null;
                 if (!sameBreak(current)) feedback = null;
                 shown = null;
                 if (current == null) return;
@@ -443,6 +452,11 @@ final class TerminalView {
                     IKey.lang(
                         "gtie.terminal.help." + current.state.name()
                             .toLowerCase(Locale.ROOT)));
+                if (!sync.feed.query()
+                    .equals(TerminalQuery.of("", current.state))) {
+                    shown = current;
+                    t.addLine(IKey.lang("gtie.terminal.focus_state"));
+                }
             }).tooltipAutoUpdate(true);
         }
 
@@ -454,7 +468,8 @@ final class TerminalView {
 
         // The slot may have been refreshed, filtered or repaired since the tooltip was drawn.
         private boolean sameBreak(Row current) {
-            return shown != null && current != null
+            return shown != null && shown.removedCable != null
+                && current != null
                 && current.state == State.DISCONNECTED
                 && current.removedCable != null
                 && current.face == shown.face
@@ -469,7 +484,7 @@ final class TerminalView {
         @Override
         public Result onMousePressed(int button) {
             if (button != 0 && button != 1) return Result.IGNORE;
-            Row current = sync.feed.detailTarget(slot, PageSync.now());
+            Row current = currentWindow(sync) ? sync.feed.detailTarget(slot, PageSync.now()) : null;
             if (sameBreak(current)) {
                 String cable = current.removedCable.coordinates();
                 if (button == 0) return copy(cable);
@@ -479,6 +494,10 @@ final class TerminalView {
                     return Result.SUCCESS;
                 }
                 return Result.IGNORE;
+            }
+            if (button == 1 && search.focusState(slot, shown)) {
+                shown = null;
+                return Result.SUCCESS;
             }
             shown = null;
             feedback = null;

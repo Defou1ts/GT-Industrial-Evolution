@@ -98,7 +98,7 @@ final class SurvivalStaleSmoke {
                 "stale page age " + lastAge + " -> " + row.staleTicks);
             lastAge = row.staleTicks;
             String hint = I18n.format("gtie.terminal.sample_age", lastAge);
-            SurvivalPagesSmoke.checkStateHint(window, hint, translated("help.stale"));
+            SurvivalPagesSmoke.checkStateHint(window, hint, translated("help.stale"), translated("focus_state"));
             SurvivalPagesSmoke.checkEnergy(window, -1);
             System.out.println("GTIE PASS: stale tooltip " + hint);
             SurvivalPagesSmoke.checkBlocked(window, 0);
@@ -110,7 +110,7 @@ final class SurvivalStaleSmoke {
                         && last.stored - row.stored >= (PAUSE + 1) * SurvivalRecipeSmoke.COST,
                     "fresh EU after stale pages");
                 check(row.staleTicks == -1, "age cleared on first fresh sample");
-                SurvivalPagesSmoke.checkStateHint(window, translated("help.active"));
+                SurvivalPagesSmoke.checkStateHint(window, translated("help.active"), translated("focus_state"));
                 recovered = true;
                 System.out.println(
                     "GTIE Survival: " + repeated
