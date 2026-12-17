@@ -594,11 +594,22 @@ JDK 21 passed 617 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK
 
 **QA-001b partial, 08:55–09:02 UTC.** The [official dedicated 2.9.0 pack](qa.md#gtnh-290-with-gtnl) with GTNL 0.2.7, GTNLLib 1.1.6, BQAPI 1.1.3 and the reobfuscated 4eca4d0 JAR reached Done twice on loopback. Both launches loaded 300 mods, registered MK I 29300 at tier 2 and seven GTIE recipes, saved and stopped cleanly. Cape download TLS errors and microblock warnings remain. The second run used a restored copy of the first empty Survival world. All 466 backup files matched SHA-256. Seed, spawn, mod list, all eight GTIE registry mappings and the parsed BQ database (4007 quests, 49 lines) matched after restart. The clock advanced from tick 1 to 1434. The warmed server reported 20 TPS and 1.018 ms/tick **without players**. This was a same-build recovery. Full client, one authenticated login and reconnect, BQ sync and TPS under load, unaided Survival and a backed-up upgrade of a populated current save remain open.
 
+## Terminal setup from the far end · 17 December 2026
+
+Previous head [244d933](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/244d9335ea3dc3b35231b7f8b08c0b7fc939c432) passed 6/6, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50016377679) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50016386137).
+
+- **NET-003s** completed in [06d088b](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/06d088b308f01ab0cda8aa61e23db9dce1b3ea28). With the MK I selected, the owner got both positions in order at a new terminal. Separate uses of the tool bound the lower cable, upper cable and terminal. Free cable slots went from 256 to 255 to 254. The terminal used one of four slots. Removing the temporary branch restored 255 and four.
+- **NET-003t** completed in the same commit. Before selection, a new terminal located the single MK I through one unbound cable. The cable remained free and a separate click was required to select the MK I. Ambiguous, unauthorized or unavailable connections gave no controller address. Keep #3 open.
+
+Dev game batch 09:43–09:52 UTC. The loopback dedicated server with Forge fake players checked protection, competing paths, reservations, EU, chunk counts, unload and repair, seven recipes and twelve BQ tasks. Integrated Survival with supplied equipment confirmed both messages and 29 actions per language in RU/EN/DE. Both saved inventories, four node UUIDs, seven spare cables and the tool matched. All game processes stopped. Dev logs still show 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 625 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 26 JUnit tests, reobfuscation and both JAR checks. No save or packet format change. Last full-pack dedicated test remains the empty-world run above on 4eca4d0. Keep QA-001b open for the GTNL client, one owner's authenticated login and reconnect, BQ sync, TPS with a player, a populated save upgrade with backup and unaided Survival.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003s · connect a terminal across two unbound cables** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). The early terminal hint names only the cable beside it. When that cable also needs a first link to the selected MK I, show both cable positions in binding order on a unique eligible route. Keep the single-cable case and require permission, capacity and loaded reciprocal ports. Verify EN/RU/DE and manual binding with no additional slot or EU debit.
+**NET-003u · repair a previously bound terminal** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When two unbound replacement cables link an isolated terminal to the selected MK I, let its owner find a verified repair route without unlinking the terminal. Preserve the confirmed single-break hint. Show an order only for a unique live route, check both slots and permissions and never present a proposed route as a recorded break. Verify separate cable bindings restore the same terminal UUID and only consume cable slots.
 
 ## Batched QA queue
 
