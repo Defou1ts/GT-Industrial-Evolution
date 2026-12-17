@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004m lets the owner find a single eligible MK I through the unbound Data Cable facing a new Monitoring Cover. Use the Configuration Tool on the edge beside the cover before selecting a controller. Selection and binding remain manual.
+- NET-004l helps the owner free a sensor slot when all 32 are taken. The Configuration Tool can now identify an isolated Monitoring Cover by machine coordinates and face. Sneak-right-click the machine edge beside that cover to unlink it without removing it, then retry the original cover. Available in EN/RU/DE.
 - NET-003x helps the owner find an isolated Data Cable when all 256 cable slots are taken. Use the Configuration Tool to sneak-right-click the suggested cable, then retry the original binding.
 - NET-003y helps the owner free one of four terminal slots by locating a terminal without connections. Both hints require edit access, preserve offline reservations and leave the decision to the owner. Available in EN/RU/DE.
 - NET-003v lets the owner probe an isolated Data Cable with the Configuration Tool to find the order for binding one or two replacement cables. The tool still lists local connections and gives a known break priority.

@@ -115,18 +115,17 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case BOUND:
                     return tell(player, terminal ? "gtie.tool.terminal_bound" : "gtie.tool.bound");
                 case FULL:
-                    Pos spare = selected.isolatedAtLimit(actor, terminal ? Kind.TERMINAL : Kind.CABLE, node -> {
+                    Node spare = selected.isolatedAtLimit(actor, terminal ? Kind.TERMINAL : Kind.CABLE, node -> {
                         Pos p = node.pos;
                         if (!editableOnAllSides(player, stack, p)) return false;
                         NetworkTile tileAtSlot = NetworkTile.loadedAt(world, p.x, p.y, p.z, node.kind);
                         return tileAtSlot != null && tileAtSlot.boundTo(actor, selected)
-                            && node.matches(tileAtSlot.node())
-                            && tileAtSlot.network() == NetworkSavedData.declared(world, actor, node);
+                            && node.matches(tileAtSlot.node());
                     });
                     if (spare != null) return tell(
                         player,
                         terminal ? "gtie.tool.isolated_terminal" : "gtie.tool.isolated_cable",
-                        coordinates(spare));
+                        coordinates(spare.pos));
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
                     if (terminal) return terminalPathHint(player, stack, selected, member.node());
@@ -170,6 +169,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case BOUND:
                     return tell(player, "gtie.tool.sensor_bound");
                 case FULL:
+                    Node spare = selected
+                        .isolatedAtLimit(actor, Kind.SENSOR, node -> editableOnAllSides(player, stack, node.pos));
+                    if (spare != null) return tell(
+                        player,
+                        "gtie.tool.isolated_sensor",
+                        coordinates(spare.pos),
+                        faceName(ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(spare.faces))));
                     return tell(player, "gtie.tool.sensors_full");
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
@@ -196,7 +202,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (member != null
                 && (member.binding() != null || NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, node.kind) != member))
                 return null;
-            Node cable = node.kind == Kind.TERMINAL ? terminalCable(player, stack, node) : null;
+            Node cable = node.kind == Kind.CABLE ? null : endpointCable(player, stack, node);
             return NetworkSavedData.controllerFor(world, actor, node, cable, (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
                 return root != null && accessibleJoin(player, stack, root, source, side, conductor);
@@ -290,7 +296,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     private static boolean terminalPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Node terminal) {
-        Node last = terminalCable(player, stack, terminal);
+        Node last = endpointCable(player, stack, terminal);
         if (last == null) return tell(player, "gtie.tool.no_path");
         Node first = firstCable(player, stack, selected, last);
         if (first != null && !first.id.equals(terminal.id))
@@ -298,8 +304,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
     }
 
-    private static Node terminalCable(EntityPlayer player, ItemStack stack, Node terminal) {
-        return NetworkSavedData.unreserved(player.worldObj, terminal) ? adjacentCable(player, stack, terminal) : null;
+    private static Node endpointCable(EntityPlayer player, ItemStack stack, Node endpoint) {
+        return NetworkSavedData.unreserved(player.worldObj, endpoint) ? adjacentCable(player, stack, endpoint) : null;
     }
 
     private static Node adjacentCable(EntityPlayer player, ItemStack stack, Node endpoint) {

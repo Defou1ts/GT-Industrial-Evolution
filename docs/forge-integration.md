@@ -153,6 +153,16 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-004m
+
+Before selecting an MK I, use the Configuration Tool on the machine edge beside an unbound Monitoring Cover. If there is no direct feed, the [terminal lookup](#net-003s-and-net-003t) can now follow one unbound Data Cable facing that specific cover. The matching sensor and cable slots must both be available. Terminal capacity does not affect a cover. The owner receives the existing localized controller address only for one eligible MK I. Select it explicitly, then bind the cable and cover.
+
+## NET-004l
+
+When all 32 sensor slots are reserved, trying to bind another Monitoring Cover can identify one isolated cover by machine coordinates and localized face. The hint uses the [same bounded lookup](#net-003x-and-net-003y) as cables and terminals. Each cover has one port. A connection on a different face of the same machine does not disqualify it. A reciprocal declaration facing the cover, even offline, blocks the suggestion.
+
+The selected MK I verifies the registry, loaded host, owner, installed face, cover UUID and live binding after the edit checks. A failed lookup keeps the ordinary capacity message. To free a slot, sneak-right-click the edge beside the suggested face with the Configuration Tool. Release Sneak and retry the original cover. The two interactions use the existing server checks and leave the covers installed.
+
 ## NET-003x and NET-003y
 
 When an authorized binding attempt returns FULL, the Configuration Tool may give the position of an isolated cable or terminal of the same type. The owner can inspect it, sneak-right-click it to unlink, then retry the original block. No automatic release, remote edit or item transfer occurs.

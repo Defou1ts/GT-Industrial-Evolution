@@ -141,6 +141,7 @@ public final class AssetTest {
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.power.space")
                     || key.equals("gtie.tool.terminal_pair")
+                    || key.equals("gtie.tool.isolated_sensor")
                     || key.equals("gtie.tool.repair_pair")
                     || key.equals("gtie.tool.sensor_pair")) arguments = 2;
                 String[] values = new String[arguments];

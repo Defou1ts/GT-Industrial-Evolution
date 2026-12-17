@@ -56,7 +56,7 @@ public final class NetworkRegistry {
         return controllerFor(actor, candidate, null, access);
     }
 
-    /** Only a terminal without a direct choice may look across one verified, still unbound cable. */
+    /** A terminal or cover without a direct choice may look across one verified, still unbound cable. */
     public Pos controllerFor(UUID actor, Node candidate, Node cable, RouteAccess access) {
         if (candidate == null || candidate.kind == Kind.CONTROLLER || !available(candidate)) return null;
         IndustrialNetwork match = null;
@@ -73,9 +73,8 @@ public final class NetworkRegistry {
             match = network;
         }
         if (match != null) return match.controllerPosition();
-        if (candidate.kind != Kind.TERMINAL || cable == null
-            || cable.kind != Kind.CABLE
-            || candidate.id.equals(cable.id)) return null;
+        if (candidate.conducts() || cable == null || cable.kind != Kind.CABLE || candidate.id.equals(cable.id))
+            return null;
         for (Face side : Face.values()) {
             if ((candidate.faces & side.mask()) != 0 && (cable.faces & side.opposite()
                 .mask()) != 0
@@ -84,7 +83,7 @@ public final class NetworkRegistry {
                 return controllerFor(
                     actor,
                     cable,
-                    (network, source, face, feed) -> network.hasRoom(Kind.TERMINAL)
+                    (network, source, face, feed) -> network.hasRoom(candidate.kind)
                         && access.allows(network, source, face, feed));
             }
         }

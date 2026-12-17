@@ -471,7 +471,7 @@ public final class IndustrialNetwork {
             joined = true;
             isolated.remove(other);
         }
-        if (!joined && (node.kind == Kind.CABLE || node.kind == Kind.TERMINAL)) isolated.add(node);
+        if (!joined && node.kind != Kind.CONTROLLER) isolated.add(node);
         queueRejoin(node);
         if (registry != null) registry.added(this, node);
         if (node.kind == Kind.SENSOR) sensors.add(node.id);
@@ -490,8 +490,7 @@ public final class IndustrialNetwork {
         isolated.remove(node);
         for (Face face : Face.values()) {
             Node other = reciprocalNeighbor(node, face);
-            if (other != null && (other.kind == Kind.CABLE || other.kind == Kind.TERMINAL)
-                && !hasDeclaredNeighbor(other)) isolated.add(other);
+            if (other != null && other.kind != Kind.CONTROLLER && !hasDeclaredNeighbor(other)) isolated.add(other);
         }
         pending.remove(node);
         if (registry != null) registry.removed(this, node);
@@ -508,18 +507,16 @@ public final class IndustrialNetwork {
     }
 
     /** Only suggest a manual unlink after a full refusal. Never advance traversal or release a reservation. */
-    public Pos isolatedAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
-        if ((kind != Kind.CABLE && kind != Kind.TERMINAL) || dirty
-            || !controllerLoaded()
-            || !canEdit(actor)
-            || hasRoom(kind)) return null;
+    public Node isolatedAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
+        if (kind == null || kind == Kind.CONTROLLER || dirty || !controllerLoaded() || !canEdit(actor) || hasRoom(kind))
+            return null;
         int remainingChecks = SLOT_HINT_PROBES;
         for (Node node : isolated) {
             if (node.kind != kind || !loaded.contains(node.id)) continue;
             boolean visible = accessible.test(node);
             // An access hook can invalidate the live member or its neighbors.
             if (dirty) return null;
-            if (visible) return node.pos;
+            if (visible) return node;
             if (--remainingChecks == 0) break;
         }
         return null;

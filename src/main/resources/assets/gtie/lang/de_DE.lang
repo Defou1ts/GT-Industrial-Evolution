@@ -65,6 +65,7 @@ gtie.tool.sensor_disabled=Sensor offline. Schalte den gewählten MK I ein, um di
 gtie.tool.sensor_shortfall=Sensor offline. Dem gewählten MK I fehlen %s EU für den nächsten Tick.
 gtie.tool.sensor_bound=Überwachungsabdeckung verbunden.
 gtie.tool.sensor_unbound=Überwachungsabdeckung getrennt.
+gtie.tool.isolated_sensor=Alle 32 Sensorplätze sind belegt. Abdeckung ohne Anschluss bei %s (%s). Löse die Bindung per Schleich-Rechtsklick mit dem Werkzeug auf die Maschinenkante an der Abdeckung. Versuche es dann hier erneut.
 gtie.tool.sensors_full=Alle 32 Sensorplätze sind belegt. Löse einen ungenutzten Sensor per Schleich-Rechtsklick mit dem Werkzeug auf die Maschinenkante an der Abdeckung. Versuche es dann hier erneut.
 gtie.tool.sensor_rejected=Sensor konnte nicht konfiguriert werden. Prüfe die installierte Abdeckung und den gewählten MK I.
 gtie.tool.sensor_cable=Prüfe das Datenkabel bei %s. Verbinde es oder prüfe mit dem Werkzeug am Kabel den Weg zum MK I.

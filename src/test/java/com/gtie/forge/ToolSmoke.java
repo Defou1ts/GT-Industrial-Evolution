@@ -79,12 +79,15 @@ public final class ToolSmoke {
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
     private int slotStep;
+    private int sensorSlotStep;
+    private Node isolatedNorth, targetEast;
+    private final java.util.List<Node> offlineSensors = new java.util.ArrayList<>();
     private SlotRecoverySmoke slots;
     private Node offlineContact;
     private NBTTagCompound cableTag;
     private Object farBinding;
     private boolean unloaded, reloaded;
-    private ForgeChunkManager.Ticket repairTicket;
+    private ForgeChunkManager.Ticket fixtureTicket;
     private boolean denyItem, denyBlock;
 
     ToolSmoke(WorldServer world, QuestSmoke quests) {
@@ -138,6 +141,24 @@ public final class ToolSmoke {
     private boolean fixtureChunk(ChunkEvent event) {
         return event.world == world && event.getChunk().xPosition == (x + 2) >> 4
             && event.getChunk().zPosition == z >> 4;
+    }
+
+    // Only the disposable fake-player fixture has no real player to keep the machine loaded across saves.
+    private void holdMachineChunk() {
+        require(fixtureTicket == null && world.blockExists(x + 2, Y, z), "hold only a loaded fixture");
+        Object mod = Loader.instance()
+            .getIndexedModList()
+            .get(GtieMod.ID)
+            .getMod();
+        ForgeChunkManager.setForcedChunkLoadingCallback(mod, (tickets, level) -> {});
+        fixtureTicket = ForgeChunkManager.requestTicket(mod, world, ForgeChunkManager.Type.NORMAL);
+        require(fixtureTicket != null, "disposable fixture ticket");
+        ForgeChunkManager.forceChunk(fixtureTicket, new ChunkCoordIntPair((x + 2) >> 4, z >> 4));
+    }
+
+    private void releaseMachineChunk() {
+        ForgeChunkManager.releaseTicket(fixtureTicket);
+        fixtureTicket = null;
     }
 
     // Keep the MK I running and its sensor attached while the scheduler misses 101 polls.
@@ -233,6 +254,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && faceStep == 16 && ++splitStep <= 21) {
             checkBreakSearch();
+            return false;
+        }
+        if (ticks == 53 && faceStep == 36 && ++sensorSlotStep <= 80) {
+            checkSensorSlot(sensorSlotStep);
             return false;
         }
         if (ticks == 53 && ++faceStep <= 40) {
@@ -443,8 +468,8 @@ public final class ToolSmoke {
                 click(owner, x - 1, false, "gtie.tool.terminal_bound");
                 break;
             case 78:
-                // Run the recipe while the chunks are young. A later autosave can unload this playerless area.
                 if (quests != null) {
+                    holdMachineChunk();
                     telemetry = quests.beginTelemetry(
                         owner,
                         stranger,
@@ -453,6 +478,8 @@ public final class ToolSmoke {
                 }
                 break;
             case 79:
+                if (quests != null) releaseMachineChunk();
+                require(!unloaded && fixtureTicket == null, "start independent chunk unload");
                 world.theChunkProviderServer.unloadChunksIfNotNearSpawn((x + 2) >> 4, z >> 4);
                 break;
             case 81:
@@ -497,16 +524,7 @@ public final class ToolSmoke {
                 require(!far.connected(), "cold link after chunk reload");
                 require(reloaded, "missing chunk load event");
                 require(sensorId.equals(cover().nodeId()) && snapshot() == null, "cold sensor after reload");
-                // After the real unload/reload, stand in for a player keeping the repair site loaded.
-                // WorldServer.saveAllChunks can otherwise evict this chunk again during the repair.
-                Object mod = Loader.instance()
-                    .getIndexedModList()
-                    .get(GtieMod.ID)
-                    .getMod();
-                ForgeChunkManager.setForcedChunkLoadingCallback(mod, (tickets, level) -> {});
-                repairTicket = ForgeChunkManager.requestTicket(mod, world, ForgeChunkManager.Type.NORMAL);
-                require(repairTicket != null, "disposable repair fixture ticket");
-                ForgeChunkManager.forceChunk(repairTicket, new ChunkCoordIntPair((x + 2) >> 4, z >> 4));
+                holdMachineChunk();
                 machine().setOwnerUuid(stranger.getUniqueID());
                 cableTag = new NBTTagCompound();
                 far.writeToNBT(cableTag);
@@ -733,7 +751,7 @@ public final class ToolSmoke {
                     "leaked cable reservation");
                 require(machine().detachCover(ForgeDirection.WEST) != null, "cleanup cover");
                 for (int i = 3; i >= 2; --i) require(world.setBlockToAir(x + i, Y, z), "far cleanup");
-                ForgeChunkManager.releaseTicket(repairTicket);
+                releaseMachineChunk();
                 placeController();
                 break;
             case 164:
@@ -1139,6 +1157,15 @@ public final class ToolSmoke {
     private void checkExtensions(int step) {
         if (step == 1) place(new ItemStack(GtieMod.terminal), x + 1, z + 1);
         if (step == 1) checkNewTarget(x + 2, true, null);
+        if (step == 2 || step == 3) {
+            checkNewTarget(x + 3, step == 2, step == 2 ? null : EAST);
+            require(
+                far.binding() == null && sensorId.equals(cover().nodeId())
+                    && root.freeSlots(owner.getUniqueID()).sensors == 32,
+                "cover lookup must not bind");
+            if (step == 3)
+                System.out.println("GTIE PASS: WEST cover located MK I through free cable, denied EAST hidden");
+        }
         NetworkTile terminal = NetworkTile.loadedAt(world, x + 1, Y, z + 1, Kind.TERMINAL);
         IndustrialNetwork network = near.network();
         UUID actor = owner.getUniqueID();
@@ -1645,6 +1672,112 @@ public final class ToolSmoke {
             require(machine().detachCover(ForgeDirection.NORTH) != null, "remove linked cover");
             require(machine().detachCover(ForgeDirection.EAST) != null, "remove unlinked cover");
             require(world.setBlockToAir(x + 3, Y, z - 1) && world.setBlockToAir(x + 2, Y, z - 1), "remove north path");
+        }
+    }
+
+    private Snapshot fullNetworkSample(UUID id) {
+        Snapshot sample = root.sensorSnapshot(owner.getUniqueID(), id);
+        require(
+            sample != null && sample.state == State.IDLE
+                && sample.reading != null
+                && sample.reading.storedEU == machine().getStoredEU()
+                && sample.reading.capacityEU == machine().getEUCapacity()
+                && GtieMod.TELEMETRY.tick() - sample.tick
+                    <= IndustrialNetwork.MACHINE_LIMIT / IndustrialNetwork.READS_PER_TICK,
+            "live macerator telemetry within one full polling rotation");
+        return sample;
+    }
+
+    private void checkSensorSlot(int step) {
+        UUID actor = owner.getUniqueID();
+        IndustrialNetwork network = near.network();
+        GtTelemetryAdapter adapter = new GtTelemetryAdapter(world, actor);
+        Pos north = new Pos(world.provider.dimensionId, x + 3, Y, z - 1);
+        if (step <= 4) {
+            int tx = x + Math.min(4, step + 1), tz = step == 4 ? z : z + 1;
+            place(new ItemStack(GtieMod.dataCable), tx, tz);
+            require(root.bindCable(actor, new Pos(world.provider.dimensionId, tx, Y, tz)), "supply EAST");
+        } else if (step == 5) {
+            isolatedNorth = adapter.sensorAt(sensorPos(), NORTH);
+            targetEast = adapter.sensorAt(sensorPos(), EAST);
+            require(world.setBlockToAir(north.x, Y, north.z), "cut only NORTH");
+            offlineContact = new Node(UUID.randomUUID(), Kind.CABLE, north, 63);
+            network.bind(actor, offlineContact);
+            for (int i = 2; i < IndustrialNetwork.MACHINE_LIMIT; i++) {
+                Node offline = new Node(
+                    UUID.randomUUID(),
+                    Kind.SENSOR,
+                    new Pos(world.provider.dimensionId, x, Y + i + 10, z),
+                    WEST.flag);
+                network.bind(actor, offline);
+                offlineSensors.add(offline);
+            }
+        } else if (step == 24 || step == 44 || step == 48) {
+            Snapshot sample = fullNetworkSample(sensorId);
+            long charge = controller.getStoredEU(), machineEU = machine().getStoredEU();
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            ItemStack tool = owner.getHeldItem()
+                .copy();
+            if (step == 44) owner.deniedFace = NORTH;
+            click(
+                owner,
+                x + 3,
+                false,
+                step == 48 ? "gtie.tool.isolated_sensor" : "gtie.tool.sensors_full",
+                0.875F,
+                0.5F);
+            owner.deniedFace = null;
+            if (step == 48) {
+                require(
+                    owner.args.length == 2 && ((x + 3) + " " + Y + " " + z).equals(owner.args[0])
+                        && "gtie.tool.face.2".equals(((ChatComponentTranslation) owner.args[1]).getKey()),
+                    "exact NORTH");
+            } else require(owner.args.length == 0, "private or offline address disclosed");
+            require(
+                owner.message.getSiblings()
+                    .isEmpty() && root.freeSlots(actor).sensors == 0
+                    && isolatedNorth.matches(network.sensor(isolatedNorth.id))
+                    && !network.connected(isolatedNorth.id)
+                    && network.sensor(targetEast.id) == null
+                    && sample == snapshot()
+                    && charge == controller.getStoredEU()
+                    && machineEU == machine().getStoredEU()
+                    && chunks == world.getChunkProvider()
+                        .getLoadedChunkCount()
+                    && ItemStack.areItemStacksEqual(tool, owner.getHeldItem()),
+                "read-only capacity hint");
+            if (step == 24) network.unbind(actor, offlineContact.id);
+        } else if (step == 52) {
+            click(owner, x + 3, true, "gtie.tool.sensor_unbound", 0.5F, 0.125F);
+            require(
+                root.freeSlots(actor).sensors == 1 && network.sensor(isolatedNorth.id) == null
+                    && network.connected(sensorId),
+                "manual NORTH unlink only");
+        } else if (step == 56) {
+            click(owner, x + 3, false, "gtie.tool.sensor_bound", 0.875F, 0.5F);
+            require(
+                root.freeSlots(actor).sensors == 0 && network.connected(targetEast.id)
+                    && offlineSensors.stream()
+                        .allMatch(n -> network.sensor(n.id) == n && !network.isLoaded(n.id)),
+                "only EAST took the free slot");
+        } else if (step == 80) {
+            fullNetworkSample(sensorId);
+            fullNetworkSample(targetEast.id);
+            require(
+                sensorId.equals(cover().nodeId()) && isolatedNorth.matches(adapter.sensorAt(sensorPos(), NORTH))
+                    && targetEast.matches(adapter.sensorAt(sensorPos(), EAST)),
+                "covers retained, WEST and EAST live");
+            for (Node node : offlineSensors) network.unbind(actor, node.id);
+            require(root.unbindSensor(actor, sensorPos(), EAST) && world.setBlockToAir(x + 4, Y, z), "release EAST");
+            for (int i = 2; i <= 4; i++) require(world.setBlockToAir(x + i, Y, z + 1), "release supply");
+            place(new ItemStack(GtieMod.dataCable), north.x, north.z);
+            require(
+                root.bindCable(actor, north)
+                    && root.bindSensor(actor, sensorPos(), NORTH) == IndustrialNetwork.BindResult.BOUND,
+                "restore NORTH");
+            System.out.println(
+                "GTIE PASS: isolated NORTH cover hidden offline and protected, manual unlink, WEST and EAST live, 30 reservations intact");
         }
     }
 

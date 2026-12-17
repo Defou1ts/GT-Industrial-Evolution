@@ -65,6 +65,7 @@ gtie.tool.sensor_disabled=Sensor offline. Enable the selected MK I to resume mon
 gtie.tool.sensor_shortfall=Sensor offline. The selected MK I needs %s more EU for the next tick.
 gtie.tool.sensor_bound=Monitoring Cover connected.
 gtie.tool.sensor_unbound=Monitoring Cover disconnected.
+gtie.tool.isolated_sensor=All 32 sensor slots are reserved. Isolated cover at %s (%s). To unlink it, sneak-right-click the machine edge next to the cover with the tool, then retry here.
 gtie.tool.sensors_full=All 32 sensor slots are reserved. Sneak-right-click the edge by an unused cover with the tool to unlink it, then retry here.
 gtie.tool.sensor_rejected=Cannot change this sensor. Check the installed cover and selected MK I.
 gtie.tool.sensor_cable=Check the Data Cable at %s. Bind it or use the tool on it to trace the route to the MK I.

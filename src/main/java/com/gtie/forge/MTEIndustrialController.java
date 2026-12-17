@@ -235,8 +235,15 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return canConfigure(actor) ? network.freeSlots(actor) : null;
     }
 
-    Pos isolatedAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
-        return canConfigure(actor) ? network.isolatedAtLimit(actor, kind, accessible) : null;
+    Node isolatedAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
+        if (!canConfigure(actor)) return null;
+        IndustrialNetwork current = network;
+        return current.isolatedAtLimit(
+            actor,
+            kind,
+            node -> accessible.test(node) && serves(current)
+                && NetworkSavedData.declared(getBaseMetaTileEntity().getWorld(), actor, node) == current
+                && (kind != Kind.SENSOR || telemetry.verified(current, node) != null));
     }
 
     Node readyController(UUID actor) {
