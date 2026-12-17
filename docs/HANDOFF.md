@@ -523,11 +523,23 @@ Last dev batch on 17 December, 02:41–03:05 UTC. On the loopback server, the ow
 
 JDK 21 passed 549 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 26 JUnit tests and reobfuscation on 3d8de1f. Both local JARs contained matching translations and excluded smoke classes and server data.
 
+## 17 December · finding machines and inspecting cable connections
+
+Baseline bedca9e passed all six checks including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49964881698) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49964888524).
+
+- **GUI-001u** completed in [481522d](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/481522dfeac197ef1643be8e6e88f5f4fcf2c073). Right-click All states four times for Nearest first. The server ranks verified ACTIVE and IDLE rows by distance from the open terminal before pagination. A second-terminal test moved host 23 to first place among 24 declarations. Coordinate and face restrictions, rejected hosts, age 101, stable ties and all 256 selector bytes passed. Use matching builds.
+- **GUI-001v** completed in the same commit. Hover over a machine's coordinates to see distances from the player's feet and the full cover side. [Two-page Survival](qa.md#searching-across-two-pages) moved a nearby machine from page two to row two in EN/RU/DE. All three runs verified 17 hosts, both inventories, 36 node IDs and the final balances. The upper host was one east, three south and one up with a north cover. Power loss and pending queries removed the guidance. Four RU STALE pages hid directions and EU before ACTIVE returned at 1888 EU.
+- **NET-003k** completed in [44cd4ff](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/44cd4ff183a087a9787887a3c39c7dafac10d119). Probe a bound cable with the Configuration Tool to identify its visible neighbors. The [basic Survival client](qa.md#survival-client-placement) received SOUTH sensor, WEST controller and EAST terminal in all three languages. The loopback BQ server also verified cable neighbors, protected faces, unload, split and repair with unchanged probe balances and loaded chunk count.
+
+Last dev game batch on 17 December, 03:37–03:59 UTC. Seven integrated Survival runs used supplied equipment, scripted inputs and real machine blocks. The terminal checks used widget handlers and hover captures. The two isolated dedicated runs used Forge fake players. The first exercised private nearest queries. The second included the cable change, replay, both disconnected filters, seven Assembler recipes and twelve BQ tasks. Real multiplayer and full-pack gates below remain open.
+
+JDK 21 passed 557 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, 26 JUnit tests and reobfuscation on 44cd4ff. Both local JARs matched all three language files and excluded smoke classes and server data.
+
 ## Next
 
 Owner priority from 16 December 2026. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001u · find machines nearest to the terminal** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). Let the owner find nearby machines with live readings across both pages. Apply coordinate and face filters first. Order permitted ACTIVE and IDLE rows by squared block distance from the terminal before pagination. Keep ties stable and use the existing server snapshot without extra world reads. Verify a nearer match on page two, lost access, stale readings and EN/RU/DE.
+**NET-003l · find an unbound cable beside a new terminal** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When terminal binding returns NO_PATH, help the owner locate an adjacent unbound Data Cable to inspect first. Only name a loaded, owned, unreserved cable with permission on both faces. Keep generic guidance for hidden or ambiguous candidates. Check the early binding and retry path in EN/RU/DE without forcing chunks, binding on failure or changing inventory.
 
 ## Batched QA queue
 
