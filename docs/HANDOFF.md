@@ -627,11 +627,22 @@ Previous head [400e0c1](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 643 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR checks. Save and packet formats unchanged. QA-001b remains open. Only the empty official dedicated pack with GTNL ran on 4eca4d0. A full client, authenticated login and reconnect, BQ sync, TPS with the owner online, a populated save upgrade with backup and unaided Survival are outstanding. Check disk space before staging further worlds.
 
+## Recovering cable and terminal slots · 17 December 2026
+
+Previous head [e382348](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/e382348067ac23e5d8c50d2b172b7493620bc8af) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50046989273) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50046998176).
+
+- **NET-003x** completed in [3473d22](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/3473d221ce2d60b96fb8ab79e3063e67563ade1f). At 256 cables the owner located an isolated Data Cable, manually unlinked it and bound the original target. An offline reciprocal neighbor or a protected face suppressed the address.
+- **NET-003y** completed in the same commit. At four terminals the owner located and unlinked the isolated terminal, then bound the new one. Both tests verified 0 → 1 → 0 free slots, unchanged offline declarations and current readings on the original terminal. Keep #3 open.
+
+[Dev game batch](qa.md#recover-a-cable-or-terminal-slot) 12:36–12:46 UTC. Loopback dedicated with Forge fake players passed EU, chunk and access checks, seven recipes and twelve BQ tasks. Integrated Survival with supplied items, a scripted cut and offline reservations confirmed 42 actions each in RU/EN/DE. Both inventories, seven spare cables, tool, owner, four final UUIDs and 2122 EU buffer matched in each save. All games stopped. Dev still reported 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 661 network and 13 milestone assertions. With 256 isolated cables, domain-only lookup p95 was 4.64 µs offline, 1.23 µs on first approval and 1.89 µs at the eight-candidate cap (10,000 queries after 3,000 warmups per case, simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, Checkstyle, reobfuscation and both JAR checks. No save or packet changes. QA-001b still needs the full GTNL client, one authenticated owner joining and reconnecting, BQ sync, TPS with a player, a populated save upgrade with backup and unaided Survival. The last official pack run used 4eca4d0 on an empty dedicated server. Check free space before staging.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003x · find an isolated cable at the limit** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When all 256 cable slots are reserved, help the owner locate a loaded, editable cable with no reciprocal neighbors in the selected network. Respect offline reservations, ownership and traversal limits. Keep the generic refusal when isolation cannot be verified. The owner must explicitly unlink the cable. Verify one slot is freed, retry the original binding and check that existing terminal readings and inventory are preserved. Continue QA-001b separately on isolated copies.
+**NET-004l · locate an isolated Monitoring Cover at the sensor limit** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). When all 32 slots are reserved, help the owner locate an isolated cover by machine position and exact face. Verify the live host, owner, cover UUID, selected network and edit permissions. Preserve reservations and give no address when the face could reconnect to an offline conductor. Verify manual unlink and retry without removing the cover or disturbing the other faces, readings, items or EU. Continue QA-001b separately on isolated copies.
 
 ## Batched QA queue
 
