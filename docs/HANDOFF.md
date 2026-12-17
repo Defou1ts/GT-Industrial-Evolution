@@ -715,11 +715,22 @@ Previous [a0f4803](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/a0
 
 JDK 21 passed 704 network and 13 milestone assertions. For 32 sensors on 16 hosts, domain-only page read and codec p95 was 33.954 µs with simulated verification (10,000 samples after 3,000 warmups). Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections.
 
+## State search and return history · 17 December 2026
+
+Previous [74fe568](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/74fe5688d3e64d393bcff16bf863fa9fe8c9ddd2) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50143484492) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50143500362). Completed both subtasks in [eb0b7f3](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/eb0b7f3a9a8591fd037597b874c61c5bc2fc4816) for draft #12. Keep #6 open. Verify push and PR checks on the published head separately.
+
+- **GUI-001z** lets the owner right-click a current status to find matching sensors across the MK I. The [two-page run](qa.md#searching-across-two-pages) in RU/DE/EN returned 17 NO_POWER results with blank EU from page two. Repeated clicks did nothing. The RU repair run retained the cable shortcut, rejected the closed window and offered state search on the repaired row.
+- **GUI-001aa** restores up to four earlier queries and pages per window. From the status results, opening one machine and right-clicking `x` twice restored the status list and original second page. The intermediate page stayed hidden. A fifth step drops the oldest entry. Manual edits clear history. History keeps only queries and page numbers. Server permissions, packets and save formats remain unchanged.
+
+Integrated dev Survival batch 20:41–20:55 UTC with supplied equipment. Each of the three page tests verified the stopped world's 36 node UUIDs, 17 NORTH covers, both inventories and EU. With 26 updates withheld, EN cleared 48 cells at 5202 ms, ignored the old action and resumed at 2272 EU. DE displayed STALE with blank EU at sample ages 104–116 ticks, then showed 1888 EU on recovery. The existing missing textures, IC2 rubber, cape download and intermittent OpenGL 1282 warnings remain. All processes stopped. Dedicated coverage remains the 19:38–19:51 UTC dev batch above. The changed navigation is client-side.
+
+JDK 21 passed 724 network and 13 milestone assertions including row replacement, expiry and the four-step limit. A local codec check restored the original address and face for all 54 state and face combinations. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001z · find other sensors in the same state** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). From a current status cell, let the owner right-click to find that state across the network and return to the original search and page. Reuse existing state queries and preserve the dedicated cable-break action. Reject stale clicks after row replacement, loss of access or window timeout. Verify EN/RU/DE and no changes to bindings or energy.
+**NET-004s · show live progress toward eight reporting machines** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4), [#8](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/8)). When the owner diagnoses the MK I with the Configuration Tool, show progress against the existing [eight-machine criterion](questbook.md#eight-machines) in EN/RU/DE. Eight covers on seven reporting machines must show 7/8. A fresh verified eighth host reaches 8/8. Exclude stale, unloaded and unpowered readings. Reuse the bounded server check without additional polls, forced chunks, changes to EU or quest credit.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
