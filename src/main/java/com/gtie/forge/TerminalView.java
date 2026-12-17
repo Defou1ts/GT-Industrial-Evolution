@@ -59,6 +59,7 @@ final class TerminalView {
         Filter.UNAVAILABLE,
         Filter.ERROR,
         Filter.STALE,
+        Filter.NEAREST,
         Filter.LOWEST_CHARGE,
         Filter.EMPTY_BUFFER,
         Filter.NO_READING);
@@ -206,6 +207,7 @@ final class TerminalView {
                     Filter selected = sync.feed.query().filter;
                     if (selected == Filter.EMPTY_BUFFER) t.addLine(IKey.lang("gtie.terminal.empty_buffer_help"));
                     if (selected == Filter.LOWEST_CHARGE) t.addLine(IKey.lang("gtie.terminal.lowest_charge_help"));
+                    if (selected == Filter.NEAREST) t.addLine(IKey.lang("gtie.terminal.nearest_help"));
                     t.addLine(IKey.lang("gtie.terminal.filter_help"));
                 })
                 .tooltipAutoUpdate(true)
@@ -477,6 +479,10 @@ final class TerminalView {
                 if (current != null) {
                     t.addLine(prompt(now, "gtie.terminal.copy"));
                     t.addLine(IKey.lang(focusFace(current) ? "gtie.terminal.focus_face" : "gtie.terminal.focus"));
+                    if (current.hasReading()) {
+                        addOffset(t, new Location(current));
+                        t.addLine(IKey.lang("gtie.terminal.cover_side", I18n.format("gtie.tool.face." + current.face)));
+                    }
                 }
             }).tooltipAutoUpdate(true);
         }

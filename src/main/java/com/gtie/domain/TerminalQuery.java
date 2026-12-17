@@ -32,9 +32,11 @@ public final class TerminalQuery {
         NO_READING,
         AT_BREAK,
         EMPTY_BUFFER,
-        LOWEST_CHARGE;
+        LOWEST_CHARGE,
+        NEAREST;
 
         boolean matches(State state, Reading reading) {
+            if (this == NEAREST) return state.hasReading() && reading != null;
             if (this == EMPTY_BUFFER || this == LOWEST_CHARGE) {
                 return state.hasReading() && reading != null
                     && reading.capacityEU > 0

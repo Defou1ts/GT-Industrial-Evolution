@@ -175,7 +175,13 @@ For [eight machines](questbook.md#eight-machines), the paid cable callback also 
 
 Right-click All states to select No reading. This includes every state except ACTIVE and IDLE. Even an empty buffer can give a valid reading. The row keeps its specific state and diagnostic. The adjacent face button cycles through all faces and the six localized side labels. Both buttons support left and right clicks. Editing coordinates retains both filters. Reset clears all three selections.
 
-Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. Values 12 and 13 select Empty buffer and Lowest charge. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. Values 12 and 13 select Empty buffer and Lowest charge. Value 14 selects Nearest first. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+
+## GUI-001u and GUI-001v
+
+Right-click All states four times for Nearest first. The reference point is the authenticated terminal block. After the coordinate, cover face and identity checks, the server orders ACTIVE and IDLE rows by squared three-dimensional distance before taking up to 16 rows. Ties retain binding order, including multiple faces on a machine. A live reading with zero storage qualifies. A stale sample does not. Sorting uses at most 32 rows and requires no extra world reads or polls.
+
+Hover over a live row's coordinates for directions from the player's feet and the full cover side. The [offsets](#gui-001t--local-directions) follow world axes. The tooltip uses only the current row matching the drawn position and side. Changing pages, editing filters or losing fresh telemetry clears the guidance. Copy and focus retain their existing rules.
 
 ## GUI-001s — locating the controller
 

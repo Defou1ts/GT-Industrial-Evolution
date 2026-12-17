@@ -3,6 +3,7 @@ package com.gtie.domain;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,10 @@ public final class TerminalPage {
 
         public Location(Pos pos) {
             this(pos.x, pos.y, pos.z);
+        }
+
+        public Location(Row row) {
+            this(row.x, row.y, row.z);
         }
 
         Location(int x, int y, int z) {
@@ -84,6 +89,11 @@ public final class TerminalPage {
 
         public boolean hasReading() {
             return state.hasReading();
+        }
+
+        private long distanceSquared(Pos terminal) {
+            long dx = (long) x - terminal.x, dy = (long) y - terminal.y, dz = (long) z - terminal.z;
+            return dx * dx + dy * dy + dz * dz;
         }
 
         // Both capacities are positive here. Compare the actual fractions, even for long-sized GT buffers.
@@ -200,8 +210,10 @@ public final class TerminalPage {
                     split));
         }
         if (!filtered) return new TerminalPage(index, count, rows);
-        // Stable across equal charge levels. Sort only the authorized rows before taking a page.
+        // Both orders preserve declaration order for ties. Only rank verified rows before slicing the page.
         if (query.filter == Filter.LOWEST_CHARGE) rows.sort(Row::compareCharge);
+        if (query.filter == Filter.NEAREST)
+            rows.sort(Comparator.comparingLong(row -> row.distanceSquared(endpoint.pos)));
         int total = rows.size();
         int page = Math.min(index, pages(total) - 1);
         return new TerminalPage(page, total, rows.subList(page * SIZE, Math.min((page + 1) * SIZE, total)));

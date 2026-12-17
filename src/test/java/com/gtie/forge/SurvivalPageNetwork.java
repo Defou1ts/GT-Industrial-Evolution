@@ -69,10 +69,11 @@ final class SurvivalPageNetwork {
         }
         int step = ticks++;
         if (step < hosts.length) extend(step);
-        // Delay the last packet until the terminal finds the uncharged machine beyond the first page.
-        int last = hosts.length - 1;
-        if (step >= 25 && step < 25 + last) connect(step - 25);
-        if (step == 25 + last) install(hosts[last], ForgeDirection.NORTH);
+        // Bind the upper machine closest to the terminal last. It starts on page two with no EU.
+        int last = 1;
+        int index = step - 25;
+        if (index >= 0 && index < hosts.length - 1) connect(index < last ? index : index + 1);
+        if (index == hosts.length - 1) install(hosts[last], ForgeDirection.NORTH);
         if (pages.readyForRefill && !refilled) {
             check(
                 hosts[last].getStoredEU() == 0 && hosts[last].injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1

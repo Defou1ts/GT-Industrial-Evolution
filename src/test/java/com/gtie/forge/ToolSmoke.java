@@ -184,11 +184,11 @@ public final class ToolSmoke {
                 controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
                 "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
         }
-        if (ticks == 53 && faceStep == 16 && ++chargeStep <= 12) {
+        if (ticks == 53 && faceStep == 16 && ++chargeStep <= 16) {
             checkChargeSearch();
             return false;
         }
-        if (ticks == 53 && faceStep == 16 && ++splitStep <= 17) {
+        if (ticks == 53 && faceStep == 16 && ++splitStep <= 21) {
             checkBreakSearch();
             return false;
         }
@@ -853,7 +853,7 @@ public final class ToolSmoke {
                     Face.NORTH));
         } else if (chargeStep == 4) {
             require(grouped.page(owner, missingQuery) == null, "early charge query");
-        } else if (chargeStep == 5 || chargeStep == 9) {
+        } else if (chargeStep == 5 || chargeStep == 9 || chargeStep == 13) {
             int chunks = world.getChunkProvider()
                 .getLoadedChunkCount();
             long charge = controller.getStoredEU();
@@ -872,7 +872,17 @@ public final class ToolSmoke {
                     result.sequence == 1 && result.page.total == 1 && result.page.rows.get(0).face == NORTH.ordinal(),
                     "one empty north buffer");
                 missingQuery = result.request(TerminalQuery.select("", Filter.LOWEST_CHARGE, null));
-            } else require(result.sequence == 2 && result.page.total == 2, "both reporting faces");
+            } else if (chargeStep == 9) {
+                require(result.sequence == 2 && result.page.total == 2, "both reporting faces");
+                missingQuery = result.request(TerminalQuery.select("", Filter.NEAREST, null));
+            } else {
+                require(
+                    result.sequence == 3 && result.page.total == 2
+                        && result.page.rows.get(0).face == WEST.ordinal()
+                        && result.page.rows.get(1).face == NORTH.ordinal(),
+                    "nearest keeps cover order");
+                System.out.println("GTIE PASS: private nearest, WEST then NORTH, unchanged EU and loaded chunks");
+            }
         }
     }
 
@@ -889,8 +899,12 @@ public final class ToolSmoke {
         } else if (splitStep == 3) {
             TerminalProtocol disconnected = grouped.page(owner, missingQuery);
             require(
-                disconnected.sequence == 2 && disconnected.page.total == 0,
-                "replay ignored and both splits hidden");
+                disconnected.sequence == 3 && disconnected.page.total == 0,
+                "nearest replay ignored and both splits hidden");
+            missingQuery = disconnected.request(TerminalQuery.select("", Filter.LOWEST_CHARGE, null));
+        } else if (splitStep == 7) {
+            TerminalProtocol empty = grouped.page(owner, missingQuery);
+            require(empty.sequence == 4 && empty.page.total == 0, "no charge results after disconnect");
             owner.openContainer = owner.inventoryContainer;
             System.out.println("GTIE PASS: private empty NORTH, both faces ranked, disconnected readings removed");
             grouped = openTerminal();
@@ -900,9 +914,9 @@ public final class ToolSmoke {
                     .allMatch(row -> row.removedCable != null),
                 "two confirmed repair locations");
             missingQuery = all.request(TerminalQuery.select(west.x + " " + Y + " " + z, Filter.AT_BREAK, null));
-        } else if (splitStep == 6) {
+        } else if (splitStep == 10) {
             require(grouped.page(owner, missingQuery) == null, "early break query");
-        } else if (splitStep == 7) {
+        } else if (splitStep == 11) {
             int chunks = world.getChunkProvider()
                 .getLoadedChunkCount();
             long charge = controller.getStoredEU();
@@ -918,11 +932,11 @@ public final class ToolSmoke {
                         .getLoadedChunkCount() == chunks,
                 "only WEST with hidden EU and no side effects");
             require(root.bindCable(actor, west), "restore west branch");
-        } else if (splitStep == 11) {
+        } else if (splitStep == 15) {
             TerminalProtocol repaired = grouped.page(owner, missingQuery);
             require(repaired.sequence == 1 && repaired.page.total == 0, "repaired branch disappeared, replay ignored");
             missingQuery = repaired.request(TerminalQuery.select("", Filter.AT_BREAK, null));
-        } else if (splitStep == 15) {
+        } else if (splitStep == 19) {
             TerminalProtocol remaining = grouped.page(owner, missingQuery);
             require(
                 remaining.sequence == 2 && remaining.page.total == 1

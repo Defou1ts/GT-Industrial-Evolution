@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001u adds Nearest first. Right-click All states four times to find machines with live readings closest to the open terminal across both pages. Use matching client and server builds.
+- GUI-001v shows directions from the player to a live machine and the side carrying its monitoring cover. Hover over the machine coordinates in EN/RU/DE.
 - GUI-001t shows how many blocks north, south, east, west, up or down the MK I or a confirmed cable break lies from your current position. Hover over the controller balance or the disconnected status in EN/RU/DE.
 - GUI-001s lets the owner find the MK I even without sensors or power. Hover over the controller balance in the terminal header and left-click to copy its X Y Z. Available in EN/RU/DE. Use matching client and server builds.
 - NET-002d shows the owner how many more full ticks the MK I can pay for without fresh EU. Hover over the terminal header or sneak-right-click the controller with the Configuration Tool.

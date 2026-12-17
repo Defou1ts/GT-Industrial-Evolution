@@ -1148,7 +1148,7 @@ public final class IndustrialNetworkTest {
         for (int code = 0; code <= 255; code++) {
             bytes[17] = (byte) code;
             TerminalQuery decoded = TerminalProtocol.requestedQuery(bytes, 17, 0);
-            if ((code >>> 4) > 6 || (code & 15) > 13) {
+            if ((code >>> 4) > 6 || (code & 15) > 14) {
                 if (decoded != null) throw new AssertionError("Invalid selector " + code);
             } else {
                 if (decoded == null || !java.util.Arrays.equals(initial.request(decoded), bytes))
@@ -1156,11 +1156,47 @@ public final class IndustrialNetworkTest {
                 accepted++;
             }
         }
-        check(accepted == 98, "All 14 filters with six faces or no face constraint");
+        check(accepted == 105, "All 15 filters with six faces or no face constraint");
         check(
             Filter.AT_BREAK.ordinal() == 11 && Filter.EMPTY_BUFFER.ordinal() == 12
-                && Filter.LOWEST_CHARGE.ordinal() == 13,
+                && Filter.LOWEST_CHARGE.ordinal() == 13
+                && Filter.NEAREST.ordinal() == 14,
             "Keep wire selectors independent of button order");
+    }
+
+    private static void checkNearest(IndustrialNetwork network, UUID owner, Node local, Node remote) {
+        TerminalQuery nearest = TerminalQuery.select("", Filter.NEAREST, null);
+        Set<UUID> visited = new HashSet<>();
+        TerminalPage first = TerminalPage.read(network, owner, remote.id, 0, 15, sensor -> {
+            if (!visited.add(sensor.id)) throw new AssertionError("Repeated verification");
+            return sensor.pos.x != 2;
+        }, nearest);
+        TerminalPage tail = TerminalPage.read(network, owner, remote.id, 1, 15, sensor -> sensor.pos.x != 2, nearest);
+        check(visited.size() == 24 && first.total == 23 && tail.rows.size() == 7, "Rank verified hosts once");
+        check(
+            first.rows.get(0).x == 23 && first.rows.get(1).x == 22
+                && first.rows.get(2).x == 24
+                && first.rows.get(15).x == 9
+                && tail.rows.get(0).x == 8
+                && tail.rows.get(6).x == 1,
+            "Nearest across pages from the open terminal, stable at equal distance");
+        TerminalPage other = TerminalPage.read(network, owner, local.id, 0, 15, a -> true, nearest);
+        check(other.rows.get(0).x == 1 && other.rows.get(0).capacity == 0, "Live machines need no energy storage");
+        TerminalQuery partial = TerminalQuery.select("2", Filter.NEAREST, Face.DOWN);
+        visited.clear();
+        TerminalPage matches = TerminalPage.read(network, owner, remote.id, 1, 15, sensor -> {
+            visited.add(sensor.id);
+            return sensor.pos.x != 23;
+        }, partial);
+        check(
+            visited.size() == 7 && matches.index == 0
+                && matches.total == 6
+                && matches.rows.get(0).x == 22
+                && matches.rows.get(1).x == 24,
+            "Narrow before verifying, omit the rejected closest host and clamp page");
+        check(
+            TerminalPage.read(network, owner, remote.id, 0, 115, a -> true, nearest).total == 0,
+            "No expired locations");
     }
 
     private static void terminalCharge() {
@@ -1178,6 +1214,9 @@ public final class IndustrialNetworkTest {
             n.setLoaded(cable.id, true);
             n.setLoaded(sensor.id, true);
         }
+        Node remote = new Node(UUID.randomUUID(), Kind.TERMINAL, new Pos(0, 23, 64, -1), 63);
+        n.bind(owner, remote);
+        n.setLoaded(remote.id, true);
         n.beginTopologyTick(1);
         n.beginTopologyTick(2);
         n.setPowered(true);
@@ -1214,19 +1253,20 @@ public final class IndustrialNetworkTest {
                 && tail.rows.size() == 1
                 && tail.rows.get(0).x == 24,
             "Exclude 0/0 and rejected host before paginating empty buffers");
-        for (Filter filter : new Filter[] { Filter.EMPTY_BUFFER, Filter.LOWEST_CHARGE }) {
+        checkNearest(n, owner, terminal, remote);
+        for (Filter filter : new Filter[] { Filter.EMPTY_BUFFER, Filter.LOWEST_CHARGE, Filter.NEAREST }) {
             TerminalQuery exact = TerminalQuery.select("24 65 0", filter, Face.DOWN);
             check(
                 read.apply(exact, 0).total == 1
                     && read.apply(TerminalQuery.select("24 65 0", filter, Face.NORTH), 0).total == 0,
-                "Energy selection with exact address and face");
+                "Live selection with exact address and face");
             check(
                 TerminalPage.read(n, UUID.randomUUID(), terminal.id, 0, 15, a -> true, exact) == null,
-                "Private charge search");
+                "Private machine search");
             check(
                 TerminalPage.read(n, owner, terminal.id, 0, 114, a -> true, exact).total == 1
                     && TerminalPage.read(n, owner, terminal.id, 0, 115, a -> true, exact).total == 0,
-                "A stale 0 EU sample is not a charge level");
+                "Drop expired readings after tick 100");
         }
         TerminalPage first = read.apply(lowest, 0), second = read.apply(lowest, 1);
         check(

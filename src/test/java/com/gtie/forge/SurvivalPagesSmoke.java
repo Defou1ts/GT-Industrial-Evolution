@@ -66,12 +66,16 @@ final class SurvivalPagesSmoke {
             return false;
         }
         if (message.sequence < 5) {
+            observeNearest(window, message);
+            return false;
+        }
+        if (message.sequence < 7) {
             observeCharge(window, sync, message);
             return false;
         }
         // A page turn keeps the last confirmed page visible until the server replies.
-        if ((sequence == 1 || sequence == 2) && message.sequence == sequence + 4) return false;
-        check(message.sequence == sequence + 5, "page sequence " + sequence);
+        if ((sequence == 1 || sequence == 2) && message.sequence == sequence + 6) return false;
+        check(message.sequence == sequence + 7, "page sequence " + sequence);
         TerminalPage page = message.page;
         if (sequence == 0) {
             // Wait through construction and the first round of two GT reads per tick.
@@ -84,6 +88,9 @@ final class SurvivalPagesSmoke {
         // Respect the client request interval without blocking the render thread.
         if (PageSync.now() < nextAction) return false;
         button(window, translated("all"));
+        if (sequence <= 1 || sequence == 4) {
+            if (!checkMachineHint(window, sequence != 0, cold)) return false;
+        }
         if (CLIPBOARD && sequence <= 1) {
             TextWidget<?> cell = positionCell(window, 0);
             if (hint(cell).isEmpty()) return false; // First frame with the new address has not drawn yet.
@@ -149,7 +156,7 @@ final class SurvivalPagesSmoke {
                 "reset search");
             restored = true;
             System.out.println(
-                "GTIE Survival: page 1 -> 2 -> 1, unique X " + (first.x + 15) + ", reset to 16 of 17, same window");
+                "GTIE Survival: page 1 -> 2 -> 1, unique X " + (first.x + 1) + ", reset to 16 of 17, same window");
             return false;
         }
         sequence++;
@@ -158,18 +165,19 @@ final class SurvivalPagesSmoke {
     }
 
     private boolean checkReturn(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
-        if (message.sequence == 10) {
+        long step = message.sequence - 12;
+        if (step == 0) {
             if (!returning) {
                 press(button(window, ">"), 0);
                 returning = true;
             }
-        } else if (message.sequence == 11) {
+        } else if (step == 1) {
             check(message.page.index == 1 && message.page.total == 17, "second page before focus");
             follow(window, sync, 0, "focus");
-        } else if (message.sequence == 12) {
+        } else if (step == 2) {
             check(message.page.total == 1 && target.equals(search.getText()), "focus from page two");
             back(window, sync);
-        } else if (message.sequence == 14) {
+        } else if (step == 4) {
             check(
                 message.page.index == 1 && message.page.total == 17
                     && target.equals(
@@ -189,8 +197,7 @@ final class SurvivalPagesSmoke {
             SurvivalFilterSmoke.blank(window, "updating");
         } else {
             check(
-                message.sequence == 15 && message.page.total == 0
-                    && message.power.status == ControllerPower.Status.LOW_POWER,
+                step == 5 && message.page.total == 0 && message.power.status == ControllerPower.Status.LOW_POWER,
                 "no empty matches after MK I stops");
             button(window, translated("empty_buffer"));
             SurvivalFilterSmoke.blank(window, "no_matches");
@@ -247,12 +254,77 @@ final class SurvivalPagesSmoke {
             System.out.println("GTIE PASS: " + translated("no_reading") + ", 17 -> partial page one -> 0");
             press(button(window, translated("no_reading")), 1);
             press(button(window, translated("empty_buffer")), 1);
+            press(button(window, translated("lowest_charge")), 1);
             SurvivalFilterSmoke.blank(window, "updating");
         }
     }
 
+    private boolean nearestTurn;
+
+    private void observeNearest(GuiContainerWrapper window, TerminalProtocol message) {
+        if (message.sequence == 3 && nearestTurn) return;
+        RichTooltip tooltip = button(window, translated("nearest")).getTooltip();
+        tooltip.buildTooltip();
+        check(
+            tooltip.isAutoUpdate() && ((RichText) tooltip.getRichText()).getAsStrings()
+                .contains(translated("nearest_help")),
+            "nearest filter hint");
+        TerminalPage page = message.page;
+        boolean tail = message.sequence == 4;
+        check(
+            page.total == 17 && page.index == (tail ? 1 : 0) && page.rows.size() == (tail ? 1 : 16),
+            "nearest page size");
+        for (int i = 0; i < page.rows.size(); i++) {
+            Row row = page.rows.get(i);
+            // Distances squared start at 2, 2, 3, 3. Ties retain the original binding order.
+            int dx = tail ? 15 : i < 2 ? i : i == 2 ? 0 : i - 1;
+            boolean lower = !tail && i == 0;
+            check(
+                row.x == first.x + dx && row.y == first.y + (lower ? 0 : 1)
+                    && row.z == first.z
+                    && row.state == State.IDLE
+                    && row.stored == (!tail && i < 2 ? 0 : 128),
+                "nearest 3D order at " + i);
+        }
+        if (!tail) {
+            press(button(window, ">"), 0);
+            checkBlocked(window, 0);
+            nearestTurn = true;
+        } else {
+            System.out.println(
+                "GTIE PASS: " + translated("nearest")
+                    + " 17, host "
+                    + (first.x + 1)
+                    + " from page two to row two, farthest "
+                    + page.rows.get(0)
+                        .coordinates());
+            press(button(window, translated("nearest")), 0);
+            SurvivalFilterSmoke.blank(window, "updating");
+        }
+    }
+
+    private static boolean checkMachineHint(GuiContainerWrapper window, boolean upper, boolean cold) {
+        TextWidget<?> cell = positionCell(window, 0);
+        if (hint(cell).isEmpty()) return false;
+        List<String> lines = ((RichText) cell.getTooltip()
+            .getRichText()).getAsStrings();
+        String side = I18n.format("gtie.terminal.cover_side", I18n.format("gtie.tool.face.2"));
+        String south = I18n.format("gtie.terminal.offset.3", 3);
+        String position = upper
+            ? I18n.format("gtie.terminal.offset.5", 1) + " · "
+                + south
+                + " · "
+                + I18n.format("gtie.terminal.offset.1", 1)
+            : south;
+        String offset = I18n.format("gtie.terminal.offset", position);
+        check(
+            lines.size() == (cold ? 2 : 4) && lines.contains(offset) == !cold && lines.contains(side) == !cold,
+            "live host guidance " + lines);
+        return true;
+    }
+
     private void observeCharge(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
-        boolean ranked = message.sequence == 3;
+        boolean ranked = message.sequence == 5;
         String filter = ranked ? "lowest_charge" : "empty_buffer";
         RichTooltip tooltip = button(window, translated(filter)).getTooltip();
         tooltip.buildTooltip();
@@ -274,7 +346,7 @@ final class SurvivalPagesSmoke {
                 row.state == State.IDLE && row.stored == (i < 2 ? 0 : 128) && row.capacity == 8192,
                 "current charge order " + i);
             if (i == 1) check(
-                row.x == first.x + 15 && row.y == first.y + 1 && row.z == first.z,
+                row.x == first.x + 1 && row.y == first.y + 1 && row.z == first.z,
                 "empty machine moved from the second page");
         }
         if (ranked) {
@@ -573,7 +645,8 @@ final class SurvivalPagesSmoke {
             }
             // First the player's uncharged machine, then sixteen charged machines on the upper level.
             int ordinal = count == 1 ? 16 : i;
-            int dx = ordinal == 0 ? 0 : ordinal - 1;
+            // Upper x+1 was bound last, after x and x+2 through x+15.
+            int dx = ordinal == 16 ? 1 : ordinal < 2 ? 0 : ordinal;
             int dy = ordinal == 0 ? 0 : 1;
             int eu = ordinal == 0 ? 0 : 128;
             Row row = page.rows.get(i);
