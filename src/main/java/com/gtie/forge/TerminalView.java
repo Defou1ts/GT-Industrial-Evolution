@@ -8,9 +8,12 @@ import java.text.NumberFormat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.StringJoiner;
+import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityClientPlayerMP;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.EnumChatFormatting;
 
@@ -18,6 +21,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
@@ -26,6 +30,7 @@ import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalPage;
+import com.gtie.domain.TerminalPage.Location;
 import com.gtie.domain.TerminalPage.Row;
 import com.gtie.domain.TerminalProtocol;
 import com.gtie.domain.TerminalQuery;
@@ -333,7 +338,8 @@ final class TerminalView {
             super(sync, IKey.dynamic(() -> controller(power(sync))), 132);
             tooltipDynamic(t -> {
                 long now = PageSync.now();
-                String current = target(now);
+                Location location = target(now);
+                String current = location == null ? null : location.coordinates();
                 if (current == null || !current.equals(shown)) feedback = null;
                 shown = current;
                 ControllerPower power = power(sync);
@@ -350,12 +356,13 @@ final class TerminalView {
                 if (needed > 0) t.addLine(IKey.lang("gtie.power.space", TierEU.MV, needed));
                 if (shown != null) {
                     t.addLine(IKey.lang("gtie.terminal.controller_at", shown));
+                    addOffset(t, location);
                     t.addLine(prompt(now, "gtie.terminal.copy"));
                 }
             }).tooltipAutoUpdate(true);
         }
 
-        private String target(long now) {
+        private Location target(long now) {
             Minecraft mc = Minecraft.getMinecraft();
             if (!sync.isValid() || mc.thePlayer == null
                 || mc.thePlayer.openContainer != sync.getSyncManager()
@@ -368,7 +375,9 @@ final class TerminalView {
         public Result onMousePressed(int button) {
             if (button != 0) return Result.IGNORE;
             // Never substitute a new address between drawing the tooltip and receiving the click.
-            if (shown != null && shown.equals(target(PageSync.now()))) return copy(shown);
+            Location current = target(PageSync.now());
+            if (current != null && current.coordinates()
+                .equals(shown)) return copy(shown);
             shown = null;
             feedback = null;
             return Result.IGNORE;
@@ -399,6 +408,7 @@ final class TerminalView {
                 if (current.state == State.DISCONNECTED && current.removedCable != null) {
                     shown = current;
                     t.addLine(IKey.lang("gtie.terminal.break_at", current.removedCable.coordinates()));
+                    addOffset(t, current.removedCable);
                     t.addLine(prompt(now, "gtie.terminal.copy_break"));
                     if (!focused(current)) t.addLine(IKey.lang("gtie.terminal.focus_break"));
                     return;
@@ -506,6 +516,30 @@ final class TerminalView {
             }
             return copy(current.coordinates());
         }
+    }
+
+    private static void addOffset(RichTooltip tooltip, Location target) {
+        EntityClientPlayerMP player = Minecraft.getMinecraft().thePlayer;
+        if (player == null) return;
+        // In 1.7.10 the local player's posY is eye height. Count blocks from the feet.
+        String blocks = offset(
+            target,
+            player.posX,
+            player.boundingBox.minY,
+            player.posZ,
+            (face, count) -> I18n.format("gtie.terminal.offset." + face.ordinal(), count));
+        tooltip.addLine(IKey.lang("gtie.terminal.offset", blocks));
+    }
+
+    static String offset(Location target, double x, double feet, double z, BiFunction<Face, Long, String> format) {
+        long dx = target.x - (long) Math.floor(x);
+        long dz = target.z - (long) Math.floor(z);
+        long dy = target.y - (long) Math.floor(feet);
+        StringJoiner result = new StringJoiner(" · ").setEmptyValue("0");
+        if (dx != 0) result.add(format.apply(dx < 0 ? Face.WEST : Face.EAST, Math.abs(dx)));
+        if (dz != 0) result.add(format.apply(dz < 0 ? Face.NORTH : Face.SOUTH, Math.abs(dz)));
+        if (dy != 0) result.add(format.apply(dy < 0 ? Face.DOWN : Face.UP, Math.abs(dy)));
+        return result.toString();
     }
 
     private static TextWidget<?> label(IKey key, int x, int y, int width, int color) {

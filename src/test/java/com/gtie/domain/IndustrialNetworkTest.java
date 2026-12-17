@@ -1782,7 +1782,9 @@ public final class IndustrialNetworkTest {
         feed.receive(page, 0);
         check(
             root.coordinates()
-                .equals(feed.controllerTarget(0)),
+                .equals(
+                    feed.controllerTarget(0)
+                        .coordinates()),
             "Disabled MK I is still locatable");
         check(
             feed.turn(1, 1) && feed.controllerTarget(1) == null
@@ -1792,7 +1794,9 @@ public final class IndustrialNetworkTest {
         feed.receive(TerminalProtocol.decode(new TerminalProtocol(17, 1, second, power, root).encode()), 3);
         check(
             root.coordinates()
-                .equals(feed.controllerTarget(3)),
+                .equals(
+                    feed.controllerTarget(3)
+                        .coordinates()),
             "Restore after turn");
         feed.select(TerminalQuery.of("123", null));
         check(
@@ -1802,7 +1806,10 @@ public final class IndustrialNetworkTest {
         feed.receive(TerminalProtocol.decode(new TerminalProtocol(17, 2, empty, power, root).encode()), 203);
         check(
             root.coordinates()
-                .equals(feed.controllerTarget(5202)) && feed.controllerTarget(5203) == null,
+                .equals(
+                    feed.controllerTarget(5202)
+                        .coordinates())
+                && feed.controllerTarget(5203) == null,
             "Empty page expires at five seconds");
         feed.receive(new TerminalProtocol(17, 2, empty, power), 5204);
         check(feed.controllerTarget(5204) == null, "A legacy power update clears the location");

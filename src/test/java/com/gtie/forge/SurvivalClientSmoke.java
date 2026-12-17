@@ -622,7 +622,12 @@ public final class SurvivalClientSmoke {
             String hint = I18n.format("gtie.terminal.break_at", cable);
             SurvivalPagesSmoke.checkEnergy(window, -1);
             if (page.sequence == 0) {
-                SurvivalPagesSmoke.checkStateHint(window, hint, translated("copy_break"), translated("focus_break"));
+                SurvivalPagesSmoke.checkStateHint(
+                    window,
+                    hint,
+                    SurvivalPagesSmoke.expectedOffset(false),
+                    translated("copy_break"),
+                    translated("focus_break"));
                 if (repair.observeSplit(page)) SurvivalPagesSmoke.focusBreak(window, sync, row, hint);
             } else if (page.sequence == 1) {
                 SurvivalPagesSmoke.returnFromBreak(window, sync, row, hint);
@@ -631,11 +636,16 @@ public final class SurvivalClientSmoke {
                     page.sequence == 2 && sync.feed.query()
                         .equals(TerminalQuery.ALL),
                     "restored unfiltered split");
-                SurvivalPagesSmoke.checkStateHint(window, hint, translated("copy_break"), translated("focus_break"));
+                SurvivalPagesSmoke.checkStateHint(
+                    window,
+                    hint,
+                    SurvivalPagesSmoke.expectedOffset(false),
+                    translated("copy_break"),
+                    translated("focus_break"));
                 repair.leaveSplit();
                 System.out
                     .println("GTIE PASS: focused the broken cable and returned to all sensors in the same window");
-                System.out.println("GTIE PASS: break tooltip " + hint);
+                System.out.println("GTIE PASS: break tooltip " + hint + " " + SurvivalPagesSmoke.expectedOffset(false));
                 System.out.println("GTIE Survival: two " + translated("disconnected") + " pages with blank EU");
                 Minecraft.getMinecraft().thePlayer.closeScreen();
                 sensorWindow = null;

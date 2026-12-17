@@ -350,11 +350,19 @@ final class SurvivalPagesSmoke {
         throw new AssertionError("Missing first state cell");
     }
 
+    // The test player stands two blocks north of the cable. The controller is one block farther west.
+    static String expectedOffset(boolean controller) {
+        String west = I18n.format("gtie.terminal.offset.4", 1);
+        String south = I18n.format("gtie.terminal.offset.3", 2);
+        return I18n.format("gtie.terminal.offset", controller ? west + " · " + south : south);
+    }
+
     static void focusBreak(GuiContainerWrapper window, PageSync sync, Row row, String hint) {
         if (CLIPBOARD) checkRepairCopy(window, sync, row, hint);
         Interactable cell = (Interactable) checkStateHint(
             window,
             hint,
+            expectedOffset(false),
             translated("copy_break"),
             translated("focus_break"));
         check(
@@ -372,7 +380,7 @@ final class SurvivalPagesSmoke {
             sync.feed.query()
                 .equals(TerminalQuery.select(row.removedCable.coordinates(), TerminalQuery.Filter.AT_BREAK, null)),
             "search by cable instead of machine");
-        checkStateHint(window, hint, translated("copy_break"));
+        checkStateHint(window, hint, expectedOffset(false), translated("copy_break"));
         back(window, sync);
     }
 
@@ -380,6 +388,7 @@ final class SurvivalPagesSmoke {
         Interactable cell = (Interactable) checkStateHint(
             window,
             hint,
+            expectedOffset(false),
             translated("copy_break"),
             translated("focus_break"));
         String cable = row.removedCable.coordinates();
@@ -396,7 +405,7 @@ final class SurvivalPagesSmoke {
                 && cell.onMousePressed(0) == Interactable.Result.SUCCESS
                 && cable.equals(GuiScreen.getClipboardString()),
             "copy the visible repair position only on left click");
-        checkStateHint(window, hint, translated("copied"), translated("focus_break"));
+        checkStateHint(window, hint, expectedOffset(false), translated("copied"), translated("focus_break"));
 
         // Change the local filter between tooltip and click, before another request or draw.
         TerminalQuery original = sync.feed.query();
@@ -433,7 +442,7 @@ final class SurvivalPagesSmoke {
     }
 
     static void copyController(GuiContainerWrapper window, TerminalProtocol message, String address) {
-        TextWidget<?> cell = checkController(window, message, address);
+        TextWidget<?> cell = checkController(window, message, message.controller);
         if (!CLIPBOARD) return;
         GuiScreen.setClipboardString("untouched");
         Interactable header = (Interactable) cell;
@@ -450,10 +459,16 @@ final class SurvivalPagesSmoke {
             ((RichText) tooltip.getRichText()).getAsStrings()
                 .contains(translated("copied")),
             "MK I copy feedback");
-        System.out.println("GTIE PASS: copied MK I " + address + " without sensors, " + translated("copied"));
+        System.out.println(
+            "GTIE PASS: copied MK I " + address
+                + " without sensors, "
+                + translated("copied")
+                + ", "
+                + expectedOffset(true));
     }
 
-    static TextWidget<?> checkController(GuiContainerWrapper window, TerminalProtocol message, String address) {
+    static TextWidget<?> checkController(GuiContainerWrapper window, TerminalProtocol message,
+        TerminalPage.Location target) {
         String expected = "";
         List<String> details = new ArrayList<>();
         if (message != null) {
@@ -472,10 +487,12 @@ final class SurvivalPagesSmoke {
                 check(!space.equals("gtie.power.space"), "localized MV space");
                 details.add(space);
             }
-            if (address != null) {
+            if (target != null) {
+                String address = target.coordinates();
                 String location = I18n.format("gtie.terminal.controller_at", address);
                 check(location.contains(address), "localized MK I address");
                 details.add(location);
+                details.add(expectedOffset(true));
                 details.add(translated("copy"));
             }
             check(
@@ -487,7 +504,7 @@ final class SurvivalPagesSmoke {
             .getChildren()) {
             if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 156 || widget.getArea().ry != 5) continue;
             TextWidget<?> cell = (TextWidget<?>) widget;
-            if (address == null && CLIPBOARD) {
+            if (target == null && CLIPBOARD) {
                 // Try the previously drawn address before rebuilding the tooltip.
                 GuiScreen.setClipboardString("untouched");
                 check(

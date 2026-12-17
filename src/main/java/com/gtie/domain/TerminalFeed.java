@@ -51,9 +51,9 @@ public final class TerminalFeed {
         return target >= 0 || pending != null ? null : visible(now);
     }
 
-    public synchronized String controllerTarget(long now) {
+    public synchronized TerminalPage.Location controllerTarget(long now) {
         TerminalProtocol view = details(now);
-        return view == null || view.controller == null ? null : view.controller.coordinates();
+        return view == null ? null : view.controller;
     }
 
     public synchronized Row detailTarget(int slot, long now) {

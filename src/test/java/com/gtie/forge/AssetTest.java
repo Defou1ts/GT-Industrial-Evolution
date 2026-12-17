@@ -20,6 +20,9 @@ import javax.imageio.ImageIO;
 
 import org.junit.Test;
 
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.TerminalPage.Location;
+
 /** Validate the same resources Gradle puts on the game classpath, without starting a client. */
 public final class AssetTest {
 
@@ -64,6 +67,18 @@ public final class AssetTest {
     }
 
     @Test
+    public void directionsUseThePlayersBlockEvenAcrossZero() {
+        Location target = new Location(new Pos(0, -1, 64, 2));
+        assertEquals(
+            "1 WEST · 3 SOUTH · 2 UP",
+            TerminalView.offset(target, 0.25, 62.9, -0.01, (face, n) -> n + " " + face));
+        assertEquals(
+            "2 EAST · 1 NORTH · 1 DOWN",
+            TerminalView.offset(target, -2.01, 65, 3, (face, n) -> n + " " + face));
+        assertEquals("0", TerminalView.offset(target, -0.01, 64, 2.99, (face, n) -> "unexpected"));
+    }
+
+    @Test
     public void languageFilesAgreeAndPreserveMessageArguments() throws IOException {
         Set<String> english = keys("en_US");
         assertEquals(english, keys("ru_RU"));
@@ -96,6 +111,8 @@ public final class AssetTest {
                     || key.equals("gtie.terminal.fill")
                     || key.equals("gtie.terminal.break_at")
                     || key.equals("gtie.terminal.controller_at")
+                    || key.equals("gtie.terminal.offset")
+                    || key.startsWith("gtie.terminal.offset.")
                     || key.equals("gtie.terminal.sample_age")
                     || key.equals("gtie.tool.sensor_status")
                     || key.equals("gtie.tool.linked_faces")

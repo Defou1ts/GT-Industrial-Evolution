@@ -153,6 +153,7 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.position",
             "gtie.terminal.copy",
             "gtie.terminal.controller_at",
+            "gtie.terminal.offset",
             "gtie.terminal.focus",
             "gtie.terminal.focus_face",
             "gtie.terminal.copied",
@@ -188,6 +189,7 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.no_matches");
         for (Face face : Face.values()) {
             assertLocalized("gtie.terminal.face." + face.ordinal());
+            assertLocalized("gtie.terminal.offset." + face.ordinal());
             assertLocalized("gtie.tool.face." + face.ordinal());
         }
         for (ControllerPower.Status status : ControllerPower.Status.values()) {

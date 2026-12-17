@@ -185,6 +185,10 @@ Page index bit 5 adds three signed big-endian integers after the MK I balance. I
 
 ModularUI2 rebuilds the tooltip while hovering. The header shares the position cell's clipboard handling. On left-click the current container and acknowledged address must still match the displayed location. Page turns, pending filters, pending returns and connection timeouts block copying, even between frames.
 
+## GUI-001t — local directions
+
+Both the MK I header and a confirmed cable break show block offsets from the player while their addresses are available. The client floors X, Z and the feet height used by Minecraft 1.7.10 (`boundingBox.minY`). It subtracts these from the target block on each tooltip build. West and north decrease X and Z respectively. Ignore axes with zero distance and show 0 in the same block. The directions use world axes, independent of camera rotation. They require no extra packets or path search. The clipboard continues to receive absolute coordinates only.
+
 ## GUI-001q and GUI-001r
 
 Right-click All states twice for Empty buffer or three times for Lowest charge. Both modes keep the address and face filters. The server uses only verified ACTIVE or IDLE samples with positive capacity. Empty buffer requires exactly 0 EU, even if a small positive charge would display as 0%. A fresh sample after a refill removes the match. No reading still includes sensors without power or with expired data.
