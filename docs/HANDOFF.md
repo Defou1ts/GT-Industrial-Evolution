@@ -616,11 +616,22 @@ Previous head [9ff39ad](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 632 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR checks. Save and packet formats unchanged. Full-pack GTNL coverage remains the 4eca4d0 empty-server run above. QA-001b still needs a full client, authenticated login and reconnect, BQ sync, TPS with the owner, a backed-up populated world upgrade and unaided Survival.
 
+## Cable repair from either side · 17 December 2026
+
+Previous head [400e0c1](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/400e0c184965896f5766ccc53979ad2cc367f15f) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50035752919) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50035761719).
+
+- **NET-003v** completed in [f77dd08](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/f77dd08c62172f73034c5a38c5893e97e12842ee). The isolated cable showed both replacements in binding order, then the remaining position. Its local connections and known single-cut diagnosis still work. Binding the two replacements restored the same downstream cable, terminal and sensor with fresh IDLE telemetry.
+- **NET-003w** completed in the same commit. From the live side, the owner saw the repair marker on the upper cable beside an ordinary terminal option and later on the cable east of the MK I. A protected far join hid the marker. Keep #3 open.
+
+[Dev game batch](qa.md#repair-from-either-side-of-an-isolated-cable-branch) 11:43–11:53 UTC. The first dedicated test expected a protected terminal face to be visible. Corrected the expectation and passed on fresh loopback dedicated with Forge fake players, including EU and chunk checks, seven recipes and twelve BQ tasks. Integrated Survival with supplied items and scripted cuts confirmed 36 actions in each of RU/EN/DE. Both saved inventories, seven spare cables, tool, owner and four final UUIDs matched. Games stopped. Dev still reports 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 643 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR checks. Save and packet formats unchanged. QA-001b remains open. Only the empty official dedicated pack with GTNL ran on 4eca4d0. A full client, authenticated login and reconnect, BQ sync, TPS with the owner online, a populated save upgrade with backup and unaided Survival are outstanding. Check disk space before staging further worlds.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003v · repair an isolated cable branch** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). A still-bound Data Cable on the far side of a double cut currently gives local connections but no way back to the MK I. Let the owner find a verified route via replacement cables from that junction. Keep the single-break evidence and local face list. Require an unambiguous, loaded, authorized route with enough cable slots. Verify that reconnecting only the replacements restores the existing downstream branch and telemetry. Continue QA-001b separately on isolated copies.
+**NET-003x · find an isolated cable at the limit** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When all 256 cable slots are reserved, help the owner locate a loaded, editable cable with no reciprocal neighbors in the selected network. Respect offline reservations, ownership and traversal limits. Keep the generic refusal when isolation cannot be verified. The owner must explicitly unlink the cable. Verify one slot is freed, retry the original binding and check that existing terminal readings and inventory are preserved. Continue QA-001b separately on isolated copies.
 
 ## Batched QA queue
 
