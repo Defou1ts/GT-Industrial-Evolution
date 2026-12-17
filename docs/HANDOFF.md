@@ -748,11 +748,23 @@ Previous [7c9dcdf](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/7c
 
 JDK 21 passed 756 network and 13 milestone assertions. The lookup verified at most 32 simulated identities across 32 stale hosts, stopping at the first valid host. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. About 62 MiB remained on disk. Plan more isolated storage for QA-001b.
 
+## MK I cable repairs and multiple silent machines · 17 December 2026
+
+[704fb9a](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/704fb9a16a772e2936f46a147ea4fd471f13c158) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50177900762) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50177909415). Completed the following subtasks for draft #12. Keep #4, #8 and #9 open and verify both CI events on the new head.
+
+- **NET-004w** ([7de0baf](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/7de0baf9997118536bdf0c70664d2cf74904dc44)). The owner can locate an upstream break through one intact cable. The WEST fixture switched from placement in air to binding after replacement and hid inaccessible joins. Diagnosis gave no quest credit. A separate domain check covered 30 port orientations, competing reservations, the 256-cable limit and zero registry writes during inspection.
+- **NET-004x** ([7de0baf](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/7de0baf9997118536bdf0c70664d2cf74904dc44)). After a power cycle at 7/8 the owner could locate a loose cable directly below a cover with no recorded break. Air and a protected feed gave no action. Rebinding restored 8/8 with one owner completion.
+- **NET-004y** ([0d48fe8](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/0d48fe8b73edc8aa07d50cda3ea4b4537ff791db)). Repeat the MK I diagnostic to cycle by machine. At 6/8 the same player saw hosts 6, 7, 6. A new session started at 6. Denying access to 7 yielded 6 again, restoring access yielded 7, and repair cleared both hints. EU and loaded chunk counts stayed unchanged across each use.
+
+[Dev batch](qa.md#survival-network-expansion) 23:35–23:49 UTC. Loopback dedicated with and without BQ on 7de0baf, then all three paths with BQ on 0d48fe8. Seven recipes per run and twelve BQ tasks per quest run. Simulated owner and supplied machines. At 23:40–23:42 UTC the integrated client loaded a backed-up Survival copy from 30e4870 (RU) on 7de0baf (DE). After 270 ticks all 21 nodes including ten cables rejoined. NO_POWER, identical network file, inventory and twelve original timestamps. All 286 original file hashes matched. No packet or save format changes. All game processes stopped. Full pack owner checks remain outstanding.
+
+JDK 21 passed 774 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 at 0d48fe8 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR checks for EN/RU/DE and excluded test data. About 59 MiB free. The full client and dedicated pair need more isolated storage.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004w · locate an upstream repair from the MK I** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). If a silent host’s first cable is intact but the next link was cut, let the owner find the upstream gap without visiting the host. Require a verified reciprocal path through the still-bound cable, a confirmed cut, free capacity, loaded editable endpoints and a live feed. Check the WEST fixture, suppress ambiguous or inaccessible routes and remove the hint after recovery. Keep polling, EU, BQ and bindings unchanged.
+**NET-004z · find a face for the first Monitoring Cover** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). After selecting the MK I, let the owner inspect an uncovered MV machine with the Configuration Tool to find a free face meeting a live Data Cable on that network. Check GT cover placement rules, owner, edit access, matching ports, loaded tiles and sensor capacity. Verify that the suggested face can actually be used for installation and binding. Suppress suggestions on occupied faces and inaccessible or offline paths. Leave placement and binding to the player.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
