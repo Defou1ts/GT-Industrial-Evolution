@@ -649,11 +649,22 @@ Previous head [0c2eed5](https://github.com/Defou1ts/GT-Industrial-Evolution/comm
 
 JDK 21 passed 671 network and 13 milestone assertions. For 32 isolated sensors, domain lookup p95 was 0.780 µs offline, 0.118 µs on first approval and 0.242 µs at eight denials (10,000 queries after 3,000 warmups per case with simulated access). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
 
+## Switching between two owned MK I networks · 17 December 2026
+
+Previous head [43a1705](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/43a1705f44f38e73044d17e1f351fc6753af9abc) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50070000474) after a dependency timeout and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50070010353). Two player capabilities completed in [5d7b86b](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5d7b86b131aacdce012a52414af132c782618373). Keep #3 and #4 open.
+
+- **NET-004n / NET-003z**. With another owned MK I selected, the owner located the original controller from a linked cover, cable or terminal. A cut and denied controller access hid the address. The second cable still reported a good link. Explicit reselection restored a current IDLE reading.
+- **NET-004o**. An unbound cover facing another network's live cable identified the eligible MK I with one slot left. Denying only the meeting cable face hid the controller. The owner switched and bound the original cover. Full capacity and unloaded feed checks passed in the domain.
+
+[Dev game batch](qa.md#switch-between-owned-controllers) 14:44–14:58 UTC. Loopback dedicated with Forge fake players passed the bound path, then the combined checks after adding the new cover path, including unload/rejoin, seven recipes and twelve BQ tasks. Supplied Survival clients confirmed 53 actions each in RU/EN/DE, 128 / 8192 EU and hidden readings after depletion. Each stopped save retained both inventories, seven cables, the tool, four matching node UUIDs, NORTH cover and 2122 EU in the buffer. Dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 674 network and 13 milestone assertions. At 256 live cables and 31 sensors, domain lookup p95 was 0.377 µs for a bound cover and 4.389 µs for a new one (10,000 queries after 3,000 warmups per case, simulated access, no world calls). Clean Gradle 9.3.1 on JDK 25 passed 26 JUnit tests, Spotless, both Checkstyle tasks, reobfuscation and both JAR checks. No save or packet changes.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004n · locate the correct controller after selecting another owned MK I** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). When the owner probes a cover already linked to their other MK I, identify its controller only after checking the live binding, connectivity and edit access. Keep both networks and the selection unchanged. Suppress the address on an unverified, inaccessible or disconnected path. Require explicit reselection and verify a fresh reading.
+**NET-003aa · connect a new terminal after selecting the wrong MK I** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). On NO_PATH, identify a unique eligible owned controller through a live adjacent conductor. Respect all meeting faces, controller access and terminal reservations. Suppress ambiguous, split and full routes. Keep selection and bindings manual. Verify a fresh terminal window after switching and binding.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
