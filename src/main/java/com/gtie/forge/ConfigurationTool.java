@@ -104,7 +104,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             NetworkTile member = (NetworkTile) tile;
             if (member.boundTo(actor, selected)) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
-                IChatComponent message = linkMessage(actor, member);
+                IChatComponent message = linkMessage(player, stack, selected, member);
                 if (member instanceof DataCableTile) appendCableLinks(message, player, stack, selected, member);
                 player.addChatComponentMessage(message);
                 return true;
@@ -138,7 +138,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             SensorStatus status = selected.inspectSensor(actor, pos, face);
             if (status != null) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
-                IChatComponent message = sensorMessage(actor, status, selected);
+                IChatComponent message = sensorMessage(player, stack, status, selected);
                 // Keep the inspected face first. Other covers may belong to another controller or be protected.
                 message.appendText(" · ")
                     .appendSibling(new ChatComponentTranslation("gtie.tool.linked_faces", faceName(face)));
@@ -233,8 +233,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     /** Only suggest an order if both new cables fit and exactly one neighbor can close the gap. */
     private static Node firstCable(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node last) {
+        return firstCable(player, stack, selected, last, selected.freeSlots(player.getUniqueID()));
+    }
+
+    private static Node firstCable(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node last,
+        FreeSlots slots) {
         UUID actor = player.getUniqueID();
-        FreeSlots slots = selected.freeSlots(actor);
         if (slots == null || slots.cables < 2 || !NetworkSavedData.unreserved(player.worldObj, last)) return null;
         Node first = null;
         for (Face face : Face.values()) {
@@ -278,10 +282,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     private static Node terminalCable(EntityPlayer player, ItemStack stack, Node terminal) {
-        if (!NetworkSavedData.unreserved(player.worldObj, terminal)) return null;
+        return NetworkSavedData.unreserved(player.worldObj, terminal) ? adjacentCable(player, stack, terminal) : null;
+    }
+
+    private static Node adjacentCable(EntityPlayer player, ItemStack stack, Node endpoint) {
         Node candidate = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            Node other = unboundNeighbor(player, stack, terminal, side, true);
+            Node other = unboundNeighbor(player, stack, endpoint, side, true);
             if (other == null) continue;
             if (candidate != null) return null;
             candidate = other;
@@ -316,13 +323,33 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return other;
     }
 
-    private static IChatComponent linkMessage(UUID actor, NetworkTile member) {
+    private static IChatComponent linkMessage(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        NetworkTile member) {
         if (member.connected()) return new ChatComponentTranslation("gtie.tool.link_ok");
         Pos cable = member.network()
-            .missingLinkCable(actor, member.node());
+            .missingLinkCable(player.getUniqueID(), member.node());
+        if (cable == null && member instanceof TerminalTile) return repairHint(player, stack, selected, member.node());
         if (cable == null) return new ChatComponentTranslation("gtie.tool.link_split");
         String key = member instanceof TerminalTile ? "gtie.tool.terminal_split" : "gtie.tool.cable_split";
-        return new ChatComponentTranslation(key, cable.x + " " + cable.y + " " + cable.z);
+        return new ChatComponentTranslation(key, coordinates(cable));
+    }
+
+    /** Suggest an available route only when there is no recorded break to show. Never rebind the endpoint. */
+    private static IChatComponent repairHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node endpoint) {
+        IChatComponent fallback = new ChatComponentTranslation("gtie.tool.link_split");
+        UUID actor = player.getUniqueID();
+        IndustrialNetwork network = NetworkSavedData.declared(player.worldObj, actor, endpoint);
+        if (network == null || !selected.serves(network) || !network.confirmedSplit(actor, endpoint)) return fallback;
+        Node last = adjacentCable(player, stack, endpoint);
+        if (last == null) return fallback;
+        FreeSlots slots = network.freeSlots(actor);
+        if (slots == null || slots.cables == 0) return fallback;
+        if (hasFeed(player, stack, selected, last))
+            return new ChatComponentTranslation("gtie.tool.repair_one", coordinates(last.pos));
+        Node first = firstCable(player, stack, selected, last, slots);
+        if (first == null) return fallback;
+        return new ChatComponentTranslation("gtie.tool.repair_pair", coordinates(first.pos), coordinates(last.pos));
     }
 
     private static void appendControllerOptions(IChatComponent message, EntityPlayer player, ItemStack stack,
@@ -419,9 +446,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return new ChatComponentTranslation("gtie.tool.face." + face.ordinal());
     }
 
-    private static IChatComponent sensorMessage(UUID actor, SensorStatus status, MTEIndustrialController selected) {
+    private static IChatComponent sensorMessage(EntityPlayer player, ItemStack stack, SensorStatus status,
+        MTEIndustrialController selected) {
         if (status.state == State.NO_POWER) {
-            ControllerPower power = selected.powerStatus(actor);
+            ControllerPower power = selected.powerStatus(player.getUniqueID());
             if (power.status == ControllerPower.Status.DISABLED)
                 return new ChatComponentTranslation("gtie.tool.sensor_disabled");
             if (power.status == ControllerPower.Status.LOW_POWER)
@@ -429,9 +457,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
         if (status.staleTicks >= 0) return new ChatComponentTranslation("gtie.tool.sensor_stale", status.staleTicks);
         if (status.state == State.DISCONNECTED) {
-            Pos cable = status.removedCable;
-            if (cable == null) return new ChatComponentTranslation("gtie.tool.link_split");
-            return new ChatComponentTranslation("gtie.tool.sensor_split", cable.x + " " + cable.y + " " + cable.z);
+            if (status.removedCable == null) return repairHint(player, stack, selected, status.sensor);
+            return new ChatComponentTranslation("gtie.tool.sensor_split", coordinates(status.removedCable));
         }
         IChatComponent state = new ChatComponentTranslation(
             "gtie.terminal." + status.state.name()

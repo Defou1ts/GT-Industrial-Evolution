@@ -1066,6 +1066,57 @@ public final class IndustrialNetworkTest {
         check(registry.find(owner, terminal) == n && !n.confirmedTerminalSplit(owner, terminal), "Wait on cold root");
     }
 
+    private static void replacementCables() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node one = node(Kind.CABLE, 1, 64, 0, 63), two = node(Kind.CABLE, 2, 64, 0, 63);
+        Node terminal = node(Kind.TERMINAL, 3, 64, 0, 63), cover = node(Kind.SENSOR, 2, 65, 0, Face.DOWN.mask());
+        int[] changes = { 0 };
+        IndustrialNetwork n = new NetworkRegistry(() -> changes[0]++).activate(owner, root);
+        n.beginTopologyTick(1);
+        check(
+            n.bindAdjacentCable(owner, owner, one) && n.bindAdjacentCable(owner, owner, two)
+                && n.bindAdjacentTerminal(owner, owner, terminal)
+                && n.bindAdjacentSensor(owner, owner, cover)
+                && n.connected(cover.id),
+            "Live endpoints");
+        n.setLoaded(one.id, false);
+        check(n.topologyReady() && !n.confirmedSplit(owner, cover), "No repair suggestion during rejoin");
+        n.setLoaded(one.id, true);
+        check(n.connected(terminal.id), "Reloaded before removal");
+        n.unbind(owner, one.id);
+        n.unbind(owner, two.id);
+        check(!n.confirmedSplit(owner, cover), "No inspection during rebuild");
+        n.beginTopologyTick(2);
+        int edits = changes[0];
+        IndustrialNetwork.SensorStatus status = n.inspectSensor(owner, cover.id, 2);
+        check(
+            status.sensor == cover && status.state == State.DISCONNECTED
+                && status.reading == null
+                && status.removedCable == null
+                && n.missingLinkCable(owner, terminal) == null,
+            "Double cut gives no removed position or reading");
+        check(
+            n.confirmedSplit(owner, cover) && n.confirmedSplit(owner, terminal)
+                && !n.confirmedSplit(visitor, cover)
+                && !n.confirmedSplit(owner, null)
+                && !n.confirmedSplit(owner, new Node(cover.id, Kind.SENSOR, cover.pos, Face.UP.mask()))
+                && changes[0] == edits,
+            "Only exact loaded endpoints can request repair");
+        check(
+            n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 1, 64, 0, 63)) && n.topologyReady()
+                && n.confirmedSplit(owner, cover)
+                && n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 2, 64, 0, 63))
+                && n.connected(cover.id)
+                && n.connected(terminal.id)
+                && !n.confirmedSplit(owner, cover)
+                && !n.confirmedSplit(owner, terminal)
+                && n.node(terminal.id) == terminal
+                && n.sensor(cover.id) == cover
+                && changes[0] == edits + 2,
+            "Only replacement cables added");
+    }
+
     private static void terminalCableProbe() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63), near = node(Kind.CABLE, 1, 64, 0, 63);
@@ -2084,6 +2135,7 @@ public final class IndustrialNetworkTest {
         liveCables();
         terminalRecovery();
         terminalCableProbe();
+        replacementCables();
         sharedBreaks();
         terminalPages();
         terminalCharge();

@@ -74,7 +74,7 @@ public final class ToolSmoke {
     private TerminalTile branch;
     private Object branchBinding;
     private byte[] missingQuery;
-    private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep;
+    private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep, routeStep;
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private NBTTagCompound cableTag;
@@ -190,6 +190,10 @@ public final class ToolSmoke {
         }
         if (ticks == 41 && ++coverStep <= 16) {
             if (coverStep % 4 == 0) checkCoverExtension(coverStep / 4);
+            return false;
+        }
+        if (ticks == 41 && ++routeStep <= 24) {
+            if (routeStep % 4 == 0) checkRepairRoute(routeStep / 4);
             return false;
         }
         if (ticks == 21 && ++conflictWait <= 8) {
@@ -1226,6 +1230,86 @@ public final class ToolSmoke {
         if (step == 4) {
             network.unbind(actor, sensorId);
             System.out.println("GTIE PASS: EAST cover offered only when editable, owned and unreserved");
+        }
+    }
+
+    private void checkRepairRoute(int step) {
+        UUID actor = owner.getUniqueID();
+        if (step == 1) {
+            place(new ItemStack(GtieMod.terminal), x + 2, z - 1);
+            branch = (TerminalTile) NetworkTile.loadedAt(world, x + 2, Y, z - 1, Kind.TERMINAL);
+            require(
+                root.configureTerminal(actor, branch, false)
+                    && root.bindSensor(actor, sensorPos(), WEST) == IndustrialNetwork.BindResult.BOUND
+                    && branch.connected()
+                    && far.network()
+                        .connected(sensorId),
+                "both endpoints live");
+            branchBinding = branch.binding();
+            require(root.unbindCable(actor, near.node().pos) && root.unbindCable(actor, far.node().pos), "two cuts");
+        }
+        IndustrialNetwork network = branch.network();
+        Node pending = new Node(UUID.randomUUID(), Kind.CABLE, new Pos(world.provider.dimensionId, x, Y + 20, z), 63);
+        Node otherRoot = new Node(UUID.randomUUID(), Kind.CONTROLLER, pending.pos, 63);
+        if (step == 1) owner.deniedFace = terminalPlayer.deniedFace = EAST;
+        if (step == 2) network.bind(actor, pending);
+        if (step == 3) {
+            for (int i = 0; i <= 2; i++) place(new ItemStack(GtieMod.dataCable), x + i, z + 1);
+            for (int i = 0; i < 2; i++)
+                require(root.bindCable(actor, new Pos(world.provider.dimensionId, x + i, Y, z + 1)), "second route");
+        }
+        if (step == 4) {
+            NetworkSavedData.get(world)
+                .create(stranger.getUniqueID(), otherRoot)
+                .bind(stranger.getUniqueID(), near.node());
+        }
+        require(network.topologyReady() && !branch.connected(), "complete split");
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        long charge = controller.getStoredEU();
+        int slots = network.freeSlots(actor).cables;
+        String key = step == 5 ? "gtie.tool.repair_pair" : step == 6 ? "gtie.tool.repair_one" : "gtie.tool.link_split";
+        String first = (x + 1) + " " + Y + " " + z, last = (x + 2) + " " + Y + " " + z;
+        Object[] expected = step == 5 ? new Object[] { first, last }
+            : step == 6 ? new Object[] { last } : new Object[0];
+        clickAt(terminalPlayer, x + 2, z - 1, false, key, 0.5F, 0.5F);
+        click(owner, x + 3, false, key);
+        require(
+            java.util.Arrays.equals(terminalPlayer.args, expected) && java.util.Arrays.equals(owner.args, expected)
+                && branch.binding() == branchBinding
+                && !branch.connected()
+                && far.binding() == null
+                && (near.binding() != null) == (step == 6)
+                && snapshot().state == State.DISCONNECTED
+                && snapshot().reading == null
+                && network.freeSlots(actor).cables == slots
+                && controller.getStoredEU() == charge
+                && world.getChunkProvider()
+                    .getLoadedChunkCount() == chunks,
+            "private route " + step);
+        owner.deniedFace = terminalPlayer.deniedFace = null;
+        if (step == 2) network.unbind(actor, pending.id);
+        if (step == 3) for (int i = 2; i >= 0; i--) require(world.setBlockToAir(x + i, Y, z + 1), "remove bypass");
+        if (step == 4) {
+            require(
+                NetworkSavedData.get(world)
+                    .remove(stranger.getUniqueID(), otherRoot),
+                "clear foreign reservation");
+        }
+        if (step == 5) require(root.bindCable(actor, near.node().pos), "first repair cable");
+        if (step == 6) {
+            require(
+                root.bindCable(actor, far.node().pos) && branch.connected()
+                    && branch.binding() == branchBinding
+                    && snapshot().state == State.NO_POWER
+                    && network.freeSlots(actor).sensors == 31
+                    && network.freeSlots(actor).terminals == 3,
+                "same unpowered endpoints after repair");
+            require(
+                root.unbindSensor(actor, sensorPos(), WEST) && world.setBlockToAir(x + 2, Y, z - 1),
+                "clear branch");
+            System.out
+                .println("GTIE PASS: terminal and cover repair, protected, pending, ambiguous, reserved, two then one");
         }
     }
 

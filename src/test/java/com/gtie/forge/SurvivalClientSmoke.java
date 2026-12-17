@@ -99,6 +99,11 @@ public final class SurvivalClientSmoke {
         BIND_CABLE(0, TOOL, Y),
         BIND_UPPER(0, TOOL, Y + 1),
         BIND_BRANCH(0, TOOL, Y + 2),
+        REPAIR_TERMINAL(0, TOOL, Y + 2),
+        REPAIR_COVER(1, TOOL, Y + 1),
+        REPAIR_LOWER(0, TOOL, Y),
+        CHECK_REMAINING(0, TOOL, Y + 2),
+        REPAIR_UPPER(0, TOOL, Y + 1),
         CHECK_EXTENSION(0, TOOL, Y),
         BIND_TERMINAL(TERMINAL_X, TERMINAL_Z, TOOL, Y),
         OPEN_EMPTY(TERMINAL_X, TERMINAL_Z, MK, Y),
@@ -159,8 +164,8 @@ public final class SurvivalClientSmoke {
             actions.remove(Action.COVER_GAP);
             actions.remove(Action.CABLE_GAP);
             actions.remove(Action.TERMINAL_GAP);
-            actions.remove(Action.BIND_UPPER);
-            actions.remove(Action.BIND_BRANCH);
+            actions.subList(actions.indexOf(Action.BIND_UPPER), actions.indexOf(Action.CHECK_EXTENSION))
+                .clear();
             actions.remove(Action.CHECK_EXTENSION);
             actions.remove(Action.PROBE);
             actions.remove(Action.PROBE_CABLE);
@@ -184,6 +189,9 @@ public final class SurvivalClientSmoke {
     private volatile int firstHints, pairHints, controllerHints, startOptions;
     private volatile int terminalHints, terminalLookups;
     private UUID upperId, branchId;
+    private Node branchSensor;
+    private Object branchBinding;
+    private volatile int terminalRepairs, coverRepairs, remainingHints;
     private final List<Node> reservedSensors = new ArrayList<>();
     private final SurvivalSlotsSmoke slots = new SurvivalSlotsSmoke();
     private UUID disconnectedCable;
@@ -214,6 +222,21 @@ public final class SurvivalClientSmoke {
             System.out.println("GTIE PASS: localized MK I options " + text);
         }
         String upper = x + " " + (Y + 1) + " " + z;
+        String route = I18n.format("gtie.tool.repair_pair", position, upper);
+        if (route.contains(position) && route.indexOf(upper) > route.indexOf(position)) {
+            if (text.equals(route)) {
+                terminalRepairs++;
+                System.out.println("GTIE PASS: localized terminal repair " + text);
+            }
+            if (text.equals(route + " · " + I18n.format("gtie.tool.linked_faces", I18n.format("gtie.tool.face.4")))) {
+                coverRepairs++;
+                System.out.println("GTIE PASS: localized cover repair " + text);
+            }
+        }
+        if (text.equals(I18n.format("gtie.tool.repair_one", upper)) && text.contains(upper)) {
+            remainingHints++;
+            System.out.println("GTIE PASS: localized remaining cable " + text);
+        }
         if (text.equals(I18n.format("gtie.tool.terminal_pair", position, upper)) && text.contains(position)
             && text.indexOf(upper) > text.indexOf(position)) {
             terminalHints++;
@@ -456,7 +479,12 @@ public final class SurvivalClientSmoke {
             }
             if (probeTicks <= 9) return;
         }
-        if (confirmed < 0 || clicks == confirmed || ++settle < 6) return;
+        if (confirmed < 0 || clicks == confirmed) return;
+        if (settle == 0 && ACTIONS.get(confirmed) == Action.REPAIR_UPPER) {
+            BaseMetaTileEntity mk = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, z);
+            check(mk.getStoredEU() == 0 && mk.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1, "repair supply");
+        }
+        if (++settle < 6) return;
         settle = 0;
         Action action = ACTIONS.get(confirmed);
         check(stacks(player, clicks), "server counts after " + action);
@@ -522,7 +550,13 @@ public final class SurvivalClientSmoke {
         if (branchId != null && (action == Action.TERMINAL_GAP || action == Action.BIND_CABLE
             || action == Action.BIND_UPPER
             || action == Action.BIND_BRANCH)) {
-            checkBranch(world, action, cable, (MTEIndustrialController) base.getMetaTileEntity());
+            checkBranch(player, action, cable, (MTEIndustrialController) base.getMetaTileEntity());
+        }
+        if (action == Action.REPAIR_TERMINAL || action == Action.REPAIR_COVER
+            || action == Action.REPAIR_LOWER
+            || action == Action.CHECK_REMAINING
+            || action == Action.REPAIR_UPPER) {
+            checkRepair(world, action, cable, base);
         }
         if (action == Action.BIND_TERMINAL && unboundId != null) {
             check(unboundId.equals(terminal.nodeId()), "retry the original terminal");
@@ -539,7 +573,9 @@ public final class SurvivalClientSmoke {
             check(cable.binding() == null && !terminal.connected(), "probe must leave the cable disconnected");
         } else if (action == Action.REPLACE) {
             repair.placed(cable);
-        } else if (clicks > ACTIONS.indexOf(Action.BIND_CABLE)) check(cable.connected(), "tool cable binding");
+        } else if (clicks > ACTIONS.indexOf(Action.BIND_CABLE) && action != Action.REPAIR_TERMINAL
+            && action != Action.REPAIR_COVER
+            && action != Action.BIND_BRANCH) check(cable.connected(), "tool cable binding");
         if (clicks > ACTIONS.indexOf(Action.BIND_TERMINAL) && action != Action.REPLACE && action != Action.PROBE) {
             IndustrialNetwork network = terminal.network();
             MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
@@ -629,7 +665,8 @@ public final class SurvivalClientSmoke {
         confirmed = clicks;
     }
 
-    private void checkBranch(World world, Action action, DataCableTile cable, MTEIndustrialController root) {
+    private void checkBranch(EntityPlayerMP player, Action action, DataCableTile cable, MTEIndustrialController root) {
+        World world = player.worldObj;
         NetworkTile upper = DataCableTile.loadedAt(world, x, Y + 1, z);
         NetworkTile branch = NetworkTile.loadedAt(world, x, Y + 2, z, Kind.TERMINAL);
         boolean upperBound = action == Action.BIND_UPPER || action == Action.BIND_BRANCH;
@@ -645,12 +682,74 @@ public final class SurvivalClientSmoke {
                 && free.terminals == (finished ? 3 : 4),
             "manual order " + action);
         if (finished) {
+            Pos pos = new Pos(0, x + 1, Y + 1, z);
             check(
-                world.setBlockToAir(x, Y + 2, z) && world.setBlockToAir(x, Y + 1, z)
+                root.bindSensor(owner, pos, ForgeDirection.WEST) == IndustrialNetwork.BindResult.BOUND,
+                "temporary west cover");
+            branchSensor = new GtTelemetryAdapter(world, owner).sensorAt(pos, ForgeDirection.WEST);
+            branchBinding = branch.binding();
+            check(
+                branchSensor != null && branch.network()
+                    .connected(branchSensor.id),
+                "live cover before cut");
+            // Remove both before the next traversal, so no single break position can explain the split.
+            for (int y = Y; y <= Y + 1; y++) {
+                ItemStack replacement = new ItemStack(GtieMod.dataCable);
+                UUID previous = DataCableTile.loadedAt(world, x, y, z)
+                    .nodeId();
+                check(
+                    world.setBlockToAir(x, y, z)
+                        && ((ItemBlock) replacement.getItem())
+                            .placeBlockAt(replacement, player, world, x, y, z, 1, 0.5F, 0.5F, 0.5F, 0)
+                        && !previous.equals(
+                            DataCableTile.loadedAt(world, x, y, z)
+                                .nodeId()),
+                    "new cable identity");
+            }
+            System.out.println("GTIE PASS: manual terminal order, 256 -> 255 -> 254, 4 -> 3");
+        }
+    }
+
+    private void checkRepair(World world, Action action, DataCableTile cable, BaseMetaTileEntity base) {
+        NetworkTile upper = DataCableTile.loadedAt(world, x, Y + 1, z);
+        NetworkTile branch = NetworkTile.loadedAt(world, x, Y + 2, z, Kind.TERMINAL);
+        MTEIndustrialController root = (MTEIndustrialController) base.getMetaTileEntity();
+        boolean lower = action != Action.REPAIR_TERMINAL && action != Action.REPAIR_COVER;
+        boolean done = action == Action.REPAIR_UPPER;
+        IndustrialNetwork.FreeSlots free = root.freeSlots(owner);
+        Snapshot sample = root.sensorSnapshot(owner, branchSensor.id);
+        check(
+            branchId.equals(branch.nodeId()) && branchBinding == branch.binding()
+                && branch.boundTo(owner, root)
+                && branchSensor.matches(
+                    branch.network()
+                        .sensor(branchSensor.id))
+                && branch.connected() == done
+                && (upper.binding() != null) == done
+                && (cable.binding() != null) == lower
+                && free.cables == (done ? 254 : lower ? 255 : 256)
+                && free.terminals == 3
+                && free.sensors == 31,
+            "same bindings during " + action);
+        if (!done) {
+            check(
+                sample.state == State.DISCONNECTED && sample.reading == null && base.getStoredEU() == 0,
+                "no free sample or charge during repair");
+        } else {
+            check(
+                sample.state == State.IDLE && sample.reading != null
+                    && sample.reading.capacityEU == 8192
+                    && base.getStoredEU() == 48,
+                "fresh sample after five paid ticks");
+            check(
+                root.unbindSensor(owner, branchSensor.pos, ForgeDirection.WEST) && world.setBlockToAir(x + 1, Y + 1, z)
+                    && world.setBlockToAir(x, Y + 2, z)
+                    && world.setBlockToAir(x, Y + 1, z)
+                    && root.freeSlots(owner).sensors == 32
                     && root.freeSlots(owner).terminals == 4
                     && root.freeSlots(owner).cables == 255,
                 "release test branch");
-            System.out.println("GTIE PASS: manual terminal order, 256 -> 255 -> 254, 4 -> 3 and release");
+            System.out.println("GTIE PASS: repaired both endpoints, same UUIDs, 48 EU and fresh IDLE");
         }
     }
 
@@ -670,6 +769,16 @@ public final class SurvivalClientSmoke {
         CoverPlacer placer = CoverRegistry.getCoverPlacer(cover);
         check(placer.isCoverPlaceable(ForgeDirection.DOWN, cover, host), "free lower face");
         placer.placeCover(player, cover, host, ForgeDirection.DOWN);
+        ItemStack extra = ItemList.Machine_MV_Macerator.get(1L);
+        check(
+            world.isAirBlock(x + 1, Y + 1, z) && ((ItemBlock) extra.getItem())
+                .placeBlockAt(extra, player, world, x + 1, Y + 1, z, 1, 0.5F, 0.5F, 0.5F, 0),
+            "repair host");
+        BaseMetaTileEntity repairHost = (BaseMetaTileEntity) world.getTileEntity(x + 1, Y + 1, z);
+        repairHost.setFrontFacing(ForgeDirection.SOUTH);
+        ItemStack west = new ItemStack(GtieMod.monitoringCover);
+        check(placer.isCoverPlaceable(ForgeDirection.WEST, west, repairHost), "free west face");
+        placer.placeCover(player, west, repairHost, ForgeDirection.WEST);
     }
 
     private void verifyCover(World world) {
@@ -1006,6 +1115,9 @@ public final class SurvivalClientSmoke {
             || (ACTIONS.get(sent - 1) == Action.COVER_GAP && pairHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CABLE_GAP && firstHints == 0)
             || (ACTIONS.get(sent - 1) == Action.TERMINAL_GAP && terminalHints == 0)
+            || (ACTIONS.get(sent - 1) == Action.REPAIR_TERMINAL && terminalRepairs == 0)
+            || (ACTIONS.get(sent - 1) == Action.REPAIR_COVER && coverRepairs == 0)
+            || (ACTIONS.get(sent - 1) == Action.CHECK_REMAINING && remainingHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_EXTENSION && extensions == 0)
             || (ACTIONS.get(sent - 1) == Action.PROBE_CABLE && cableHints == 0)
             || (ACTIONS.get(sent - 1) == Action.CHECK_FULL && fullProbes == 0)
@@ -1122,6 +1234,10 @@ public final class SurvivalClientSmoke {
         double dx = tx + 0.5 - mc.thePlayer.posX;
         double dz = tz + (action.onMachine() && action != Action.FIND_COVER ? 0.125 : 0.5) - mc.thePlayer.posZ;
         double dy = action.y + (top ? 1 : 0.5) - mc.thePlayer.posY;
+        if (action == Action.REPAIR_COVER) {
+            dx = tx + 0.125 - mc.thePlayer.posX;
+            dz = tz - mc.thePlayer.posZ;
+        }
         if (action == Action.TERMINAL_GAP && mc.theWorld.getBlock(tx, Y + 2, tz) != GtieMod.terminal) return;
         if (action == Action.COVER_GAP) {
             // Aim at the bottom edge of NORTH to inspect the hidden DOWN cover.
@@ -1152,6 +1268,9 @@ public final class SurvivalClientSmoke {
             check(firstHints == 1 && pairHints == 1, "one cable order from each target");
             check(controllerHints == 1 && startOptions == 1, "separate controller lookup and selection");
             check(terminalLookups == 1 && terminalHints == 1, "one terminal lookup and one cable order");
+            check(
+                terminalRepairs == 1 && coverRepairs == 1 && remainingHints == 1,
+                "live repair route once per target");
             check(fullProbes == 1 && coverOptions == 1, "cover offered only with the last slot free");
             check(cableHints == 1, "one localized junction with the direction to MK I");
             check(unboundCovers == 1, "one north cover in the local diagnostic");

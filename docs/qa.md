@@ -49,6 +49,14 @@ The first 128 EU packet can arrive after the controller has ticked. In the two-p
 
 For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
 
+### Repair from a linked terminal or cover
+
+The basic [Survival placement](#survival-client-placement) profile exercises [NET-003u and NET-004k](forge-integration.md#net-003u-and-net-004k) before removing the temporary branch. A second MV Macerator faces the upper cable with a west cover. The fixture binds the cover and replaces both cables with new UUIDs. The player's seven spares and Configuration Tool stay in place.
+
+1. Probe the upper terminal and the west edge of the temporary machine. Require `GTIE PASS: localized terminal repair` and `GTIE PASS: localized cover repair`, lower position first. The cover message must include WEST. Both endpoints stay bound with 256/31/3 free and no reading.
+2. Bind only the lower cable. Probe the terminal again and require `GTIE PASS: localized remaining cable` with just the upper coordinates. Bind that cable. After a single 128 EU test packet, check for the original terminal binding and sensor UUID, 254/31/3 free and an IDLE sample after five 16 EU ticks. Require `GTIE PASS: repaired both endpoints`. The fixture removes the temporary branch before the normal extension check.
+3. On the [dedicated smoke](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test), require `GTIE PASS: terminal and cover repair`. A denied join, pending cable, competing paths or a foreign reservation must suppress both addresses. Confirm that each probe preserves the loaded chunk count, free slots, EU and disconnected state. The same endpoints must reconnect without a sample while the MK I is empty.
+
 ### Finding the seven network recipes
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=nei` in a fresh [isolated client](#survival-client-placement) for each language. The Survival fixture searches the NEI item panel for `%gtie`, checks the LV and MV filters and opens the Assembler screen for every result. Require four LV and three MV outputs, one recipe per item, correct input and output amounts, non-consumed selectors 11 and 12, EU/t and durations from the [recipe table](forge-integration.md#content-001a). Require seven `GTIE PASS: NEI recipe` records and both `survival-nei.passed` and `survival-client.passed`. The subsequent placement check uses supplied stacks. Full-pack sourcing and tier progression remain separate checks.

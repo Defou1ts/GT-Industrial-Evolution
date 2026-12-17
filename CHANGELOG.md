@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003u lets the owner use the Configuration Tool on a disconnected terminal to find a possible repair through one or two replacement cables. Bind them in the suggested order and reopen the same terminal.
+- NET-004k gives the same repair guidance on the edge of a machine with a linked Monitoring Cover. The cover keeps its face and binding. A confirmed break still takes priority. Available in EN/RU/DE.
 - NET-003s shows the owner both Data Cable positions in binding order when a new terminal is two unbound cables from the selected MK I. Bind the cables separately, then retry the terminal.
 - NET-003t lets the owner locate the MK I from a new terminal across one unbound cable before selecting a controller. The tool checks access and space for both blocks. Both hints support EN/RU/DE.
 - NET-003q lets the owner locate the only available MK I from an unbound cable, terminal or Monitoring Cover. Right-click with an unselected Configuration Tool. If several controllers qualify, choose one manually.

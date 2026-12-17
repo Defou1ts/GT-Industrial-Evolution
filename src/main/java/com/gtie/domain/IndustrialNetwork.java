@@ -638,12 +638,9 @@ public final class IndustrialNetwork {
         return terminal != null && terminal.kind == Kind.TERMINAL && confirmedSplit(actor, terminal);
     }
 
-    private boolean confirmedSplit(UUID actor, Node member) {
-        if (!canEdit(actor) || !member.matches(nodes.get(member.id))
-            || dirty
-            || !controllerLoaded()
-            || !loaded.contains(member.id)
-            || reachable.contains(member.id)) return false;
+    /** A complete split permits local repair advice, but does not identify a removed cable. */
+    public boolean confirmedSplit(UUID actor, Node member) {
+        if (!inspectableMember(actor, member) || reachable.contains(member.id)) return false;
         for (Node offline : pending.keySet()) if (offline.kind == Kind.CABLE) return false;
         return true;
     }
@@ -679,12 +676,14 @@ public final class IndustrialNetwork {
     /** Read-only tool response from the same validated snapshot as the terminal. No quest observation. */
     public static final class SensorStatus {
 
+        public final Node sensor;
         public final State state;
         public final Reading reading;
         public final long staleTicks;
         public final Pos removedCable;
 
-        private SensorStatus(Snapshot sample, long now, Pos removedCable) {
+        private SensorStatus(Node sensor, Snapshot sample, long now, Pos removedCable) {
+            this.sensor = sensor;
             state = sample.state;
             reading = state.hasReading() ? sample.reading : null;
             staleTicks = sample.staleTicks(now);
@@ -693,11 +692,11 @@ public final class IndustrialNetwork {
     }
 
     public SensorStatus inspectSensor(UUID actor, UUID sensorId, long tick) {
-        if (!canEdit(actor) || !controllerLoaded() || !loaded.contains(sensorId) || sensor(sensorId) == null)
-            return null;
+        Node sensor = sensor(sensorId);
+        if (!canEdit(actor) || !controllerLoaded() || !loaded.contains(sensorId) || sensor == null) return null;
         Snapshot sample = snapshot(sensorId, tick);
         CableBreak split = sample.state == State.DISCONNECTED ? cableBreaks.get(sensorId) : null;
-        return new SensorStatus(sample, tick, removedCable(split));
+        return new SensorStatus(sensor, sample, tick, removedCable(split));
     }
 
     Pos removedCable(CableBreak split) {

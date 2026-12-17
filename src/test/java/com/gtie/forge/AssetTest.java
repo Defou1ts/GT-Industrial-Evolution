@@ -130,6 +130,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.sensor_split")
                     || key.equals("gtie.tool.cable_split")
                     || key.equals("gtie.tool.terminal_split")
+                    || key.equals("gtie.tool.repair_one")
                     || key.equals("gtie.tool.terminal_cable")
                     || key.equals("gtie.tool.cable_first")
                     || key.equals("gtie.tool.sensor_shortfall")
@@ -137,6 +138,7 @@ public final class AssetTest {
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.power.space")
                     || key.equals("gtie.tool.terminal_pair")
+                    || key.equals("gtie.tool.repair_pair")
                     || key.equals("gtie.tool.sensor_pair")) arguments = 2;
                 String[] values = new String[arguments];
                 for (int i = 0; i < arguments; i++) values[i] = "<arg" + i + ">";

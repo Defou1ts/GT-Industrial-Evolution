@@ -115,6 +115,8 @@ public final class ControllerRegistrationTest {
             "gtie.tool.bound",
             "gtie.tool.link_ok",
             "gtie.tool.link_split",
+            "gtie.tool.repair_one",
+            "gtie.tool.repair_pair",
             "gtie.tool.cable_split",
             "gtie.tool.sensors_full",
             "gtie.tool.unbound",

@@ -153,6 +153,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003u and NET-004k
+
+Select the original MK I and use the Configuration Tool on the disconnected terminal or the edge beside the installed Monitoring Cover. A confirmed [cable break](#net-003h) keeps its existing message. When there is no recorded position, the owner may see a proposed repair. Bind the indicated cables in order from the MK I. After the first binding a fresh probe can point to the remaining cable. Reopen the terminal or wait for a new paid reading from the same face. Neither endpoint needs rebinding.
+
+The server verifies the live endpoint against the selected network and its exact declaration. An unfinished traversal or a pending cable blocks route advice. The cover contributes only its installed face. The terminal needs a single eligible neighboring cable. A direct feed takes priority, otherwise the [two-cable checks](#net-003p-and-net-004j) apply. Only cable capacity matters because both endpoints retain their reservations. An unavailable or ambiguous route gives no positions. The suggestion uses current connections and never becomes evidence for the diagnosis quest. No new packet, save field or per-tick search.
+
 ## NET-003s and NET-003t
 
 After selecting an MK I, use the Configuration Tool on a terminal with two unbound cables in the way. The ordinary [terminal hint](#net-003l-and-net-003m) identifies a single adjacent cable. If only one more cable can link it to the selected network, the tool gives both positions in order from the MK I. The [two-cable checks](#net-003p-and-net-004j) apply, including two available cable slots and three distinct node identities. Otherwise the owner still gets the existing advice about the last accessible cable or the generic path message.
