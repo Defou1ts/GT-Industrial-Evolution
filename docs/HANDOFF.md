@@ -605,11 +605,22 @@ Dev game batch 09:43–09:52 UTC. The loopback dedicated server with Forge fake 
 
 JDK 21 passed 625 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 26 JUnit tests, reobfuscation and both JAR checks. No save or packet format change. Last full-pack dedicated test remains the empty-world run above on 4eca4d0. Keep QA-001b open for the GTNL client, one owner's authenticated login and reconnect, BQ sync, TPS with a player, a populated save upgrade with backup and unaided Survival.
 
+## Repair from a terminal or cover · 17 December 2026
+
+Previous head [9ff39ad](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/9ff39adca71f7abc779a3afb77f708bb4b642b5d) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50025604751) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50025617912).
+
+- **NET-003u** completed in [62edc9c](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/62edc9c007175f2911d5d0c7d2da491a54487cab). Probing the disconnected terminal gave the two replacement positions in binding order, then only the remaining one. Binding the cables restored the original terminal and UUID. Free cable slots went from 256 to 255 to 254. Three terminal slots stayed free.
+- **NET-004k** completed in the same commit. A probe on the west Monitoring Cover showed the same route and linked face. The same sensor resumed IDLE after power returned. The MK I retained 48 EU from one 128 EU packet after five paid ticks. Repair suggestions leave confirmed break evidence and quest progress alone. Keep #3 and #4 open.
+
+[Dev game batch](qa.md#repair-from-a-linked-terminal-or-cover) 10:37–10:49 UTC. Loopback dedicated with Forge fake players passed denied, pending, ambiguous and reserved routes, chunk and EU checks, unpowered repair, seven recipes and twelve BQ tasks. Integrated Survival with supplied gear and scripted cable replacement confirmed 34 actions per language in RU/EN/DE. Both saved inventories, seven spare cables, tool, owner and four final node UUIDs matched. All games stopped. Dev still logged 122 missing textures and GT-ERR-01 for IC2 rubber.
+
+JDK 21 passed 632 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR checks. Save and packet formats unchanged. Full-pack GTNL coverage remains the 4eca4d0 empty-server run above. QA-001b still needs a full client, authenticated login and reconnect, BQ sync, TPS with the owner, a backed-up populated world upgrade and unaided Survival.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003u · repair a previously bound terminal** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When two unbound replacement cables link an isolated terminal to the selected MK I, let its owner find a verified repair route without unlinking the terminal. Preserve the confirmed single-break hint. Show an order only for a unique live route, check both slots and permissions and never present a proposed route as a recorded break. Verify separate cable bindings restore the same terminal UUID and only consume cable slots.
+**NET-003v · repair an isolated cable branch** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). A still-bound Data Cable on the far side of a double cut currently gives local connections but no way back to the MK I. Let the owner find a verified route via replacement cables from that junction. Keep the single-break evidence and local face list. Require an unambiguous, loaded, authorized route with enough cable slots. Verify that reconnecting only the replacements restores the existing downstream branch and telemetry. Continue QA-001b separately on isolated copies.
 
 ## Batched QA queue
 
