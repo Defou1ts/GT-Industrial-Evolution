@@ -408,7 +408,7 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-expan
 
 ### Cold restart of a Survival quest world
 
-Stop the [quest client](#live-survival-quest-line) and set `fixture` to the absolute path of its preserved **client directory** with all three success markers. Use the same local profile. Keep the generated EN/RU/DE resources from that run, or recreate them with `python3 tools/build_questbook.py`. This mode copies the world and, for kit profiles, the assembly record. It does not stage or import quests. Use a fresh `run/gtie-quest-restart` directory, optionally with a regular `options.txt` containing e.g. `lang:de_DE`. Change languages between runs to check navigation with existing progress.
+Stop the [quest client](#live-survival-quest-line) and set `fixture` to the absolute path of its preserved **client directory** with all three success markers. Use the same local profile. The client reads the GTIE language files. This mode copies the world and, for kit profiles, the assembly record. It does not stage or import quests. Use a fresh `run/gtie-quest-restart` directory, optionally with a regular `options.txt` containing e.g. `lang:de_DE`. Change languages between runs to check navigation with existing progress.
 
 ```sh
 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
@@ -620,7 +620,7 @@ Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five n
 
 Check that the saved quest database, lines and player progress are empty and run ordinary smoke without BQ. Live unlocks, quest screens, provenance, teams and rewards need separate tests.
 
-For a separate development client check, supply the three generated `bq-lang` files under a temporary resource domain's `lang/` directory. Load the twelve fragments and the network line into separate quest and line databases. Require the same twelve IDs in both. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Verify all fifteen prerequisite links and resolve all five event tasks' `getUnlocalisedName()` with `QuestTranslation.translate` in all three languages. Resolve the two line keys with `QuestTranslation.translateQuestLineName` and `translateQuestLineDescription` and compare them with the title and tier in `chapters.tsv`. Do not copy the staging directory over any world's defaults.
+For a separate development client check, use the [prepared chapter](questbook.md#quest-001c) from an otherwise empty BQ database. Load the twelve quests and the network line into separate quest and line databases. Require the same twelve IDs in both. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Verify all fifteen prerequisite links and resolve all five event tasks' `getUnlocalisedName()` with `QuestTranslation.translate` in all three languages. Resolve the two line keys with `QuestTranslation.translateQuestLineName` and `translateQuestLineDescription` and compare them with the title and tier in `chapters.tsv`. Do not copy the staging directory over any world's defaults.
 
 ## Live BetterQuesting restart
 
@@ -694,7 +694,7 @@ cp -R "$world" "$snapshots/verified"
 gradle --no-daemon --console=plain runClient -PgtieQuestClient="$snapshots"
 ```
 
-This opt-in test uses `run/gtie-quest-client`. Gradle regenerates the translations and puts them in the test mod's resource directory with the test classes. The normal client and packaged mod do not load this fixture. Require three `GTIE PASS: BQ client` lines, a fresh `quest-client.passed` file and clean shutdown. The test switches to EN, RU and DE at the main menu and checks the 26 quest and line strings, five event labels and 15 prerequisite links through BQ.
+This opt-in test uses `run/gtie-quest-client`. The test loads translations from GTIE itself. The Python suite compares them to the generated `bq-lang` files. Require three `GTIE PASS: BQ client` lines, a fresh `quest-client.passed` file and clean shutdown. The test switches to EN, RU and DE at the main menu and checks the 26 quest and line strings, five event labels and 15 prerequisite links through BQ.
 
 For each language the test reads the chapter from `verified` and loads the owner's progress from `saved`, `restored`, `control`, `repaired`, `repair-control`, `expanded` and `verified` in that order. Reloading `saved` and `verified` again must give 7 and 12 completions in the same detached registry. Check the owner's exact task and quest IDs and absence of credit for the test stranger. On a separate copy replace the expansion row in `verified` with a duplicate of the connection row. Expect failure even though there are still twelve entries. Compare the stopped snapshots before and after the run.
 
@@ -716,7 +716,7 @@ python3 tools/check_quest_merge.py
 3. Reload requires the merge marker. It must load fourteen quests in three lines without the generator, verify both original players and unlock telemetry after connection and terminal retrieval. The ordinary `quest-restore` mode must refuse this copy. Repeating `quest-merge` with the destination present must also fail before startup.
 4. Run the read-only comparison after shutdown. It indexes saved records by UUID and checks the original definitions, line order, settings, player records and nine network completions for the owner only. Preserve both fixtures before repeating the test.
 
-For a separate development client check, read the stopped copy's `betterquesting/QuestDatabase.json` with BQ's `NBTConverter` into detached quest and line registries at the main menu. Supply the staged language files as a resource domain. After each EN/RU/DE reload verify fourteen quests, the Orchard, Woodshop and Eyes of Industry order, the network translations, five event labels and fifteen prerequisite links.
+For a separate development client check, read the stopped copy's `betterquesting/QuestDatabase.json` with BQ's `NBTConverter` into detached quest and line registries at the main menu. After each EN/RU/DE reload verify fourteen quests, the Orchard, Woodshop and Eyes of Industry order, the network translations, five event labels and fifteen prerequisite links.
 
 This covers a populated development save. Test historical GTNH pack backups, real logins, parties and rewards separately. BQ's `ParticipantInfo` skips party sharing for Forge fake players.
 

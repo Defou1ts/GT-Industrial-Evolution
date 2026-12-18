@@ -53,6 +53,20 @@ Keep eight distinct machines reporting to one powered MK I at the same time. Two
 
 The other 50 drafts stay out of BQ until their events have authoritative evidence. The mod does not install quests automatically. Never use `QuestCommandDefaults.load` to merge fragments into an existing pack. It clears the current quest database.
 
+## QUEST-001c
+
+**Eyes of Industry** is optional. Use this once for an isolated GTNH 2.9.0 test world with BetterQuesting 3.8.92-GTNH, format 3.1.0. Let BQ create the pack database on first startup. Stop the server cleanly and make a complete backup. Keep that backup offline. The example uses Python 3.11+ from the GTIE checkout and an unused output directory.
+
+```sh
+python3 tools/prepare_quest_world.py backups/world candidate
+```
+
+The input folder must contain `level.dat` and `betterquesting/QuestDatabase.json`. Allow space for another entire world. The command compares files by SHA-256, appends the twelve validated definitions and one last line in a temporary copy, reads the database back and rechecks the backup before publishing `candidate/world`. Only the copied database changes. Existing line order, settings, player records, inventory and GTIE network data are preserved. No rewards or completion flags are added.
+
+Use the same tested GTIE build on the isolated server and client. Start the prepared copy. Look for **Eyes of Industry** at the end of the quest book and hold two Data Transceivers for the first objective. The normal mod resources include all 26 UUID translations in each language. The five event tasks still need evidence from the network. The seven item tasks check possession.
+
+An existing line, colliding quest, prior reference or orphan GTIE progress blocks preparation. Keep an already installed chapter on ordinary restarts. For conflicts or any failed validation, retain the stopped backup and investigate on fresh copies. Never reset BQ defaults to add this line. Treat a later replacement of pack quests as a separate migration. Verify a clean shutdown and restart, existing owner progress and remote synchronization before using an updated world.
+
 ## QUEST-001b
 
 The network line uses the original **Eyes of Industry** title and LV–MV tier from `chapters.tsv`. Its UUID `03f2026b-4a3c-581d-a487-af400cb897db` comes from UUIDv5 with the existing namespace and the key `chapter/network`. The twelve entries in `generated/bq-lines/` reference the existing quest UUIDs. Their positions follow prerequisites from left to right. The line uses the MK I icon and 24-pixel entries. Its name and tier use the `betterquesting.questline.<uuid>.name` and `.desc` keys in each staged language file.

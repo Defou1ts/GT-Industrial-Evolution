@@ -78,6 +78,9 @@ class QuestExportTest(unittest.TestCase):
         for locale in ('en_US', 'ru_RU', 'de_DE'):
             lines = (self.out / 'bq-lang' / f'{locale}.lang').read_text(encoding='utf-8').splitlines()
             self.assertEqual(26, len(lines))
+            resource = book.ROOT / 'src/main/resources/assets/gtie/lang' / f'{locale}.lang'
+            shipped = resource.read_text(encoding='utf-8').splitlines()
+            self.assertEqual(lines, [line for line in shipped if line.startswith('betterquesting.quest')])
             translated = dict(line.split('=', 1) for line in lines)
             prefix = 'betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w'
             chapter = self.chapters['network']

@@ -140,6 +140,14 @@ def network_line(chapter, fragments):
     }
 
 
+def network_content(chapters, quests):
+    fragments = {key: quest_fragment(quests[key]) for key in STAGED}
+    # BQ 3.8.92 resets personal claim flags on party changes. Never stage an unguarded payout.
+    for key, fragment in fragments.items():
+        require(fragment.get('rewards:9') == {}, f'unsafe BQ reward on {key}')
+    return fragments, network_line(chapters['network'], fragments)
+
+
 def stage_quests(chapters, quests, out):
     directory = out / 'bq-staging'
     files = {key: directory / f'{key}-{bq_uuid(key)}.json' for key in STAGED}
@@ -150,11 +158,7 @@ def stage_quests(chapters, quests, out):
     line_file = out / 'bq-lines' / f'network-{line_id}.json'
     extra = set(line_file.parent.rglob('*.json')) - {line_file}
     require(not extra, f'unexpected staged lines, move aside before regenerating: {sorted(extra)}')
-    fragments = {key: quest_fragment(quests[key]) for key in STAGED}
-    # BQ 3.8.92 resets personal claim flags on party changes. Never stage an unguarded payout.
-    for key, fragment in fragments.items():
-        require(fragment.get('rewards:9') == {}, f'unsafe BQ reward on {key}')
-    line = network_line(chapter, fragments)
+    fragments, line = network_content(chapters, quests)
     for key, path in files.items():
         save(path, fragments[key])
     save(line_file, line)

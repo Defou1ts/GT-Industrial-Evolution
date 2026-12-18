@@ -75,7 +75,7 @@ val stageQuests by tasks.registering(Exec::class) {
     commandLine("python3", "tools/build_questbook.py")
 }
 
-// Only opt-in quest clients load translations under the test mod's resource root.
+// The mod supplies the chapter translations. Only opt-in clients load the fixture and BQ.
 val questRestart = providers.gradleProperty("gtieQuestRestart")
 val survivalMode = providers.gradleProperty("gtieSurvivalClient")
 val kitModes = listOf(
@@ -89,17 +89,10 @@ require(!restartProfile.isPresent || (questRestart.isPresent && restartProfile.g
     "Use -PgtieQuestProfile with one of $questModes only with -PgtieQuestRestart"
 }
 if (questRestart.isPresent || survivalQuests || providers.gradleProperty("gtieQuestClient").isPresent) {
-    val fixture = layout.buildDirectory.dir("quest-client")
-    val prepareQuestClient by tasks.registering(Sync::class) {
+    tasks.named<JavaExec>("runClient") {
         dependsOn(tasks.testClasses)
         if (!questRestart.isPresent) dependsOn(stageQuests)
-        from(sourceSets.test.get().output)
-        from("generated/bq-lang") { into("assets/gtiesmoke/lang") }
-        into(fixture)
-    }
-    tasks.named<JavaExec>("runClient") {
-        dependsOn(prepareQuestClient)
-        classpath(questSmokeClasspath, fixture)
+        classpath(questSmokeClasspath, sourceSets.test.get().output)
     }
 }
 
@@ -111,7 +104,7 @@ if (questRestart.isPresent) {
     val profile = restartProfile.getOrElse("quests")
     val source = file(questRestart.get()).toPath()
     val target = file("run/gtie-quest-restart").toPath()
-    val languages = file("generated/bq-lang").toPath()
+    val languages = file("src/main/resources/assets/gtie/lang").toPath()
     tasks.named<JavaExec>("runClient") {
         workingDir(target.toFile())
         systemProperty("gtie.questRestart", "true")
@@ -133,7 +126,7 @@ if (questRestart.isPresent) {
                 Files.isRegularFile(world.resolve(it), LinkOption.NOFOLLOW_LINKS)
             }) { "Supply a stopped, successful Survival quest client directory" }
             check(listOf("en_US", "ru_RU", "de_DE").all { Files.isRegularFile(languages.resolve("$it.lang")) }) {
-                "Generate the quest translations before restarting"
+                "Missing GTIE language files"
             }
             check(!target.startsWith(source) && !source.startsWith(target) &&
                 target.parent.toRealPath() == target.parent && !Files.isSymbolicLink(target)) {

@@ -119,8 +119,13 @@ public final class QuestClientSmoke {
                 .equals(line.keySet()),
             "line membership");
 
-        Map<String, String> text = translations("gtiesmoke", locale);
-        check(text.size() == 26, "quest translation count");
+        Map<String, String> text = translations("gtie", locale);
+        check(
+            text.keySet()
+                .stream()
+                .filter(key -> key.startsWith("betterquesting.quest"))
+                .count() == 26,
+            "quest translation count");
         translated(text, QuestTranslation.buildQuestLineNameKey(id), QuestTranslation.translateQuestLineName(id, line));
         translated(
             text,
@@ -149,7 +154,6 @@ public final class QuestClientSmoke {
                 .size();
         }
         check(edges == 15, "prerequisite count");
-        Map<String, String> labels = translations("gtie", locale);
         for (NetworkMilestone event : NetworkMilestone.values()) {
             IQuest quest = db.get(event.quest);
             ITask task = quest.getTasks()
@@ -160,7 +164,7 @@ public final class QuestClientSmoke {
                 "event prerequisites");
             check(task instanceof NetworkQuestTask && event.task.equals(task.getFactoryID()), "event type");
             String key = task.getUnlocalisedName();
-            translated(labels, key, QuestTranslation.translate(key));
+            translated(text, key, QuestTranslation.translate(key));
         }
     }
 
