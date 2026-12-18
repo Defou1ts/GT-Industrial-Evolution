@@ -157,6 +157,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.sensor_shortfall")
                     || key.equals("gtie.tool.sensor_cable")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
+                    || key.equals("gtie.diagnostic.energy_stall")
                     || key.equals("gtie.power.space")
                     || key.equals("gtie.diagnostic.reporting")
                     || key.equals("gtie.tool.reporting_face")

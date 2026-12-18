@@ -18,6 +18,7 @@ import com.gtie.domain.IndustrialNetwork.TelemetryPort;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.common.covers.Cover;
 
 /** Server thread only. Revalidate the loaded host, owner and installed face on every read. */
@@ -164,6 +165,17 @@ final class GtTelemetryAdapter implements TelemetryPort {
         long stored = machine.getStoredEU();
         if (capacity < 0 || stored < 0 || stored > capacity) return null;
         boolean active = machine.isActive();
+        if (capacity > 0 && machine.getMetaTileEntity() instanceof MTEBasicMachine) {
+            MTEBasicMachine basic = (MTEBasicMachine) machine.getMetaTileEntity();
+            // GT5 resets progress to -100 on a failed debit. The active bit can lag by one tick,
+            // and isStuttering() stays true for the first five successful ticks after a retry.
+            if (basic.mMaxProgresstime > 0 && basic.mEUt > 0
+                && (basic.mProgresstime < 0 || basic.mProgresstime == 0 && basic.isStuttering())
+                && basic.isElectric()
+                && !basic.isSteampowered()
+                && basic.canHaveInsufficientEnergy()
+                && machine.isAllowedToWork()) return Reading.energyStall(stored, capacity);
+        }
         if (includeRecipe && machine.getMetaTileEntity() instanceof RecipeMapWorkable) {
             try {
                 if (((RecipeMapWorkable) machine.getMetaTileEntity()).getRecipeMap() != null) {

@@ -2,6 +2,11 @@ package com.gtie.forge;
 
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.Snapshot;
 
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
@@ -26,12 +31,14 @@ final class SurvivalRecipeSmoke {
         check(machine.getRecipeMap() == RecipeMaps.maceratorRecipes && dust != null, "MV macerator and quartz dust");
     }
 
-    void tick(int paid) {
+    void tick(int paid, Snapshot sample) {
         ItemStack input = tile.getStackInSlot(machine.getInputSlot());
         ItemStack output = tile.getStackInSlot(machine.getOutputSlot());
         if (paid <= INSERT) {
             check(
-                input == null && output == null && !tile.isActive() && tile.getStoredEU() == INITIAL,
+                input == null && output == null
+                    && !tile.isActive()
+                    && tile.getStoredEU() == SurvivalPowerSmoke.MACHINE_EU,
                 "empty precharged machine");
             if (paid == INSERT)
                 tile.setInventorySlotContents(machine.getInputSlot(), new ItemStack(Blocks.quartz_block));
@@ -42,6 +49,45 @@ final class SurvivalRecipeSmoke {
             start = paid;
         }
         int elapsed = paid - start;
+        if (SurvivalPowerSmoke.STALL) {
+            // One consumed input. GT spends the first charge, waits 100 ticks and retries from zero.
+            int firstRun = SurvivalPowerSmoke.MACHINE_EU / COST;
+            int retry = elapsed - firstRun - 1;
+            boolean paused = retry >= 0 && retry <= 100;
+            check((sample.reading != null && sample.reading.energyStall) == paused, "server EU stall at " + elapsed);
+            if (elapsed <= firstRun) {
+                check(
+                    input == null && output == null
+                        && machine.mProgresstime == elapsed
+                        && tile.getStoredEU() == SurvivalPowerSmoke.MACHINE_EU - elapsed * COST
+                        && tile.isActive() == (elapsed > 0),
+                    "initial run before EU loss");
+                return;
+            }
+            if (paused) {
+                int packets = Math.min(INITIAL / 128, Math.max(0, retry - 20));
+                check(
+                    input == null && output == null
+                        && machine.mProgresstime == retry - 100
+                        && machine.mMaxProgresstime == DURATION
+                        && machine.isStuttering()
+                        && tile.getStoredEU() == packets * 128L,
+                    "stalled machine at " + retry);
+                if (retry == 10) {
+                    Pos pos = new Pos(tile.getWorld().provider.dimensionId, tile.xCoord, tile.yCoord, tile.zCoord);
+                    Reading probe = new GtTelemetryAdapter(tile.getWorld(), tile.getOwnerUuid())
+                        .diagnose(pos, ForgeDirection.NORTH);
+                    check(
+                        !tile.isActive() && probe != null && probe.energyStall && probe.storedEU == 0,
+                        "hand diagnostic distinguishes a stalled macerator from idle");
+                    System.out.println("GTIE PASS: stalled quartz, tool and sensor at 0 EU, MK I running");
+                }
+                if (retry >= 20 && packets < INITIAL / 128)
+                    check(tile.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "restore MV power");
+                return;
+            }
+            elapsed = retry - 100;
+        }
         check(
             input == null && tile.getStoredEU() == INITIAL - Math.min(elapsed, DURATION) * COST,
             "consumed block and per-tick recipe balance");

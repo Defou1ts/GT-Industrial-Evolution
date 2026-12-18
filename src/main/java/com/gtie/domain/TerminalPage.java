@@ -55,6 +55,7 @@ public final class TerminalPage {
         public final int x, y, z, face;
         public final State state;
         public final long stored, capacity;
+        public final boolean energyStall;
         public final long staleTicks;
         public final Location removedCable;
         // Only the server's selected rows carry evidence. Decoding a packet cannot reconstruct it.
@@ -68,11 +69,17 @@ public final class TerminalPage {
 
         Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
             Location removedCable) {
-            this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, null, null, null);
+            this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, false);
+        }
+
+        Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
+            Location removedCable, boolean energyStall) {
+            this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, energyStall, null, null, null);
         }
 
         private Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
-            Location removedCable, Node sensor, Snapshot sample, CableBreak cableBreak) {
+            Location removedCable, boolean energyStall, Node sensor, Snapshot sample, CableBreak cableBreak) {
+            this.energyStall = energyStall;
             this.staleTicks = staleTicks;
             this.removedCable = removedCable;
             this.cableBreak = cableBreak;
@@ -207,6 +214,7 @@ public final class TerminalPage {
                     reading != null ? reading.capacityEU : -1,
                     valid ? sample.staleTicks(tick) : -1,
                     cable == null ? null : new Location(cable),
+                    reading != null && reading.energyStall,
                     sensor,
                     valid ? sample : null,
                     split));

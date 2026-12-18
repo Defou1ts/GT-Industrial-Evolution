@@ -27,7 +27,7 @@ public final class TerminalProtocol {
         + POWER_BYTES
         + CONTROLLER_BYTES
         + SLOT_BYTES;
-    // Tagged rows reuse the 16-byte payload of non-reporting sensors. Untagged pages stay compatible.
+    // Tagged IDLE rows retain both EU values. Split and stale rows reuse the same 16 bytes for details.
     private static final int WITH_DETAIL = 0x40;
     private static final State[] STATES = State.values();
     private static final Filter[] FILTERS = Filter.values();
@@ -136,7 +136,7 @@ public final class TerminalProtocol {
                 buf.put((byte) (state | WITH_DETAIL))
                     .putLong(row.staleTicks)
                     .putLong(0);
-            } else buf.put((byte) state)
+            } else buf.put((byte) (state | (row.energyStall ? WITH_DETAIL : 0)))
                 .putLong(row.stored)
                 .putLong(row.capacity);
         }
@@ -181,9 +181,11 @@ public final class TerminalProtocol {
             if (face < 0 || face >= 6 || state < 0 || state >= STATES.length || y < 0 || y >= 256) return null;
             long stored = -1, capacity = -1, age = -1;
             Location cable = null;
-            if (!detail) {
+            boolean energyStall = detail && STATES[state] == State.IDLE;
+            if (!detail || energyStall) {
                 stored = buf.getLong();
                 capacity = buf.getLong();
+                if (energyStall && capacity <= 0) return null;
             } else if (STATES[state] == State.DISCONNECTED) {
                 cable = new Location(buf.getInt(), buf.getInt(), buf.getInt());
                 if (cable.y < 0 || cable.y >= 256 || buf.getInt() != -1) return null;
@@ -191,7 +193,7 @@ public final class TerminalProtocol {
                 age = buf.getLong();
                 if (age <= IndustrialNetwork.MAX_SAMPLE_AGE || buf.getLong() != 0) return null;
             } else return null;
-            Row row = new Row(x, y, z, face, STATES[state], stored, capacity, age, cable);
+            Row row = new Row(x, y, z, face, STATES[state], stored, capacity, age, cable, energyStall);
             if (row.hasReading() ? stored < 0 || stored > capacity : stored != -1 || capacity != -1) return null;
             rows.add(row);
         }

@@ -105,6 +105,7 @@ public final class TerminalFeed {
     private static boolean sameStatus(Row current, Row shown) {
         return current != null && shown != null
             && current.state == shown.state
+            && current.energyStall == shown.energyStall
             && current.x == shown.x
             && current.y == shown.y
             && current.z == shown.z

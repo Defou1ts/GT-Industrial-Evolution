@@ -20,12 +20,13 @@ import gregtech.api.metatileentity.implementations.MTEBasicBatteryBuffer;
 final class SurvivalPowerSmoke {
 
     static final boolean RECIPE = Boolean.getBoolean("gtie.survivalRecipe");
-    static final int MACHINE_EU = RECIPE ? SurvivalRecipeSmoke.INITIAL : 128, MACHINE_CAPACITY = 8192;
-    private static final boolean REPAIR = SurvivalClientSmoke.REPAIR;
+    static final boolean STALL = Boolean.getBoolean("gtie.survivalStall");
+    static final int MACHINE_EU = STALL ? 1280 : RECIPE ? SurvivalRecipeSmoke.INITIAL : 128, MACHINE_CAPACITY = 8192;
+    private static final boolean LONG_RUN = SurvivalClientSmoke.REPAIR || STALL;
     // Leave time for passive BQ completion, replacement and a second terminal session.
-    private static final int CHARGE = (REPAIR ? 72 : RECIPE ? 48 : 21) * 134;
-    private static final int PACKETS = REPAIR ? 57 : RECIPE ? 32 : 5;
-    static final int RECIPE_REMAINING = REPAIR ? 2094 : 2176;
+    private static final int CHARGE = (LONG_RUN ? 72 : RECIPE ? 48 : 21) * 134;
+    private static final int PACKETS = LONG_RUN ? 57 : RECIPE ? 32 : 5;
+    static final int RECIPE_REMAINING = LONG_RUN ? 2094 : 2176;
     private static final int REMAINING = RECIPE ? RECIPE_REMAINING : 2122;
 
     private final EntityPlayerMP player;
@@ -66,7 +67,7 @@ final class SurvivalPowerSmoke {
     }
 
     boolean tick(SurvivalStaleSmoke stale, SurvivalRepairSmoke repair) {
-        check(++ticks < (REPAIR ? 560 : RECIPE ? 360 : 120), "timeout");
+        check(++ticks < (LONG_RUN ? 560 : RECIPE ? 360 : 120), "timeout");
         if (repair == null || !repair.changingWindow()) {
             check(player.openContainer == window && window.canInteractWith(player), "same authorized terminal");
         }
@@ -113,9 +114,10 @@ final class SurvivalPowerSmoke {
                 repair.expansion.tick();
             } else if (repair == null || !repair.disconnected(sample)) {
                 check(
-                    sample != null && sample.state == (machine.isActive() ? State.ACTIVE : State.IDLE)
+                    sample != null && sample.reading != null
+                        && sample.state
+                            == (machine.isActive() && !sample.reading.energyStall ? State.ACTIVE : State.IDLE)
                         && sample.tick == GtieMod.TELEMETRY.tick()
-                        && sample.reading != null
                         && sample.reading.storedEU == machine.getStoredEU()
                         && sample.reading.capacityEU == machine.getEUCapacity(),
                     "fresh paid reading");
@@ -128,7 +130,7 @@ final class SurvivalPowerSmoke {
                 "missed debit or stale reading");
             if (paid > 0) stopped++;
         }
-        if (recipe != null) recipe.tick(paid);
+        if (recipe != null) recipe.tick(paid, sample);
         else check(machine.getStoredEU() == MACHINE_EU && !machine.isActive(), "idle macerator balance");
         previous = stored;
         if (stopped < 5) return false;

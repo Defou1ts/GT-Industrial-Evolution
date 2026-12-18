@@ -254,7 +254,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         alternate = new ChatComponentTranslation(
                             "gtie.tool.reporting_face",
                             faceName(other),
-                            stateName(linked.state));
+                            sensorState(linked));
                     }
                 }
                 if (alternate != null && selected.powerStatus(actor).status == ControllerPower.Status.RUNNING)
@@ -831,10 +831,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (status.removedCable == null) return repairHint(player, stack, selected, status.sensor);
             return new ChatComponentTranslation("gtie.tool.sensor_split", coordinates(status.removedCable));
         }
-        IChatComponent state = stateName(status.state);
+        IChatComponent state = sensorState(status);
         Reading sample = status.reading;
         if (sample == null) return new ChatComponentTranslation("gtie.tool.sensor_status", state);
         return new ChatComponentTranslation("gtie.tool.sensor_reading", state, sample.storedEU, sample.capacityEU);
+    }
+
+    private static IChatComponent sensorState(SensorStatus status) {
+        return status.reading != null && status.reading.energyStall
+            ? new ChatComponentTranslation("gtie.terminal.energy_stall")
+            : stateName(status.state);
     }
 
     private static IChatComponent stateName(State state) {
@@ -948,7 +954,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return true;
         }
         IChatComponent message = new ChatComponentTranslation(
-            r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle",
+            r.energyStall ? "gtie.diagnostic.energy_stall"
+                : r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle",
             r.storedEU,
             r.capacityEU);
         // Existing covers take precedence, including those hidden behind cables or on a different network.

@@ -183,10 +183,10 @@ if (providers.gradleProperty("gtieQuestClient").isPresent) {
 // Drive the local player's normal use key in a fresh single-player world.
 if (survivalMode.isPresent) {
     val mode = survivalMode.get()
-    require(survivalQuests || mode in listOf("", "true", "recipe", "filter", "pages", "interrupt", "stale", "nei")) {
-        "Use -PgtieSurvivalClient or set it to recipe, filter, pages, interrupt, stale, nei or one of $questModes"
+    require(survivalQuests || mode in listOf("", "true", "recipe", "stall", "filter", "pages", "interrupt", "stale", "nei")) {
+        "Use -PgtieSurvivalClient or set it to recipe, stall, filter, pages, interrupt, stale, nei or one of $questModes"
     }
-    val recipe = survivalQuests || mode in listOf("recipe", "filter", "interrupt", "stale")
+    val recipe = survivalQuests || mode in listOf("recipe", "stall", "filter", "interrupt", "stale")
     require(!providers.gradleProperty("gtieQuestClient").isPresent && !providers.gradleProperty("gtieSmoke").isPresent) {
         "Run the Survival client separately from other smoke modes"
     }
@@ -200,6 +200,7 @@ if (survivalMode.isPresent) {
         workingDir(file("run/gtie-survival-client"))
         systemProperty("gtie.survivalClient", "true")
         systemProperty("gtie.survivalRecipe", recipe.toString())
+        systemProperty("gtie.survivalStall", (mode == "stall").toString())
         systemProperty("gtie.survivalFilter", (mode == "filter").toString())
         systemProperty("gtie.survivalNei", (mode == "nei").toString())
         systemProperty("gtie.survivalPages", (mode == "pages").toString())
@@ -253,7 +254,7 @@ if (survivalMode.isPresent) {
 if (providers.gradleProperty("gtieSmoke").isPresent) {
     val mode = providers.gradleProperty("gtieSmoke").get()
     val modes = listOf("", "power", "kit", "kit-verify", "kit-deploy", "kit-restart", "save", "restore", "migrate",
-        "quests", "quest-save", "quest-restore", "quest-verify",
+        "quests", "quest-stall", "quest-save", "quest-restore", "quest-verify",
         "quest-repair", "quest-repair-verify", "quest-expand", "quest-expand-verify",
         "quest-seed", "quest-merge", "quest-reload", "quest-party", "quest-party-restore",
         "quest-invite", "quest-invite-restore", "quest-receipt", "quest-receipt-restore", "quest-receipt-rollback")
@@ -269,14 +270,14 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
     val observe = mode == "quest-restore" || mode == "quest-repair" || mode == "quest-expand"
     val questWorld = mode == "quest-save" || observe || verify || populated || party || invite || receipt
     val controllerMode = when (mode) {
-        "quests" -> ""
+        "quests", "quest-stall" -> ""
         "quest-save", "quest-merge", "quest-party", "quest-invite", "quest-receipt" -> "save"
         "quest-repair-verify", "quest-expand-verify" -> "quest-verify"
         "quest-restore", "quest-repair", "quest-expand", "quest-reload", "quest-party-restore", "quest-invite-restore",
         "quest-receipt-restore", "quest-receipt-rollback" -> "restore"
         else -> mode
     }
-    val stage = mode == "quests" || (questWorld && controllerMode == "save")
+    val stage = mode == "quests" || mode == "quest-stall" || (questWorld && controllerMode == "save")
     if (stage) {
         tasks.named<JavaExec>("runServer") {
             dependsOn(stageQuests)
@@ -310,6 +311,7 @@ if (providers.gradleProperty("gtieSmoke").isPresent) {
         classpath(sourceSets.test.get().output)
         workingDir(smokeDir)
         if (mode == "quests" || mode.startsWith("quest-")) classpath(questSmokeClasspath)
+        if (mode == "quest-stall") systemProperty("gtie.questStall", "true")
         if (questWorld) systemProperty("gtie.questWorld", "true")
         if (observe) systemProperty("gtie.questTelemetry", "true")
         if (repair) systemProperty("gtie.questRepair", "true")

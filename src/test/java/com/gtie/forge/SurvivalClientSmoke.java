@@ -505,7 +505,7 @@ public final class SurvivalClientSmoke {
     private final SurvivalRepairSmoke repair = REPAIR ? new SurvivalRepairSmoke(quests) : null;
     private final SurvivalNeiSmoke nei = Boolean.getBoolean("gtie.survivalNei") ? new SurvivalNeiSmoke() : null;
     private boolean reviewing, replacing;
-    private int livePages, activePages, finishedPages;
+    private int livePages, activePages, finishedPages, stalledPages, resumedPages;
     private boolean lostPower;
 
     static void register() {
@@ -1206,8 +1206,9 @@ public final class SurvivalClientSmoke {
         if (row == null) return;
         int status = labels.indexOf(
             translated(
-                row.state.name()
-                    .toLowerCase(Locale.ROOT)));
+                row.energyStall ? "energy_stall"
+                    : row.state.name()
+                        .toLowerCase(Locale.ROOT)));
         String energy = row.hasReading() ? row.stored + " / " + row.capacity : "";
         String position = x + " " + Y + " " + (z + 1) + " " + translated("face." + ForgeDirection.NORTH.ordinal());
         check(
@@ -1225,13 +1226,23 @@ public final class SurvivalClientSmoke {
         check(
             powerRequested && !lostPower && row.capacity == SurvivalPowerSmoke.MACHINE_CAPACITY,
             "powered macerator capacity");
-        if (row.state == State.ACTIVE) {
+        if (row.energyStall) {
+            check(
+                SurvivalPowerSmoke.STALL && row.state == State.IDLE
+                    && activePages >= 2
+                    && resumedPages == 0
+                    && finishedPages == 0,
+                "pause during the original run");
+            if (stalledPages++ == 0) check(row.stored == 0, "stalled on empty machine buffer");
+        } else if (row.state == State.ACTIVE) {
             check(SurvivalPowerSmoke.RECIPE && livePages >= 2 && finishedPages == 0, "activity after initial idle");
             long previous = lastReading.page.rows.get(0).stored;
+            boolean initialRun = SurvivalPowerSmoke.STALL && stalledPages == 0;
             check(
-                row.stored >= SurvivalRecipeSmoke.FINAL && row.stored < previous
+                row.stored >= (initialRun ? 0 : SurvivalRecipeSmoke.FINAL) && row.stored < previous
                     && (previous - row.stored) % SurvivalRecipeSmoke.COST == 0,
                 "decreasing active EU");
+            if (stalledPages > 0) resumedPages++;
             activePages++;
         } else if (activePages > 0) {
             check(
@@ -1346,6 +1357,11 @@ public final class SurvivalClientSmoke {
             if (page != lastReading) {
                 observeReading(row);
                 verifyLabels(window, row);
+                if (row.energyStall && stalledPages == 1) {
+                    SurvivalPagesSmoke
+                        .checkStateHint(window, translated("help.energy_stall"), translated("focus_idle"));
+                    System.out.println("GTIE PASS: terminal " + translated("energy_stall") + " 0 / " + row.capacity);
+                }
                 lastReading = page;
                 if (repair != null && finishedPages >= 2) {
                     if (replacing) {
@@ -1373,6 +1389,7 @@ public final class SurvivalClientSmoke {
         if (livePages == 0) return false;
         check(livePages >= 2, "repeated powered updates");
         if (SurvivalPowerSmoke.RECIPE) check(finishedPages >= 2, "missing completed recipe updates");
+        if (SurvivalPowerSmoke.STALL) check(stalledPages >= 2 && resumedPages >= 2, "visible pause and recovery");
         if (stale != null) check(stale.recovered(), "missing recovery after stale sample");
         if (interruption != null) check(interruption.recovered(), "missing live recovery after interruption");
         if (filter != null) check(filter.restored(), "missing active reading after search reset");
@@ -1389,6 +1406,7 @@ public final class SurvivalClientSmoke {
                 + " idle after output, EU hidden again");
         String processing = SurvivalPowerSmoke.RECIPE
             ? " -> " + translated("active")
+                + (SurvivalPowerSmoke.STALL ? " -> " + translated("energy_stall") + " -> " + translated("active") : "")
                 + " -> "
                 + translated("idle")
                 + " "

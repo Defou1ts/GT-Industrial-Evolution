@@ -512,15 +512,13 @@ final class TerminalView {
                     t.addLine(prompt(now, "gtie.terminal.copy_controller"));
                 } else {
                     if (current.staleTicks >= 0) t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
-                    t.addLine(
-                        IKey.lang(
-                            "gtie.terminal.help." + current.state.name()
-                                .toLowerCase(Locale.ROOT)));
+                    t.addLine(IKey.lang("gtie.terminal.help." + statusKey(current)));
                 }
                 if (!sync.feed.query()
                     .equals(TerminalQuery.of("", current.state))) {
                     shown = current;
-                    t.addLine(IKey.lang("gtie.terminal.focus_state"));
+                    t.addLine(
+                        IKey.lang(current.energyStall ? "gtie.terminal.focus_idle" : "gtie.terminal.focus_state"));
                 }
             }).tooltipAutoUpdate(true);
         }
@@ -677,15 +675,18 @@ final class TerminalView {
             : row.x + "  " + row.y + "  " + row.z + "  " + I18n.format("gtie.terminal.face." + row.face);
     }
 
+    private static String statusKey(Row row) {
+        return row.energyStall ? "energy_stall"
+            : row.state.name()
+                .toLowerCase(Locale.ROOT);
+    }
+
     private static String status(Row row) {
-        return row == null ? ""
-            : I18n.format(
-                "gtie.terminal." + row.state.name()
-                    .toLowerCase(Locale.ROOT));
+        return row == null ? "" : I18n.format("gtie.terminal." + statusKey(row));
     }
 
     private static int color(Row row) {
-        if (row == null || row.state == State.IDLE) return TEXT;
+        if (row == null || row.state == State.IDLE && !row.energyStall) return TEXT;
         return row.state == State.ACTIVE ? 0xff85ebb1 : 0xffffc172;
     }
 

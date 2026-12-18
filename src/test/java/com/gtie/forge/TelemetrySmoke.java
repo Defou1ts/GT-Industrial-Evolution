@@ -30,7 +30,11 @@ import gregtech.api.util.GTOreDictUnificator;
 /** Observe a real MV macerator through the owner's server container in either BQ fixture. */
 final class TelemetrySmoke {
 
-    private static final int TIMEOUT = 340;
+    static final boolean STALL = Boolean.getBoolean("gtie.questStall");
+    // 80 paid ticks before the failed debit, 100 retry ticks, then 12 ticks at zero progress.
+    private static final int RETRY = STALL ? 80 + 1 + 100 + 12 : 0;
+    private static final int LOST_EU = STALL ? 1280 : 0;
+    private static final int TIMEOUT = 340 + RETRY;
     private final long[] pageNanos = new long[TIMEOUT / TerminalSession.INTERVAL];
     private int pages;
     private final FakePlayer player;
@@ -44,6 +48,7 @@ final class TelemetrySmoke {
     private final ITask task;
     private final BiConsumer<MTEIndustrialController, UUID> original;
     private int ticks, start, duration, eut, supplied, activePages, events;
+    private int stalledPages, resumedPages;
     private boolean output;
     private long creditedAt;
     private byte[] request;
@@ -138,14 +143,15 @@ final class TelemetrySmoke {
                 "quartz dust");
             check(
                 tile.getStackInSlot(machine.getInputSlot()) == null && duration > 0
-                    && ticks - start == duration
+                    && ticks - start == duration + RETRY
                     && eut > 0
-                    && supplied - tile.getStoredEU() == (long) duration * eut,
+                    && supplied - tile.getStoredEU() == (long) duration * eut + LOST_EU,
                 "consumption");
             output = true;
         }
         if (ticks % TerminalSession.INTERVAL == 0 && observe()) return true;
-        if (!output && tile.getStoredEU() + 128 <= tile.getEUCapacity()) {
+        boolean refill = !STALL || supplied < LOST_EU || (start > 0 && ticks - start >= RETRY);
+        if (!output && refill && tile.getStoredEU() + 128 <= tile.getEUCapacity()) {
             check(tile.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "MV energy");
             supplied += 128;
         }
@@ -176,6 +182,14 @@ final class TelemetrySmoke {
                 && row.stored == tile.getStoredEU()
                 && row.capacity == tile.getEUCapacity(),
             "position, state and EU");
+        if (row.energyStall) {
+            check(STALL && row.state == State.IDLE && row.stored == 0 && !output && resumedPages == 0, "EU pause");
+            stalledPages++;
+        }
+        if (STALL && start > 0 && ticks - start > 181 && ticks - start <= RETRY) {
+            check(machine.mProgresstime == 0 && row.energyStall, "waiting for EU after retry countdown");
+        }
+        if (row.state == State.ACTIVE && stalledPages > 0) resumedPages++;
         if (row.state == State.ACTIVE && ++activePages == 1) {
             check(duration > 0 && !output, "active recipe");
             request = data.request(TerminalQuery.of("", State.IDLE));
@@ -185,6 +199,7 @@ final class TelemetrySmoke {
             return false;
         }
         check(activePages >= 2 && task.isComplete(owner) && !task.isComplete(foreign), "owner credit");
+        if (STALL) check(stalledPages >= 2 && resumedPages >= 2, "missing EU pause or restart");
         if (worldQuests == null) {
             check(
                 NetworkMilestone.TELEMETRY.listener == original
@@ -209,6 +224,11 @@ final class TelemetrySmoke {
             check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world database");
         }
         player.openContainer = player.inventoryContainer;
+        if (STALL) System.out.println(
+            "GTIE PASS: " + stalledPages
+                + " paused pages without credit, "
+                + resumedPages
+                + " resumed, one BQ completion after output");
         Arrays.sort(pageNanos, 0, pages);
         System.out.println(
             "GTIE terminal send and decode nanos, pages " + pages

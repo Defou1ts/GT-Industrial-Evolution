@@ -71,6 +71,7 @@ public final class ToolSmoke {
     private UUID sensorId;
     private Snapshot heldSample;
     private boolean probedActive;
+    private boolean probedStall, probedDirect;
     private TerminalSmoke terminal, grouped, retired, watching;
     private TerminalTile branch;
     private Object branchBinding;
@@ -337,7 +338,20 @@ public final class ToolSmoke {
                 probedActive = true;
                 System.out.println("GTIE PASS: active cover sample " + owner.args[1] + " / " + owner.args[2] + " EU");
             }
+            if (TelemetrySmoke.STALL && snapshot().reading != null && snapshot().reading.energyStall) {
+                if (!probedStall) {
+                    checkSensorStatus("energy_stall");
+                    probedStall = true;
+                } else if (!probedDirect && machine().getProgress() == 0) {
+                    click(owner, x + 3, true, "gtie.diagnostic.energy_stall", 0.5F, 0.5F);
+                    owner.setSneaking(false);
+                    require(java.util.Arrays.equals(owner.args, new Object[] { 0L, 8192L }), "paused machine EU");
+                    probedDirect = true;
+                    System.out.println("GTIE PASS: tool on bound cover and bare face, EU pause 0 / 8192");
+                }
+            }
             if (telemetry.tick()) {
+                require(!TelemetrySmoke.STALL || probedDirect, "cover and direct probes during EU pause");
                 require(probedActive, "cover probe during the real macerator recipe");
                 telemetry = null;
                 diagnosis = quests.verifyDiagnosis(owner, stranger);

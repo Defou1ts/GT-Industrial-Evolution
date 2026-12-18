@@ -63,6 +63,14 @@ The logical server uses one queue across dimensions. Forge 1.7.10 posts `TickEve
 
 A sample expires after 100 server ticks. STALE retains the original sample time and hides its value. ERROR denotes an adapter exception. UNAVAILABLE denotes an unsupported reading. Power loss, path edits and controller invalidation clear cached readings. GT cover removal, destruction or unload detaches the live binding. Sampling and snapshot access recheck the actual host, owner, face and installed UUID so a missed callback cannot expose a replacement. The Configuration Tool still reads a local diagnostic.
 
+### When a recipe runs out of EU
+
+On a powered network the terminal and bound cover report an EU pause with the machine's live buffer. Sneak-right-click the center of a machine face with the tool for a direct reading. Check the machine's supply and allow GT to retry. An ordinary idle machine may need input or output space instead. If the MK I loses power, the terminal hides the reading.
+
+GT5-Unofficial 5.09.54.265 resets progress to −100 on a failed debit in `MTEBasicMachine.onPostTick`. An enabled electric non-steam machine with a positive recipe cost and duration can be counting down or still stuttering at zero. The pause takes precedence over the lagging active flag. Positive progress ends the pause even during the five ticks before GT clears its flag. A pause supplies no recipe completion evidence to BetterQuesting. GT alone owns the input, retry, EU costs and output.
+
+The idle filter includes paused machines. The server tags their `IDLE` rows with `0x40` and keeps the two EU values in the existing 16 bytes. The decoder requires positive capacity and a valid balance. Older clients reject pages with this tag, so deploy matching builds. The detail expires with its sample and adds no world data.
+
 ## NET-002c / GUI-001e / NET-004c
 
 Sneak-right-click an owned, verified MK I with the Configuration Tool, or hover over its charge in the terminal header. Both views read the server buffer without drawing power. Disabled takes precedence over the previous tick. A paid tick can leave 0 EU and still be running. Otherwise a balance below 16 EU means insufficient power and 16 EU or more means ready for the next tick. After restart the tool can read a disabled MK I only if the offline registry entry matches its owner, UUID and exact location. This leaves the network offline and input locked. An unverified identity or an invalid raw balance exposes no MK I reading.

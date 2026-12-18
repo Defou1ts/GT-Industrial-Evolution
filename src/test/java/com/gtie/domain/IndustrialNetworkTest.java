@@ -3098,15 +3098,47 @@ public final class IndustrialNetworkTest {
             check(!seen.sent(active) && !seen.sent(invalid) && !seen.sent(ended), "Interrupted observation clears");
         }
         check(!seen.sent(active) && !new TerminalPage.Observation().sent(ended), "Separate windows");
-        n.poll(3, 2, sensor -> sensor == first ? stall : idle);
+        n.poll(3, 2, sensor -> sensor == first ? Reading.energyStall(0, 64) : idle);
         TerminalPage interrupted = page.apply(3);
+        byte[] packet = new TerminalProtocol(22, 0, interrupted).encode();
+        TerminalProtocol paused = TerminalProtocol.decode(packet);
+        TerminalPage.Row pausedRow = paused.page.rows.get(0);
+        check(
+            pausedRow.energyStall && pausedRow.state == State.IDLE
+                && pausedRow.hasReading()
+                && pausedRow.stored == 0
+                && pausedRow.capacity == 64
+                && !paused.page.rows.get(1).energyStall,
+            "An interrupted recipe keeps its live EU and is distinct from ordinary idle");
+        check(java.util.Arrays.equals(packet, paused.encode()), "Round trip stalled EU unchanged");
+        check(
+            !page.apply(104).rows.get(0).energyStall
+                && !TerminalPage.read(n, owner, terminal.id, 0, 3, a -> false).rows.get(0).energyStall,
+            "No stall after expiry or failed verification");
+        TerminalFeed feed = new TerminalFeed();
+        feed.receive(paused, 1);
+        check(!feed.focusState(0, ended.rows.get(0), 2), "A click on a prior idle sample cannot target a stall");
+        check(feed.focusState(0, pausedRow, 2), "A stalled machine remains in the idle group");
+        byte[] invalid = packet.clone();
+        invalid[31] = (byte) (0x40 | State.NO_POWER.ordinal());
+        check(TerminalProtocol.decode(invalid) == null, "A controller outage cannot carry a machine stall");
+        invalid = packet.clone();
+        invalid[47] = 0;
+        check(TerminalProtocol.decode(invalid) == null, "An electric stall requires positive capacity");
+        invalid = packet.clone();
+        invalid[39] = 65;
+        check(TerminalProtocol.decode(invalid) == null, "Reject invalid energy during a stall");
+        check(TerminalProtocol.decode(java.util.Arrays.copyOf(packet, 47)) == null, "Reject truncated stall");
         n.poll(4, 2, sensor -> new Reading(true, 1, 2));
         TerminalPage unknown = page.apply(4);
         n.poll(5, 2, sensor -> new Reading(true, 1, 2, 0, 0));
         TerminalPage cleared = page.apply(5);
         n.poll(6, 2, sensor -> idle);
         TerminalPage later = page.apply(6);
-        check(!seen.sent(interrupted) && !seen.sent(later), "A stall or another sensor cannot finish the recipe");
+        check(
+            !seen.sent(active) && !seen.sent(interrupted) && !seen.sent(later),
+            "A stall or another sensor cannot finish the recipe");
+        check(!seen.sent(active) && !seen.sent(paused.page) && !seen.sent(later), "Wire rows cannot complete a recipe");
         check(!seen.sent(unknown) && !seen.sent(later), "ACTIVE alone cannot establish recipe processing");
         check(!seen.sent(active) && !seen.sent(cleared), "GT completion tick may still show ACTIVE");
         check(seen.sent(later), "Next IDLE after GT clears the activity flag");
@@ -3114,12 +3146,24 @@ public final class IndustrialNetworkTest {
         check(!seen.sent(page.apply(7)) && !seen.sent(ended), "Replayed older IDLE");
         n.setPowered(false);
         TerminalPage noPower = page.apply(8);
+        check(
+            !noPower.rows.get(0).energyStall && !noPower.rows.get(0)
+                .hasReading(),
+            "Power loss clears machine details");
         n.setPowered(true);
         n.poll(9, 2, sensor -> new Reading(true, 1, 2, 0, 8));
         TerminalPage starting = page.apply(9);
         n.poll(10, 2, sensor -> idle);
         check(!seen.sent(active) && !seen.sent(noPower) && !seen.sent(page.apply(10)), "Power loss clears observation");
         check(!seen.sent(starting) && !seen.sent(page.apply(10)), "Zero progress cannot start an observation");
+        n.poll(11, 2, sensor -> sensor == first ? stall : idle);
+        TerminalPage unsupported = page.apply(11);
+        n.poll(12, 2, sensor -> idle);
+        check(
+            !unsupported.rows.get(0).energyStall && !seen.sent(active)
+                && !seen.sent(unsupported)
+                && !seen.sent(page.apply(12)),
+            "Negative progress alone proves neither EU starvation nor completion");
         n.poll(108, 2, sensor -> idle);
         check(!seen.sent(active) && !seen.sent(page.apply(108)), "Expired observation cannot bridge a long gap");
         n.poll(109, 2, sensor -> sensor == first ? running : null);

@@ -181,6 +181,14 @@ Keep the short idle run as a control. In a fresh directory run `gradle --no-daem
 3. Require at least two new `IDLE` pages at `960 / 8192`, then `NO_POWER` and a blank EU cell. Only the MK I runs out of energy. Expect 32 MV packets and 256 paid ticks.
 4. Repeat the shutdown and identity checks in step 6. Require both `survival-client.passed` and `survival-recipe.passed`. Check the stopped macerator for four dusts, cleared progress and 960 EU, the empty MK I and the buffer for 2176 EU and one spent cell.
 
+### Interrupting the macerator's EU supply
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=stall` in a fresh Survival client directory without BQ. The fixture supplies one quartz block and 1280 EU, then injects 4096 EU during GT's retry countdown. Require the same window to show active, paused with the live buffer, active again, idle at 960 / 8192, then a blank reading on MK I power loss. Check the pause tooltip and hand diagnostic. Expect 80 paid ticks before the interruption, another 196 at 16 EU/t and just four dusts. The MK I must pay for 456 ticks from 57 packets. Require both client and recipe markers.
+
+On a fresh isolated loopback server use the same prerequisites as `quests` and run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-stall`. Leave the macerator unpowered for twelve ticks after the countdown ends. Check the bound cover and direct tool readings, decoded pages at zero progress and the detached BQ task. Require no early credit, a second active interval and one completion after output. This uses a fake owner and test energy. It does not exercise a logged-in client or prove Survival sourcing.
+
+For the [full server pack](#gtnh-290-with-gtnl), use a clean disposable flat world. Load the packaged GTIE mod and a separate local test mod made by reobfuscating the compiled Forge smoke classes with the same mappings. Pass `-Dgtie.smoke=`, `-Dgtie.questStall=true` and `-Dgtie.questStaging=<absolute directory of the twelve generated fragments>` to the server JVM. Check the same seven assembler batches and twelve detached tasks, the controller marker, normal shutdown and unchanged pack quest files. Keep the test mod out of distribution.
+
 ### Filtering a running machine
 
 Keep the unfiltered recipe as a control. In another fresh directory run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=filter`. Repeat with `en_US`, `ru_RU` and `de_DE`.
