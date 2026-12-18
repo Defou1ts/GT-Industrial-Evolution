@@ -917,16 +917,31 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - **Restart and dedicated · 5ae520a.** DE cold copy retained four nodes, seven EU balances, inventory and ten timestamps after 270 ticks. All 280 source hashes matched. Dev dedicated 18:46–18:49 UTC passed seven recipes and twelve detached tasks. RU dev client 18:52–18:55 UTC passed [seven NEI pages](qa.md#finding-the-seven-network-recipes), four LV and three MV, with NEI 2.8.171-GTNH and CodeChickenCore 1.4.22. The four passing dev logs still show external errors including IC2 rubber and Forge certificate checks, none attributed to GTIE or BQ.
 - **Build** passed 964 + 13 assertions on JDK 21. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 27 JUnit tests and both JAR checks. Push and PR CI passed 6/6 at c632e9d.
 
-## Owner readiness · 18 December 2026
+## Machine EU interruption · 18 December 2026
 
 - **NET-004b · [machine EU interruption](qa.md#interrupting-the-macerators-eu-supply) complete at 00d61db.** RU integrated Survival without BQ, 19:46–19:49 UTC. The same terminal showed running → EU pause (0/8192) → running → idle (960/8192) → MK I power loss with blank EU. One quartz block yielded four dusts after 80 + 196 ticks at 16 EU/t. Pair matching builds for the new row tag. No world format change.
 - **QA-001b partial · 00d61db.** Dev dedicated 19:50–19:53 and packaged GTNH 2.9.0 + GTNL 0.2.7 dedicated 19:54–19:58 UTC passed. Fake owner, supplied stacks and EU, seven recipes, twelve detached BQ tasks. Tool and cover agreed. 28 paused pages without credit, 49 resumed, one completion after output. Full pack p95 send/decode 0.335 ms over 103 pages. All 7,806 default files matched. Same 44 errors by source as c02323e, none naming GTIE, GTNL or BQ. Both dev logs retain IC2 rubber and certificate errors.
-- **Build** passed 976 + 13 assertions on JDK 21. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 27 JUnit tests and both JAR inspections. Push and PR CI pending.
-- **Owner login unrun · high risk for 21 Dec.** 122 MiB free on disk. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. 215 shared JARs matched previously. No full install, launcher or authorized session. Earlier dev profile lookup returned AuthenticationUnavailableException (connection refused). Last offline restart and backed-up upgrade at c02323e used a test profile.
+- **Build** passed 976 + 13 assertions on JDK 21. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 27 JUnit tests and both JAR inspections. Push and PR CI passed 6/6 at b56efd3.
+
+## Spending both transceivers after adding MV · 18 December 2026
+
+- **CONTENT-001a / QUEST-001b partial at b56efd3.** [RU integrated Survival](qa.md#spending-the-first-pair-after-adding-the-mv-chapter), 20:38–20:44 UTC. Three GT LV Assemblers, supplied inputs, EU and scripted transfers. On the stopped copy only the quest database changed among 64 files. At login the task was absent from the active list. BQ detected both transceivers by tick 30. Both went into the next recipes at tick 56. No fix needed.
+- After a cold restart the eight cables, one cover, selector 11, three personal timestamps and balances of 2,024 / 2,048 / 2,032 EU matched. Costs were 3,000 / 2,400 / 3,600 EU. No spare transceiver. All 71 source files for the restart matched. No owner login or upstream materials run.
+
+## Recovering an occupied former machine site · 18 December 2026
+
+- **DATA-001b · [one missing cover to cable or terminal](forge-integration.md#repairing-an-offline-link) at 8326ff8.** b56efd3 failed the sole-face test. Dev dedicated 20:49–20:52 UTC, fake owner and supplied EU. Denying NORTH kept both reservations. Confirming NORTH for the cable and EAST for the terminal freed one slot each (29 → 30 → 31). Five distinct IDs matched the chunks at 8,176 EU. A c02323e backup rejoined with a fresh macerator reading. Archive and 50 source hashes matched. Both dev logs still contain IC2 rubber and certificate errors.
+- JDK 21 passed 1,048 + 13 assertions. All six faces for both blocks, foreign and multiple reservations, changed identity and loaded sensor checked. Separate capacity check cancelled at 256 cables and four terminals and succeeded after freeing one slot. Added two missing face argument declarations to AssetTest after the clean build caught them. Gradle 9.3.1 on JDK 25 then passed Spotless, Checkstyle, 27 JUnit tests and both JAR inspections. Registry v1 unchanged.
+
+## Owner readiness · 18 December 2026
+
+- **DATA-001b complete for one obsolete cover · 8326ff8.** On GTNH 2.9.0 + GTNL 0.2.7 dedicated, the owner tool connected a cable and a terminal at former cover sites without dismantling either. Five IDs and 8,176 EU verified on disk. No schema change. Push and PR CI pending.
+- **QA-001b partial · 8326ff8.** 20:52–21:01 UTC, fake owner, supplied EU, offline BQ record. Cold restart and backed-up c02323e upgrade each rejoined automatically with a new macerator reading. Ten timestamps and two open GTIE tasks survived among 4,019 quests. Both 470-file sources, the previous archive and 7,806 default files matched. Same 44 errors by source as the fresh server. Upgrade added one FML ModTracker warning logged at ERROR for the omitted test-only progress fixture. No GTIE, GTNL or BQ errors.
+- **Owner login unrun · high risk for 21 Dec.** 99 MiB free. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. 215 shared JARs matched previously. No complete client, launcher profile or authorized session. Earlier dev profile lookup returned AuthenticationUnavailableException (connection refused). The [first pair](qa.md#spending-the-first-pair-after-adding-the-mv-chapter) passed only on integrated dev at b56efd3 with supplied materials.
 
 ## Next
 
-**CONTENT-001a / QUEST-001b** — with space and an authorized full client matching GTNL 0.2.7, GTNLLib 1.1.6 and BQ API 1.1.3, join the isolated server, make two LV transceivers from sourced materials and spend them on cable and cover. Verify personal credit after reconnect. Then check physical MV loss and return, readings, world restart, a backed-up owner update and connected TPS. Keep #4, #7, #8 and #9 open and v0.2 gated.
+**CONTENT-001a / QUEST-001b** — once space and an authorized matching full client are available, join the isolated dedicated server with GTNL 0.2.7, GTNLLib 1.1.6 and BQ API 1.1.3. Source materials in Survival, make the first LV pair and spend both on cable and cover. Check personal credit across reconnect. Then verify physical GT power loss and return, live readings, restart, a backed-up owner update and connected TPS. Keep #4, #5, #7, #8 and #9 open and v0.2 gated.
 
 ## Batched QA queue
 
