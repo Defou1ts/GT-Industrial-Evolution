@@ -16,6 +16,14 @@ On 17 December the release asset `sciencenotleisure-0.2.7.jar` matched SHA-256 `
 
 For a clean server check, stage the [official 2.9.0 Java 17–26 archive](https://downloads.gtnewhorizons.com/ServerPacks/GT_New_Horizons_2.9.0_Server_Java_17-26.zip) in an isolated directory. Use the reobfuscated GTIE JAR, GTNL 0.2.7, [GTNLLib 1.1.6](https://github.com/GTNotLeisure/GTNLLib/releases/tag/1.1.6) and [BetterQuestingAPI 1.1.3](https://github.com/GTNotLeisure/BetterQuestingAPI/releases/tag/1.1.3). Verify release digests. The archive ships with an empty bind address. Set loopback and verify the port before starting. Launch the pack's Java command once without the auto-restart loop. Check the actual bind, loaded mods, MK I registration, world save and shutdown. An empty server cannot establish login, BQ sync or performance with a player.
 
+### Keeping the MV chapter after startup
+
+GTNH 2.9.0 ships GTNewHorizonsCoreMod 2.9.99. Its `DreamCoreMod` treats either `config/modpack-update` or an absent or different `savedVersion` in `config/DreamCoreMod.properties` as an update. During server startup `MainRegistry` can then run `/bq_admin default load` **after** BetterQuesting logs the world counts. BQ can also reload defaults on its own. Either path can erase the new line.
+
+1. Initialize a separate test instance with an empty disposable world. Allow the pack to finish updating. Verify the default reload, world save and clean shutdown. The official archive can leave the update marker present even then. On this stopped test instance only, archive the processed marker outside the instance after confirming the update completed. Keep the original configs and default database. Never suppress a pending update.
+2. Run [QUEST-001c](questbook.md#quest-001c) against that instance and a separate stopped backup. A remaining marker must block preparation. Expect CoreMod's saved version 2.9.99, displayed pack version 2.9.0 and BQ's default reload on startup set to false. Changing the instance afterwards invalidates this check.
+3. Boot the prepared copy in the same instance. Check BQ's counts, absence of subsequent default reload, save and stop. Compare the saved database by UUID and line order, all default file hashes and the original backup. For the stock 4,007 quests in 49 lines, expect 4,019 in 50 with fifteen new links and no new rewards. Test progress, remote synchronization and owner reconnect separately.
+
 ## Development client and dedicated server
 
 Both launch tasks run `prepareLegacyMappings` first. It copies the same `packaged.srg`, `fields.csv` and `methods.csv` used by RetroFuturaGradle into ignored `run/conf` for CoFHCore and CodeChickenLib. If different files already exist, inspect and back up the directory or symlink before retrying. The standalone MCP stable 12 CSVs can break NEI's GuiContainer transformer because the Forge build retains `Slot.func_111238_b`. Missing mappings can trigger a Swing prompt on a headless server.

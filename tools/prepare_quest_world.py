@@ -14,6 +14,25 @@ DATABASE = Path('betterquesting/QuestDatabase.json')
 QUEST_IDS = {uid('quest/' + key) for key in STAGED}
 
 
+def check_server(server):
+    """GTNH CoreMod 2.9.99 can reset BQ *after* BQ logs a successful world load."""
+    config = server / 'config'
+    marker = config / 'modpack-update'
+    require(not marker.exists() and not marker.is_symlink(), 'pending GTNH update marker would reset BQ')
+    require((server / 'mods/GTNewHorizonsCoreMod-2.9.99.jar').is_file()
+            and (server / 'mods/BetterQuesting-3.8.92-GTNH.jar').is_file(), 'expected GTNH 2.9.0 server mods')
+
+    def setting(name, key, expected):
+        # Only accept the canonical entries written by this version of the pack.
+        lines = (config / name).read_text(encoding='utf-8').splitlines()
+        matches = [line.strip() for line in lines if line.strip().startswith(key)]
+        require(matches == [key + '=' + expected], f'check {key} in the initialized server config')
+
+    setting('DreamCoreMod.properties', 'savedVersion', '2.9.99')
+    setting('DreamCoreMod.properties', 'displayedModpackVersion', '2.9.0')
+    setting('betterquesting.cfg', 'B:"Load the default quest DB on world startup."', 'false')
+
+
 def unique_object(pairs):
     obj = dict(pairs)
     require(len(obj) == len(pairs), 'duplicate JSON key')
@@ -80,7 +99,8 @@ def manifest(root):
     return files
 
 
-def prepare(backup, output):
+def prepare(backup, output, server):
+    check_server(server)
     require(not backup.is_symlink() and backup.is_dir(), 'expected a stopped world backup')
     backup = backup.resolve(strict=True)
     require(not output.is_symlink() and not output.exists(), 'output must be a new directory')
@@ -105,6 +125,7 @@ def prepare(backup, output):
             os.fsync(stream.fileno())
         require(read_json(staged / DATABASE) == db, 'database verification failed')
         require(manifest(backup) == before, 'backup changed during copy')
+        check_server(server)
         output.mkdir(mode=0o700)
         staged.rename(output / backup.name)
     return output / backup.name
@@ -112,11 +133,12 @@ def prepare(backup, output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--server', type=Path, required=True, help='initialized, stopped GTNH 2.9.0 test instance')
     parser.add_argument('backup', type=Path, help='offline backup containing level.dat and betterquesting/')
     parser.add_argument('output', type=Path, help='new, separate directory to receive the prepared world')
     args = parser.parse_args()
     try:
-        world = prepare(args.backup, args.output)
+        world = prepare(args.backup, args.output, args.server)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     print(f'Prepared {world} with Eyes of Industry, {len(STAGED)} quests and no rewards.')

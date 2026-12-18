@@ -15,6 +15,16 @@ class PrepareQuestWorldTest(unittest.TestCase):
         self.addCleanup(root.cleanup)
         self.source = Path(root.name) / 'backup'
         self.output = Path(root.name) / 'candidate'
+        self.server = Path(root.name) / 'server'
+        self.config = self.server / 'config'
+        self.config.mkdir(parents=True)
+        (self.server / 'mods').mkdir()
+        for name in ('GTNewHorizonsCoreMod-2.9.99.jar', 'BetterQuesting-3.8.92-GTNH.jar'):
+            (self.server / 'mods' / name).touch()
+        (self.config / 'DreamCoreMod.properties').write_text(
+            'savedVersion=2.9.99\ndisplayedModpackVersion=2.9.0\n', encoding='utf-8')
+        (self.config / 'betterquesting.cfg').write_text(
+            'general {\n    B:"Load the default quest DB on world startup."=false\n}\n', encoding='utf-8')
         self.file = self.source / DATABASE
         self.file.parent.mkdir(parents=True)
         (self.source / 'level.dat').write_bytes(b'stopped')
@@ -35,14 +45,32 @@ class PrepareQuestWorldTest(unittest.TestCase):
 
     def reject(self):
         before = manifest(self.source)
+        config = manifest(self.server)
         with self.assertRaises(ValueError):
-            prepare(self.source, self.output)
+            prepare(self.source, self.output, self.server)
         self.assertFalse(self.output.exists())
         self.assertEqual(before, manifest(self.source))
+        self.assertEqual(config, manifest(self.server))
+
+    def test_pack_would_reload_defaults_after_successful_bq_load(self):
+        marker = self.config / 'modpack-update'
+        marker.touch()
+        self.reject()
+        marker.unlink()
+        props = self.config / 'DreamCoreMod.properties'
+        original = props.read_text(encoding='utf-8')
+        for changed in [original.replace('2.9.99', '2.9.98'), original.replace('2.9.0', '2.9.3'),
+                        original + 'savedVersion=2.9.98\n']:
+            props.write_text(changed, encoding='utf-8')
+            self.reject()
+        props.write_text(original, encoding='utf-8')
+        bq = self.config / 'betterquesting.cfg'
+        bq.write_text(bq.read_text(encoding='utf-8').replace('false', 'true'), encoding='utf-8')
+        self.reject()
 
     def test_preserve_backup_settings_progress_and_order(self):
         before = manifest(self.source)
-        world = prepare(self.source, self.output)
+        world = prepare(self.source, self.output, self.server)
         self.assertEqual(before, manifest(self.source))
         after = manifest(world)
         self.assertEqual(before.keys(), after.keys())
@@ -58,9 +86,9 @@ class PrepareQuestWorldTest(unittest.TestCase):
         self.assertEqual(QUEST_IDS, by_uuid(chapter['quests:9']).keys())
         self.assertTrue(all(quests[key]['rewards:9'] == {} for key in QUEST_IDS))
         with self.assertRaises(ValueError):
-            prepare(world, self.output.parent / 'again')
+            prepare(world, self.output.parent / 'again', self.server)
         with self.assertRaises(ValueError):
-            prepare(self.source, self.output)
+            prepare(self.source, self.output, self.server)
         self.assertEqual(after, manifest(world))
 
     def test_conflicts_and_orphan_progress(self):
@@ -89,21 +117,23 @@ class PrepareQuestWorldTest(unittest.TestCase):
 
     def test_refuse_nested_destination_and_symlinks(self):
         with self.assertRaises(ValueError):
-            prepare(self.source, self.source / 'copy')
+            prepare(self.source, self.source / 'copy', self.server)
         (self.source / 'linked').symlink_to(self.file)
         with self.assertRaises(ValueError):
-            prepare(self.source, self.output)
+            prepare(self.source, self.output, self.server)
         self.assertFalse(self.output.exists())
 
     def test_failed_verification_never_publishes_a_world(self):
         before = manifest(self.source)
         with patch('prepare_quest_world.manifest', side_effect=[before, before, {}]):
-            self.reject()
-        self.assertEqual([self.source], list(self.source.parent.iterdir()))
+            with self.assertRaisesRegex(ValueError, 'backup changed'):
+                prepare(self.source, self.output, self.server)
+        self.assertEqual({self.source, self.server}, set(self.source.parent.iterdir()))
+        self.assertEqual(before, manifest(self.source))
 
     def test_interrupted_write(self):
         before = manifest(self.source)
         with patch('os.fsync', side_effect=OSError('disk full')), self.assertRaises(OSError):
-            prepare(self.source, self.output)
-        self.assertEqual([self.source], list(self.source.parent.iterdir()))
+            prepare(self.source, self.output, self.server)
+        self.assertEqual({self.source, self.server}, set(self.source.parent.iterdir()))
         self.assertEqual(before, manifest(self.source))

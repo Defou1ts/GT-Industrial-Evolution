@@ -55,11 +55,13 @@ The other 50 drafts stay out of BQ until their events have authoritative evidenc
 
 ## QUEST-001c
 
-**Eyes of Industry** is optional. Use this once for an isolated GTNH 2.9.0 test world with BetterQuesting 3.8.92-GTNH, format 3.1.0. Let BQ create the pack database on first startup. Stop the server cleanly and make a complete backup. Keep that backup offline. The example uses Python 3.11+ from the GTIE checkout and an unused output directory.
+**Eyes of Industry** is optional. Use this once for an isolated GTNH 2.9.0 test world with BetterQuesting 3.8.92-GTNH, format 3.1.0. Let BQ create the pack database on first startup. Stop the server cleanly and make a complete backup. Keep that backup offline. The example uses Python 3.11+ from the GTIE checkout, the initialized test instance and an unused output directory.
 
 ```sh
-python3 tools/prepare_quest_world.py backups/world candidate
+python3 tools/prepare_quest_world.py --server test-instance backups/world candidate
 ```
+
+The [pack update check](qa.md#keeping-the-mv-chapter-after-startup) reads the instance's mods and config. It stops on a pending update marker, mismatched version or automatic default reload. Complete any actual pack update on a separate test instance first. Never bypass the check by changing version numbers. The tool leaves the instance alone.
 
 The input folder must contain `level.dat` and `betterquesting/QuestDatabase.json`. Allow space for another entire world. The command compares files by SHA-256, appends the twelve validated definitions and one last line in a temporary copy, reads the database back and rechecks the backup before publishing `candidate/world`. Only the copied database changes. Existing line order, settings, player records, inventory and GTIE network data are preserved. No rewards or completion flags are added.
 

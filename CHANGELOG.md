@@ -1,6 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
-- QUEST-001c makes Eyes of Industry available on a [prepared copy of a stopped world](docs/questbook.md#quest-001c). Follow seven item and five machine objectives in EN/RU/DE alongside the existing BetterQuesting chapters. The preparation tool refuses repeat installs and conflicts. Startup leaves pack defaults alone.
+- QUEST-001c makes Eyes of Industry available on a [prepared copy of a stopped world](docs/questbook.md#quest-001c). Follow seven item and five machine objectives in EN/RU/DE alongside the existing BetterQuesting chapters. The preparation tool refuses repeat installs, conflicts and server settings that trigger a reset to pack defaults.
 - GUI-001ad shows the stopped MK I and the direction to it when you hover over No power. Check whether the controller is disabled or how many EU it needs for the next tick. Left-click the status to copy the controller coordinates.
 - GUI-001ae lets you right-click the MK I header when a stopped controller leaves a filtered list empty. Find sensors without power and right-click `x` to restore the search. The existing unloaded sensor shortcut takes priority. Both features support EN/RU/DE.
 - GUI-001ab lets you right-click a live 0 EU reading in the terminal to find all machines with an empty buffer. Right-click `x` to return to your previous filters and page.
