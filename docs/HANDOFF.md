@@ -828,11 +828,22 @@ Dev dedicated with BQ passed 05:42–05:45 UTC. The first attempt injected power
 
 JDK 21 passed 12 Minecraft chat serialization cases in EN/RU/DE. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and inspection of both JARs. Unchanged domain sources use the JDK 21 CI check. Save and packet formats unchanged. About 51 MiB remained.
 
+## Initial terminal and cover routes · 18 December 2026
+
+Previous [8b11903](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/8b11903a7c0b3e5279866598f4ecad2b1021e068) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50234882865) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50234886724). Both subtasks completed in [c4736dd](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/c4736dde74d870ac3ffc65d1c97e3a6e5e361da8) for draft #12. Keep #3, #4 and #9 open. Verify both CI events on the published head.
+
+- **NET-003al**. [Initial lookup](qa.md#find-the-controller-and-cables-before-selecting-an-mk-i) showed the MK I and loose cable in order from the new terminal and cover. The cable click still asked for selection. All three clients then connected manually, displayed live EU and cleared the reading after power loss.
+- **NET-003am**. Dev dedicated verified the MK I and two cable addresses for a terminal and WEST cover before selection. Protected, competing, closed, foreign, reserved and capacity-limited paths hid the addresses. Domain tests followed both binds to a connected terminal and checked shorter routes and ambiguity. Six EN/RU/DE chat serialization checks passed. Client rendering of the combined three-address hint remains open.
+
+Dev dedicated with a simulated owner and BQ passed 06:36–06:38 UTC, seven recipes and twelve tasks. Integrated Survival RU/DE/EN passed 06:38–06:45 UTC with supplied items and scripted controls. Each client completed 65 interactions, five MV packets and 40 paid ticks. Both saved inventories, four node identities, owner, NORTH and balances matched. Known logs include 122 missing textures and GT-ERR-01 for IC2 rubber. Last integrated restart on 7de0baf on 17 December. No authenticated login or full-pack client in this batch.
+
+JDK 21 passed 817 network and 13 milestone assertions. Clean Gradle 9.3.1 with JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. Save and packet formats unchanged. All game processes stopped. About 55 MiB remained.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003al · locate the required cable from a new terminal with no controller selected** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). Initial terminal lookup currently drops the cable address from a verified route. Give the unique MK I and loose cable in binding order. Keep direct and existing links unchanged. Hide ambiguous, protected or reserved routes. Check that lookup leaves the selection empty, then select, bind and read a live terminal page. Include the EN/RU/DE client lookup checks in the next game batch.
+**GUI-001ab · find empty machines from a live terminal reading** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). EU cells currently show a tooltip only. Let the player right-click a live 0 EU reading with positive capacity to open the existing Empty buffer filter, then return to the previous query and page. Check EN/RU/DE, changed rows, interrupted updates and readings that expired or refilled before the click. Keep server authorization and the existing wire format.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
