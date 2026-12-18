@@ -958,15 +958,26 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - Packaged f142759, GTNH 2.9.0 with GTNL 0.2.7, GTNLLib 1.1.6 and BQ API 1.1.3. Fake owner and supplied inputs. The first dedicated run passed both face targets, seven Assembler batches and twelve detached tasks. The macerator paused for 28 terminal updates without credit, resumed and credited the output once.
 - The recovery run and cold copy kept both 470-file backups intact across restart and upgrade from 8326ff8. The second macerator retained its owner, no covers and 128 EU after restart. Ten timestamps and two open tasks matched the offline BQ record among 4,019 quests. All 7,806 pack defaults matched. The three initial runs logged 44 errors each. Upgrade added one FML ModTracker error for the omitted test-only progress fixture. None attributed to GTIE, GTNL or BQ.
 
+## Cover installation and slot recovery · 18 December 2026
+
+- **NET-004ai complete · ec1bf3c. DATA-001b complete for uncovered machines · f142759.** Install through an occupied edge and bind one sensor, or reclaim an offline cable or terminal slot without dismantling the machine. Push and PR CI passed 6/6 at 25e34df.
+- **QA-001b partial · f142759.** 22:52–23:03 UTC, GTNH 2.9.0 + GTNL dedicated. Cold restart and backed-up upgrade each rejoined five nodes with fresh telemetry. Fake player, offline BQ record. All game processes stopped.
+## QUEST-001b · Spending dropped parts · 18 December 2026
+
+- [First pair](qa.md#spending-parts-on-the-pickup-tick), RU integrated dev Survival, BQ 3.8.92. A first timed check ran before pickup. The item was still on the ground. Wait for client entry and actual collision. On 25e34df both items reached inventory and went into two LV Assemblers on the second pickup tick. Eight cables and one cover, zero of three credits at tick 600.
+- e5be2f7 on the same 69-file source, 23:43–23:49 UTC. One item left the task open, two registered before transfer. An immediate save retained the task with the quest pending and one item in each unpowered machine. Two cold starts preserved the inputs, then the products and all three completion times. Scripted transfers, supplied materials and EU. Recipe costs 3,000 / 2,400 / 3,600 EU, balances 456 / 1,856 / 1,936 EU. Selector 11 intact, no spare transceiver.
+- 23:49–23:54 UTC, e5be2f7. RU repair with supplied kit passed delayed pickup, locked processors, 13 interactions, four saved members and eleven credits including the ten original timestamps. Dev dedicated on loopback passed seven recipes and twelve detached BQ tasks. No GTIE/BQ errors in successful runs. Existing GT rubber, AE2 export and optional download errors remain. All game processes stopped.
+- JDK 21 passed 1,048 domain and 13 milestone assertions. JDK 25 and Gradle 9.3.1 passed clean build, Spotless, Checkstyle, 27 JUnit tests and JAR inspection. No world format change.
+
 ## Owner readiness · 18 December 2026
 
-- **NET-004ai complete · ec1bf3c. DATA-001b complete for uncovered machines · f142759.** Install through an occupied edge and bind one sensor, or reclaim an offline cable or terminal slot without dismantling the machine. Push and PR CI pending.
-- **QA-001b partial · f142759.** 22:52–23:03 UTC, GTNH 2.9.0 + GTNL dedicated. Cold restart and backed-up upgrade each rejoined five nodes with fresh telemetry. Fake player, offline BQ record. All game processes stopped.
-- **Owner login unrun · high risk for 21 Dec.** 76 MiB free after cleanup. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. Earlier check matched 215 shared JARs. No full install, launcher profile or authorized session. Dev profile lookup returned AuthenticationUnavailableException (connection refused). No owner login attempted.
+- **QUEST-001b pickup complete · e5be2f7.** RU integrated Survival retained three personal completions across immediate use and restart. Push and PR CI pending.
+- **QA-001b partial.** Dev dedicated passed at e5be2f7 without login. Last full GTNH 2.9.0 + GTNL 0.2.7 dedicated check at f142759, 22:52–23:03 UTC. Five nodes rejoined after restart and backed-up upgrade with a fake player and offline BQ record.
+- **Owner login unrun · high risk for 21 Dec.** About 60 MiB free. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. 215 shared JARs matched. No installed client, launcher profile or authorized session. Dev profile lookup returned AuthenticationUnavailableException (connection refused).
 
 ## Next
 
-**CONTENT-001a / QUEST-001b** — once space and an authorized matching client are available, join the isolated server and verify personal BQ credit after crafting the first LV pair and spending it on cable and cover. Reconnect and check the same progress. Owner materials, physical MV loss and return, readings, restart, backed-up owner upgrade and connected TPS remain open. Keep #4–#9 open and v0.2 gated.
+**CONTENT-001a / QUEST-001b** — verify the owner's first LV craft from gathered materials through immediate cable and cover use and personal BQ sync after reconnect. Resume on isolated dedicated once a matching full client, space and authorized session are available. Physical MV loss and return, readings, restart, backed-up update and connected TPS with the owner remain open. Keep #4–#9 open and v0.2 gated.
 
 ## Batched QA queue
 
