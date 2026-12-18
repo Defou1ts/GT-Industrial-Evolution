@@ -340,6 +340,10 @@ public final class IndustrialNetwork {
         public boolean changesKind() {
             return previous.kind != candidate.kind;
         }
+
+        public Kind previousKind() {
+            return previous.kind;
+        }
     }
 
     public Replacement replacement(UUID actor, UUID placedBy, Node candidate) {
@@ -352,6 +356,12 @@ public final class IndustrialNetwork {
         return previewReplacement(actor, placedBy, candidate, true);
     }
 
+    /** A verified GT host rules out an old whole-block device at this position. Only claim the installed face. */
+    public Replacement replacementForInstalledCover(UUID actor, UUID machineOwner, Node candidate) {
+        if (candidate == null || candidate.kind != Kind.SENSOR) return null;
+        return previewReplacement(actor, machineOwner, candidate, true);
+    }
+
     private Replacement previewReplacement(UUID actor, UUID placedBy, Node candidate, boolean allowBlockChange) {
         if (candidate == null || registry == null
             || dirty
@@ -360,13 +370,14 @@ public final class IndustrialNetwork {
             || !canEdit(placedBy)
             || candidate.kind == Kind.CONTROLLER) return null;
         Node old = positions.reservation(candidate);
-        if (old == null || old.faces != candidate.faces
-            || loaded.contains(old.id)
-            || !registry.canReplace(this, old, candidate)) return null;
-        if (old.kind != candidate.kind) {
-            // Releasing a cable never pays for a terminal slot, or vice versa. Never displace a root or a cover.
+        if (old == null || loaded.contains(old.id) || !registry.canReplace(this, old, candidate)) return null;
+        if (old.kind == candidate.kind) {
+            if (old.faces != candidate.faces) return null;
+        } else {
+            // A different device needs its own slot. Never displace a root or an individual cover.
             if (!allowBlockChange || old.faces != 63
                 || (old.kind != Kind.CABLE && old.kind != Kind.TERMINAL)
+                || (candidate.kind != Kind.SENSOR && candidate.faces != 63)
                 || !hasRoom(candidate.kind)) return null;
         }
         for (Face side : Face.values()) {
@@ -379,8 +390,7 @@ public final class IndustrialNetwork {
     /** A same-kind repair reuses its slot. Recheck the destination limit and feed before retiring the offline UUID. */
     public boolean replaceEndpoint(UUID actor, UUID placedBy, Node candidate, Replacement expected) {
         if (expected == null || !expected.candidate.matches(candidate)) return false;
-        Replacement current = expected.changesKind() ? replacementForPlacedBlock(actor, placedBy, candidate)
-            : replacement(actor, placedBy, candidate);
+        Replacement current = previewReplacement(actor, placedBy, candidate, expected.changesKind());
         if (current == null || expected.previous != current.previous || expected.feed != current.feed) return false;
         unbind(actor, current.previous.id);
         insert(candidate);

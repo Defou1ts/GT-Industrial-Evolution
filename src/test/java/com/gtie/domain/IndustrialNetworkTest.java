@@ -1482,6 +1482,55 @@ public final class IndustrialNetworkTest {
         }
     }
 
+    private static void machineOnFormerBlock() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
+            NetworkRegistry registry = new NetworkRegistry(() -> {});
+            Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+            IndustrialNetwork n = registry.activate(owner, root);
+            Node old = node(kind, 1, 64, 0, 63);
+            Node sensor = node(Kind.SENSOR, 1, 64, 0, Face.WEST.mask());
+            Node other = node(Kind.SENSOR, 1, 64, 0, Face.UP.mask());
+            n.bind(owner, old);
+            n.beginTopologyTick(1);
+            check(
+                n.bindSensor(owner, owner, sensor) == BindResult.REJECTED && n.replacement(owner, owner, sensor) == null
+                    && n.replacementForInstalledCover(owner, owner, old) == null
+                    && n.replacementForInstalledCover(owner, owner, other) == null,
+                "Require an explicit installed cover facing a reachable conductor");
+            Replacement offer = n.replacementForInstalledCover(owner, owner, sensor);
+            check(
+                offer != null && offer.previousKind() == kind
+                    && offer.feed == root
+                    && !n.replaceEndpoint(visitor, owner, sensor, offer)
+                    && !n.replaceEndpoint(owner, visitor, sensor, offer)
+                    && !n.replaceEndpoint(owner, owner, new Node(sensor.id, Kind.SENSOR, old.pos, other.faces), offer),
+                "Confirmation belongs to the actor, host owner and exact face");
+            for (int i = 0; i < IndustrialNetwork.MACHINE_LIMIT; i++)
+                n.bind(owner, node(Kind.SENSOR, i, 80, 0, Face.DOWN.mask()));
+            n.beginTopologyTick(2);
+            check(
+                n.topologyReady() && n.replacementForInstalledCover(owner, owner, sensor) == null
+                    && !n.replaceEndpoint(owner, owner, sensor, offer)
+                    && registry.find(owner, old) == n,
+                "An offline block cannot pay for a full sensor slot");
+            n.unbind(owner, n.sensorAt(0).id);
+            n.beginTopologyTick(3);
+            check(
+                n.replaceEndpoint(owner, owner, sensor, n.replacementForInstalledCover(owner, owner, sensor))
+                    && n.connected(sensor.id)
+                    && registry.find(owner, old) == null
+                    && registry.find(owner, sensor) == n
+                    && registry.available(other)
+                    && !registry.available(old)
+                    && !n.hasRoom(Kind.SENSOR)
+                    && n.freeSlots(owner).cables == IndustrialNetwork.CABLE_LIMIT
+                    && n.freeSlots(owner).terminals == IndustrialNetwork.TERMINAL_LIMIT
+                    && !n.replaceEndpoint(owner, owner, sensor, offer),
+                "Only the linked face remains reserved");
+        }
+    }
+
     private static void offlineReplacement() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
@@ -3413,6 +3462,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         offlineReplacement();
+        machineOnFormerBlock();
         missingSlotRecovery();
         changedBlockRecovery();
         offlineController();

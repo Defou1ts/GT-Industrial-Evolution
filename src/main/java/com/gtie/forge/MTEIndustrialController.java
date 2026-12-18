@@ -428,7 +428,8 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     }
 
     Replacement sensorReplacement(UUID actor, Pos pos, ForgeDirection face) {
-        return canConfigure(actor) ? network.replacement(actor, actor, telemetry.sensorAt(pos, face)) : null;
+        return canConfigure(actor) ? network.replacementForInstalledCover(actor, actor, telemetry.sensorAt(pos, face))
+            : null;
     }
 
     boolean replaceSensor(UUID actor, Pos pos, ForgeDirection face, Replacement expected) {

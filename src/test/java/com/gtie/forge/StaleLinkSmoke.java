@@ -38,7 +38,7 @@ final class StaleLinkSmoke {
     private final NetworkTile cable, terminal;
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
     private Node savedAsCable, savedAsTerminal;
-    private Node missing, remote, other, north;
+    private Node missing, remote, other, north, formerCable;
     private final CoverSmoke cover;
     private final GtTelemetryAdapter adapter;
     private String message;
@@ -164,6 +164,7 @@ final class StaleLinkSmoke {
         } else if (step <= 17) recoverChangedBlock(step);
         else if (step <= 31) recoverEmptySite(step);
         else if (step <= 44) recoverBareFace(step);
+        else if (step <= 51) recoverMachine(step);
         else replaceController();
         return false;
     }
@@ -345,6 +346,63 @@ final class StaleLinkSmoke {
                         .size() == 5,
                 "only bare NORTH released on disk");
             System.out.println("GTIE PASS: bare NORTH released, live DOWN retained, 30 to 31 free sensors, 8176 EU");
+        }
+    }
+
+    private void recoverMachine(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos pos = sensor.pos;
+        if (step == 45) {
+            MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+            check(root.unbindSensor(owner, pos, ForgeDirection.DOWN), "clear the test binding");
+            formerCable = new Node(UUID.randomUUID(), Kind.CABLE, pos, 63);
+            network.bind(owner, formerCable);
+            north = cover.installNeighbor();
+            check(
+                north != null && saveAndRead().registry()
+                    .find(owner, formerCable) != null,
+                "older registry still reserves the macerator as a cable");
+        } else if (step == 47) {
+            click(pos, true, "replacement_cancelled", ForgeDirection.NORTH, 0.5F, 0);
+        } else {
+            denyNorth = step == 49;
+            boolean confirm = step % 2 == 1;
+            click(
+                pos,
+                confirm,
+                confirm ? (step == 51 ? "replaced" : "replacement_cancelled") : "replace_cable_with_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+            denyNorth = false;
+        }
+        check(
+            north.matches(adapter.sensorAt(pos, ForgeDirection.NORTH)) && network.sensor(north.id) == null
+                && terminal.connected()
+                && cable.connected()
+                && controller.getStoredEU() == 8176,
+            "adjacent links and EU");
+        IndustrialNetwork.FreeSlots slots = network.freeSlots(owner);
+        if (step < 51) {
+            check(
+                network.node(formerCable.id) == formerCable && network.sensor(sensor.id) == null
+                    && slots.cables == 253
+                    && slots.sensors == 32,
+                "unconfirmed cable reservation");
+        } else {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                copy != null && copy.node(formerCable.id) == null
+                    && copy.boundNodes()
+                        .size() == 5
+                    && slots.cables == 254
+                    && slots.sensors == 31
+                    && network.connected(sensor.id)
+                    && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
+                "saved macerator link");
+            cover.removeNeighbor();
+            System.out.println("GTIE PASS: offline cable to macerator DOWN, NORTH preserved, 254/31 free, 8176 EU");
         }
     }
 

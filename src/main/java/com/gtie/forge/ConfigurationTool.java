@@ -46,6 +46,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
         long nextUse;
         Replacement replacement;
+        WeakReference<TileEntity> replacementTile;
         Release release;
         MTEIndustrialController.Recovery recovery;
         long confirmUntil;
@@ -106,7 +107,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.nextUse = now + INTERVAL;
         session.release = null;
         Replacement pending = session.replacement;
+        WeakReference<TileEntity> pendingTile = session.replacementTile;
         session.replacement = null;
+        session.replacementTile = null;
         MTEIndustrialController.Recovery recovery = session.recovery;
         session.recovery = null;
         boolean confirming = player.isSneaking() && pending != null
@@ -165,7 +168,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (confirming) {
             // A missed confirmation must not unlink a neighboring block or cover.
             boolean repaired = pending.candidate.pos.equals(pos) && now <= session.confirmUntil
-                && accessibleJoin(player, stack, selected, pos, pending.side, pending.feed)
+                && pendingTile != null
+                && pendingTile.get() == tile
+                && accessibleReplacement(player, stack, selected, pending)
                 && (endpoint ? selected.replaceEndpoint(actor, (NetworkTile) tile, pending)
                     : sensor && selected.replaceSensor(actor, pos, face, pending));
             return tell(player, repaired ? "gtie.tool.replaced" : "gtie.tool.replacement_cancelled");
@@ -211,8 +216,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
                 default:
-                    if (offerReplacement(player, stack, selected, session, selected.replacement(actor, member), now))
-                        return true;
+                    if (offerReplacement(
+                        player,
+                        stack,
+                        selected,
+                        session,
+                        tile,
+                        selected.replacement(actor, member),
+                        now)) return true;
                     return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }
@@ -279,6 +290,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         stack,
                         selected,
                         session,
+                        tile,
                         selected.sensorReplacement(actor, pos, face),
                         now)) return true;
                     return rejectedLink(player, stack, tile, pos, face, selected);
@@ -339,6 +351,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.nextUse = now + INTERVAL;
         session.confirmUntil = now + CONFIRM_TICKS;
         session.replacement = null;
+        session.replacementTile = null;
         session.recovery = null;
         session.lastMissing = null;
         session.release = new Release(node, side, tile);
@@ -350,12 +363,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
             coordinates(site));
     }
 
+    private static boolean accessibleReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Replacement offer) {
+        // Changing from a whole block to one face releases the other five ports too.
+        Pos site = offer.candidate.pos;
+        return (!offer.changesKind() || offer.candidate.kind != Kind.SENSOR || editableOnAllSides(player, stack, site))
+            && accessibleJoin(player, stack, selected, site, offer.side, offer.feed);
+    }
+
     private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
-        Session session, Replacement offer, long now) {
-        if (offer == null || !accessibleJoin(player, stack, selected, offer.candidate.pos, offer.side, offer.feed))
-            return false;
+        Session session, TileEntity tile, Replacement offer, long now) {
+        if (offer == null || !accessibleReplacement(player, stack, selected, offer)) return false;
         session.replacement = offer;
+        session.replacementTile = new WeakReference<>(tile);
         session.confirmUntil = now + CONFIRM_TICKS;
+        if (offer.changesKind() && offer.candidate.kind == Kind.SENSOR) return tell(
+            player,
+            offer.previousKind() == Kind.CABLE ? "gtie.tool.replace_cable_with_cover"
+                : "gtie.tool.replace_terminal_with_cover");
         if (offer.changesKind()) return tell(
             player,
             offer.candidate.kind == Kind.CABLE ? "gtie.tool.replace_with_cable" : "gtie.tool.replace_with_terminal");
