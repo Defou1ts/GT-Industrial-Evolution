@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004ag helps you start a connection with no MK I selected. Sneak-right-click the center of a bare machine face with the Configuration Tool. If a single loose Data Cable leads to one usable running MK I, the tool shows which controller to select, which cable to bind and where to install the first Monitoring Cover.
+- NET-004ah lets you find the connection from the machine even when a cable hides the unbound Monitoring Cover. Look for the cover side, the MK I location and any cable you still need to bind. Both hints support EN/RU/DE. You select and bind everything yourself.
 - NET-004ae helps you fit the first Monitoring Cover when a loose cable touches the machine and the next cable is missing. Select your running MK I and sneak-right-click the center of the machine face with the Configuration Tool. Follow the placement and binding steps, then install the cover on the indicated side.
 - NET-004af lets you find the same two cable steps from a running MK I when a machine stops reporting below 8/8. Sneak-right-click the controller to get the machine location, cover side and repair order. The steps update as you work. Both diagnostics use EN/RU/DE.
 - NET-003aj and NET-004ad help you connect a new terminal or an installed Monitoring Cover when the Data Cable beside it needs another cable to reach the MK I. Select the running controller and use the Configuration Tool on the terminal or cover. It shows where to place the missing cable and which cable to bind next.

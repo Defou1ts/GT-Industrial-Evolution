@@ -79,6 +79,7 @@ public final class ToolSmoke {
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
     private Tester installer, coverLookup;
     private int installStep, coverRouteStep, terminalGapStep, cableGapStep, endpointGapStep;
+    private int bareLookupStep, installedLookupStep;
     private Object isolatedBinding;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
@@ -257,6 +258,16 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && ++installStep <= 68) {
             if (installStep % 4 == 0) checkFirstCover(installStep / 4);
+            return false;
+        }
+        // Pause before binding the last cable and again after fitting the cover.
+        // Leave 25 ticks between placing the second MK I and injection. GT enables EU inputs after tick 20.
+        if (ticks == 53 && coverRouteStep == 36 && ++bareLookupStep <= 45) {
+            if (bareLookupStep % 5 == 0) checkFreshCover(bareLookupStep / 5, false);
+            return false;
+        }
+        if (ticks == 53 && coverRouteStep == 44 && ++installedLookupStep <= 55) {
+            if (installedLookupStep % 5 == 0) checkFreshCover(installedLookupStep / 5, true);
             return false;
         }
         if (ticks == 53 && ++coverRouteStep <= 52) {
@@ -1716,6 +1727,89 @@ public final class ToolSmoke {
         }
     }
 
+    /** A fresh tool session must find the running MK I without selecting it or editing the cable. */
+    private void checkFreshCover(int step, boolean installed) {
+        Pos host = new Pos(world.provider.dimensionId, x + 1, Y, z + 3);
+        Pos last = new Pos(host.dimension, host.x, Y, host.z - 1);
+        UUID actor = owner.getUniqueID();
+        if (step == 1) {
+            coverLookup = freshOwner();
+            if (installed) require(root.unbindCable(actor, last), "loose cable against installed cover");
+            place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x, last.z);
+            return;
+        }
+        DataCableTile cable = DataCableTile.loadedAt(world, last.x, Y, last.z);
+        if (step == 8) {
+            clickAt(coverLookup, last.x, last.z, false, "gtie.tool.select_at", 0.5F, 0.5F);
+            require(cable.binding() == null, "diagnostic selected a controller");
+            return;
+        }
+        if (step == 9) {
+            installer = coverLookup;
+            click(installer, x, false, "gtie.tool.selected");
+            return;
+        }
+        if (step == 10) {
+            clickAt(installer, last.x, last.z, false, "gtie.tool.bound", 0.5F, 0.5F);
+            coverLookup = freshOwner();
+            return;
+        }
+        IndustrialNetwork network = near.network();
+        BaseMetaTileEntity other = (BaseMetaTileEntity) world.getTileEntity(x, Y, last.z);
+        if (step == 2) coverLookup.protectedBlock = new Pos(host.dimension, last.x, Y, last.z - 1);
+        if (step == 3) coverLookup.protectedBlock = network.controllerPosition();
+        java.util.List<Node> reserved = java.util.Collections.emptyList();
+        if (step == 4) reserved = SlotRecoverySmoke.fillCables(network);
+        if (step == 5) reserved = SlotRecoverySmoke.fillEndpoints(network);
+        require(network.topologyReady(), "settled fresh cover lookup");
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        long charge = controller.getStoredEU();
+        ItemStack tool = coverLookup.getHeldItem()
+            .copy();
+        clickAt(coverLookup, host.x, host.z, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+        coverLookup.protectedBlock = null;
+        require(
+            ItemStack.areItemStacksEqual(tool, coverLookup.getHeldItem()) && charge == controller.getStoredEU()
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount()
+                && (cable.binding() != null) == (step == 11)
+                && root.inspectSensor(actor, host, NORTH) == null,
+            "lookup changed inventory, energy, chunks or links");
+        for (Node node : reserved) network.unbind(actor, node.id);
+        java.util.List<IChatComponent> parts = decodedParts(coverLookup);
+        boolean visible = step == 6 || step == 11;
+        require(parts.size() == (installed ? visible ? 4 : 2 : visible ? 6 : 0), "fresh cover " + step + " " + parts);
+        String address = x + " " + Y + " " + z;
+        if (installed) {
+            ChatComponentTranslation label = (ChatComponentTranslation) parts.get(1);
+            require(
+                "gtie.tool.unbound_covers".equals(label.getKey())
+                    && "gtie.tool.face.2".equals(((ChatComponentTranslation) label.getFormatArgs()[0]).getKey()),
+                "only unbound NORTH");
+            if (visible) {
+                ChatComponentTranslation route = (ChatComponentTranslation) parts.get(3);
+                Object[] expected = step == 11 ? new Object[] { address }
+                    : new Object[] { address, last.x + " " + Y + " " + last.z };
+                require(
+                    (step == 11 ? "gtie.tool.cover_controller" : "gtie.tool.cover_via").equals(route.getKey())
+                        && java.util.Arrays.equals(expected, route.getFormatArgs()),
+                    "installed cover route");
+            }
+        } else if (visible) {
+            ChatComponentTranslation select = (ChatComponentTranslation) parts.get(1);
+            ChatComponentTranslation install = (ChatComponentTranslation) parts.get(5);
+            require(
+                "gtie.tool.select_at".equals(select.getKey()) && address.equals(select.getFormatArgs()[0])
+                    && "gtie.tool.install_cover".equals(install.getKey())
+                    && "gtie.tool.face.2".equals(((ChatComponentTranslation) install.getFormatArgs()[0]).getKey()),
+                "controller before cable and NORTH");
+            checkCableAction(parts.get(3), last, false);
+        }
+        if (step == 6) require(other.injectEnergyUnits(NORTH, 128, 1) == 1, "power second possible feed");
+        if (step == 7) require(other.isActive() && world.setBlockToAir(x, Y, last.z), "clear competing MK I");
+    }
+
     /** A bare host one cable further out than the single-site fixture. */
     private void checkCoverRoute(int step) {
         UUID actor = installer.getUniqueID();
@@ -1754,6 +1848,8 @@ public final class ToolSmoke {
                 "clear two-cable cover fixture");
             System.out
                 .println("GTIE PASS: first cover via loose cable, gap then two binds, one NORTH cover and live EU");
+            System.out.println(
+                "GTIE PASS: fresh bare and installed cover lookup, private routes, manual selection and live NORTH");
             return;
         }
         IndustrialNetwork network = near.network();

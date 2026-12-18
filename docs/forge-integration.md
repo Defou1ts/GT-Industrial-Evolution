@@ -107,7 +107,11 @@ The center diagnostic on a machine with no Monitoring Cover checks the selected 
 
 Prefer a reachable cable bound to that MK I. If only a loose cable qualifies, check its owner, free identity and position, available cable slot and accessible feed from the selected MK I. Show the cable address before the face. The player performs each action separately. Existing Monitoring Covers retain their normal diagnostic.
 
-With no selection, use only installed cables already bound to a running MK I. Verify each cable against its saved declaration and loaded tile. Check edit access to the controller and reserve no slots. Multiple contacts with one eligible controller give one suggestion. Two eligible controllers suppress the suggestion. The lookup leaves the selection empty.
+With no selection, prefer cables already bound to a running MK I. Verify each cable against its saved declaration and loaded tile. Check edit access to the controller and reserve no slots. Multiple contacts with one eligible controller give one suggestion. Two eligible controllers suppress the suggestion. The lookup leaves the selection empty.
+
+For NET-004ag, if no bound cable qualifies, consider a single editable, unreserved loose cable facing the machine. Require a live input, room for the cable and a free sensor face that GregTech permits the owner to cover. Check these conditions before resolving competing controllers. Show the unique MK I address, cable action and installation side in that order.
+
+For NET-004ah, if the inspection lists exactly one accessible unbound Monitoring Cover and the player has no selection, check its actual port. Use the existing endpoint route checks for a connected cable or one loose cable. Limit suggestions to a unique running MK I. Keep the local face list even when no route qualifies. Both inspections leave controller selection and binding to the player.
 
 ## NET-004ac and NET-003ag
 

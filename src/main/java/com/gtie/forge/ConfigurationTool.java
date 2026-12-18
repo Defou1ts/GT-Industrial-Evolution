@@ -250,11 +250,18 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     private static Route eligibleRoute(EntityPlayer player, ItemStack stack, Node node, Node cable,
         MTEIndustrialController selected) {
+        return eligibleRoute(player, stack, node, cable, selected, root -> true);
+    }
+
+    /** Filter before resolving ambiguity, so an unusable MK I cannot hide the only valid route. */
+    private static Route eligibleRoute(EntityPlayer player, ItemStack stack, Node node, Node cable,
+        MTEIndustrialController selected, Predicate<MTEIndustrialController> accepts) {
         return NetworkSavedData
             .routeFor(player.worldObj, player.getUniqueID(), node, cable, (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
                 if (root == null || root == selected
-                    || !accessibleJoin(player, stack, root, source.pos, side, conductor)) return false;
+                    || !accessibleJoin(player, stack, root, source.pos, side, conductor)
+                    || !accepts.test(root)) return false;
                 // A new cable could extend many networks. Recommend switching only for a proven repair.
                 return selected == null || node.kind != Kind.CABLE || reconnects(player, stack, root, source, side);
             });
@@ -754,6 +761,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         // Existing covers take precedence, including those hidden behind cables or on a different network.
         boolean installed = false;
         boolean first = true;
+        Node single = null;
         for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) {
             if (!(machine.getCoverAtSide(face) instanceof MonitoringCover)) continue;
             installed = true;
@@ -764,10 +772,23 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 .appendSibling(new ChatComponentTranslation("gtie.tool.unbound_covers", faceName(face)));
             else message.appendText(", ")
                 .appendSibling(faceName(face));
+            single = first ? sensor : null;
             first = false;
         }
         if (!installed && machine instanceof BaseMetaTileEntity)
             appendFirstCover(message, player, session, pos, (BaseMetaTileEntity) machine);
+        else if (single != null && session.selection == null) {
+            ItemStack tool = player.getHeldItem();
+            Route route = eligibleRoute(
+                player,
+                tool,
+                single,
+                endpointCable(player, tool, single),
+                null,
+                root -> root.powerStatus(player.getUniqueID()).status == ControllerPower.Status.RUNNING);
+            if (route != null) message.appendText(" · ")
+                .appendSibling(routeMessage(false, route));
+        }
         player.addChatComponentMessage(message);
         return true;
     }
@@ -840,6 +861,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         UUID actor = player.getUniqueID();
         World world = player.worldObj;
         ForgeDirection candidate = null;
+        Pos select = null;
         Pos prerequisite = null;
         Node loose = null;
         ForgeDirection looseFace = null;
@@ -851,44 +873,55 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (cable == null || !cable.ownedBy(actor)) continue;
             Node node = cable.node();
             if ((node.faces & side.getOpposite().flag) == 0 || !editableOnAllSides(player, tool, node.pos)) continue;
-            MTEIndustrialController root = selected;
-            Pos address = null;
-            if (root == null) {
+            if (selected == null && cable.binding() != null) {
                 IndustrialNetwork network = NetworkSavedData.declared(world, actor, node);
                 if (network == null) continue;
-                root = accessibleController(player, tool, network);
-                if (root == null) continue;
-                address = network.controllerPosition();
+                MTEIndustrialController root = accessibleController(player, tool, network);
+                if (root == null || !cable.boundTo(actor, root)
+                    || !cable.connected()
+                    || !canInstall(player, root, host, pos, side)) continue;
+                if (select != null && !select.equals(network.controllerPosition())) return;
+                if (select == null) candidate = side;
+                select = network.controllerPosition();
+                continue;
             }
-            if (!canInstall(player, root, host, pos, side)) continue;
-            if (cable.boundTo(actor, root) && cable.connected()) {
-                // Without a selection, check all six contacts for a second eligible controller.
-                if (prerequisite != null && selected == null) {
-                    if (!prerequisite.equals(address)) return;
+            if (selected != null && !canInstall(player, selected, host, pos, side)) continue;
+            if (selected != null && cable.boundTo(actor, selected) && cable.connected()) {
+                candidate = side;
+                prerequisite = null;
+                break;
+            }
+            if (candidate != null || cable.binding() != null || !NetworkSavedData.unreserved(world, node)) continue;
+            if (selected != null) {
+                if (slots == null) slots = selected.freeSlots(actor);
+                if (slots == null || slots.cables == 0) continue;
+                if (hasFeed(player, tool, selected, node)) {
+                    candidate = side;
+                    prerequisite = node.pos;
                     continue;
                 }
-                candidate = side;
-                prerequisite = address;
-                if (selected != null) break;
-            } else if (selected != null && candidate == null
-                && cable.binding() == null
-                && NetworkSavedData.unreserved(world, node)) {
-                    if (slots == null) slots = selected.freeSlots(actor);
-                    if (slots == null || slots.cables == 0) continue;
-                    if (hasFeed(player, tool, selected, node)) {
-                        candidate = side;
-                        prerequisite = node.pos;
-                    } else {
-                        // Consider at most one loose end, and only after checking all shorter routes.
-                        looseFace = loose == null ? side : ForgeDirection.UNKNOWN;
-                        loose = node;
-                    }
-                }
+            }
+            // Consider at most one loose end, and only after checking all shorter routes.
+            looseFace = loose == null ? side : ForgeDirection.UNKNOWN;
+            loose = node;
         }
         CableStep first = null;
         boolean place = false;
-        if (candidate == null) {
-            if (selected == null) return;
+        if (candidate == null && selected == null) {
+            if (loose == null || looseFace == ForgeDirection.UNKNOWN) return;
+            ForgeDirection face = looseFace;
+            Route route = eligibleRoute(
+                player,
+                tool,
+                loose,
+                null,
+                null,
+                root -> canInstall(player, root, host, pos, face));
+            if (route == null) return;
+            select = route.controller;
+            prerequisite = loose.pos;
+            candidate = face;
+        } else if (candidate == null) {
             candidate = uniqueCableGap(
                 player,
                 tool,
@@ -908,15 +941,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
             }
         }
         message.appendText(" · ");
+        if (select != null)
+            message.appendSibling(new ChatComponentTranslation("gtie.tool.select_at", coordinates(select)))
+                .appendText(" ");
         if (first != null) message.appendSibling(cableAction(first.pos, first.place))
             .appendText(" ");
-        if (prerequisite != null) {
-            IChatComponent action = selected == null
-                ? new ChatComponentTranslation("gtie.tool.select_at", coordinates(prerequisite))
-                : cableAction(prerequisite, place);
-            message.appendSibling(action)
-                .appendText(" ");
-        }
+        if (prerequisite != null) message.appendSibling(cableAction(prerequisite, place))
+            .appendText(" ");
         message.appendSibling(new ChatComponentTranslation("gtie.tool.install_cover", faceName(candidate)));
     }
 

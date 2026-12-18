@@ -77,6 +77,10 @@ Continue with the cover and existing links.
 
 ### Find the first Monitoring Cover face
 
+For NET-004ag and NET-004ah start with an empty tool selection. Put a loose Data Cable between a powered line and the north face of an MV Macerator. Sneak-right-click the center of the machine with the Configuration Tool. Expect the MK I address, cable address and NORTH in order. Select the controller, bind the cable and install one cover. Unbind the cable, clear the selection and inspect the machine again. Expect the hidden NORTH cover, controller and cable. After rebinding the cable, repeat with an empty selection. Only the cable step should disappear.
+
+For both loose cable cases, deny access to the feed or controller, fill cable or sensor slots and try two running controllers. Each must suppress the route. A second unpowered controller must leave the working route visible. Check unchanged EU, tool, chunk count and bindings. Click the loose cable to confirm the tool still needs a selection. Finish by binding the cover manually and compare the live EU and capacity with the machine. Look for `GTIE PASS: fresh bare and installed cover lookup` on the dev dedicated server. A fresh simulated owner session covers selection loss only. Verify authenticated reconnect separately.
+
 For NET-004ae put a loose cable against the north face of the bare MV Macerator one block short of the line. Check two loose contacts, denied placement, a single cable slot and a full sensor list. With one clear route expect the placement address, the loose cable address and NORTH in that order. Place the first cable and inspect after each bind. Verify that completed steps disappear and the cover consumes one item. Require `GTIE PASS: first cover via loose cable` with current EU and capacity.
 
 Start NET-004ac with one empty block between the machine and its feed. Deny the feed, the gap and the cover face in turn and test a stone obstruction. Expect only the local diagnostic until the route is clear. Require the placement address followed by NORTH and `GTIE PASS: first cover gap` after placing one loose cable through Forge. Continue with the same machine and cable below.
