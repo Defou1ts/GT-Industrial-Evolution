@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -21,6 +22,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import betterquesting.api.api.ApiReference;
 import betterquesting.api.api.QuestingAPI;
 import betterquesting.api.enums.EnumLogic;
+import betterquesting.api.events.QuestEvent;
 import betterquesting.api.properties.NativeProps;
 import betterquesting.api.questing.IQuest;
 import betterquesting.api.questing.party.IParty;
@@ -28,6 +30,7 @@ import betterquesting.api.questing.tasks.ITask;
 import betterquesting.api.utils.BigItemStack;
 import betterquesting.api2.storage.DBEntry;
 import bq_standard.tasks.TaskRetrieval;
+import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
@@ -35,7 +38,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.recipe.RecipeMaps;
 
-/** BQ observes inventoryContainer, but an open GT window synchronizes openContainer instead. */
+/** Check personal GTIE retrievals when BQ would otherwise miss inventory or prerequisite changes. */
 public final class AssemblerRetrievals {
 
     enum Goal {
@@ -70,6 +73,7 @@ public final class AssemblerRetrievals {
                 || quest.getProperty(NativeProps.LOGIC_TASK) != EnumLogic.AND
                 || quest.getProperty(NativeProps.GLOBAL)
                 || quest.getProperty(NativeProps.GLOBAL_SHARE)
+                || quest.getProperty(NativeProps.LOCKED_PROGRESS)
                 || quest.getProperty(NativeProps.REPEAT_TIME) >= 0) return false;
             ITask task = quest.getTasks()
                 .getValue(0);
@@ -88,15 +92,47 @@ public final class AssemblerRetrievals {
 
     private static final Goal[] GOALS = Goal.values();
     private final Map<Item, Goal> items = new IdentityHashMap<>();
-    private boolean disabled;
+    private final Set<UUID> prerequisites = new HashSet<>();
+    private boolean windowDisabled, unlockDisabled;
 
     AssemblerRetrievals() {
-        for (Goal goal : GOALS) items.put(goal.stack.getItem(), goal);
+        for (Goal goal : GOALS) {
+            items.put(goal.stack.getItem(), goal);
+            prerequisites.addAll(goal.parents);
+        }
+    }
+
+    // BQ posts this on the server after completing the parents, before rebuilding its active quest cache.
+    // A player carrying the next parts may never generate another inventory change before using them.
+    @SubscribeEvent
+    public void completed(QuestEvent event) {
+        if (unlockDisabled || event.getType() != QuestEvent.Type.COMPLETED
+            || event.getQuestIDs()
+                .isEmpty()
+            || Collections.disjoint(prerequisites, event.getQuestIDs())
+            || !FMLCommonHandler.instance()
+                .getEffectiveSide()
+                .isServer())
+            return;
+        try {
+            EntityPlayerMP player = QuestingAPI.getPlayer(event.getPlayerID());
+            if (player == null || player.worldObj.isRemote
+                || player instanceof FakePlayer
+                || !player.getUniqueID()
+                    .equals(event.getPlayerID())
+                || player.capabilities.isCreativeMode
+                || !player.isEntityAlive()) return;
+            detectHeld(player, event.getQuestIDs());
+        } catch (RuntimeException | LinkageError failure) {
+            unlockDisabled = true;
+            LogManager.getLogger(GtieMod.ID)
+                .error("Disabled GTIE quest detection on unlock", failure);
+        }
     }
 
     @SubscribeEvent
     public void tick(TickEvent.PlayerTickEvent event) {
-        if (disabled || event.phase != TickEvent.Phase.END
+        if (windowDisabled || event.phase != TickEvent.Phase.END
             || !event.side.isServer()
             || !(event.player instanceof EntityPlayerMP)
             || event.player instanceof FakePlayer
@@ -109,7 +145,7 @@ public final class AssemblerRetrievals {
         try {
             checkInventory(player, menu);
         } catch (RuntimeException | LinkageError failure) {
-            disabled = true;
+            windowDisabled = true;
             LogManager.getLogger(GtieMod.ID)
                 .error("Disabled open Assembler quest detection", failure);
         }
@@ -126,9 +162,15 @@ public final class AssemblerRetrievals {
             || ((MTEBasicMachine) tile.getMetaTileEntity()).getRecipeMap() != RecipeMaps.assemblerRecipes
             || !menu.canInteractWith(player)) return;
 
+        detectHeld(player, Collections.emptySet());
+    }
+
+    private void detectHeld(EntityPlayerMP player, Set<UUID> completed) {
+        UUID owner = player.getUniqueID();
         int[] held = count(player.inventory.mainInventory);
         for (Goal goal : GOALS) {
             if (held[goal.ordinal()] < goal.stack.stackSize) continue;
+            if (!completed.isEmpty() && Collections.disjoint(goal.parents, completed)) continue;
             IQuest quest = QuestingAPI.getAPI(ApiReference.QUEST_DB)
                 .get(goal.id);
             if (!goal.accepts(quest, owner) || !owner.equals(QuestingAPI.getQuestingUUID(player))) continue;

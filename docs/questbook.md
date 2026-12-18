@@ -27,6 +27,12 @@ The [Standard Expansion listener](https://github.com/GTNewHorizons/BetterQuestin
 
 Only the seven personal retrievals above can trigger the book's own `IQuest.detect`. The task must match its ID, prerequisites, stack and count, be unlocked and have no consumption, sharing, repetition or rewards. Other quests and multi-member parties keep their normal handling. This adds no packets, completion flags, payouts or saved data. [Test the open window](qa.md#collect-all-seven-assembler-outputs-through-windows) separately from reconnect and server synchronization.
 
+### Collecting parts together
+
+You can collect the transceivers and processors in one trip. Keep them in your inventory or hotbar until their tasks register. When the transceiver quest completes, the book checks for two processors even if you have left the Assembler. The same applies to the MK I once both the tool and processor quests complete, then to the terminal after the MK I. Parts spent or placed before their task unlocks do not count.
+
+BetterQuesting 3.8.92-GTNH [posts a completion event](https://github.com/GTNewHorizons/BetterQuesting/blob/17d5f92f74144594c2890babc051c52032b7ec40/src/main/java/betterquesting/handlers/EventHandler.java) before refreshing its active quests. An earlier inventory change may have reached only the parent. On that event the server checks only direct dependents of completed GTIE prerequisites, using the same personal retrieval checks as the open Assembler. BQ verifies the live inventory and handles completion on its regular cycle. No item history or extra polling is needed.
+
 ### MK I power event
 
 `network.power` retains UUID `fa12b7d3-71df-53de-9561-979929cf128b` and requires `network.controller`. Its only task is `gtie:controller_powered` in slot 0. The generator rejects changes to the target, count or prerequisite. The task title uses the GTIE language files. Keep the event tied to the actual server debit even when the MK I is already active.

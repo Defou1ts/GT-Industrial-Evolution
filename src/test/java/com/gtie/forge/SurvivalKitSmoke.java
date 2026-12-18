@@ -76,8 +76,9 @@ final class SurvivalKitSmoke {
         if (stage == Stage.DELIVERED) return true;
         UUID owner = player.getUniqueID();
         ticks++;
-        // Keep the cursor check, but let the game itself notice delivery into the open Assembler's player slots.
-        if (ticks % 20 == 1 && (assembler == null || !assembler.waitingForInventoryCredit()))
+        // Keep cursor probes for the window tests. Batch collection gets no artificial inventory scans.
+        if (SurvivalClientSmoke.WINDOW && ticks % 20 == 1
+            && (assembler == null || !assembler.waitingForInventoryCredit()))
             EventHandler.schedulePlayerInventoryCheck(player);
         for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
             UUID id = entry.getKey();
@@ -145,6 +146,7 @@ final class SurvivalKitSmoke {
                 break;
             case RETRIEVAL:
                 check(ticks <= 540 && hasParts(player), "missing or consumed intermediates");
+                if (!SurvivalClientSmoke.WINDOW) checkHeldOnUnlock(db.get(PROCESSOR), owner, "processor");
                 if (!sawParts || !db.get(TRANSCEIVER)
                     .isComplete(owner)
                     || !db.get(PROCESSOR)
@@ -241,6 +243,14 @@ final class SurvivalKitSmoke {
         }
         ticks = 0;
         return stage == Stage.DELIVERED;
+    }
+
+    static void checkHeldOnUnlock(IQuest quest, UUID owner, String name) {
+        // At server tick end the held stack must qualify on the exact tick the last parent completes.
+        boolean detected = quest.getTasks()
+            .getValue(0)
+            .isComplete(owner);
+        check(detected == quest.isUnlocked(owner), name + " credited early or missed on unlock");
     }
 
     private void returnToSite(EntityPlayerMP player) {

@@ -88,9 +88,11 @@ public final class GtieMod {
         NetworkRecipes.register();
         if (Loader.isModLoaded("betterquesting") && Loader.isModLoaded("bq_standard")) {
             NetworkQuestTask.register();
+            AssemblerRetrievals retrievals = new AssemblerRetrievals();
             FMLCommonHandler.instance()
                 .bus()
-                .register(new AssemblerRetrievals());
+                .register(retrievals);
+            MinecraftForge.EVENT_BUS.register(retrievals);
         }
         LogManager.getLogger(ID)
             .info("Registered seven GTIE assembler recipes on {}", event.getSide());

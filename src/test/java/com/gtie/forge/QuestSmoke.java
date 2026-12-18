@@ -188,6 +188,9 @@ final class QuestSmoke {
         task.autoConsume = true;
         check(!first.accepts(quest, owner), "automatic consumption");
         task.autoConsume = false;
+        quest.setProperty(NativeProps.LOCKED_PROGRESS, true);
+        check(!first.accepts(quest, owner), "modified prerequisite handling");
+        quest.setProperty(NativeProps.LOCKED_PROGRESS, false);
         task.requiredItems.get(0).stackSize = 1;
         check(!first.accepts(quest, owner), "altered quantity");
         task.requiredItems.get(0).stackSize = 2;

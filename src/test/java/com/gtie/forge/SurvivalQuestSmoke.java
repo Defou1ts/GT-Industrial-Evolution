@@ -85,8 +85,12 @@ public final class SurvivalQuestSmoke {
             player.inventory.setInventorySlotContents(10, new ItemStack(GtieMod.controlProcessor, 2));
             player.inventoryContainer.detectAndSendChanges();
         }
-        // Request an inventory scan as prerequisites unlock. BQ handles detection and its own passive completion pass.
-        if (ticks % 20 == 1) EventHandler.schedulePlayerInventoryCheck(player);
+        // Only the supplied-item control requests scans. The crafted kit must advance without test intervention.
+        if (kit == null && ticks % 20 == 1) EventHandler.schedulePlayerInventoryCheck(player);
+        if (kit != null && !SurvivalClientSmoke.WINDOW) {
+            SurvivalKitSmoke.checkHeldOnUnlock(db.get(QuestWorldSmoke.CONTROLLER), owner, "controller");
+            SurvivalKitSmoke.checkHeldOnUnlock(db.get(QuestWorldSmoke.TERMINAL), owner, "terminal");
+        }
         int count = 0;
         for (IQuest quest : db.values()) {
             if (quest.isComplete(owner)) count++;
