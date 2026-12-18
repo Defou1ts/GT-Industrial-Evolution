@@ -76,7 +76,7 @@ public final class ToolSmoke {
     private byte[] missingQuery;
     private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep, routeStep;
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
-    private Tester installer;
+    private Tester installer, coverLookup;
     private int installStep;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
@@ -1413,7 +1413,10 @@ public final class ToolSmoke {
         if (step == 1) {
             place(new ItemStack(GtieMod.dataCable), target, z + 1);
             place(ItemList.Machine_MV_Macerator.get(1L), target, p.z);
+            place(new ItemStack(GtieMod.dataCable), x, p.z);
+            place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x - 1, p.z);
             installer = freshOwner();
+            coverLookup = freshOwner();
             click(installer, x, false, "gtie.tool.selected");
             return;
         }
@@ -1421,6 +1424,9 @@ public final class ToolSmoke {
         BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(target, Y, p.z);
         if (step == 6) {
             clickAt(installer, target, z + 1, false, "gtie.tool.bound", 0.5F, 0.5F);
+            BaseMetaTileEntity other = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, p.z);
+            require(((MTEIndustrialController) other.getMetaTileEntity()).bindCable(
+                installer.getUniqueID(), new Pos(p.dimension, x, Y, p.z)), "second feed for fresh session");
             return;
         }
         if (step == 11) {
@@ -1431,11 +1437,14 @@ public final class ToolSmoke {
             require(root.inspectSensor(installer.getUniqueID(), p, NORTH).state == State.IDLE, "new face reporting");
             require(
                 host.detachCover(NORTH) != null && world.setBlockToAir(target, Y, p.z)
-                    && world.setBlockToAir(target, Y, z + 1),
+                    && world.setBlockToAir(target, Y, z + 1)
+                    && world.setBlockToAir(x, Y, p.z)
+                    && world.setBlockToAir(x - 1, Y, p.z),
                 "clear first-cover fixture");
             System.out.println("GTIE PASS: first cover NORTH, loose cable then direct, one item, live MV reading");
             return;
         }
+        if (step >= 7 && step <= 9) checkCoverController(step, p);
         if (step == 2) installer.protectedBlock = near.node().pos;
         if (step == 4) installer.deniedFace = NORTH;
         if (step == 7) installer.protectedBlock = new Pos(p.dimension, x, Y, z);
@@ -1493,6 +1502,37 @@ public final class ToolSmoke {
             installer.inventory.mainInventory[installer.inventory.currentItem] = tool;
             require(item.stackSize == 0 && host.getCoverAtSide(NORTH) instanceof MonitoringCover, "install NORTH");
         }
+    }
+
+    private void checkCoverController(int step, Pos p) {
+        BaseMetaTileEntity other = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, p.z);
+        if (step == 7) {
+            Tester blocked = freshOwner();
+            blocked.protectedBlock = new Pos(p.dimension, x, Y, z);
+            clickAt(blocked, p.x, p.z, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+            require(decodedParts(blocked).isEmpty(), "protected MK I and unpowered alternative");
+        }
+        if (step == 9) coverLookup.protectedBlock = new Pos(p.dimension, x - 1, Y, p.z);
+        long charge = controller.getStoredEU(), alternative = other.getStoredEU();
+        int chunks = world.getChunkProvider().getLoadedChunkCount();
+        clickAt(coverLookup, p.x, p.z, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+        require(charge == controller.getStoredEU() && alternative == other.getStoredEU()
+            && chunks == world.getChunkProvider().getLoadedChunkCount(), "fresh lookup changed charge or chunks");
+        java.util.List<IChatComponent> parts = decodedParts(coverLookup);
+        if (step == 8) {
+            require(other.isActive() && parts.isEmpty(), "two running controllers must require a choice " + parts);
+            return;
+        }
+        require(parts.size() == 4, "expected manual selection and face " + parts);
+        ChatComponentTranslation select = (ChatComponentTranslation) parts.get(1);
+        ChatComponentTranslation install = (ChatComponentTranslation) parts.get(3);
+        require("gtie.tool.select_at".equals(select.getKey()) && (x + " " + Y + " " + z).equals(select.getFormatArgs()[0])
+            && "gtie.tool.install_cover".equals(install.getKey())
+            && "gtie.tool.face.2".equals(((ChatComponentTranslation) install.getFormatArgs()[0]).getKey()),
+            "unique MK I for NORTH without implicit selection");
+        if (step == 7) {
+            require(other.injectEnergyUnits(NORTH, 128, 1) == 1, "power the alternative MK I");
+        } else System.out.println("GTIE PASS: bare machine located one MK I, ambiguous and inaccessible choices hidden");
     }
 
     private void checkUnboundCover(boolean protectedFace) {

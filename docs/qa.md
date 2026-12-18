@@ -81,6 +81,8 @@ For NET-004z and NET-004aa, use the dedicated tool fixture. Inspect a bare MV Ma
 
 Install one cover through the north edge of the top face. Check that the next diagnostic lists the unbound cover, then bind the cover through the same edge and require an IDLE reading. Check inventory, EU, loaded chunks and reservations across inspections. The domain suite covers a full sensor list and offline reservations on another network.
 
+With no selection, check NET-004ab on the same bare machine. The north cable leads to the running MK I and the west cable to an unpowered one. Expect the first controller address and NORTH. Denying access to the first controller must leave just the local reading. Supply the second MK I with 128 EU and repeat with the same unselected tool. Require no address while both qualify. Protect the second controller and expect the first address again.
+
 ### Locate a controller from an unbound cover
 
 For [NET-004m](forge-integration.md#net-004m), the basic Survival fixture places a temporary macerator over the player's unbound cable after the first cable lookup. Aim at the bottom edge of the north face. Require `GTIE PASS: localized cover lookup` with the MK I position. Check 256/32/4 free slots, no binding or GUI and zero EU. Remove the temporary host after the second cover lookup. On dedicated, check the WEST cover through the unbound far cable. Denying EAST must hide the address. Require `GTIE PASS: WEST cover located MK I`.

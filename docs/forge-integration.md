@@ -101,11 +101,13 @@ Sneak-right-click the center of a face on an owned GT machine with the Configura
 
 The tool checks at most six sides of the verified host. Each listed side must be editable and have a valid installed sensor with both UUID and face free in the save registry. Offline reservations remain hidden. A full controller can still leave a cover unbound. The list makes no promise of capacity or connectivity. To bind, select an MK I, release Sneak and use the tool on the edge by that cover.
 
-## NET-004z and NET-004aa
+## NET-004z, NET-004aa and NET-004ab
 
 The center diagnostic on a machine with no Monitoring Cover checks the selected MK I again. For a running controller with a completed traversal and a free sensor slot, inspect at most six neighboring tiles in loaded chunks. A candidate needs a free face in the save registry, edit access, a matching cable port and both GT placement checks (`CoverPlacer.isCoverPlaceable` and `IMetaTileEntity.allowCoverOnSide`). The preview creates no sensor UUID or reservation.
 
 Prefer a reachable cable bound to that MK I. If only a loose cable qualifies, check its owner, free identity and position, available cable slot and accessible feed from the selected MK I. Show the cable address before the face. The player performs each action separately. Existing Monitoring Covers retain their normal diagnostic.
+
+With no selection, use only installed cables already bound to a running MK I. Verify each cable against its saved declaration and loaded tile. Check edit access to the controller and reserve no slots. Multiple contacts with one eligible controller give one suggestion. Two eligible controllers suppress the suggestion. The lookup leaves the selection empty.
 
 ## NET-004i
 

@@ -736,40 +736,54 @@ public final class ConfigurationTool extends ServerInteractionItem {
         BaseMetaTileEntity host) {
         ItemStack tool = player.getHeldItem();
         MTEIndustrialController selected = session.selection == null ? null : session.selection.get();
-        if (!validSelection(player, tool, session, selected)) return;
+        if (session.selection != null && !validSelection(player, tool, session, selected)) return;
         UUID actor = player.getUniqueID();
         World world = player.worldObj;
         ForgeDirection candidate = null;
-        Pos bindFirst = null;
+        Pos prerequisite = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            if (!selected.freeSensorFace(actor, pos, Face.values()[side.ordinal()])
-                || !editable(player, world, pos, side.ordinal(), tool)) continue;
+            if (!editable(player, world, pos, side.ordinal(), tool)) continue;
             DataCableTile cable = DataCableTile
                 .loadedAt(world, pos.x + side.offsetX, pos.y + side.offsetY, pos.z + side.offsetZ);
             if (cable == null || !cable.ownedBy(actor)) continue;
             Node node = cable.node();
             if ((node.faces & side.getOpposite().flag) == 0 || !editableOnAllSides(player, tool, node.pos)) continue;
+            MTEIndustrialController root = selected;
+            Pos address = null;
+            if (root == null) {
+                IndustrialNetwork network = NetworkSavedData.declared(world, actor, node);
+                if (network == null) continue;
+                root = accessibleController(player, tool, network);
+                if (root == null) continue;
+                address = network.controllerPosition();
+            }
+            if (!root.freeSensorFace(actor, pos, Face.values()[side.ordinal()])) continue;
             ItemStack cover = new ItemStack(GtieMod.monitoringCover);
             if (!editable(player, world, pos, side.ordinal(), cover) || !MonitoringCover.canPlace(host, side, cover))
                 continue;
-            if (cable.boundTo(actor, selected) && cable.connected()) {
+            if (cable.boundTo(actor, root) && cable.connected()) {
+                // Without a selection, check all six contacts for a second eligible controller.
+                if (prerequisite != null && selected == null) {
+                    if (!prerequisite.equals(address)) return;
+                    continue;
+                }
                 candidate = side;
-                bindFirst = null;
-                break;
-            }
-            if (candidate == null && cable.binding() == null
+                prerequisite = address;
+                if (selected != null) break;
+            } else if (selected != null && candidate == null && cable.binding() == null
                 && NetworkSavedData.unreserved(world, node)
                 && hasSlot(selected.freeSlots(actor), Kind.CABLE)
                 && hasFeed(player, tool, selected, node)) {
                 candidate = side;
-                bindFirst = node.pos;
+                prerequisite = node.pos;
             }
         }
         if (candidate == null) return;
         message.appendText(" · ");
-        if (bindFirst != null)
-            message.appendSibling(new ChatComponentTranslation("gtie.diagnostic.bind_cable", coordinates(bindFirst)))
-                .appendText(" ");
+        if (prerequisite != null) {
+            String key = selected == null ? "gtie.tool.select_at" : "gtie.diagnostic.bind_cable";
+            message.appendSibling(new ChatComponentTranslation(key, coordinates(prerequisite))).appendText(" ");
+        }
         message.appendSibling(new ChatComponentTranslation("gtie.tool.install_cover", faceName(candidate)));
     }
 
