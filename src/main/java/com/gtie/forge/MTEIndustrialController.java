@@ -13,6 +13,7 @@ import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -28,12 +29,14 @@ import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.TelemetryPort;
 import com.gtie.domain.NetworkRegistry;
 
+import gregtech.api.covers.CoverRegistry;
 import gregtech.api.enums.Textures;
 import gregtech.api.enums.TierEU;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTETieredMachineBlock;
 import gregtech.api.render.TextureFactory;
 
@@ -272,30 +275,38 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     Node missingAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
         if (!canConfigure(actor)) return null;
         IndustrialNetwork current = network;
-        return current.offlineAtLimit(
-            actor,
-            kind,
-            node -> accessible.test(node) && missingMember(
-                actor,
-                node.pos,
-                IndustrialNetwork.Face.values()[Integer.numberOfTrailingZeros(node.faces)]) == node);
+        World world = getBaseMetaTileEntity().getWorld();
+        return current.offlineAtLimit(actor, kind, node -> {
+            Pos p = node.pos;
+            if (!accessible.test(node) || !world.blockExists(p.x, p.y, p.z)) return false;
+            IndustrialNetwork.Face face = IndustrialNetwork.Face.values()[Integer.numberOfTrailingZeros(node.faces)];
+            return missingMember(actor, p, face, world.getTileEntity(p.x, p.y, p.z)) == node;
+        });
     }
 
-    Node missingMember(UUID actor, Pos site, IndustrialNetwork.Face face) {
+    Node missingMember(UUID actor, Pos site, IndustrialNetwork.Face face, TileEntity host) {
         if (!canConfigure(actor)) return null;
         IndustrialNetwork current = network;
         Node node = current.offlineMember(actor, site, face);
         if (node == null) return null;
         World world = getBaseMetaTileEntity().getWorld();
-        // A missing chunk, different block, or an unloaded tile is never evidence of an empty site.
-        return world.blockExists(site.x, site.y, site.z) && world.getBlock(site.x, site.y, site.z) == Blocks.air
-            && world.getTileEntity(site.x, site.y, site.z) == null
-            && NetworkSavedData.declared(world, actor, node) == current
-            && serves(current) ? node : null;
+        if (host == null) {
+            if (!world.blockExists(site.x, site.y, site.z) || world.getBlock(site.x, site.y, site.z) != Blocks.air
+                || world.getTileEntity(site.x, site.y, site.z) != null) return null;
+        } else {
+            // Only GT's explicit empty slot proves removal. A different or unreadable cover still occupies the face.
+            if (node.kind != Kind.SENSOR || !(host instanceof BaseMetaTileEntity)
+                || GtTelemetryAdapter.ownedMachine(world, site, actor) != host) return null;
+            BaseMetaTileEntity machine = (BaseMetaTileEntity) host;
+            if (machine.getMetaTileEntity() instanceof MTEIndustrialController
+                || machine.getCoverAtSide(ForgeDirection.getOrientation(face.ordinal())) != CoverRegistry.NO_COVER)
+                return null;
+        }
+        return NetworkSavedData.declared(world, actor, node) == current && serves(current) ? node : null;
     }
 
-    boolean releaseMissing(UUID actor, IndustrialNetwork.Face face, Node expected) {
-        return expected != null && missingMember(actor, expected.pos, face) == expected
+    boolean releaseMissing(UUID actor, IndustrialNetwork.Face face, Node expected, TileEntity host) {
+        return expected != null && missingMember(actor, expected.pos, face, host) == expected
             && network.releaseOfflineMember(actor, face, expected);
     }
 

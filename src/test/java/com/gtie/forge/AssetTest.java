@@ -170,6 +170,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.cover_via")
                     || key.equals("gtie.tool.isolated_sensor")
                     || key.equals("gtie.tool.missing_cover_at_limit")
+                    || key.equals("gtie.tool.bare_face_at_limit")
                     || key.equals("gtie.tool.release_missing_cover")
                     || key.equals("gtie.tool.repair_pair")
                     || key.equals("gtie.tool.sensor_pair")) arguments = 2;

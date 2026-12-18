@@ -94,6 +94,7 @@ tile.gtie.industrial_terminal.name=Industrial Terminal MK I
 gtie.tool.terminal_split=Check the disconnected Data Cable at %s. Bind it to the MK I, then reopen the terminal.
 gtie.tool.terminal_bound=Terminal connected.
 gtie.tool.missing_at_limit=No free slots. The empty space at %s still holds a link. Right-click the face of a solid block pointing into that space with the tool.
+gtie.tool.bare_face_at_limit=No free sensor slots. The machine at %s still reserves its empty %s face. Right-click that face or its edge with the tool to review the link.
 gtie.tool.missing_cover_at_limit=No free sensor slots. The missing machine at %s still holds a link on its %s face. Use the tool on a solid block facing that spot from that side.
 gtie.tool.release_missing_cable=Missing cable at %s. Sneak-right-click the same face within 10 seconds to free its slot.
 gtie.tool.release_missing_terminal=Missing terminal at %s. Sneak-right-click the same face within 10 seconds to free its slot.

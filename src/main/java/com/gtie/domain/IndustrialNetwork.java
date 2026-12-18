@@ -473,7 +473,7 @@ public final class IndustrialNetwork {
         return controller.pos;
     }
 
-    /** A location is not proof of removal. The server must verify loaded air before offering or releasing a slot. */
+    /** The server must verify loaded air or a vacant cover face on the owner's machine before releasing a slot. */
     public Node offlineMember(UUID actor, Pos pos, Face face) {
         if (registry == null || !canEdit(actor)
             || !controllerLoaded()

@@ -94,6 +94,7 @@ tile.gtie.industrial_terminal.name=Industrieterminal MK I
 gtie.tool.terminal_split=Prüfe das getrennte Datenkabel bei %s. Verbinde es mit dem MK I und öffne das Terminal erneut.
 gtie.tool.terminal_bound=Terminal verbunden.
 gtie.tool.missing_at_limit=Alle Plätze sind belegt. An der leeren Stelle %s besteht noch eine Verbindung. Klicke mit dem Werkzeug rechts auf die Fläche eines festen Blocks, die in diese Lücke zeigt.
+gtie.tool.bare_face_at_limit=Alle Sensorplätze sind belegt. Bei %s ist die leere Maschinenseite %s noch verbunden. Klicke mit dem Werkzeug rechts auf diese Seite oder ihre Kante, um die Verbindung zu prüfen.
 gtie.tool.missing_cover_at_limit=Alle Sensorplätze sind belegt. An der fehlenden Maschine bei %s ist die Seite %s noch verbunden. Klicke von dieser Seite mit dem Werkzeug rechts auf einen festen Block in Richtung der Lücke.
 gtie.tool.release_missing_cable=Kabel bei %s fehlt. Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieselbe Fläche, um den Platz freizugeben.
 gtie.tool.release_missing_terminal=Terminal bei %s fehlt. Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieselbe Fläche, um den Platz freizugeben.

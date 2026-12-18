@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 import net.minecraft.init.Blocks;
@@ -41,6 +42,7 @@ final class StaleLinkSmoke {
     private final CoverSmoke cover;
     private final GtTelemetryAdapter adapter;
     private String message;
+    private boolean denyNorth;
     private int ticks;
 
     StaleLinkSmoke(WorldServer world, BaseMetaTileEntity controller, IndustrialNetwork network, CoverSmoke cover)
@@ -53,6 +55,12 @@ final class StaleLinkSmoke {
             world,
             FakePlayerFactory.getMinecraft(world)
                 .getGameProfile()) {
+
+            @Override
+            public boolean canPlayerEdit(int x, int y, int z, int side, ItemStack stack) {
+                return !(denyNorth && side == ForgeDirection.NORTH.ordinal())
+                    && super.canPlayerEdit(x, y, z, side, stack);
+            }
 
             @Override
             public void addChatComponentMessage(IChatComponent text) {
@@ -155,6 +163,7 @@ final class StaleLinkSmoke {
             check(copy != null && savedAsTerminal.matches(copy.node(savedAsTerminal.id)), "swapped save");
         } else if (step <= 17) recoverChangedBlock(step);
         else if (step <= 31) recoverEmptySite(step);
+        else if (step <= 44) recoverBareFace(step);
         else replaceController();
         return false;
     }
@@ -221,9 +230,9 @@ final class StaleLinkSmoke {
             network.bind(owner, missing);
             Pos far = remote.pos;
             check(
-                !world.blockExists(far.x, far.y, far.z) && !root.releaseMissing(owner, Face.DOWN, remote)
+                !world.blockExists(far.x, far.y, far.z) && !root.releaseMissing(owner, Face.DOWN, remote, null)
                     && !world.blockExists(far.x, far.y, far.z)
-                    && !root.releaseMissing(UUID.randomUUID(), Face.DOWN, missing),
+                    && !root.releaseMissing(UUID.randomUUID(), Face.DOWN, missing, null),
                 "foreign and unloaded sites protected");
             check(
                 saveAndRead().registry()
@@ -279,6 +288,64 @@ final class StaleLinkSmoke {
         if (step > 18 && step < 25) check(
             network.freeSlots(owner).terminals == 0 && network.node(missing.id) == missing && terminal.connected(),
             "no release before confirmation");
+    }
+
+    private void recoverBareFace(int step) throws IOException {
+        UUID owner = network.owner();
+        BaseMetaTileEntity host = cover.macerator();
+        Pos pos = sensor.pos;
+        if (step == 32) {
+            // The chunk saved NORTH's removal but the registry still lists the original cover.
+            Node upper = new Node(UUID.randomUUID(), Kind.SENSOR, pos, Face.UP.mask());
+            network.bind(owner, upper);
+            List<Node> reserved = SlotRecoverySmoke.fillEndpoints(network);
+            check(network.freeSlots(owner).sensors == 0 && network.topologyReady(), "full sensor network");
+            north = cover.installNeighbor();
+            click(pos, false, "bare_face_at_limit", ForgeDirection.NORTH, 0.5F, 0);
+            check(network.node(upper.id) == upper && network.sensor(north.id) == null, "read-only vacancy hint");
+            cover.removeNeighbor();
+            for (Node slot : reserved) network.unbind(owner, slot.id);
+            network.unbind(owner, upper.id);
+            network.bind(owner, north);
+            check(
+                !host.hasCoverAtSide(ForgeDirection.NORTH) && saveAndRead().registry()
+                    .find(owner, north) != null,
+                "saved stale NORTH on intact macerator");
+        } else if (step % 2 == 1) {
+            click(pos, false, "release_missing_cover", ForgeDirection.UP, 1, 0.125F);
+        } else if (step == 34) {
+            click(pos, true, "release_cancelled", ForgeDirection.SOUTH, 0.125F, 1);
+        } else {
+            if (step == 36) denyNorth = true;
+            if (step == 38) host.setOwnerUuid(UUID.randomUUID());
+            if (step == 40) check(cover.installNeighbor() != null, "cover replaced after preview");
+            if (step == 42) {
+                network.unbind(owner, north.id);
+                north = new Node(north.id, Kind.SENSOR, pos, north.faces);
+                network.bind(owner, north);
+            }
+            click(pos, true, step == 44 ? "released_missing" : "release_cancelled", ForgeDirection.UP, 1, 0.125F);
+            denyNorth = false;
+            if (step == 38) host.setOwnerUuid(owner);
+            if (step == 40) cover.removeNeighbor();
+        }
+        check(
+            adapter.verified(network, network.sensor(sensor.id)) == host && cable.connected() && terminal.connected(),
+            "live DOWN and other links preserved");
+        if (step < 44)
+            check(network.node(north.id) == north && network.freeSlots(owner).sensors == 30, "NORTH retained");
+        else {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                network.freeSlots(owner).sensors == 31 && network.node(north.id) == null
+                    && copy != null
+                    && copy.node(north.id) == null
+                    && copy.boundNodes()
+                        .size() == 5,
+                "only bare NORTH released on disk");
+            System.out.println("GTIE PASS: bare NORTH released, live DOWN retained, 30 to 31 free sensors, 8176 EU");
+        }
     }
 
     private NetworkSavedData saveAndRead() throws IOException {
