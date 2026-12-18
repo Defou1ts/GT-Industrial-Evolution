@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004ae helps you fit the first Monitoring Cover when a loose cable touches the machine and the next cable is missing. Select your running MK I and sneak-right-click the center of the machine face with the Configuration Tool. Follow the placement and binding steps, then install the cover on the indicated side.
+- NET-004af lets you find the same two cable steps from a running MK I when a machine stops reporting below 8/8. Sneak-right-click the controller to get the machine location, cover side and repair order. The steps update as you work. Both diagnostics use EN/RU/DE.
 - NET-003aj and NET-004ad help you connect a new terminal or an installed Monitoring Cover when the Data Cable beside it needs another cable to reach the MK I. Select the running controller and use the Configuration Tool on the terminal or cover. It shows where to place the missing cable and which cable to bind next.
 - NET-003ak gives the same two steps for a broken connection. Leave the terminal and cover bound, place the missing cable and bind both cables in order. The instructions update after each step in EN/RU/DE.
 - NET-003ah helps you extend a line across one empty block. Select a running MK I and use the Configuration Tool on the loose Data Cable. If two cable slots are free, the tool can show where to place and bind the missing cable before binding the one you clicked. A usable existing cable takes priority.

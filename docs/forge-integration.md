@@ -115,6 +115,10 @@ When no existing cable qualifies for the first cover, check the six neighboring 
 
 Only consider loaded air below the top layer. Check edit permissions, Minecraft placement and collision rules, whole-block availability across the save and a reachable controller or cable port on the same network. Verify the feed against its live tile. A second usable site suppresses the hint. Multiple feeds into one site are fine. This click creates no cable, identity or reservation. Placement and each bind still run their normal server checks.
 
+## NET-004ae
+
+On a bare machine, prefer an attached live cable, then an immediately bindable one, then a single adjacent placement. Competing placement sites suppress further advice. If none of these routes applies and exactly one eligible loose cable touches an installable face, check its open ports for [the first cable in binding order](#net-003aj-net-004ad-and-net-003ak). This requires two free cable slots. The tool tells the owner to place the first cable only if it is missing. Each inspection recalculates the remaining steps through installation of the first cover.
+
 ## NET-004i
 
 With the MK I selected, inspect a linked cover at the machine edge. The owner sees the state and exact stored EU and capacity from the same immutable network sample as the terminal. The first face in the reply identifies that sensor. A genuine zero is visible. Only ACTIVE and IDLE carry readings. A sample aged 100 server ticks remains valid, while age 101 hides the values. Inspection cannot renew the sample, poll a machine or count toward BQ telemetry. The separate center diagnostic still reads the local machine directly.
@@ -327,7 +331,11 @@ The Configuration Tool keeps only the last reported sensor UUID in its per-playe
 
 For a confirmed cut beside that face or one intact cable farther along, check the cable limit, reservations, access and a live input from this MK I. The intermediate cable must match its loaded tile, owner, binding and reciprocal ports at both joins. Only the recorded cut determines the direction at a junction. In air, show where to place and bind a Data Cable. For a loose cable, check its actual owner, ports and identity before recommending just the bind.
 
-Power loss clears break observations. Once power returns, the server can still check the single position facing the cover for an existing loose cable with a live input. Without a recorded cut it cannot recommend placement or look beyond the first cable. Ambiguous cuts, blocked sites and pending cable rejoins suppress guidance. The owner performs the repair locally. Inspection neither marks a break observed for BQ nor changes the selected controller.
+Power loss clears break observations. Once power returns, the server can still check the single position facing the cover for an existing loose cable with a live input. The owner performs the repair locally. Inspection neither marks a break observed for BQ nor changes the selected controller.
+
+## NET-004af
+
+When the verified loose cable at a silent cover lacks a direct feed, the MK I can now report a route through one more cable. As in [first cover setup](#net-004ae), prefer an existing cable to a placement. Check both slots, permissions and reciprocal ports, then confirm the split again before showing both actions. This identifies a usable repair even without a recorded cut. An empty block at the cover still needs a recorded break for placement advice. A pending rejoin, a protected join or competing upstream sites suppress the two steps.
 
 ## GUI-001i and GUI-001j — missing readings and cover faces
 

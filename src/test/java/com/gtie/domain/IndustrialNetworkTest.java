@@ -692,6 +692,24 @@ public final class IndustrialNetworkTest {
             "An ambiguous cut must not point to the unrelated side branch");
 
         line = new Line();
+        line.n.unbind(line.owner, line.far.id);
+        line.n.unbind(line.owner, line.near.id);
+        check(line.n.sensorRepair(line.owner, line.first) == null, "No loose cable probe during traversal");
+        line.n.beginTopologyTick(2);
+        SensorRepair probe = line.n.sensorRepair(line.owner, line.first);
+        check(
+            probe != null && probe.removed == null
+                && probe.endpoint == line.first
+                && probe.port == Face.WEST
+                && probe.gap.equals(line.far.pos),
+            "After two cuts inspect only the vacant port at the cover");
+        check(
+            line.n.inspectSensor(line.owner, line.first.id, 2).removedCable == null
+                && line.page().rows.get(0).removedCable == null
+                && line.recoveries == 0,
+            "The probe is neither a recorded cut nor a recovery");
+
+        line = new Line();
         line.n.setLoaded(line.far.id, false);
         line.n.beginTopologyTick(2);
         line.cut()

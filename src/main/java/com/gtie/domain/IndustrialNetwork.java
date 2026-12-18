@@ -842,10 +842,11 @@ public final class IndustrialNetwork {
         Face face = Face.values()[Integer.numberOfTrailingZeros(sensor.faces)];
         Node neighbor = reciprocalNeighbor(sensor, face);
         CableBreak split = cableBreaks.get(sensor.id);
-        // Power loss clears observations. A loose cable on this face can still prove a live route.
-        if (split == null) return neighbor == null ? new SensorRepair(sensor, face, null) : null;
-        Node cut = split.removed;
-        if (cut == null || !canInsert(cut)) return null;
+        // Power loss or a second cut invalidates the address. Only inspect the cover's own
+        // vacant port for a real loose cable. Never infer an absent block from stale history.
+        Node cut = split == null ? null : split.removed;
+        if (cut == null) return neighbor == null ? new SensorRepair(sensor, face, null) : null;
+        if (!canInsert(cut)) return null;
         if (neighbor == null)
             return sensor.matches(reciprocalNeighbor(cut, face.opposite())) ? new SensorRepair(sensor, face, cut)
                 : null;

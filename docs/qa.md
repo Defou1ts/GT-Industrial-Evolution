@@ -77,6 +77,8 @@ Continue with the cover and existing links.
 
 ### Find the first Monitoring Cover face
 
+For NET-004ae put a loose cable against the north face of the bare MV Macerator one block short of the line. Check two loose contacts, denied placement, a single cable slot and a full sensor list. With one clear route expect the placement address, the loose cable address and NORTH in that order. Place the first cable and inspect after each bind. Verify that completed steps disappear and the cover consumes one item. Require `GTIE PASS: first cover via loose cable` with current EU and capacity.
+
 Start NET-004ac with one empty block between the machine and its feed. Deny the feed, the gap and the cover face in turn and test a stone obstruction. Expect only the local diagnostic until the route is clear. Require the placement address followed by NORTH and `GTIE PASS: first cover gap` after placing one loose cable through Forge. Continue with the same machine and cable below.
 
 For NET-004z and NET-004aa, use the dedicated tool fixture. Inspect a bare MV Macerator with the selected running MK I. Block access to the feed, close the cable port toward the machine and deny the NORTH face separately. Require the local reading alone. Restore access and require the loose cable address followed by NORTH. Bind the cable, then protect the MK I and the cable in turn. With access restored the message should give NORTH without the cable step.
@@ -110,6 +112,8 @@ Exercise [NET-003x and NET-003y](forge-integration.md#net-003x-and-net-003y) wit
 3. Require `GTIE PASS: isolated CABLE manual release and retry` and the corresponding TERMINAL marker in both environments. Free slots must go from 0 to 1 to 0. Check all offline declarations, the live terminal's sensor reading and the stopped client's saved inventories.
 
 ### Connect a terminal and cover through a loose cable
+
+For NET-004af also inspect the running MK I after disconnecting the WEST cover below. Check the missing machine and 0/8. Protecting either cable site must suppress both steps. With access restored expect placement and binding, then two binds, then one bind. After recovery require 1/8 without a fault and `GTIE PASS: MK I two-cable repair`.
 
 In the dedicated tool smoke test, a new terminal and the WEST Monitoring Cover of an MV Macerator touch the same unbound cable. Inspect both with the running MK I selected. Two possible sites, a protected site or only one free cable slot must hide the placement address. With one usable site and two slots, verify the empty position first and the existing cable second. Place one cable, check that the advice changes to binding, bind from the controller outward and then bind both devices. Require `GTIE PASS: terminal and WEST cover located upstream gap` and a fresh IDLE page with the machine's EU and capacity.
 

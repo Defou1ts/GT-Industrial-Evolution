@@ -682,12 +682,23 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean empty = player.worldObj.getBlock(gap.x, gap.y, gap.z) == Blocks.air;
         Node cable = empty ? repair.removed
             : unboundNeighbor(player, stack, endpoint, ForgeDirection.getOrientation(repair.port.ordinal()), true);
-        if (cable == null || !hasFeed(player, stack, root, cable)) return;
+        if (cable == null) return;
+        if (!hasFeed(player, stack, root, cable)) {
+            // An absent block has no ports to inspect. Only follow a real loose cable at the cover.
+            if (empty || endpoint.kind != Kind.SENSOR) return;
+            CableStep first = firstCable(player, stack, root, endpoint, cable, root.freeSlots(actor));
+            if (first == null || root.sensorRepair(actor, missing.sensor) == null) return;
+            message.appendText(" ")
+                .appendSibling(cableAction(first.pos, first.place));
+        }
         message.appendText(" ")
-            .appendSibling(
-                new ChatComponentTranslation(
-                    empty ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable",
-                    coordinates(gap)));
+            .appendSibling(cableAction(gap, empty));
+    }
+
+    private static IChatComponent cableAction(Pos pos, boolean place) {
+        return new ChatComponentTranslation(
+            place ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable",
+            coordinates(pos));
     }
 
     private static boolean diagnose(EntityPlayer player, World world, IGregTechTileEntity machine, Pos pos, int side,
@@ -781,10 +792,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
             root,
             endpoint.pos,
             side -> (endpoint.faces & side.flag) != 0);
-        return gap == null ? null : adjacent(endpoint.pos, gap);
+        return gap == null || gap == ForgeDirection.UNKNOWN ? null : adjacent(endpoint.pos, gap);
     }
 
-    /** Check at most six empty sites. Two feeds into one site still require only one cable. */
+    /** Return null for no site and UNKNOWN for competing sites. Two feeds into one site are fine. */
     private static ForgeDirection uniqueCableGap(EntityPlayer player, ItemStack tool, MTEIndustrialController root,
         Pos origin, Predicate<ForgeDirection> accepts) {
         World world = player.worldObj;
@@ -806,7 +817,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (!editable(player, world, gap, side.ordinal(), item) || !world
                 .canPlaceEntityOnSide(GtieMod.dataCable, gap.x, gap.y, gap.z, false, side.ordinal(), player, item))
                 continue;
-            if (found != null) return null;
+            if (found != null) return ForgeDirection.UNKNOWN;
             found = side;
         }
         return found;
@@ -830,6 +841,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
         World world = player.worldObj;
         ForgeDirection candidate = null;
         Pos prerequisite = null;
+        Node loose = null;
+        ForgeDirection looseFace = null;
+        FreeSlots slots = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if (!editable(player, world, pos, side.ordinal(), tool)) continue;
             DataCableTile cable = DataCableTile
@@ -858,15 +872,22 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 if (selected != null) break;
             } else if (selected != null && candidate == null
                 && cable.binding() == null
-                && NetworkSavedData.unreserved(world, node)
-                && hasSlot(selected.freeSlots(actor), Kind.CABLE)
-                && hasFeed(player, tool, selected, node)) {
-                    candidate = side;
-                    prerequisite = node.pos;
+                && NetworkSavedData.unreserved(world, node)) {
+                    if (slots == null) slots = selected.freeSlots(actor);
+                    if (slots == null || slots.cables == 0) continue;
+                    if (hasFeed(player, tool, selected, node)) {
+                        candidate = side;
+                        prerequisite = node.pos;
+                    } else {
+                        // Consider at most one loose end, and only after checking all shorter routes.
+                        looseFace = loose == null ? side : ForgeDirection.UNKNOWN;
+                        loose = node;
+                    }
                 }
         }
-        boolean place = candidate == null;
-        if (place) {
+        CableStep first = null;
+        boolean place = false;
+        if (candidate == null) {
             if (selected == null) return;
             candidate = uniqueCableGap(
                 player,
@@ -874,14 +895,26 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 selected,
                 pos,
                 side -> canInstall(player, selected, host, pos, side));
-            if (candidate == null) return;
-            prerequisite = adjacent(pos, candidate);
+            if (candidate == ForgeDirection.UNKNOWN) return;
+            if (candidate != null) {
+                place = true;
+                prerequisite = adjacent(pos, candidate);
+            } else {
+                if (loose == null || looseFace == ForgeDirection.UNKNOWN) return;
+                first = firstCable(player, tool, selected, loose, loose, slots);
+                if (first == null) return;
+                candidate = looseFace;
+                prerequisite = loose.pos;
+            }
         }
         message.appendText(" · ");
+        if (first != null) message.appendSibling(cableAction(first.pos, first.place))
+            .appendText(" ");
         if (prerequisite != null) {
-            String key = selected == null ? "gtie.tool.select_at"
-                : place ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable";
-            message.appendSibling(new ChatComponentTranslation(key, coordinates(prerequisite)))
+            IChatComponent action = selected == null
+                ? new ChatComponentTranslation("gtie.tool.select_at", coordinates(prerequisite))
+                : cableAction(prerequisite, place);
+            message.appendSibling(action)
                 .appendText(" ");
         }
         message.appendSibling(new ChatComponentTranslation("gtie.tool.install_cover", faceName(candidate)));

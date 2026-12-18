@@ -78,7 +78,7 @@ public final class ToolSmoke {
     private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep, routeStep;
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
     private Tester installer, coverLookup;
-    private int installStep, terminalGapStep, cableGapStep, endpointGapStep;
+    private int installStep, coverRouteStep, terminalGapStep, cableGapStep, endpointGapStep;
     private Object isolatedBinding;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
@@ -257,6 +257,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && ++installStep <= 68) {
             if (installStep % 4 == 0) checkFirstCover(installStep / 4);
+            return false;
+        }
+        if (ticks == 53 && ++coverRouteStep <= 52) {
+            if (coverRouteStep % 4 == 0) checkCoverRoute(coverRouteStep / 4);
             return false;
         }
         if (ticks == 53 && ++terminalGapStep <= 32) {
@@ -1674,7 +1678,9 @@ public final class ToolSmoke {
                 branchBinding = branch.binding();
                 require(root.unbindCable(actor, far.node().pos) && world.setBlockToAir(gap.x, Y, z), "two cuts");
             } else {
+                checkReporting(controller, owner.getGameProfile(), 1);
                 require(branch.binding() == branchBinding && world.setBlockToAir(x + 2, Y, z + 1), "same terminal");
+                System.out.println("GTIE PASS: MK I two-cable repair, protected gap hidden, live host cleared advice");
                 System.out.println("GTIE PASS: endpoint repair across loose cable, two binds restored the same links");
             }
         } else {
@@ -1686,6 +1692,16 @@ public final class ToolSmoke {
                 : step == 16 ? new Object[] { last } : new Object[] { first, last };
             checkRouteHint(installer, x + 2, z + 1, key, args);
             click(owner, x + 3, false, key);
+            IChatComponent report = diagnose(controller, owner.getGameProfile(), 0, step == 12 ? gap : null);
+            if (step == 13 || step == 14) {
+                checkMissing(report, sensorPos(), WEST, "disconnected", gap, step == 13, far.node().pos);
+                checkMissing(
+                    diagnose(controller, owner.getGameProfile(), 0, far.node().pos),
+                    sensorPos(),
+                    WEST,
+                    "disconnected",
+                    null);
+            } else checkMissing(report, sensorPos(), WEST, "disconnected", step == 16 ? far.node().pos : null);
             require(
                 java.util.Arrays.equals(owner.args, args) && branch.binding() == branchBinding
                     && !branch.connected()
@@ -1700,12 +1716,102 @@ public final class ToolSmoke {
         }
     }
 
+    /** A bare host one cable further out than the single-site fixture. */
+    private void checkCoverRoute(int step) {
+        UUID actor = installer.getUniqueID();
+        Pos host = new Pos(world.provider.dimensionId, x + 1, Y, z + 3);
+        Pos gap = new Pos(host.dimension, host.x, Y, z + 1);
+        Pos last = new Pos(host.dimension, host.x, Y, z + 2);
+        if (step == 1) {
+            place(ItemList.Machine_MV_Macerator.get(1L), host.x, host.z);
+            place(new ItemStack(GtieMod.dataCable), last.x, last.z);
+            place(new ItemStack(GtieMod.dataCable), x, host.z);
+            return;
+        }
+        BaseMetaTileEntity machine = (BaseMetaTileEntity) world.getTileEntity(host.x, Y, host.z);
+        if (step == 8 || step == 10) {
+            clickAt(installer, host.x, step == 8 ? gap.z : last.z, false, "gtie.tool.bound", 0.5F, 0.5F);
+            return;
+        }
+        if (step == 12) {
+            clickAt(installer, host.x, host.z, false, "gtie.tool.sensor_bound", 0.5F, 0.125F);
+            return;
+        }
+        if (step == 13) {
+            IndustrialNetwork.SensorStatus status = root.inspectSensor(actor, host, NORTH);
+            require(
+                status != null && status.state == State.IDLE
+                    && status.reading != null
+                    && status.reading.storedEU == machine.getStoredEU()
+                    && status.reading.capacityEU == machine.getEUCapacity()
+                    && root.freeSlots(actor).cables == 252
+                    && root.freeSlots(actor).sensors == 30,
+                "two cables and a live NORTH cover");
+            require(
+                machine.detachCover(NORTH) != null && world.setBlockToAir(host.x, Y, host.z)
+                    && world.setBlockToAir(last.x, Y, last.z)
+                    && world.setBlockToAir(gap.x, Y, gap.z),
+                "clear two-cable cover fixture");
+            System.out
+                .println("GTIE PASS: first cover via loose cable, gap then two binds, one NORTH cover and live EU");
+            return;
+        }
+        IndustrialNetwork network = near.network();
+        java.util.List<Node> reserved = java.util.Collections.emptyList();
+        if (step == 3) installer.protectedBlock = gap;
+        if (step == 4) {
+            reserved = SlotRecoverySmoke.fillCables(network);
+            network.unbind(actor, reserved.remove(reserved.size() - 1).id);
+            require(network.freeSlots(actor).cables == 1, "second cable cannot fit");
+        }
+        if (step == 5) {
+            reserved = SlotRecoverySmoke.fillEndpoints(network);
+            require(network.freeSlots(actor).sensors == 0, "no sensor slots");
+        }
+        require(network.topologyReady(), "settled cover route");
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        long charge = controller.getStoredEU();
+        ItemStack tool = installer.getHeldItem()
+            .copy();
+        clickAt(installer, host.x, host.z, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+        installer.protectedBlock = null;
+        require(
+            ItemStack.areItemStacksEqual(tool, installer.getHeldItem()) && charge == controller.getStoredEU()
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount()
+                && !machine.hasCoverAtSide(NORTH)
+                && (DataCableTile.loadedAt(world, last.x, Y, last.z)
+                    .binding() == null) == (step < 11)
+                && world.isAirBlock(gap.x, Y, gap.z) == (step <= 6),
+            "cover inspection changed the line");
+        for (Node node : reserved) network.unbind(actor, node.id);
+        java.util.List<IChatComponent> parts = decodedParts(installer);
+        if (step <= 5) {
+            require(parts.isEmpty(), "ambiguous, denied or full cover route " + step + " " + parts);
+            if (step == 2) require(world.setBlockToAir(x, Y, host.z), "remove competing contact");
+            return;
+        }
+        require(parts.size() == (step <= 7 ? 6 : step == 9 ? 4 : 2), "cover steps " + parts);
+        if (step <= 7) checkCableAction(parts.get(1), gap, step == 6);
+        if (step <= 9) checkCableAction(parts.get(parts.size() - 3), last, false);
+        ChatComponentTranslation install = (ChatComponentTranslation) parts.get(parts.size() - 1);
+        require(
+            "gtie.tool.install_cover".equals(install.getKey())
+                && "gtie.tool.face.2".equals(((ChatComponentTranslation) install.getFormatArgs()[0]).getKey()),
+            "NORTH after both cables");
+        if (step == 6) placeGapCable(near, SOUTH);
+        if (step == 11) installNorth(machine, host, tool);
+    }
+
     private void checkFirstCover(int step) {
         int target = x + 1;
         Pos p = new Pos(world.provider.dimensionId, target, Y, z + 2);
         if (step == 1) {
             place(ItemList.Machine_MV_Macerator.get(1L), target, p.z);
+            // Isolate the short NORTH route until the negative checks finish.
             place(new ItemStack(GtieMod.dataCable), x, p.z);
+            require(world.isAirBlock(x, Y, z + 1) && world.setBlock(x, Y, z + 1, Blocks.stone), "block WEST detour");
             place(GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), x - 1, p.z);
             installer = freshOwner();
             coverLookup = freshOwner();
@@ -1767,6 +1873,7 @@ public final class ToolSmoke {
     private void checkCoverCable(int step, Pos p, BaseMetaTileEntity host) {
         int target = p.x;
         DataCableTile cable = DataCableTile.loadedAt(world, target, Y, z + 1);
+        if (step == 5) require(world.setBlockToAir(x, Y, z + 1), "allow longer WEST route");
         if (step == 6) {
             clickAt(installer, target, z + 1, false, "gtie.tool.bound", 0.5F, 0.5F);
             BaseMetaTileEntity other = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, p.z);
@@ -1841,14 +1948,15 @@ public final class ToolSmoke {
             key.equals(hint.getKey())
                 && "gtie.tool.face.2".equals(((ChatComponentTranslation) hint.getFormatArgs()[0]).getKey()),
             "expected NORTH for " + key);
-        if (step == 9) {
-            ItemStack item = new ItemStack(GtieMod.monitoringCover);
-            installer.inventory.mainInventory[installer.inventory.currentItem] = item;
-            installer.theItemInWorldManager
-                .activateBlockOrUseItem(installer, world, item, target, Y, p.z, 1, 0.5F, 1, 0.125F);
-            installer.inventory.mainInventory[installer.inventory.currentItem] = tool;
-            require(item.stackSize == 0 && host.getCoverAtSide(NORTH) instanceof MonitoringCover, "install NORTH");
-        }
+        if (step == 9) installNorth(host, p, tool);
+    }
+
+    private void installNorth(BaseMetaTileEntity host, Pos p, ItemStack tool) {
+        ItemStack item = new ItemStack(GtieMod.monitoringCover);
+        installer.inventory.mainInventory[installer.inventory.currentItem] = item;
+        installer.theItemInWorldManager.activateBlockOrUseItem(installer, world, item, p.x, Y, p.z, 1, 0.5F, 1, 0.125F);
+        installer.inventory.mainInventory[installer.inventory.currentItem] = tool;
+        require(item.stackSize == 0 && host.getCoverAtSide(NORTH) instanceof MonitoringCover, "install NORTH");
     }
 
     private void checkCoverController(int step, Pos p) {
@@ -2596,10 +2704,17 @@ public final class ToolSmoke {
 
     private static void checkMissing(IChatComponent result, Pos host, ForgeDirection face, String state, Pos cable,
         boolean place) {
+        checkMissing(result, host, face, state, cable, place, null);
+    }
+
+    private static void checkMissing(IChatComponent result, Pos host, ForgeDirection face, String state, Pos cable,
+        boolean place, Pos last) {
         java.util.List<IChatComponent> parts = IChatComponent.Serializer
             .func_150699_a(IChatComponent.Serializer.func_150696_a(result))
             .getSiblings();
-        ChatComponentTranslation missing = (ChatComponentTranslation) parts.get(parts.size() - (cable == null ? 3 : 5));
+        int index = parts.size() - (cable == null ? 3 : last == null ? 5 : 7);
+        require(index >= 0, "incomplete MK I repair steps " + parts);
+        ChatComponentTranslation missing = (ChatComponentTranslation) parts.get(index);
         Object[] args = missing.getFormatArgs();
         require(
             "gtie.diagnostic.missing".equals(missing.getKey()) && args.length == 3
@@ -2607,8 +2722,12 @@ public final class ToolSmoke {
                 && ("gtie.tool.face." + face.ordinal()).equals(((ChatComponentTranslation) args[1]).getKey())
                 && ("gtie.terminal." + state).equals(((ChatComponentTranslation) args[2]).getKey()),
             "silent host " + state + " in " + parts);
-        if (cable == null) return;
-        ChatComponentTranslation action = (ChatComponentTranslation) parts.get(parts.size() - 3);
+        if (cable != null) checkCableAction(parts.get(index + 2), cable, place);
+        if (last != null) checkCableAction(parts.get(index + 4), last, false);
+    }
+
+    private static void checkCableAction(IChatComponent component, Pos cable, boolean place) {
+        ChatComponentTranslation action = (ChatComponentTranslation) component;
         String key = place ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable";
         require(
             key.equals(action.getKey()) && action.getFormatArgs().length == 1
