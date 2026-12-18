@@ -40,7 +40,9 @@ final class SurvivalPagesSmoke {
     private final Row first;
     private long nextAction;
     private int sequence;
-    volatile boolean readyForPower, readyForRefill;
+    volatile boolean withholding, readyForPower, sawDisabled, sawEnabled, readyForRefill;
+    private Interactable stoppedStatus;
+    private boolean checkedRefill;
     private boolean turned, sawShrink, northTurn;
     private boolean sawSpace, clearedSpace;
     private String target;
@@ -201,10 +203,7 @@ final class SurvivalPagesSmoke {
             if (step == 4) {
                 System.out
                     .println("GTIE PASS: restored page two after machine focus without exposing the intermediate page");
-                Interactable status = (Interactable) checkStateHint(
-                    window,
-                    translated("help.no_power"),
-                    translated("focus_state"));
+                Interactable status = powerHint(window, message, true, false);
                 check(
                     status.onMousePressed(1) == Interactable.Result.SUCCESS && sync.display() == null
                         && status.onMousePressed(1) == Interactable.Result.IGNORE,
@@ -217,7 +216,7 @@ final class SurvivalPagesSmoke {
             press(button(window, translated("all")), 1);
             press(button(window, translated("no_reading")), 1);
             SurvivalFilterSmoke.blank(window, "updating");
-        } else if (step == 5 || step == 7) {
+        } else if (step == 5 || step == 7 || step == 11) {
             check(
                 sync.feed.query()
                     .equals(TerminalQuery.of("", State.NO_POWER))
@@ -229,7 +228,7 @@ final class SurvivalPagesSmoke {
                         .allMatch(r -> r.state == State.NO_POWER && !r.hasReading()),
                 "network-wide state results without EU");
             button(window, translated("no_power"));
-            Interactable status = (Interactable) checkStateHint(window, translated("help.no_power"));
+            Interactable status = powerHint(window, message, false, false);
             check(status.onMousePressed(1) == Interactable.Result.IGNORE, "no recursive state search");
             if (step == 5) follow(window, sync, 0, "focus");
             else back(window, sync);
@@ -244,13 +243,26 @@ final class SurvivalPagesSmoke {
             back(window, sync);
         } else {
             check(
-                step == 10 && message.page.total == 0 && message.power.status == ControllerPower.Status.LOW_POWER,
+                (step == 10 || step == 12) && message.page.total == 0
+                    && message.power.status == ControllerPower.Status.LOW_POWER,
                 "no empty matches after MK I stops");
             button(window, translated("empty_buffer"));
             SurvivalFilterSmoke.blank(window, "no_matches");
             checkEnergy(window, -1);
             check(sawSpace && clearedSpace, "show then clear MV space hint on the open terminal");
-            System.out.println("GTIE PASS: no empty buffers reported without controller power");
+            if (step == 10) {
+                System.out.println("GTIE PASS: no empty buffers reported without controller power");
+                Interactable header = (Interactable) checkController(window, message, message);
+                check(
+                    header.onMousePressed(1) == Interactable.Result.SUCCESS && sync.display() == null
+                        && header.onMousePressed(1) == Interactable.Result.IGNORE,
+                    "one outage search from the MK I");
+                SurvivalFilterSmoke.blank(window, "updating");
+                return false;
+            }
+            check(!sync.feed.canReturn(PageSync.now()), "restored empty filter without a loop");
+            System.out
+                .println("GTIE PASS: empty filter -> 17 NO_POWER -> empty filter, " + translated("find_unpowered"));
             return true;
         }
         return false;
@@ -289,9 +301,27 @@ final class SurvivalPagesSmoke {
             }
         } else if (page.total == 17) {
             check(page.index == 1 && page.rows.get(0).state == State.NO_POWER, "unpowered last row");
-            readyForPower = true;
+            if (!readyForPower) {
+                check(message.power.status == ControllerPower.Status.LOW_POWER, "initial shortage");
+                if (stoppedStatus == null) {
+                    stoppedStatus = powerHint(window, message, true, true);
+                    withholding = true;
+                }
+                if (withholding) return;
+                stoppedStatus = powerHint(window, message, true, false);
+                readyForPower = true;
+            } else if (message.power.status == ControllerPower.Status.DISABLED && !sawDisabled) {
+                rejectOldCopy();
+                stoppedStatus = powerHint(window, message, true, true);
+                System.out.println("GTIE PASS: disabled MK I, " + translated("controller_disabled"));
+                sawDisabled = true;
+            } else if (message.power.status == ControllerPower.Status.LOW_POWER && sawDisabled && !sawEnabled) {
+                rejectOldCopy();
+                stoppedStatus = powerHint(window, message, true, false);
+                sawEnabled = true;
+            }
         } else {
-            check(readyForPower && page.index == 0 && page.total <= 16, "clamp during recovery");
+            check(readyForPower && checkedRefill && page.index == 0 && page.total <= 16, "clamp during recovery");
             if (page.total > 0) {
                 sawShrink = true;
                 return;
@@ -304,6 +334,59 @@ final class SurvivalPagesSmoke {
             press(button(window, translated("lowest_charge")), 1);
             SurvivalFilterSmoke.blank(window, "updating");
         }
+    }
+
+    private void rejectOldCopy() {
+        if (CLIPBOARD) GuiScreen.setClipboardString("untouched");
+        check(
+            stoppedStatus.onMousePressed(0) == Interactable.Result.IGNORE
+                && (!CLIPBOARD || "untouched".equals(GuiScreen.getClipboardString())),
+            "old MK I hint after power change");
+    }
+
+    void checkInterrupted(GuiContainerWrapper window, PageSync sync) {
+        check(sync != null && sync.feed.interrupted(PageSync.now()), "lost updates during shortage");
+        rejectOldCopy();
+        checkStateHint(window);
+        SurvivalFilterSmoke.blank(window, "interrupted");
+        System.out.println("GTIE PASS: interrupted NO_POWER hid MK I and blocked copy");
+        withholding = false;
+    }
+
+    void checkRefilled() {
+        check(sawEnabled, "shortage before first MV packet");
+        rejectOldCopy();
+        checkedRefill = true;
+        System.out.println("GTIE PASS: READY stopped old controller copy");
+    }
+
+    private static Interactable powerHint(GuiContainerWrapper window, TerminalProtocol message, boolean filter,
+        boolean copy) {
+        String address = message.controller.coordinates();
+        check(
+            !address.equals(
+                message.page.rows.get(0)
+                    .coordinates()),
+            "controller differs from machine");
+        List<String> lines = new ArrayList<>();
+        lines.add(
+            message.power.status == ControllerPower.Status.DISABLED ? translated("controller_disabled")
+                : I18n.format("gtie.terminal.shortfall", 16 - message.power.stored));
+        lines.add(I18n.format("gtie.terminal.controller_at", address));
+        lines.add(expectedOffset(true));
+        lines.add(translated("copy_controller"));
+        if (filter) lines.add(translated("focus_state"));
+        Interactable cell = (Interactable) checkStateHint(window, lines.toArray(new String[0]));
+        if (copy && CLIPBOARD) {
+            GuiScreen.setClipboardString("untouched");
+            check(
+                cell.onMousePressed(0) == Interactable.Result.SUCCESS && address.equals(GuiScreen.getClipboardString()),
+                "copy stopped MK I from the machine status");
+            lines.set(3, translated("copied"));
+            checkStateHint(window, lines.toArray(new String[0]));
+            System.out.println("GTIE PASS: NO_POWER copied MK I " + address + ", " + lines.get(0));
+        }
+        return cell;
     }
 
     private boolean nearestTurn;
@@ -705,7 +788,14 @@ final class SurvivalPagesSmoke {
                         prompt.contains(Integer.toString(target.slots.unloadedSensors)),
                         "localized reservation hint");
                     details.add(prompt);
-                }
+                } else if (target.page.total == 0 && target.slots.sensors < 32
+                    && target.slots.unloadedSensors == 0
+                    && (power.status == ControllerPower.Status.DISABLED
+                        || power.status == ControllerPower.Status.LOW_POWER)
+                    && !SurvivalClientSmoke.labels(window)
+                        .contains(translated("empty"))) {
+                            details.add(translated("find_unpowered"));
+                        }
                 String address = target.controller.coordinates();
                 String location = I18n.format("gtie.terminal.controller_at", address);
                 check(location.contains(address), "localized MK I address");

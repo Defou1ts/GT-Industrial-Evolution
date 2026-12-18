@@ -2074,6 +2074,86 @@ public final class IndustrialNetworkTest {
         check(!feed.canReturn(6302), "Manual reset drops the return point");
     }
 
+    private static void powerNavigation() {
+        TerminalFeed feed = new TerminalFeed();
+        TerminalPage.Location root = new TerminalPage.Location(-30, 65, 7);
+        TerminalPage.Row host = new TerminalPage.Row(-28, 65, 7, 2, State.NO_POWER, -1, -1);
+        java.util.function.Function<TerminalPage.Row, TerminalPage> single = row -> new TerminalPage(
+            0,
+            1,
+            java.util.Collections.singletonList(row));
+        TerminalPage page = single.apply(host);
+        ControllerPower low = ControllerPower.read(true, false, 15);
+        TerminalProtocol stop = new TerminalProtocol(53, 0, page, low, root);
+        feed.receive(stop, 0);
+        check(
+            feed.stoppedController(0, 0) == stop && feed.canCopyController(0, stop, 1)
+                && !feed.canCopyController(1, stop, 1)
+                && !feed.canCopyController(-1, stop, 1)
+                && !feed.canCopyController(0, stop, TerminalFeed.TIMEOUT_MS),
+            "Only a visible stopped controller");
+        TerminalProtocol disabled = new TerminalProtocol(53, 0, page, ControllerPower.disabled(8192), root);
+        for (TerminalProtocol changed : new TerminalProtocol[] { disabled,
+            new TerminalProtocol(53, 0, page, ControllerPower.read(true, false, 0), root),
+            new TerminalProtocol(53, 0, page, ControllerPower.read(true, false, 16), root),
+            new TerminalProtocol(53, 0, page, ControllerPower.read(true, true, 0), root),
+            new TerminalProtocol(53, 0, page, low),
+            new TerminalProtocol(53, 0, page, low, new TerminalPage.Location(-31, 65, 7)),
+            new TerminalProtocol(
+                53,
+                0,
+                single.apply(new TerminalPage.Row(-29, 65, 7, 2, State.NO_POWER, -1, -1)),
+                low,
+                root),
+            new TerminalProtocol(
+                53,
+                0,
+                single.apply(new TerminalPage.Row(-28, 65, 7, 3, State.NO_POWER, -1, -1)),
+                low,
+                root),
+            new TerminalProtocol(
+                53,
+                0,
+                single.apply(new TerminalPage.Row(-28, 65, 7, 2, State.WAITING, -1, -1)),
+                low,
+                root) }) {
+            feed.receive(changed, 5010);
+            check(!feed.canCopyController(0, stop, 5010), "Reject old controller, balance, state or sensor");
+        }
+        feed.receive(TerminalProtocol.decode(disabled.encode()), 5020);
+        check(feed.canCopyController(0, disabled, 5021), "Disabled even with a full buffer and fresh packet");
+        TerminalQuery original = TerminalQuery.select("-28", Filter.EMPTY_BUFFER, Face.NORTH);
+        feed.select(original);
+        check(!feed.canCopyController(0, disabled, 5022) && feed.request(5022) != null, "Search hides stopped MK I");
+        TerminalPage empty = new TerminalPage(0, 0, java.util.Collections.emptyList());
+        IndustrialNetwork.FreeSlots slots = new IndustrialNetwork.FreeSlots(255, 31, 3, 0);
+        TerminalProtocol noMatch = new TerminalProtocol(53, 1, empty, low, root, slots);
+        feed.receive(noMatch, 5030);
+        check(
+            feed.powerSearchTarget(5030) == noMatch && !feed.focusUnpowered(noMatch, 5030 + TerminalFeed.TIMEOUT_MS),
+            "Expired search cannot open the outage list");
+        for (TerminalProtocol other : new TerminalProtocol[] { new TerminalProtocol(53, 1, empty, low, root),
+            new TerminalProtocol(53, 1, empty, low, root, new IndustrialNetwork.FreeSlots(255, 32, 3, 0)),
+            new TerminalProtocol(53, 1, empty, low, root, new IndustrialNetwork.FreeSlots(255, 31, 3, 1)),
+            new TerminalProtocol(53, 1, empty, ControllerPower.read(true, false, 128), root, slots),
+            new TerminalProtocol(53, 1, page, low, root, slots) }) {
+            feed.receive(other, 10040);
+            check(
+                feed.powerSearchTarget(10040) == null && !feed.focusUnpowered(noMatch, 10040),
+                "Need empty results, loaded sensors and a current outage");
+        }
+        feed.receive(TerminalProtocol.decode(noMatch.encode()), 10050);
+        check(
+            feed.focusUnpowered(noMatch, 10051) && !feed.focusUnpowered(noMatch, 10051)
+                && TerminalQuery.of("", State.NO_POWER)
+                    .equals(TerminalProtocol.requestedQuery(feed.request(10051), 53, 1)),
+            "One state request without the coordinate and face constraints");
+        feed.receive(new TerminalProtocol(53, 2, empty, low, root, slots), 10060);
+        check(
+            feed.powerSearchTarget(10060) == null && feed.back(10060) && original.equals(feed.query()),
+            "No recursive query when disconnected, restore original constraints");
+    }
+
     private static void chargeNavigation() {
         TerminalFeed feed = new TerminalFeed();
         TerminalPage.Row empty = new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 0, 128);
@@ -3098,6 +3178,7 @@ public final class IndustrialNetworkTest {
         terminalCharge();
         sharedCoverHosts();
         chargeNavigation();
+        powerNavigation();
         statusNavigation();
         terminalRecipeObservation();
         terminalCoordinates();

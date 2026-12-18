@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- GUI-001ad shows the stopped MK I and the direction to it when you hover over No power. Check whether the controller is disabled or how many EU it needs for the next tick. Left-click the status to copy the controller coordinates.
+- GUI-001ae lets you right-click the MK I header when a stopped controller leaves a filtered list empty. Find sensors without power and right-click `x` to restore the search. The existing unloaded sensor shortcut takes priority. Both features support EN/RU/DE.
 - GUI-001ab lets you right-click a live 0 EU reading in the terminal to find all machines with an empty buffer. Right-click `x` to return to your previous filters and page.
 - GUI-001ac lets you right-click a positive EU reading to compare all machines on the same MK I by percentage of charge, lowest first. Both shortcuts require a current reading and positive capacity. The hints are available in EN/RU/DE.
 - NET-003al shows the MK I and the loose Data Cable to bind when you use the Configuration Tool on a new terminal or Monitoring Cover before selecting a controller.

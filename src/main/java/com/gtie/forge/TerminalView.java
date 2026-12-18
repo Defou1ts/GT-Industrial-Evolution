@@ -145,6 +145,12 @@ final class TerminalView {
             return true;
         }
 
+        boolean focusUnpowered(TerminalProtocol shown) {
+            if (!currentWindow(sync) || !sync.feed.focusUnpowered(shown, PageSync.now())) return false;
+            showQuery();
+            return true;
+        }
+
         boolean reset(int button) {
             if (!currentWindow(sync)) return false;
             if (button == 0) sync.feed.select(TerminalQuery.ALL);
@@ -346,6 +352,7 @@ final class TerminalView {
         private final Search search;
         private String shown;
         private int shownUnloaded;
+        private TerminalProtocol shownStop;
 
         ControllerCell(PageSync sync, Search search) {
             super(sync, IKey.dynamic(() -> controller(power(sync))), 132);
@@ -358,6 +365,7 @@ final class TerminalView {
                 if (current == null || !current.equals(shown)) feedback = null;
                 shown = current;
                 shownUnloaded = 0;
+                shownStop = null;
                 ControllerPower power = view == null ? power(sync) : view.power;
                 if (power == ControllerPower.UNAVAILABLE) return;
                 t.addLine(
@@ -377,6 +385,9 @@ final class TerminalView {
                         if (slots.unloadedSensors > 0 && !UNLOADED.equals(sync.feed.query())) {
                             shownUnloaded = slots.unloadedSensors;
                             t.addLine(IKey.lang("gtie.terminal.show_unloaded", shownUnloaded));
+                        } else if (sync.feed.powerSearchTarget(now) == view) {
+                            shownStop = view;
+                            t.addLine(IKey.lang("gtie.terminal.find_unpowered"));
                         }
                     }
                     t.addLine(IKey.lang("gtie.terminal.controller_at", shown));
@@ -401,6 +412,10 @@ final class TerminalView {
                     && current.slots != null
                     && current.slots.unloadedSensors == shownUnloaded
                     && search.focus(UNLOADED)) return Result.SUCCESS;
+                if (button == 1 && shownStop != null && search.focusUnpowered(shownStop)) {
+                    shownStop = null;
+                    return Result.SUCCESS;
+                }
                 return Result.IGNORE;
             }
             shown = null;
@@ -458,6 +473,7 @@ final class TerminalView {
         private final int slot;
         private final Search search;
         private Row shown;
+        private TerminalProtocol shownStop;
 
         StatusCell(PageSync sync, int slot, Search search) {
             super(sync, IKey.dynamic(() -> status(row(sync, slot))), 75);
@@ -466,8 +482,11 @@ final class TerminalView {
             tooltipDynamic(t -> {
                 long now = PageSync.now();
                 Row current = currentWindow(sync) ? sync.feed.detailTarget(slot, now) : null;
-                if (!sameBreak(current)) feedback = null;
+                if (!sameBreak(current)
+                    && (current == null || shownStop == null || !sync.feed.canCopyController(slot, shownStop, now)))
+                    feedback = null;
                 shown = null;
+                shownStop = null;
                 if (current == null) return;
                 // A packet can arrive after the controller tick, before the first paid sample.
                 if (current.state == State.NO_POWER && power(sync).status == ControllerPower.Status.READY) {
@@ -482,11 +501,22 @@ final class TerminalView {
                     if (!focused(current)) t.addLine(IKey.lang("gtie.terminal.focus_break"));
                     return;
                 }
-                if (current.staleTicks >= 0) t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
-                t.addLine(
-                    IKey.lang(
-                        "gtie.terminal.help." + current.state.name()
-                            .toLowerCase(Locale.ROOT)));
+                if (current.state == State.NO_POWER) shownStop = sync.feed.stoppedController(slot, now);
+                if (shownStop != null) {
+                    ControllerPower power = shownStop.power;
+                    if (power.status == ControllerPower.Status.DISABLED)
+                        t.addLine(IKey.lang("gtie.terminal.controller_disabled"));
+                    else t.addLine(IKey.lang("gtie.terminal.shortfall", ControllerPower.COST - power.stored));
+                    t.addLine(IKey.lang("gtie.terminal.controller_at", shownStop.controller.coordinates()));
+                    addOffset(t, shownStop.controller);
+                    t.addLine(prompt(now, "gtie.terminal.copy_controller"));
+                } else {
+                    if (current.staleTicks >= 0) t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
+                    t.addLine(
+                        IKey.lang(
+                            "gtie.terminal.help." + current.state.name()
+                                .toLowerCase(Locale.ROOT)));
+                }
                 if (!sync.feed.query()
                     .equals(TerminalQuery.of("", current.state))) {
                     shown = current;
@@ -530,6 +560,11 @@ final class TerminalView {
                 }
                 return Result.IGNORE;
             }
+            if (button == 0 && current != null
+                && shownStop != null
+                && sync.feed.canCopyController(slot, shownStop, PageSync.now()))
+                return copy(shownStop.controller.coordinates());
+            shownStop = null;
             if (button == 1 && search.focusState(slot, shown)) {
                 shown = null;
                 return Result.SUCCESS;

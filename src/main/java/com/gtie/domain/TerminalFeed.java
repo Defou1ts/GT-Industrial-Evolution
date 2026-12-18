@@ -16,6 +16,7 @@ public final class TerminalFeed {
         .select("", TerminalQuery.Filter.EMPTY_BUFFER, null);
     private static final TerminalQuery LOWEST_CHARGE = TerminalQuery
         .select("", TerminalQuery.Filter.LOWEST_CHARGE, null);
+    private static final TerminalQuery UNPOWERED = TerminalQuery.of("", State.NO_POWER);
     private TerminalProtocol latest;
     private TerminalQuery desired = TerminalQuery.ALL, confirmed = TerminalQuery.ALL, pending;
     private long receivedAt, sentAt;
@@ -108,6 +109,50 @@ public final class TerminalFeed {
             && current.y == shown.y
             && current.z == shown.z
             && current.face == shown.face;
+    }
+
+    private static boolean stopped(TerminalProtocol view) {
+        return view != null && view.controller != null
+            && (view.power.status == ControllerPower.Status.DISABLED
+                || view.power.status == ControllerPower.Status.LOW_POWER);
+    }
+
+    // A new page can arrive between the tooltip and the click, even with the same NO_POWER label.
+    private static boolean sameStop(TerminalProtocol current, TerminalProtocol shown) {
+        return stopped(current) && stopped(shown)
+            && current.nonce == shown.nonce
+            && current.sequence == shown.sequence
+            && current.power.status == shown.power.status
+            && current.power.stored == shown.power.stored
+            && current.controller.x == shown.controller.x
+            && current.controller.y == shown.controller.y
+            && current.controller.z == shown.controller.z;
+    }
+
+    public synchronized TerminalProtocol stoppedController(int slot, long now) {
+        Row row = detailTarget(slot, now);
+        return row != null && row.state == State.NO_POWER && stopped(latest) ? latest : null;
+    }
+
+    public synchronized boolean canCopyController(int slot, TerminalProtocol shown, long now) {
+        TerminalProtocol current = stoppedController(slot, now);
+        return sameStop(current, shown) && slot < shown.page.rows.size()
+            && sameStatus(current.page.rows.get(slot), shown.page.rows.get(slot));
+    }
+
+    /** An empty filter can hide the outage. Keep the existing unloaded sensor shortcut first. */
+    public synchronized TerminalProtocol powerSearchTarget(long now) {
+        TerminalProtocol view = controllerDetails(now);
+        return stopped(view) && view.page.total == 0
+            && view.slots != null
+            && view.slots.unloadedSensors == 0
+            && view.slots.sensors < IndustrialNetwork.MACHINE_LIMIT
+            && !desired.equals(TerminalQuery.ALL)
+            && !desired.equals(UNPOWERED) ? view : null;
+    }
+
+    public synchronized boolean focusUnpowered(TerminalProtocol shown, long now) {
+        return sameStop(powerSearchTarget(now), shown) && focus(UNPOWERED, now);
     }
 
     public synchronized TerminalQuery chargeTarget(Row row) {

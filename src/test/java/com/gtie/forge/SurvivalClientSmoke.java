@@ -542,7 +542,9 @@ public final class SurvivalClientSmoke {
     // Run after GtieMod advances the telemetry clock and before the player container sends updates.
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void beforePlayers(TickEvent.ServerTickEvent event) {
-        if (interruption != null && event.phase == TickEvent.Phase.START) interruption.beforePlayers();
+        if (event.phase != TickEvent.Phase.START) return;
+        if (interruption != null) interruption.beforePlayers();
+        if (PAGES && powerRequested && pages.withholding) branch.withholdPowerPage();
     }
 
     // The loaded controller already submitted this tick. Run before GtieMod finishes the polling queue.
@@ -1264,10 +1266,18 @@ public final class SurvivalClientSmoke {
                             && page.power.stored == 128
                             && (readyPage == null || readyPage == page),
                         "only the first packet may precede a paid tick");
+                    if (pages != null && readyPage == null) pages.checkRefilled();
                     SurvivalPagesSmoke.checkStateHint(window, translated("help.waiting"));
                     SurvivalPagesSmoke.checkEnergy(window, -1);
                     if (readyPage == null) System.out.println("GTIE PASS: READY 128 EU, no sample before first debit");
                     readyPage = page;
+                } else if (pages != null && page.power.status == ControllerPower.Status.DISABLED) {
+                    check(
+                        pages.readyForPower && !seenRunning
+                            && readyPage == null
+                            && page.power.stored == 0
+                            && page.sequence == 2,
+                        "disabled MK I before first MV input");
                 } else {
                     check(
                         page.power.status == ControllerPower.Status.LOW_POWER && page.power.stored == 0
@@ -1495,6 +1505,7 @@ public final class SurvivalClientSmoke {
             TerminalProtocol page = sync == null ? null : sync.display();
             if (page == null) {
                 check(stale == null || !powerRequested, "lost terminal updates during polling test");
+                if (pages != null && pages.withholding) pages.checkInterrupted(window, sync);
                 if (interruption != null && powerRequested) {
                     check(
                         window == sensorWindow && window.inventorySlots == container

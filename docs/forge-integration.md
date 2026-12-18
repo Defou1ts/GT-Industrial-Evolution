@@ -477,6 +477,14 @@ The server checks up to 32 declarations in the authorized network before paginat
 
 After following a machine, cover or break, right-click the reset button to return. The client requests the original query first. If the previous page still exists, it requests that page after the usual cooldown. The intermediate first page stays hidden. A reduced result set falls back to the last available page.
 
+## GUI-001ad and GUI-001ae
+
+Hover over No power to locate the MK I. An owner who disabled the MK I sees how to resume monitoring, regardless of the stored EU. An enabled controller below 16 EU shows the shortfall for one tick. Left-click the status to copy the controller's signed coordinates. Left-clicking the position still copies the machine. Right-clicking the status keeps the state filter. A packet that arrived before the first paid tick shows the waiting hint.
+
+When a filter hides every row, right-click the MK I header to search the network for sensors without power. This requires a stopped controller and a declared sensor. The existing unloaded list takes precedence. The global No power filter cannot open itself. Right-click `x` to return.
+
+Both actions use the authorized page and recheck the window, sequence, MK I location, power state and EU before acting. Copy also requires the same host, cover face and sensor state. Navigation and timeouts suppress both actions. No additional server fields or world lookups are required. See the [two-page Survival check](qa.md#searching-across-two-pages).
+
 ## GUI-001ab and GUI-001ac
 
 Hover over a live EU value in a terminal row. Right-click 0 EU to show empty buffers or a positive value to rank machines by charge. Both shortcuts use the [existing filters](#gui-001q-and-gui-001r) across the whole authorized network. Right-click `x` to restore the previous search, face and page.

@@ -15,6 +15,8 @@ import com.cleanroommc.modularui.screen.ModularContainer;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.State;
+import com.gtie.domain.TerminalProtocol;
 
 import gregtech.api.covers.CoverPlacer;
 import gregtech.api.covers.CoverRegistry;
@@ -34,7 +36,7 @@ final class SurvivalPageNetwork {
     private final IndustrialNetwork network;
     private final BaseMetaTileEntity[] hosts = new BaseMetaTileEntity[16];
     private int ticks;
-    private boolean refilled;
+    private boolean refilled, disabled;
 
     SurvivalPageNetwork(EntityPlayerMP player, BaseMetaTileEntity base, TerminalTile terminal) {
         this.player = player;
@@ -58,12 +60,40 @@ final class SurvivalPageNetwork {
             "same owner, network and open server terminal");
     }
 
+    void withholdPowerPage() {
+        TerminalSession session = ((TerminalUI.Opening) ((ModularContainer) window).getGuiData()).session;
+        long tick = GtieMod.TELEMETRY.tick();
+        if (!session.due(tick)) return;
+        session.send(player, tick, null, bytes -> {
+            TerminalProtocol view = TerminalProtocol.decode(bytes);
+            check(
+                view != null && view.sequence == 2
+                    && view.page.index == 1
+                    && view.page.rows.get(0).state == State.NO_POWER
+                    && view.controller != null,
+                "withheld power page");
+        });
+        check(!session.due(tick), "withheld update used its normal slot");
+    }
+
     boolean tick(SurvivalPagesSmoke pages) {
         checkWindow();
         // One topology edit per tick. Give GT time to initialize the last host before placing covers.
         // Align the first packet with the next page, after this tick's controller debit.
         if (ticks == 45) {
             if (!pages.readyForPower) return false;
+            // Hold each state until the open terminal has received an update for the same NO_POWER row.
+            if (!disabled) {
+                base.disableWorking();
+                disabled = true;
+                return false;
+            }
+            if (!pages.sawDisabled) return false;
+            if (!base.isAllowedToWork()) {
+                base.enableWorking();
+                return false;
+            }
+            if (!pages.sawEnabled) return false;
             TerminalSession session = ((TerminalUI.Opening) ((ModularContainer) window).getGuiData()).session;
             if (!session.due(GtieMod.TELEMETRY.tick() + 1)) return false;
         }
