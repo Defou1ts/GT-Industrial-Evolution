@@ -1425,8 +1425,10 @@ public final class ToolSmoke {
         if (step == 6) {
             clickAt(installer, target, z + 1, false, "gtie.tool.bound", 0.5F, 0.5F);
             BaseMetaTileEntity other = (BaseMetaTileEntity) world.getTileEntity(x - 1, Y, p.z);
-            require(((MTEIndustrialController) other.getMetaTileEntity()).bindCable(
-                installer.getUniqueID(), new Pos(p.dimension, x, Y, p.z)), "second feed for fresh session");
+            require(
+                ((MTEIndustrialController) other.getMetaTileEntity())
+                    .bindCable(installer.getUniqueID(), new Pos(p.dimension, x, Y, p.z)),
+                "second feed for fresh session");
             return;
         }
         if (step == 11) {
@@ -1514,10 +1516,14 @@ public final class ToolSmoke {
         }
         if (step == 9) coverLookup.protectedBlock = new Pos(p.dimension, x - 1, Y, p.z);
         long charge = controller.getStoredEU(), alternative = other.getStoredEU();
-        int chunks = world.getChunkProvider().getLoadedChunkCount();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
         clickAt(coverLookup, p.x, p.z, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
-        require(charge == controller.getStoredEU() && alternative == other.getStoredEU()
-            && chunks == world.getChunkProvider().getLoadedChunkCount(), "fresh lookup changed charge or chunks");
+        require(
+            charge == controller.getStoredEU() && alternative == other.getStoredEU()
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount(),
+            "fresh lookup changed charge or chunks");
         java.util.List<IChatComponent> parts = decodedParts(coverLookup);
         if (step == 8) {
             require(other.isActive() && parts.isEmpty(), "two running controllers must require a choice " + parts);
@@ -1526,13 +1532,15 @@ public final class ToolSmoke {
         require(parts.size() == 4, "expected manual selection and face " + parts);
         ChatComponentTranslation select = (ChatComponentTranslation) parts.get(1);
         ChatComponentTranslation install = (ChatComponentTranslation) parts.get(3);
-        require("gtie.tool.select_at".equals(select.getKey()) && (x + " " + Y + " " + z).equals(select.getFormatArgs()[0])
-            && "gtie.tool.install_cover".equals(install.getKey())
-            && "gtie.tool.face.2".equals(((ChatComponentTranslation) install.getFormatArgs()[0]).getKey()),
+        require(
+            "gtie.tool.select_at".equals(select.getKey()) && (x + " " + Y + " " + z).equals(select.getFormatArgs()[0])
+                && "gtie.tool.install_cover".equals(install.getKey())
+                && "gtie.tool.face.2".equals(((ChatComponentTranslation) install.getFormatArgs()[0]).getKey()),
             "unique MK I for NORTH without implicit selection");
         if (step == 7) {
             require(other.injectEnergyUnits(NORTH, 128, 1) == 1, "power the alternative MK I");
-        } else System.out.println("GTIE PASS: bare machine located one MK I, ambiguous and inaccessible choices hidden");
+        } else
+            System.out.println("GTIE PASS: bare machine located one MK I, ambiguous and inaccessible choices hidden");
     }
 
     private void checkUnboundCover(boolean protectedFace) {

@@ -770,19 +770,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 candidate = side;
                 prerequisite = address;
                 if (selected != null) break;
-            } else if (selected != null && candidate == null && cable.binding() == null
+            } else if (selected != null && candidate == null
+                && cable.binding() == null
                 && NetworkSavedData.unreserved(world, node)
                 && hasSlot(selected.freeSlots(actor), Kind.CABLE)
                 && hasFeed(player, tool, selected, node)) {
-                candidate = side;
-                prerequisite = node.pos;
-            }
+                    candidate = side;
+                    prerequisite = node.pos;
+                }
         }
         if (candidate == null) return;
         message.appendText(" · ");
         if (prerequisite != null) {
             String key = selected == null ? "gtie.tool.select_at" : "gtie.diagnostic.bind_cable";
-            message.appendSibling(new ChatComponentTranslation(key, coordinates(prerequisite))).appendText(" ");
+            message.appendSibling(new ChatComponentTranslation(key, coordinates(prerequisite)))
+                .appendText(" ");
         }
         message.appendSibling(new ChatComponentTranslation("gtie.tool.install_cover", faceName(candidate)));
     }
