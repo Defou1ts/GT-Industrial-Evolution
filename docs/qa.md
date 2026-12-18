@@ -75,6 +75,12 @@ Continue with the cover and existing links.
 2. After the cable and terminal slot checks, select the second MK I again. Require three `GTIE PASS: localized other controller` replies with the first controller position, one each for the cover, cable and terminal. Check that the second MK I stays empty. Reselect the first MK I before opening the terminal and checking the powered reading.
 3. On loopback dedicated require `GTIE PASS: other MK I` and `GTIE PASS: live cover feed`. Verify that a disconnected branch and denied controller edits hide the MK I. Use the second network's own cable to confirm the selection. Deny only the cable face meeting the unbound cover, then allow it. Verify the same cover and a current IDLE reading after manual binding.
 
+### Find the first Monitoring Cover face
+
+For NET-004z and NET-004aa, use the dedicated tool fixture. Inspect a bare MV Macerator with the selected running MK I. Block access to the feed, close the cable port toward the machine and deny the NORTH face separately. Require the local reading alone. Restore access and require the loose cable address followed by NORTH. Bind the cable, then protect the MK I and the cable in turn. With access restored the message should give NORTH without the cable step.
+
+Install one cover through the north edge of the top face. Check that the next diagnostic lists the unbound cover, then bind the cover through the same edge and require an IDLE reading. Check inventory, EU, loaded chunks and reservations across inspections. The domain suite covers a full sensor list and offline reservations on another network.
+
 ### Locate a controller from an unbound cover
 
 For [NET-004m](forge-integration.md#net-004m), the basic Survival fixture places a temporary macerator over the player's unbound cable after the first cable lookup. Aim at the bottom edge of the north face. Require `GTIE PASS: localized cover lookup` with the MK I position. Check 256/32/4 free slots, no binding or GUI and zero EU. Remove the temporary host after the second cover lookup. On dedicated, check the WEST cover through the unbound far cable. Denying EAST must hide the address. Require `GTIE PASS: WEST cover located MK I`.

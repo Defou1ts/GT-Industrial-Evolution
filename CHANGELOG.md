@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004z helps you fit your first Monitoring Cover. Select a running MK I, then sneak-right-click the center of a machine face with the Configuration Tool. If an accessible Data Cable on that network touches a suitable free face, the tool names the face. Install the cover and bind it yourself.
+- NET-004aa also helps when the cable still needs binding. Follow the cable coordinates first, then inspect the machine again for the installation side. Both hints support EN/RU/DE.
 - NET-004y lets you find more than one silent machine from the running MK I. Below 8/8, sneak-right-click again with the Configuration Tool to move to the next machine. The list wraps around and skips machines that have recovered or that you cannot inspect.
 - NET-004w lets the owner locate a break one cable beyond a silent machine. Sneak-right-click the running MK I with the Configuration Tool to find the gap and see whether to place or just bind a Data Cable. Leave the cable against the cover in place.
 - NET-004x helps after a power outage. Once the MK I is running again, the same diagnostic can identify an existing loose cable at the cover that will restore the connection. Both features use the EN/RU/DE repair messages.

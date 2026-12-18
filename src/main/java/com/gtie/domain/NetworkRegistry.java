@@ -152,15 +152,16 @@ public final class NetworkRegistry {
 
     /** Both UUID and position must be free. A failed owner lookup alone cannot prove this. */
     public boolean available(Node node) {
-        Pos p = node.pos;
-        return valid(node.id) && p.y >= 0
-            && p.y < 256
-            && p.x >= -30000000
-            && p.x < 30000000
-            && p.z >= -30000000
-            && p.z < 30000000
-            && !members.containsKey(node.id)
-            && positions.available(node);
+        return valid(node.id) && inBounds(node.pos) && !members.containsKey(node.id) && positions.available(node);
+    }
+
+    // A prospective cover has no UUID until GT attaches it. Respect offline reservations in every network.
+    boolean freeSensorFace(IndustrialNetwork network, Pos pos, Face face) {
+        return roots.get(network.id()) == network && inBounds(pos) && positions.at(pos, face) == null;
+    }
+
+    private static boolean inBounds(Pos p) {
+        return p.y >= 0 && p.y < 256 && p.x >= -30000000 && p.x < 30000000 && p.z >= -30000000 && p.z < 30000000;
     }
 
     private static boolean valid(UUID id) {

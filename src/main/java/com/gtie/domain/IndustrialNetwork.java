@@ -373,6 +373,17 @@ public final class IndustrialNetwork {
         return !dirty && controllerLoaded() && canEdit(actor) ? controller : null;
     }
 
+    /** Check space for a new cover without creating an identity or advancing a dirty traversal. */
+    public boolean freeSensorFace(UUID actor, Pos pos, Face face) {
+        return powered && readyController(actor) != null
+            && pos != null
+            && face != null
+            && pos.dimension == controller.pos.dimension
+            && hasRoom(Kind.SENSOR)
+            && positions.at(pos, face) == null
+            && (registry == null || registry.freeSensorFace(this, pos, face));
+    }
+
     public Pos controllerPosition() {
         return controller.pos;
     }

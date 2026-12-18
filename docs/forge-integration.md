@@ -101,6 +101,12 @@ Sneak-right-click the center of a face on an owned GT machine with the Configura
 
 The tool checks at most six sides of the verified host. Each listed side must be editable and have a valid installed sensor with both UUID and face free in the save registry. Offline reservations remain hidden. A full controller can still leave a cover unbound. The list makes no promise of capacity or connectivity. To bind, select an MK I, release Sneak and use the tool on the edge by that cover.
 
+## NET-004z and NET-004aa
+
+The center diagnostic on a machine with no Monitoring Cover checks the selected MK I again. For a running controller with a completed traversal and a free sensor slot, inspect at most six neighboring tiles in loaded chunks. A candidate needs a free face in the save registry, edit access, a matching cable port and both GT placement checks (`CoverPlacer.isCoverPlaceable` and `IMetaTileEntity.allowCoverOnSide`). The preview creates no sensor UUID or reservation.
+
+Prefer a reachable cable bound to that MK I. If only a loose cable qualifies, check its owner, free identity and position, available cable slot and accessible feed from the selected MK I. Show the cable address before the face. The player performs each action separately. Existing Monitoring Covers retain their normal diagnostic.
+
 ## NET-004i
 
 With the MK I selected, inspect a linked cover at the machine edge. The owner sees the state and exact stored EU and capacity from the same immutable network sample as the terminal. The first face in the reply identifies that sensor. A genuine zero is visible. Only ACTIVE and IDLE carry readings. A sample aged 100 server ticks remains valid, while age 101 hides the values. Inspection cannot renew the sample, poll a machine or count toward BQ telemetry. The separate center diagnostic still reads the local machine directly.

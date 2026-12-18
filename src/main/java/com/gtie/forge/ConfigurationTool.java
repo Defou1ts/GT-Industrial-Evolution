@@ -30,6 +30,7 @@ import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.NetworkRegistry.Route;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.util.GTUtility;
 
 /** Selection stays on the logical server. Item NBT never identifies or authorizes a network. */
@@ -101,10 +102,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             Pos linked = locateController(player, stack, tile, pos, face, null);
             if (linked != null) return tell(player, "gtie.tool.select_at", coordinates(linked));
         }
-        Pos target = session.root;
-        if (selected == null || !editable(player, world, target, session.face, stack)
-            || controller(world.getTileEntity(target.x, target.y, target.z)) != selected
-            || !selected.canConfigure(actor)) {
+        if (!validSelection(player, stack, session, selected)) {
             session.selection = null;
             return tell(player, "gtie.tool.select");
         }
@@ -615,6 +613,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 .toLowerCase(Locale.ROOT));
     }
 
+    private static boolean validSelection(EntityPlayer player, ItemStack stack, Session session,
+        MTEIndustrialController selected) {
+        World world = player.worldObj;
+        Pos target = session.root;
+        return selected != null && editable(player, world, target, session.face, stack)
+            && controller(world.getTileEntity(target.x, target.y, target.z)) == selected
+            && selected.canConfigure(player.getUniqueID());
+    }
+
     private static MTEIndustrialController controller(TileEntity tile) {
         if (!(tile instanceof IGregTechTileEntity) || tile.isInvalid()) return null;
         IGregTechTileEntity base = (IGregTechTileEntity) tile;
@@ -703,11 +710,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
             r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle",
             r.storedEU,
             r.capacityEU);
-        // A cover may be hidden behind a cable. Diagnose only the host, independent of the tool selection.
+        // Existing covers take precedence, including those hidden behind cables or on a different network.
+        boolean installed = false;
         boolean first = true;
         for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) {
-            if (!(machine.getCoverAtSide(face) instanceof MonitoringCover)
-                || !editable(player, world, pos, face.ordinal(), player.getHeldItem())) continue;
+            if (!(machine.getCoverAtSide(face) instanceof MonitoringCover)) continue;
+            installed = true;
+            if (!editable(player, world, pos, face.ordinal(), player.getHeldItem())) continue;
             Node sensor = adapter.sensorAt(pos, face);
             if (sensor == null || !NetworkSavedData.unreserved(world, sensor)) continue;
             if (first) message.appendText(" · ")
@@ -716,8 +725,52 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 .appendSibling(faceName(face));
             first = false;
         }
+        if (!installed && machine instanceof BaseMetaTileEntity)
+            appendFirstCover(message, player, session, pos, (BaseMetaTileEntity) machine);
         player.addChatComponentMessage(message);
         return true;
+    }
+
+    /** Prefer an immediately usable cable over one that needs a separate, manual bind. */
+    private static void appendFirstCover(IChatComponent message, EntityPlayer player, Session session, Pos pos,
+        BaseMetaTileEntity host) {
+        ItemStack tool = player.getHeldItem();
+        MTEIndustrialController selected = session.selection == null ? null : session.selection.get();
+        if (!validSelection(player, tool, session, selected)) return;
+        UUID actor = player.getUniqueID();
+        World world = player.worldObj;
+        ForgeDirection candidate = null;
+        Pos bindFirst = null;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (!selected.freeSensorFace(actor, pos, Face.values()[side.ordinal()])
+                || !editable(player, world, pos, side.ordinal(), tool)) continue;
+            DataCableTile cable = DataCableTile
+                .loadedAt(world, pos.x + side.offsetX, pos.y + side.offsetY, pos.z + side.offsetZ);
+            if (cable == null || !cable.ownedBy(actor)) continue;
+            Node node = cable.node();
+            if ((node.faces & side.getOpposite().flag) == 0 || !editableOnAllSides(player, tool, node.pos)) continue;
+            ItemStack cover = new ItemStack(GtieMod.monitoringCover);
+            if (!editable(player, world, pos, side.ordinal(), cover) || !MonitoringCover.canPlace(host, side, cover))
+                continue;
+            if (cable.boundTo(actor, selected) && cable.connected()) {
+                candidate = side;
+                bindFirst = null;
+                break;
+            }
+            if (candidate == null && cable.binding() == null
+                && NetworkSavedData.unreserved(world, node)
+                && hasSlot(selected.freeSlots(actor), Kind.CABLE)
+                && hasFeed(player, tool, selected, node)) {
+                candidate = side;
+                bindFirst = node.pos;
+            }
+        }
+        if (candidate == null) return;
+        message.appendText(" · ");
+        if (bindFirst != null)
+            message.appendSibling(new ChatComponentTranslation("gtie.diagnostic.bind_cable", coordinates(bindFirst)))
+                .appendText(" ");
+        message.appendSibling(new ChatComponentTranslation("gtie.tool.install_cover", faceName(candidate)));
     }
 
 }

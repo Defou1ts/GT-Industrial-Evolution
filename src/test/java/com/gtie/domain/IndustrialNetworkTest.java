@@ -162,7 +162,19 @@ public final class IndustrialNetworkTest {
             n.bindSensor(owner, owner, first) == BindResult.UPDATING && registry.available(first),
             "Wait for traversal");
         check(n.bindSensor(owner, owner, copy) == BindResult.REJECTED, "Collision before traversal");
+        n.setPowered(true);
+        check(!n.freeSensorFace(owner, first.pos, Face.WEST), "Placement preview cannot advance traversal");
         n.beginTopologyTick(1);
+        int before = edits[0];
+        check(n.freeSensorFace(owner, first.pos, Face.WEST), "Free face on a powered network");
+        check(!n.freeSensorFace(other, first.pos, Face.WEST), "Private installation hint");
+        check(!n.freeSensorFace(owner, reserved.pos, Face.WEST), "Respect another network's offline cover");
+        check(n.freeSensorFace(owner, reserved.pos, Face.SOUTH), "Independent face on the same host");
+        check(!n.freeSensorFace(owner, root.pos, Face.EAST), "A block reserves every face");
+        check(!n.freeSensorFace(owner, new Pos(1, 1, 64, 0), Face.WEST), "No cross-dimension hints");
+        check(!n.freeSensorFace(owner, new Pos(0, 1, 256, 0), Face.WEST), "Out of bounds");
+        n.setPowered(false);
+        check(!n.freeSensorFace(owner, first.pos, Face.WEST) && edits[0] == before, "No unpowered hint or edits");
         check(n.bindSensor(owner, owner, first) == BindResult.BOUND, "Install first sensor");
         Node spare = node(Kind.SENSOR, 4, 64, 0, Face.DOWN.mask());
         n.bind(owner, spare);
@@ -185,6 +197,7 @@ public final class IndustrialNetworkTest {
         });
         IndustrialNetwork.Snapshot sample = n.snapshot(first.id, 3);
         check(sample.reading != null && reads[0] == 1, "Live sample before refusal");
+        check(!n.freeSensorFace(owner, next.pos, Face.EAST), "Offline sensors count towards the placement limit");
         check(n.bindSensor(owner, owner, next) == BindResult.FULL, "All offline reservations count");
         check(
             n.bindSensor(other, owner, next) == BindResult.REJECTED

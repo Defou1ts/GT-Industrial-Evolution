@@ -55,6 +55,7 @@ gtie.tool.unbound=Cable unbound.
 gtie.tool.rejected=Cannot change this cable. Check ownership, connections and network limits.
 gtie.tool.updating=Updating network connections. Try again shortly.
 gtie.tool.unbound_covers=Unbound Monitoring Covers · %s
+gtie.tool.install_cover=Install a Monitoring Cover on this side (%s), then bind it to the selected MK I.
 gtie.tool.linked_faces=Linked machine faces · %s
 gtie.tool.reporting_face=This machine still reports through %s (%s).
 gtie.tool.can_bind=Ready to bind · %s

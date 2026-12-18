@@ -117,6 +117,14 @@ final class MonitoringCover extends Cover {
             throw new IllegalStateException("GTIE cover registration conflict");
     }
 
+    /** Mirror the two GT placement gates without attaching a cover or consuming the item. */
+    static boolean canPlace(BaseMetaTileEntity host, ForgeDirection side, ItemStack item) {
+        CoverPlacer placer = CoverRegistry.getCoverPlacer(item);
+        return placer != null && placer.isCoverPlaceable(side, item, host)
+            && host.getMetaTileEntity()
+                .allowCoverOnSide(side, item);
+    }
+
     private MonitoringCover(CoverContext context) {
         super(context, null);
     }

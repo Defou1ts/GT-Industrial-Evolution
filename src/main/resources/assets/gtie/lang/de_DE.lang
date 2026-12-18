@@ -55,6 +55,7 @@ gtie.tool.unbound=Kabel getrennt.
 gtie.tool.rejected=Kabel kann nicht konfiguriert werden. Prüfe Besitzer, Verbindungen und Netzwerkgrenzen.
 gtie.tool.updating=Die Verbindungen werden aktualisiert. Versuche es gleich noch einmal.
 gtie.tool.unbound_covers=Unverbundene Überwachungsabdeckungen · %s
+gtie.tool.install_cover=Bringe eine Überwachungsabdeckung auf dieser Seite an (%s) und verbinde sie mit dem ausgewählten MK I.
 gtie.tool.linked_faces=Gekoppelte Maschinenseiten · %s
 gtie.tool.reporting_face=Diese Maschine meldet weiter Daten über %s (%s).
 gtie.tool.can_bind=Jetzt verbindbar · %s

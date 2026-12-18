@@ -254,6 +254,11 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return canConfigure(actor) ? network.readyController(actor) : null;
     }
 
+    boolean freeSensorFace(UUID actor, Pos pos, IndustrialNetwork.Face face) {
+        return canConfigure(actor) && getBaseMetaTileEntity().isAllowedToWork()
+            && network.freeSensorFace(actor, pos, face);
+    }
+
     Node cableFeed(UUID actor, Node cable, IndustrialNetwork.Face face) {
         Node feed = network == null ? null : network.cableFeed(actor, cable, face);
         return feed != null && canConfigure(actor) ? feed : null;

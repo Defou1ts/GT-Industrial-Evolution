@@ -76,6 +76,8 @@ public final class ToolSmoke {
     private byte[] missingQuery;
     private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep, routeStep;
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
+    private Tester installer;
+    private int installStep;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
     private int slotStep;
@@ -250,6 +252,10 @@ public final class ToolSmoke {
             require(
                 controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
                 "network power at step " + ticks + ", controller loaded " + world.blockExists(x, Y, z));
+        }
+        if (ticks == 53 && ++installStep <= 48) {
+            if (installStep % 4 == 0) checkFirstCover(installStep / 4);
+            return false;
         }
         if (ticks == 53 && faceStep == 16 && ++diagnosticStep <= 8) {
             if (diagnosticStep == 4 || diagnosticStep == 8) checkUnboundCover(diagnosticStep == 8);
@@ -1398,6 +1404,94 @@ public final class ToolSmoke {
                 "clear branch");
             System.out
                 .println("GTIE PASS: terminal and cover repair, protected, pending, ambiguous, reserved, two then one");
+        }
+    }
+
+    private void checkFirstCover(int step) {
+        int target = x + 1;
+        Pos p = new Pos(world.provider.dimensionId, target, Y, z + 2);
+        if (step == 1) {
+            place(new ItemStack(GtieMod.dataCable), target, z + 1);
+            place(ItemList.Machine_MV_Macerator.get(1L), target, p.z);
+            installer = freshOwner();
+            click(installer, x, false, "gtie.tool.selected");
+            return;
+        }
+        DataCableTile cable = DataCableTile.loadedAt(world, target, Y, z + 1);
+        BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(target, Y, p.z);
+        if (step == 6) {
+            clickAt(installer, target, z + 1, false, "gtie.tool.bound", 0.5F, 0.5F);
+            return;
+        }
+        if (step == 11) {
+            clickAt(installer, target, p.z, false, "gtie.tool.sensor_bound", 0.5F, 0.125F);
+            return;
+        }
+        if (step == 12) {
+            require(root.inspectSensor(installer.getUniqueID(), p, NORTH).state == State.IDLE, "new face reporting");
+            require(
+                host.detachCover(NORTH) != null && world.setBlockToAir(target, Y, p.z)
+                    && world.setBlockToAir(target, Y, z + 1),
+                "clear first-cover fixture");
+            System.out.println("GTIE PASS: first cover NORTH, loose cable then direct, one item, live MV reading");
+            return;
+        }
+        if (step == 2) installer.protectedBlock = near.node().pos;
+        if (step == 4) installer.deniedFace = NORTH;
+        if (step == 7) installer.protectedBlock = new Pos(p.dimension, x, Y, z);
+        if (step == 8) installer.protectedBlock = cable.node().pos;
+        NBTTagCompound original = new NBTTagCompound();
+        if (step == 3) {
+            cable.writeToNBT(original);
+            NBTTagCompound closed = (NBTTagCompound) original.copy();
+            closed.getCompoundTag("gtieCable")
+                .setInteger("faces", NORTH.flag);
+            cable.readFromNBT(closed);
+        }
+        long charge = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        ItemStack tool = installer.getHeldItem()
+            .copy();
+        clickAt(installer, target, p.z, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+        installer.protectedBlock = null;
+        installer.deniedFace = null;
+        if (step == 3) cable.readFromNBT(original);
+        require(
+            ItemStack.areItemStacksEqual(tool, installer.getHeldItem()) && charge == controller.getStoredEU()
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount()
+                && near.network()
+                    .sensorCount() == 1
+                && (cable.binding() != null) == (step > 6)
+                && host.hasCoverAtSide(NORTH) == (step == 10),
+            "placement hint changed inventory, EU, chunks or links");
+        java.util.List<IChatComponent> parts = decodedParts(installer);
+        if (step != 5 && step != 9 && step != 10) {
+            require(parts.isEmpty(), "inaccessible or closed route at " + step + " " + parts);
+            return;
+        }
+        require(parts.size() == (step == 5 ? 4 : 2), "first cover response " + step + " " + parts);
+        if (step == 5) {
+            ChatComponentTranslation bind = (ChatComponentTranslation) parts.get(1);
+            require(
+                "gtie.diagnostic.bind_cable".equals(bind.getKey())
+                    && (target + " " + Y + " " + (z + 1)).equals(bind.getFormatArgs()[0]),
+                "bind this cable first");
+        }
+        ChatComponentTranslation hint = (ChatComponentTranslation) parts.get(parts.size() - 1);
+        String key = step == 10 ? "gtie.tool.unbound_covers" : "gtie.tool.install_cover";
+        require(
+            key.equals(hint.getKey())
+                && "gtie.tool.face.2".equals(((ChatComponentTranslation) hint.getFormatArgs()[0]).getKey()),
+            "expected NORTH for " + key);
+        if (step == 9) {
+            ItemStack item = new ItemStack(GtieMod.monitoringCover);
+            installer.inventory.mainInventory[installer.inventory.currentItem] = item;
+            installer.theItemInWorldManager
+                .activateBlockOrUseItem(installer, world, item, target, Y, p.z, 1, 0.5F, 1, 0.125F);
+            installer.inventory.mainInventory[installer.inventory.currentItem] = tool;
+            require(item.stackSize == 0 && host.getCoverAtSide(NORTH) instanceof MonitoringCover, "install NORTH");
         }
     }
 

@@ -55,6 +55,7 @@ gtie.tool.unbound=Кабель отвязан.
 gtie.tool.rejected=Невозможно настроить кабель. Проверьте владельца, соединения и лимиты сети.
 gtie.tool.updating=Идёт пересчёт связей сети. Повторите попытку чуть позже.
 gtie.tool.unbound_covers=Непривязанные датчики · %s
+gtie.tool.install_cover=Установите крышку мониторинга на указанную грань (%s) и привяжите её к выбранному MK I.
 gtie.tool.linked_faces=Привязанные грани станка · %s
 gtie.tool.reporting_face=Станок передаёт данные через другую грань — %s (%s).
 gtie.tool.can_bind=Можно привязать · %s
