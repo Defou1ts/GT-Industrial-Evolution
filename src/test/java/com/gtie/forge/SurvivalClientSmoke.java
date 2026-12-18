@@ -280,6 +280,14 @@ public final class SurvivalClientSmoke {
         String mk = (x - 1) + " " + Y + " " + z;
         if (sent > 0 && text.contains(mk) && text.contains(position)) {
             Action action = ACTIONS.get(sent - 1);
+            if (action == Action.LOCATE_TERMINAL && text.equals(I18n.format("gtie.tool.terminal_via", mk, position))) {
+                terminalLookups++;
+                System.out.println("GTIE PASS: localized terminal lookup " + text);
+            }
+            if (action == Action.LOCATE_COVER && text.equals(I18n.format("gtie.tool.cover_via", mk, position))) {
+                coverLookups++;
+                System.out.println("GTIE PASS: localized cover lookup " + text);
+            }
             if (action == Action.FIND_TERMINAL_BRIDGE
                 && text.equals(I18n.format("gtie.tool.terminal_via", mk, position))) {
                 terminalBridges++;
@@ -324,17 +332,11 @@ public final class SurvivalClientSmoke {
             otherControllerHints++;
             System.out.println("GTIE PASS: localized other controller " + ACTIONS.get(sent - 1) + " " + text);
         }
-        if (text.equals(I18n.format("gtie.tool.select_at", mk)) && text.contains(mk)) {
-            if (sent > 0 && ACTIONS.get(sent - 1) == Action.LOCATE_TERMINAL) {
-                terminalLookups++;
-                System.out.println("GTIE PASS: localized terminal lookup " + text);
-            } else if (sent > 0 && ACTIONS.get(sent - 1) == Action.LOCATE_COVER) {
-                coverLookups++;
-                System.out.println("GTIE PASS: localized cover lookup " + text);
-            } else {
-                controllerHints++;
-                System.out.println("GTIE PASS: localized new cable lookup " + text);
-            }
+        if (sent > 0 && ACTIONS.get(sent - 1) == Action.LOCATE_MK
+            && text.equals(I18n.format("gtie.tool.select_at", mk))
+            && text.contains(mk)) {
+            controllerHints++;
+            System.out.println("GTIE PASS: localized new cable lookup " + text);
         }
         String eastCable = I18n.format("gtie.tool.neighbor.cable", I18n.format("gtie.tool.face.5"));
         String selected = I18n.format("gtie.tool.selected", 256, 32, 4) + " · "

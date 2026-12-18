@@ -1140,6 +1140,107 @@ public final class IndustrialNetworkTest {
         check(registry.routeFor(owner, open, via, allow) != null, "Route returns after traversal");
     }
 
+    private static void twoCableLookup() {
+        UUID owner = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork network = registry.activate(owner, root);
+        Node first = node(Kind.CABLE, 1, 64, 0, 63);
+        Node last = node(Kind.CABLE, 2, 64, 0, 63);
+        Node end = node(Kind.TERMINAL, 3, 64, 0, 63);
+        Node cover = node(Kind.SENSOR, 3, 64, 0, Face.WEST.mask());
+        NetworkRegistry.RouteAccess allow = (n, source, side, feed) -> true;
+        check(registry.routeFor(owner, end, last, () -> first, allow) == null, "Pending controller");
+        network.beginTopologyTick(1);
+        int before = edits[0];
+        for (Node target : new Node[] { end, cover }) {
+            NetworkRegistry.Route route = registry.routeFor(
+                owner,
+                target,
+                last,
+                () -> first,
+                (n, source, side, feed) -> source == first && side == Face.WEST && feed == root);
+            check(
+                route != null && root.pos.equals(route.controller)
+                    && first.pos.equals(route.upstream)
+                    && last.pos.equals(route.cable),
+                "Initial lookup names the MK I and both cable positions");
+            check(
+                registry.routeFor(owner, target, last, allow) == null
+                    && registry.routeFor(UUID.randomUUID(), target, last, () -> first, allow) == null
+                    && registry.routeFor(owner, target, last, () -> first, (n, source, side, feed) -> false) == null,
+                "No implicit extension, visitor or protected feed");
+            check(
+                registry.routeFor(owner, target, last, () -> new Node(target.id, Kind.CABLE, first.pos, 63), allow)
+                    == null
+                    && registry.routeFor(owner, target, last, () -> new Node(last.id, Kind.CABLE, first.pos, 63), allow)
+                        == null
+                    && registry.routeFor(owner, target, last, () -> node(Kind.CABLE, 1, 64, 0, Face.WEST.mask()), allow)
+                        == null
+                    && registry
+                        .routeFor(owner, target, node(Kind.CABLE, 2, 64, 0, Face.EAST.mask()), () -> first, allow)
+                        == null,
+                "Distinct identities and both middle ports required");
+        }
+        check(
+            edits[0] == before && registry.available(first)
+                && registry.available(last)
+                && registry.available(end)
+                && network.topologyReady(),
+            "Preview left all reservations untouched");
+        Node other = node(Kind.CONTROLLER, 1, 65, 0, 63);
+        registry.activate(owner, other)
+            .beginTopologyTick(1);
+        check(registry.routeFor(owner, end, last, () -> first, allow) == null, "Two controllers on first cable");
+        registry.remove(owner, other);
+        Node above = node(Kind.CONTROLLER, 2, 65, 0, 63);
+        Node below = node(Kind.CONTROLLER, 2, 63, 0, 63);
+        registry.activate(owner, above)
+            .beginTopologyTick(1);
+        java.util.function.Supplier<Node> unexpected = () -> { throw new AssertionError("Unnecessary second lookup"); };
+        NetworkRegistry.Route shortRoute = registry.routeFor(owner, end, last, unexpected, allow);
+        check(
+            shortRoute != null && above.pos.equals(shortRoute.controller)
+                && shortRoute.upstream == null
+                && last.pos.equals(shortRoute.cable),
+            "One cable takes priority");
+        registry.activate(owner, below)
+            .beginTopologyTick(1);
+        check(registry.routeFor(owner, end, last, unexpected, allow) == null, "Ambiguous short route ends search");
+        registry.remove(owner, above);
+        registry.remove(owner, below);
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT - 2; i++)
+            network.bind(owner, node(Kind.CABLE, i, 100, 0, 63));
+        network.beginTopologyTick(2);
+        check(registry.routeFor(owner, end, last, () -> first, allow) != null, "Exactly two cable slots");
+        Node reserved = node(Kind.CABLE, 0, 102, 0, 63);
+        network.bind(owner, reserved);
+        network.beginTopologyTick(3);
+        check(registry.routeFor(owner, end, last, () -> first, allow) == null, "One cable slot is insufficient");
+        network.unbind(owner, reserved.id);
+        network.beginTopologyTick(4);
+        check(network.bindAdjacentCable(owner, owner, first), "Bind first cable");
+        network.beginTopologyTick(5);
+        NetworkRegistry.Route remaining = registry.routeFor(owner, end, last, unexpected, allow);
+        check(
+            remaining != null && remaining.upstream == null
+                && last.pos.equals(remaining.cable)
+                && network.bindAdjacentCable(owner, owner, last),
+            "One bind left");
+        network.beginTopologyTick(6);
+        NetworkRegistry.Route direct = registry.routeFor(owner, end, last, unexpected, allow);
+        check(
+            direct != null && direct.cable == null
+                && direct.upstream == null
+                && network.bindAdjacentTerminal(owner, owner, end),
+            "Direct endpoint with all cable slots used");
+        network.beginTopologyTick(7);
+        check(
+            network.connected(end.id) && network.freeSlots(owner).cables == 0,
+            "Terminal reached after the two binds");
+    }
+
     private static void terminalLookup() {
         UUID owner = UUID.randomUUID();
         int[] edits = { 0 };
@@ -2918,6 +3019,7 @@ public final class IndustrialNetworkTest {
         fullControllerAlternatives();
         fullCableRepair();
         endpointRoutes();
+        twoCableLookup();
         terminalLookup();
         emptyCableSites();
         liveCables();

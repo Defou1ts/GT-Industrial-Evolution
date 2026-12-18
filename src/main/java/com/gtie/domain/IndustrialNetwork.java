@@ -520,10 +520,14 @@ public final class IndustrialNetwork {
     }
 
     boolean hasRoom(Kind kind) {
+        return hasRoom(kind, 1);
+    }
+
+    boolean hasRoom(Kind kind, int needed) {
         int count = 0;
         for (Node n : nodes.values()) if (n.kind == kind) count++;
         int limit = kind == Kind.SENSOR ? MACHINE_LIMIT : kind == Kind.CABLE ? CABLE_LIMIT : TERMINAL_LIMIT;
-        return count < limit;
+        return needed > 0 && needed <= limit - count;
     }
 
     private void insert(Node node) {

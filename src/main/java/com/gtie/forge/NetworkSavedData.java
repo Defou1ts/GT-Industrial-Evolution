@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -41,10 +42,10 @@ public final class NetworkSavedData extends WorldSavedData {
         return registry == null ? null : registry.find(actor, node);
     }
 
-    static NetworkRegistry.Route routeFor(World world, UUID actor, Node candidate, Node cable,
+    static NetworkRegistry.Route routeFor(World world, UUID actor, Node candidate, Node cable, Supplier<Node> upstream,
         NetworkRegistry.RouteAccess access) {
         NetworkRegistry registry = existing(world);
-        return registry == null ? null : registry.routeFor(actor, candidate, cable, access);
+        return registry == null ? null : registry.routeFor(actor, candidate, cable, upstream, access);
     }
 
     /** No allocation of save data on a first click. A locked or unreadable file is never an empty registry. */

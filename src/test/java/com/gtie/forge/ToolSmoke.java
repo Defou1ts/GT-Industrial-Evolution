@@ -1010,6 +1010,10 @@ public final class ToolSmoke {
     }
 
     private void checkNewTarget(int target, boolean visible, ForgeDirection denied) {
+        checkNewTarget(target, visible, denied, null, 0);
+    }
+
+    private void checkNewTarget(int target, boolean visible, ForgeDirection denied, String via, int cable) {
         // Reuse this session so implicit selection would make the next click bind instead of locating.
         if (lookupPlayer == null) lookupPlayer = freshOwner();
         Tester player = lookupPlayer;
@@ -1019,8 +1023,10 @@ public final class ToolSmoke {
             .getLoadedChunkCount();
         ItemStack held = player.getHeldItem()
             .copy();
-        click(player, target, false, visible ? "gtie.tool.select_at" : "gtie.tool.select");
-        Object[] address = visible ? new Object[] { x + " " + Y + " " + z } : new Object[0];
+        click(player, target, false, !visible ? "gtie.tool.select" : via == null ? "gtie.tool.select_at" : via);
+        String mk = x + " " + Y + " " + z;
+        Object[] address = !visible ? new Object[0]
+            : via == null ? new Object[] { mk } : new Object[] { mk, cable + " " + Y + " " + z };
         require(
             java.util.Arrays.equals(player.args, address) && player.message.getSiblings()
                 .isEmpty()
@@ -1094,7 +1100,7 @@ public final class ToolSmoke {
             .getLoadedChunkCount();
         long charge = controller.getStoredEU();
         click(owner, x - 2, false, step == 1 ? "gtie.tool.terminal_cable" : "gtie.tool.no_path");
-        if (step < 8) checkNewTarget(x - 2, step == 1, owner.deniedFace);
+        checkNewTarget(x - 2, step == 1, owner.deniedFace, "gtie.tool.terminal_via", x - 1);
         Object[] expected = step == 1 ? new Object[] { (x - 1) + " " + Y + " " + z } : new Object[0];
         require(
             java.util.Arrays.equals(owner.args, expected) && owner.message.getSiblings()
@@ -1120,12 +1126,34 @@ public final class ToolSmoke {
                 ((MTEIndustrialController) second.getMetaTileEntity()).readyController(actor) != null
                     && root.readyController(actor) != null,
                 "two live controllers");
+            lookupPlayer = freshOwner();
             checkNewTarget(x + 1, false, null);
             require(near.binding() == null && world.setBlockToAir(x + 1, Y, z - 1), "ambiguous cable stayed free");
             require(world.setBlockToAir(x - 2, Y, z) && world.setBlockToAir(x - 1, Y, z), "clear setup branch");
             System.out.println(
                 "GTIE PASS: early terminal, both protections, ambiguity, ports, owner and offline ID/position");
         }
+    }
+
+    private void checkPairLookup(boolean terminal, ForgeDirection denied, boolean visible, String first, String last) {
+        Tester player = freshOwner();
+        player.deniedFace = denied;
+        int target = terminal ? x + 2 : x + 3;
+        int targetZ = terminal ? z - 1 : z;
+        if (!visible) {
+            checkRouteHint(player, target, targetZ, "gtie.tool.select");
+            return;
+        }
+        clickAt(player, target, targetZ, false, "gtie.tool.select_at", terminal ? 0.5F : 0.125F, 0.5F);
+        java.util.List<IChatComponent> parts = decodedParts(player);
+        require(
+            java.util.Arrays.equals(player.args, new Object[] { x + " " + Y + " " + z }) && parts.size() == 2,
+            "select MK I before the two cables");
+        ChatComponentTranslation order = (ChatComponentTranslation) parts.get(1);
+        require(
+            (terminal ? "gtie.tool.terminal_pair" : "gtie.tool.sensor_pair").equals(order.getKey())
+                && java.util.Arrays.equals(order.getFormatArgs(), new Object[] { first, last }),
+            "upstream cable first");
     }
 
     private void checkGap(int step) {
@@ -1185,6 +1213,8 @@ public final class ToolSmoke {
         String first = (x + 1) + " " + Y + " " + z, last = (x + 2) + " " + Y + " " + z;
         NetworkTile end = NetworkTile.loadedAt(world, x + 2, Y, z - 1, Kind.TERMINAL);
         boolean pair = step == 0 || step == 8;
+        checkPairLookup(true, denied, pair, first, last);
+        checkPairLookup(false, denied, pair, first, last);
         terminalPlayer.deniedFace = denied;
         clickAt(
             terminalPlayer,
@@ -1230,6 +1260,7 @@ public final class ToolSmoke {
         for (Node node : offline) network.unbind(actor, node.id);
         if (step == 8) {
             require(world.setBlockToAir(x + 2, Y, z - 1), "clear temporary terminal");
+            System.out.println("GTIE PASS: empty selection, MK I and two cables in order for terminal and WEST cover");
             System.out.println("GTIE PASS: ordered terminal hints and unselected lookup, reservations and access");
         }
         if (step == 8) System.out.println(
@@ -1242,7 +1273,7 @@ public final class ToolSmoke {
         if (step == 1) place(new ItemStack(GtieMod.terminal), x + 1, z + 1);
         if (step == 1) checkNewTarget(x + 2, true, null);
         if (step == 2 || step == 3) {
-            checkNewTarget(x + 3, step == 2, step == 2 ? null : EAST);
+            checkNewTarget(x + 3, step == 2, step == 2 ? null : EAST, "gtie.tool.cover_via", x + 2);
             require(
                 far.binding() == null && sensorId.equals(cover().nodeId())
                     && root.freeSlots(owner.getUniqueID()).sensors == 32,

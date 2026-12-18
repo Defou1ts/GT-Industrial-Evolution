@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Kind;
@@ -55,11 +56,15 @@ public final class NetworkRegistry {
     public static final class Route {
 
         public final Pos controller;
+        /** Last cable next to the endpoint. */
         public final Pos cable;
+        /** Optional cable to bind before the last one. */
+        public final Pos upstream;
 
-        private Route(Pos controller, Pos cable) {
+        private Route(Pos controller, Pos cable, Pos upstream) {
             this.controller = controller;
             this.cable = cable;
+            this.upstream = upstream;
         }
     }
 
@@ -75,37 +80,50 @@ public final class NetworkRegistry {
 
     /** A terminal or cover without a direct choice may look across one verified, still unbound cable. */
     public Route routeFor(UUID actor, Node candidate, Node cable, RouteAccess access) {
+        return routeFor(actor, candidate, cable, null, access);
+    }
+
+    /** Inspect at most three sets of six contacts. Ambiguity at a shorter distance ends the lookup. */
+    public Route routeFor(UUID actor, Node candidate, Node cable, Supplier<Node> upstream, RouteAccess access) {
         if (candidate == null || candidate.kind == Kind.CONTROLLER || !available(candidate)) return null;
-        IndustrialNetwork match = null;
-        for (Face side : Face.values()) {
-            if ((candidate.faces & side.mask()) == 0) continue;
-            Node conductor = positions.at(candidate.pos.adjacent(side), side.opposite());
-            if (conductor == null || !conductor.conducts()) continue;
-            IndustrialNetwork network = members.get(conductor.id);
-            if (network == null || network == match
-                || network.extensionFeed(actor, candidate, side) != conductor
-                || !network.hasRoom(candidate.kind)
-                || !access.allows(network, candidate, side, conductor)) continue;
-            if (match != null) return null;
-            match = network;
-        }
-        if (match != null) return new Route(match.controllerPosition(), null);
-        if (candidate.conducts() || cable == null || cable.kind != Kind.CABLE || candidate.id.equals(cable.id))
-            return null;
-        for (Face side : Face.values()) {
-            if ((candidate.faces & side.mask()) != 0 && (cable.faces & side.opposite()
-                .mask()) != 0
-                && candidate.pos.adjacent(side)
-                    .equals(cable.pos)) {
-                Pos controller = controllerFor(
-                    actor,
-                    cable,
-                    (network, source, face, feed) -> network.hasRoom(candidate.kind)
-                        && access.allows(network, source, face, feed));
-                return controller == null ? null : new Route(controller, cable.pos);
+        Node source = candidate;
+        for (int depth = 0; depth <= 2; depth++) {
+            IndustrialNetwork match = null;
+            for (Face side : Face.values()) {
+                if ((source.faces & side.mask()) == 0) continue;
+                Node conductor = positions.at(source.pos.adjacent(side), side.opposite());
+                if (conductor == null || !conductor.conducts()) continue;
+                IndustrialNetwork network = members.get(conductor.id);
+                if (network == null || network == match
+                    || network.extensionFeed(actor, source, side) != conductor
+                    || !network.hasRoom(candidate.kind)
+                    || (depth > 0 && !network.hasRoom(Kind.CABLE, depth))
+                    || !access.allows(network, source, side, conductor)) continue;
+                if (match != null) return null;
+                match = network;
             }
+            if (match != null) return new Route(
+                match.controllerPosition(),
+                depth == 0 ? null : cable.pos,
+                depth == 2 ? source.pos : null);
+            if (candidate.conducts() || depth == 2 || (depth == 1 && upstream == null)) return null;
+            Node next = depth == 0 ? cable : upstream.get();
+            if (!joins(source, next) || candidate.id.equals(next.id) || candidate.pos.equals(next.pos)) return null;
+            source = next;
         }
         return null;
+    }
+
+    private boolean joins(Node source, Node cable) {
+        if (cable == null || cable.kind != Kind.CABLE || source.id.equals(cable.id) || !available(cable)) return false;
+        for (Face side : Face.values()) {
+            if ((source.faces & side.mask()) != 0 && (cable.faces & side.opposite()
+                .mask()) != 0
+                && source.pos.adjacent(side)
+                    .equals(cable.pos))
+                return true;
+        }
+        return false;
     }
 
     public IndustrialNetwork activate(UUID owner, Node root) {

@@ -111,7 +111,7 @@ With no selection, prefer cables already bound to a running MK I. Verify each ca
 
 For NET-004ag, if no bound cable qualifies, consider a single editable, unreserved loose cable facing the machine. Require a live input, room for the cable and a free sensor face that GregTech permits the owner to cover. Check these conditions before resolving competing controllers. Show the unique MK I address, cable action and installation side in that order.
 
-For NET-004ah, if the inspection lists exactly one accessible unbound Monitoring Cover and the player has no selection, check its actual port. Use the existing endpoint route checks for a connected cable or one loose cable. Limit suggestions to a unique running MK I. Keep the local face list even when no route qualifies. Both inspections leave controller selection and binding to the player.
+For NET-004ah, if the inspection lists exactly one accessible unbound Monitoring Cover and the player has no selection, check its actual port. Use the [initial route checks](#net-003al-and-net-003am) for a connected cable or up to two loose cables. Limit suggestions to a unique running MK I. Keep the local face list even when no route qualifies. Both inspections leave controller selection and binding to the player.
 
 ## NET-004ac and NET-003ag
 
@@ -225,7 +225,7 @@ For an unbound cover, a verified `NO_PATH` response or [full sensor list](#net-0
 
 ## NET-004m
 
-Before selecting an MK I, use the Configuration Tool on the machine edge beside an unbound Monitoring Cover. If there is no direct feed, the [terminal lookup](#net-003s-and-net-003t) can now follow one unbound Data Cable facing that specific cover. The matching sensor and cable slots must both be available. Terminal capacity does not affect a cover. The owner receives the existing localized controller address only for one eligible MK I. Select it explicitly, then bind the cable and cover.
+Before selecting an MK I, use the Configuration Tool on the machine edge beside an unbound Monitoring Cover. If there is no direct feed, the [initial lookup](#net-003al-and-net-003am) starts at the cable facing that cover. The matching sensor and cable slots must be available. Terminal capacity does not affect a cover. Select the suggested MK I explicitly, then bind the cables and cover.
 
 ## NET-004l
 
@@ -252,6 +252,12 @@ From the live side, select the MK I or probe a connected cable. The tool marks a
 Select the original MK I and use the Configuration Tool on the disconnected terminal or the edge beside the installed Monitoring Cover. A confirmed [cable break](#net-003h) keeps its existing message. When there is no recorded position, the owner may see a proposed repair. Bind the indicated cables in order from the MK I. After the first binding a fresh probe can point to the remaining cable. Reopen the terminal or wait for a new paid reading from the same face. Neither endpoint needs rebinding.
 
 The server verifies the live endpoint against the selected network and its exact declaration. An unfinished traversal or a pending cable blocks route advice. The cover contributes only its installed face. The terminal needs a single eligible neighboring cable. A direct feed takes priority, otherwise the [two-cable checks](#net-003p-and-net-004j) apply. Only cable capacity matters because both endpoints retain their reservations. An unavailable or ambiguous route gives no positions. The suggestion uses current connections and never becomes evidence for the diagnosis quest. No new packet, save field or per-tick search.
+
+## NET-003al and NET-003am
+
+The first tool click on a new terminal or unbound Monitoring Cover now gives the owner the controller position and the cable positions in binding order. A direct connection still shows only the MK I. Existing bindings and attempts to switch an already selected controller keep their own checks.
+
+The registry checks six indexed contacts at each of three possible points, starting at the endpoint. Only if there is no usable feed at the cable beside it can the initial lookup inspect a second loose cable. Multiple usable controllers at the same distance stop the search. Each loose step requires one accessible candidate with matching ports, distinct identities, loaded owner tiles and no offline reservation. The network needs room for the endpoint and all outstanding cables. The second cable is requested lazily. No click in this lookup changes the selection, binds a node or advances a traversal.
 
 ## NET-003s and NET-003t
 

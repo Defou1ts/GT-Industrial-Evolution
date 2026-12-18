@@ -95,6 +95,12 @@ With no selection, check NET-004ab on the same bare machine. The north cable lea
 
 For NET-003ag, try binding the new terminal with two possible cable sites. Block one with stone and protect the other. Both attempts must return only the generic failure. Restore access. Two feeds into the same block must yield exactly one address. Place a single cable there, require the bind hint at that address, then bind the cable and terminal in order. Require `GTIE PASS: terminal gap` after the owner's server container returns the original machine's position, WEST face, IDLE state and EU values.
 
+### Find the controller and cables before selecting an MK I
+
+For NET-003al check the localized terminal and cover lookups in the basic Survival profile in EN/RU/DE. Require the exact MK I coordinates followed by the loose cable coordinates. Clicking the cable next must still ask for controller selection. Verify 256/32/4 free slots and finish the manual setup through a live terminal page.
+
+For NET-003am use the dedicated tool smoke. Before selection, inspect the terminal and WEST cover at the end of a two-cable line. Require the MK I followed by the upstream cable and then the cable beside the endpoints. Denied joins, a closed port, a foreign cable, competing branches, a reserved identity or only one available cable slot must suppress all addresses. Check `GTIE PASS: empty selection, MK I and two cables in order`. In the domain test bind both in order and check the remaining steps after each bind. Keep the one-cable and direct route checks.
+
 ### Locate a controller from an unbound cover
 
 For [NET-004m](forge-integration.md#net-004m), the basic Survival fixture places a temporary macerator over the player's unbound cable after the first cable lookup. Aim at the bottom edge of the north face. Require `GTIE PASS: localized cover lookup` with the MK I position. Check 256/32/4 free slots, no binding or GUI and zero EU. Remove the temporary host after the second cover lookup. On dedicated, check the WEST cover through the unbound far cable. Denying EAST must hide the address. Require `GTIE PASS: WEST cover located MK I`.

@@ -99,10 +99,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
 
         MTEIndustrialController selected = session.selection == null ? null : session.selection.get();
-        if (selected == null && !player.isSneaking()) {
-            Pos linked = locateController(player, stack, tile, pos, face, null);
-            if (linked != null) return tell(player, "gtie.tool.select_at", coordinates(linked));
-        }
+        if (selected == null && !player.isSneaking() && suggestController(player, stack, tile, pos, face, null))
+            return true;
         if (!validSelection(player, stack, session, selected)) {
             session.selection = null;
             return tell(player, "gtie.tool.select");
@@ -216,36 +214,42 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     private static boolean rejectedLink(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,
         ForgeDirection face, MTEIndustrialController selected) {
-        Pos linked = locateController(player, stack, tile, pos, face, selected);
-        if (linked != null) return tell(player, "gtie.tool.other_controller", coordinates(linked));
+        if (suggestController(player, stack, tile, pos, face, selected)) return true;
         if (tile instanceof TerminalTile) return tell(player, "gtie.tool.terminal_rejected");
         return tell(player, tile instanceof NetworkTile ? "gtie.tool.rejected" : "gtie.tool.sensor_rejected");
     }
 
     /** A rejected bind may identify an existing link only. The initial lookup also previews new routes. */
-    private static Pos locateController(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,
+    private static boolean suggestController(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,
         ForgeDirection face, MTEIndustrialController selected) {
         UUID actor = player.getUniqueID();
         World world = player.worldObj;
         NetworkTile member = tile instanceof NetworkTile ? (NetworkTile) tile : null;
-        if (member != null && !member.ownedBy(actor)) return null;
+        if (member != null && !member.ownedBy(actor)) return false;
         Node node = member == null ? new GtTelemetryAdapter(world, actor).sensorAt(pos, face) : member.node();
-        if (node == null) return null;
+        if (node == null) return false;
         IndustrialNetwork network = NetworkSavedData.declared(world, actor, node);
         if (network == null) {
-            if (selected != null) return null;
+            if (selected != null) return false;
             if (member != null
                 && (member.binding() != null || NetworkTile.loadedAt(world, pos.x, pos.y, pos.z, node.kind) != member))
-                return null;
+                return false;
             Node cable = node.kind == Kind.CABLE ? null : endpointCable(player, stack, node);
             Route route = eligibleRoute(player, stack, node, cable, null);
-            return route == null ? null : route.controller;
+            if (route == null) return false;
+            if (route.cable == null) return tell(player, "gtie.tool.select_at", coordinates(route.controller));
+            player.addChatComponentMessage(routeMessage(node.kind == Kind.TERMINAL, route));
+            return true;
         }
-        if (network.linkedController(actor, node) == null) return null;
+        if (network.linkedController(actor, node) == null) return false;
         MTEIndustrialController root = accessibleController(player, stack, network);
-        if (root == null || root == selected) return null;
+        if (root == null || root == selected) return false;
         boolean live = member != null ? member.boundTo(actor, root) : root.inspectSensor(actor, pos, face) != null;
-        return live ? network.linkedController(actor, node) : null;
+        Pos linked = live ? network.linkedController(actor, node) : null;
+        return linked != null && tell(
+            player,
+            selected == null ? "gtie.tool.select_at" : "gtie.tool.other_controller",
+            coordinates(linked));
     }
 
     private static Route eligibleRoute(EntityPlayer player, ItemStack stack, Node node, Node cable,
@@ -256,8 +260,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
     /** Filter before resolving ambiguity, so an unusable MK I cannot hide the only valid route. */
     private static Route eligibleRoute(EntityPlayer player, ItemStack stack, Node node, Node cable,
         MTEIndustrialController selected, Predicate<MTEIndustrialController> accepts) {
-        return NetworkSavedData
-            .routeFor(player.worldObj, player.getUniqueID(), node, cable, (candidate, source, side, conductor) -> {
+        return NetworkSavedData.routeFor(
+            player.worldObj,
+            player.getUniqueID(),
+            node,
+            cable,
+            selected == null && cable != null ? () -> adjacentCable(player, stack, cable) : null,
+            (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
                 if (root == null || root == selected
                     || !accessibleJoin(player, stack, root, source.pos, side, conductor)
@@ -378,6 +387,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     private static IChatComponent routeMessage(boolean terminal, Route route) {
+        if (route.upstream != null)
+            return new ChatComponentTranslation("gtie.tool.select_at", coordinates(route.controller)).appendText(" ")
+                .appendSibling(
+                    new ChatComponentTranslation(
+                        terminal ? "gtie.tool.terminal_pair" : "gtie.tool.sensor_pair",
+                        coordinates(route.upstream),
+                        coordinates(route.cable)));
         if (route.cable == null) return new ChatComponentTranslation(
             terminal ? "gtie.tool.terminal_controller" : "gtie.tool.cover_controller",
             coordinates(route.controller));
