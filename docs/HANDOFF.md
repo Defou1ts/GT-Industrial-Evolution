@@ -783,11 +783,22 @@ Previous [5ac763f](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5a
 
 JDK 21 passed 797 network and 13 milestone assertions. Minecraft chat serialization passed 21 EN/RU/DE cases. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests and reobfuscation. Both JARs contained the localized keys and excluded test fixtures and server data. About 54 MiB remained.
 
+## Extending and repairing cable branches · 18 December 2026
+
+Previous [1b56a6e](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/1b56a6eb63602a62728a9cee1664c21b2b860732) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50203805636) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50203812412). Both subtasks completed in [6259021](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/625902104121be1e7c7a5dea5a76b23f68556420) for draft #12. Keep #3 and #9 open. Check both CI events on the published head.
+
+- **NET-003ah**. The owner found the single missing cable position from the loose end of a line. An existing usable cable took priority. Ambiguity, one free slot, a closed port, denied access or a reserved face suppressed placement guidance. Two manual cable binds and the terminal bind produced a WEST reading with current EU.
+- **NET-003ai**. After two cuts without a settled graph, the disconnected cable showed one repair position once access was restored. Placing the replacement changed the advice to binding. One bind restored the original cable and terminal links and a live IDLE page.
+
+[Dev dedicated with BQ](qa.md#repair-from-either-side-of-an-isolated-cable-branch) 02:35–02:37 UTC, simulated owner with supplied items. Both paths passed. Probes preserved EU, held tool and loaded chunk count. Seven recipes and twelve BQ tasks passed. The server stopped. No save or packet format changes. The last integrated restart was on 7de0baf on 17 December. Client rendering and authenticated reconnect remain open.
+
+Six Minecraft chat serialization checks passed across EN/RU/DE. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. Unchanged domain sources use the existing JDK 21 CI check. About 56 MiB remained.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-003ah · connect a loose Data Cable across one empty block** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When binding fails with no path, prefer a usable existing cable. Otherwise show the single placement site between the clicked cable and the selected running MK I. Require two free cable slots, reciprocal ports, registry availability and edit access. Suppress ambiguous routes. Verify placement, both manual binds and the downstream reading.
+**NET-003aj · guide terminal setup past a loose cable** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). A new terminal touching one loose cable currently points to that cable even when it still needs a missing upstream link. Show the single verified placement site and the loose cable address in binding order directly from the terminal. Preserve working routes, require two cable slots, suppress ambiguous or protected sites and verify both binds and a live terminal page.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
