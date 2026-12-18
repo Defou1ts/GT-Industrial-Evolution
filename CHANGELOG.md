@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- QUEST-001b lets a Survival player [collect the network kit from a chest](docs/questbook.md#collecting-the-kit-from-a-chest) and earn personal BetterQuesting progress while it stays open. The parts remain available for crafting and placement.
 - DATA-001b lets the owner [connect a Monitoring Cover where the MK I still expects a cable or terminal](docs/forge-integration.md#repairing-an-offline-link). Confirm the face with the Configuration Tool to release the old slot and keep the GT machine in place.
 - DATA-001b lets the owner [free a missing Monitoring Cover's slot](docs/forge-integration.md#repairing-an-offline-link) on an intact GT machine. Select the MK I, inspect the empty face with the Configuration Tool and confirm on the same face. Other covers stay connected.
 - DATA-001b restores the Configuration Tool's full-network messages and gives isolated devices and alternative routes priority over empty sites. Only empty sites within confirmation range are suggested.

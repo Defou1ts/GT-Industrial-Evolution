@@ -11,6 +11,7 @@ import java.util.Arrays;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChunkCoordinates;
@@ -155,12 +156,12 @@ final class RecipeSmoke {
         return done;
     }
 
-    void collectParts() {
+    void collectParts(IInventory destination) {
         transceivers.check(
-            inventory.getStackInSlot(TRANSCEIVERS) == null && inventory.getStackInSlot(PROCESSORS) == null,
+            destination.getStackInSlot(TRANSCEIVERS) == null && destination.getStackInSlot(PROCESSORS) == null,
             "occupied parts slots");
-        inventory.setInventorySlotContents(TRANSCEIVERS, transceivers.extract(LV_BATCHES));
-        collectProcessors();
+        destination.setInventorySlotContents(TRANSCEIVERS, transceivers.extract(LV_BATCHES));
+        destination.setInventorySlotContents(PROCESSORS, processors.extract(MV_BATCHES));
     }
 
     BaseMetaTileEntity transceiverAssembler() {

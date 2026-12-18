@@ -27,6 +27,12 @@ The [Standard Expansion listener](https://github.com/GTNewHorizons/BetterQuestin
 
 Only the seven personal retrievals above can trigger the book's own `IQuest.detect`. The task must match its ID, prerequisites, stack and count, be unlocked and have no consumption, sharing, repetition or rewards. Other quests and multi-member parties keep their normal handling. This adds no packets, completion flags, payouts or saved data. [Test the open window](qa.md#collect-all-seven-assembler-outputs-through-windows) separately from reconnect and server synchronization.
 
+### Collecting the kit from a chest
+
+If you store the outputs in a chest, move the parts to your inventory or hotbar. You can keep the chest open while the seven personal item quests register in order. Items left in the chest or on the cursor do not count. You keep the parts for the next recipe or for placement.
+
+During a vanilla chest session the server checks the same seven goals against the player's own stacks. It never scans storage or moves items. The [chest test](qa.md#collecting-the-kit-from-a-chest) covers both the intermediates and the finished kit.
+
 ### Collecting parts together
 
 You can collect the transceivers and processors in one trip. Keep them in your inventory or hotbar until their tasks register. When the transceiver quest completes, the book checks for two processors even if you have left the Assembler. The same applies to the MK I once both the tool and processor quests complete, then to the terminal after the MK I. Parts spent or placed before their task unlocks do not count.

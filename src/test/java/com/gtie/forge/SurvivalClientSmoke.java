@@ -73,7 +73,9 @@ public final class SurvivalClientSmoke {
     static final boolean CABLE_WINDOW = LV_WINDOWS || PROFILE.equals("kit-cable-ui");
     static final boolean BOTH_WINDOWS = CABLE_WINDOW || PROFILE.equals("kit-parts-ui");
     static final boolean WINDOW = BOTH_WINDOWS || PROFILE.equals("kit-window");
-    static final boolean KIT = WINDOW || PROFILE.equals("kit")
+    static final boolean STORAGE = PROFILE.equals("kit-storage");
+    static final boolean KIT = WINDOW || STORAGE
+        || PROFILE.equals("kit")
         || PROFILE.equals("kit-repair")
         || PROFILE.equals("kit-expand");
     static final boolean EXPAND = PROFILE.equals("expand") || PROFILE.equals("kit-expand");

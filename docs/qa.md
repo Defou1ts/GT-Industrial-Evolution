@@ -263,6 +263,14 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit` on t
 4. For the five outputs collected together, require the MK I and terminal tasks to register exactly when their respective prerequisites complete. Require seven non-consuming retrievals before placement. Use the ordinary ten client interactions, run the quartz recipe and stop on power loss. Require ten saved owner completions with the first seven timestamps intact, seven cables, one tool and the spare transceiver. Require seven `GTIE PASS: assembler` lines, `GTIE PASS: BQ Survival kit`, the client and recipe markers and `survival-kit.passed` containing the seven residual EU balances.
 5. Run the [cold restart](#cold-restart-of-a-survival-quest-world) on a copy. On a separate disposable copy change one balance in the kit marker. The restart must fail without a success marker. Also check rejection of a missing or empty balance record and selection of the wrong profile.
 
+### Collecting the kit from a chest
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-storage` in a fresh isolated client. This variant of the [Survival kit](#survival-assembler-kit) stages the real Assembler outputs in a vanilla chest and scripts server-side container clicks. It supplies the same upstream inputs and EU. Automatic export, manual clicks and authenticated dedicated play require separate checks.
+
+1. Leave eight transceivers and three processors in the open chest for 20 ticks with zero credit. Transfer them to inventory. Require both stacks on the client, the first task within 12 ticks and two personal completions before closing the chest. Preserve all eleven items for routing.
+2. Repeat with the five finished outputs. Require no new credit in storage, then seven personal completions before closing. Verify each exact stack transfer, empty cursor and empty chest. Deploy the kit and check ten saved completions, the spare transceiver and seven EU balances in `survival-kit-storage.passed`.
+3. [Cold restart](#cold-restart-of-a-survival-quest-world) a backed-up copy with `-PgtieQuestProfile=kit-storage`. Compare the network, inventories, timestamps and balances to the stopped source.
+
 ### LV Assembler output through the Survival client
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-window` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit](#survival-assembler-kit) as the inventory API control.

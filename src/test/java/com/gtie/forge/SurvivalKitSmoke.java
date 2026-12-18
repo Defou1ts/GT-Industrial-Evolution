@@ -13,9 +13,13 @@ import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
+import net.minecraft.inventory.ContainerChest;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
 
 import com.gtie.forge.SurvivalAssemblerSmoke.Batch;
@@ -29,6 +33,8 @@ final class SurvivalKitSmoke {
 
     private enum Stage {
         PARTS,
+        STORED_PARTS,
+        STORED_EQUIPMENT,
         LV_PICKUP,
         MV_PICKUP,
         RETRIEVAL,
@@ -40,6 +46,7 @@ final class SurvivalKitSmoke {
 
     private Stage stage = Stage.PARTS;
     private RecipeSmoke recipes;
+    private TileEntityChest storage;
     private int ticks;
     private byte[] balances;
     private NBTTagList repairedInventory;
@@ -96,7 +103,7 @@ final class SurvivalKitSmoke {
                     "changed retrieval " + id);
                 continue;
             }
-            if (stage != Stage.PARTS && id.equals(TRANSCEIVER)) continue;
+            if (stage != Stage.PARTS && stage != Stage.STORED_PARTS && id.equals(TRANSCEIVER)) continue;
             if ((stage == Stage.MV_PICKUP || stage == Stage.RETRIEVAL) && id.equals(PROCESSOR)) continue;
             if (stage == Stage.EQUIPMENT_PICKUP && id.equals(assembler.batch.quest)) continue;
             check(
@@ -119,9 +126,34 @@ final class SurvivalKitSmoke {
                     stage = Stage.LV_PICKUP;
                     break;
                 }
-                recipes.collectParts();
+                if (SurvivalClientSmoke.STORAGE) {
+                    int x = MathHelper.floor_double(player.posX) + 2;
+                    int y = MathHelper.floor_double(player.posY);
+                    int z = MathHelper.floor_double(player.posZ);
+                    check(
+                        player.worldObj.isAirBlock(x, y, z) && player.worldObj.setBlock(x, y, z, Blocks.chest),
+                        "empty storage site");
+                    storage = (TileEntityChest) player.worldObj.getTileEntity(x, y, z);
+                    recipes.collectParts(storage);
+                    player.displayGUIChest(storage);
+                    stage = Stage.STORED_PARTS;
+                    break;
+                }
+                recipes.collectParts(player.inventory);
                 player.inventoryContainer.detectAndSendChanges();
                 stage = Stage.RETRIEVAL;
+                break;
+            case STORED_PARTS:
+            case STORED_EQUIPMENT:
+                // Leave the stacks in storage first. The checks above forbid credit for chest contents.
+                if (ticks < 20) return false;
+                if (stage == Stage.STORED_PARTS) {
+                    withdraw(player, TRANSCEIVERS, PROCESSORS);
+                    stage = Stage.RETRIEVAL;
+                } else {
+                    withdraw(player, SurvivalClientSmoke.COVER, SurvivalClientSmoke.TOOL);
+                    stage = Stage.DELIVERED;
+                }
                 break;
             case LV_PICKUP:
                 check(ticks <= 540, "waiting for LV Assembler pickup");
@@ -146,6 +178,12 @@ final class SurvivalKitSmoke {
                 break;
             case RETRIEVAL:
                 check(ticks <= 540 && hasParts(player), "missing or consumed intermediates");
+                if (storage != null && ticks == 12) check(
+                    db.get(TRANSCEIVER)
+                        .getTasks()
+                        .getValue(0)
+                        .isComplete(owner),
+                    "uncredited transceivers with storage open");
                 if (!SurvivalClientSmoke.WINDOW) checkHeldOnUnlock(db.get(PROCESSOR), owner, "processor");
                 if (!sawParts || !db.get(TRANSCEIVER)
                     .isComplete(owner)
@@ -158,6 +196,7 @@ final class SurvivalKitSmoke {
                         .containsAll(firstCredits.entrySet()),
                     "changed LV credit");
                 firstCredits = both;
+                if (storage != null) closeStorage(player, 2);
                 System.out.println("GTIE Survival kit: two retrievals before routing, all eleven items retained");
                 if (SurvivalClientSmoke.CABLE_INPUT) {
                     assembler = SurvivalAssemblerSmoke
@@ -258,6 +297,34 @@ final class SurvivalKitSmoke {
         assembler.verifyDistant(player);
     }
 
+    private void withdraw(EntityPlayerMP player, int first, int last) {
+        ContainerChest menu = (ContainerChest) player.openContainer;
+        check(menu.getLowerChestInventory() == storage && menu.canInteractWith(player), "accessible chest");
+        for (int i = first; i <= last; i++) {
+            ItemStack expected = storage.getStackInSlot(i)
+                .copy();
+            check(
+                player.inventory.getStackInSlot(i) == null && player.inventory.getItemStack() == null,
+                "empty destination");
+            menu.slotClick(menu.getSlotFromInventory(storage, i).slotNumber, 0, 0, player);
+            menu.slotClick(menu.getSlotFromInventory(player.inventory, i).slotNumber, 0, 0, player);
+            check(
+                player.inventory.getItemStack() == null && storage.getStackInSlot(i) == null
+                    && ItemStack.areItemStacksEqual(expected, player.inventory.getStackInSlot(i)),
+                "one transfer per stack");
+        }
+    }
+
+    private void closeStorage(EntityPlayerMP player, int credits) {
+        check(
+            player.openContainer instanceof ContainerChest
+                && ((ContainerChest) player.openContainer).getLowerChestInventory() == storage,
+            "same storage open until credit");
+        for (int i = 0; i < storage.getSizeInventory(); i++) check(storage.getStackInSlot(i) == null, "empty chest");
+        player.closeScreen();
+        System.out.println("GTIE PASS: " + credits + " personal retrievals before closing storage");
+    }
+
     private void deliver(EntityPlayerMP player) {
         System.out.println("GTIE kit cost: " + recipes.verifyCost());
         ItemStack[] remaining = null;
@@ -267,6 +334,14 @@ final class SurvivalKitSmoke {
             remaining = recipes.collectEquipment();
         }
         verifyAssemblers();
+        if (storage != null) {
+            check(remaining != null && remaining.length == 5, "five crafted outputs for storage");
+            for (int i = 0; i < remaining.length; i++)
+                storage.setInventorySlotContents(SurvivalClientSmoke.COVER + i, remaining[i]);
+            player.displayGUIChest(storage);
+            stage = Stage.STORED_EQUIPMENT;
+            return;
+        }
         if (remaining != null) SurvivalClientSmoke.equip(player, remaining);
         assembler = null;
         stage = Stage.DELIVERED;
@@ -284,6 +359,7 @@ final class SurvivalKitSmoke {
     }
 
     void verifyRetrievals(EntityPlayerMP player, Map<UUID, Long> credits) {
+        if (storage != null) closeStorage(player, 7);
         check(
             stage == Stage.DELIVERED && credits.entrySet()
                 .containsAll(firstCredits.entrySet()) && spareOnly(player),

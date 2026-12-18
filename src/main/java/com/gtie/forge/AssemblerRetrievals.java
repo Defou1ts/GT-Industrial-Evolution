@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.ContainerChest;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.FakePlayer;
@@ -93,7 +94,7 @@ public final class AssemblerRetrievals {
     private static final Goal[] GOALS = Goal.values();
     private final Map<Item, Goal> items = new IdentityHashMap<>();
     private final Set<UUID> prerequisites = new HashSet<>();
-    private boolean windowDisabled, unlockDisabled;
+    private boolean windowDisabled, storageDisabled, unlockDisabled;
 
     AssemblerRetrievals() {
         for (Goal goal : GOALS) {
@@ -132,16 +133,28 @@ public final class AssemblerRetrievals {
 
     @SubscribeEvent
     public void tick(TickEvent.PlayerTickEvent event) {
-        if (windowDisabled || event.phase != TickEvent.Phase.END
-            || !event.side.isServer()
+        if (event.phase != TickEvent.Phase.END || !event.side.isServer()
             || !(event.player instanceof EntityPlayerMP)
             || event.player instanceof FakePlayer
-            || !(event.player.openContainer instanceof ModularContainer)) return;
+            || event.player.capabilities.isCreativeMode
+            || !event.player.isEntityAlive()) return;
         EntityPlayerMP player = (EntityPlayerMP) event.player;
+        // Forge has checked the open container before PlayerTick END. BQ only listens to inventoryContainer.
+        // Inspect the player's real stacks, never the chest, its owner, or a client click packet.
+        if (player.openContainer instanceof ContainerChest) {
+            if (storageDisabled) return;
+            try {
+                detectHeld(player, Collections.emptySet());
+            } catch (RuntimeException | LinkageError failure) {
+                storageDisabled = true;
+                LogManager.getLogger(GtieMod.ID)
+                    .error("Disabled GTIE quest detection during chest collection", failure);
+            }
+            return;
+        }
+        if (windowDisabled || !(player.openContainer instanceof ModularContainer)) return;
         ModularContainer menu = (ModularContainer) player.openContainer;
-        if (menu.getPlayer() != player || !(menu.getGuiData() instanceof PosGuiData)
-            || player.capabilities.isCreativeMode
-            || !player.isEntityAlive()) return;
+        if (menu.getPlayer() != player || !(menu.getGuiData() instanceof PosGuiData)) return;
         try {
             checkInventory(player, menu);
         } catch (RuntimeException | LinkageError failure) {

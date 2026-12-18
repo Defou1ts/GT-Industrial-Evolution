@@ -79,7 +79,7 @@ val stageQuests by tasks.registering(Exec::class) {
 val questRestart = providers.gradleProperty("gtieQuestRestart")
 val survivalMode = providers.gradleProperty("gtieSurvivalClient")
 val kitModes = listOf(
-    "kit", "kit-repair", "kit-expand", "kit-window", "kit-parts-ui", "kit-cable-ui", "kit-lv-ui", "kit-all-ui",
+    "kit", "kit-storage", "kit-repair", "kit-expand", "kit-window", "kit-parts-ui", "kit-cable-ui", "kit-lv-ui", "kit-all-ui",
     "kit-cable-input", "kit-lv-input", "kit-controller-input", "kit-terminal-input", "kit-processor-input"
 )
 val questModes = listOf("quests", "repair", "expand") + kitModes
