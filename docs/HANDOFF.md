@@ -760,11 +760,23 @@ JDK 21 passed 756 network and 13 milestone assertions. The lookup verified at mo
 
 JDK 21 passed 774 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 at 0d48fe8 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR checks for EN/RU/DE and excluded test data. About 59 MiB free. The full client and dedicated pair need more isolated storage.
 
+## Installing the first Monitoring Cover · 18 December 2026
+
+Previous [7c55e21](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/7c55e216a14d9ca1c05e1c9f178e393b1ca8029e) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50186843317) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50186849033). Completed for draft #12. Keep #4 and #9 open and verify both CI events on the published head.
+
+- **NET-004z** ([4ab9ad1](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/4ab9ad1297895127d578bbf60b7faf6b4a7fa9c9)). With a running MK I selected, inspect the center of a bare MV Macerator with the tool. The server suggested NORTH. Installing through the top edge consumed one cover, changed the hint to an unbound cover and led to an IDLE sample after binding.
+- **NET-004aa** ([4ab9ad1](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/4ab9ad1297895127d578bbf60b7faf6b4a7fa9c9)). An owned loose cable with a live input yielded its address before the installation side. After binding only NORTH remained. A closed port or denied access to the feed, cable, controller or host face suppressed guidance.
+- **NET-004ab** ([5ace886](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5ace88661f02e51eb2eeed8a95f71ab933c1422e)). An unselected tool located one powered MK I through its cable. With two running controllers no address appeared. Denying access to the second restored the first suggestion in the same session. No implicit selection.
+
+[Dev dedicated batch](qa.md#find-the-first-monitoring-cover-face) 00:36–00:43 UTC. Simulated owner with supplied machines. BQ passed the first two paths and twelve tasks before the final RU wording change. The ordinary profile passed all three paths on 5ace886 after correcting a duplicate test field. Both ran seven recipes and stopped. Inspections preserved EU, inventory, bindings and loaded chunk counts. No save or packet changes. The last integrated restart was on 7de0baf on 17 December. Client chat display and a real reconnect remain open.
+
+JDK 21 passed 784 network and 13 milestone assertions. A separate Minecraft chat serialization check passed 54 EN/RU/DE combinations (six faces and three actions). The first clean check flagged formatting. After Spotless changed whitespace only, [87da82e](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/87da82eec68e79e6fb3192344d5d3b1b779dcd53) passed clean Gradle 9.3.1 on JDK 25, Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. About 59 MiB remained for QA.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004z · find a face for the first Monitoring Cover** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). After selecting the MK I, let the owner inspect an uncovered MV machine with the Configuration Tool to find a free face meeting a live Data Cable on that network. Check GT cover placement rules, owner, edit access, matching ports, loaded tiles and sensor capacity. Verify that the suggested face can actually be used for installation and binding. Suppress suggestions on occupied faces and inaccessible or offline paths. Leave placement and binding to the player.
+**NET-004ac · bridge one empty block when installing the first cover** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). If no existing cable can serve the machine, help the owner of a selected running MK I locate one empty position for a Data Cable between a free cover face and an accessible live feed. Require a unique usable gap, loaded editable blocks, GT placement eligibility, reciprocal ports, registry availability and capacity for both nodes. Verify the sequence from air to a loose cable, a bound cable and a working cover. Suppress ambiguous and obstructed routes. No automatic placement or binding.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
