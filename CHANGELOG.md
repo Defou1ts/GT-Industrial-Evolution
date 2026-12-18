@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- QUEST-001b checks [parts carried into Survival](docs/questbook.md#returning-with-parts) on login. After adding the MV chapter, the owner can spend the first two Data Transceivers immediately without losing personal task credit.
 - DATA-001b lets the owner [connect an installed cable or terminal in place of a missing Monitoring Cover](docs/forge-integration.md#repairing-an-offline-link). The Configuration Tool names the old face before confirmation. A second reservation on the same block prevents the swap.
 - NET-004b lets the owner [spot a machine waiting for EU](docs/forge-integration.md#when-a-recipe-runs-out-of-eu) on the terminal and Configuration Tool. The buffer remains visible during the retry. Update the client and server together.
 - QUEST-001b lets a Survival player [collect the network kit from a chest](docs/questbook.md#collecting-the-kit-from-a-chest) and earn personal BetterQuesting progress while it stays open. The parts remain available for crafting and placement.

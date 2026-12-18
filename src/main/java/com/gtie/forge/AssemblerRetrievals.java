@@ -12,6 +12,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.world.WorldSettings;
 import net.minecraftforge.common.util.FakePlayer;
 
 import org.apache.logging.log4j.LogManager;
@@ -32,7 +33,9 @@ import betterquesting.api.utils.BigItemStack;
 import betterquesting.api2.storage.DBEntry;
 import bq_standard.tasks.TaskRetrieval;
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -94,12 +97,34 @@ public final class AssemblerRetrievals {
     private static final Goal[] GOALS = Goal.values();
     private final Map<Item, Goal> items = new IdentityHashMap<>();
     private final Set<UUID> prerequisites = new HashSet<>();
-    private boolean windowDisabled, storageDisabled, unlockDisabled;
+    private boolean windowDisabled, storageDisabled, unlockDisabled, loginDisabled;
 
     AssemblerRetrievals() {
         for (Goal goal : GOALS) {
             items.put(goal.stack.getItem(), goal);
             prerequisites.addAll(goal.parents);
+        }
+    }
+
+    // Forge has restored the inventory. Run after BQ's normal join handler, before the first transfer.
+    // The saved active quest list can predate the chapter, so check the live database once on entry.
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public void joined(PlayerLoggedInEvent event) {
+        if (loginDisabled || !(event.player instanceof EntityPlayerMP)
+            || event.player instanceof FakePlayer
+            || event.player.worldObj.isRemote
+            || event.player.capabilities.isCreativeMode
+            || !event.player.isEntityAlive()) return;
+        EntityPlayerMP player = (EntityPlayerMP) event.player;
+        if (player.theItemInWorldManager.getGameType() != WorldSettings.GameType.SURVIVAL) return;
+        try {
+            if (QuestingAPI.getPlayer(player.getUniqueID()) != player || QuestingAPI.getAPI(ApiReference.SETTINGS)
+                .getProperty(NativeProps.EDIT_MODE)) return;
+            detectHeld(player, Collections.emptySet());
+        } catch (RuntimeException | LinkageError failure) {
+            loginDisabled = true;
+            LogManager.getLogger(GtieMod.ID)
+                .error("Disabled GTIE quest detection on login", failure);
         }
     }
 

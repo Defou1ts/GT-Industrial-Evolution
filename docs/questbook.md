@@ -19,6 +19,12 @@ Each fragment uses signed 64-bit UUID halves for quests and prerequisites. `Uuid
 
 The [dedicated check](qa.md#betterquesting-tasks) loads twelve fragments into a separate in-memory database. The seven retrievals check possession without consuming items. They cannot establish crafting provenance.
 
+### Returning with parts
+
+If you return to Survival with two Data Transceivers in your inventory or hotbar, you can use them for cable and cover immediately, even on your first login after the MV chapter was added. The task registers on entry. The book completes the quest on its normal cycle. Keep any parts for locked quests until their prerequisites complete.
+
+Forge fires `PlayerLoggedInEvent` after inventory restoration. GTIE runs after [BetterQuesting's join handler](https://github.com/GTNewHorizons/BetterQuesting/blob/17d5f92f74144594c2890babc051c52032b7ec40/src/main/java/betterquesting/handlers/EventHandler.java). The server checks the current player's seven personal retrievals once against the live database because the saved active list can predate the chapter. The same ownership, stack and prerequisite checks apply as for the Assembler. Fake players, creative mode, edit mode and shared parties are excluded. [First-pair verification](qa.md#spending-the-first-pair-after-adding-the-mv-chapter) covers both the item cost and the book.
+
 ### Picking up parts with the Assembler open
 
 Move the output into the main inventory or hotbar before using it in another recipe. Two Data Transceivers can occupy separate slots. The owner can keep the machine open while the task registers. The quest itself follows BetterQuesting's normal completion cycle.

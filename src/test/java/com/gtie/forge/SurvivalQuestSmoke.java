@@ -34,6 +34,7 @@ import betterquesting.questing.QuestLineDatabase;
 import betterquesting.storage.QuestSettings;
 import bq_standard.handlers.EventHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 
 /** Integrated BQ shares its databases with the local client. Only the server supplies items and changes quests. */
 public final class SurvivalQuestSmoke {
@@ -83,6 +84,7 @@ public final class SurvivalQuestSmoke {
                 "empty component slots");
             player.inventory.setInventorySlotContents(9, new ItemStack(GtieMod.dataTransceiver, 2));
             player.inventory.setInventorySlotContents(10, new ItemStack(GtieMod.controlProcessor, 2));
+            if (!SurvivalClientSmoke.REPAIR) checkLoginRetrieval(player);
             player.inventoryContainer.detectAndSendChanges();
         }
         // Only the supplied-item control requests scans. The crafted kit must advance without test intervention.
@@ -117,6 +119,33 @@ public final class SurvivalQuestSmoke {
             "non-consuming BQ retrievals");
         System.out.println("GTIE BQ Survival: seven retrievals before placement");
         return true;
+    }
+
+    // Exercise only the GTIE handler on the supplied stacks, before the book receives an inventory update.
+    private void checkLoginRetrieval(EntityPlayerMP player) {
+        IQuest first = db.get(QuestWorldSmoke.TRANSCEIVER);
+        check(
+            !first.getTasks()
+                .getValue(0)
+                .isComplete(owner),
+            "premature login credit");
+        new AssemblerRetrievals().joined(new PlayerLoggedInEvent(player));
+        check(
+            first.getTasks()
+                .getValue(0)
+                .isComplete(owner) && !first.isComplete(owner),
+            "login detects the pair and leaves completion to BQ");
+        for (IQuest quest : db.values()) {
+            if (quest != first) check(
+                !quest.getTasks()
+                    .getValue(0)
+                    .isComplete(owner),
+                "locked login task");
+        }
+        check(
+            ItemStack.areItemStacksEqual(player.inventory.getStackInSlot(9), new ItemStack(GtieMod.dataTransceiver, 2)),
+            "login consumed the pair");
+        System.out.println("GTIE PASS: login detects only the unlocked pair before inventory sync");
     }
 
     boolean readyToBreak() {
