@@ -294,31 +294,41 @@ public final class ConfigurationTool extends ServerInteractionItem {
     private static boolean cablePathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Node cable) {
         FreeSlots slots = selected.freeSlots(player.getUniqueID());
-        Node first = firstCable(player, stack, selected, cable, slots);
-        if (first != null) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
+        CableStep first = firstCable(player, stack, selected, cable, cable, slots);
+        if (first != null && !first.place) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
         Route repair = eligibleRoute(player, stack, cable, null, selected);
         if (repair != null) return tell(player, "gtie.tool.repair_controller", coordinates(repair.controller));
-        // The clicked cable needs its own slot in addition to the missing one.
-        if (slots == null || slots.cables < 2 || !NetworkSavedData.unreserved(player.worldObj, cable)) return false;
-        Pos site = placementSite(player, stack, selected, cable);
-        return site != null && tell(player, "gtie.tool.cable_gap", coordinates(site));
+        return first != null && tell(player, "gtie.tool.cable_gap", coordinates(first.pos));
     }
 
-    /** Only suggest an order if both new cables fit and exactly one neighbor can close the gap. */
-    private static Node firstCable(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node last,
-        FreeSlots slots) {
+    /** A placement site has no node identity until the player puts a cable there. */
+    private static final class CableStep {
+
+        final Pos pos;
+        final boolean place;
+
+        CableStep(Pos pos, boolean place) {
+            this.pos = pos;
+            this.place = place;
+        }
+    }
+
+    /** Prefer an existing pair. Never add a cable when the last one already has a feed. */
+    private static CableStep firstCable(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node endpoint, Node last, FreeSlots slots) {
         UUID actor = player.getUniqueID();
         if (slots == null || slots.cables < 2 || !NetworkSavedData.unreserved(player.worldObj, last)) return null;
         Node first = null;
         for (Face face : Face.values()) {
-            // A cover may already face a cable which the owner can bind directly.
             if (selected.cableFeed(actor, last, face) != null) return null;
             Node next = unboundNeighbor(player, stack, last, ForgeDirection.getOrientation(face.ordinal()), true);
             if (next == null || !hasFeed(player, stack, selected, next)) continue;
-            if (first != null) return null;
+            if (first != null || next.id.equals(endpoint.id)) return null;
             first = next;
         }
-        return first;
+        if (first != null) return new CableStep(first.pos, false);
+        Pos site = openPortGap(player, stack, selected, last);
+        return site == null ? null : new CableStep(site, true);
     }
 
     private static boolean hasFeed(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node cable) {
@@ -386,8 +396,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return site != null && tell(player, "gtie.tool.terminal_gap", coordinates(site));
         }
         FreeSlots slots = selected.freeSlots(player.getUniqueID());
-        Node first = firstCable(player, stack, selected, last, slots);
-        if (first != null && !first.id.equals(endpoint.id)) return tell(
+        CableStep first = firstCable(player, stack, selected, endpoint, last, slots);
+        if (first != null && !first.place) return tell(
             player,
             terminal ? "gtie.tool.terminal_pair" : "gtie.tool.sensor_pair",
             coordinates(first.pos),
@@ -396,6 +406,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
             player.addChatComponentMessage(routeMessage(terminal, route));
             return true;
         }
+        if (first != null) return tell(
+            player,
+            terminal ? "gtie.tool.terminal_pair_gap" : "gtie.tool.sensor_pair_gap",
+            coordinates(first.pos),
+            coordinates(last.pos));
         return terminal && tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
     }
 
@@ -468,9 +483,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
         if (hasFeed(player, stack, selected, last))
             return new ChatComponentTranslation("gtie.tool.repair_one", coordinates(last.pos));
-        Node first = firstCable(player, stack, selected, last, slots);
-        if (first == null) return fallback;
-        return new ChatComponentTranslation("gtie.tool.repair_pair", coordinates(first.pos), coordinates(last.pos));
+        CableStep first = firstCable(player, stack, selected, endpoint, last, slots);
+        if (first == null || !network.confirmedSplit(actor, endpoint)) return fallback;
+        return new ChatComponentTranslation(
+            first.place ? "gtie.tool.repair_pair_gap" : "gtie.tool.repair_pair",
+            coordinates(first.pos),
+            coordinates(last.pos));
     }
 
     private static void appendControllerOptions(IChatComponent message, EntityPlayer player, ItemStack stack,
@@ -748,11 +766,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     private static Pos placementSite(EntityPlayer player, ItemStack tool, MTEIndustrialController root, Node endpoint) {
-        // Both firstCable and adjacentCable can return null for competing loose cables.
+        // adjacentCable can return null for competing loose cables.
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             Node loose = unboundNeighbor(player, tool, endpoint, side, true);
             if (loose != null && hasFeed(player, tool, root, loose)) return null;
         }
+        return openPortGap(player, tool, root, endpoint);
+    }
+
+    private static Pos openPortGap(EntityPlayer player, ItemStack tool, MTEIndustrialController root, Node endpoint) {
         ForgeDirection gap = uniqueCableGap(
             player,
             tool,

@@ -167,6 +167,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003aj, NET-004ad and NET-003ak
+
+When a new terminal or an installed Monitoring Cover cannot bind, the tool checks the single loose cable on a matching port. It can now [locate a gap one step further toward the MK I](qa.md#connect-a-terminal-and-cover-through-a-loose-cable). A live feed, an existing usable cable pair or a verified route through another controller takes priority over construction. The missing cable and its neighbor must both fit after offline reservations. The placement check uses the same loaded, editable sites and live ports as [NET-004ac](#net-004ac-and-net-003ag).
+
+For a bound device with no recorded break, the server confirms the split again after checking the route. The first address is the only verified placement site, the second is the loose cable. After placement, both cables exist and the next inspection gives only the binding order. Once the first cable is bound, only the second address remains. Each bind still requires a separate authorized interaction. Neither endpoint needs to be rebound.
+
 ## NET-003ah and NET-003ai
 
 After an authorized `NO_PATH` on a loose Data Cable, look for a usable existing cable on the selected network before suggesting another MK I for a verified repair. Otherwise check for [one empty placement site](#net-004ac-and-net-003ag) on an open port. Both the clicked cable and the new one must fit. Offline reservations count toward the limit. After placement, inspecting the same cable gives the normal binding order.

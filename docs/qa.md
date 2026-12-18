@@ -109,6 +109,12 @@ Exercise [NET-003x and NET-003y](forge-integration.md#net-003x-and-net-003y) wit
 2. On each RU/EN/DE client, require `GTIE PASS: localized isolated cable` and `GTIE PASS: localized isolated terminal`. Sneak-right-click the upper block, retry the lower one and confirm the original target UUID.
 3. Require `GTIE PASS: isolated CABLE manual release and retry` and the corresponding TERMINAL marker in both environments. Free slots must go from 0 to 1 to 0. Check all offline declarations, the live terminal's sensor reading and the stopped client's saved inventories.
 
+### Connect a terminal and cover through a loose cable
+
+In the dedicated tool smoke test, a new terminal and the WEST Monitoring Cover of an MV Macerator touch the same unbound cable. Inspect both with the running MK I selected. Two possible sites, a protected site or only one free cable slot must hide the placement address. With one usable site and two slots, verify the empty position first and the existing cable second. Place one cable, check that the advice changes to binding, bind from the controller outward and then bind both devices. Require `GTIE PASS: terminal and WEST cover located upstream gap` and a fresh IDLE page with the machine's EU and capacity.
+
+Unbind the cable beside the devices and remove the other before the next traversal. With access denied, expect only the split report. Restore access, inspect each device and follow the two addresses. No disconnected reading may retain EU. Check that only one address remains after the first bind. The second must restore the original terminal and sensor with fresh EU. Require `GTIE PASS: endpoint repair across loose cable`.
+
 ### Repair from either side of an isolated cable branch
 
 For [NET-003ah and NET-003ai](forge-integration.md#net-003ah-and-net-003ai), inspect the loose end of a line with two possible sites. Check that an existing loose cable beats an empty alternative. With one site left, a single free slot, denied access, a closed port or a reserved face must suppress the placement hint. Place one cable at the suggested address, bind both cables in order and connect the terminal. Require `GTIE PASS: loose cable gap` with the WEST reading.
