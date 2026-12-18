@@ -817,11 +817,22 @@ Dev dedicated with BQ passed 04:42–04:45 UTC with a simulated owner and suppli
 
 JDK 21 passed 800 network and 13 milestone assertions plus 18 Minecraft chat serialization cases in EN/RU/DE. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and inspection of both JARs. About 53 MiB remained.
 
+## Finding the MK I from a machine with an empty selection · 18 December 2026
+
+Previous [39c02b6](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/39c02b624a4213dd3b978c258944e22bddf137fb) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50227249068) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50227253620). Both subtasks passed [focused checks](qa.md#find-the-first-monitoring-cover-face) in [db59a66](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/db59a6641c6395545cf8a4e0bf69f2a0b580da54) for draft #12. Keep #3, #4 and #9 open. Verify both CI events on the published head.
+
+- **NET-004ag**. Inspecting a bare MV Macerator gave the unique running MK I, loose cable and NORTH in order. The owner selected the controller, bound the cable and installed one cover.
+- **NET-004ah**. With that cover hidden behind the cable, a fresh session located NORTH and the MK I. The cable step disappeared after binding. Manual cover binding produced a live IDLE reading with matching EU and capacity.
+
+Dev dedicated with BQ passed 05:42–05:45 UTC. The first attempt injected power too early in the fixture. GT enables inputs after tick 20, so the test now waits 25 ticks. Protected feeds and controllers, full cable or sensor slots and competing running controllers hid the route. Inspections preserved EU, tool, chunks, selection and bindings. Seven recipes and twelve BQ tasks passed. Server stopped and port released. Simulated owner sessions and supplied items only. Last integrated restart on 7de0baf on 17 December. Client rendering and authenticated reconnect remain open.
+
+JDK 21 passed 12 Minecraft chat serialization cases in EN/RU/DE. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and inspection of both JARs. Unchanged domain sources use the JDK 21 CI check. Save and packet formats unchanged. About 51 MiB remained.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004ag · locate a controller before installing a cover after reconnect** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). With no MK I selected, a bare machine currently needs a bound cable for controller lookup. If its only connection is a loose cable with a live input, identify the single accessible running MK I with room for the cable and sensor. Give its address, the cable and the cover face in order. Verify that ambiguity and denied joins reveal no controller, then select it manually, bind, install and obtain a fresh reading.
+**NET-003al · locate the required cable from a new terminal with no controller selected** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). Initial terminal lookup currently drops the cable address from a verified route. Give the unique MK I and loose cable in binding order. Keep direct and existing links unchanged. Hide ambiguous, protected or reserved routes. Check that lookup leaves the selection empty, then select, bind and read a live terminal page. Include the EN/RU/DE client lookup checks in the next game batch.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
