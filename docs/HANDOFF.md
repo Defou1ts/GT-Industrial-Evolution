@@ -1,4 +1,4 @@
-# Codex handoff — 2026-12-17
+# Codex handoff — 2026-12-18
 
 Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 1.0 first. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
@@ -861,13 +861,16 @@ Previous [53c5cf3](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/53
 
 JDK 21 passed 850 network and 13 milestone assertions. The first build lacked the new format argument in AssetTest. [acce769](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/acce769170a4094d99068818691328222f872cb9) added that check without changing game inputs. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. No server, wire or save changes. Last dev dedicated with BQ on c4736dd at 06:36–06:38 UTC. Last integrated restart on 7de0baf on 17 December.
 
+## Owner readiness · 18 December 2026
+
+- **QUEST-001c complete** at 1bf86ed + 8a7871a. [Prepare a stopped backup](questbook.md#quest-001c) to play twelve localized MV quests. An initial pack update erased the line after BQ loaded it. Preparation now refuses the [reset conditions](qa.md#keeping-the-mv-chapter-after-startup), repeat installs and conflicts. 45 Python tests, 850 + 13 domain assertions, clean Gradle checks, 26 JUnit and both JAR inspections passed. Push and PR CI passed 6/6 on e052f5e. Check the pending branch head next run.
+- **Dedicated, no player** 09:48–09:49 and 09:52–09:54 UTC. Official GTNH 2.9.0 + GTNL 0.2.7, 1bf86ed JAR and 8a7871a preparation on a copy from 4eca4d0. Saved 4,019 quests in 50 lines through cold restart, preserving all 4,007 originals, 49 lines, settings, eight GTIE mappings, backup and pack defaults. 44 pack errors remain in the last log, none naming GTIE, BQ or GTNL. Server stopped.
+- **Dev only** EN/RU/DE client verified all 26 chapter strings and 15 links. At 09:52 UTC a populated integrated Survival copy from 30e4870 reopened on 8a7871a with 21 nodes, matching owner, inventory, network file and 12 completions. Supplies were scripted.
+- **QA-001b open**. [Client archive checked](qa.md#gtnh-290-with-gtnl), only 53 MiB free, no installed full client or authorized owner session. Full login, personal progression and loaded TPS remain unverified. Keep v0.2 gated.
+
 ## Next
 
-Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
-
-**NET-003an · diagnose a stopped MK I from a connected Data Cable** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). The Configuration Tool currently confirms the link and local connections. Give the owner a way to locate the selected controller and distinguish a disabled MK I from insufficient EU while tracing that cable. Preserve the existing split and repair paths. Check EN/RU/DE, selection and access changes, refill and unchanged balances on isolated fixtures.
-
-QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
+**CONTENT-001a / QUEST-001b** — verify the first Survival craft and credit on an isolated full pack with space and an authorized launcher. Check NEI, gather ingredients, assemble two Data Transceivers at LV and verify credit after reconnect. Continue through physical GT power, linking, actual readings, power loss and recovery, populated backup upgrade, restart and TPS with the owner. While login is blocked prioritize DATA-001b interrupted saves on disposable copies. Defer NET-003an cable diagnostics until first-use blockers are resolved.
 
 ## Batched QA queue
 
