@@ -109,6 +109,12 @@ Prefer a reachable cable bound to that MK I. If only a loose cable qualifies, ch
 
 With no selection, use only installed cables already bound to a running MK I. Verify each cable against its saved declaration and loaded tile. Check edit access to the controller and reserve no slots. Multiple contacts with one eligible controller give one suggestion. Two eligible controllers suppress the suggestion. The lookup leaves the selection empty.
 
+## NET-004ac and NET-003ag
+
+When no existing cable qualifies for the first cover, check the six neighboring positions for one missing Data Cable. A new terminal uses the same check after the selected MK I returns `NO_PATH`, subject to existing controller and loose cable guidance. Require an unreserved terminal or a free, installable sensor face. Selection, owner, power, topology and capacity checks apply to both steps.
+
+Only consider loaded air below the top layer. Check edit permissions, Minecraft placement and collision rules, whole-block availability across the save and a reachable controller or cable port on the same network. Verify the feed against its live tile. A second usable site suppresses the hint. Multiple feeds into one site are fine. This click creates no cable, identity or reservation. Placement and each bind still run their normal server checks.
+
 ## NET-004i
 
 With the MK I selected, inspect a linked cover at the machine edge. The owner sees the state and exact stored EU and capacity from the same immutable network sample as the terminal. The first face in the reply identifies that sensor. A genuine zero is visible. Only ACTIVE and IDLE carry readings. A sample aged 100 server ticks remains valid, while age 101 hides the values. Inspection cannot renew the sample, poll a machine or count toward BQ telemetry. The separate center diagnostic still reads the local machine directly.

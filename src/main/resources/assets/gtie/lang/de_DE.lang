@@ -92,6 +92,7 @@ gtie.tool.terminal_bound=Terminal verbunden.
 gtie.tool.terminal_unbound=Terminal getrennt.
 gtie.tool.terminal_rejected=Prüfe Besitzer und Verbindung. Pro Netz sind vier Terminals möglich.
 gtie.tool.terminal_cable=Kein Weg zum MK I. Prüfe das unverbundene Datenkabel bei %s. Verbinde die Kabel vom MK I aus und versuche es am Terminal erneut.
+gtie.tool.terminal_gap=Platziere ein Datenkabel bei %s und verbinde es mit dem ausgewählten MK I. Verbinde anschließend dieses Terminal.
 gtie.tool.cable_first=Verbinde zuerst das Datenkabel bei %s und dann dieses Kabel.
 gtie.tool.terminal_pair=Verbinde zuerst das Datenkabel bei %s und dann das bei %s. Verbinde danach dieses Terminal.
 gtie.tool.sensor_pair=Verbinde zuerst das Datenkabel bei %s und dann das bei %s. Versuche es danach erneut an der Abdeckung.

@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
@@ -258,8 +259,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return NetworkSavedData
             .routeFor(player.worldObj, player.getUniqueID(), node, cable, (candidate, source, side, conductor) -> {
                 MTEIndustrialController root = accessibleController(player, stack, candidate);
-                if (root == null || root == selected || !accessibleJoin(player, stack, root, source, side, conductor))
-                    return false;
+                if (root == null || root == selected
+                    || !accessibleJoin(player, stack, root, source.pos, side, conductor)) return false;
                 // A new cable could extend many networks. Recommend switching only for a proven repair.
                 return selected == null || node.kind != Kind.CABLE || reconnects(player, stack, root, source, side);
             });
@@ -321,17 +322,17 @@ public final class ConfigurationTool extends ServerInteractionItem {
         UUID actor = player.getUniqueID();
         for (Face face : Face.values()) {
             Node feed = selected.cableFeed(actor, cable, face);
-            if (feed != null && accessibleJoin(player, stack, selected, cable, face, feed)) return true;
+            if (feed != null && accessibleJoin(player, stack, selected, cable.pos, face, feed)) return true;
         }
         return false;
     }
 
     private static boolean accessibleJoin(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
-        Node source, Face face, Node feed) {
+        Pos source, Face face, Node feed) {
         World world = player.worldObj;
         ForgeDirection opposite = ForgeDirection.getOrientation(face.ordinal())
             .getOpposite();
-        return editable(player, world, source.pos, face.ordinal(), stack)
+        return editable(player, world, source, face.ordinal(), stack)
             && editable(player, world, feed.pos, opposite.ordinal(), stack)
             && liveNeighbor(world, player.getUniqueID(), selected, feed, opposite);
     }
@@ -376,7 +377,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
             player.addChatComponentMessage(routeMessage(terminal, route));
             return true;
         }
-        if (last == null) return false;
+        if (last == null) {
+            if (!terminal || !NetworkSavedData.unreserved(player.worldObj, endpoint)) return false;
+            // adjacentCable also returns null for multiple loose cables. Never bypass a usable one.
+            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+                Node loose = unboundNeighbor(player, stack, endpoint, side, true);
+                if (loose != null && hasFeed(player, stack, selected, loose)) return false;
+            }
+            ForgeDirection gap = uniqueCableGap(
+                player,
+                stack,
+                selected,
+                endpoint.pos,
+                side -> (endpoint.faces & side.flag) != 0);
+            return gap != null && tell(player, "gtie.tool.terminal_gap", coordinates(adjacent(endpoint.pos, gap)));
+        }
         FreeSlots slots = selected.freeSlots(player.getUniqueID());
         Node first = firstCable(player, stack, selected, last, slots);
         if (first != null && !first.id.equals(endpoint.id)) return tell(
@@ -480,7 +495,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             player.getUniqueID(),
             cable,
             input,
-            (face, target) -> accessibleJoin(player, stack, root, cable, face, target));
+            (face, target) -> accessibleJoin(player, stack, root, cable.pos, face, target));
     }
 
     private static IChatComponent bindingOption(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
@@ -497,7 +512,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 next,
                 input,
                 last,
-                (face, target) -> accessibleJoin(player, stack, selected, last, face, target)))
+                (face, target) -> accessibleJoin(player, stack, selected, last.pos, face, target)))
                 return new ChatComponentTranslation("gtie.tool.reconnect_pair", faceName(side), coordinates(last.pos));
         }
         return neighborName(next.kind, side);
@@ -731,6 +746,46 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return true;
     }
 
+    private static Pos adjacent(Pos origin, ForgeDirection side) {
+        return new Pos(origin.dimension, origin.x + side.offsetX, origin.y + side.offsetY, origin.z + side.offsetZ);
+    }
+
+    /** Check at most six empty sites. Two feeds into one site still require only one cable. */
+    private static ForgeDirection uniqueCableGap(EntityPlayer player, ItemStack tool, MTEIndustrialController root,
+        Pos origin, Predicate<ForgeDirection> accepts) {
+        World world = player.worldObj;
+        UUID actor = player.getUniqueID();
+        ForgeDirection found = null;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            Pos gap = adjacent(origin, side);
+            // ItemBlock rejects solid blocks in the top layer, even when the site is air.
+            if (gap.y < 0 || gap.y >= 255
+                || !world.blockExists(gap.x, gap.y, gap.z)
+                || world.getBlock(gap.x, gap.y, gap.z) != Blocks.air
+                || !editable(player, world, origin, side.ordinal(), tool)
+                || !accepts.test(side)
+                || !editableOnAllSides(player, tool, gap)
+                || !root
+                    .canFeedNewCable(actor, gap, (input, feed) -> accessibleJoin(player, tool, root, gap, input, feed)))
+                continue;
+            ItemStack item = new ItemStack(GtieMod.dataCable);
+            if (!editable(player, world, gap, side.ordinal(), item) || !world
+                .canPlaceEntityOnSide(GtieMod.dataCable, gap.x, gap.y, gap.z, false, side.ordinal(), player, item))
+                continue;
+            if (found != null) return null;
+            found = side;
+        }
+        return found;
+    }
+
+    private static boolean canInstall(EntityPlayer player, MTEIndustrialController root, BaseMetaTileEntity host,
+        Pos pos, ForgeDirection side) {
+        if (!root.freeSensorFace(player.getUniqueID(), pos, Face.values()[side.ordinal()])) return false;
+        ItemStack cover = new ItemStack(GtieMod.monitoringCover);
+        return editable(player, player.worldObj, pos, side.ordinal(), cover)
+            && MonitoringCover.canPlace(host, side, cover);
+    }
+
     /** Prefer an immediately usable cable over one that needs a separate, manual bind. */
     private static void appendFirstCover(IChatComponent message, EntityPlayer player, Session session, Pos pos,
         BaseMetaTileEntity host) {
@@ -757,10 +812,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 if (root == null) continue;
                 address = network.controllerPosition();
             }
-            if (!root.freeSensorFace(actor, pos, Face.values()[side.ordinal()])) continue;
-            ItemStack cover = new ItemStack(GtieMod.monitoringCover);
-            if (!editable(player, world, pos, side.ordinal(), cover) || !MonitoringCover.canPlace(host, side, cover))
-                continue;
+            if (!canInstall(player, root, host, pos, side)) continue;
             if (cable.boundTo(actor, root) && cable.connected()) {
                 // Without a selection, check all six contacts for a second eligible controller.
                 if (prerequisite != null && selected == null) {
@@ -779,10 +831,22 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     prerequisite = node.pos;
                 }
         }
-        if (candidate == null) return;
+        boolean place = candidate == null;
+        if (place) {
+            if (selected == null) return;
+            candidate = uniqueCableGap(
+                player,
+                tool,
+                selected,
+                pos,
+                side -> canInstall(player, selected, host, pos, side));
+            if (candidate == null) return;
+            prerequisite = adjacent(pos, candidate);
+        }
         message.appendText(" · ");
         if (prerequisite != null) {
-            String key = selected == null ? "gtie.tool.select_at" : "gtie.diagnostic.bind_cable";
+            String key = selected == null ? "gtie.tool.select_at"
+                : place ? "gtie.diagnostic.place_cable" : "gtie.diagnostic.bind_cable";
             message.appendSibling(new ChatComponentTranslation(key, coordinates(prerequisite)))
                 .appendText(" ");
         }

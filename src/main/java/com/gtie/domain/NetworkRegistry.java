@@ -160,6 +160,10 @@ public final class NetworkRegistry {
         return roots.get(network.id()) == network && inBounds(pos) && positions.at(pos, face) == null;
     }
 
+    boolean freeBlock(IndustrialNetwork network, Pos pos) {
+        return roots.get(network.id()) == network && inBounds(pos) && positions.freeBlock(pos);
+    }
+
     private static boolean inBounds(Pos p) {
         return p.y >= 0 && p.y < 256 && p.x >= -30000000 && p.x < 30000000 && p.z >= -30000000 && p.z < 30000000;
     }

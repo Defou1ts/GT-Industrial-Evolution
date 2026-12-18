@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004ac helps you bridge a one-block gap before fitting the first Monitoring Cover. With a running MK I selected, sneak-right-click the center of the machine face. If there is only one usable spot, the Configuration Tool gives the Data Cable coordinates followed by the cover side.
+- NET-003ag helps you connect a new terminal across a one-block gap. Right-click the terminal with the tool to locate the missing Data Cable. Place and bind that cable, then bind the terminal. Both hints support EN/RU/DE.
 - NET-004ab helps you find your MK I after reconnecting. With no controller selected, sneak-right-click the center of a machine face with the Configuration Tool. If only one accessible, powered MK I can take the first Monitoring Cover through an attached Data Cable, you get its coordinates and the installation side. Select the controller yourself.
 - NET-004z helps you fit your first Monitoring Cover. Select a running MK I, then sneak-right-click the center of a machine face with the Configuration Tool. If an accessible Data Cable on that network touches a suitable free face, the tool names the face. Install the cover and bind it yourself.
 - NET-004aa also helps when the cable still needs binding. Follow the cable coordinates first, then inspect the machine again for the installation side. Both hints support EN/RU/DE.

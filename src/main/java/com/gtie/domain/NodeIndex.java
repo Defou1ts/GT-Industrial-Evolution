@@ -31,6 +31,10 @@ final class NodeIndex {
         return slots == null || (node.kind == Kind.SENSOR && slots[Integer.numberOfTrailingZeros(node.faces)] == null);
     }
 
+    boolean freeBlock(Pos pos) {
+        return !positions.containsKey(pos);
+    }
+
     Node at(Pos pos, Face face) {
         Node[] slots = positions.get(pos);
         return slots == null ? null : slots[face.ordinal()];

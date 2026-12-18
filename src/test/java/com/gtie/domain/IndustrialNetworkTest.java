@@ -37,6 +37,42 @@ public final class IndustrialNetworkTest {
         return new Node(UUID.randomUUID(), k, new Pos(d, x, y, 0), faces);
     }
 
+    private static void emptyCableSites() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(owner, root);
+        Node cable = node(Kind.CABLE, 1, 64, 0, Face.WEST.mask() | Face.EAST.mask());
+        Pos gap = cable.pos;
+        n.setPowered(true);
+        check(!n.canFeedNewCable(owner, gap, (side, feed) -> true), "Preview waits for topology");
+        n.beginTopologyTick(1);
+        int before = edits[0];
+        check(n.canFeedNewCable(owner, gap, (side, feed) -> side == Face.WEST && feed == root), "Open port");
+        check(!n.canFeedNewCable(owner, gap, (side, feed) -> false), "Protected feed");
+        check(!n.canFeedNewCable(other, gap, (side, feed) -> true), "Private network");
+        check(!n.canFeedNewCable(owner, new Pos(1, 1, 64, 0), (side, feed) -> true), "Other dimension");
+        n.setPowered(false);
+        check(!n.canFeedNewCable(owner, gap, (side, feed) -> true), "Unpowered controller");
+        check(edits[0] == before && registry.available(cable), "Preview never reserves a site");
+        n.setPowered(true);
+        check(n.bindAdjacentCable(owner, owner, cable) && n.topologyReady(), "Extend the line");
+        Pos next = new Pos(0, 2, 64, 0);
+        check(n.canFeedNewCable(owner, next, (side, feed) -> feed == cable), "Cable feed");
+        check(!n.canFeedNewCable(owner, new Pos(0, 1, 65, 0), (side, feed) -> true), "Closed port");
+        n.setLoaded(cable.id, false);
+        n.beginTopologyTick(2);
+        check(!n.canFeedNewCable(owner, next, (side, feed) -> true), "Unloaded cable");
+        n.setLoaded(cable.id, true);
+        n.beginTopologyTick(3);
+        IndustrialNetwork foreign = registry.activate(other, node(Kind.CONTROLLER, 2, 65, 0, 63));
+        foreign.bind(other, node(Kind.SENSOR, 2, 64, 0, Face.UP.mask()));
+        check(
+            n.connected(cable.id) && !n.canFeedNewCable(owner, next, (side, feed) -> true),
+            "One offline foreign face reserves the block against a new cable");
+    }
+
     private static void liveCables() {
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, Face.EAST.mask());
@@ -108,6 +144,11 @@ public final class IndustrialNetworkTest {
                 throw new AssertionError("Premature cable limit at " + x);
         }
         check(!n.bindAdjacentCable(owner, owner, node(Kind.CABLE, 257, 64, 0, 63)), "Cable cap");
+        n.setPowered(true);
+        for (int i = 0; i < 10 && !n.topologyReady(); i++) n.beginTopologyTick(++tick);
+        check(
+            n.topologyReady() && !n.canFeedNewCable(owner, new Pos(0, 257, 64, 0), (side, feed) -> true),
+            "No placement hint at the cable cap");
         check(
             n.bindEndpoint(owner, owner, node(Kind.CABLE, 257, 64, 0, 63)) == BindResult.FULL,
             "Exhausted cable slots");
@@ -2860,6 +2901,7 @@ public final class IndustrialNetworkTest {
         fullCableRepair();
         endpointRoutes();
         terminalLookup();
+        emptyCableSites();
         liveCables();
         terminalRecovery();
         terminalCableProbe();

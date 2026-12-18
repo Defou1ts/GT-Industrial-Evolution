@@ -264,6 +264,11 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return feed != null && canConfigure(actor) ? feed : null;
     }
 
+    boolean canFeedNewCable(UUID actor, Pos site, BiPredicate<IndustrialNetwork.Face, Node> accessible) {
+        return canConfigure(actor) && getBaseMetaTileEntity().isAllowedToWork()
+            && network.canFeedNewCable(actor, site, accessible);
+    }
+
     boolean reconnects(UUID actor, Node cable, IndustrialNetwork.Face input,
         BiPredicate<IndustrialNetwork.Face, Node> accessible) {
         return canConfigure(actor) && network.reconnects(actor, cable, input, accessible);

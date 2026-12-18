@@ -77,11 +77,17 @@ Continue with the cover and existing links.
 
 ### Find the first Monitoring Cover face
 
+Start NET-004ac with one empty block between the machine and its feed. Deny the feed, the gap and the cover face in turn and test a stone obstruction. Expect only the local diagnostic until the route is clear. Require the placement address followed by NORTH and `GTIE PASS: first cover gap` after placing one loose cable through Forge. Continue with the same machine and cable below.
+
 For NET-004z and NET-004aa, use the dedicated tool fixture. Inspect a bare MV Macerator with the selected running MK I. Block access to the feed, close the cable port toward the machine and deny the NORTH face separately. Require the local reading alone. Restore access and require the loose cable address followed by NORTH. Bind the cable, then protect the MK I and the cable in turn. With access restored the message should give NORTH without the cable step.
 
 Install one cover through the north edge of the top face. Check that the next diagnostic lists the unbound cover, then bind the cover through the same edge and require an IDLE reading. Check inventory, EU, loaded chunks and reservations across inspections. The domain suite covers a full sensor list and offline reservations on another network.
 
 With no selection, check NET-004ab on the same bare machine. The north cable leads to the running MK I and the west cable to an unpowered one. Expect the first controller address and NORTH. Denying access to the first controller must leave just the local reading. Supply the second MK I with 128 EU and repeat with the same unselected tool. Require no address while both qualify. Protect the second controller and expect the first address again.
+
+### Connect a new terminal across a gap
+
+For NET-003ag, try binding the new terminal with two possible cable sites. Block one with stone and protect the other. Both attempts must return only the generic failure. Restore access. Two feeds into the same block must yield exactly one address. Place a single cable there, require the bind hint at that address, then bind the cable and terminal in order. Require `GTIE PASS: terminal gap` after the owner's server container returns the original machine's position, WEST face, IDLE state and EU values.
 
 ### Locate a controller from an unbound cover
 

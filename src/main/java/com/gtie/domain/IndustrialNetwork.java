@@ -328,6 +328,26 @@ public final class IndustrialNetwork {
         return cable != null && cable.kind == Kind.CABLE ? extensionFeed(actor, cable, face) : null;
     }
 
+    /** A newly placed cable opens all six ports. Check the site before it has a tile or UUID. */
+    public boolean canFeedNewCable(UUID actor, Pos site, BiPredicate<Face, Node> accessible) {
+        if (!powered || readyController(actor) == null
+            || site == null
+            || site.dimension != controller.pos.dimension
+            || !hasRoom(Kind.CABLE)
+            || !positions.freeBlock(site)
+            || (registry != null && !registry.freeBlock(this, site))) return false;
+        for (Face side : Face.values()) {
+            Face back = side.opposite();
+            Node feed = positions.at(site.adjacent(side), back);
+            if (feed == null || !feed.conducts() || (feed.faces & back.mask()) == 0 || !reachable.contains(feed.id))
+                continue;
+            boolean allowed = accessible.test(side, feed);
+            if (dirty || !powered || !controllerLoaded()) return false;
+            if (allowed) return true;
+        }
+        return false;
+    }
+
     /** Preview one bindable cable from a verified input. The caller checks live access at the far join. */
     public boolean reconnects(UUID actor, Node cable, Face input, BiPredicate<Face, Node> accessible) {
         if (cableFeed(actor, cable, input) == null || !hasRoom(Kind.CABLE)) return false;
