@@ -839,11 +839,22 @@ Dev dedicated with a simulated owner and BQ passed 06:36–06:38 UTC, seven reci
 
 JDK 21 passed 817 network and 13 milestone assertions. Clean Gradle 9.3.1 with JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. Save and packet formats unchanged. All game processes stopped. About 55 MiB remained.
 
+## Charge searches in the MV terminal · 18 December 2026
+
+Previous [826ead4](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/826ead4383f27e4d304687567d4cbb01e841b900) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50242878871) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50242886400). Both [charge shortcuts](forge-integration.md#gui-001ab-and-gui-001ac) completed in [53ec6e3](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/53ec6e3556c6622eb3b793c9cb0534581445deaf) for draft #12. Keep #6 and #9 open. Check both CI events on the published head.
+
+- **GUI-001ab**. Right-clicking 0 EU on page two with NORTH selected returned both empty machines across the network. Right-clicking `x` restored NORTH and page two. After reopening the filter and supplying 128 EU only one match remained. Power loss left no false matches.
+- **GUI-001ac**. Right-clicking 128 EU in a single-address result ranked all 17 machines by charge, empty first. Returning restored the X search and its sole result. A changed reading, a zero-capacity buffer or the same global query cannot trigger a shortcut.
+
+Integrated Survival 07:38–07:49 UTC with supplied items and scripted controls. [Pages](qa.md#searching-across-two-pages) passed RU/DE/EN with matching inventories, owner, 36 node identities, 17 covers and balances per save. EN rejected old clicks after 5156 ms without updates and recovered after 25 withheld pages. DE rejected them at ages 101–117 ticks on five STALE pages. Both quartz recipes finished. Known dev logs still include 122 missing textures and GT-ERR-01 for IC2 rubber. All game processes stopped.
+
+JDK 21 passed 830 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 26 JUnit tests, reobfuscation and both JAR inspections. No server, protocol or save changes. Last dev dedicated with BQ on c4736dd at 06:36–06:38 UTC. Last integrated restart on 7de0baf on 17 December. About 55 MiB free. Full-pack owner acceptance remains open.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001ab · find empty machines from a live terminal reading** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). EU cells currently show a tooltip only. Let the player right-click a live 0 EU reading with positive capacity to open the existing Empty buffer filter, then return to the previous query and page. Check EN/RU/DE, changed rows, interrupted updates and readings that expired or refilled before the click. Keep server authorization and the existing wire format.
+**GUI-001ad · locate a stopped controller from a NO_POWER row** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). A machine row currently gives generic power advice. Let the owner locate the responsible MK I directly from that row and copy its verified address. Distinguish disabled input from a shortage and show the EU missing for the next tick. Keep the existing right-click state filter and READY waiting hint. Verify EN/RU/DE, a refill before the click and no address after interruption. Use only current authorized data.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
