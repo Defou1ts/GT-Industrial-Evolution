@@ -145,9 +145,11 @@ public final class AssetTest {
                     || key.equals("gtie.tool.cable_split")
                     || key.equals("gtie.tool.terminal_split")
                     || key.equals("gtie.tool.repair_one")
+                    || key.equals("gtie.tool.repair_gap")
                     || key.equals("gtie.tool.terminal_cable")
                     || key.equals("gtie.tool.terminal_gap")
                     || key.equals("gtie.tool.cable_first")
+                    || key.equals("gtie.tool.cable_gap")
                     || key.equals("gtie.tool.sensor_shortfall")
                     || key.equals("gtie.tool.sensor_cable")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")

@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003ah helps you extend a line across one empty block. Select a running MK I and use the Configuration Tool on the loose Data Cable. If two cable slots are free, the tool can show where to place and bind the missing cable before binding the one you clicked. A usable existing cable takes priority.
+- NET-003ai helps you repair a disconnected branch when the original break is unknown. Inspect the bound cable with the tool. If a single new cable can restore the link, the tool gives its position. Bind the replacement once. The branch and terminal keep their bindings. Both hints support EN/RU/DE.
 - NET-004ac helps you bridge a one-block gap before fitting the first Monitoring Cover. With a running MK I selected, sneak-right-click the center of the machine face. If there is only one usable spot, the Configuration Tool gives the Data Cable coordinates followed by the cover side.
 - NET-003ag helps you connect a new terminal across a one-block gap. Right-click the terminal with the tool to locate the missing Data Cable. Place and bind that cable, then bind the terminal. Both hints support EN/RU/DE.
 - NET-004ab helps you find your MK I after reconnecting. With no controller selected, sneak-right-click the center of a machine face with the Configuration Tool. If only one accessible, powered MK I can take the first Monitoring Cover through an attached Data Cable, you get its coordinates and the installation side. Select the controller yourself.

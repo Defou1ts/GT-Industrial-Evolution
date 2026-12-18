@@ -78,7 +78,8 @@ public final class ToolSmoke {
     private int setupStep, gapStep, extensionStep, diagnosticStep, coverStep, routeStep;
     private Tester lookupPlayer, selectingPlayer, terminalPlayer;
     private Tester installer, coverLookup;
-    private int installStep, terminalGapStep;
+    private int installStep, terminalGapStep, cableGapStep;
+    private Object isolatedBinding;
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
     private int slotStep;
@@ -260,6 +261,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && ++terminalGapStep <= 32) {
             if (terminalGapStep % 4 == 0) checkTerminalGap(terminalGapStep / 4);
+            return false;
+        }
+        if (ticks == 53 && ++cableGapStep <= 72) {
+            if (cableGapStep % 4 == 0) checkCableGap(cableGapStep / 4);
             return false;
         }
         if (ticks == 53 && faceStep == 16 && ++diagnosticStep <= 8) {
@@ -1480,6 +1485,129 @@ public final class ToolSmoke {
             System.out
                 .println("GTIE PASS: terminal gap ambiguous, protected, two feeds, manual placement and live page");
         }
+    }
+
+    /** Build a branch over an empty site, then interrupt two links before the graph can settle. */
+    private void checkCableGap(int step) {
+        UUID actor = installer.getUniqueID();
+        Pos gap = new Pos(world.provider.dimensionId, x + 1, Y, z - 1);
+        String address = gap.x + " " + Y + " " + gap.z;
+        int end = z - 2;
+        if (step == 1) {
+            place(new ItemStack(GtieMod.dataCable), gap.x, end);
+            place(new ItemStack(GtieMod.terminal), gap.x, z - 3);
+            place(new ItemStack(GtieMod.dataCable), x + 2, gap.z);
+            require(root.bindCable(actor, new Pos(gap.dimension, x + 2, Y, gap.z)), "alternative input");
+            return;
+        }
+        DataCableTile last = DataCableTile.loadedAt(world, gap.x, Y, end);
+        TerminalTile tile = (TerminalTile) NetworkTile.loadedAt(world, gap.x, Y, z - 3, Kind.TERMINAL);
+        if (step <= 7) {
+            checkLooseGap(step, last, gap);
+            require(
+                last.binding() == null && tile.binding() == null && world.isAirBlock(gap.x, Y, gap.z),
+                "preview reserved or placed a cable");
+        } else if (step == 8) {
+            checkRouteHint(installer, gap.x, end, "gtie.tool.cable_gap", address);
+            placeGapCable(NORTH);
+            require(world.setBlockToAir(x + 2, Y, end), "clear obstruction");
+        } else if (step == 9) checkRouteHint(installer, gap.x, end, "gtie.tool.cable_first", address);
+        else if (step == 10 || step == 17) clickAt(installer, gap.x, gap.z, false, "gtie.tool.bound", 0.5F, 0.5F);
+        else if (step == 11) clickAt(installer, gap.x, end, false, "gtie.tool.bound", 0.5F, 0.5F);
+        else if (step == 12) clickAt(installer, gap.x, z - 3, false, "gtie.tool.terminal_bound", 0.5F, 0.5F);
+        else if (step == 13) {
+            new TerminalSmoke(installer, stranger, tile).checkUnfilteredPage(State.IDLE, machine(), WEST);
+            installer.openContainer = installer.inventoryContainer;
+            isolatedBinding = last.binding();
+            branchBinding = tile.binding();
+            require(
+                last.connected() && tile.connected()
+                    && world.setBlockToAir(gap.x, Y, gap.z)
+                    && world.setBlockToAir(x + 2, Y, gap.z),
+                "interrupt two links");
+            System.out.println("GTIE PASS: loose cable gap, existing cable preferred, two binds and live terminal");
+        } else if (step <= 16) {
+            if (step == 14) installer.protectedBlock = gap;
+            long charge = controller.getStoredEU();
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            ItemStack tool = installer.getHeldItem()
+                .copy();
+            clickAt(
+                installer,
+                gap.x,
+                end,
+                false,
+                step == 14 ? "gtie.tool.link_split" : step == 15 ? "gtie.tool.repair_gap" : "gtie.tool.repair_one",
+                0.5F,
+                0.5F);
+            installer.protectedBlock = null;
+            require(
+                java.util.Arrays.equals(installer.args, step == 14 ? new Object[0] : new Object[] { address })
+                    && !tile.connected()
+                    && !last.connected()
+                    && last.binding() == isolatedBinding
+                    && tile.binding() == branchBinding
+                    && charge == controller.getStoredEU()
+                    && chunks == world.getChunkProvider()
+                        .getLoadedChunkCount()
+                    && ItemStack.areItemStacksEqual(tool, installer.getHeldItem())
+                    && root.freeSlots(actor).cables == 253,
+                "private placement guidance preserves the split");
+            if (step == 15) placeGapCable(NORTH);
+        } else {
+            require(
+                last.binding() == isolatedBinding && tile.binding() == branchBinding
+                    && last.connected()
+                    && tile.connected(),
+                "original branch reconnected");
+            new TerminalSmoke(installer, stranger, tile).checkUnfilteredPage(State.IDLE, machine(), WEST);
+            installer.openContainer = installer.inventoryContainer;
+            require(
+                world.setBlockToAir(gap.x, Y, z - 3) && world.setBlockToAir(gap.x, Y, end)
+                    && world.setBlockToAir(gap.x, Y, gap.z)
+                    && root.freeSlots(actor).cables == 254,
+                "clear cable branch");
+            System.out.println("GTIE PASS: bound branch gap, protected, one replacement and same live terminal");
+        }
+    }
+
+    private void checkLooseGap(int step, DataCableTile last, Pos gap) {
+        IndustrialNetwork network = near.network();
+        UUID actor = installer.getUniqueID();
+        int end = last.zCoord;
+        if (step == 3) {
+            // One usable existing cable and one empty alternative.
+            place(new ItemStack(GtieMod.dataCable), x + 2, end);
+            checkRouteHint(installer, gap.x, end, "gtie.tool.cable_first", (x + 2) + " " + Y + " " + end);
+            require(
+                world.setBlockToAir(x + 2, Y, end) && world.setBlock(x + 2, Y, end, Blocks.stone),
+                "close alternative");
+            return;
+        }
+        if (step == 4) {
+            java.util.List<Node> reserved = SlotRecoverySmoke.fillCables(network);
+            network.unbind(actor, reserved.remove(reserved.size() - 1).id);
+            require(network.topologyReady() && root.freeSlots(actor).cables == 1, "one cable slot");
+            checkRouteHint(installer, gap.x, end, "gtie.tool.no_path");
+            for (Node node : reserved) network.unbind(actor, node.id);
+            return;
+        }
+        if (step == 5) installer.protectedBlock = gap;
+        NBTTagCompound original = new NBTTagCompound();
+        if (step == 6) {
+            last.writeToNBT(original);
+            NBTTagCompound closed = (NBTTagCompound) original.copy();
+            closed.getCompoundTag("gtieCable")
+                .setInteger("faces", NORTH.flag);
+            last.readFromNBT(closed);
+        }
+        UUID reservation = UUID.randomUUID();
+        if (step == 7) network.bind(actor, new Node(reservation, Kind.SENSOR, gap, Face.DOWN.mask()));
+        checkRouteHint(installer, gap.x, end, "gtie.tool.no_path");
+        installer.protectedBlock = null;
+        if (step == 6) last.readFromNBT(original);
+        if (step == 7) network.unbind(actor, reservation);
     }
 
     private void checkFirstCover(int step) {

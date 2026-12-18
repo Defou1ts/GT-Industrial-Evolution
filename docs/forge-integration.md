@@ -167,6 +167,12 @@ Inspect a connected Data Cable to see **Ready to bind** after its current links.
 
 Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
 
+## NET-003ah and NET-003ai
+
+After an authorized `NO_PATH` on a loose Data Cable, look for a usable existing cable on the selected network before suggesting another MK I for a verified repair. Otherwise check for [one empty placement site](#net-004ac-and-net-003ag) on an open port. Both the clicked cable and the new one must fit. Offline reservations count toward the limit. After placement, inspecting the same cable gives the normal binding order.
+
+On a bound branch, keep a verified break location or an existing repair route first. If the controller confirms a split with no pending cable rejoin, the tool can identify a single site beside the isolated node that reaches a live port. This needs one free cable slot. The position describes a possible repair without attributing the break to that block. All actions remain manual.
+
 ## NET-003ae and NET-003af
 
 At the cable limit, use the Configuration Tool on an unbound replacement. An [isolated cable](qa.md#recover-a-cable-or-terminal-slot) on the selected network still takes priority. Otherwise a completed traversal allows the [single-cable repair lookup](#net-003aa-and-net-003ab) on other owned controllers. It requires one eligible MK I with a free slot, a live feed and an accessible disconnected member. A plain extension cannot qualify. Select that MK I explicitly and bind the replacement.

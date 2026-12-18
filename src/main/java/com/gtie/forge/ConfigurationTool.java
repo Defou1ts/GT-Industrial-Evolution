@@ -143,13 +143,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         if (member.binding() == null && endpointPathHint(player, stack, selected, node)) return true;
                         return tell(player, "gtie.tool.no_path");
                     }
-                    if (member.binding() == null) {
-                        Route repair = eligibleRoute(player, stack, node, null, selected);
-                        if (repair != null)
-                            return tell(player, "gtie.tool.repair_controller", coordinates(repair.controller));
-                    }
-                    Node first = firstCable(player, stack, selected, node);
-                    if (first != null) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
+                    if (member.binding() == null && cablePathHint(player, stack, selected, node)) return true;
                     return tell(player, "gtie.tool.no_path");
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
@@ -297,11 +291,20 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return tell(player, "gtie.tool.sensor_cable", coordinates(target));
     }
 
-    /** Only suggest an order if both new cables fit and exactly one neighbor can close the gap. */
-    private static Node firstCable(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node last) {
-        return firstCable(player, stack, selected, last, selected.freeSlots(player.getUniqueID()));
+    private static boolean cablePathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Node cable) {
+        FreeSlots slots = selected.freeSlots(player.getUniqueID());
+        Node first = firstCable(player, stack, selected, cable, slots);
+        if (first != null) return tell(player, "gtie.tool.cable_first", coordinates(first.pos));
+        Route repair = eligibleRoute(player, stack, cable, null, selected);
+        if (repair != null) return tell(player, "gtie.tool.repair_controller", coordinates(repair.controller));
+        // The clicked cable needs its own slot in addition to the missing one.
+        if (slots == null || slots.cables < 2 || !NetworkSavedData.unreserved(player.worldObj, cable)) return false;
+        Pos site = placementSite(player, stack, selected, cable);
+        return site != null && tell(player, "gtie.tool.cable_gap", coordinates(site));
     }
 
+    /** Only suggest an order if both new cables fit and exactly one neighbor can close the gap. */
     private static Node firstCable(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, Node last,
         FreeSlots slots) {
         UUID actor = player.getUniqueID();
@@ -379,18 +382,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
         if (last == null) {
             if (!terminal || !NetworkSavedData.unreserved(player.worldObj, endpoint)) return false;
-            // adjacentCable also returns null for multiple loose cables. Never bypass a usable one.
-            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-                Node loose = unboundNeighbor(player, stack, endpoint, side, true);
-                if (loose != null && hasFeed(player, stack, selected, loose)) return false;
-            }
-            ForgeDirection gap = uniqueCableGap(
-                player,
-                stack,
-                selected,
-                endpoint.pos,
-                side -> (endpoint.faces & side.flag) != 0);
-            return gap != null && tell(player, "gtie.tool.terminal_gap", coordinates(adjacent(endpoint.pos, gap)));
+            Pos site = placementSite(player, stack, selected, endpoint);
+            return site != null && tell(player, "gtie.tool.terminal_gap", coordinates(site));
         }
         FreeSlots slots = selected.freeSlots(player.getUniqueID());
         Node first = firstCable(player, stack, selected, last, slots);
@@ -465,10 +458,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
         UUID actor = player.getUniqueID();
         IndustrialNetwork network = NetworkSavedData.declared(player.worldObj, actor, endpoint);
         if (network == null || !selected.serves(network) || !network.confirmedSplit(actor, endpoint)) return fallback;
-        Node last = adjacentCable(player, stack, endpoint);
-        if (last == null) return fallback;
         FreeSlots slots = network.freeSlots(actor);
         if (slots == null || slots.cables == 0) return fallback;
+        Node last = adjacentCable(player, stack, endpoint);
+        if (last == null) {
+            Pos site = placementSite(player, stack, selected, endpoint);
+            if (site == null || !network.confirmedSplit(actor, endpoint)) return fallback;
+            return new ChatComponentTranslation("gtie.tool.repair_gap", coordinates(site));
+        }
         if (hasFeed(player, stack, selected, last))
             return new ChatComponentTranslation("gtie.tool.repair_one", coordinates(last.pos));
         Node first = firstCable(player, stack, selected, last, slots);
@@ -748,6 +745,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     private static Pos adjacent(Pos origin, ForgeDirection side) {
         return new Pos(origin.dimension, origin.x + side.offsetX, origin.y + side.offsetY, origin.z + side.offsetZ);
+    }
+
+    private static Pos placementSite(EntityPlayer player, ItemStack tool, MTEIndustrialController root, Node endpoint) {
+        // Both firstCable and adjacentCable can return null for competing loose cables.
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            Node loose = unboundNeighbor(player, tool, endpoint, side, true);
+            if (loose != null && hasFeed(player, tool, root, loose)) return null;
+        }
+        ForgeDirection gap = uniqueCableGap(
+            player,
+            tool,
+            root,
+            endpoint.pos,
+            side -> (endpoint.faces & side.flag) != 0);
+        return gap == null ? null : adjacent(endpoint.pos, gap);
     }
 
     /** Check at most six empty sites. Two feeds into one site still require only one cable. */

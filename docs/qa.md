@@ -111,6 +111,10 @@ Exercise [NET-003x and NET-003y](forge-integration.md#net-003x-and-net-003y) wit
 
 ### Repair from either side of an isolated cable branch
 
+For [NET-003ah and NET-003ai](forge-integration.md#net-003ah-and-net-003ai), inspect the loose end of a line with two possible sites. Check that an existing loose cable beats an empty alternative. With one site left, a single free slot, denied access, a closed port or a reserved face must suppress the placement hint. Place one cable at the suggested address, bind both cables in order and connect the terminal. Require `GTIE PASS: loose cable gap` with the WEST reading.
+
+Remove two links before traversal settles. Protect the gap, restore access and probe the same isolated cable again. Expect the placement address, then a bind instruction after placement. Bind only the replacement. Require `GTIE PASS: bound branch gap` with the original cable and terminal bindings and a fresh terminal page. Compare EU, inventory and loaded chunk counts across probes.
+
 For [NET-003af](forge-integration.md#net-003ae-and-net-003af), inspect the connected cable before binding either replacement. Require `GTIE PASS: upstream cable shows` on dedicated. Protect the far join and check that only the ordinary extension remains. On RU/EN/DE clients select the original MK I and require `GTIE PASS: localized upstream pair` with EAST and the upper cable position. Verify zero EU and no sample until the repair. Bind both in order, then verify the original terminal and cover, a fresh IDLE sample and 48 EU remaining from 128 EU after five paid ticks.
 
 For [NET-003v and NET-003w](forge-integration.md#net-003v-and-net-003w), use the dedicated tool smoke and the basic [Survival placement](#survival-client-placement) profile.
