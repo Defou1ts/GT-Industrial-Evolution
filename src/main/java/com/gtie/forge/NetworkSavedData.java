@@ -54,6 +54,11 @@ public final class NetworkSavedData extends WorldSavedData {
         return registry == null ? null : registry.find(actor, node);
     }
 
+    static Node offlineController(World world, UUID actor, Node replacement) {
+        NetworkRegistry registry = existing(world);
+        return registry == null ? null : registry.offlineController(actor, replacement);
+    }
+
     static NetworkRegistry.Route routeFor(World world, UUID actor, Node candidate, Node cable, Supplier<Node> upstream,
         NetworkRegistry.RouteAccess access) {
         NetworkRegistry registry = existing(world);

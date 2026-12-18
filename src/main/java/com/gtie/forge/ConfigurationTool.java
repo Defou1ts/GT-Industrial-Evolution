@@ -46,6 +46,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
         long nextUse;
         Replacement replacement;
+        MTEIndustrialController.Recovery recovery;
         long confirmUntil;
         UUID lastMissing;
         Pos root;
@@ -75,11 +76,20 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.nextUse = now + INTERVAL;
         Replacement pending = session.replacement;
         session.replacement = null;
+        MTEIndustrialController.Recovery recovery = session.recovery;
+        session.recovery = null;
         boolean confirming = player.isSneaking() && pending != null
             && (now <= session.confirmUntil || pending.candidate.pos.equals(pos));
         if (root == null || !diagnostic) session.lastMissing = null;
         if (root != null && !diagnostic) session.selection = null;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
+        if (recovery != null && player.isSneaking() && (now <= session.confirmUntil || pos.equals(session.root))) {
+            boolean restored = root != null && pos.equals(session.root)
+                && now <= session.confirmUntil
+                && editable(player, world, pos, session.face, stack)
+                && root.recover(player.getUniqueID(), recovery);
+            return tell(player, restored ? "gtie.tool.controller_restored" : "gtie.tool.replacement_cancelled");
+        }
         if (diagnostic && !(sensor && confirming)) return diagnose(player, world, machine, pos, side, session);
         if (sensor && (!player.getUniqueID()
             .equals(machine.getOwnerUuid()) || !editable(player, world, pos, face.ordinal(), stack)))
@@ -87,7 +97,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
         UUID actor = player.getUniqueID();
         if (root != null) {
             FreeSlots slots = root.freeSlots(actor);
-            if (slots == null) return tell(player, "gtie.tool.denied");
+            if (slots == null) {
+                session.recovery = root.offerRecovery(actor);
+                if (session.recovery == null) return tell(player, "gtie.tool.denied");
+                session.root = pos;
+                session.face = side;
+                session.confirmUntil = now + CONFIRM_TICKS;
+                return tell(player, "gtie.tool.recover_controller");
+            }
             session.root = pos;
             session.face = side;
             session.selection = new WeakReference<>(root);

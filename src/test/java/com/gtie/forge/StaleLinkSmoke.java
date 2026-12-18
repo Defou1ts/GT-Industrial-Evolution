@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.io.IOException;
 import java.util.UUID;
 
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
@@ -18,6 +19,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 
+import gregtech.api.GregTechAPI;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 /** Preserve the real placed blocks but simulate a registry one replacement behind the chunks. */
@@ -25,7 +27,10 @@ final class StaleLinkSmoke {
 
     private final WorldServer world;
     private final IndustrialNetwork network;
-    private final BaseMetaTileEntity controller;
+    private BaseMetaTileEntity controller;
+    private IndustrialNetwork saved;
+    private UUID replacementId;
+    private int replacementTicks;
     private final FakePlayer player;
     private final NetworkTile cable, terminal;
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
@@ -88,7 +93,8 @@ final class StaleLinkSmoke {
         return old;
     }
 
-    boolean tick() {
+    boolean tick() throws IOException {
+        if (saved != null) return recoverController();
         check(!controller.isActive() && controller.getStoredEU() == 8176, "unexpected debit");
         if (ticks++ % 4 != 0) return false;
         int step = ticks / 4;
@@ -139,9 +145,108 @@ final class StaleLinkSmoke {
                     && terminal.connected(),
                 "membership");
             System.out.println("GTIE PASS: owner confirmed stale cable and terminal, five declarations, 8176 EU");
-            return true;
+            replaceController();
         }
         return false;
+    }
+
+    private void replaceController() throws IOException {
+        try {
+            world.saveAllChunks(true, null);
+        } catch (MinecraftException failure) {
+            throw new IOException(failure);
+        }
+        NetworkSavedData before = (NetworkSavedData) new MapStorage(world.getSaveHandler())
+            .loadData(NetworkSavedData.class, NetworkSavedData.KEY);
+        saved = before.registry()
+            .find(network.owner(), cable.node());
+        check(
+            saved != null && saved.boundNodes()
+                .size() == 5 && !saved.controllerLoaded(),
+            "cold declarations");
+        Pos p = network.controllerPosition();
+        cover.detachDiagnostic();
+        check(world.setBlockToAir(p.x, p.y, p.z) && controller.isDead(), "remove old controller");
+        check(
+            NetworkSavedData.get(world)
+                .find(network.owner(), cable.node()) == null,
+            "ordinary removal");
+        // Simulate an interrupted save with newer blocks than the registry. Only the test world is involved.
+        world.setItemData(NetworkSavedData.KEY, before);
+        ItemStack item = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
+        check(
+            ((ItemBlock) item.getItem()).placeBlockAt(item, player, world, p.x, p.y, p.z, 1, 0.5F, 1, 0.5F, 0),
+            "place replacement");
+        controller = (BaseMetaTileEntity) world.getTileEntity(p.x, p.y, p.z);
+        check(controller.getStoredEU() == 0 && controller.getInputAmperage() == 0, "pre-tick power lock");
+    }
+
+    private boolean recoverController() throws IOException {
+        Pos p = saved.controllerPosition();
+        int step = ++replacementTicks - 25;
+        if (step < 0) return false;
+        if (step <= 24) {
+            check(
+                !controller.isActive() && controller.getStoredEU() == 0
+                    && !saved.controllerLoaded()
+                    && controller.getInputAmperage() == 0
+                    && controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 0,
+                "conflict power lock");
+            if (step == 0) replacementId = ControllerSmoke.identity(controller);
+            check(
+                !replacementId.equals(saved.id()) && replacementId.equals(ControllerSmoke.identity(controller)),
+                "no implicit takeover");
+            if (step == 0 || step == 8 || step == 20) click(p, false, "recover_controller");
+            if (step == 4) click(terminal.node().pos, true, "replacement_cancelled");
+            if (step == 12) {
+                controller.setOwnerUuid(UUID.randomUUID());
+                click(p, true, "replacement_cancelled");
+            }
+            if (step == 16) {
+                click(p, false, "denied");
+                controller.setOwnerUuid(network.owner());
+            }
+            if (step == 24) {
+                click(p, true, "controller_restored");
+                check(
+                    ControllerSmoke.identity(controller)
+                        .equals(saved.id()) && controller.getStoredEU() == 0
+                        && !saved.controllerLoaded()
+                        && controller.getInputAmperage() == 0,
+                    "identity only");
+            }
+            return false;
+        }
+        // Charge the new, empty MK I with exactly 64 test packets. No EU survives from the old controller.
+        if (step == 25) {
+            check(
+                saved.controllerLoaded() && !controller.isActive()
+                    && cable.connected()
+                    && terminal.connected()
+                    && saved.isLoaded(sensor.id)
+                    && saved.boundNodes()
+                        .size() == 5,
+                "automatic rejoin");
+            controller.disableWorking();
+        }
+        if (step <= 88) {
+            check(
+                controller.getStoredEU() == (step - 25) * 128L
+                    && controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
+                "replacement charge");
+            if (step == 88) controller.enableWorking();
+            return false;
+        }
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        check(
+            controller.isActive() && controller.getStoredEU() == 8176
+                && root.sensorSnapshot(network.owner(), sensor.id).reading != null,
+            "paid macerator sample");
+        controller.disableWorking();
+        cover.installDiagnostic(controller);
+        System.out
+            .println("GTIE PASS: replacement MK I, 5 rejoined, 0 inherited EU, 64 packets, 8176 EU and fresh reading");
+        return true;
     }
 
     private void click(Pos p, boolean sneak, String expected) {

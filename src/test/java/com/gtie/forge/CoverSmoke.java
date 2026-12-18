@@ -323,6 +323,20 @@ final class CoverSmoke {
         detach(macerator, ForgeDirection.NORTH);
     }
 
+    void detachDiagnostic() {
+        detach(controller, INPUT);
+    }
+
+    void installDiagnostic(BaseMetaTileEntity replacement) throws IOException {
+        click(owner, replacement, INPUT, 1);
+        Node installed = adapter.sensorAt(pos, INPUT);
+        require(installed != null && !installed.id.equals(sensor.id), "new diagnostic cover on replacement");
+        Files.write(
+            Paths.get("cover.uuid"),
+            installed.id.toString()
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
     BaseMetaTileEntity macerator() {
         return macerator;
     }

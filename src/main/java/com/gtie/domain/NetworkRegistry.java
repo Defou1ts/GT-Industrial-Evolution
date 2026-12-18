@@ -126,6 +126,18 @@ public final class NetworkRegistry {
         return false;
     }
 
+    /** The saved identity may only return to its original owner and block. Never move a known UUID. */
+    public Node offlineController(UUID actor, Node replacement) {
+        if (replacement == null || replacement.kind != Kind.CONTROLLER
+            || replacement.faces != 63
+            || !valid(replacement.id)
+            || members.containsKey(replacement.id)) return null;
+        Node old = positions.reservation(replacement);
+        if (old == null || old.kind != Kind.CONTROLLER) return null;
+        IndustrialNetwork network = find(actor, old);
+        return network != null && !network.controllerLoaded() ? old : null;
+    }
+
     public IndustrialNetwork activate(UUID owner, Node root) {
         if (!valid(owner) || root.kind != Kind.CONTROLLER || root.faces != 63) return null;
         IndustrialNetwork network = find(owner, root);
@@ -186,7 +198,11 @@ public final class NetworkRegistry {
     }
 
     boolean freeBlock(IndustrialNetwork network, Pos pos) {
-        return roots.get(network.id()) == network && inBounds(pos) && positions.freeBlock(pos);
+        return roots.get(network.id()) == network && freeBlock(pos);
+    }
+
+    public boolean freeBlock(Pos pos) {
+        return inBounds(pos) && positions.freeBlock(pos);
     }
 
     private static boolean inBounds(Pos p) {

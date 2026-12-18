@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b lets the owner [restore an offline network to a replacement MK I](docs/forge-integration.md#repairing-an-offline-link) at the original position after an interrupted save. The new controller keeps its own EU. Use the Configuration Tool and confirm on the same MK I to recheck the saved devices.
 - DATA-001b lets the owner [repair a stale Data Cable, terminal or Monitoring Cover link](docs/forge-integration.md#repairing-an-offline-link) after an interrupted save. Select the original MK I, use the Configuration Tool on the replacement and confirm on the same block or cover face with Sneak + Use. Network saves now replace the registry atomically.
 - QUEST-001c makes Eyes of Industry available on a [prepared copy of a stopped world](docs/questbook.md#quest-001c). Follow seven item and five machine objectives in EN/RU/DE alongside the existing BetterQuesting chapters. The preparation tool refuses repeat installs, conflicts and server settings that trigger a reset to pack defaults.
 - GUI-001ad shows the stopped MK I and the direction to it when you hover over No power. Check whether the controller is disabled or how many EU it needs for the next tick. Left-click the status to copy the controller coordinates.

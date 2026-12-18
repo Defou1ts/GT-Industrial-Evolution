@@ -1419,6 +1419,44 @@ public final class IndustrialNetworkTest {
             "Replace only the selected face and keep the other live reservation");
     }
 
+    private static void offlineController() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63);
+        Node placed = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node foreign = node(Kind.CONTROLLER, 2, 64, 0, 63);
+        check(registry.freeBlock(root.pos) && registry.offlineController(owner, placed) == null, "Fresh placement");
+        IndustrialNetwork n = registry.activate(owner, root);
+        n.bind(owner, cable);
+        registry.create(other, foreign);
+        int before = edits[0];
+        check(!registry.freeBlock(root.pos) && registry.offlineController(owner, placed) == null, "Active MK I");
+        n.deactivate();
+        check(registry.activate(owner, placed) == null, "Never take over on placement");
+        check(registry.offlineController(other, placed) == null, "Wrong network owner");
+        for (Node wrong : new Node[] { root, new Node(cable.id, Kind.CONTROLLER, root.pos, 63),
+            new Node(foreign.id, Kind.CONTROLLER, root.pos, 63),
+            new Node(new UUID(0, 0), Kind.CONTROLLER, root.pos, 63),
+            new Node(placed.id, Kind.CONTROLLER, new Pos(1, 0, 64, 0), 63), node(Kind.CONTROLLER, 1, 64, 0, 63),
+            node(Kind.CONTROLLER, 0, 64, 0, 16), node(Kind.CABLE, 0, 64, 0, 63) })
+            check(registry.offlineController(owner, wrong) == null, "Occupied ID, different dimension, ports or kind");
+        check(
+            registry.offlineController(owner, placed) == root && edits[0] == before
+                && !n.controllerLoaded()
+                && !n.isLoaded(cable.id),
+            "Owner preview leaves the offline network untouched");
+        check(
+            registry.activate(owner, root) == n && registry.offlineController(owner, placed) == null,
+            "The original returning cancels recovery");
+        check(registry.find(owner, cable) == n && !n.isLoaded(cable.id), "Cable still needs verification");
+        check(
+            registry.remove(owner, root) && registry.offlineController(owner, placed) == null
+                && registry.freeBlock(root.pos),
+            "Ordinary removal never resurrects a network");
+    }
+
     private static void registryReservations() {
         int[] edits = { 0 };
         NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
@@ -3236,6 +3274,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         offlineReplacement();
+        offlineController();
         controllerLookup();
         switchController();
         fullControllerAlternatives();

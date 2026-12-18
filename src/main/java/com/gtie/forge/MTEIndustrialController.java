@@ -3,6 +3,7 @@ package com.gtie.forge;
 import static com.gtie.domain.ControllerPower.CAPACITY;
 import static com.gtie.domain.ControllerPower.COST;
 
+import java.lang.ref.WeakReference;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -141,7 +142,13 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     // A persisted identity must first match the server registry, even if the tile starts disabled.
     boolean inputLocked() {
-        return invalidIdentity != null || (controllerId != null && network == null);
+        if (invalidIdentity != null) return true;
+        if (controllerId != null) return network == null;
+        // GT can deliver a packet before a newly placed machine's first enabled tick.
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (tile == null || tile.getWorld() == null || !tile.isServerSide()) return false;
+        NetworkRegistry registry = NetworkSavedData.get(tile.getWorld());
+        return registry == null || !registry.freeBlock(position(tile));
     }
 
     @Override
@@ -422,9 +429,51 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         if (network != null) telemetry = new GtTelemetryAdapter(tile.getWorld(), network.owner());
     }
 
+    private static Pos position(IGregTechTileEntity tile) {
+        return new Pos(tile.getWorld().provider.dimensionId, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
+    }
+
     private Node root(IGregTechTileEntity tile) {
-        Pos pos = new Pos(tile.getWorld().provider.dimensionId, tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
-        return new Node(controllerId, Kind.CONTROLLER, pos, 63);
+        return new Node(controllerId, Kind.CONTROLLER, position(tile), 63);
+    }
+
+    static final class Recovery {
+
+        private final WeakReference<MTEIndustrialController> machine;
+        private final UUID replacement;
+        private final Node saved;
+
+        private Recovery(MTEIndustrialController controller, Node saved) {
+            machine = new WeakReference<>(controller);
+            replacement = controller.controllerId;
+            this.saved = saved;
+        }
+    }
+
+    private Node offlineController(UUID actor) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (network != null || invalidIdentity != null
+            || controllerId == null
+            || tile == null
+            || tile.getWorld() == null
+            || tile.getMetaTileEntity() != this
+            || GtTelemetryAdapter.ownedMachine(tile.getWorld(), position(tile), actor) != tile) return null;
+        return NetworkSavedData.offlineController(tile.getWorld(), actor, root(tile));
+    }
+
+    Recovery offerRecovery(UUID actor) {
+        Node saved = offlineController(actor);
+        return saved == null ? null : new Recovery(this, saved);
+    }
+
+    boolean recover(UUID actor, Recovery offer) {
+        if (offer == null || offer.machine.get() != this
+            || !offer.replacement.equals(controllerId)
+            || offlineController(actor) != offer.saved) return false;
+        // Only repair the tile's identity. GT keeps its own buffer and switch. Normal ticks verify every link.
+        controllerId = offer.saved.id;
+        markDirty();
+        return true;
     }
 
     @Override
