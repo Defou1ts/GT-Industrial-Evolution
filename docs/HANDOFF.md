@@ -772,11 +772,22 @@ Previous [7c55e21](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/7c
 
 JDK 21 passed 784 network and 13 milestone assertions. A separate Minecraft chat serialization check passed 54 EN/RU/DE combinations (six faces and three actions). The first clean check flagged formatting. After Spotless changed whitespace only, [87da82e](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/87da82eec68e79e6fb3192344d5d3b1b779dcd53) passed clean Gradle 9.3.1 on JDK 25, Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. About 59 MiB remained for QA.
 
+## Missing Data Cable during setup · 18 December 2026
+
+Previous [5ac763f](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5ac763ffe421b418219270b687e4bcbd1eccac79) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50195268277) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50195277811). Both subtasks completed in [1e22feb](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/1e22feb2c2aaa39ddf834fe74737c36b097344d6) for draft #12. Keep #3, #4 and #9 open. Verify both CI events on the published head.
+
+- **NET-004ac**. The bare MV Macerator diagnostic identified the only cable position and NORTH. After manual placement the tool offered binding, then just the face. Installing and binding one cover produced an IDLE reading. Obstruction or denied access to the feed, gap or face hid the instructions.
+- **NET-003ag**. An unbound terminal identified one site fed by two live cables. Two possible sites or a protected gap gave no address. After placing and binding the cable and binding the terminal, the owner's server container returned the original machine's WEST reading and EU.
+
+[Dev dedicated with BQ](qa.md#connect-a-new-terminal-across-a-gap) 01:41–01:43 UTC. Simulated owner and supplied items. Both paths consumed one cable each. Inspections preserved EU, inventory, bindings and loaded chunk count. Seven recipes and twelve tasks passed. The server stopped. No packet or save format changes. The last integrated restart was on 7de0baf on 17 December. Chat rendering and authenticated reconnect remain open.
+
+JDK 21 passed 797 network and 13 milestone assertions. Minecraft chat serialization passed 21 EN/RU/DE cases. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests and reobfuscation. Both JARs contained the localized keys and excluded test fixtures and server data. About 54 MiB remained.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**NET-004ac · bridge one empty block when installing the first cover** ([#4](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/4)). If no existing cable can serve the machine, help the owner of a selected running MK I locate one empty position for a Data Cable between a free cover face and an accessible live feed. Require a unique usable gap, loaded editable blocks, GT placement eligibility, reciprocal ports, registry availability and capacity for both nodes. Verify the sequence from air to a loose cable, a bound cable and a working cover. Suppress ambiguous and obstructed routes. No automatic placement or binding.
+**NET-003ah · connect a loose Data Cable across one empty block** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). When binding fails with no path, prefer a usable existing cable. Otherwise show the single placement site between the clicked cable and the selected running MK I. Require two free cable slots, reciprocal ports, registry availability and edit access. Suppress ambiguous routes. Verify placement, both manual binds and the downstream reading.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
