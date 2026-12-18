@@ -9,6 +9,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
@@ -266,6 +267,36 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             node -> accessible.test(node) && serves(current)
                 && NetworkSavedData.declared(getBaseMetaTileEntity().getWorld(), actor, node) == current
                 && (kind != Kind.SENSOR || telemetry.verified(current, node) != null));
+    }
+
+    Node missingAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
+        if (!canConfigure(actor)) return null;
+        IndustrialNetwork current = network;
+        return current.offlineAtLimit(
+            actor,
+            kind,
+            node -> accessible.test(node) && missingMember(
+                actor,
+                node.pos,
+                IndustrialNetwork.Face.values()[Integer.numberOfTrailingZeros(node.faces)]) == node);
+    }
+
+    Node missingMember(UUID actor, Pos site, IndustrialNetwork.Face face) {
+        if (!canConfigure(actor)) return null;
+        IndustrialNetwork current = network;
+        Node node = current.offlineMember(actor, site, face);
+        if (node == null) return null;
+        World world = getBaseMetaTileEntity().getWorld();
+        // A missing chunk, different block, or an unloaded tile is never evidence of an empty site.
+        return world.blockExists(site.x, site.y, site.z) && world.getBlock(site.x, site.y, site.z) == Blocks.air
+            && world.getTileEntity(site.x, site.y, site.z) == null
+            && NetworkSavedData.declared(world, actor, node) == current
+            && serves(current) ? node : null;
+    }
+
+    boolean releaseMissing(UUID actor, IndustrialNetwork.Face face, Node expected) {
+        return expected != null && missingMember(actor, expected.pos, face) == expected
+            && network.releaseOfflineMember(actor, face, expected);
     }
 
     Node readyController(UUID actor) {

@@ -1343,6 +1343,64 @@ public final class IndustrialNetworkTest {
             "Offline feed cannot recommend a controller");
     }
 
+    private static void missingSlotRecovery() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        int[] writes = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> writes[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(owner, root);
+        Node[] terminals = new Node[IndustrialNetwork.TERMINAL_LIMIT];
+        for (int i = 0; i < terminals.length; i++) {
+            terminals[i] = node(Kind.TERMINAL, 10 + i, 64, 0, 63);
+            n.bind(owner, terminals[i]);
+        }
+        n.beginTopologyTick(1);
+        Node placed = node(Kind.TERMINAL, 1, 64, 0, 63);
+        Node old = terminals[0];
+        int before = writes[0];
+        check(n.bindEndpoint(owner, owner, placed) == BindResult.FULL, "Missing blocks reserve slots");
+        check(
+            n.offlineAtLimit(owner, Kind.TERMINAL, candidate -> candidate == old) == old
+                && n.offlineAtLimit(visitor, Kind.TERMINAL, candidate -> true) == null,
+            "Only owner can locate a candidate");
+        check(
+            n.offlineMember(owner, old.pos, Face.DOWN) == old && n.offlineMember(visitor, old.pos, Face.DOWN) == null
+                && n.offlineMember(owner, root.pos, Face.UP) == null
+                && n.offlineMember(owner, new Pos(1, 10, 64, 0), Face.DOWN) == null,
+            "Exact site and owner");
+        n.setLoaded(old.id, true);
+        check(!n.releaseOfflineMember(owner, Face.DOWN, old), "A rejoined member wins");
+        n.setLoaded(old.id, false);
+        n.setLoaded(root.id, false);
+        check(!n.releaseOfflineMember(owner, Face.DOWN, old), "No offline controller");
+        n.setLoaded(root.id, true);
+        check(!n.releaseOfflineMember(visitor, Face.DOWN, old) && writes[0] == before, "No mutations during preview");
+        check(
+            n.releaseOfflineMember(owner, Face.DOWN, old) && !n.releaseOfflineMember(owner, Face.DOWN, old)
+                && writes[0] == before + 1
+                && n.freeSlots(owner).terminals == 1
+                && registry.find(owner, old) == null
+                && registry.find(owner, terminals[1]) == n,
+            "Release exactly once");
+        n.beginTopologyTick(2);
+        check(
+            n.bindEndpoint(owner, owner, placed) == BindResult.BOUND && n.freeSlots(owner).terminals == 0,
+            "Fourth terminal can connect elsewhere");
+        Node cable = new Node(old.id, Kind.CABLE, old.pos, Face.NORTH.mask());
+        n.bind(owner, cable);
+        check(!n.releaseOfflineMember(owner, Face.DOWN, old), "Stale preview cannot release another declaration");
+        check(n.releaseOfflineMember(owner, Face.DOWN, cable), "Whole cable site regardless of port mask");
+        Node down = node(Kind.SENSOR, 10, 64, 0, Face.DOWN.mask());
+        Node north = node(Kind.SENSOR, 10, 64, 0, Face.NORTH.mask());
+        n.bind(owner, down);
+        n.bind(owner, north);
+        check(
+            !n.releaseOfflineMember(owner, Face.NORTH, down) && n.releaseOfflineMember(owner, Face.DOWN, down)
+                && n.offlineMember(owner, down.pos, Face.DOWN) == null
+                && registry.find(owner, north) == n,
+            "Only the specified cover face");
+    }
+
     private static void changedBlockRecovery() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         for (Kind target : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
@@ -3355,6 +3413,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         offlineReplacement();
+        missingSlotRecovery();
         changedBlockRecovery();
         offlineController();
         controllerLookup();

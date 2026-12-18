@@ -139,6 +139,9 @@ public final class AssetTest {
                     || key.equals("gtie.tool.reconnect")
                     || key.equals("gtie.tool.isolated_cable")
                     || key.equals("gtie.tool.isolated_terminal")
+                    || key.equals("gtie.tool.missing_at_limit")
+                    || key.equals("gtie.tool.release_missing_cable")
+                    || key.equals("gtie.tool.release_missing_terminal")
                     || key.startsWith("gtie.tool.neighbor.")
                     || key.equals("gtie.tool.cable_toward")
                     || key.equals("gtie.tool.sensor_stale")
@@ -166,6 +169,8 @@ public final class AssetTest {
                     || key.equals("gtie.tool.terminal_via")
                     || key.equals("gtie.tool.cover_via")
                     || key.equals("gtie.tool.isolated_sensor")
+                    || key.equals("gtie.tool.missing_cover_at_limit")
+                    || key.equals("gtie.tool.release_missing_cover")
                     || key.equals("gtie.tool.repair_pair")
                     || key.equals("gtie.tool.sensor_pair")) arguments = 2;
                 String[] values = new String[arguments];

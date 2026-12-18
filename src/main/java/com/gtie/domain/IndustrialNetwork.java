@@ -473,6 +473,26 @@ public final class IndustrialNetwork {
         return controller.pos;
     }
 
+    /** A location is not proof of removal. The server must verify loaded air before offering or releasing a slot. */
+    public Node offlineMember(UUID actor, Pos pos, Face face) {
+        if (registry == null || !canEdit(actor)
+            || !controllerLoaded()
+            || pos == null
+            || face == null
+            || pos.dimension != controller.pos.dimension) return null;
+        Node node = positions.at(pos, face);
+        return node != null && node.kind != Kind.CONTROLLER
+            && !loaded.contains(node.id)
+            && registry.find(actor, node) == this ? node : null;
+    }
+
+    /** Confirmation belongs to this particular declaration, even if its UUID was reused after the preview. */
+    public boolean releaseOfflineMember(UUID actor, Face face, Node expected) {
+        if (expected == null || offlineMember(actor, expected.pos, face) != expected) return false;
+        unbind(actor, expected.id);
+        return true;
+    }
+
     public boolean controllerLoaded() {
         return loaded.contains(controller.id);
     }
@@ -643,11 +663,19 @@ public final class IndustrialNetwork {
 
     /** Only suggest a manual unlink after a full refusal. Never advance traversal or release a reservation. */
     public Node isolatedAtLimit(UUID actor, Kind kind, Predicate<Node> accessible) {
+        return memberAtLimit(actor, kind, accessible, true);
+    }
+
+    public Node offlineAtLimit(UUID actor, Kind kind, Predicate<Node> emptySite) {
+        return memberAtLimit(actor, kind, emptySite, false);
+    }
+
+    private Node memberAtLimit(UUID actor, Kind kind, Predicate<Node> accessible, boolean live) {
         if (kind == null || kind == Kind.CONTROLLER || dirty || !controllerLoaded() || !canEdit(actor) || hasRoom(kind))
             return null;
         int remainingChecks = SLOT_HINT_PROBES;
-        for (Node node : isolated) {
-            if (node.kind != kind || !loaded.contains(node.id)) continue;
+        for (Node node : live ? isolated : nodes.values()) {
+            if (node.kind != kind || loaded.contains(node.id) != live) continue;
             boolean visible = accessible.test(node);
             // An access hook can invalidate the live member or its neighbors.
             if (dirty) return null;

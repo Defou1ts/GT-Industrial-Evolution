@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.io.IOException;
 import java.util.UUID;
 
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChatComponentTranslation;
@@ -15,6 +16,7 @@ import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Face;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -35,6 +37,7 @@ final class StaleLinkSmoke {
     private final NetworkTile cable, terminal;
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
     private Node savedAsCable, savedAsTerminal;
+    private Node missing, remote, other, north;
     private final CoverSmoke cover;
     private final GtTelemetryAdapter adapter;
     private String message;
@@ -151,6 +154,7 @@ final class StaleLinkSmoke {
                 .find(network.owner(), savedAsCable);
             check(copy != null && savedAsTerminal.matches(copy.node(savedAsTerminal.id)), "swapped save");
         } else if (step <= 17) recoverChangedBlock(step);
+        else if (step <= 31) recoverEmptySite(step);
         else replaceController();
         return false;
     }
@@ -190,6 +194,91 @@ final class StaleLinkSmoke {
                 "cable slot released for terminal");
             System.out.println("GTIE PASS: offline terminal to cable and cable to terminal, 254/3 free, 8176 EU");
         }
+    }
+
+    private void recoverEmptySite(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos p = network.controllerPosition();
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 2);
+        Pos support = new Pos(p.dimension, site.x, site.y - 1, site.z);
+        Pos target = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        if (step == 18) {
+            for (Pos pos : new Pos[] { site, support, target }) check(
+                world.blockExists(pos.x, pos.y, pos.z) && world.getBlock(pos.x, pos.y, pos.z) == Blocks.air,
+                "fixture site");
+            check(world.setBlock(support.x, support.y, support.z, Blocks.stone), "solid support");
+            ItemStack item = new ItemStack(GtieMod.terminal);
+            check(
+                ((ItemBlock) item.getItem())
+                    .placeBlockAt(item, player, world, target.x, target.y, target.z, 1, 0.5F, 1, 0.5F, 0),
+                "place fourth terminal");
+            missing = new Node(UUID.randomUUID(), Kind.TERMINAL, site, 63);
+            remote = new Node(UUID.randomUUID(), Kind.TERMINAL, new Pos(p.dimension, p.x + 5000, p.y, p.z), 63);
+            other = new Node(UUID.randomUUID(), Kind.TERMINAL, new Pos(p.dimension, p.x + 5001, p.y, p.z), 63);
+            network.bind(owner, remote);
+            network.bind(owner, other);
+            network.bind(owner, missing);
+            Pos far = remote.pos;
+            check(
+                !world.blockExists(far.x, far.y, far.z) && !root.releaseMissing(owner, Face.DOWN, remote)
+                    && !world.blockExists(far.x, far.y, far.z)
+                    && !root.releaseMissing(UUID.randomUUID(), Face.DOWN, missing),
+                "foreign and unloaded sites protected");
+            check(
+                saveAndRead().registry()
+                    .find(owner, missing) != null,
+                "saved empty site");
+        } else if (step == 19) click(target, false, "missing_at_limit");
+        else if (step == 20 || step == 22 || step == 24) click(support, false, "release_missing_terminal");
+        else if (step == 21) click(terminal.node().pos, true, "release_cancelled");
+        else if (step == 23) {
+            check(world.setBlock(site.x, site.y, site.z, Blocks.stone), "occupy site");
+            click(support, true, "release_cancelled");
+            check(world.setBlockToAir(site.x, site.y, site.z), "vacate site");
+        } else if (step == 25) {
+            click(support, true, "released_missing");
+            check(
+                network.freeSlots(owner).terminals == 1 && saveAndRead().registry()
+                    .find(owner, missing) == null,
+                "exactly one slot freed on disk");
+        } else if (step == 26) {
+            click(target, false, "terminal_bound");
+        } else if (step == 27) {
+            NetworkTile placed = NetworkTile.loadedAt(world, target.x, target.y, target.z, Kind.TERMINAL);
+            check(
+                placed != null && placed.connected()
+                    && network.freeSlots(owner).terminals == 0
+                    && network.node(remote.id) == remote
+                    && network.node(other.id) == other,
+                "fourth terminal rebound");
+            check(world.setBlockToAir(target.x, target.y, target.z), "remove test terminal");
+            network.unbind(owner, remote.id);
+            network.unbind(owner, other.id);
+            missing = new Node(UUID.randomUUID(), Kind.CABLE, site, 63);
+            network.bind(owner, missing);
+        } else if (step == 28) click(support, false, "release_missing_cable");
+        else if (step == 29) {
+            click(support, true, "released_missing");
+            check(network.node(missing.id) == null && network.freeSlots(owner).cables == 254, "cable released");
+            missing = new Node(UUID.randomUUID(), Kind.SENSOR, site, Face.DOWN.mask());
+            north = new Node(UUID.randomUUID(), Kind.SENSOR, site, Face.NORTH.mask());
+            network.bind(owner, missing);
+            network.bind(owner, north);
+        } else if (step == 30) click(support, false, "release_missing_cover");
+        else {
+            click(support, true, "released_missing");
+            check(network.node(missing.id) == null && network.node(north.id) == north, "only DOWN removed");
+            network.unbind(owner, north.id);
+            check(
+                world.setBlockToAir(support.x, support.y, support.z) && network.boundNodes()
+                    .size() == 5,
+                "cleanup");
+            System.out.println("GTIE PASS: missing links, terminal slots 0/1/0, cable and DOWN only, 8176 EU");
+        }
+        if (step > 18 && step < 25) check(
+            network.freeSlots(owner).terminals == 0 && network.node(missing.id) == missing && terminal.connected(),
+            "no release before confirmation");
     }
 
     private NetworkSavedData saveAndRead() throws IOException {

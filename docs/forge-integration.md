@@ -149,6 +149,10 @@ No NBT version change. For a backed-up v1 test world from before the registry, a
 
 ### Repairing an offline link
 
+If the block is gone but the MK I still counts its slot, back up the stopped world first. After restart, select that MK I with the Configuration Tool. Right-click the face of an ordinary solid block pointing into the empty space. Place a temporary stone block beside the gap if necessary. For a missing machine, put the stone on the side where the Monitoring Cover was installed. For example, click the top of a stone underneath the gap to select the former bottom cover. Check the reported device, coordinates and cover face. Sneak-right-click that same stone face within 200 ticks to release just that reservation. Retry the new connection.
+
+At capacity the tool checks up to eight offline candidates of the requested kind for a loaded, editable empty site. You can also target a known site directly. Only the owner can confirm, and both the MK I and the original offline declaration must still match. The server checks the support, access, range and loaded air again. A block or leftover tile at the site prevents release. Unloaded chunks are skipped. This action returns no items or EU.
+
 Back up the stopped world before recovery. If a Data Cable, terminal or Monitoring Cover was replaced at the same location just before a crash, select the original MK I and right-click the replacement with the Configuration Tool. Start at the controller end of a broken route. When the tool reports an old link, sneak-right-click the same block or cover face within 200 ticks (10 seconds at 20 TPS). Use the edge pointing to the cover if a cable hides it. A missed confirmation on a neighboring endpoint or another cover cancels the request. Inspect again if needed.
 
 The server rechecks edit access, the same owner, an offline reservation with matching type and ports, a free new UUID and the same reachable feed. For covers it checks the installed UUID on that exact face of the owned GT machine. Other faces keep their links. The swap occupies one slot even at capacity. It clears old readings and requires a new sample.

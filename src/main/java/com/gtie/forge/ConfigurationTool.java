@@ -46,6 +46,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
         long nextUse;
         Replacement replacement;
+        Node release;
+        ForgeDirection releaseSide;
         MTEIndustrialController.Recovery recovery;
         long confirmUntil;
         UUID lastMissing;
@@ -68,12 +70,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
             && face != ForgeDirection.UNKNOWN
             && machine.getCoverAtSide(face) instanceof MonitoringCover;
         boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
-        if (root == null && !endpoint && !diagnostic && !sensor) return false;
+        Session previous = sessions.get(player);
+        boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
+        if (previous != null && previous.release != null && player.isSneaking()) {
+            // Consume a missed confirmation before it can unlink a live neighbor.
+            if (world.getTotalWorldTime() <= previous.confirmUntil
+                || previous.release.pos.equals(adjacent(pos, clicked)))
+                return missingLink(player, stack, previous, pos, clicked, tile, true);
+            previous.release = null;
+        }
+        if (ordinary) return previous != null && previous.selection != null
+            && !player.isSneaking()
+            && missingLink(player, stack, previous, pos, clicked, tile, false);
 
         Session session = sessions.computeIfAbsent(player, ignored -> new Session());
         long now = world.getTotalWorldTime();
         if (now < session.nextUse) return true;
         session.nextUse = now + INTERVAL;
+        session.release = null;
         Replacement pending = session.replacement;
         session.replacement = null;
         MTEIndustrialController.Recovery recovery = session.recovery;
@@ -154,6 +168,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case BOUND:
                     return tell(player, terminal ? "gtie.tool.terminal_bound" : "gtie.tool.bound");
                 case FULL:
+                    if (suggestRelease(player, stack, selected, member.node().kind)) return true;
                     Node spare = selected.isolatedAtLimit(actor, terminal ? Kind.TERMINAL : Kind.CABLE, node -> {
                         Pos p = node.pos;
                         if (!editableOnAllSides(player, stack, p)) return false;
@@ -226,6 +241,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case BOUND:
                     return tell(player, "gtie.tool.sensor_bound");
                 case FULL:
+                    if (suggestRelease(player, stack, selected, Kind.SENSOR)) return true;
                     Node spare = selected
                         .isolatedAtLimit(actor, Kind.SENSOR, node -> editableOnAllSides(player, stack, node.pos));
                     if (spare != null) return tell(
@@ -252,6 +268,63 @@ public final class ConfigurationTool extends ServerInteractionItem {
             }
         }
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
+    }
+
+    private static boolean suggestRelease(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Kind kind) {
+        Node node = selected
+            .missingAtLimit(player.getUniqueID(), kind, candidate -> editableOnAllSides(player, stack, candidate.pos));
+        if (node == null) return false;
+        if (kind == Kind.SENSOR) return tell(
+            player,
+            "gtie.tool.missing_cover_at_limit",
+            coordinates(node.pos),
+            faceName(ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(node.faces))));
+        return tell(player, "gtie.tool.missing_at_limit", coordinates(node.pos));
+    }
+
+    private static boolean missingLink(EntityPlayer player, ItemStack stack, Session session, Pos support,
+        ForgeDirection side, TileEntity tile, boolean confirm) {
+        World world = player.worldObj;
+        long now = world.getTotalWorldTime();
+        if (now < session.nextUse) return confirm;
+        Pos site = adjacent(support, side);
+        ForgeDirection towardSupport = side.getOpposite();
+        Face face = Face.values()[towardSupport.ordinal()];
+        MTEIndustrialController selected = session.selection.get();
+        UUID actor = player.getUniqueID();
+        Node expected = session.release;
+        session.release = null;
+        boolean allowed = tile == null && world.getBlock(support.x, support.y, support.z)
+            .isNormalCube()
+            && player.getDistanceSq(site.x + 0.5, site.y + 0.5, site.z + 0.5) <= 64
+            && editable(player, world, support, side.ordinal(), stack)
+            && validSelection(player, stack, session, selected);
+        if (confirm) {
+            session.nextUse = now + INTERVAL;
+            boolean released = allowed && now <= session.confirmUntil
+                && side == session.releaseSide
+                && site.equals(expected.pos)
+                && editableOnAllSides(player, stack, site)
+                && selected.releaseMissing(actor, face, expected);
+            return tell(player, released ? "gtie.tool.released_missing" : "gtie.tool.release_cancelled");
+        }
+        if (!allowed) return false;
+        Node node = selected.missingMember(actor, site, face);
+        if (node == null || !editableOnAllSides(player, stack, site)) return false;
+        session.nextUse = now + INTERVAL;
+        session.confirmUntil = now + CONFIRM_TICKS;
+        session.replacement = null;
+        session.recovery = null;
+        session.lastMissing = null;
+        session.release = node;
+        session.releaseSide = side;
+        if (node.kind == Kind.SENSOR)
+            return tell(player, "gtie.tool.release_missing_cover", coordinates(site), faceName(towardSupport));
+        return tell(
+            player,
+            node.kind == Kind.CABLE ? "gtie.tool.release_missing_cable" : "gtie.tool.release_missing_terminal",
+            coordinates(site));
     }
 
     private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
