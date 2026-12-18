@@ -168,7 +168,6 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case BOUND:
                     return tell(player, terminal ? "gtie.tool.terminal_bound" : "gtie.tool.bound");
                 case FULL:
-                    if (suggestRelease(player, stack, selected, member.node().kind)) return true;
                     Node spare = selected.isolatedAtLimit(actor, terminal ? Kind.TERMINAL : Kind.CABLE, node -> {
                         Pos p = node.pos;
                         if (!editableOnAllSides(player, stack, p)) return false;
@@ -182,6 +181,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         coordinates(spare.pos));
                     if (member.binding() == null && alternativeAtLimit(player, stack, selected, member.node()))
                         return true;
+                    if (suggestRelease(player, stack, selected, member.node().kind)) return true;
                     return tell(player, terminal ? "gtie.tool.terminals_full" : "gtie.tool.cables_full");
                 case NO_PATH:
                     Node node = member.node();
@@ -241,7 +241,6 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case BOUND:
                     return tell(player, "gtie.tool.sensor_bound");
                 case FULL:
-                    if (suggestRelease(player, stack, selected, Kind.SENSOR)) return true;
                     Node spare = selected
                         .isolatedAtLimit(actor, Kind.SENSOR, node -> editableOnAllSides(player, stack, node.pos));
                     if (spare != null) return tell(
@@ -251,6 +250,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         faceName(ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(spare.faces))));
                     Node cover = GtTelemetryAdapter.sensorFacingCable(world, actor, pos, face);
                     if (alternativeAtLimit(player, stack, selected, cover)) return true;
+                    if (suggestRelease(player, stack, selected, Kind.SENSOR)) return true;
                     return tell(player, "gtie.tool.sensors_full");
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
@@ -272,8 +272,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     private static boolean suggestRelease(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Kind kind) {
-        Node node = selected
-            .missingAtLimit(player.getUniqueID(), kind, candidate -> editableOnAllSides(player, stack, candidate.pos));
+        Node node = selected.missingAtLimit(
+            player.getUniqueID(),
+            kind,
+            candidate -> withinReleaseRange(player, candidate.pos) && editableOnAllSides(player, stack, candidate.pos));
         if (node == null) return false;
         if (kind == Kind.SENSOR) return tell(
             player,
@@ -281,6 +283,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
             coordinates(node.pos),
             faceName(ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(node.faces))));
         return tell(player, "gtie.tool.missing_at_limit", coordinates(node.pos));
+    }
+
+    private static boolean withinReleaseRange(EntityPlayer player, Pos site) {
+        return player.getDistanceSq(site.x + 0.5, site.y + 0.5, site.z + 0.5) <= 64;
     }
 
     private static boolean missingLink(EntityPlayer player, ItemStack stack, Session session, Pos support,
@@ -297,7 +303,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.release = null;
         boolean allowed = tile == null && world.getBlock(support.x, support.y, support.z)
             .isNormalCube()
-            && player.getDistanceSq(site.x + 0.5, site.y + 0.5, site.z + 0.5) <= 64
+            && withinReleaseRange(player, site)
             && editable(player, world, support, side.ordinal(), stack)
             && validSelection(player, stack, session, selected);
         if (confirm) {

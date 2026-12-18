@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b restores the Configuration Tool's full-network messages and gives isolated devices and alternative routes priority over empty sites. Only empty sites within confirmation range are suggested.
 - QUEST-001b lets a Survival player [collect several parts together](docs/questbook.md#collecting-parts-together). When a prerequisite completes, BetterQuesting checks any newly eligible GTIE parts still in inventory. The owner can keep the stacks in place and use them once the task registers.
 - DATA-001b lets the owner [free a slot left behind at an empty position](docs/forge-integration.md#repairing-an-offline-link) after an interrupted save. Select the MK I, use the Configuration Tool on the adjacent solid face pointing into the gap and confirm on that same face. Other links stay in place.
 - DATA-001b lets the owner [reconnect a cable in a former terminal position or the reverse](docs/forge-integration.md#repairing-an-offline-link) after an interrupted save. Confirm the change with the Configuration Tool. The MK I checks the new block's slot limit and keeps all other links.
