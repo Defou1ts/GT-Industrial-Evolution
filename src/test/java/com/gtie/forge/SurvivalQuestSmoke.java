@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.event.GuiScreenEvent;
@@ -85,6 +86,7 @@ public final class SurvivalQuestSmoke {
             player.inventory.setInventorySlotContents(9, new ItemStack(GtieMod.dataTransceiver, 2));
             player.inventory.setInventorySlotContents(10, new ItemStack(GtieMod.controlProcessor, 2));
             if (!SurvivalClientSmoke.REPAIR) checkLoginRetrieval(player);
+            else if (!SurvivalClientSmoke.EXPAND) checkPickupRetrieval(player);
             player.inventoryContainer.detectAndSendChanges();
         }
         // Only the supplied-item control requests scans. The crafted kit must advance without test intervention.
@@ -119,6 +121,41 @@ public final class SurvivalQuestSmoke {
             "non-consuming BQ retrievals");
         System.out.println("GTIE BQ Survival: seven retrievals before placement");
         return true;
+    }
+
+    private void checkPickupRetrieval(EntityPlayerMP player) {
+        IQuest first = db.get(QuestWorldSmoke.TRANSCEIVER);
+        EntityItem drop = new EntityItem(
+            player.worldObj,
+            player.posX,
+            player.posY,
+            player.posZ,
+            player.inventory.decrStackSize(9, 1));
+        drop.delayBeforeCanPickup = 1;
+        drop.onCollideWithPlayer(player);
+        check(
+            !drop.isDead && !first.getTasks()
+                .getValue(0)
+                .isComplete(owner) && player.inventory.getStackInSlot(9).stackSize == 1,
+            "delayed pickup credited a missing transceiver");
+        drop.delayBeforeCanPickup = 0;
+        drop.onCollideWithPlayer(player);
+        check(
+            drop.isDead
+                && ItemStack
+                    .areItemStacksEqual(player.inventory.getStackInSlot(9), new ItemStack(GtieMod.dataTransceiver, 2))
+                && first.getTasks()
+                    .getValue(0)
+                    .isComplete(owner)
+                && !first.isComplete(owner),
+            "pickup must register both transceivers before the next tick");
+        check(
+            !db.get(QuestWorldSmoke.PROCESSOR)
+                .getTasks()
+                .getValue(0)
+                .isComplete(owner),
+            "pickup credited locked processors");
+        System.out.println("GTIE PASS: pickup registers the pair before the next inventory check");
     }
 
     // Exercise only the GTIE handler on the supplied stacks, before the book receives an inventory update.

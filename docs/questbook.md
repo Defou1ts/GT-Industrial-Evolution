@@ -19,6 +19,12 @@ Each fragment uses signed 64-bit UUID halves for quests and prerequisites. `Uuid
 
 The [dedicated check](qa.md#betterquesting-tasks) loads twelve fragments into a separate in-memory database. The seven retrievals check possession without consuming items. They cannot establish crafting provenance.
 
+### Collecting dropped parts
+
+Once you hold both Data Transceivers in Survival, you can put one straight into the cable recipe and the other into the cover recipe. Picking them up one at a time works. Each unlocked item task above checks the total you hold when you pick up a matching part.
+
+Standard Expansion [queues inventory changes for the next server tick](https://github.com/GTNewHorizons/BetterQuesting/blob/17d5f92f74144594c2890babc051c52032b7ec40/src/main/java/bq_standard/handlers/EventHandler.java). GTIE also checks the matching personal task on FML's `ItemPickupEvent`, after insertion. Only stacks in the main inventory and hotbar count. A remainder on the ground cannot supply missing items. BetterQuesting records completion on its usual cycle. [Verify the transfer and restart](qa.md#spending-parts-on-the-pickup-tick).
+
 ### Returning with parts
 
 If you return to Survival with two Data Transceivers in your inventory or hotbar, you can use them for cable and cover immediately, even on your first login after the MV chapter was added. The task registers on entry. The book completes the quest on its normal cycle. Keep any parts for locked quests until their prerequisites complete.

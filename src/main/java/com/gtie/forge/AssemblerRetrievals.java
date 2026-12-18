@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.item.Item;
@@ -35,6 +36,7 @@ import bq_standard.tasks.TaskRetrieval;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent.ItemPickupEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import gregtech.api.GregTechAPI;
@@ -97,7 +99,7 @@ public final class AssemblerRetrievals {
     private static final Goal[] GOALS = Goal.values();
     private final Map<Item, Goal> items = new IdentityHashMap<>();
     private final Set<UUID> prerequisites = new HashSet<>();
-    private boolean windowDisabled, storageDisabled, unlockDisabled, loginDisabled;
+    private boolean windowDisabled, storageDisabled, unlockDisabled, loginDisabled, pickupDisabled;
 
     AssemblerRetrievals() {
         for (Goal goal : GOALS) {
@@ -106,25 +108,51 @@ public final class AssemblerRetrievals {
         }
     }
 
+    private static boolean survivalPlayer(EntityPlayer player) {
+        return player instanceof EntityPlayerMP && !(player instanceof FakePlayer)
+            && !player.worldObj.isRemote
+            && !player.capabilities.isCreativeMode
+            && player.isEntityAlive()
+            && ((EntityPlayerMP) player).theItemInWorldManager.getGameType() == WorldSettings.GameType.SURVIVAL;
+    }
+
+    private static boolean activePlayer(EntityPlayerMP player) {
+        return QuestingAPI.getPlayer(player.getUniqueID()) == player && !QuestingAPI.getAPI(ApiReference.SETTINGS)
+            .getProperty(NativeProps.EDIT_MODE);
+    }
+
     // Forge has restored the inventory. Run after BQ's normal join handler, before the first transfer.
     // The saved active quest list can predate the chapter, so check the live database once on entry.
     @SubscribeEvent(priority = EventPriority.LOW)
     public void joined(PlayerLoggedInEvent event) {
-        if (loginDisabled || !(event.player instanceof EntityPlayerMP)
-            || event.player instanceof FakePlayer
-            || event.player.worldObj.isRemote
-            || event.player.capabilities.isCreativeMode
-            || !event.player.isEntityAlive()) return;
+        if (loginDisabled || !survivalPlayer(event.player)) return;
         EntityPlayerMP player = (EntityPlayerMP) event.player;
-        if (player.theItemInWorldManager.getGameType() != WorldSettings.GameType.SURVIVAL) return;
         try {
-            if (QuestingAPI.getPlayer(player.getUniqueID()) != player || QuestingAPI.getAPI(ApiReference.SETTINGS)
-                .getProperty(NativeProps.EDIT_MODE)) return;
-            detectHeld(player, Collections.emptySet());
+            if (activePlayer(player)) detectHeld(player, Collections.emptySet());
         } catch (RuntimeException | LinkageError failure) {
             loginDisabled = true;
             LogManager.getLogger(GtieMod.ID)
                 .error("Disabled GTIE quest detection on login", failure);
+        }
+    }
+
+    // FML fires after inventory insertion. The entity can already be empty, or hold just the excess.
+    // Identify the objective by the drop, but count only what the player can spend before BQ's next tick.
+    @SubscribeEvent
+    public void pickedUp(ItemPickupEvent event) {
+        if (pickupDisabled || event.pickedUp == null
+            || !survivalPlayer(event.player)
+            || event.pickedUp.worldObj != event.player.worldObj) return;
+        try {
+            Goal goal = goalFor(event.pickedUp.getEntityItem());
+            if (goal == null) return;
+            EntityPlayerMP player = (EntityPlayerMP) event.player;
+            if (count(player.inventory.mainInventory)[goal.ordinal()] >= goal.stack.stackSize && activePlayer(player))
+                detectGoal(player, goal);
+        } catch (RuntimeException | LinkageError failure) {
+            pickupDisabled = true;
+            LogManager.getLogger(GtieMod.ID)
+                .error("Disabled GTIE quest detection on pickup", failure);
         }
     }
 
@@ -204,26 +232,36 @@ public final class AssemblerRetrievals {
     }
 
     private void detectHeld(EntityPlayerMP player, Set<UUID> completed) {
-        UUID owner = player.getUniqueID();
         int[] held = count(player.inventory.mainInventory);
         for (Goal goal : GOALS) {
             if (held[goal.ordinal()] < goal.stack.stackSize) continue;
             if (!completed.isEmpty() && Collections.disjoint(goal.parents, completed)) continue;
-            IQuest quest = QuestingAPI.getAPI(ApiReference.QUEST_DB)
-                .get(goal.id);
-            if (!goal.accepts(quest, owner) || !owner.equals(QuestingAPI.getQuestingUUID(player))) continue;
-            DBEntry<IParty> party = QuestingAPI.getAPI(ApiReference.PARTY_DB)
-                .getParty(owner);
-            if (party != null && (party.getValue()
-                .getMembers()
-                .size() != 1
-                || !party.getValue()
-                    .getMembers()
-                    .contains(owner)))
-                return;
-            // Use the same detection as the book. BQ owns eligibility, progress, completion and synchronization.
-            quest.detect(player);
+            detectGoal(player, goal);
         }
+    }
+
+    private static void detectGoal(EntityPlayerMP player, Goal goal) {
+        UUID owner = player.getUniqueID();
+        IQuest quest = QuestingAPI.getAPI(ApiReference.QUEST_DB)
+            .get(goal.id);
+        if (!goal.accepts(quest, owner) || !owner.equals(QuestingAPI.getQuestingUUID(player))) return;
+        DBEntry<IParty> party = QuestingAPI.getAPI(ApiReference.PARTY_DB)
+            .getParty(owner);
+        if (party != null && (party.getValue()
+            .getMembers()
+            .size() != 1
+            || !party.getValue()
+                .getMembers()
+                .contains(owner)))
+            return;
+        // Use the same detection as the book. BQ owns eligibility, progress, completion and synchronization.
+        quest.detect(player);
+    }
+
+    private Goal goalFor(ItemStack stack) {
+        if (stack == null) return null;
+        Goal goal = items.get(stack.getItem());
+        return goal != null && goal.stack.isItemEqual(stack) ? goal : null;
     }
 
     // Count split stacks in one pass. The cursor, machine output and armor slots are outside mainInventory.
@@ -231,9 +269,8 @@ public final class AssemblerRetrievals {
         int[] held = new int[GOALS.length];
         for (ItemStack stack : inventory) {
             if (stack == null || stack.stackSize <= 0) continue;
-            Goal goal = items.get(stack.getItem());
-            if (goal != null && goal.stack.isItemEqual(stack) && stack.stackSize <= stack.getMaxStackSize())
-                held[goal.ordinal()] += stack.stackSize;
+            Goal goal = goalFor(stack);
+            if (goal != null && stack.stackSize <= stack.getMaxStackSize()) held[goal.ordinal()] += stack.stackSize;
         }
         return held;
     }

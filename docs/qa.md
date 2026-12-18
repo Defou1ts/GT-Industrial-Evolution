@@ -284,6 +284,13 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit` on t
 3. On a fresh copy require a completed retrieval task, a pending quest, an empty player slot and one transceiver per Assembler before supplying EU. Finish both recipes. Require eight cables, one cover, no spare transceiver and selector 11 intact. Check the three recipe costs of 3,000, 2,400 and 3,600 EU.
 4. After a cold restart on another copy, compare the stacks, all three EU balances and all three personal completion times. Mark supplied inputs, power and scripted transfers separately from authenticated Survival progression.
 
+### Spending parts on the pickup tick
+
+1. Use the same isolated setup with the chapter already installed. Save with both transceivers still in the LV Assembler output and no retrieval credit. Keep the stopped source and compare its hashes before and after each copy.
+2. Wait for the client to enter the world. Drop the two items from that output separately at the player. Check the inventory after actual pickup. One item must leave the task incomplete. On receipt of the second, move both to the cable and cover inputs by the end of that server tick. Check personal task credit before the transfer and save before supplying power.
+3. Reopen a copy. Require both inputs, an empty source, no loose or carried transceivers and the same credit. Finish and collect the products. Compare the three recipe costs, outputs, selector and exactly three personal completion timestamps across another cold start as above.
+4. The supplied-item `-PgtieSurvivalClient=repair` control also exercises a delayed collision and immediate pickup before any scheduled check. Require `GTIE PASS: pickup registers the pair before the next inventory check` and the existing repair checks. This control uses a scripted collision and supplied equipment.
+
 ### Collecting the kit from a chest
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-storage` in a fresh isolated client. This variant of the [Survival kit](#survival-assembler-kit) stages the real Assembler outputs in a vanilla chest and scripts server-side container clicks. It supplies the same upstream inputs and EU. Automatic export, manual clicks and authenticated dedicated play require separate checks.
