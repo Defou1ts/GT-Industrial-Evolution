@@ -480,7 +480,7 @@ public final class SurvivalClientSmoke {
     // The server publishes coordinates and identity once, then acknowledges each interaction after it settles.
     private volatile int confirmed = -1;
     private int x, z;
-    private UUID owner, sensor;
+    private UUID owner, sensor, topCover;
     private int serverTicks, clicks, settle;
     private int menuTicks, clientTicks, sent, visible;
     private boolean started, emptyChecked, done;
@@ -594,7 +594,17 @@ public final class SurvivalClientSmoke {
                 world.isAirBlock(x, Y, z + 1) && ((ItemBlock) machine.getItem())
                     .placeBlockAt(machine, player, world, x, Y, z + 1, 1, 0.5F, 0.5F, 0.5F, 0),
                 "MV macerator");
-            ((BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1)).setFrontFacing(ForgeDirection.SOUTH);
+            BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1);
+            host.setFrontFacing(ForgeDirection.SOUTH);
+            if (PROFILE.equals("quests")) {
+                // The existing top cover must survive aiming at its edge to install the player's cover under the cable.
+                ItemStack cover = new ItemStack(GtieMod.monitoringCover);
+                CoverPlacer placer = CoverRegistry.getCoverPlacer(cover);
+                check(placer.isCoverPlaceable(ForgeDirection.UP, cover, host), "free macerator top");
+                placer.placeCover(player, cover, host, ForgeDirection.UP);
+                topCover = ((MonitoringCover) host.getCoverAtSide(ForgeDirection.UP)).nodeId();
+                check(topCover != null, "existing top cover identity");
+            }
             for (int slot = COVER; slot <= TOOL; slot++)
                 check(player.inventory.getStackInSlot(slot) == null, "empty supply slot");
             if (!KIT) {
@@ -1110,10 +1120,20 @@ public final class SurvivalClientSmoke {
     private void verifyCover(World world) {
         BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(x, Y, z + 1);
         check(host != null && owner.equals(host.getOwnerUuid()), "MV macerator owner");
-        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS)
-            check(host.hasCoverAtSide(face) == (face == ForgeDirection.NORTH), "cover on north face only");
-        Node installed = new GtTelemetryAdapter(world, owner).sensorAt(new Pos(0, x, Y, z + 1), ForgeDirection.NORTH);
+        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) check(
+            host.hasCoverAtSide(face)
+                == (face == ForgeDirection.NORTH || (topCover != null && face == ForgeDirection.UP)),
+            "unexpected macerator cover");
+        GtTelemetryAdapter adapter = new GtTelemetryAdapter(world, owner);
+        Pos pos = new Pos(0, x, Y, z + 1);
+        Node installed = adapter.sensorAt(pos, ForgeDirection.NORTH);
         check(installed != null, "installed monitoring cover");
+        if (topCover != null) {
+            Node upper = adapter.sensorAt(pos, ForgeDirection.UP);
+            check(upper != null && topCover.equals(upper.id) && !topCover.equals(installed.id), "top cover changed");
+            if (ACTIONS.get(confirmed) == Action.BIND_SENSOR)
+                System.out.println("GTIE PASS: occupied UP edge to NORTH, original cover intact, one sensor bound");
+        }
         if (ACTIONS.get(confirmed) == Action.INSTALL) sensor = installed.id;
         check(installed.id.equals(sensor), "original sensor identity");
     }

@@ -93,6 +93,12 @@ Continue with the cover and existing links.
 2. After the cable and terminal slot checks, select the second MK I again. Require three `GTIE PASS: localized other controller` replies with the first controller position, one each for the cover, cable and terminal. Check that the second MK I stays empty. Reselect the first MK I before opening the terminal and checking the powered reading.
 3. On loopback dedicated require `GTIE PASS: other MK I` and `GTIE PASS: live cover feed`. Verify that a disconnected branch and denied controller edits hide the MK I. Use the second network's own cable to confirm the selection. Deny only the cable face meeting the unbound cover, then allow it. Verify the same cover and a current IDLE reading after manual binding.
 
+### Install a cover from an occupied face
+
+For [NET-004ai](forge-integration.md#net-004a), run the [Survival quest line](#live-survival-quest-line). Only the `quests` profile starts the MV Macerator with a supplied, unbound top cover. Sneak-use the player's single cover on the north edge of that top face. Require the same top UUID, a distinct NORTH UUID against the cable, four bare sides and no sensor binding until the tool click. Require `GTIE PASS: occupied UP edge to NORTH` and the live recipe reading. Restart a copy and compare both cover identities, the single sensor binding and personal quest progress.
+
+On isolated dedicated with `-PgtieSmoke=quests`, require `GTIE PASS: covered NORTH to UP and SOUTH`. The upper edge and a corner each cost one item. Each removal returns one item exactly once. A duplicate click, another owner or an edit denial on either face must cost nothing. Include a bare edge aimed at a protected target.
+
 ### Find the first Monitoring Cover face
 
 For NET-004ag and NET-004ah start with an empty tool selection. Put a loose Data Cable between a powered line and the north face of an MV Macerator. Sneak-right-click the center of the machine with the Configuration Tool. Expect the MK I address, cable address and NORTH in order. Select the controller, bind the cable and install one cover. Unbind the cable, clear the selection and inspect the machine again. Expect the hidden NORTH cover, controller and cable. After rebinding the cable, repeat with an empty selection. Only the cable step should disappear.

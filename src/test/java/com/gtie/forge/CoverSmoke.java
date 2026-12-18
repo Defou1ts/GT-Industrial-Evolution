@@ -205,6 +205,7 @@ final class CoverSmoke {
             "unobstructed face");
         click(owner, macerator, INPUT, 0);
         require(macerator.getCoverAtSide(INPUT) == cover, "duplicate replaced cover");
+        checkCoveredEdge(host, cover, stranger);
         click(owner, macerator, ForgeDirection.UP, 1);
         Node second = adapter.sensorAt(host, ForgeDirection.UP);
         require(second != null && !first.id.equals(second.id), "independent faces");
@@ -247,6 +248,36 @@ final class CoverSmoke {
         require(world.setBlockToAir(host.x, host.y, host.z) && adapter.read(second) == null, "host removal");
     }
 
+    private void checkCoveredEdge(Pos host, Cover original, FakePlayer stranger) {
+        FakePlayer restricted = new FakePlayer(world, owner.getGameProfile()) {
+
+            @Override
+            public boolean canPlayerEdit(int x, int y, int z, int side, ItemStack stack) {
+                return side != ForgeDirection.UP.ordinal() && super.canPlayerEdit(x, y, z, side, stack);
+            }
+        };
+        // The top edge of the occupied NORTH face and of bare WEST both address UP.
+        click(stranger, macerator, INPUT, 0.5F, 0.875F, 0);
+        click(restricted, macerator, INPUT, 0.5F, 0.875F, 0);
+        click(owner, macerator, INPUT, 0.5F, 0.875F, 1);
+        Node upper = adapter.sensorAt(host, ForgeDirection.UP);
+        require(upper != null, "missing cover behind occupied edge");
+        click(owner, macerator, INPUT, 0.5F, 0.875F, 0);
+        click(restricted, macerator, ForgeDirection.UP, 0.125F, 0.5F, 0);
+        require(macerator.getCoverAtSide(INPUT) == original && adapter.read(upper) != null, "edge replaced a cover");
+        detach(macerator, ForgeDirection.UP);
+        click(restricted, macerator, ForgeDirection.WEST, 0.5F, 0.875F, 0);
+        require(
+            !macerator.hasCoverAtSide(ForgeDirection.UP) && !macerator.hasCoverAtSide(ForgeDirection.WEST),
+            "protected target via bare edge");
+        click(owner, macerator, INPUT, 0.125F, 0.875F, 1);
+        require(
+            adapter.sensorAt(host, ForgeDirection.SOUTH) != null && macerator.getCoverAtSide(INPUT) == original,
+            "corner did not address the back");
+        detach(macerator, ForgeDirection.SOUTH);
+        System.out.println("GTIE PASS: covered NORTH to UP and SOUTH, one item each, no replacement, both permissions");
+    }
+
     private void checkNbt(Cover cover) {
         NBTTagCompound tag = new NBTTagCompound();
         CoverRegistry.writeCoverToNbt(cover, tag);
@@ -268,6 +299,11 @@ final class CoverSmoke {
     }
 
     private void click(FakePlayer player, BaseMetaTileEntity machine, ForgeDirection face, int consumed) {
+        click(player, machine, face, 0.5F, 0.5F, consumed);
+    }
+
+    private void click(FakePlayer player, BaseMetaTileEntity machine, ForgeDirection face, float hitX, float hitY,
+        int consumed) {
         player.setPosition(machine.xCoord + 0.5, machine.yCoord + 1, machine.zCoord + 0.5);
         player.setSneaking(true);
         ItemStack stack = new ItemStack(GtieMod.monitoringCover, 2);
@@ -280,8 +316,8 @@ final class CoverSmoke {
             machine.yCoord,
             machine.zCoord,
             face.ordinal(),
-            0.5F,
-            0.5F,
+            hitX,
+            hitY,
             0.5F);
         require(
             stack.stackSize == 2 - consumed,

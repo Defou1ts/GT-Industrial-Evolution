@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004ai lets the owner [install a Monitoring Cover behind a Data Cable](docs/forge-integration.md#net-004a) from an already covered side. Sneak-right-click the nearest edge, then bind with the Configuration Tool. The server checks edit rights on both faces and keeps the first cover in place.
 - QUEST-001b checks [parts carried into Survival](docs/questbook.md#returning-with-parts) on login. After adding the MV chapter, the owner can spend the first two Data Transceivers immediately without losing personal task credit.
 - DATA-001b lets the owner [connect an installed cable or terminal in place of a missing Monitoring Cover](docs/forge-integration.md#repairing-an-offline-link). The Configuration Tool names the old face before confirmation. A second reservation on the same block prevents the swap.
 - NET-004b lets the owner [spot a machine waiting for EU](docs/forge-integration.md#when-a-recipe-runs-out-of-eu) on the terminal and Configuration Tool. The buffer remains visible during the retry. Update the client and server together.

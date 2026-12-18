@@ -3,12 +3,16 @@ package com.gtie.forge;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 
+import gregtech.api.GregTechAPI;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.util.GTUtility;
 
-/** GT handles the effective face, placement and item consumption after the server authorizes the player. */
+/** Use the same face grid as the Configuration Tool. GT handles placement and item consumption. */
 final class MonitoringCoverItem extends ServerInteractionItem {
 
     @Override
@@ -23,10 +27,22 @@ final class MonitoringCoverItem extends ServerInteractionItem {
         float hitZ) {
         if (!player.isSneaking() || !(world.getTileEntity(pos.x, pos.y, pos.z) instanceof BaseMetaTileEntity))
             return false;
-        if (!editable(player, world, pos, side, stack)
-            || GtTelemetryAdapter.ownedMachine(world, pos, player.getUniqueID()) == null) {
+        ForgeDirection clicked = ForgeDirection.getOrientation(side);
+        ForgeDirection target = GTUtility.determineWrenchingSide(clicked, hitX, hitY, hitZ);
+        IGregTechTileEntity machine = GtTelemetryAdapter.ownedMachine(world, pos, player.getUniqueID());
+        if (machine == null || target == ForgeDirection.UNKNOWN
+            || !editable(player, world, pos, side, stack)
+            || (target != clicked && !editable(player, world, pos, target.ordinal(), stack))) {
             return tell(player, "gtie.tool.denied");
         }
-        return false;
+        if (target == clicked || !machine.hasCoverAtSide(clicked)) return false;
+
+        // GT5 ignores the edge grid on occupied faces. Activate the target center once on the same
+        // block, preserving GT's access, timer and cover checks without a second Forge interaction.
+        if (!machine.hasCoverAtSide(target) && world.getBlock(pos.x, pos.y, pos.z) == GregTechAPI.sBlockMachines) {
+            GregTechAPI.sBlockMachines
+                .onBlockActivated(world, pos.x, pos.y, pos.z, player, target.ordinal(), 0.5F, 0.5F, 0.5F);
+        }
+        return true;
     }
 }
