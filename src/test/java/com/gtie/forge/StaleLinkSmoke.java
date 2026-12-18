@@ -34,6 +34,7 @@ final class StaleLinkSmoke {
     private final FakePlayer player;
     private final NetworkTile cable, terminal;
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
+    private Node savedAsCable, savedAsTerminal;
     private final CoverSmoke cover;
     private final GtTelemetryAdapter adapter;
     private String message;
@@ -69,13 +70,7 @@ final class StaleLinkSmoke {
         check(neighbor != null && root.unbindSensor(network.owner(), sensor.pos, ForgeDirection.DOWN), "release cover");
         oldSensor = new Node(UUID.randomUUID(), Kind.SENSOR, sensor.pos, sensor.faces);
         network.bind(network.owner(), oldSensor);
-        try {
-            world.saveAllChunks(true, null);
-        } catch (MinecraftException failure) {
-            throw new IOException(failure);
-        }
-        NetworkSavedData saved = (NetworkSavedData) new MapStorage(world.getSaveHandler())
-            .loadData(NetworkSavedData.class, NetworkSavedData.KEY);
+        NetworkSavedData saved = saveAndRead();
         check(
             saved.registry()
                 .find(network.owner(), oldCable) != null
@@ -87,8 +82,12 @@ final class StaleLinkSmoke {
     }
 
     private Node stale(NetworkTile tile) {
+        return stale(tile, tile.node().kind);
+    }
+
+    private Node stale(NetworkTile tile, Kind previous) {
         check(tile.unbind(network.owner(), network), "release test link");
-        Node old = new Node(UUID.randomUUID(), tile.node().kind, tile.node().pos, tile.node().faces);
+        Node old = new Node(UUID.randomUUID(), previous, tile.node().pos, tile.node().faces);
         network.bind(network.owner(), old);
         return old;
     }
@@ -138,31 +137,83 @@ final class StaleLinkSmoke {
                 System.out
                     .println("GTIE PASS: owner recovered DOWN cover, wrong NORTH confirmation preserved both faces");
             }
-        } else {
+        } else if (step == 11) {
             check(
                 network.boundNodes()
                     .size() == 5 && cable.connected()
                     && terminal.connected(),
                 "membership");
             System.out.println("GTIE PASS: owner confirmed stale cable and terminal, five declarations, 8176 EU");
-            replaceController();
-        }
+            savedAsCable = stale(terminal, Kind.CABLE);
+            savedAsTerminal = stale(cable, Kind.TERMINAL);
+            NetworkSavedData snapshot = saveAndRead();
+            IndustrialNetwork copy = snapshot.registry()
+                .find(network.owner(), savedAsCable);
+            check(copy != null && savedAsTerminal.matches(copy.node(savedAsTerminal.id)), "swapped save");
+        } else if (step <= 17) recoverChangedBlock(step);
+        else replaceController();
         return false;
     }
 
-    private void replaceController() throws IOException {
+    private void recoverChangedBlock(int step) {
+        UUID owner = network.owner();
+        if (step == 13) click(terminal.node().pos, true, "replacement_cancelled");
+        else if (step <= 15) click(cable.node().pos, step == 15, step == 15 ? "replaced" : "replace_with_cable");
+        else click(terminal.node().pos, step == 17, step == 17 ? "replaced" : "replace_with_terminal");
+
+        IndustrialNetwork.FreeSlots slots = network.freeSlots(owner);
+        check(
+            network.boundNodes()
+                .size() == 5 && sensor.matches(network.node(sensor.id)),
+            "unchanged membership");
+        if (step < 15) {
+            check(
+                network.node(savedAsTerminal.id) == savedAsTerminal && network.node(savedAsCable.id) == savedAsCable
+                    && !cable.connected()
+                    && !terminal.connected(),
+                "preview and missed confirmation");
+        } else if (step < 17) {
+            check(
+                network.node(savedAsTerminal.id) == null && network.node(savedAsCable.id) == savedAsCable
+                    && cable.connected()
+                    && !terminal.connected()
+                    && slots.cables == 253
+                    && slots.terminals == 4,
+                "terminal slot released for cable");
+        } else {
+            check(
+                network.node(savedAsCable.id) == null && cable.connected()
+                    && terminal.connected()
+                    && slots.cables == 254
+                    && slots.terminals == 3
+                    && network.connected(sensor.id),
+                "cable slot released for terminal");
+            System.out.println("GTIE PASS: offline terminal to cable and cable to terminal, 254/3 free, 8176 EU");
+        }
+    }
+
+    private NetworkSavedData saveAndRead() throws IOException {
         try {
             world.saveAllChunks(true, null);
         } catch (MinecraftException failure) {
             throw new IOException(failure);
         }
-        NetworkSavedData before = (NetworkSavedData) new MapStorage(world.getSaveHandler())
+        return (NetworkSavedData) new MapStorage(world.getSaveHandler())
             .loadData(NetworkSavedData.class, NetworkSavedData.KEY);
+    }
+
+    private void replaceController() throws IOException {
+        NetworkSavedData before = saveAndRead();
         saved = before.registry()
             .find(network.owner(), cable.node());
         check(
             saved != null && saved.boundNodes()
-                .size() == 5 && !saved.controllerLoaded(),
+                .size() == 5
+                && !saved.controllerLoaded()
+                && terminal.node()
+                    .matches(saved.node(terminal.nodeId()))
+                && saved.node(savedAsTerminal.id) == null
+                && saved.node(savedAsCable.id) == null,
             "cold declarations");
         Pos p = network.controllerPosition();
         cover.detachDiagnostic();

@@ -1343,6 +1343,87 @@ public final class IndustrialNetworkTest {
             "Offline feed cannot recommend a controller");
     }
 
+    private static void changedBlockRecovery() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        for (Kind target : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
+            int[] changes = { 0 };
+            NetworkRegistry registry = new NetworkRegistry(() -> changes[0]++);
+            Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+            IndustrialNetwork n = registry.activate(owner, root);
+            Node feed = node(Kind.CABLE, 1, 64, 0, 63);
+            Node old = node(target == Kind.CABLE ? Kind.TERMINAL : Kind.CABLE, 2, 64, 0, 63);
+            Node placed = node(target, 2, 64, 0, 63);
+            Node tail = node(Kind.CABLE, 3, 64, 0, 63);
+            n.bind(owner, feed);
+            n.bind(owner, old);
+            n.bind(owner, tail);
+            n.setLoaded(feed.id, true);
+            n.setLoaded(tail.id, true);
+            n.beginTopologyTick(1);
+            int before = changes[0];
+            check(
+                n.bindEndpoint(owner, owner, placed) == BindResult.REJECTED && !n.connected(tail.id),
+                "A new block cannot silently evict the previous type");
+            check(
+                n.replacementForPlacedBlock(visitor, owner, placed) == null
+                    && n.replacementForPlacedBlock(owner, visitor, placed) == null,
+                "Wrong actor or tile owner");
+            for (Node bad : new Node[] { new Node(old.id, target, old.pos, 63), new Node(tail.id, target, old.pos, 63),
+                node(target, 2, 64, 1, 63), node(target, 2, 64, 0, 16), node(Kind.SENSOR, 2, 64, 0, 1),
+                node(Kind.CONTROLLER, 2, 64, 0, 63) })
+                check(n.replacementForPlacedBlock(owner, owner, bad) == null, "Conflicting identity or host");
+            Replacement offer = n.replacementForPlacedBlock(owner, owner, placed);
+            check(offer != null && offer.changesKind() && offer.feed == feed, "Offer identifies the type change");
+            check(
+                !n.replaceEndpoint(owner, owner, node(target, 2, 64, 0, 63), offer)
+                    && !n.replaceEndpoint(owner, visitor, placed, offer)
+                    && !n.replaceEndpoint(visitor, owner, placed, offer),
+                "Revalidate block and ownership");
+            n.setLoaded(feed.id, false);
+            n.beginTopologyTick(2);
+            check(!n.replaceEndpoint(owner, owner, placed, offer), "Offline feed");
+            n.setLoaded(feed.id, true);
+            n.setLoaded(old.id, true);
+            n.beginTopologyTick(3);
+            check(!n.replaceEndpoint(owner, owner, placed, offer), "Restored original wins");
+            check(changes[0] == before && registry.find(owner, old) == n, "No edits before confirmation");
+            n.setLoaded(old.id, false);
+            n.beginTopologyTick(4);
+            Replacement pending = n.replacementForPlacedBlock(owner, owner, placed);
+            int spare = target == Kind.CABLE ? IndustrialNetwork.CABLE_LIMIT - 2 : IndustrialNetwork.TERMINAL_LIMIT;
+            for (int i = 1; i < spare; i++) n.bind(owner, node(target, i, 80, 0, 63));
+            Node last = node(target, spare, 80, 0, 63);
+            n.bind(owner, last);
+            n.beginTopologyTick(5);
+            check(
+                pending != null && n.topologyReady()
+                    && n.replacementForPlacedBlock(owner, owner, placed) == null
+                    && !n.replaceEndpoint(owner, owner, placed, pending)
+                    && registry.find(owner, old) == n,
+                "Destination filled between preview and confirmation");
+            n.unbind(owner, last.id);
+            n.beginTopologyTick(6);
+            IndustrialNetwork.FreeSlots slots = n.freeSlots(owner);
+            check(
+                n.replaceEndpoint(owner, owner, placed, n.replacementForPlacedBlock(owner, owner, placed)),
+                "Switch to the real block");
+            IndustrialNetwork.FreeSlots after = n.freeSlots(owner);
+            int cableDelta = target == Kind.CABLE ? -1 : 1;
+            check(
+                after.cables == slots.cables + cableDelta && after.terminals == slots.terminals - cableDelta
+                    && after.sensors == slots.sensors
+                    && !n.hasRoom(target),
+                "Exactly one slot moves between types");
+            check(
+                n.connected(placed.id) && n.connected(tail.id) == (target == Kind.CABLE),
+                "Only a cable conducts to the next block");
+            check(
+                !n.replaceEndpoint(owner, owner, placed, pending) && registry.find(owner, old) == null
+                    && registry.find(owner, placed) == n,
+                "No replay");
+        }
+    }
+
     private static void offlineReplacement() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
@@ -3274,6 +3355,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         offlineReplacement();
+        changedBlockRecovery();
         offlineController();
         controllerLookup();
         switchController();

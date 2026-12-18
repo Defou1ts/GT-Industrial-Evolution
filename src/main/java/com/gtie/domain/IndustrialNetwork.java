@@ -336,9 +336,23 @@ public final class IndustrialNetwork {
             this.feed = feed;
             this.side = side;
         }
+
+        public boolean changesKind() {
+            return previous.kind != candidate.kind;
+        }
     }
 
     public Replacement replacement(UUID actor, UUID placedBy, Node candidate) {
+        return previewReplacement(actor, placedBy, candidate, false);
+    }
+
+    /** A verified tile occupies a whole block. It may supersede an obsolete reservation for the other block type. */
+    public Replacement replacementForPlacedBlock(UUID actor, UUID placedBy, Node candidate) {
+        if (candidate == null || (candidate.kind != Kind.CABLE && candidate.kind != Kind.TERMINAL)) return null;
+        return previewReplacement(actor, placedBy, candidate, true);
+    }
+
+    private Replacement previewReplacement(UUID actor, UUID placedBy, Node candidate, boolean allowBlockChange) {
         if (candidate == null || registry == null
             || dirty
             || !controllerLoaded()
@@ -346,10 +360,15 @@ public final class IndustrialNetwork {
             || !canEdit(placedBy)
             || candidate.kind == Kind.CONTROLLER) return null;
         Node old = positions.reservation(candidate);
-        if (old == null || old.kind != candidate.kind
-            || old.faces != candidate.faces
+        if (old == null || old.faces != candidate.faces
             || loaded.contains(old.id)
             || !registry.canReplace(this, old, candidate)) return null;
+        if (old.kind != candidate.kind) {
+            // Releasing a cable never pays for a terminal slot, or vice versa. Never displace a root or a cover.
+            if (!allowBlockChange || old.faces != 63
+                || (old.kind != Kind.CABLE && old.kind != Kind.TERMINAL)
+                || !hasRoom(candidate.kind)) return null;
+        }
         for (Face side : Face.values()) {
             Node feed = reachableConductor(candidate, side);
             if (feed != null) return new Replacement(old, candidate, feed, side);
@@ -357,13 +376,12 @@ public final class IndustrialNetwork {
         return null;
     }
 
-    /** No spare slot required. Validate everything before retiring the offline UUID. */
+    /** A same-kind repair reuses its slot. Recheck the destination limit and feed before retiring the offline UUID. */
     public boolean replaceEndpoint(UUID actor, UUID placedBy, Node candidate, Replacement expected) {
-        Replacement current = replacement(actor, placedBy, candidate);
-        if (current == null || expected == null
-            || expected.previous != current.previous
-            || !expected.candidate.matches(candidate)
-            || expected.feed != current.feed) return false;
+        if (expected == null || !expected.candidate.matches(candidate)) return false;
+        Replacement current = expected.changesKind() ? replacementForPlacedBlock(actor, placedBy, candidate)
+            : replacement(actor, placedBy, candidate);
+        if (current == null || expected.previous != current.previous || expected.feed != current.feed) return false;
         unbind(actor, current.previous.id);
         insert(candidate);
         setLoaded(candidate.id, true);

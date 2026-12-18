@@ -95,7 +95,7 @@ abstract class NetworkTile extends TileEntity {
     }
 
     Replacement replacement(UUID actor, IndustrialNetwork network) {
-        return loose() ? network.replacement(actor, owner, node()) : null;
+        return loose() ? network.replacementForPlacedBlock(actor, owner, node()) : null;
     }
 
     boolean replace(UUID actor, IndustrialNetwork network, Replacement expected) {

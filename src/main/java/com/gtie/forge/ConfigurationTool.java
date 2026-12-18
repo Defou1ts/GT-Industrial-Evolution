@@ -260,6 +260,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return false;
         session.replacement = offer;
         session.confirmUntil = now + CONFIRM_TICKS;
+        if (offer.changesKind()) return tell(
+            player,
+            offer.candidate.kind == Kind.CABLE ? "gtie.tool.replace_with_cable" : "gtie.tool.replace_with_terminal");
         return tell(
             player,
             offer.candidate.kind == Kind.SENSOR ? "gtie.tool.replace_cover" : "gtie.tool.replace_offline");

@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b lets the owner [reconnect a cable in a former terminal position or the reverse](docs/forge-integration.md#repairing-an-offline-link) after an interrupted save. Confirm the change with the Configuration Tool. The MK I checks the new block's slot limit and keeps all other links.
 - QUEST-001b registers [all seven personal item tasks](docs/questbook.md#picking-up-parts-with-the-assembler-open) while the owner's GT Assembler is still open. Put the parts in inventory or the hotbar to qualify. The book keeps its usual completion timing and leaves the items available for the next batch.
 - DATA-001b lets the owner [restore an offline network to a replacement MK I](docs/forge-integration.md#repairing-an-offline-link) at the original position after an interrupted save. The new controller keeps its own EU. Use the Configuration Tool and confirm on the same MK I to recheck the saved devices.
 - DATA-001b lets the owner [repair a stale Data Cable, terminal or Monitoring Cover link](docs/forge-integration.md#repairing-an-offline-link) after an interrupted save. Select the original MK I, use the Configuration Tool on the replacement and confirm on the same block or cover face with Sneak + Use. Network saves now replace the registry atomically.
