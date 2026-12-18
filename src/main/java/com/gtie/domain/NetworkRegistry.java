@@ -155,6 +155,13 @@ public final class NetworkRegistry {
         return roots.get(network.id()) == network && available(node);
     }
 
+    boolean canReplace(IndustrialNetwork network, Node old, Node next) {
+        return roots.get(network.id()) == network && members.get(old.id) == network
+            && positions.at(next.pos, Face.DOWN) == old
+            && valid(next.id)
+            && !members.containsKey(next.id);
+    }
+
     void added(IndustrialNetwork network, Node node) {
         members.put(node.id, network);
         positions.add(node);

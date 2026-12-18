@@ -21,6 +21,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.Replacement;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.TelemetryPort;
 import com.gtie.domain.NetworkRegistry;
@@ -219,6 +220,16 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         if (!canConfigure(actor) || endpoint.getWorldObj() != getBaseMetaTileEntity().getWorld())
             return BindResult.REJECTED;
         return endpoint.bind(actor, network);
+    }
+
+    Replacement replacement(UUID actor, NetworkTile endpoint) {
+        if (!canConfigure(actor) || endpoint.getWorldObj() != getBaseMetaTileEntity().getWorld()) return null;
+        return endpoint.replacement(actor, network);
+    }
+
+    boolean replaceEndpoint(UUID actor, NetworkTile endpoint, Replacement expected) {
+        return canConfigure(actor) && endpoint.getWorldObj() == getBaseMetaTileEntity().getWorld()
+            && endpoint.replace(actor, network, expected);
     }
 
     boolean bindCable(UUID actor, Pos pos) {

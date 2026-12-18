@@ -548,12 +548,16 @@ The polling fixture links an MK I to an MV macerator through two cables crossing
 
 `NetworkSavedDataTest` uses Minecraft NBT and a temporary save directory. It checks cold decode, rejected duplicate UUIDs and positions, unsupported schemas, wrong field and list types, and a truncated file. Minecraft logs the expected bad input during these negative tests. The damaged file must remain byte-identical after `MapStorage.saveAllData`. The single-run fixture also copies only the root identity into another MK I. It must refuse input and configuration without disturbing the original. Check that the far cable and cover remain declared but offline during chunk unload, and that root removal releases its reservations.
 
-For a real stop and restart, use two successive launches in the same test directory with the same mod version.
+For a real stop and restart, use two successive launches in the same test directory with the same mod version. After `save`, archive the stopped world and UUID files and run `restore` on a disposable copy.
 
 ```sh
 gradle --console=plain runServer -PgtieSmoke=save
 gradle --console=plain runServer -PgtieSmoke=restore
 ```
+
+Plain `save` also simulates two stale offline UUIDs at the actual first cable and terminal. It reads the mismatched declarations back from disk before exercising [owner recovery](forge-integration.md#repairing-an-offline-link) through Forge with a fake player. Require `GTIE PASS: owner confirmed stale cable and terminal, five declarations, 8176 EU`. The first use must leave the reservation intact. A stray confirmation on the repaired cable must keep it connected. After shutdown check all five declarations and the cold rejoin below. The restore fixture removes the test network at the end. Its final file must contain an empty v1 list.
+
+For interrupted writes use a separate process on a copy of a populated registry. Keep an independent hash of the stopped backup. Interrupt a dirty save after gzip output starts and before the atomic move. Require a byte-identical published file and all prior nodes offline on cold decode. In another copy force a short write, check that the change remains pending, remove the fault and save again. Verify that only the intended edit survives restart. Never perform these fault tests on a live world.
 
 The first process leaves the machine disabled with 8176 EU and records the IDs of the MK I, its unbound input cover, both cables, the terminal and the bound monitoring cover on the MV macerator. The second must find exactly five declared members offline before the first tick. Check that the disabled controller accepts no EU, the old reading is absent and the owner and all six IDs survive. Before enabling, inspect the MK I with the tool. Require disabled and 8176 EU with the declaration still offline and input locked. On the first enabled tick expect 8160 EU, a connected path and an owner-only macerator reading from the current tick without using the tool.
 

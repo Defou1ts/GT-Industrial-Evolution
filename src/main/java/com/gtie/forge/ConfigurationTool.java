@@ -25,6 +25,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.Replacement;
 import com.gtie.domain.IndustrialNetwork.SensorRepair;
 import com.gtie.domain.IndustrialNetwork.SensorStatus;
 import com.gtie.domain.IndustrialNetwork.State;
@@ -38,11 +39,14 @@ import gregtech.api.util.GTUtility;
 public final class ConfigurationTool extends ServerInteractionItem {
 
     private static final int INTERVAL = 4;
+    private static final int CONFIRM_TICKS = 200;
     private final Map<EntityPlayer, Session> sessions = new WeakHashMap<>();
 
     private static final class Session {
 
         long nextUse;
+        Replacement replacement;
+        long confirmUntil;
         UUID lastMissing;
         Pos root;
         int face;
@@ -69,6 +73,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         long now = world.getTotalWorldTime();
         if (now < session.nextUse) return true;
         session.nextUse = now + INTERVAL;
+        Replacement pending = session.replacement;
+        session.replacement = null;
         if (root == null || !diagnostic) session.lastMissing = null;
         if (root != null && !diagnostic) session.selection = null;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
@@ -106,6 +112,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return tell(player, "gtie.tool.select");
         }
         boolean remove = player.isSneaking();
+        if (remove && pending != null && (now <= session.confirmUntil || pending.candidate.pos.equals(pos))) {
+            // A missed confirmation must not unlink the neighboring block instead.
+            boolean repaired = endpoint && pending.candidate.pos.equals(pos)
+                && now <= session.confirmUntil
+                && accessibleJoin(player, stack, selected, pos, pending.side, pending.feed)
+                && selected.replaceEndpoint(actor, (NetworkTile) tile, pending);
+            return tell(player, repaired ? "gtie.tool.replaced" : "gtie.tool.replacement_cancelled");
+        }
         if (!remove && endpoint) {
             NetworkTile member = (NetworkTile) tile;
             if (member.boundTo(actor, selected)) {
@@ -146,6 +160,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
                 default:
+                    Replacement offer = selected.replacement(actor, member);
+                    if (offer != null && accessibleJoin(player, stack, selected, pos, offer.side, offer.feed)) {
+                        session.replacement = offer;
+                        session.confirmUntil = now + CONFIRM_TICKS;
+                        return tell(player, "gtie.tool.replace_offline");
+                    }
                     return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }

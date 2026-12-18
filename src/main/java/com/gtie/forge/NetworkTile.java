@@ -13,6 +13,7 @@ import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Replacement;
 import com.gtie.domain.NetworkRegistry;
 
 /** Passive server-side node. The save registry owns membership. */
@@ -83,6 +84,22 @@ abstract class NetworkTile extends TileEntity {
         if (nodeId == null || !network.canEdit(owner) || !expected.matches(node())) return false;
         IndustrialNetwork previous = network();
         if (previous != null && previous.isLoaded(nodeId)) return false;
+        link = new WeakReference<>(network);
+        return true;
+    }
+
+    private boolean loose() {
+        return nodeId != null && link == null
+            && worldObj != null
+            && loadedAt(worldObj, xCoord, yCoord, zCoord, kind) == this;
+    }
+
+    Replacement replacement(UUID actor, IndustrialNetwork network) {
+        return loose() ? network.replacement(actor, owner, node()) : null;
+    }
+
+    boolean replace(UUID actor, IndustrialNetwork network, Replacement expected) {
+        if (!loose() || !network.replaceEndpoint(actor, owner, node(), expected)) return false;
         link = new WeakReference<>(network);
         return true;
     }

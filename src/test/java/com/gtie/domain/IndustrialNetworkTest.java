@@ -10,6 +10,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.Replacement;
 import com.gtie.domain.IndustrialNetwork.SensorRepair;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalQuery.Filter;
@@ -1340,6 +1341,59 @@ public final class IndustrialNetworkTest {
         check(
             network.topologyReady() && registry.controllerFor(owner, cover, allow) == null,
             "Offline feed cannot recommend a controller");
+    }
+
+    private static void offlineReplacement() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
+            int[] edits = { 0 };
+            NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+            Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+            Node bridge = node(Kind.CABLE, 1, 64, 0, 63);
+            Node old = node(kind, 2, 64, 0, 63);
+            Node next = node(kind, 2, 64, 0, 63);
+            IndustrialNetwork n = registry.activate(owner, root);
+            n.bind(owner, bridge);
+            n.bind(owner, old);
+            Node foreign = node(Kind.CONTROLLER, 0, 64, 1, 63);
+            registry.create(visitor, foreign);
+            int limit = kind == Kind.CABLE ? IndustrialNetwork.CABLE_LIMIT - 1 : IndustrialNetwork.TERMINAL_LIMIT;
+            for (int i = 1; i < limit; i++) n.bind(owner, node(kind, i, 80, 0, 63));
+            n.beginTopologyTick(1);
+            check(n.replacement(owner, owner, next) == null, "Offline upstream");
+            n.setLoaded(bridge.id, true);
+            n.beginTopologyTick(2);
+            int before = edits[0];
+            check(n.bindEndpoint(owner, owner, next) == BindResult.REJECTED, "No implicit repair");
+            check(n.replacement(visitor, owner, next) == null && n.replacement(owner, visitor, next) == null, "Owner");
+            for (Node bad : new Node[] { old, new Node(foreign.id, kind, old.pos, 63),
+                new Node(new UUID(0, 0), kind, old.pos, 63), node(kind, 2, 64, 1, 63), node(kind, 2, 64, 0, 16),
+                node(kind == Kind.CABLE ? Kind.TERMINAL : Kind.CABLE, 2, 64, 0, 63) })
+                check(n.replacement(owner, owner, bad) == null, "ID, position, kind and ports must agree");
+            Replacement offer = n.replacement(owner, owner, next);
+            check(offer != null && offer.feed == bridge && offer.side == Face.WEST, "Exact feed at capacity");
+            check(!n.replaceEndpoint(owner, owner, node(kind, 2, 64, 0, 63), offer), "Candidate changed");
+            check(!n.replaceEndpoint(owner, visitor, next, offer), "Owner changed");
+            n.setLoaded(bridge.id, false);
+            n.beginTopologyTick(3);
+            check(!n.replaceEndpoint(owner, owner, next, offer), "Path lost after preview");
+            n.setLoaded(bridge.id, true);
+            n.setLoaded(old.id, true);
+            n.beginTopologyTick(4);
+            check(!n.replaceEndpoint(owner, owner, next, offer), "Original block returned");
+            check(edits[0] == before && registry.find(owner, old) == n, "Failed offers preserve the declaration");
+            n.setLoaded(old.id, false);
+            n.beginTopologyTick(5);
+            check(n.replaceEndpoint(owner, owner, next, n.replacement(owner, owner, next)), "Owner confirmed");
+            check(
+                n.connected(next.id) && n.node(old.id) == null
+                    && registry.find(owner, next) == n
+                    && registry.find(owner, old) == null
+                    && !n.hasRoom(kind),
+                "Connected replacement at same limit");
+            check(!n.replaceEndpoint(owner, owner, next, offer), "No replay");
+            check(n.replacement(owner, owner, node(Kind.SENSOR, 2, 64, 0, 16)) == null, "No cover replacement");
+        }
     }
 
     private static void registryReservations() {
@@ -3158,6 +3212,7 @@ public final class IndustrialNetworkTest {
         coldRejoin();
         recoveryBudgets();
         registryReservations();
+        offlineReplacement();
         controllerLookup();
         switchController();
         fullControllerAlternatives();

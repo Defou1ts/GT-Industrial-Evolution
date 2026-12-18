@@ -129,7 +129,7 @@ With the MK I selected, inspect a linked cover at the machine edge. The owner se
 
 ## DATA-001a
 
-Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Minecraft wraps the payload in the `data` compound in `data/gtie_networks.dat`. No additional file writer or chunk scan runs.
+Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Keep the Minecraft `data` wrapper in `data/gtie_networks.dat`.
 
 Schema 1 stores an integer `version` and a `networks` compound list. Each record stores long `ownerMost` and `ownerLeast` and an ordered `nodes` compound list starting with the MK I. Each node has long `idMost` and `idLeast`, a stable `kind` string and integer `dimension`, `x`, `y`, `z` and `faces`. The root UUID identifies the network. A block reserves its whole position. A sensor reserves a single face. The registry rejects a reused UUID anywhere in this save, including another dimension. It uses the same limits and occupancy checks for edits and decoding. Membership edits mark the save dirty. EU stays in GT. Live flags, queues, topology, tool selection and readings never enter this payload.
 
@@ -145,7 +145,15 @@ On restart, decode declarations offline. GT5-Unofficial 5.09.54.265 calls `IMeta
 
 Recovery checks up to eight declarations per network and 64 globally each tick across dimensions, independently of the two and 64 sensor polling budgets. These are provisional engineering limits. A failed lookup moves to the back with a ten-tick retry delay. Only offline declared cables, terminals and covers enter this queue. No chunk tickets, force loads or discovery scans. A lookup revalidates the controller tile at its registered position and the exact loaded endpoint, including ownership, UUID, face or port mask. Success changes only the live state. It never adds a member or rewrites the registry. A machine can return before the intervening cables. It stays disconnected until a complete reciprocal path exists. A reading requires power and a new sample.
 
-No NBT version change. For a backed-up v1 test world from before the registry, an enabled MK I retains its UUID and registers only itself. Explicitly bind owned cables from the controller outwards and then bind the installed covers. Legacy unowned cable blocks remain inert. A missing registry cannot reconstruct intent. A malformed or unsupported registry stays locked. If chunks and registry diverge, conflicting identities remain reserved and offline pending investigation. No automatic deletion, reassignment or repair of interrupted saves.
+No NBT version change. For a backed-up v1 test world from before the registry, an enabled MK I retains its UUID and registers only itself. Explicitly bind owned cables from the controller outwards and then bind the installed covers. Legacy unowned cable blocks remain inert. A missing registry cannot reconstruct intent. A malformed or unsupported registry stays locked. If chunks and registry diverge, conflicting identities remain reserved and offline until explicitly resolved.
+
+### Repairing an offline link
+
+Keep a stopped backup before recovery. If a cable or terminal was replaced at the same location just before a crash, select the original MK I and right-click the new block with the Configuration Tool. Start at the controller end of a broken route. When the tool reports an old link, sneak-right-click the same block within 200 ticks (10 seconds at 20 TPS). A missed confirmation on a neighboring endpoint cancels the request. Select and inspect again if needed.
+
+The server rechecks edit access, the same owner, an offline reservation with matching type and ports, a free new UUID and the same reachable feed. The swap occupies one slot even at capacity. It clears old readings and requires a new sample. There is no automatic takeover, resource grant, controller or cover replacement.
+
+`MapStorage.saveAllData` opens the destination directly and clears its dirty flag even on failure. GTIE tracks pending membership edits separately. On the overworld `WorldEvent.Save`, after `WorldServer.saveAllChunks` has asked the provider to save chunks, GTIE closes and forces a gzip file in the same directory and uses an atomic move. An I/O failure keeps the edit pending for the next save in this session and logs the error. Unsupported atomic moves have no fallback. After a crash only the published file is authoritative. Ignore orphan temporary files. This protects the registry file alone. Chunk, GT energy, inventory and quest saves are separate, so retain a complete world backup.
 
 ## GUI-001k and NET-003f — connecting a terminal
 

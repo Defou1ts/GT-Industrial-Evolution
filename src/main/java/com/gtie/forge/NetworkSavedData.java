@@ -1,14 +1,23 @@
 package com.gtie.forge;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
+import net.minecraftforge.event.world.WorldEvent;
 
 import org.apache.logging.log4j.LogManager;
 
@@ -18,12 +27,15 @@ import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.NetworkRegistry;
 
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+
 /** Server save-wide declarations. A new object is locked until absence or a full decode is confirmed. */
 public final class NetworkSavedData extends WorldSavedData {
 
     static final String KEY = "gtie_networks";
     private static final int VERSION = 1;
     private NetworkRegistry registry;
+    private boolean pending;
 
     // MapStorage reflectively constructs this BEFORE it attempts to decompress an existing file.
     public NetworkSavedData(String name) {
@@ -61,7 +73,7 @@ public final class NetworkSavedData extends WorldSavedData {
     private static boolean absent(World world) {
         File file = world.getSaveHandler()
             .getMapFileFromName(KEY);
-        return file != null && Files.notExists(file.toPath());
+        return file != null && Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS);
     }
 
     static NetworkRegistry get(World world) {
@@ -70,7 +82,7 @@ public final class NetworkSavedData extends WorldSavedData {
         if (stored != null) return stored instanceof NetworkSavedData ? ((NetworkSavedData) stored).registry : null;
         if (!absent(world)) return null;
         NetworkSavedData data = new NetworkSavedData(KEY);
-        data.registry = new NetworkRegistry(data::markDirty);
+        data.registry = new NetworkRegistry(data::changed);
         world.setItemData(KEY, data);
         return data.registry;
     }
@@ -79,13 +91,71 @@ public final class NetworkSavedData extends WorldSavedData {
         return registry;
     }
 
+    // MapStorage truncates its target and clears dirty even on failure. Keep its writer idle.
+    private void changed() {
+        pending = true;
+    }
+
+    boolean needsSave() {
+        return pending;
+    }
+
+    /** All dimensions share the overworld MapStorage. Save only at its normal save boundary. */
+    public static final class Saver {
+
+        @SubscribeEvent
+        public void save(WorldEvent.Save event) {
+            World world = event.world;
+            if (world.isRemote || world.provider.dimensionId != 0) return;
+            WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
+            if (!(stored instanceof NetworkSavedData)) return;
+            NetworkSavedData data = (NetworkSavedData) stored;
+            if (!data.needsSave()) return;
+            try {
+                File file = world.getSaveHandler()
+                    .getMapFileFromName(KEY);
+                if (file == null) throw new IOException("Missing GTIE map file path");
+                data.save(file.toPath());
+            } catch (IOException | SecurityException failure) {
+                LogManager.getLogger(GtieMod.ID)
+                    .error("GTIE network save failed. Changes remain pending until the next world save.", failure);
+            }
+        }
+    }
+
+    void save(Path target) throws IOException {
+        if (!pending) return;
+        target = target.toAbsolutePath();
+        if (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
+            && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Unsafe GTIE registry destination");
+        NBTTagCompound payload = new NBTTagCompound();
+        writeToNBT(payload);
+        NBTTagCompound root = new NBTTagCompound();
+        root.setTag("data", payload);
+        Path staged = Files.createTempFile(target.getParent(), KEY, ".tmp");
+        try {
+            try (OutputStream stream = Files.newOutputStream(staged)) {
+                CompressedStreamTools.writeCompressed(root, stream);
+            }
+            // writeCompressed closes its stream, including the gzip trailer, before the flush.
+            try (FileChannel channel = FileChannel.open(staged, StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            pending = false;
+        } finally {
+            if (pending) Files.deleteIfExists(staged);
+        }
+    }
+
     @Override
     public void readFromNBT(NBTTagCompound data) {
         registry = null;
         try {
             require(data.hasKey("version", 3) && data.getInteger("version") == VERSION);
             NBTTagList networks = compounds(data, "networks");
-            NetworkRegistry decoded = new NetworkRegistry(this::markDirty);
+            NetworkRegistry decoded = new NetworkRegistry(this::changed);
             for (int i = 0; i < networks.tagCount(); i++) {
                 NBTTagCompound record = networks.getCompoundTagAt(i);
                 UUID owner = uuid(record, "owner");
@@ -104,6 +174,7 @@ public final class NetworkSavedData extends WorldSavedData {
                     "Invalid or unsupported GTIE network registry. Registration and writes disabled. Check the save backup.");
         } finally {
             // Decode uses the same admission checks as live edits. It never requests a rewrite.
+            pending = false;
             setDirty(false);
         }
     }

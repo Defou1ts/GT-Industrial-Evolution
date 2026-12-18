@@ -45,6 +45,7 @@ public final class ControllerSmoke {
     private RecipeSmoke recipes;
     private KitDeploymentSmoke deployment;
     private KitRestartSmoke restart;
+    private StaleLinkSmoke recovery;
     private CoverSmoke cover;
     private PowerSmoke power;
     private QuestSmoke quests;
@@ -167,6 +168,10 @@ public final class ControllerSmoke {
         }
         if (restart != null) {
             if (restart.tick()) pass();
+            return;
+        }
+        if (recovery != null) {
+            if (recovery.tick()) pass();
             return;
         }
         if ("kit-deploy".equals(mode)) {
@@ -301,6 +306,10 @@ public final class ControllerSmoke {
                 .setBlockToAir(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
             require(tile.isDead(), "removal");
             require(registry.find(owner, root) == null, "controller reservation leaked");
+        }
+        if ("save".equals(mode) && questWorld == null) {
+            recovery = new StaleLinkSmoke(world, tile, registry.find(owner, root));
+            return;
         }
         tile = null;
         if (mode.isEmpty()) {

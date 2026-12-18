@@ -41,6 +41,7 @@ public class NetworkSavedDataTest {
         NetworkSavedData data = new NetworkSavedData(NetworkSavedData.KEY);
         data.readFromNBT(tag);
         assertFalse(data.isDirty());
+        assertFalse(data.needsSave());
         return data;
     }
 
@@ -55,11 +56,20 @@ public class NetworkSavedDataTest {
         assertTrue(network.bindAdjacentCable(owner, owner, cable));
         assertTrue(network.bindAdjacentSensor(owner, owner, sensor));
         registry.create(UUID.randomUUID(), new Node(UUID.randomUUID(), Kind.CONTROLLER, new Pos(1, 0, 64, 0), 63));
-        assertTrue(data.isDirty());
-        data.setDirty(false);
+        assertTrue(data.needsSave());
+        assertFalse(data.isDirty());
+        try {
+            data.save(
+                temporary.getRoot()
+                    .toPath()
+                    .resolve("fixture.dat"));
+        } catch (IOException failure) {
+            throw new AssertionError(failure);
+        }
         network.setPowered(true);
         assertEquals(1, network.poll(1, 2, n -> new Reading(true, 20, 40)));
         assertEquals(State.ACTIVE, network.snapshot(sensor.id, 1).state);
+        assertFalse(data.needsSave());
         assertFalse(data.isDirty());
         data.writeToNBT(tag);
         return tag;
@@ -85,11 +95,62 @@ public class NetworkSavedDataTest {
         data.writeToNBT(saved);
         assertEquals(tag, saved);
         assertTrue(registry.remove(owner, cable));
-        assertTrue(data.isDirty());
+        assertTrue(data.needsSave());
+        assertFalse(data.isDirty());
         data.writeToNBT(saved);
         assertNull(
             read(saved).registry()
                 .find(owner, cable));
+    }
+
+    @Test
+    public void atomicReplacementPreservesLastSaveAndRetriesWithoutVanillaTruncation() throws IOException {
+        SaveHandler handler = new SaveHandler(temporary.getRoot(), "atomic", false);
+        String name = NetworkSavedData.KEY;
+        Path file = handler.getMapFileFromName(name)
+            .toPath();
+        MapStorage storage = new MapStorage(handler);
+        NetworkSavedData data = read(fixture());
+        storage.setData(name, data);
+        assertTrue(
+            data.registry()
+                .remove(owner, sensor));
+        storage.saveAllData();
+        assertTrue(Files.notExists(file));
+        data.save(file);
+        assertFalse(data.needsSave());
+        byte[] previous = Files.readAllBytes(file);
+        Path snapshot = Files.createLink(file.resolveSibling("previous.dat"), file);
+        Path link = Files.createSymbolicLink(file.resolveSibling("alias.dat"), file);
+        assertTrue(
+            data.registry()
+                .remove(owner, cable));
+        storage.saveAllData();
+        assertThrows(IOException.class, () -> data.save(link));
+        assertTrue(data.needsSave());
+        assertArrayEquals(previous, Files.readAllBytes(file));
+        NetworkSavedData cold = (NetworkSavedData) new MapStorage(handler).loadData(NetworkSavedData.class, name);
+        assertNotNull(
+            cold.registry()
+                .find(owner, cable));
+        assertNull(
+            cold.registry()
+                .find(owner, sensor));
+        data.save(file);
+        assertFalse(data.needsSave());
+        assertArrayEquals(previous, Files.readAllBytes(snapshot));
+        assertFalse(Files.isSameFile(snapshot, file));
+        NetworkSavedData updated = (NetworkSavedData) new MapStorage(handler).loadData(NetworkSavedData.class, name);
+        assertNotNull(
+            updated.registry()
+                .find(owner, controller));
+        assertNull(
+            updated.registry()
+                .find(owner, cable));
+        assertFalse(
+            updated.registry()
+                .find(owner, controller)
+                .controllerLoaded());
     }
 
     @Test
@@ -114,6 +175,8 @@ public class NetworkSavedDataTest {
         assertNotNull(locked);
         assertNull(locked.registry());
         assertFalse(locked.isDirty());
+        assertFalse(locked.needsSave());
+        locked.save(file);
         damaged.saveAllData();
         assertArrayEquals(truncated, Files.readAllBytes(file));
     }

@@ -323,6 +323,54 @@ public final class IndustrialNetwork {
         return other != null && other.conducts() && reachable.contains(other.id) ? other : null;
     }
 
+    /** One owner confirmation is bound to the old reservation, new tile and current live feed. */
+    public static final class Replacement {
+
+        private final Node previous;
+        public final Node candidate, feed;
+        public final Face side;
+
+        private Replacement(Node previous, Node candidate, Node feed, Face side) {
+            this.previous = previous;
+            this.candidate = candidate;
+            this.feed = feed;
+            this.side = side;
+        }
+    }
+
+    public Replacement replacement(UUID actor, UUID placedBy, Node candidate) {
+        if (candidate == null || registry == null
+            || dirty
+            || !controllerLoaded()
+            || !canEdit(actor)
+            || !canEdit(placedBy)
+            || (candidate.kind != Kind.CABLE && candidate.kind != Kind.TERMINAL)) return null;
+        // A cable or terminal occupies all six slots, even with a restricted port mask.
+        Node old = positions.at(candidate.pos, Face.DOWN);
+        if (old == null || old.kind != candidate.kind
+            || old.faces != candidate.faces
+            || loaded.contains(old.id)
+            || !registry.canReplace(this, old, candidate)) return null;
+        for (Face side : Face.values()) {
+            Node feed = reachableConductor(candidate, side);
+            if (feed != null) return new Replacement(old, candidate, feed, side);
+        }
+        return null;
+    }
+
+    /** No spare slot required. Validate everything before retiring the offline UUID. */
+    public boolean replaceEndpoint(UUID actor, UUID placedBy, Node candidate, Replacement expected) {
+        Replacement current = replacement(actor, placedBy, candidate);
+        if (current == null || expected == null
+            || expected.previous != current.previous
+            || !expected.candidate.matches(candidate)
+            || expected.feed != current.feed) return false;
+        unbind(actor, current.previous.id);
+        insert(candidate);
+        setLoaded(candidate.id, true);
+        return true;
+    }
+
     /** Inspect one port of a new cable without spending traversal budget or reserving either end. */
     public Node cableFeed(UUID actor, Node cable, Face face) {
         return cable != null && cable.kind == Kind.CABLE ? extensionFeed(actor, cable, face) : null;

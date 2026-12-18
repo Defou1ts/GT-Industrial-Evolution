@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b lets the owner [repair a stale cable or terminal link](docs/forge-integration.md#repairing-an-offline-link) when a replacement block and its saved link disagree after an interrupted save. Select the original MK I, use the Configuration Tool on the new block and confirm on that block with Sneak + Use. Network saves now replace the registry atomically.
 - QUEST-001c makes Eyes of Industry available on a [prepared copy of a stopped world](docs/questbook.md#quest-001c). Follow seven item and five machine objectives in EN/RU/DE alongside the existing BetterQuesting chapters. The preparation tool refuses repeat installs, conflicts and server settings that trigger a reset to pack defaults.
 - GUI-001ad shows the stopped MK I and the direction to it when you hover over No power. Check whether the controller is disabled or how many EU it needs for the next tick. Left-click the status to copy the controller coordinates.
 - GUI-001ae lets you right-click the MK I header when a stopped controller leaves a filtered list empty. Find sensors without power and right-click `x` to restore the search. The existing unloaded sensor shortcut takes priority. Both features support EN/RU/DE.
