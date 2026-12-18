@@ -18,6 +18,12 @@ For a clean server check, stage the [official 2.9.0 Java 17–26 archive](https:
 
 On 18 December the [official 2.9.0 Java 17–26 client archive](https://downloads.gtnewhorizons.com/Multi_mc_downloads/GT_New_Horizons_2.9.0_Java_17-26.zip) passed CRC checks with SHA-256 `6d0ebe7e6be18fb74b4fc920916cc5710e142a3f885072d324da05244d398b16`. All 215 shared JARs matched the dedicated pack by hash. Allow space for 899,495,677 unpacked bytes plus launcher libraries, saves and backups. Add the same GTIE build and three companion mods listed above to the client. Archive checks leave client startup and authenticated login unverified.
 
+### Dedicated assembler checks
+
+In a disposable full pack world, stage one independent batch of each [kit](#network-kit) recipe in seven GT assemblers. Supply each from its own matching 1×1 battery buffer. Use charged cells, with no direct machine EU. Read item IDs from that world's FML map. GT5 5.09.54.265 reserves five slots before the inputs. Its LV assembler has six inputs and output 11, MV has nine inputs and output 14. Use selector slot 4 for settings 11 and 12.
+
+Check the running rate and duration for each batch and inspect the stopped copy after completion. Expect two transceivers, eight cables, one cover, one tool, one processor, one MK I and one terminal, with both selectors intact. Check the tier boundary by running the same three MV input sets in powered LV assemblers alongside a working LV batch. All three must retain every input and produce nothing. This measures recipe processing with staged supplies. Verify NEI, sourcing, player crafting and BQ credit separately.
+
 ### Keeping the MV chapter after startup
 
 GTNH 2.9.0 ships GTNewHorizonsCoreMod 2.9.99. Its `DreamCoreMod` treats either `config/modpack-update` or an absent or different `savedVersion` in `config/DreamCoreMod.properties` as an update. During server startup `MainRegistry` can then run `/bq_admin default load` **after** BetterQuesting logs the world counts. BQ can also reload defaults on its own. Either path can erase the new line.
@@ -618,7 +624,9 @@ Check the [isolated server settings](#controller-monitoring-cover-cable-and-conf
 2. Place a single 1x insulated copper cable in the gap. Verify the [GT5 losses](forge-integration.md#net-002b) and each 16 EU debit against the two live stores on every tick. Remove the cable after three packets. The 378 EU delivered must buy 23 active ticks and leave 10 EU. Require five consecutive stopped ticks with `NO_POWER` and no reading.
 3. Replace the cable. Require fresh, current-tick macerator readings on recovery. Two more packets buy another 16 active ticks. At the second stop the buffer must retain 2122 EU, the MK I 6 EU and the sensor no reading.
 
-Expect `GTIE PASS: physical MV power`, `GTIE PASS: controller smoke power`, shutdown and a successful build. The timing line samples Minecraft's `tickTimeArray` from the first discharge through the second stop. It includes world processing and excludes the Forge end-of-tick callbacks. Use it to describe the test run only. Profile sustained player load separately. Keep the ordinary direct-input smoke for packet rejection, capacity and ownership checks.
+A second line uses another cell charged to 2814 EU and one metre of copper. Connect both ends through GT before either machine ticks and leave the line intact. It must finish at 2122 EU in the buffer and 6 EU in the MK I without a restart. Writing connection bits with `setblock` can leave a new line idle until reload. Use real GT placement and connection calls to test startup.
+
+Expect `GTIE PASS: wired before first tick`, `GTIE PASS: physical MV power`, `GTIE PASS: controller smoke power`, shutdown and a successful build. The timing line samples Minecraft's `tickTimeArray` from the first discharge through the second stop. It includes world processing and excludes the Forge end-of-tick callbacks. Use it to describe the test run only. Profile sustained player load separately. Keep the ordinary direct-input smoke for packet rejection, capacity and ownership checks.
 
 ## BetterQuesting tasks
 

@@ -16,6 +16,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 
+import gregtech.api.GregTechAPI;
 import gregtech.api.covers.CoverPlacer;
 import gregtech.api.covers.CoverRegistry;
 import gregtech.api.enums.ItemList;
@@ -41,6 +42,8 @@ final class PowerSmoke {
     private final BaseMetaTileEntity controller, source, host;
     private final MTEIndustrialController root;
     private final MTEBasicBatteryBuffer buffer;
+    private final BaseMetaTileEntity earlyController;
+    private final BaseMetaTileEntity earlySource;
     private final long[] tickNanos = new long[200];
     private Node sensor;
     private int packets, paid, stopped;
@@ -55,6 +58,15 @@ final class PowerSmoke {
         source.setFrontFacing(ForgeDirection.WEST);
         buffer = (MTEBasicBatteryBuffer) source.getMetaTileEntity();
         host = (BaseMetaTileEntity) place(ItemList.Machine_MV_Macerator.get(1), 0, 1);
+        // Wire a second line before either machine ticks. Leave it alone for the entire test.
+        earlyController = (BaseMetaTileEntity) place(
+            GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1),
+            0,
+            4);
+        earlySource = (BaseMetaTileEntity) place(ItemList.Battery_Buffer_1by1_MV.get(1), 2, 4);
+        earlySource.setFrontFacing(ForgeDirection.WEST);
+        connect(4);
+        earlySource.setInventorySlotContents(0, ItemList.Battery_RE_MV_Lithium.getWithCharge(1, CHARGE));
     }
 
     private TileEntity place(ItemStack stack, int dx, int dy) {
@@ -84,11 +96,11 @@ final class PowerSmoke {
         check(buffer.getStoredEnergy()[0] == CHARGE, "initial battery charge");
     }
 
-    private void connect() {
+    private void connect(int dy) {
         BaseMetaPipeEntity pipe = (BaseMetaPipeEntity) place(
             GTOreDictUnificator.get(OrePrefixes.cableGt01, Materials.Copper, 1),
             1,
-            0);
+            dy);
         MTECable cable = (MTECable) pipe.getMetaTileEntity();
         check(cable.mCableLossPerMeter == 2 && cable.mVoltage == 128 && cable.mAmperage == 1, "1x copper");
         check(cable.connect(ForgeDirection.WEST) == 1 && cable.connect(ForgeDirection.EAST) == 1, "both cable ends");
@@ -111,7 +123,7 @@ final class PowerSmoke {
             check(
                 !controller.isActive() && eu == 0 && sample.state == State.NO_POWER && sample.reading == null,
                 "power without cable");
-            if (step == 21) connect();
+            if (step == 21) connect(0);
             return false;
         }
         check(stored == buffer.getStoredEnergy()[0] && source.getOutputAmperage() == 1, "empty cell, one amp");
@@ -139,9 +151,15 @@ final class PowerSmoke {
             check(world.setBlockToAir(controller.xCoord + 1, controller.yCoord, controller.zCoord), "remove cable");
         } else if (packets == 3 && !controller.isActive() && stopped < 5) {
             check(paid == 23 && eu == 10, "depleted balance");
-            if (++stopped == 5) connect();
+            if (++stopped == 5) connect(0);
         } else if (packets == 5 && !controller.isActive()) {
             check(paid == 39 && eu == 6 && stored == 2122, "final balance");
+            long earlyEU = earlyController.getStoredEU();
+            long earlyBuffer = earlySource.getStoredEU();
+            check(
+                earlyEU == 6 && earlyBuffer == 2122 && !earlyController.isActive(),
+                "early copper connection, MK I " + earlyEU + ", buffer " + earlyBuffer);
+            System.out.println("GTIE PASS: wired before first tick, 6 EU in MK I and 2122 EU in buffer");
             Arrays.sort(tickNanos, 1, step + 1);
             check(tickNanos[1] > 0, "missing server tick timings");
             System.out.println(
