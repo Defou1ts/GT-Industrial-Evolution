@@ -116,6 +116,7 @@ public final class AssetTest {
                     || key.equals("gtie.terminal.fill")
                     || key.equals("gtie.terminal.break_at")
                     || key.equals("gtie.terminal.controller_at")
+                    || key.equals("gtie.terminal.shortfall")
                     || key.equals("gtie.terminal.show_unloaded")
                     || key.equals("gtie.terminal.cover_side")
                     || key.equals("gtie.terminal.offset")
