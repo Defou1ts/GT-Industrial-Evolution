@@ -2074,6 +2074,70 @@ public final class IndustrialNetworkTest {
         check(!feed.canReturn(6302), "Manual reset drops the return point");
     }
 
+    private static void chargeNavigation() {
+        TerminalFeed feed = new TerminalFeed();
+        TerminalPage.Row empty = new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 0, 128);
+        TerminalPage.Row charged = new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 1, 128);
+        java.util.function.Function<TerminalPage.Row, TerminalPage> single = row -> new TerminalPage(
+            0,
+            1,
+            java.util.Collections.singletonList(row));
+        for (TerminalPage.Row changed : new TerminalPage.Row[] { new TerminalPage.Row(3, 65, 0, 2, State.IDLE, 0, 128),
+            new TerminalPage.Row(2, 65, 0, 4, State.IDLE, 0, 128),
+            new TerminalPage.Row(2, 65, 0, 2, State.ACTIVE, 0, 128),
+            new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 0, 256),
+            new TerminalPage.Row(2, 65, 0, 2, State.STALE, -1, -1), charged }) {
+            feed.receive(new TerminalProtocol(52, 0, single.apply(changed)), 0);
+            check(!feed.focusCharge(0, empty, 1) && feed.request(1) == null, "Changed or refilled empty buffer");
+        }
+        for (TerminalPage.Row missing : new TerminalPage.Row[] { new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 0, 0),
+            new TerminalPage.Row(2, 65, 0, 2, State.NO_POWER, -1, -1) }) {
+            feed.receive(new TerminalProtocol(52, 0, single.apply(missing)), 1);
+            check(feed.chargeTarget(missing) == null && !feed.focusCharge(0, missing, 2), "No usable capacity");
+        }
+        TerminalQuery original = TerminalQuery.select("65", Filter.EMPTY_BUFFER, Face.NORTH);
+        TerminalQuery allEmpty = TerminalQuery.select("", Filter.EMPTY_BUFFER, null);
+        TerminalQuery ranked = TerminalQuery.select("", Filter.LOWEST_CHARGE, null);
+        feed.select(original);
+        feed.request(5);
+        feed.receive(new TerminalProtocol(52, 1, single.apply(empty)), 10);
+        check(!feed.focusCharge(0, empty, 10 + TerminalFeed.TIMEOUT_MS), "Expired zero");
+        feed.receive(
+            new TerminalProtocol(52, 1, single.apply(new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 0, 128))),
+            5020);
+        check(
+            !feed.focusCharge(0, null, 5020) && !feed.focusCharge(1, empty, 5020)
+                && !feed.focusCharge(0, charged, 5020)
+                && feed.focusCharge(0, empty, 5020)
+                && allEmpty.equals(TerminalProtocol.requestedQuery(feed.request(5020), 52, 1))
+                && !feed.focusCharge(0, empty, 5021),
+            "Same empty reading clears only the search constraints");
+        feed.receive(new TerminalProtocol(52, 2, single.apply(empty)), 5030);
+        check(
+            feed.chargeTarget(empty) == null && !feed.focusCharge(0, empty, 5030)
+                && feed.back(5030)
+                && original.equals(TerminalProtocol.requestedQuery(feed.request(5220), 52, 2)),
+            "No recursive empty filter, restore address and face");
+        feed.receive(new TerminalProtocol(52, 3, single.apply(empty)), 5230);
+        feed.select(TerminalQuery.ALL);
+        feed.request(5420);
+        TerminalPage.Row running = new TerminalPage.Row(2, 65, 0, 2, State.ACTIVE, 19, 128);
+        feed.receive(new TerminalProtocol(52, 4, single.apply(running)), 5430);
+        check(
+            !feed.focusCharge(0, new TerminalPage.Row(2, 65, 0, 2, State.ACTIVE, 20, 128), 5430)
+                && feed.focusCharge(0, running, 5430)
+                && feed.request(5619) == null
+                && ranked.equals(TerminalProtocol.requestedQuery(feed.request(5620), 52, 4)),
+            "Rank current positive readings at the normal request rate");
+        feed.receive(new TerminalProtocol(52, 5, single.apply(running)), 5630);
+        check(
+            feed.chargeTarget(running) == null && !feed.focusCharge(0, running, 5630)
+                && feed.back(5630)
+                && feed.query()
+                    .equals(TerminalQuery.ALL),
+            "No recursive ranking");
+    }
+
     private static void statusNavigation() {
         TerminalFeed feed = new TerminalFeed();
         TerminalPage.Row idle = new TerminalPage.Row(2, 65, 0, 2, State.IDLE, 15, 128);
@@ -3033,6 +3097,7 @@ public final class IndustrialNetworkTest {
         terminalPages();
         terminalCharge();
         sharedCoverHosts();
+        chargeNavigation();
         statusNavigation();
         terminalRecipeObservation();
         terminalCoordinates();

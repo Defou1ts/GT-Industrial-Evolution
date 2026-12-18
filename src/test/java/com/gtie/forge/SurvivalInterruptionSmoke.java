@@ -30,7 +30,7 @@ final class SurvivalInterruptionSmoke {
     private long lastVisibleEU, lastSeen;
     private int warnings;
     private boolean recovered;
-    private Interactable status;
+    private Interactable status, energy;
 
     void attach(EntityPlayerMP owner) {
         player = owner;
@@ -70,6 +70,7 @@ final class SurvivalInterruptionSmoke {
             lastVisibleEU = row.stored;
             status = (Interactable) SurvivalPagesSmoke
                 .checkStateHint(window, translated("help.active"), translated("focus_state"));
+            energy = SurvivalPagesSmoke.checkEnergy(window, (int) row.stored);
             withholding = true;
             return;
         }
@@ -93,6 +94,8 @@ final class SurvivalInterruptionSmoke {
         long now = PageSync.now();
         check(sync != null && !recovered && hiddenEU > 0 && sync.feed.interrupted(now), "connection timeout");
         check(status.onMousePressed(1) == Interactable.Result.IGNORE, "interrupted status search");
+        check(energy.onMousePressed(1) == Interactable.Result.IGNORE, "interrupted charge search");
+        SurvivalPagesSmoke.checkEnergy(window, -1);
         SurvivalPagesSmoke.checkStateHint(window);
         SurvivalFilterSmoke.blank(window, "interrupted");
         List<String> text = labels(window);

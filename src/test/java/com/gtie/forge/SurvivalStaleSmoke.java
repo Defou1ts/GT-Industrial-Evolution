@@ -6,6 +6,7 @@ import static com.gtie.forge.SurvivalClientSmoke.translated;
 
 import net.minecraft.client.resources.I18n;
 
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Snapshot;
@@ -73,6 +74,7 @@ final class SurvivalStaleSmoke {
 
     // Client only. Count decoded pages, not frames. The normal recipe observer retains the last distinct balance.
     private TerminalProtocol counted;
+    private Interactable energy;
     private int repeated, expired;
     private long lastAge = LIMIT;
     private boolean recovered;
@@ -85,6 +87,7 @@ final class SurvivalStaleSmoke {
         check(page.sequence == 0 && !labels(window).contains(translated("interrupted")), "continuous terminal feed");
         if (row.state == State.ACTIVE && row.stored == last.stored) {
             check(expired == 0 && last.state == State.ACTIVE && row.capacity == last.capacity, "unchanged active page");
+            energy = SurvivalPagesSmoke.checkEnergy(window, (int) row.stored);
             repeated++;
         } else if (row.state == State.STALE) {
             check(
@@ -99,6 +102,7 @@ final class SurvivalStaleSmoke {
             lastAge = row.staleTicks;
             String hint = I18n.format("gtie.terminal.sample_age", lastAge);
             SurvivalPagesSmoke.checkStateHint(window, hint, translated("help.stale"), translated("focus_state"));
+            check(energy.onMousePressed(1) == Interactable.Result.IGNORE, "expired charge search");
             SurvivalPagesSmoke.checkEnergy(window, -1);
             System.out.println("GTIE PASS: stale tooltip " + hint);
             SurvivalPagesSmoke.checkBlocked(window, 0);

@@ -12,6 +12,10 @@ public final class TerminalFeed {
     public static final long TIMEOUT_MS = 5000;
     private static final long REQUEST_INTERVAL_MS = 200;
     private static final int HISTORY_LIMIT = 4;
+    private static final TerminalQuery EMPTY_BUFFERS = TerminalQuery
+        .select("", TerminalQuery.Filter.EMPTY_BUFFER, null);
+    private static final TerminalQuery LOWEST_CHARGE = TerminalQuery
+        .select("", TerminalQuery.Filter.LOWEST_CHARGE, null);
     private TerminalProtocol latest;
     private TerminalQuery desired = TerminalQuery.ALL, confirmed = TerminalQuery.ALL, pending;
     private long receivedAt, sentAt;
@@ -97,16 +101,33 @@ public final class TerminalFeed {
         desired = query;
     }
 
+    private static boolean sameStatus(Row current, Row shown) {
+        return current != null && shown != null
+            && current.state == shown.state
+            && current.x == shown.x
+            && current.y == shown.y
+            && current.z == shown.z
+            && current.face == shown.face;
+    }
+
+    public synchronized TerminalQuery chargeTarget(Row row) {
+        if (row == null || !row.hasReading() || row.capacity <= 0) return null;
+        TerminalQuery query = row.stored == 0 ? EMPTY_BUFFERS : LOWEST_CHARGE;
+        return query.equals(desired) ? null : query;
+    }
+
+    /** Never switch actions under the cursor if a machine refills or drains between hover and click. */
+    public synchronized boolean focusCharge(int slot, Row shown, long now) {
+        Row current = detailTarget(slot, now);
+        return sameStatus(current, shown) && current.stored == shown.stored
+            && current.capacity == shown.capacity
+            && focus(chargeTarget(current), now);
+    }
+
     /** Follow the status the player saw. A refresh may change EU without changing the selected state. */
     public synchronized boolean focusState(int slot, Row shown, long now) {
         Row current = detailTarget(slot, now);
-        if (shown == null || current == null
-            || current.state != shown.state
-            || current.x != shown.x
-            || current.y != shown.y
-            || current.z != shown.z
-            || current.face != shown.face
-            || current.removedCable != null
+        if (!sameStatus(current, shown) || current.removedCable != null
             || shown.removedCable != null
             || (current.state == State.NO_POWER && latest.power.status == ControllerPower.Status.READY)) return false;
         return focus(TerminalQuery.of("", current.state), now);

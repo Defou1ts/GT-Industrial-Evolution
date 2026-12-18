@@ -204,6 +204,8 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.break_search",
             "gtie.terminal.focus_break",
             "gtie.terminal.focus_state",
+            "gtie.terminal.focus_empty",
+            "gtie.terminal.focus_charge",
             "gtie.terminal.back",
             "gtie.terminal.sample_age",
             "gtie.terminal.state",

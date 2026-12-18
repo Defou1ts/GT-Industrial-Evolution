@@ -41,7 +41,7 @@ final class SurvivalPagesSmoke {
     private long nextAction;
     private int sequence;
     volatile boolean readyForPower, readyForRefill;
-    private boolean turned, sawShrink;
+    private boolean turned, sawShrink, northTurn;
     private boolean sawSpace, clearedSpace;
     private String target;
     private TextFieldWidget search;
@@ -69,13 +69,21 @@ final class SurvivalPagesSmoke {
             observeNearest(window, message);
             return false;
         }
-        if (message.sequence < 7) {
+        if (message.sequence < 7 || message.sequence == 9 || message.sequence == 12) {
             observeCharge(window, sync, message);
             return false;
         }
+        if (message.sequence < 12) {
+            observeEmptyShortcut(window, sync, message);
+            return false;
+        }
+        if (message.sequence == 16 || message.sequence == 17) {
+            observeChargeShortcut(window, sync, message);
+            return false;
+        }
         // A page turn keeps the last confirmed page visible until the server replies.
-        if ((sequence == 1 || sequence == 2) && message.sequence == sequence + 6) return false;
-        check(message.sequence == sequence + 7, "page sequence " + sequence);
+        if ((sequence == 1 || sequence == 2) && message.sequence == sequence + 12) return false;
+        check(message.sequence == sequence + (sequence < 3 ? 13 : 15), "page sequence " + sequence);
         TerminalPage page = message.page;
         if (sequence == 0) {
             // Wait through construction and the first round of two GT reads per tick.
@@ -165,7 +173,7 @@ final class SurvivalPagesSmoke {
     }
 
     private boolean checkReturn(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
-        long step = message.sequence - 12;
+        long step = message.sequence - 20;
         if (step == 0) {
             if (!returning) {
                 press(button(window, ">"), 0);
@@ -378,7 +386,7 @@ final class SurvivalPagesSmoke {
                     .coordinates()
                     .equals(first.coordinates()),
             "original empty machine first");
-        checkEnergy(window, 0);
+        checkEnergy(window, 0, 0, ranked);
         for (int i = 0; i < page.rows.size(); i++) {
             Row row = page.rows.get(i);
             check(
@@ -393,6 +401,16 @@ final class SurvivalPagesSmoke {
             press(button(window, translated(filter)), 0);
             SurvivalFilterSmoke.blank(window, "updating");
             checkEnergy(window, -1);
+        } else if (message.sequence == 6) {
+            check(page.total == 2, "both empty before navigation");
+            SurvivalFilterSmoke.reset(window, sync);
+            press(button(window, translated("all_faces")), 0);
+            press(button(window, translated("face.0")), 0);
+            press(button(window, translated("face.1")), 0);
+        } else if (message.sequence == 9) {
+            check(page.total == 2, "empty shortcut found both machines");
+            button(window, translated("all_faces"));
+            back(window, sync);
         } else if (page.total == 2) {
             readyForRefill = true;
         } else {
@@ -402,6 +420,70 @@ final class SurvivalPagesSmoke {
             SurvivalFilterSmoke.reset(window, sync);
             nextAction = PageSync.now() + 250;
         }
+    }
+
+    private void observeEmptyShortcut(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
+        TerminalPage page = message.page;
+        button(window, translated("face.2"));
+        button(window, translated("all"));
+        check(page.total == 17 && !sync.feed.canReturn(PageSync.now()), "original NORTH query");
+        if (message.sequence == 7) {
+            if (!northTurn) {
+                press(button(window, ">"), 0);
+                northTurn = true;
+            }
+            return;
+        }
+        Row last = page.rows.get(0);
+        check(
+            (message.sequence == 8 || message.sequence == 11) && page.index == 1
+                && page.rows.size() == 1
+                && last.x == first.x + 1
+                && last.y == first.y + 1
+                && last.z == first.z
+                && last.stored == 0,
+            "only page two after returning to NORTH");
+        if (message.sequence == 11)
+            System.out.println("GTIE PASS: page two NORTH -> two empty buffers -> page two NORTH");
+        followEnergy(window, sync, 0);
+    }
+
+    private void observeChargeShortcut(GuiContainerWrapper window, PageSync sync, TerminalProtocol message) {
+        if (message.sequence == 16) {
+            check(
+                message.page.total == 1 && search.getText()
+                    .equals(target) && message.page.rows.get(0).stored == 128,
+                "positive buffer in the address search");
+            followEnergy(window, sync, 128);
+            return;
+        }
+        button(window, translated("lowest_charge"));
+        check(
+            search.getText()
+                .isEmpty() && message.page.total == 17
+                && message.page.index == 0
+                && message.page.rows.size() == 16,
+            "network ranking from one reading");
+        for (int i = 0; i < 16; i++) {
+            Row row = message.page.rows.get(i);
+            check(row.stored == (i == 0 ? 0 : 128) && row.capacity == 8192, "lowest charge first");
+        }
+        checkEnergy(window, 1, 128, false);
+        back(window, sync);
+        check(target.equals(search.getText()), "return to X from charge ranking");
+        System.out.println("GTIE PASS: address -> 17 machines by charge -> original address field");
+    }
+
+    private static void followEnergy(GuiContainerWrapper window, PageSync sync, int stored) {
+        Interactable cell = checkEnergy(window, stored);
+        check(
+            cell.onMousePressed(0) == Interactable.Result.IGNORE
+                && cell.onMousePressed(1) == Interactable.Result.SUCCESS
+                && sync.display() == null
+                && cell.onMousePressed(1) == Interactable.Result.IGNORE,
+            "one search per energy shortcut");
+        SurvivalFilterSmoke.blank(window, "updating");
+        checkEnergy(window, -1);
     }
 
     static boolean follow(GuiContainerWrapper window, PageSync sync, int slot, String action) {
@@ -665,11 +747,16 @@ final class SurvivalPagesSmoke {
         throw new AssertionError("Missing MK I header");
     }
 
-    static void checkEnergy(GuiContainerWrapper window, int stored) {
+    static Interactable checkEnergy(GuiContainerWrapper window, int stored) {
+        return checkEnergy(window, 0, stored, stored >= 0);
+    }
+
+    private static Interactable checkEnergy(GuiContainerWrapper window, int slot, int stored, boolean prompt) {
         for (IWidget widget : window.getScreen()
             .getMainPanel()
             .getChildren()) {
-            if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 219 || widget.getArea().ry != 50) continue;
+            if (!(widget instanceof TextWidget<?>) || widget.getArea().rx != 219
+                || widget.getArea().ry != 50 + slot * 10) continue;
             RichTooltip tooltip = ((TextWidget<?>) widget).getTooltip();
             check(tooltip != null && tooltip.isAutoUpdate(), "dynamic energy tooltip");
             tooltip.buildTooltip();
@@ -678,17 +765,20 @@ final class SurvivalPagesSmoke {
                 Locale locale = Locale.forLanguageTag(Minecraft.getMinecraft().gameSettings.language.replace('_', '-'));
                 NumberFormat eu = NumberFormat.getIntegerInstance(locale);
                 List<String> lines = ((RichText) tooltip.getRichText()).getAsStrings();
-                check(
-                    lines.equals(
-                        Arrays.asList(
-                            I18n.format("gtie.terminal.stored", eu.format(stored)),
-                            I18n.format("gtie.terminal.capacity", eu.format(8192)),
-                            I18n.format("gtie.terminal.fill", TerminalView.fill(stored, 8192, locale)))),
-                    "energy tooltip " + lines);
+                List<String> expected = new ArrayList<>(
+                    Arrays.asList(
+                        I18n.format("gtie.terminal.stored", eu.format(stored)),
+                        I18n.format("gtie.terminal.capacity", eu.format(8192)),
+                        I18n.format("gtie.terminal.fill", TerminalView.fill(stored, 8192, locale))));
+                if (prompt) expected.add(translated(stored == 0 ? "focus_empty" : "focus_charge"));
+                check(lines.equals(expected), "energy tooltip " + lines);
             }
-            return;
+            Interactable cell = (Interactable) widget;
+            if (!prompt)
+                check(cell.onMousePressed(1) == Interactable.Result.IGNORE, "no hidden or recursive EU action");
+            return cell;
         }
-        throw new AssertionError("Missing first energy cell");
+        throw new AssertionError("Missing energy cell " + slot);
     }
 
     private String verify(GuiContainerWrapper window, TerminalPage page, boolean cold) {

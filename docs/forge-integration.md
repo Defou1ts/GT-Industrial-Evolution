@@ -477,6 +477,12 @@ The server checks up to 32 declarations in the authorized network before paginat
 
 After following a machine, cover or break, right-click the reset button to return. The client requests the original query first. If the previous page still exists, it requests that page after the usual cooldown. The intermediate first page stays hidden. A reduced result set falls back to the last available page.
 
+## GUI-001ab and GUI-001ac
+
+Hover over a live EU value in a terminal row. Right-click 0 EU to show empty buffers or a positive value to rank machines by charge. Both shortcuts use the [existing filters](#gui-001q-and-gui-001r) across the whole authorized network. Right-click `x` to restore the previous search, face and page.
+
+The cell only offers a shortcut when capacity is positive and the target query differs from the current one. Immediately before navigation the client checks the window, slot, machine address, cover side, state, balance and capacity again. A changed or expired reading cancels the click. The original query protocol, server checks and sampling schedule are unchanged.
+
 ## GUI-001z and GUI-001aa
 
 Hover over a status and right-click to find all sensors in that state on this MK I. This clears coordinate and face constraints. A confirmed cable break retains its own copy and search actions. While the controller awaits its first paid tick, the waiting hint takes precedence over a NO_POWER shortcut. A STALE report has a searchable state and no EU. A window that stops receiving updates loses its actions after five seconds.

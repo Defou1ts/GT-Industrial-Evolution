@@ -272,20 +272,11 @@ final class TerminalView {
                     .color(() -> color(row(sync, slot)))
                     .shadow(false));
             panel.child(
-                label(IKey.dynamic(() -> energy(row(sync, slot))), 219, y, 81, TEXT).textAlign(Alignment.CenterRight)
-                    .tooltipDynamic(t -> {
-                        // Resolve the visible row again even if the compact label has not changed.
-                        Row current = sync.feed.detailTarget(slot, PageSync.now());
-                        if (current == null || !current.hasReading()) return;
-                        Locale locale = Locale
-                            .forLanguageTag(Minecraft.getMinecraft().gameSettings.language.replace('_', '-'));
-                        NumberFormat eu = NumberFormat.getIntegerInstance(locale);
-                        t.addLine(IKey.lang("gtie.terminal.stored", eu.format(current.stored)));
-                        t.addLine(IKey.lang("gtie.terminal.capacity", eu.format(current.capacity)));
-                        if (current.capacity == 0) t.addLine(IKey.lang("gtie.terminal.no_capacity"));
-                        else t.addLine(IKey.lang("gtie.terminal.fill", fill(current.stored, current.capacity, locale)));
-                    })
-                    .tooltipAutoUpdate(true));
+                new EnergyCell(sync, slot, search).pos(219, y)
+                    .size(81, 10)
+                    .color(TEXT)
+                    .shadow(false)
+                    .textAlign(Alignment.CenterRight));
         }
         panel.child(label(IKey.dynamic(() -> message(sync)), 10, 120, 290, TEXT).textAlign(Alignment.Center));
         panel.child(label(IKey.dynamic(() -> page(sync.display())), 36, 218, 238, INK).textAlign(Alignment.Center));
@@ -415,6 +406,50 @@ final class TerminalView {
             shown = null;
             feedback = null;
             return Result.IGNORE;
+        }
+    }
+
+    private static final class EnergyCell extends Cell implements Interactable {
+
+        private final PageSync sync;
+        private final int slot;
+        private final Search search;
+        private Row shown;
+
+        EnergyCell(PageSync sync, int slot, Search search) {
+            super(IKey.dynamic(() -> energy(row(sync, slot))), 81);
+            this.sync = sync;
+            this.slot = slot;
+            this.search = search;
+            tooltipDynamic(t -> {
+                shown = null;
+                Row current = currentWindow(sync) ? sync.feed.detailTarget(slot, PageSync.now()) : null;
+                if (current == null || !current.hasReading()) return;
+                Locale locale = Locale.forLanguageTag(Minecraft.getMinecraft().gameSettings.language.replace('_', '-'));
+                NumberFormat eu = NumberFormat.getIntegerInstance(locale);
+                t.addLine(IKey.lang("gtie.terminal.stored", eu.format(current.stored)));
+                t.addLine(IKey.lang("gtie.terminal.capacity", eu.format(current.capacity)));
+                if (current.capacity == 0) t.addLine(IKey.lang("gtie.terminal.no_capacity"));
+                else t.addLine(IKey.lang("gtie.terminal.fill", fill(current.stored, current.capacity, locale)));
+                TerminalQuery target = sync.feed.chargeTarget(current);
+                if (target != null) {
+                    shown = current;
+                    t.addLine(
+                        IKey.lang(
+                            target.filter == Filter.EMPTY_BUFFER ? "gtie.terminal.focus_empty"
+                                : "gtie.terminal.focus_charge"));
+                }
+            }).tooltipAutoUpdate(true);
+        }
+
+        @Override
+        public Result onMousePressed(int button) {
+            if (button != 1) return Result.IGNORE;
+            Row selected = shown;
+            shown = null;
+            if (!currentWindow(sync) || !sync.feed.focusCharge(slot, selected, PageSync.now())) return Result.IGNORE;
+            search.showQuery();
+            return Result.SUCCESS;
         }
     }
 
