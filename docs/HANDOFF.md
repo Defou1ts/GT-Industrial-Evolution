@@ -905,16 +905,22 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - **QA-001b · GTNH 2.9.0 + GTNL 0.2.7 dedicated, d1e6856, 16:41–16:50 UTC.** Packaged startup passed. A separate test mod with a fake owner repeated the repair. Cold restart and upgrade from 14d9d57 gave fresh macerator readings. Both 469-file backups, eight mappings, 4,019 quests, 50 lines and 7,806 defaults matched. All four logs had 44 errors with the same source counts, none naming GTIE, GTNL or BQ.
 - **Build** passed 956 + 13 assertions on JDK 21. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 27 JUnit tests and both JAR inspections. Push and PR CI passed 6/6 at 8b7b248.
 
-## Owner readiness · 18 December 2026
+## Recovering offline links on intact machines · 18 December 2026
 
 - **DATA-001b · [machine on a former cable or terminal site](forge-integration.md#repairing-an-offline-link) complete at c02323e.** On 8b7b248 the tool returned `sensor_rejected`. Dev dedicated 17:41–17:48 UTC, fake owner and supplied EU. Wrong face and denied edit kept the cable slot. Confirming DOWN freed it, preserved NORTH and left 8176 EU. Five IDs matched chunks. A d1e6856 copy rejoined with fresh telemetry, all 58 source hashes intact. Domain tests also covered the terminal and full sensor capacity.
 - **QA-001b · GTNH 2.9.0 + GTNL 0.2.7 dedicated, c02323e, 17:48–17:56 UTC.** Startup passed. Local test mods repeated the cable repair and [replayed separate offline BQ progress](qa.md#keeping-the-mv-chapter-after-startup). Cold restart returned fresh readings and retained ten timestamps, two open goals and zero pack credits. Upgrade from d1e6856 also rejoined. Backups (470 and 469 files), eight mappings, 4,019 quests, 50 lines and 7,806 defaults verified. Each log had the same 44 errors by source, none naming GTIE, GTNL or BQ.
-- **Build** passed 964 + 13 assertions on JDK 21. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 27 JUnit tests and both JAR inspections. Push and PR CI pending.
-- **Owner run open · high risk for 21 Dec.** 35 MiB free after archiving three disposable restart copies. The [client](qa.md#gtnh-290-with-gtnl) alone needs 899,495,677 bytes. Earlier comparison matched 215 shared JARs. No full install, launcher or authorized session. Earlier dev profile lookup failed with AuthenticationUnavailableException (connection refused). No login attempted.
+- **Build** passed 964 + 13 assertions on JDK 21. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 27 JUnit tests and both JAR inspections. Push and PR CI passed 6/6 at 6e0742a.
+
+## Owner readiness · 18 December 2026
+
+- **QUEST-001b · [collecting the kit from a chest](qa.md#collecting-the-kit-from-a-chest) complete at 5ae520a.** On 6e0742a the transceiver task still failed 12 ticks after withdrawal. RU integrated Survival, 18:40–18:44 UTC, GT5 5.09.54.265 and BQ 3.8.92-GTNH. No credit in storage. Two then seven personal completions before closing. Seven Assemblers ran twelve batches for 22,800 LV and 144,000 MV EU. One spare transceiver. The fixture supplied materials, power, transfers and server clicks. Ten placement and binding interactions, live EU and safe stop passed.
+- **Restart and dedicated · 5ae520a.** DE cold copy retained four nodes, seven EU balances, inventory and ten timestamps after 270 ticks. All 280 source hashes matched. Dev dedicated 18:46–18:49 UTC passed seven recipes and twelve detached tasks. RU dev client 18:52–18:55 UTC passed [seven NEI pages](qa.md#finding-the-seven-network-recipes), four LV and three MV, with NEI 2.8.171-GTNH and CodeChickenCore 1.4.22. The four passing dev logs still show external errors including IC2 rubber and Forge certificate checks, none attributed to GTIE or BQ.
+- **Build** passed 964 + 13 assertions on JDK 21. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 27 JUnit tests and both JAR checks. Push and PR CI pending.
+- **QA-001b open · high risk for 21 Dec.** Last GTNH 2.9.0 + GTNL dedicated check at c02323e above used test profiles. 21 MiB free on disk. The [client](qa.md#gtnh-290-with-gtnl) alone needs 899,495,677 bytes. Earlier comparison matched 215 shared JARs. No full install, launcher or authorized session. Dev profile lookup returned AuthenticationUnavailableException (connection refused). No owner login attempted.
 
 ## Next
 
-**CONTENT-001a / QUEST-001b** — with storage and an authorized full client matching GTNL, GTNLLib 1.1.6 and BQ API 1.1.3, join the isolated dedicated server. Find the LV transceiver in NEI, craft two from sourced materials and use them for cable and cover. Verify personal credit on reconnect, MK I and terminal links, physical MV power loss and return, restart, owner backup upgrade and connected TPS. Keep v0.2 gated.
+**CONTENT-001a / QUEST-001b** — join the isolated dedicated server with an authorized full client matching GTNL 0.2.7, GTNLLib 1.1.6 and BQ API 1.1.3. Craft two LV transceivers from sourced materials, spend them on cable and cover and verify personal credit on reconnect. Then check physical MV power loss and return, machine telemetry, restart, a backed-up owner upgrade and connected TPS. Keep v0.2 gated.
 
 ## Batched QA queue
 

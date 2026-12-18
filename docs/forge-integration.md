@@ -423,7 +423,9 @@ A query change starts on page one. The server filters up to 32 declarations befo
 
 ## CONTENT-001d
 
-In NEI 2.8.160-GTNH, search `%gtie` to see all seven network parts, `%gtie.lv` for the first four recipes below or `%gtie.mv` for the remaining three. Hover an output and use the NEI recipe key. The client plugin registers two subsets via `API.addSubset`. The controller uses the GregTech machine stack with metadata 29300, so the set includes that machine alongside the six GTIE items and blocks. GregTech supplies the Assembler pages. No additional recipes or handlers are registered.
+In NEI, search `%gtie` to see all seven network parts, `%gtie.lv` for the first four recipes below or `%gtie.mv` for the remaining three. Hover an output and use the NEI recipe key. The client plugin registers two subsets via `API.addSubset`. The controller uses the GregTech machine stack with metadata 29300, so the set includes that machine alongside the six GTIE items and blocks. GregTech supplies the Assembler pages. No additional recipes or handlers are registered.
+
+The development classpath resolves NEI 2.8.160-GTNH with CodeChickenCore 1.4.21. GTNH 2.9.0 ships NEI 2.8.171-GTNH with CodeChickenCore 1.4.22. Replacing NEI alone in development stops Forge at the minimum CodeChickenCore version check. The [recipe screen test](qa.md#finding-the-seven-network-recipes) passed on the RU development client with both pack versions supplied as dev JARs. Full-pack material sourcing remains open.
 
 ## CONTENT-001a
 
