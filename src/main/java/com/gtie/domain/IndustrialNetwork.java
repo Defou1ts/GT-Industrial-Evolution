@@ -356,13 +356,17 @@ public final class IndustrialNetwork {
         public Kind previousKind() {
             return previous.kind;
         }
+
+        public Face previousCoverFace() {
+            return previous.kind == Kind.SENSOR ? Face.values()[Integer.numberOfTrailingZeros(previous.faces)] : null;
+        }
     }
 
     public Replacement replacement(UUID actor, UUID placedBy, Node candidate) {
         return previewReplacement(actor, placedBy, candidate, false);
     }
 
-    /** A verified tile occupies a whole block. It may supersede an obsolete reservation for the other block type. */
+    /** A verified tile occupies a whole block. Only a single obsolete reservation may give way. */
     public Replacement replacementForPlacedBlock(UUID actor, UUID placedBy, Node candidate) {
         if (candidate == null || (candidate.kind != Kind.CABLE && candidate.kind != Kind.TERMINAL)) return null;
         return previewReplacement(actor, placedBy, candidate, true);
@@ -386,9 +390,9 @@ public final class IndustrialNetwork {
         if (old.kind == candidate.kind) {
             if (old.faces != candidate.faces) return null;
         } else {
-            // A different device needs its own slot. Never displace a root or an individual cover.
-            if (!allowBlockChange || old.faces != 63
-                || (old.kind != Kind.CABLE && old.kind != Kind.TERMINAL)
+            // Both indexes must agree on one reservation, even if another network owns a different face.
+            if (!allowBlockChange || old.kind == Kind.CONTROLLER
+                || (old.kind != Kind.SENSOR && old.faces != 63)
                 || (candidate.kind != Kind.SENSOR && candidate.faces != 63)
                 || !hasRoom(candidate.kind)) return null;
         }

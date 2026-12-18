@@ -37,11 +37,11 @@ final class StaleLinkSmoke {
     private final FakePlayer player;
     private final NetworkTile cable, terminal;
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
-    private Node savedAsCable, savedAsTerminal;
+    private Node savedAsCable, savedAsTerminal, cableCover, terminalCover;
     private Node missing, remote, other, north, formerCable;
     private final CoverSmoke cover;
     private final GtTelemetryAdapter adapter;
-    private String message;
+    private ChatComponentTranslation message;
     private boolean denyNorth;
     private int ticks;
 
@@ -64,7 +64,7 @@ final class StaleLinkSmoke {
 
             @Override
             public void addChatComponentMessage(IChatComponent text) {
-                if (text instanceof ChatComponentTranslation) message = ((ChatComponentTranslation) text).getKey();
+                if (text instanceof ChatComponentTranslation) message = (ChatComponentTranslation) text;
             }
         };
         player.inventory.mainInventory[player.inventory.currentItem] = new ItemStack(GtieMod.configurationTool);
@@ -165,6 +165,7 @@ final class StaleLinkSmoke {
         else if (step <= 31) recoverEmptySite(step);
         else if (step <= 44) recoverBareFace(step);
         else if (step <= 51) recoverMachine(step);
+        else if (step <= 58) recoverFormerCovers(step);
         else replaceController();
         return false;
     }
@@ -406,6 +407,62 @@ final class StaleLinkSmoke {
         }
     }
 
+    private void recoverFormerCovers(int step) throws IOException {
+        UUID owner = network.owner();
+        if (step == 52) {
+            check(cable.unbind(owner, network) && terminal.unbind(owner, network), "clear test bindings");
+            cableCover = new Node(UUID.randomUUID(), Kind.SENSOR, cable.node().pos, Face.NORTH.mask());
+            terminalCover = new Node(UUID.randomUUID(), Kind.SENSOR, terminal.node().pos, Face.EAST.mask());
+            network.bind(owner, cableCover);
+            network.bind(owner, terminalCover);
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, cableCover);
+            check(copy != null && terminalCover.matches(copy.node(terminalCover.id)), "saved former covers");
+        } else if (step % 2 == 1) {
+            boolean wire = step < 57;
+            click(
+                wire ? cable.node().pos : terminal.node().pos,
+                false,
+                wire ? "replace_cover_with_cable" : "replace_cover_with_terminal");
+            Face face = wire ? Face.NORTH : Face.EAST;
+            check(
+                ("gtie.tool.face." + face.ordinal())
+                    .equals(((ChatComponentTranslation) message.getFormatArgs()[0]).getKey()),
+                "retired face named");
+        } else {
+            denyNorth = step == 54;
+            click(
+                step == 58 ? terminal.node().pos : cable.node().pos,
+                true,
+                denyNorth ? "replacement_cancelled" : "replaced");
+            denyNorth = false;
+        }
+        IndustrialNetwork.FreeSlots slots = network.freeSlots(owner);
+        check(
+            slots.sensors == (step < 56 ? 29 : step < 58 ? 30 : 31) && slots.cables == (step < 56 ? 255 : 254)
+                && slots.terminals == (step < 58 ? 4 : 3)
+                && network.node(cableCover.id) == (step < 56 ? cableCover : null)
+                && network.node(terminalCover.id) == (step < 58 ? terminalCover : null)
+                && network.node(sensor.id) != null
+                && controller.getStoredEU() == 8176,
+            "only confirmed slots change");
+        if (step == 58) {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                copy != null && copy.boundNodes()
+                    .size() == 5
+                    && cable.node()
+                        .matches(copy.node(cable.node().id))
+                    && terminal.node()
+                        .matches(copy.node(terminal.node().id))
+                    && copy.node(cableCover.id) == null
+                    && copy.node(terminalCover.id) == null,
+                "recovered block bindings on disk");
+            System.out.println("GTIE PASS: former NORTH to cable and EAST to terminal, 29/30/31 free sensors, 8176 EU");
+        }
+    }
+
     private NetworkSavedData saveAndRead() throws IOException {
         try {
             world.saveAllChunks(true, null);
@@ -524,7 +581,9 @@ final class StaleLinkSmoke {
         ItemStack held = player.getHeldItem();
         boolean handled = player.theItemInWorldManager
             .activateBlockOrUseItem(player, world, held, p.x, p.y, p.z, side.ordinal(), 0.5F, y, z);
-        check(handled && ("gtie.tool." + expected).equals(message), expected + " got " + message);
+        check(
+            handled && message != null && ("gtie.tool." + expected).equals(message.getKey()),
+            expected + " got " + message);
         check(ItemStack.areItemStacksEqual(new ItemStack(GtieMod.configurationTool), player.getHeldItem()), "tool");
     }
 

@@ -142,6 +142,8 @@ public final class AssetTest {
                     || key.equals("gtie.tool.missing_at_limit")
                     || key.equals("gtie.tool.release_missing_cable")
                     || key.equals("gtie.tool.release_missing_terminal")
+                    || key.equals("gtie.tool.replace_cover_with_cable")
+                    || key.equals("gtie.tool.replace_cover_with_terminal")
                     || key.startsWith("gtie.tool.neighbor.")
                     || key.equals("gtie.tool.cable_toward")
                     || key.equals("gtie.tool.sensor_stale")

@@ -1482,6 +1482,64 @@ public final class IndustrialNetworkTest {
         }
     }
 
+    private static void blockOnFormerMachine() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
+            for (Face side : Face.values()) {
+                NetworkRegistry registry = new NetworkRegistry(() -> {});
+                IndustrialNetwork n = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+                IndustrialNetwork other = registry.activate(visitor, node(Kind.CONTROLLER, 2, 64, 0, 63));
+                Node old = node(Kind.SENSOR, 1, 64, 0, side.mask());
+                Node second = node(
+                    Kind.SENSOR,
+                    1,
+                    64,
+                    0,
+                    side.opposite()
+                        .mask());
+                Node placed = node(kind, 1, 64, 0, 63);
+                n.bind(owner, old);
+                n.beginTopologyTick(1);
+                Replacement offer = n.replacementForPlacedBlock(owner, owner, placed);
+                check(offer != null && offer.previousCoverFace() == side, "Offer the sole offline face");
+                check(
+                    n.replacement(owner, owner, placed) == null
+                        && n.replacementForPlacedBlock(visitor, owner, placed) == null
+                        && n.replacementForPlacedBlock(owner, visitor, placed) == null
+                        && n.replacementForPlacedBlock(owner, owner, node(kind, 1, 64, 0, 16)) == null
+                        && !n.replaceEndpoint(owner, owner, node(kind, 1, 64, 0, 63), offer),
+                    "Only the verified whole block and original owner");
+                other.bind(visitor, second);
+                check(
+                    n.replacementForPlacedBlock(owner, owner, placed) == null
+                        && !n.replaceEndpoint(owner, owner, placed, offer)
+                        && registry.find(visitor, second) == other
+                        && registry.find(owner, old) == n,
+                    "Another network reserved a face between clicks");
+                other.unbind(visitor, second.id);
+                n.bind(owner, second);
+                n.beginTopologyTick(2);
+                check(
+                    n.replacementForPlacedBlock(owner, owner, placed) == null
+                        && !n.replaceEndpoint(owner, owner, placed, offer),
+                    "Never choose among two covers");
+                n.unbind(owner, second.id);
+                n.setLoaded(old.id, true);
+                n.beginTopologyTick(3);
+                check(!n.replaceEndpoint(owner, owner, placed, offer), "Cover loaded since preview");
+                n.setLoaded(old.id, false);
+                n.beginTopologyTick(4);
+                Replacement fresh = n.replacementForPlacedBlock(owner, owner, placed);
+                check(
+                    n.replaceEndpoint(owner, owner, placed, fresh) && registry.find(owner, placed) == n
+                        && registry.find(owner, old) == null
+                        && n.sensor(old.id) == null
+                        && !n.replaceEndpoint(owner, owner, placed, fresh),
+                    "One replacement only");
+            }
+        }
+    }
+
     private static void machineOnFormerBlock() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
@@ -3509,6 +3567,7 @@ public final class IndustrialNetworkTest {
         machineOnFormerBlock();
         missingSlotRecovery();
         changedBlockRecovery();
+        blockOnFormerMachine();
         offlineController();
         controllerLookup();
         switchController();

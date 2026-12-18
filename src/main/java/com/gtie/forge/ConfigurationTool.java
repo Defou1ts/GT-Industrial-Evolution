@@ -365,10 +365,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     private static boolean accessibleReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Replacement offer) {
-        // Changing from a whole block to one face releases the other five ports too.
+        // Switching between one cover and a whole block changes the occupancy of all six faces.
         Pos site = offer.candidate.pos;
-        return (!offer.changesKind() || offer.candidate.kind != Kind.SENSOR || editableOnAllSides(player, stack, site))
-            && accessibleJoin(player, stack, selected, site, offer.side, offer.feed);
+        if (offer.changesKind() && (offer.candidate.kind == Kind.SENSOR || offer.previousKind() == Kind.SENSOR)
+            && !editableOnAllSides(player, stack, site)) return false;
+        return accessibleJoin(player, stack, selected, site, offer.side, offer.feed);
     }
 
     private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
@@ -377,6 +378,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.replacement = offer;
         session.replacementTile = new WeakReference<>(tile);
         session.confirmUntil = now + CONFIRM_TICKS;
+        if (offer.changesKind() && offer.previousKind() == Kind.SENSOR) return tell(
+            player,
+            offer.candidate.kind == Kind.CABLE ? "gtie.tool.replace_cover_with_cable"
+                : "gtie.tool.replace_cover_with_terminal",
+            faceName(
+                ForgeDirection.getOrientation(
+                    offer.previousCoverFace()
+                        .ordinal())));
         if (offer.changesKind() && offer.candidate.kind == Kind.SENSOR) return tell(
             player,
             offer.previousKind() == Kind.CABLE ? "gtie.tool.replace_cable_with_cover"

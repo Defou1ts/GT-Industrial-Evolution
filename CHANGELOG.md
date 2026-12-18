@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b lets the owner [connect an installed cable or terminal in place of a missing Monitoring Cover](docs/forge-integration.md#repairing-an-offline-link). The Configuration Tool names the old face before confirmation. A second reservation on the same block prevents the swap.
 - NET-004b lets the owner [spot a machine waiting for EU](docs/forge-integration.md#when-a-recipe-runs-out-of-eu) on the terminal and Configuration Tool. The buffer remains visible during the retry. Update the client and server together.
 - QUEST-001b lets a Survival player [collect the network kit from a chest](docs/questbook.md#collecting-the-kit-from-a-chest) and earn personal BetterQuesting progress while it stays open. The parts remain available for crafting and placement.
 - DATA-001b lets the owner [connect a Monitoring Cover where the MK I still expects a cable or terminal](docs/forge-integration.md#repairing-an-offline-link). Confirm the face with the Configuration Tool to release the old slot and keep the GT machine in place.

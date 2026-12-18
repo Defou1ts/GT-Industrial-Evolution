@@ -36,9 +36,17 @@ final class NodeIndex {
     }
 
     Node reservation(Node candidate) {
-        // Blocks own every slot. A cover owns only its installed face.
         Node[] slots = positions.get(candidate.pos);
-        return slots == null ? null : slots[Integer.numberOfTrailingZeros(candidate.faces)];
+        if (slots == null) return null;
+        if (candidate.kind == Kind.SENSOR) return slots[Integer.numberOfTrailingZeros(candidate.faces)];
+        // A whole block would take every face. It must never overwrite a second reservation.
+        Node only = null;
+        for (Node node : slots) {
+            if (node == null) continue;
+            if (only != null && only != node) return null;
+            only = node;
+        }
+        return only;
     }
 
     Node at(Pos pos, Face face) {
