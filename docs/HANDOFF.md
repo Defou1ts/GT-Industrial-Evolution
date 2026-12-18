@@ -850,11 +850,22 @@ Integrated Survival 07:38–07:49 UTC with supplied items and scripted controls.
 
 JDK 21 passed 830 network and 13 milestone assertions. Clean Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 26 JUnit tests, reobfuscation and both JAR inspections. No server, protocol or save changes. Last dev dedicated with BQ on c4736dd at 06:36–06:38 UTC. Last integrated restart on 7de0baf on 17 December. About 55 MiB free. Full-pack owner acceptance remains open.
 
+## Locating a stopped MK I · 18 December 2026
+
+Previous [53c5cf3](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/53c5cf32b71c812be03a0e38073335841f141c73) passed 6/6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50251612938) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50251618708). Completed both [power diagnostics](forge-integration.md#gui-001ad-and-gui-001ae) in [be7ded5](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/be7ded5f94e98cbbb34f76d7e6cc0b74cd6f139a) for draft #12. Keep #6 and #9 open. Verify push and PR CI on the published head.
+
+- **GUI-001ad**. The NO_POWER status showed a 16 EU shortfall or an enable prompt and the direction to the MK I. Left-click copied the MK I address. After five seconds without updates the address disappeared and the click failed. Disabling, re-enabling and receiving the first 128 EU each cancelled the old prompt before redraw. READY retained its waiting hint. A disabled MK I can still accept EU.
+- **GUI-001ae**. From Empty buffer with zero matches, right-clicking the MK I listed all 17 NO_POWER sensors. Right-clicking `x` restored Empty buffer. Tests also rejected expired actions and preserved unloaded sensor priority.
+
+[Integrated Survival](qa.md#searching-across-two-pages) passed RU/DE/EN 08:44–08:52 UTC with supplied items and scripted controls. Each save matched both inventories, owner, 36 node identities, 17 covers, empty MK I and sixteen 128 EU machine buffers. Dev logs still report 122 missing textures and GT-ERR-01 for IC2 rubber. All game processes stopped. About 51 MiB free.
+
+JDK 21 passed 850 network and 13 milestone assertions. The first build lacked the new format argument in AssetTest. [acce769](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/acce769170a4094d99068818691328222f872cb9) added that check without changing game inputs. Clean Gradle 9.3.1 on JDK 25 passed Spotless, both Checkstyle tasks, 26 JUnit tests, reobfuscation and both JAR inspections. No server, wire or save changes. Last dev dedicated with BQ on c4736dd at 06:36–06:38 UTC. Last integrated restart on 7de0baf on 17 December.
+
 ## Next
 
 Owner priority from 17 December 2026. Focus on one owner using a dedicated GTNH server with GTNL. Follow AGENTS.md, skip delivered work and keep v0.2 separate until roadmap gates pass.
 
-**GUI-001ad · locate a stopped controller from a NO_POWER row** ([#6](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/6)). A machine row currently gives generic power advice. Let the owner locate the responsible MK I directly from that row and copy its verified address. Distinguish disabled input from a shortage and show the EU missing for the next tick. Keep the existing right-click state filter and READY waiting hint. Verify EN/RU/DE, a refill before the click and no address after interruption. Use only current authorized data.
+**NET-003an · diagnose a stopped MK I from a connected Data Cable** ([#3](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/3)). The Configuration Tool currently confirms the link and local connections. Give the owner a way to locate the selected controller and distinguish a disabled MK I from insufficient EU while tracing that cable. Preserve the existing split and repair paths. Check EN/RU/DE, selection and access changes, refill and unchanged balances on isolated fixtures.
 
 QA-001b remains open. The last official GTNH 2.9.0 + GTNL run used 4eca4d0 on an empty dedicated server. Check disk space before staging the full client. Verify one authenticated owner joining and reconnecting, BQ sync, TPS with the player, backed-up upgrade of a populated current save and unaided Survival on isolated copies.
 
