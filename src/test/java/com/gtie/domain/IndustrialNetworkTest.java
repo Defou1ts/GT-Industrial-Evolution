@@ -1392,8 +1392,31 @@ public final class IndustrialNetworkTest {
                     && !n.hasRoom(kind),
                 "Connected replacement at same limit");
             check(!n.replaceEndpoint(owner, owner, next, offer), "No replay");
-            check(n.replacement(owner, owner, node(Kind.SENSOR, 2, 64, 0, 16)) == null, "No cover replacement");
+            check(n.replacement(owner, owner, node(Kind.SENSOR, 2, 64, 0, 16)) == null, "No cover over a block");
         }
+        NetworkRegistry registry = new NetworkRegistry(() -> {});
+        IndustrialNetwork n = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+        Node old = node(Kind.SENSOR, 1, 64, 0, 16);
+        Node next = node(Kind.SENSOR, 1, 64, 0, 16);
+        Node above = node(Kind.SENSOR, 1, 64, 0, 2);
+        n.bind(owner, old);
+        n.bind(owner, above);
+        n.setLoaded(above.id, true);
+        n.beginTopologyTick(1);
+        Replacement offer = n.replacement(owner, owner, next);
+        check(offer != null && offer.side == Face.WEST, "Offline west cover");
+        check(!n.replaceEndpoint(owner, owner, above, offer), "Wrong side");
+        check(!n.replaceEndpoint(owner, visitor, next, offer), "Host owner changed");
+        check(n.replaceEndpoint(owner, owner, next, offer), "Confirm west cover");
+        check(
+            n.sensor(next.id) == next && n.connected(next.id)
+                && n.sensor(old.id) == null
+                && registry.find(owner, old) == null
+                && registry.find(owner, next) == n
+                && n.sensor(above.id) == above
+                && n.isLoaded(above.id)
+                && registry.find(owner, above) == n,
+            "Replace only the selected face and keep the other live reservation");
     }
 
     private static void registryReservations() {

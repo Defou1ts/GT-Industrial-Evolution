@@ -15,6 +15,7 @@ import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.domain.IndustrialNetwork.Replacement;
 import com.gtie.domain.NetworkRegistry;
 
 import gregtech.api.covers.CoverContext;
@@ -52,6 +53,15 @@ final class MonitoringCover extends Cover {
             link = new WeakReference<>(network);
         }
         return result;
+    }
+
+    // The adapter has revalidated the current owner, installed face and UUID on this GT host.
+    boolean replace(UUID actor, IndustrialNetwork network, Node sensor, Replacement expected) {
+        if (binding != null || !sensor.id.equals(nodeId) || !network.replaceEndpoint(actor, actor, sensor, expected))
+            return false;
+        binding = sensor;
+        link = new WeakReference<>(network);
+        return true;
     }
 
     // The adapter has checked the loaded GT host, its owner, face and installed UUID.

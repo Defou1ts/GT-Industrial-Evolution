@@ -314,6 +314,15 @@ final class CoverSmoke {
             "stale reading immediately after manual migration");
     }
 
+    Node installNeighbor() {
+        click(owner, macerator, ForgeDirection.NORTH, 1);
+        return adapter.sensorAt(remote.pos, ForgeDirection.NORTH);
+    }
+
+    void removeNeighbor() {
+        detach(macerator, ForgeDirection.NORTH);
+    }
+
     BaseMetaTileEntity macerator() {
         return macerator;
     }

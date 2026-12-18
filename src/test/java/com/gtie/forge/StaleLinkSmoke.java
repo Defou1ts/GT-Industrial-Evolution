@@ -11,6 +11,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraft.world.storage.MapStorage;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork;
 import com.gtie.domain.IndustrialNetwork.Kind;
@@ -27,12 +28,16 @@ final class StaleLinkSmoke {
     private final BaseMetaTileEntity controller;
     private final FakePlayer player;
     private final NetworkTile cable, terminal;
-    private final Node oldCable, oldTerminal;
+    private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
+    private final CoverSmoke cover;
+    private final GtTelemetryAdapter adapter;
     private String message;
     private int ticks;
 
-    StaleLinkSmoke(WorldServer world, BaseMetaTileEntity controller, IndustrialNetwork network) throws IOException {
+    StaleLinkSmoke(WorldServer world, BaseMetaTileEntity controller, IndustrialNetwork network, CoverSmoke cover)
+        throws IOException {
         this.world = world;
+        this.cover = cover;
         this.controller = controller;
         this.network = network;
         player = new FakePlayer(
@@ -52,6 +57,13 @@ final class StaleLinkSmoke {
         terminal = NetworkTile.loadedAt(world, p.x - 1, p.y, p.z, Kind.TERMINAL);
         oldCable = stale(cable);
         oldTerminal = stale(terminal);
+        adapter = new GtTelemetryAdapter(world, network.owner());
+        sensor = adapter.sensorAt(new Pos(p.dimension, p.x, p.y + 3, p.z), ForgeDirection.DOWN);
+        neighbor = cover.installNeighbor();
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        check(neighbor != null && root.unbindSensor(network.owner(), sensor.pos, ForgeDirection.DOWN), "release cover");
+        oldSensor = new Node(UUID.randomUUID(), Kind.SENSOR, sensor.pos, sensor.faces);
+        network.bind(network.owner(), oldSensor);
         try {
             world.saveAllChunks(true, null);
         } catch (MinecraftException failure) {
@@ -63,7 +75,9 @@ final class StaleLinkSmoke {
             saved.registry()
                 .find(network.owner(), oldCable) != null
                 && saved.registry()
-                    .find(network.owner(), oldTerminal) != null,
+                    .find(network.owner(), oldTerminal) != null
+                && saved.registry()
+                    .find(network.owner(), oldSensor) != null,
             "first world save");
     }
 
@@ -93,6 +107,31 @@ final class StaleLinkSmoke {
                         .matches(network.node(tile.nodeId())),
                 "new live identity");
             else check(!tile.connected() && network.node(old.id) == old && !network.isLoaded(old.id), "preview");
+        } else if (step <= 10) {
+            // Target the bottom cover via the lower edge. Its center is hidden by the cable.
+            if (step == 8) click(sensor.pos, true, "replacement_cancelled", ForgeDirection.NORTH, 0.5F, 0);
+            else click(
+                sensor.pos,
+                step == 10,
+                step == 10 ? "replaced" : "replace_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+            check(
+                neighbor.matches(adapter.sensorAt(sensor.pos, ForgeDirection.NORTH))
+                    && network.node(neighbor.id) == null,
+                "unrelated cover");
+            if (step < 10)
+                check(network.node(oldSensor.id) == oldSensor && network.sensor(sensor.id) == null, "cover preview");
+            else {
+                check(
+                    network.node(oldSensor.id) == null && network.isLoaded(sensor.id)
+                        && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
+                    "live cover");
+                cover.removeNeighbor();
+                System.out
+                    .println("GTIE PASS: owner recovered DOWN cover, wrong NORTH confirmation preserved both faces");
+            }
         } else {
             check(
                 network.boundNodes()
@@ -106,11 +145,15 @@ final class StaleLinkSmoke {
     }
 
     private void click(Pos p, boolean sneak, String expected) {
+        click(p, sneak, expected, ForgeDirection.UP, 1, 0.5F);
+    }
+
+    private void click(Pos p, boolean sneak, String expected, ForgeDirection side, float y, float z) {
         message = null;
         player.setSneaking(sneak);
         ItemStack held = player.getHeldItem();
         boolean handled = player.theItemInWorldManager
-            .activateBlockOrUseItem(player, world, held, p.x, p.y, p.z, 1, 0.5F, 1, 0.5F);
+            .activateBlockOrUseItem(player, world, held, p.x, p.y, p.z, side.ordinal(), 0.5F, y, z);
         check(handled && ("gtie.tool." + expected).equals(message), expected + " got " + message);
         check(ItemStack.areItemStacksEqual(new ItemStack(GtieMod.configurationTool), player.getHeldItem()), "tool");
     }

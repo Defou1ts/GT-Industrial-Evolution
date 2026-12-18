@@ -157,7 +157,7 @@ public final class NetworkRegistry {
 
     boolean canReplace(IndustrialNetwork network, Node old, Node next) {
         return roots.get(network.id()) == network && members.get(old.id) == network
-            && positions.at(next.pos, Face.DOWN) == old
+            && positions.reservation(next) == old
             && valid(next.id)
             && !members.containsKey(next.id);
     }

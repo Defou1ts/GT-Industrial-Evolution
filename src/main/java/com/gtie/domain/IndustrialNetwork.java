@@ -344,9 +344,8 @@ public final class IndustrialNetwork {
             || !controllerLoaded()
             || !canEdit(actor)
             || !canEdit(placedBy)
-            || (candidate.kind != Kind.CABLE && candidate.kind != Kind.TERMINAL)) return null;
-        // A cable or terminal occupies all six slots, even with a restricted port mask.
-        Node old = positions.at(candidate.pos, Face.DOWN);
+            || candidate.kind == Kind.CONTROLLER) return null;
+        Node old = positions.reservation(candidate);
         if (old == null || old.kind != candidate.kind
             || old.faces != candidate.faces
             || loaded.contains(old.id)

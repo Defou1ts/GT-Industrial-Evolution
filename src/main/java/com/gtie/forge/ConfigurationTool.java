@@ -75,10 +75,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.nextUse = now + INTERVAL;
         Replacement pending = session.replacement;
         session.replacement = null;
+        boolean confirming = player.isSneaking() && pending != null
+            && (now <= session.confirmUntil || pending.candidate.pos.equals(pos));
         if (root == null || !diagnostic) session.lastMissing = null;
         if (root != null && !diagnostic) session.selection = null;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
-        if (diagnostic) return diagnose(player, world, machine, pos, side, session);
+        if (diagnostic && !(sensor && confirming)) return diagnose(player, world, machine, pos, side, session);
         if (sensor && (!player.getUniqueID()
             .equals(machine.getOwnerUuid()) || !editable(player, world, pos, face.ordinal(), stack)))
             return tell(player, "gtie.tool.denied");
@@ -112,12 +114,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return tell(player, "gtie.tool.select");
         }
         boolean remove = player.isSneaking();
-        if (remove && pending != null && (now <= session.confirmUntil || pending.candidate.pos.equals(pos))) {
-            // A missed confirmation must not unlink the neighboring block instead.
-            boolean repaired = endpoint && pending.candidate.pos.equals(pos)
-                && now <= session.confirmUntil
+        if (confirming) {
+            // A missed confirmation must not unlink a neighboring block or cover.
+            boolean repaired = pending.candidate.pos.equals(pos) && now <= session.confirmUntil
                 && accessibleJoin(player, stack, selected, pos, pending.side, pending.feed)
-                && selected.replaceEndpoint(actor, (NetworkTile) tile, pending);
+                && (endpoint ? selected.replaceEndpoint(actor, (NetworkTile) tile, pending)
+                    : sensor && selected.replaceSensor(actor, pos, face, pending));
             return tell(player, repaired ? "gtie.tool.replaced" : "gtie.tool.replacement_cancelled");
         }
         if (!remove && endpoint) {
@@ -160,12 +162,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
                 default:
-                    Replacement offer = selected.replacement(actor, member);
-                    if (offer != null && accessibleJoin(player, stack, selected, pos, offer.side, offer.feed)) {
-                        session.replacement = offer;
-                        session.confirmUntil = now + CONFIRM_TICKS;
-                        return tell(player, "gtie.tool.replace_offline");
-                    }
+                    if (offerReplacement(player, stack, selected, session, selected.replacement(actor, member), now))
+                        return true;
                     return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }
@@ -226,10 +224,28 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case NO_PATH:
                     return sensorPathHint(player, stack, selected, pos, face);
                 default:
+                    if (offerReplacement(
+                        player,
+                        stack,
+                        selected,
+                        session,
+                        selected.sensorReplacement(actor, pos, face),
+                        now)) return true;
                     return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
+    }
+
+    private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Session session, Replacement offer, long now) {
+        if (offer == null || !accessibleJoin(player, stack, selected, offer.candidate.pos, offer.side, offer.feed))
+            return false;
+        session.replacement = offer;
+        session.confirmUntil = now + CONFIRM_TICKS;
+        return tell(
+            player,
+            offer.candidate.kind == Kind.SENSOR ? "gtie.tool.replace_cover" : "gtie.tool.replace_offline");
     }
 
     private static boolean rejectedLink(EntityPlayer player, ItemStack stack, TileEntity tile, Pos pos,

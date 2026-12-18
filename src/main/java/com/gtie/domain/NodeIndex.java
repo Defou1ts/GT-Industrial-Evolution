@@ -35,6 +35,12 @@ final class NodeIndex {
         return !positions.containsKey(pos);
     }
 
+    Node reservation(Node candidate) {
+        // Blocks own every slot. A cover owns only its installed face.
+        Node[] slots = positions.get(candidate.pos);
+        return slots == null ? null : slots[Integer.numberOfTrailingZeros(candidate.faces)];
+    }
+
     Node at(Pos pos, Face face) {
         Node[] slots = positions.get(pos);
         return slots == null ? null : slots[face.ordinal()];

@@ -308,7 +308,7 @@ public final class ControllerSmoke {
             require(registry.find(owner, root) == null, "controller reservation leaked");
         }
         if ("save".equals(mode) && questWorld == null) {
-            recovery = new StaleLinkSmoke(world, tile, registry.find(owner, root));
+            recovery = new StaleLinkSmoke(world, tile, registry.find(owner, root), cover);
             return;
         }
         tile = null;

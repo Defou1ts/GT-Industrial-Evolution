@@ -378,6 +378,14 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return canConfigure(actor) && telemetry.unbindSensor(network, pos, face);
     }
 
+    Replacement sensorReplacement(UUID actor, Pos pos, ForgeDirection face) {
+        return canConfigure(actor) ? network.replacement(actor, actor, telemetry.sensorAt(pos, face)) : null;
+    }
+
+    boolean replaceSensor(UUID actor, Pos pos, ForgeDirection face, Replacement expected) {
+        return canConfigure(actor) && telemetry.replaceSensor(network, pos, face, expected);
+    }
+
     /** Match this exact installed face to its live binding without polling or changing the network. */
     IndustrialNetwork.SensorStatus inspectSensor(UUID actor, Pos pos, ForgeDirection face) {
         if (!canConfigure(actor)) return null;

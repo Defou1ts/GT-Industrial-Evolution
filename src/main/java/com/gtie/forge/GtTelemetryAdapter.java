@@ -12,6 +12,7 @@ import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
+import com.gtie.domain.IndustrialNetwork.Replacement;
 import com.gtie.domain.IndustrialNetwork.TelemetryPort;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -94,6 +95,14 @@ final class GtTelemetryAdapter implements TelemetryPort {
         if (id == null || !network.canEdit(owner)) return BindResult.REJECTED;
         MonitoringCover cover = (MonitoringCover) machine.getCoverAtSide(side);
         return cover.bind(owner, network, new Node(id, Kind.SENSOR, pos, side.flag));
+    }
+
+    boolean replaceSensor(IndustrialNetwork network, Pos pos, ForgeDirection side, Replacement expected) {
+        IGregTechTileEntity machine = ownedMachine(world, pos, owner);
+        UUID id = installedId(machine, side);
+        if (id == null) return false;
+        MonitoringCover cover = (MonitoringCover) machine.getCoverAtSide(side);
+        return cover.replace(owner, network, new Node(id, Kind.SENSOR, pos, side.flag), expected);
     }
 
     boolean unbindSensor(IndustrialNetwork network, Pos pos, ForgeDirection side) {
