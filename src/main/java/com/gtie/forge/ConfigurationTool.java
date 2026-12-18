@@ -306,14 +306,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
             kind,
             candidate -> withinReleaseRange(player, candidate.pos) && editableOnAllSides(player, stack, candidate.pos));
         if (node == null) return false;
+        boolean empty = player.worldObj.getBlock(node.pos.x, node.pos.y, node.pos.z) == Blocks.air;
         if (kind == Kind.SENSOR) return tell(
             player,
-            player.worldObj.getBlock(node.pos.x, node.pos.y, node.pos.z) == Blocks.air
-                ? "gtie.tool.missing_cover_at_limit"
-                : "gtie.tool.bare_face_at_limit",
+            empty ? "gtie.tool.missing_cover_at_limit" : "gtie.tool.bare_face_at_limit",
             coordinates(node.pos),
             faceName(ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(node.faces))));
-        return tell(player, "gtie.tool.missing_at_limit", coordinates(node.pos));
+        return tell(player, empty ? "gtie.tool.missing_at_limit" : "gtie.tool.machine_at_limit", coordinates(node.pos));
     }
 
     private static boolean withinReleaseRange(EntityPlayer player, Pos site) {

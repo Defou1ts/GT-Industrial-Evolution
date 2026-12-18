@@ -294,13 +294,20 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             if (!world.blockExists(site.x, site.y, site.z) || world.getBlock(site.x, site.y, site.z) != Blocks.air
                 || world.getTileEntity(site.x, site.y, site.z) != null) return null;
         } else {
-            // Only GT's explicit empty slot proves removal. A different or unreadable cover still occupies the face.
-            if (node.kind != Kind.SENSOR || !(host instanceof BaseMetaTileEntity)
-                || GtTelemetryAdapter.ownedMachine(world, site, actor) != host) return null;
-            BaseMetaTileEntity machine = (BaseMetaTileEntity) host;
-            if (machine.getMetaTileEntity() instanceof MTEIndustrialController
-                || machine.getCoverAtSide(ForgeDirection.getOrientation(face.ordinal())) != CoverRegistry.NO_COVER)
+            if (!(host instanceof BaseMetaTileEntity) || GtTelemetryAdapter.ownedMachine(world, site, actor) != host)
                 return null;
+            BaseMetaTileEntity machine = (BaseMetaTileEntity) host;
+            if (machine.getMetaTileEntity() instanceof MTEIndustrialController) return null;
+            // A sensor reserves only one face. A former cable or terminal reserves the whole block.
+            // Leave covered machines to explicit sensor replacement, including unreadable covers.
+            if (node.kind == Kind.SENSOR) {
+                if (machine.getCoverAtSide(ForgeDirection.getOrientation(face.ordinal())) != CoverRegistry.NO_COVER)
+                    return null;
+            } else {
+                if ((node.kind != Kind.CABLE && node.kind != Kind.TERMINAL) || node.faces != 63) return null;
+                for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS)
+                    if (machine.getCoverAtSide(side) != CoverRegistry.NO_COVER) return null;
+            }
         }
         return NetworkSavedData.declared(world, actor, node) == current && serves(current) ? node : null;
     }

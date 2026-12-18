@@ -23,6 +23,8 @@ import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
 
 import gregtech.api.GregTechAPI;
+import gregtech.api.covers.CoverRegistry;
+import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 /** Preserve the real placed blocks but simulate a registry one replacement behind the chunks. */
@@ -39,6 +41,7 @@ final class StaleLinkSmoke {
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
     private Node savedAsCable, savedAsTerminal, cableCover, terminalCover;
     private Node missing, remote, other, north, formerCable;
+    private BaseMetaTileEntity bareHost;
     private final CoverSmoke cover;
     private final GtTelemetryAdapter adapter;
     private ChatComponentTranslation message;
@@ -166,6 +169,7 @@ final class StaleLinkSmoke {
         else if (step <= 44) recoverBareFace(step);
         else if (step <= 51) recoverMachine(step);
         else if (step <= 58) recoverFormerCovers(step);
+        else if (step <= 74) recoverBareMachine(step - 59);
         else replaceController();
         return false;
     }
@@ -460,6 +464,97 @@ final class StaleLinkSmoke {
                     && copy.node(terminalCover.id) == null,
                 "recovered block bindings on disk");
             System.out.println("GTIE PASS: former NORTH to cable and EAST to terminal, 29/30/31 free sensors, 8176 EU");
+        }
+    }
+
+    private void placeBareMachine(Pos site) {
+        ItemStack machine = ItemList.Machine_MV_Macerator.get(1L);
+        check(
+            world.isAirBlock(site.x, site.y, site.z) && ((ItemBlock) machine.getItem())
+                .placeBlockAt(machine, player, world, site.x, site.y, site.z, 1, 0.5F, 1, 0.5F, 0),
+            "bare machine");
+        bareHost = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
+        check(bareHost.setStoredEU(128), "test machine balance");
+    }
+
+    private void recoverBareMachine(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos p = network.controllerPosition();
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 2);
+        Pos target = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        if (step == 0) {
+            placeBareMachine(site);
+            ItemStack item = new ItemStack(GtieMod.terminal);
+            check(
+                world.isAirBlock(target.x, target.y, target.z) && ((ItemBlock) item.getItem())
+                    .placeBlockAt(item, player, world, target.x, target.y, target.z, 1, 0.5F, 1, 0.5F, 0),
+                "new terminal");
+            missing = new Node(UUID.randomUUID(), Kind.TERMINAL, site, 63);
+            network.bind(owner, remote);
+            network.bind(owner, other);
+            network.bind(owner, missing);
+            check(
+                saveAndRead().registry()
+                    .find(owner, missing) != null,
+                "saved terminal under bare machine");
+        } else if (step == 1) click(target, false, "machine_at_limit");
+        else if (step <= 11) {
+            if (step == 3) {
+                check(world.setBlockToAir(site.x, site.y, site.z), "remove preview host");
+                placeBareMachine(site);
+            }
+            denyNorth = step == 5;
+            if (step == 7) bareHost.setOwnerUuid(UUID.randomUUID());
+            if (step == 9) {
+                ItemStack coverItem = new ItemStack(GtieMod.monitoringCover);
+                CoverRegistry.getCoverPlacer(coverItem)
+                    .placeCover(player, coverItem, bareHost, ForgeDirection.WEST);
+            }
+            boolean confirm = step % 2 == 1;
+            click(
+                site,
+                confirm,
+                confirm ? (step == 11 ? "released_missing" : "release_cancelled") : "release_missing_terminal");
+            denyNorth = false;
+            if (step == 7) bareHost.setOwnerUuid(owner);
+            if (step == 9) check(bareHost.detachCover(ForgeDirection.WEST) != null, "intervening cover preserved");
+        } else if (step == 12) click(target, false, "terminal_bound");
+        else if (step == 13) {
+            NetworkTile placed = NetworkTile.loadedAt(world, target.x, target.y, target.z, Kind.TERMINAL);
+            check(
+                placed != null && placed.connected()
+                    && saveAndRead().registry()
+                        .find(owner, missing) == null,
+                "terminal slot reused");
+            check(world.setBlockToAir(target.x, target.y, target.z), "clear new terminal");
+            network.unbind(owner, remote.id);
+            network.unbind(owner, other.id);
+            missing = new Node(UUID.randomUUID(), Kind.CABLE, site, 63);
+            network.bind(owner, missing);
+        } else click(site, step == 15, step == 15 ? "released_missing" : "release_missing_cable");
+        check(
+            bareHost == GtTelemetryAdapter.ownedMachine(world, site, owner) && bareHost.getStoredEU() == 128
+                && cable.connected()
+                && terminal.connected()
+                && network.connected(sensor.id),
+            "machine and active links");
+        if (step <= 12) check(
+            network.freeSlots(owner).terminals == (step == 11 ? 1 : 0)
+                && network.node(missing.id) == (step < 11 ? missing : null)
+                && network.node(other.id) == other
+                && network.node(remote.id) == remote,
+            "only confirmed terminal slot");
+        if (step == 15) {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                copy != null && copy.node(missing.id) == null
+                    && copy.boundNodes()
+                        .size() == 5
+                    && network.freeSlots(owner).cables == 254,
+                "saved cable release");
+            System.out
+                .println("GTIE PASS: bare machine retained 128 EU, terminal slots 0/1/0, cable released, five links");
         }
     }
 
