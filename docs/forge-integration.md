@@ -89,7 +89,7 @@ On a linked sensor reporting NO_POWER the tool asks the same selected MK I for i
 
 ## NET-004f
 
-For an unlinked Monitoring Cover the tool uses the result of the actual bind attempt. The controller checks the owner, host and installed face. A conflicting identity or occupied face gets a generic refusal, including a reservation on another MK I. An exact offline declaration can rejoin at capacity. A new sensor needs one of 32 slots, including slots reserved offline. Once a slot is available the server either waits for traversal or tests the connection on that face. Only a missing path yields the adjacent block coordinates. The cover stores a live link on success. An ordinary retry needs no new item, extra poll or EU payment.
+For an unlinked Monitoring Cover the tool uses the result of the actual bind attempt. The controller checks the owner, host and installed face. An exact offline declaration can rejoin at capacity. A [stale link on the selected MK I](#repairing-an-offline-link) requires confirmation. Other conflicts, including a reservation on another MK I, get a generic refusal. A new sensor needs one of 32 slots, including slots reserved offline. Once a slot is available the server either waits for traversal or tests the connection on that face. Only a missing path yields the adjacent block coordinates. The cover stores a live link on success. An ordinary retry needs no new item, extra poll or EU payment.
 
 ## NET-004g
 
