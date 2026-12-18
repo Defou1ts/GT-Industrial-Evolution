@@ -116,6 +116,7 @@ final class SurvivalAssemblerSmoke {
     private int window;
     private boolean clicked;
     private int heldTicks;
+    private int storedTicks;
 
     // Each visit has its own click acknowledgements. Keep earlier outputs empty across the whole sequence.
     SurvivalAssemblerSmoke(EntityPlayerMP player, BaseMetaTileEntity assembler, Batch batch,
@@ -273,6 +274,10 @@ final class SurvivalAssemblerSmoke {
         return true;
     }
 
+    boolean waitingForInventoryCredit() {
+        return !loading && next == Step.STORE;
+    }
+
     boolean collected(EntityPlayerMP player, IQuest quest) {
         check(!loading, "output visit");
         checkWindow(player);
@@ -288,7 +293,18 @@ final class SurvivalAssemblerSmoke {
                     + " credit");
             next = Step.STORE;
         }
-        if (next == Step.STORE && player.inventory.getItemStack() == null) next = Step.CLOSE;
+        if (waitingForInventoryCredit() && player.inventory.getItemStack() == null) {
+            verify(player, Step.CLOSE);
+            check(player.openContainer != player.inventoryContainer, "closed before retrieval");
+            if (!quest.getTasks()
+                .getValue(0)
+                .isComplete(owner)) {
+                check(++storedTicks <= 12, "missing " + batch + " task in open Assembler");
+                return false;
+            }
+            System.out.println("GTIE PASS: " + batch + " personal task before closing the Assembler");
+            next = Step.CLOSE;
+        }
         verify(player, next);
         if (next != Step.CLOSE) {
             check(

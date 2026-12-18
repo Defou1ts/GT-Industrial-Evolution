@@ -1,0 +1,160 @@
+package com.gtie.forge;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.common.util.FakePlayer;
+
+import org.apache.logging.log4j.LogManager;
+
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularContainer;
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+import betterquesting.api.api.ApiReference;
+import betterquesting.api.api.QuestingAPI;
+import betterquesting.api.enums.EnumLogic;
+import betterquesting.api.properties.NativeProps;
+import betterquesting.api.questing.IQuest;
+import betterquesting.api.questing.party.IParty;
+import betterquesting.api.questing.tasks.ITask;
+import betterquesting.api.utils.BigItemStack;
+import betterquesting.api2.storage.DBEntry;
+import bq_standard.tasks.TaskRetrieval;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+import gregtech.api.GregTechAPI;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.recipe.RecipeMaps;
+
+/** BQ observes inventoryContainer, but an open GT window synchronizes openContainer instead. */
+public final class AssemblerRetrievals {
+
+    enum Goal {
+
+        TRANSCEIVER("8a43c3eb-ca87-5498-8af9-2450ae862d23", new ItemStack(GtieMod.dataTransceiver, 2)),
+        CABLE("a85e73b3-fc02-5f8f-8c1f-8d515f695a8e", new ItemStack(GtieMod.dataCable, 8), TRANSCEIVER.id),
+        COVER("30087614-1369-5d05-b48d-b27fc7e1f147", new ItemStack(GtieMod.monitoringCover), TRANSCEIVER.id),
+        TOOL("b85aaa8b-c25c-569d-9c50-5eb7ebf5347a", new ItemStack(GtieMod.configurationTool), TRANSCEIVER.id),
+        PROCESSOR("17d06940-e48e-5ca9-a98a-981a2fd8726d", new ItemStack(GtieMod.controlProcessor, 2), TRANSCEIVER.id),
+        CONTROLLER("a42d25ad-ebd5-53e8-8609-29fb00307d35",
+            GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1), PROCESSOR.id, TOOL.id),
+        TERMINAL("233390d5-d4fa-5c84-ab8d-7a9416cef1f8", new ItemStack(GtieMod.terminal), CONTROLLER.id);
+
+        final UUID id;
+        private final ItemStack stack;
+        private final Set<UUID> parents;
+
+        Goal(String id, ItemStack stack, UUID... parents) {
+            this.id = UUID.fromString(id);
+            this.stack = stack;
+            this.parents = new HashSet<>(Arrays.asList(parents));
+        }
+
+        boolean accepts(IQuest quest, UUID owner) {
+            if (quest == null || quest.isComplete(owner)
+                || quest.getTasks()
+                    .size() != 1
+                || quest.getRewards()
+                    .size() != 0
+                || !parents.equals(quest.getRequirements())
+                || quest.getProperty(NativeProps.LOGIC_QUEST) != EnumLogic.AND
+                || quest.getProperty(NativeProps.LOGIC_TASK) != EnumLogic.AND
+                || quest.getProperty(NativeProps.GLOBAL)
+                || quest.getProperty(NativeProps.GLOBAL_SHARE)
+                || quest.getProperty(NativeProps.REPEAT_TIME) >= 0) return false;
+            ITask task = quest.getTasks()
+                .getValue(0);
+            if (task == null || task.getClass() != TaskRetrieval.class || task.isComplete(owner)) return false;
+            TaskRetrieval retrieval = (TaskRetrieval) task;
+            if (retrieval.consume || retrieval.autoConsume
+                || retrieval.groupDetect
+                || retrieval.requiredItems.size() != 1) return false;
+            BigItemStack required = retrieval.requiredItems.get(0);
+            return required != null && required.stackSize == stack.stackSize
+                && !required.hasOreDict()
+                && stack.isItemEqual(required.getBaseStack())
+                && quest.isUnlocked(owner);
+        }
+    }
+
+    private static final Goal[] GOALS = Goal.values();
+    private final Map<Item, Goal> items = new IdentityHashMap<>();
+    private boolean disabled;
+
+    AssemblerRetrievals() {
+        for (Goal goal : GOALS) items.put(goal.stack.getItem(), goal);
+    }
+
+    @SubscribeEvent
+    public void tick(TickEvent.PlayerTickEvent event) {
+        if (disabled || event.phase != TickEvent.Phase.END
+            || !event.side.isServer()
+            || !(event.player instanceof EntityPlayerMP)
+            || event.player instanceof FakePlayer
+            || !(event.player.openContainer instanceof ModularContainer)) return;
+        EntityPlayerMP player = (EntityPlayerMP) event.player;
+        ModularContainer menu = (ModularContainer) player.openContainer;
+        if (menu.getPlayer() != player || !(menu.getGuiData() instanceof PosGuiData)
+            || player.capabilities.isCreativeMode
+            || !player.isEntityAlive()) return;
+        try {
+            checkInventory(player, menu);
+        } catch (RuntimeException | LinkageError failure) {
+            disabled = true;
+            LogManager.getLogger(GtieMod.ID)
+                .error("Disabled open Assembler quest detection", failure);
+        }
+    }
+
+    private void checkInventory(EntityPlayerMP player, ModularContainer menu) {
+        PosGuiData data = (PosGuiData) menu.getGuiData();
+        if (data.getPlayer() != player || data.getWorld() != player.worldObj || data.getSquaredDistance(player) > 64)
+            return;
+        UUID owner = player.getUniqueID();
+        Pos pos = new Pos(player.dimension, data.getX(), data.getY(), data.getZ());
+        IGregTechTileEntity tile = GtTelemetryAdapter.ownedMachine(player.worldObj, pos, owner);
+        if (tile == null || !(tile.getMetaTileEntity() instanceof MTEBasicMachine)
+            || ((MTEBasicMachine) tile.getMetaTileEntity()).getRecipeMap() != RecipeMaps.assemblerRecipes
+            || !menu.canInteractWith(player)) return;
+
+        int[] held = count(player.inventory.mainInventory);
+        for (Goal goal : GOALS) {
+            if (held[goal.ordinal()] < goal.stack.stackSize) continue;
+            IQuest quest = QuestingAPI.getAPI(ApiReference.QUEST_DB)
+                .get(goal.id);
+            if (!goal.accepts(quest, owner) || !owner.equals(QuestingAPI.getQuestingUUID(player))) continue;
+            DBEntry<IParty> party = QuestingAPI.getAPI(ApiReference.PARTY_DB)
+                .getParty(owner);
+            if (party != null && (party.getValue()
+                .getMembers()
+                .size() != 1
+                || !party.getValue()
+                    .getMembers()
+                    .contains(owner)))
+                return;
+            // Use the same detection as the book. BQ owns eligibility, progress, completion and synchronization.
+            quest.detect(player);
+        }
+    }
+
+    // Count split stacks in one pass. The cursor, machine output and armor slots are outside mainInventory.
+    int[] count(ItemStack[] inventory) {
+        int[] held = new int[GOALS.length];
+        for (ItemStack stack : inventory) {
+            if (stack == null || stack.stackSize <= 0) continue;
+            Goal goal = items.get(stack.getItem());
+            if (goal != null && goal.stack.isItemEqual(stack) && stack.stackSize <= stack.getMaxStackSize())
+                held[goal.ordinal()] += stack.stackSize;
+        }
+        return held;
+    }
+}

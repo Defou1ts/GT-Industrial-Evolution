@@ -19,6 +19,14 @@ Each fragment uses signed 64-bit UUID halves for quests and prerequisites. `Uuid
 
 The [dedicated check](qa.md#betterquesting-tasks) loads twelve fragments into a separate in-memory database. The seven retrievals check possession without consuming items. They cannot establish crafting provenance.
 
+### Picking up parts with the Assembler open
+
+Move the output into the main inventory or hotbar before using it in another recipe. Two Data Transceivers can occupy separate slots. The owner can keep the machine open while the task registers. The quest itself follows BetterQuesting's normal completion cycle.
+
+The [Standard Expansion listener](https://github.com/GTNewHorizons/BetterQuesting/blob/17d5f92f74144594c2890babc051c52032b7ec40/src/main/java/bq_standard/handlers/PlayerContainerListener.java) watches `inventoryContainer`. Minecraft 1.7.10 updates `openContainer` while a machine is open. At the end of a server player tick, `AssemblerRetrievals` checks the live owner's loaded GT Assembler and usable ModularUI2 window within eight blocks. It counts exact item and damage pairs in one pass over the main inventory. The cursor and machine slots never contribute.
+
+Only the seven personal retrievals above can trigger the book's own `IQuest.detect`. The task must match its ID, prerequisites, stack and count, be unlocked and have no consumption, sharing, repetition or rewards. Other quests and multi-member parties keep their normal handling. This adds no packets, completion flags, payouts or saved data. [Test the open window](qa.md#collect-all-seven-assembler-outputs-through-windows) separately from reconnect and server synchronization.
+
 ### MK I power event
 
 `network.power` retains UUID `fa12b7d3-71df-53de-9561-979929cf128b` and requires `network.controller`. Its only task is `gtie:controller_powered` in slot 0. The generator rejects changes to the target, count or prerequisite. The task title uses the GTIE language files. Keep the event tied to the actual server debit even when the MK I is already active.

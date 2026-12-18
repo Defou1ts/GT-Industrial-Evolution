@@ -76,7 +76,9 @@ final class SurvivalKitSmoke {
         if (stage == Stage.DELIVERED) return true;
         UUID owner = player.getUniqueID();
         ticks++;
-        if (ticks % 20 == 1) EventHandler.schedulePlayerInventoryCheck(player);
+        // Keep the cursor check, but let the game itself notice delivery into the open Assembler's player slots.
+        if (ticks % 20 == 1 && (assembler == null || !assembler.waitingForInventoryCredit()))
+            EventHandler.schedulePlayerInventoryCheck(player);
         for (Map.Entry<UUID, IQuest> entry : db.entrySet()) {
             UUID id = entry.getKey();
             IQuest quest = entry.getValue();

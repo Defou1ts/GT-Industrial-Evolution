@@ -268,7 +268,7 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-windo
 1. Let both component jobs finish without quest credit. The LV Assembler must contain eight transceivers after four batches costing 12,000 EU. Verify that the network site is out of range. The fixture moves the owner to a platform two blocks north of the Assembler.
 2. Select the empty MK I hotbar slot, leaving any starter book untouched. Press Use and wait for the actual Assembler window to render. Check its owner, position, window ID and output permissions.
 3. Left-click the output. The server must see all eight transceivers on the cursor, an empty machine output and no transceivers in the inventory. Hold for 20 ticks across a scheduled BQ check. Neither task nor quest may complete.
-4. Left-click inventory slot 9 and close the window after server confirmation. Require an empty cursor, unchanged machine EU and exactly one owner retrieval with all eight items retained. Only then return to the network site and collect the processors. The fixture still supplies upstream inputs and transfers the other stacks.
+4. Left-click inventory slot 9. Keep the Assembler open until the personal retrieval task registers, allowing up to twelve server ticks without a fixture inventory scan. Require an empty cursor, unchanged machine EU and all eight items retained. Close the window, wait for BQ to complete the quest, then return to the network site and collect the processors. The fixture still supplies upstream inputs and transfers the other stacks.
 5. Finish the usual kit placement and power test. Require `GTIE PASS: LV Assembler window`, `survival-kit-window.passed`, the client and recipe markers and ten saved completions. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check that the original LV timestamp, spare transceiver and seven EU balances persist. Reject a plain `kit` restart of this source.
 
 ### Collect both component stacks through Assembler windows
@@ -302,6 +302,8 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-lv-ui
 5. Reject a `kit-cable-ui` restart of this source and the reverse combination. On a separate disposable copy change only the fourth balance in `survival-kit-lv-ui.passed` from 864 to 865 EU. The restart must report `changed Assembler balances or replacement UUID` and leave no success marker.
 
 ### Collect all seven Assembler outputs through windows
+
+For every pickup check the [personal task](questbook.md#picking-up-parts-with-the-assembler-open) before closing its window. Expect seven `personal task before closing the Assembler` lines. Retain the 20-tick negative cursor checks, the final quest counts and the cold restart checks.
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-all-ui` in fresh EN/RU/DE worlds on a [private display](#survival-client-placement). Keep `kit-lv-ui` as the five-window control. The fixture supplies machines, upstream ingredients, power and movement and routes the two intermediate stacks into the equipment jobs.
 

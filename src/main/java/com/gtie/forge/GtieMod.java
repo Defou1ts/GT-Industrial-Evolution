@@ -88,6 +88,9 @@ public final class GtieMod {
         NetworkRecipes.register();
         if (Loader.isModLoaded("betterquesting") && Loader.isModLoaded("bq_standard")) {
             NetworkQuestTask.register();
+            FMLCommonHandler.instance()
+                .bus()
+                .register(new AssemblerRetrievals());
         }
         LogManager.getLogger(ID)
             .info("Registered seven GTIE assembler recipes on {}", event.getSide());

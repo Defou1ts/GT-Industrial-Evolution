@@ -150,6 +150,9 @@ final class QuestSmoke {
             checkStack(quest.getProperty(NativeProps.ICON), stack, 1, key);
             checkStack(task.requiredItems.get(0), stack, stack.stackSize, key);
 
+            if (entry.getKey()
+                .equals(QuestWorldSmoke.TRANSCEIVER)) checkOpenAssembler(quest, task, actor.UUID);
+
             // A different GT machine shares the MK I item ID. Metadata must disambiguate them.
             task.retrieveItems(actor, entry, new ItemStack[] { ItemList.Machine_MV_Assembler.get(1) });
             check(!task.isComplete(actor.UUID), "wrong machine accepted " + key);
@@ -167,6 +170,31 @@ final class QuestSmoke {
         check(expected.isEmpty(), "missing retrieval");
         check(worldQuests.equals(QuestDatabase.INSTANCE), "changed world quest database");
         return new QuestSmoke(imported, actor, worldQuests);
+    }
+
+    private static void checkOpenAssembler(IQuest quest, TaskRetrieval task, UUID owner) {
+        AssemblerRetrievals.Goal first = AssemblerRetrievals.Goal.TRANSCEIVER;
+        ItemStack one = new ItemStack(GtieMod.dataTransceiver);
+        int[] held = new AssemblerRetrievals().count(
+            new ItemStack[] { one, null, one.copy(), ItemList.Machine_MV_Assembler.get(1),
+                new ItemStack(GtieMod.dataTransceiver, 1, 1) });
+        check(
+            held[first.ordinal()] == 2 && held[AssemblerRetrievals.Goal.CONTROLLER.ordinal()] == 0,
+            "split inventory and exact metadata");
+        check(first.accepts(quest, owner), "personal retrieval");
+        task.consume = true;
+        check(!first.accepts(quest, owner), "consuming task");
+        task.consume = false;
+        task.autoConsume = true;
+        check(!first.accepts(quest, owner), "automatic consumption");
+        task.autoConsume = false;
+        task.requiredItems.get(0).stackSize = 1;
+        check(!first.accepts(quest, owner), "altered quantity");
+        task.requiredItems.get(0).stackSize = 2;
+        check(
+            !task.isComplete(owner) && first.accepts(quest, owner) && one.stackSize == 1,
+            "inspection changed inventory or task");
+        System.out.println("GTIE PASS: Assembler retrieval rejects consumption, changed count and wrong metadata");
     }
 
     private static IntConsumer verifyPower(QuestDatabase imported, ParticipantInfo actor,

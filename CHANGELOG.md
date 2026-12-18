@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- QUEST-001b registers [all seven personal item tasks](docs/questbook.md#picking-up-parts-with-the-assembler-open) while the owner's GT Assembler is still open. Put the parts in inventory or the hotbar to qualify. The book keeps its usual completion timing and leaves the items available for the next batch.
 - DATA-001b lets the owner [restore an offline network to a replacement MK I](docs/forge-integration.md#repairing-an-offline-link) at the original position after an interrupted save. The new controller keeps its own EU. Use the Configuration Tool and confirm on the same MK I to recheck the saved devices.
 - DATA-001b lets the owner [repair a stale Data Cable, terminal or Monitoring Cover link](docs/forge-integration.md#repairing-an-offline-link) after an interrupted save. Select the original MK I, use the Configuration Tool on the replacement and confirm on the same block or cover face with Sneak + Use. Network saves now replace the registry atomically.
 - QUEST-001c makes Eyes of Industry available on a [prepared copy of a stopped world](docs/questbook.md#quest-001c). Follow seven item and five machine objectives in EN/RU/DE alongside the existing BetterQuesting chapters. The preparation tool refuses repeat installs, conflicts and server settings that trigger a reset to pack defaults.
