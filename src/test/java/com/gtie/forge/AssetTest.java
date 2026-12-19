@@ -155,6 +155,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.repair_gap")
                     || key.equals("gtie.tool.join_terminal")
                     || key.equals("gtie.tool.join_cover")
+                    || key.equals("gtie.tool.replace_from_device")
                     || key.equals("gtie.tool.repair_device")
                     || key.equals("gtie.tool.terminal_cable")
                     || key.equals("gtie.tool.terminal_gap")

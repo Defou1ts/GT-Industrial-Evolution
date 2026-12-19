@@ -2326,6 +2326,62 @@ public final class IndustrialNetworkTest {
             "Only manual unlink and retry edit declarations");
     }
 
+    private static void reservedCableRepair() {
+        UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        Node old = node(Kind.CABLE, 1, 64, 0, 63), next = node(Kind.CABLE, 1, 64, 0, 63);
+        Node branch = node(Kind.CABLE, 2, 64, 0, 63), end = node(Kind.TERMINAL, 3, 64, 0, 63);
+        Node sensor = node(Kind.SENSOR, 1, 65, 0, Face.DOWN.mask());
+        NetworkRegistry registry = new NetworkRegistry(() -> {});
+        IndustrialNetwork n = registry.activate(owner, root);
+        n.bind(owner, old);
+        for (Node target : new Node[] { branch, end, sensor }) {
+            n.bind(owner, target);
+            n.setLoaded(target.id, true);
+        }
+        // Full cable limit, one pending rejoin besides the occupied site.
+        Node pending = null;
+        for (int i = 2; i < IndustrialNetwork.CABLE_LIMIT; i++) {
+            pending = node(Kind.CABLE, i, 85, 0, 63);
+            n.bind(owner, pending);
+            if (i + 1 < IndustrialNetwork.CABLE_LIMIT) n.setLoaded(pending.id, true);
+        }
+        n.beginTopologyTick(1);
+        Replacement offer = n.replacement(owner, owner, next);
+        check(offer != null && !n.reconnectsReplacement(owner, branch, offer), "Other pending cable");
+        n.setLoaded(pending.id, true);
+        check(!n.reconnectsReplacement(owner, branch, offer), "Topology not ready");
+        n.beginTopologyTick(2);
+        check(
+            !n.confirmedSplit(owner, branch) && !n.hasRoom(Kind.CABLE)
+                && n.reconnectsReplacement(owner, branch, offer)
+                && n.reconnectsReplacement(owner, sensor, offer),
+            "Exact pending cable only, via reciprocal branch or cover at capacity");
+        check(
+            !n.reconnectsReplacement(visitor, branch, offer) && !n.reconnectsReplacement(owner, end, offer)
+                && !n.reconnectsReplacement(owner, new Node(branch.id, branch.kind, branch.pos, branch.faces), offer),
+            "Reject foreign, non-adjacent or reconstructed endpoint");
+        n.unbind(owner, old.id);
+        n.bind(owner, new Node(old.id, old.kind, old.pos, old.faces));
+        n.beginTopologyTick(3);
+        check(
+            !n.reconnectsReplacement(owner, branch, offer) && !n.replaceEndpoint(owner, owner, next, offer),
+            "Recreated reservation invalidates confirmation");
+        offer = n.replacement(owner, owner, next);
+        check(
+            n.reconnectsReplacement(owner, branch, offer) && n.replaceEndpoint(owner, owner, next, offer),
+            "Replace after new inspection");
+        n.beginTopologyTick(4);
+        check(
+            n.connected(end.id) && n.connected(sensor.id)
+                && n.node(branch.id) == branch
+                && registry.find(owner, old) == null
+                && registry.find(owner, next) == n
+                && !n.hasRoom(Kind.CABLE)
+                && !n.reconnectsReplacement(owner, branch, offer),
+            "One slot reused, endpoint identities retained, no replay");
+    }
+
     private static void isolatedBranch() {
         UUID owner = UUID.randomUUID(), visitor = UUID.randomUUID();
         Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
@@ -3929,6 +3985,7 @@ public final class IndustrialNetworkTest {
         terminalRecovery();
         terminalCableProbe();
         replacementCables();
+        reservedCableRepair();
         isolatedBranch();
         isolatedSlots();
         isolatedCover();

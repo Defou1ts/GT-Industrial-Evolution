@@ -132,6 +132,7 @@ gtie.tool.covers_bound=Alle angezeigten Überwachungsabdeckungen sind angeschlos
 gtie.tool.cable_center=Zum Trennen des Kabels drücke Umschalt und klicke mit der rechten Maustaste auf die Flächenmitte.
 gtie.tool.join_terminal=Klicke innerhalb von 10 Sekunden mit gedrückter Umschalttaste erneut rechts auf dieses Terminal, um es zusammen mit dem Datenkabel bei %s zu verbinden.
 gtie.tool.join_cover=Klicke innerhalb von 10 Sekunden mit gedrückter Umschalttaste erneut rechts auf diese Abdeckung, um sie zusammen mit dem Datenkabel bei %s zu verbinden.
+gtie.tool.replace_from_device=Bei %s liegt ein Ersatz-Datenkabel. Klicke hier innerhalb von 10 Sekunden im Schleichen rechts, um den alten Anschluss zu übernehmen. Wähle zum Abbrechen den MK I erneut aus.
 gtie.tool.repair_device=Schließe das Datenkabel bei %s innerhalb von 10 Sekunden mit Umschalt + Rechtsklick hier wieder an. Zum Trennen dieses Knotens wähle zuerst den MK I erneut aus.
 gtie.tool.restored=Datenkabel wieder angeschlossen. Die bisherigen Verbindungen bleiben erhalten.
 gtie.tool.joined=Datenkabel und Gerät sind mit dem ausgewählten MK I verbunden.

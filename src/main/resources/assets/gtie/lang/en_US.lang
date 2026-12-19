@@ -132,6 +132,7 @@ gtie.tool.covers_bound=All listed Monitoring Covers connected.
 gtie.tool.cable_center=Sneak-right-click the center of the cable face to unlink it.
 gtie.tool.join_terminal=Sneak-right-click this terminal within 10 seconds to bind it and the Data Cable at %s.
 gtie.tool.join_cover=Sneak-right-click this cover within 10 seconds to bind it and the Data Cable at %s.
+gtie.tool.replace_from_device=A replacement Data Cable occupies the old slot at %s. Sneak-right-click here within 10 seconds to reconnect it. Select the MK I again to cancel.
 gtie.tool.repair_device=Sneak-right-click here within 10 seconds to reconnect the Data Cable at %s. To unlink this node instead, select the MK I again first.
 gtie.tool.restored=Data Cable reconnected. Existing links preserved.
 gtie.tool.joined=Data Cable and device bound to the selected MK I.

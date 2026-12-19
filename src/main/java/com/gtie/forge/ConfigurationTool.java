@@ -83,10 +83,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final Face input;
         final WeakReference<TileEntity> wire;
         final boolean repair;
+        final Replacement swap;
 
-        CableJoin(Node target, Node cable, Node feed, Face input, TileEntity host, TileEntity wire, boolean repair) {
-            super(target, host, repair ? "gtie.tool.restored" : "gtie.tool.joined");
+        CableJoin(Node target, Node cable, Node feed, Face input, TileEntity host, TileEntity wire, boolean repair,
+            Replacement swap) {
+            super(
+                target,
+                host,
+                swap != null ? "gtie.tool.replaced" : repair ? "gtie.tool.restored" : "gtie.tool.joined");
             this.repair = repair;
+            this.swap = swap;
             this.cable = cable;
             this.feed = feed;
             this.input = input;
@@ -873,13 +879,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
     /** Keep the original break report. Only offer a cable that reaches this exact live declaration. */
     private static void offerRepair(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Session session, TileEntity tile, Node target) {
-        Node cable = adjacentCable(player, stack, target);
+        Node cable = adjacentCable(player, stack, target, selected);
         if (cable == null) return;
         CableJoin join = previewJoin(player, stack, selected, tile, target, cable, true);
         if (join == null) return;
         session.join = join;
         session.confirmUntil = player.worldObj.getTotalWorldTime() + CONFIRM_TICKS;
-        tell(player, "gtie.tool.repair_device", coordinates(cable.pos));
+        tell(
+            player,
+            join.swap == null ? "gtie.tool.repair_device" : "gtie.tool.replace_from_device",
+            coordinates(cable.pos));
     }
 
     /** The cable has no click event of its own. Check reach and every editable side on both interactions. */
@@ -892,12 +901,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (wire == null || wire.binding() != null
             || !wire.ownedBy(player.getUniqueID())
             || !cable.matches(wire.node())) return null;
+        if (repair) {
+            UUID actor = player.getUniqueID();
+            Replacement swap = selected.replacement(actor, wire);
+            if (swap != null) {
+                if (!accessibleJoin(player, stack, selected, pos, swap.side, swap.feed)
+                    || !selected.reconnectsReplacement(actor, endpoint, swap)) return null;
+                return new CableJoin(endpoint, cable, swap.feed, swap.side, tile, wire, true, swap);
+            }
+        }
         for (Face input : Face.values()) {
             Node feed = selected.cableFeed(player.getUniqueID(), cable, input);
             if (feed == null || !accessibleJoin(player, stack, selected, pos, input, feed)) continue;
             if (repair && !selected.reconnects(player.getUniqueID(), cable, input, (side, node) -> node == endpoint))
                 return null;
-            return new CableJoin(endpoint, cable, feed, input, tile, wire, repair);
+            return new CableJoin(endpoint, cable, feed, input, tile, wire, repair, null);
         }
         return null;
     }
@@ -924,12 +942,19 @@ public final class ConfigurationTool extends ServerInteractionItem {
             target = terminal.node();
         } else target = GtTelemetryAdapter.sensorFacingCable(player.worldObj, actor, offered.target.pos, face);
         if (!offered.target.matches(target)) return false;
-        Node cable = offered.repair ? adjacentCable(player, stack, target) : endpointCable(player, stack, target);
+        Node cable = offered.repair ? adjacentCable(player, stack, target, selected)
+            : endpointCable(player, stack, target);
         if (!offered.cable.matches(cable)) return false;
         CableJoin current = previewJoin(player, stack, selected, tile, target, cable, offered.repair);
         if (current == null || current.feed != offered.feed
             || current.input != offered.input
-            || current.wire.get() != offered.wire.get()) return false;
+            || current.wire.get() != offered.wire.get()
+            || (current.swap == null) != (offered.swap == null)) return false;
+        if (offered.swap != null) {
+            // Pass the original offer so recreating a reservation with the same UUID invalidates confirmation.
+            TileEntity wire = current.wire.get();
+            return wire instanceof DataCableTile && selected.replaceEndpoint(actor, (DataCableTile) wire, offered.swap);
+        }
         return offered.repair ? selected.bindCable(actor, cable.pos)
             : selected.bindViaCable(actor, cable, current.input, current.feed, target);
     }
@@ -939,9 +964,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     private static Node adjacentCable(EntityPlayer player, ItemStack stack, Node endpoint) {
+        return adjacentCable(player, stack, endpoint, null);
+    }
+
+    private static Node adjacentCable(EntityPlayer player, ItemStack stack, Node endpoint,
+        MTEIndustrialController repairing) {
         Node candidate = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            Node other = unboundNeighbor(player, stack, endpoint, side, true);
+            Node other = unboundNeighbor(player, stack, endpoint, side, true, repairing);
             if (other == null) continue;
             if (candidate != null) return null;
             candidate = other;
@@ -952,6 +982,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
     /** Read only loaded, reciprocal ports. A missing live link alone does not rule out an offline reservation. */
     private static Node unboundNeighbor(EntityPlayer player, ItemStack stack, Node source, ForgeDirection side,
         boolean cableOnly) {
+        return unboundNeighbor(player, stack, source, side, cableOnly, null);
+    }
+
+    private static Node unboundNeighbor(EntityPlayer player, ItemStack stack, Node source, ForgeDirection side,
+        boolean cableOnly, MTEIndustrialController repairing) {
         if ((source.faces & side.flag) == 0) return null;
         World world = player.worldObj;
         Pos p = source.pos;
@@ -971,9 +1006,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
         if (source.id.equals(other.id) || (other.faces & opposite.flag) == 0
             || !editable(player, world, p, side.ordinal(), stack)
-            || !editable(player, world, other.pos, opposite.ordinal(), stack)
-            || !NetworkSavedData.unreserved(world, other)) return null;
-        return other;
+            || !editable(player, world, other.pos, opposite.ordinal(), stack)) return null;
+        if (NetworkSavedData.unreserved(world, other)) return other;
+        // Initial joins, hints and group binding must never claim an offline reservation.
+        if (repairing == null || !(tile instanceof DataCableTile)) return null;
+        Replacement swap = repairing.replacement(player.getUniqueID(), tile);
+        return swap != null && !swap.changesKind() ? other : null;
     }
 
     private static IChatComponent linkMessage(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,

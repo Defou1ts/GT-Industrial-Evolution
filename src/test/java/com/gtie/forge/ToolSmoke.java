@@ -321,16 +321,17 @@ public final class ToolSmoke {
             if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 488) {
+        if (ticks == 53 && ++controllerStep <= 556) {
             if (controllerStep <= 76) checkOtherController(controllerStep);
             else if (controllerStep <= 136) checkControllerSwitch(controllerStep - 76);
             else if (controllerStep % 4 == 0) {
                 if (controllerStep <= 204) checkBridge((controllerStep - 136) / 4);
                 else if (controllerStep <= 244) checkCableJoin((controllerStep - 204) / 4);
                 else if (controllerStep <= 320) checkCableRepair((controllerStep - 244) / 4);
-                else if (controllerStep <= 396) checkCoverGroup((controllerStep - 320) / 4);
-                else if (controllerStep <= 436) checkSpare((controllerStep - 396) / 4);
-                else checkFullController((controllerStep - 436) / 4);
+                else if (controllerStep <= 388) checkReservedCable((controllerStep - 320) / 4);
+                else if (controllerStep <= 464) checkCoverGroup((controllerStep - 388) / 4);
+                else if (controllerStep <= 504) checkSpare((controllerStep - 464) / 4);
+                else checkFullController((controllerStep - 504) / 4);
             }
             return false;
         }
@@ -2654,6 +2655,74 @@ public final class ToolSmoke {
             "original bindings throughout repair");
     }
 
+    private Node reservedCable;
+
+    private void checkReservedCable(int step) {
+        UUID actor = owner.getUniqueID();
+        IndustrialNetwork network = branch.network();
+        DataCableTile cable = step < 14 ? far : near;
+        if (step == 1 || step == 10 || step == 14) {
+            expect(State.IDLE);
+            if (step == 14) farBinding = far.binding();
+            // The chunk contains a replacement, but the controller still expects its predecessor.
+            require(root.unbindCable(actor, cable.node().pos), "detach replacement");
+            reservedCable = new Node(UUID.randomUUID(), Kind.CABLE, cable.node().pos, 63);
+            network.bind(actor, reservedCable);
+            return;
+        }
+        if (step == 9 || step == 13 || step == 17) {
+            require(
+                cable.boundTo(actor, root) && branch.connected()
+                    && network.node(reservedCable.id) == null
+                    && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "fresh sample after reserved repair");
+            expect(State.IDLE);
+            if (step == 17) {
+                require(far.binding() == farBinding && farId.equals(far.nodeId()), "same junction");
+                System.out.println(
+                    "GTIE PASS: reserved cable replaced via terminal, cover and junction, denied and stale rejected");
+            }
+        } else {
+            boolean preview = step == 2 || step == 4 || step == 6 || step == 11 || step == 15;
+            boolean accepted = step == 7 || step == 8 || step == 12 || step == 16;
+            if (step == 3) owner.protectedBlock = near.node().pos;
+            if (step == 5) {
+                network.unbind(actor, reservedCable.id);
+                reservedCable = new Node(reservedCable.id, Kind.CABLE, reservedCable.pos, 63);
+                network.bind(actor, reservedCable);
+                require(network.topologyReady(), "rebuilt after reservation change");
+            }
+            owner.replacement = null;
+            long charge = controller.getStoredEU();
+            int chunks = world.getChunkProvider()
+                .getLoadedChunkCount();
+            String message = preview ? "gtie.tool.link_split"
+                : step == 8 ? null : accepted ? "gtie.tool.replaced" : "gtie.tool.join_cancelled";
+            if (step < 9) clickAt(owner, x + 2, z + 1, !preview, message, 0.5F, 0.5F);
+            else click(owner, x + (step < 14 ? 3 : 2), !preview, message);
+            owner.protectedBlock = null;
+            Pos site = reservedCable.pos;
+            if (preview) require(
+                (site.x + " " + site.y + " " + site.z).equals(owner.replacement),
+                "explicit replacement location");
+            require(
+                charge == controller.getStoredEU() && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount() && owner.getHeldItem().stackSize == 1,
+                "no additional cost or chunk load");
+            if (!accepted) {
+                require(
+                    network.node(reservedCable.id) == reservedCable && cable.binding() == null && !branch.connected(),
+                    "no partial replacement");
+                expect(State.DISCONNECTED);
+            } else if (step != 8) require(snapshot().reading == null, "no cached EU after replacement");
+        }
+        require(
+            network.freeSlots(actor).cables == 254 && branch.binding() == branchBinding
+                && network.node(branch.nodeId()) == originalTerminal
+                && network.sensor(sensorId) == originalSensor,
+            "unchanged slots and endpoints");
+    }
+
     private void checkCoverGroup(int step) {
         UUID actor = owner.getUniqueID();
         Pos north = new Pos(world.provider.dimensionId, x + 2, Y, z - 1);
@@ -3761,7 +3830,7 @@ public final class ToolSmoke {
     static final class Tester extends FakePlayer {
 
         private String last;
-        private Object repair;
+        private Object repair, replacement;
         private ForgeDirection deniedFace;
         private Integer deniedX;
         private Pos protectedBlock;
@@ -3793,6 +3862,7 @@ public final class ToolSmoke {
                 if (last.startsWith("gtie.terminal.closed_")) closeHints++;
                 args = ((ChatComponentTranslation) message).getFormatArgs();
                 if (last.equals("gtie.tool.repair_device")) repair = args[0];
+                if (last.equals("gtie.tool.replace_from_device")) replacement = args[0];
             }
         }
     }

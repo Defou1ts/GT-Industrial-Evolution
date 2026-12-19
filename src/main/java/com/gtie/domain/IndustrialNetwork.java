@@ -538,6 +538,21 @@ public final class IndustrialNetwork {
         return reachesSplit(actor, cable, input, accessible);
     }
 
+    /** Only the exact offline cable being replaced may be pending. A second break remains ambiguous. */
+    public boolean reconnectsReplacement(UUID actor, Node member, Replacement offer) {
+        if (offer == null || offer.previous.kind != Kind.CABLE
+            || offer.candidate.kind != Kind.CABLE
+            || !confirmedSplit(actor, member, offer.previous)
+            || nodes.get(member.id) != member) return false;
+        Replacement current = replacement(actor, actor, offer.candidate);
+        if (current == null || !current.replaces(offer.previous, offer.feed) || current.side != offer.side)
+            return false;
+        for (Face port : Face.values()) {
+            if (port != offer.side && reciprocalNeighbor(offer.candidate, port) == member) return true;
+        }
+        return false;
+    }
+
     /** The tool has verified both ends of the middle join. Never recommend a redundant first cable. */
     public boolean reconnectsThrough(UUID actor, Node first, Face input, Node last,
         BiPredicate<Face, Node> accessible) {
@@ -979,8 +994,12 @@ public final class IndustrialNetwork {
 
     /** A complete split permits local repair advice, but does not identify a removed cable. */
     public boolean confirmedSplit(UUID actor, Node member) {
+        return confirmedSplit(actor, member, null);
+    }
+
+    private boolean confirmedSplit(UUID actor, Node member, Node replacing) {
         if (!inspectableMember(actor, member) || reachable.contains(member.id)) return false;
-        for (Node offline : pending.keySet()) if (offline.kind == Kind.CABLE) return false;
+        for (Node offline : pending.keySet()) if (offline.kind == Kind.CABLE && offline != replacing) return false;
         return true;
     }
 
