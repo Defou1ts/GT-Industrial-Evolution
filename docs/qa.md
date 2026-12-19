@@ -82,6 +82,14 @@ On dedicated, expect `GTIE PASS: cable restored through bound terminal and cover
 
 On a backed-up copy of the [ten-completion world](#connecting-through-a-device), use three of the remaining seven Data Cables above the MK I, original cable and terminal to keep the terminal online. Power the MK I through copper. Check 960 EU in the Macerator row. Close the terminal, unbind the original cable and reopen the terminal. Check DISCONNECTED, the correct break position and blank EU. Close it and [repair through the EAST cover](forge-integration.md#restoring-a-cable-through-a-bound-device). Expect ten completions until a fresh poll, then eleven with the original cover, terminal, cable and dust. Verify four spare cables. Restart another copy, compare all seven node IDs and completion times, and check the reading after power returns.
 
+### Reconnecting a replacement in a reserved cable slot
+
+On dedicated, require `GTIE PASS: reserved cable replaced via terminal, cover and junction`. Verify each route with a different cable UUID on the original site. Revoke edit access to the input or recreate the slot with the same old UUID between inspection and confirmation. Neither attempt may remove the declaration. Verify a successful retry, a held click, unchanged neighbors and free slots, no forced chunk loads and a fresh reading only after polling.
+
+Use a verified stopped copy of the [eight-machine network](#replacing-a-missing-cover-with-a-spare). Replace a cable at a junction shared by two machines and enclose it on all six faces. Keep a working terminal upstream. After shutdown make another copy and stage only the pre-replacement registry in it to simulate an interrupted save. Check that precisely one physical cable has a different ID from the registry.
+
+Use the original MK I and [repair through a bound cover](forge-integration.md#restoring-a-cable-through-a-bound-device). Verify the position in the prompt before confirming. Compare every machine with the terminal before and after repair, then exhaust the supply. Restart a separate copy, restore power over copper and check the new cable ID against the chunk. Require the other 22 declarations, all eight cover IDs, inventories, spare count and twelve completion times to match. Keep the source backups intact.
+
 ### Expanding at a cable junction
 
 On dedicated, require `GTIE PASS: junction bound two installed covers`. Check that a center probe still works and a stray sneak-use on an edge leaves the cable linked. Deny access to one machine, then restore it between preview and confirmation. Test the reverse, a missed edge and a replaced cover. Each change must leave both slots free. A matching confirmation spends exactly two sensor slots, keeps the same branch, loads no chunks and charges no extra EU. Repeat use must preserve both readings. Removing one host frees only its own slot.
