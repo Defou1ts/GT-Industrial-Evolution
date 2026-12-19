@@ -262,6 +262,14 @@ After a [write failure](#network-save-warnings), the affected player must wait f
 
 The same restrictions protect an owner's Monitoring Cover from a sneaking crowbar. GT5 can target an adjacent face from the edge of a bare one. Forge reports only the clicked side, so bare-face crowbar clicks on a monitored machine are also held during the fault. Clicking an installed cover of another type directly retains normal GT behavior. The server requests a GT tile update to restore any cover the client predicted it had detached.
 
+### Configuration Tool during save failures
+
+If your changes [fail to save](#network-save-warnings), the server cancels your MK I selection, repair offers and pending dismantling confirmations immediately. Even if the next save succeeds before you interact again, select the controller and preview the repair again. The previous confirmation cannot authorize a repair or unlink the device. An ordinary edit waiting for its first save still allows further edits.
+
+While the write is pending, sneak-right-click the center of an owned machine face to read its local status. The usual range, permission and four-tick cooldown checks apply. The server refuses link edits and Monitoring Cover placement before GT5 can spend the cover. A held spare at a cancelled repair site stays protected through the original confirmation window. After recovery, reselect the MK I to start a new repair.
+
+If the existing registry cannot be read, the same edit restrictions apply to all players. A machine can still report local energy. Controller information that depends on a verified declaration can be unavailable. Preserve the complete world backup before investigating.
+
 ### Network save warnings
 
 If the server cannot write your network changes, GTIE warns you in chat. **Wait for confirmation before restarting.** The server will retry on the next world save. If the problem persists, check server storage and write permissions. The confirmation covers the network registry only.

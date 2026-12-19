@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b [pauses link edits](docs/forge-integration.md#configuration-tool-during-save-failures) after a failed save. You can still inspect machines. GTIE keeps spare covers in your inventory and clears pending confirmations. Select the MK I again after the save succeeds.
 - DATA-001b [protects equipment during save failures](docs/forge-integration.md#removal-during-save-failures). In Survival, a drained MK I, cable, terminal and monitored machine stay in place while the registry is unreadable or your last change could not be saved. This includes crowbar removal of a Monitoring Cover.
 - DATA-001b warns you when [your network changes fail to save](docs/forge-integration.md#network-save-warnings). If you rejoin while the write is still pending, the server reminds you. When the next successful save records those changes, you get one confirmation.
 - DATA-001b lets you [move an installed cover's link](docs/forge-integration.md#repairing-an-offline-link) from its old site even if a wall fills the gap. Confirm at the new machine to keep the UUID and reuse the slot at the 32-sensor limit.
