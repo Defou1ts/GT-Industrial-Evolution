@@ -5,9 +5,12 @@ import static org.junit.Assert.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -29,13 +32,14 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.NetworkRegistry;
-import com.gtie.forge.NetworkSavedData.RemovalStatus;
+import com.gtie.forge.NetworkSavedData.EditStatus;
 
 public class NetworkSavedDataTest {
 
     @Rule
     public final TemporaryFolder temporary = new TemporaryFolder();
 
+    private final List<Set<UUID>> cancelled = new ArrayList<>();
     private final UUID owner = UUID.randomUUID();
     private final Node controller = new Node(UUID.randomUUID(), Kind.CONTROLLER, new Pos(0, 0, 64, 0), 63);
     private final Node cable = new Node(UUID.randomUUID(), Kind.CABLE, new Pos(0, 1, 64, 0), 63);
@@ -120,21 +124,23 @@ public class NetworkSavedDataTest {
         assertTrue(registry.remove(owner, controller));
         assertFalse(data.saveFailed(owner));
         assertThrows(IOException.class, () -> data.save(directory));
-        assertEquals(Collections.singleton(owner), data.recordFailure());
+        assertEquals(Collections.singleton(owner), data.recordFailure(cancelled::add));
         assertTrue(data.saveFailed(owner));
         assertFalse(data.saveFailed(other));
         assertThrows(IOException.class, () -> data.save(directory));
         assertTrue(
-            data.recordFailure()
+            data.recordFailure(cancelled::add)
                 .isEmpty());
 
+        assertEquals(Collections.singletonList(Collections.singleton(owner)), cancelled);
         // Another owner changes the registry while the first edit still awaits a retry.
         registry.create(other, controller);
         assertFalse(data.saveFailed(other));
         assertThrows(IOException.class, () -> data.save(directory));
-        assertEquals(Collections.singleton(other), data.recordFailure());
+        assertEquals(Collections.singleton(other), data.recordFailure(cancelled::add));
         assertTrue(data.saveFailed(owner));
         assertTrue(data.saveFailed(other));
+        assertEquals(Arrays.asList(Collections.singleton(owner), Collections.singleton(other)), cancelled);
         assertEquals(new HashSet<>(Arrays.asList(owner, other)), data.save(target));
         assertFalse(data.needsSave());
         assertFalse(data.saveFailed(owner));
@@ -149,7 +155,9 @@ public class NetworkSavedDataTest {
                 .isEmpty());
         registry.create(owner, controller);
         assertThrows(IOException.class, () -> data.save(directory));
-        assertEquals(Collections.singleton(owner), data.recordFailure());
+        assertEquals(Collections.singleton(owner), data.recordFailure(cancelled::add));
+        assertEquals(3, cancelled.size());
+        assertEquals(Collections.singleton(owner), cancelled.get(2));
         data.readFromNBT(fixture());
         assertFalse(data.needsSave());
         assertFalse(data.saveFailed(owner));
@@ -210,20 +218,20 @@ public class NetworkSavedDataTest {
         SaveHandler handler = new SaveHandler(temporary.getRoot(), "removal", false);
         Path file = handler.getMapFileFromName(NetworkSavedData.KEY)
             .toPath();
-        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(null, handler, owner));
+        assertEquals(EditStatus.READY, NetworkSavedData.editStatus(null, handler, owner));
         assertTrue(Files.notExists(file));
         NetworkSavedData data = read(fixture());
         assertTrue(
             data.registry()
                 .remove(owner, sensor));
-        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(data, handler, owner));
+        assertEquals(EditStatus.READY, NetworkSavedData.editStatus(data, handler, owner));
         assertThrows(IOException.class, () -> data.save(file.getParent()));
-        data.recordFailure();
-        assertEquals(RemovalStatus.RETRY_PENDING, NetworkSavedData.removalStatus(data, handler, owner));
-        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(data, handler, UUID.randomUUID()));
+        data.recordFailure(cancelled::add);
+        assertEquals(EditStatus.RETRY_PENDING, NetworkSavedData.editStatus(data, handler, owner));
+        assertEquals(EditStatus.READY, NetworkSavedData.editStatus(data, handler, UUID.randomUUID()));
         data.save(file);
-        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(data, handler, owner));
-        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(null, handler, owner));
+        assertEquals(EditStatus.READY, NetworkSavedData.editStatus(data, handler, owner));
+        assertEquals(EditStatus.UNREADABLE, NetworkSavedData.editStatus(null, handler, owner));
     }
 
     @Test
@@ -247,7 +255,7 @@ public class NetworkSavedDataTest {
         NetworkSavedData locked = (NetworkSavedData) damaged.loadData(NetworkSavedData.class, name);
         assertNotNull(locked);
         assertNull(locked.registry());
-        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(locked, handler, owner));
+        assertEquals(EditStatus.UNREADABLE, NetworkSavedData.editStatus(locked, handler, owner));
         assertFalse(locked.isDirty());
         assertFalse(locked.needsSave());
         locked.save(file);
@@ -266,7 +274,7 @@ public class NetworkSavedDataTest {
         damage.accept(tag);
         NetworkSavedData broken = read(tag);
         assertNull(broken.registry());
-        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(broken, null, owner));
+        assertEquals(EditStatus.UNREADABLE, NetworkSavedData.editStatus(broken, null, owner));
         assertThrows(IllegalStateException.class, () -> broken.writeToNBT(new NBTTagCompound()));
     }
 
@@ -274,7 +282,7 @@ public class NetworkSavedDataTest {
     public void malformedOrFutureDataNeverBecomesAnEmptySave() {
         NetworkSavedData locked = new NetworkSavedData(NetworkSavedData.KEY);
         assertNull(locked.registry());
-        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(locked, null, owner));
+        assertEquals(EditStatus.UNREADABLE, NetworkSavedData.editStatus(locked, null, owner));
         assertThrows(IllegalStateException.class, () -> locked.writeToNBT(new NBTTagCompound()));
         rejects(tag -> tag.setInteger("version", 2));
         rejects(tag -> tag.setByte("version", (byte) 1));

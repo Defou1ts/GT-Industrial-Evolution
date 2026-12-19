@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
@@ -33,6 +34,7 @@ import com.gtie.domain.IndustrialNetwork.SensorRepair;
 import com.gtie.domain.IndustrialNetwork.SensorStatus;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.NetworkRegistry.Route;
+import com.gtie.forge.NetworkSavedData.EditStatus;
 
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -58,6 +60,19 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Pos root;
         int face;
         WeakReference<MTEIndustrialController> selection;
+    }
+
+    void cancelEdits(Set<UUID> owners) {
+        sessions.forEach((player, session) -> {
+            if (!owners.contains(player.getUniqueID())) return;
+            session.selection = null;
+            session.root = null;
+            session.recovery = null;
+            session.replacement = null;
+            session.join = null;
+            // Keep a consumed refit until expiry so a held spare cannot become an ordinary GT placement.
+            if (session.release != null) session.release.consumed = true;
+        });
     }
 
     private abstract static class Join {
@@ -256,6 +271,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
     }
 
+    // Check before confirmations as well as direct edits. A local reading needs no selected controller.
+    private boolean handleSaveFault(EntityPlayer player, ItemStack stack, Pos pos, int side,
+        IGregTechTileEntity diagnostic) {
+        World world = player.worldObj;
+        EditStatus status = NetworkSavedData.editStatus(world, player.getUniqueID());
+        if (status == EditStatus.READY) return false;
+        Session session = sessions.computeIfAbsent(player, ignored -> new Session());
+        long now = world.getTotalWorldTime();
+        if (now < session.nextUse) return true;
+        session.nextUse = now + INTERVAL;
+        if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
+        if (diagnostic != null) return diagnose(player, world, diagnostic, pos, side, session);
+        return tell(player, status == EditStatus.UNREADABLE ? "gtie.tool.unreadable" : "gtie.tool.unsaved");
+    }
+
     @Override
     boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side, float hitX, float hitY,
         float hitZ) {
@@ -272,6 +302,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
         Session previous = sessions.get(player);
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
+        if (ordinary && (previous == null || previous.selection == null)) return false;
+        if (handleSaveFault(player, stack, pos, side, diagnostic ? machine : null)) return true;
         if (previous != null && previous.join != null) {
             Join offer = previous.join;
             long now = world.getTotalWorldTime();
@@ -301,9 +333,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 return missingLink(player, stack, previous, pos, clicked, face, tile, true);
             previous.release = null;
         }
-        if (ordinary) return previous != null && previous.selection != null
-            && !player.isSneaking()
-            && missingLink(player, stack, previous, pos, clicked, face, tile, false);
+        if (ordinary)
+            return !player.isSneaking() && missingLink(player, stack, previous, pos, clicked, face, tile, false);
 
         Session session = sessions.computeIfAbsent(player, ignored -> new Session());
         long now = world.getTotalWorldTime();
@@ -629,11 +660,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     /** A spare confirms the alternative to releasing the slot. GT owns placement and the debit. */
-    boolean refitCover(EntityPlayer player, ItemStack stack, Pos site, ForgeDirection clicked, ForgeDirection target) {
+    boolean handleCoverUse(EntityPlayer player, ItemStack stack, Pos site, ForgeDirection clicked,
+        ForgeDirection target) {
         Session session = sessions.get(player);
         Release offer = session == null ? null : session.release;
-        if (offer == null || offer.feed == null) return false;
         World world = player.worldObj;
+        // GT debits the held cover inside onBlockActivated, even without a pending refit.
+        if ((offer != null || world.getTileEntity(site.x, site.y, site.z) instanceof BaseMetaTileEntity)
+            && handleSaveFault(player, stack, site, clicked.ordinal(), null)) return true;
+        if (offer == null || offer.feed == null) return false;
         long now = world.getTotalWorldTime();
         if (offer.consumed || now > session.confirmUntil && !offer.node.pos.equals(site)) {
             // Holding use after a rejected confirmation must not fall through to ordinary placement.

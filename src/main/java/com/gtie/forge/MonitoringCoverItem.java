@@ -28,7 +28,7 @@ final class MonitoringCoverItem extends ServerInteractionItem {
         if (!player.isSneaking()) return false;
         ForgeDirection clicked = ForgeDirection.getOrientation(side);
         ForgeDirection target = GTUtility.determineWrenchingSide(clicked, hitX, hitY, hitZ);
-        if (((ConfigurationTool) GtieMod.configurationTool).refitCover(player, stack, pos, clicked, target))
+        if (((ConfigurationTool) GtieMod.configurationTool).handleCoverUse(player, stack, pos, clicked, target))
             return true;
         if (!(world.getTileEntity(pos.x, pos.y, pos.z) instanceof BaseMetaTileEntity)) return false;
         IGregTechTileEntity machine = GtTelemetryAdapter.ownedMachine(world, pos, player.getUniqueID());

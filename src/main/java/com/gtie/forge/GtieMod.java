@@ -30,7 +30,7 @@ import com.cleanroommc.modularui.factory.GuiManager;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.TelemetryScheduler;
-import com.gtie.forge.NetworkSavedData.RemovalStatus;
+import com.gtie.forge.NetworkSavedData.EditStatus;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
@@ -129,8 +129,8 @@ public final class GtieMod {
             && ((EntityPlayerMP) player).theItemInWorldManager.getGameType() == WorldSettings.GameType.SURVIVAL;
     }
 
-    private static String removalWarning(RemovalStatus status) {
-        return status == RemovalStatus.UNREADABLE ? "gtie.harvest.unreadable" : "gtie.harvest.unsaved";
+    private static String removalWarning(EditStatus status) {
+        return status == EditStatus.UNREADABLE ? "gtie.harvest.unreadable" : "gtie.harvest.unsaved";
     }
 
     // GT charges the crowbar before onCoverRemoval. Intercept the server interaction before that point.
@@ -150,8 +150,8 @@ public final class GtieMod {
         // Forge only supplies the clicked face. On a bare face GT's wrench grid can target another side.
         if (host.hasCoverAtSide(side) ? !(host.getCoverAtSide(side) instanceof MonitoringCover)
             : !GtTelemetryAdapter.hasMonitoringCover(host)) return;
-        RemovalStatus status = NetworkSavedData.removalStatus(event.world, player.getUniqueID());
-        if (status == RemovalStatus.READY) return;
+        EditStatus status = NetworkSavedData.editStatus(event.world, player.getUniqueID());
+        if (status == EditStatus.READY) return;
         event.setCanceled(true);
         harvestWarnings.remove(player);
         host.issueTileUpdate(); // Undo the client's predicted detach using GT's own description packet.
@@ -183,8 +183,8 @@ public final class GtieMod {
         }
         if (event.block.canHarvestBlock(player, event.blockMetadata)) {
             // Stance confirmation can acknowledge lost charge, but cannot repair a failed registry.
-            RemovalStatus status = NetworkSavedData.removalStatus(event.world, player.getUniqueID());
-            if (status == RemovalStatus.READY) {
+            EditStatus status = NetworkSavedData.editStatus(event.world, player.getUniqueID());
+            if (status == EditStatus.READY) {
                 if (host != null) protectContents(event, player, host, previous);
                 return;
             }
@@ -241,7 +241,11 @@ public final class GtieMod {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
-        NetworkSavedData.Saver saver = new NetworkSavedData.Saver();
+        NetworkSavedData.Saver saver = new NetworkSavedData.Saver(owners -> {
+            ((ConfigurationTool) configurationTool).cancelEdits(owners);
+            harvestWarnings.keySet()
+                .removeIf(player -> owners.contains(player.getUniqueID()));
+        });
         MinecraftForge.EVENT_BUS.register(saver);
         FMLCommonHandler.instance()
             .bus()

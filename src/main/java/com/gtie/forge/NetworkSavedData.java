@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -86,23 +87,23 @@ public final class NetworkSavedData extends WorldSavedData {
         return registry != null && registry.available(node);
     }
 
-    enum RemovalStatus {
+    enum EditStatus {
         READY,
         UNREADABLE,
         RETRY_PENDING
     }
 
-    /** A failed lookup cannot establish that the block is safe to remove. Never allocate a registry here. */
-    static RemovalStatus removalStatus(World world, UUID owner) {
-        return removalStatus(world.loadItemData(NetworkSavedData.class, KEY), world.getSaveHandler(), owner);
+    /** A failed lookup cannot establish that a network edit is safe. Never allocate a registry here. */
+    static EditStatus editStatus(World world, UUID owner) {
+        return editStatus(world.loadItemData(NetworkSavedData.class, KEY), world.getSaveHandler(), owner);
     }
 
-    static RemovalStatus removalStatus(WorldSavedData stored, ISaveHandler handler, UUID owner) {
-        if (stored == null) return absent(handler) ? RemovalStatus.READY : RemovalStatus.UNREADABLE;
-        if (!(stored instanceof NetworkSavedData)) return RemovalStatus.UNREADABLE;
+    static EditStatus editStatus(WorldSavedData stored, ISaveHandler handler, UUID owner) {
+        if (stored == null) return absent(handler) ? EditStatus.READY : EditStatus.UNREADABLE;
+        if (!(stored instanceof NetworkSavedData)) return EditStatus.UNREADABLE;
         NetworkSavedData data = (NetworkSavedData) stored;
-        if (data.registry == null) return RemovalStatus.UNREADABLE;
-        return data.saveFailed(owner) ? RemovalStatus.RETRY_PENDING : RemovalStatus.READY;
+        if (data.registry == null) return EditStatus.UNREADABLE;
+        return data.saveFailed(owner) ? EditStatus.RETRY_PENDING : EditStatus.READY;
     }
 
     private static boolean absent(ISaveHandler handler) {
@@ -139,15 +140,23 @@ public final class NetworkSavedData extends WorldSavedData {
         return failedOwners.contains(owner);
     }
 
-    Set<UUID> recordFailure() {
+    Set<UUID> recordFailure(Consumer<Set<UUID>> cancelEdits) {
         Set<UUID> first = new HashSet<>(pendingOwners);
         first.removeAll(failedOwners);
         failedOwners.addAll(first);
+        // A player may never click between a failed save and its successful retry.
+        if (!first.isEmpty()) cancelEdits.accept(first);
         return first;
     }
 
     /** All dimensions share the overworld MapStorage. Save only at its normal save boundary. */
     public static final class Saver {
+
+        private final Consumer<Set<UUID>> cancelEdits;
+
+        Saver(Consumer<Set<UUID>> cancelEdits) {
+            this.cancelEdits = cancelEdits;
+        }
 
         @SubscribeEvent
         public void save(WorldEvent.Save event) {
@@ -166,7 +175,7 @@ public final class NetworkSavedData extends WorldSavedData {
             } catch (IOException | SecurityException failure) {
                 LogManager.getLogger(GtieMod.ID)
                     .error("GTIE network save failed. Changes remain pending until the next world save.", failure);
-                notifyOwners(data.recordFailure(), "gtie.save.failed");
+                notifyOwners(data.recordFailure(cancelEdits), "gtie.save.failed");
                 return;
             }
             notifyOwners(recovered, "gtie.save.recovered");
