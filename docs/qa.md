@@ -515,6 +515,13 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-proce
 3. In a separate copy, try an empty hand and a wooden shovel on the owner's covered macerator. Require the same machine, EU, cover ID and sensor reservation, no tool wear and no drops. A bare GT macerator must still pass the break event. Restart the protected copy and use a steel GT wrench. If charged, attempt removal crouched first and repeat standing within 200 ticks. Expect one machine carrying the original cover, no loose cover and no remaining sensor reservation.
 4. The [repair profile](#survival-cable-diagnosis) tests four scripted empty-hand attempts on the powered network before the deliberate cable fault. Require localized messages for two pickaxe failures, the MK I and the covered machine. It also repeats valid steel wrench attempts without changing stance. Require unchanged tool, controller and machine EU, original membership and a usable terminal. Continue through the normal fault, repair and save checks.
 
+#### Removing equipment during a registry fault
+
+1. Use separate disposable copies of a backed-up Survival world. Truncate the registry in one stopped copy. Stage zero EU on the MK I and verify that no links are readable. Attempt removal with a steel wrench, then change stance and try again. Repeat on an owned monitored machine. Check the cable and terminal with a valid pickaxe. Require [server refusal](forge-integration.md#removal-during-save-failures) with no tool wear, drops or changes to the damaged bytes.
+2. Try a sneaking GT crowbar on the Monitoring Cover and through the corresponding edge of an empty face. Simulate client prediction by detaching the cover on the client only. Verify that GT restores the cover to that side and the server retains the same UUID, energy and contents.
+3. Restore from the complete backup. Trigger a write failure after a terminal edit. Verify that a previous warning cannot confirm removal during the failure. Restore the normal destination, save again and require a fresh warning when attempting to dismantle the MK I. Compare bindings, inventories, EU and BQ timestamps.
+4. Start another copy of the recovered save. Remove the cover with a crowbar and the MK I with a deliberate stance change. Require an empty registry, one cover and one MK I across inventory and ground drops.
+
 #### Protecting unfinished work
 
 On an isolated Survival copy, try removing a linked MK I at zero EU. Change stance only after 201 ticks and require another refusal. Power it via [one metre of insulated copper](#physical-mv-power). Two standing attempts with the correct wrench must preserve both the machine and the energy balance. Break and reconnect the supply, checking the missing reading and its return.

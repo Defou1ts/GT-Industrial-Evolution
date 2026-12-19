@@ -254,6 +254,14 @@ If the registry still remembers the original MK I, start with the replacement co
 
 Only the replacement tile adopts the offline network UUID. It keeps its own GT buffer and switch state. The occupied position blocks input even before the first tick. On the next enabled tick the usual bounded checks reconnect matching devices. New readings require power. No device is granted, no chunk is forced and no new save format is needed.
 
+### Removal during save failures
+
+In Survival the server checks registry health before a player harvests a Data Cable, Industrial Terminal, MK I or an owned GT machine with a Monitoring Cover. If an existing registry cannot be read, the server cancels the break even on a discharged MK I. Changing stance cannot confirm it. Preserve a complete backup and check the world before restarting. A new world with no registry file still permits normal removal.
+
+After a [write failure](#network-save-warnings), the affected player must wait for GTIE to confirm a successful save. An ordinary edit waiting for its first save does not block harvesting. Retry the original action once the hold clears. A controller that still has links or charge requires a fresh [removal confirmation](#removing-equipment-in-survival).
+
+The same restrictions protect an owner's Monitoring Cover from a sneaking crowbar. GT5 can target an adjacent face from the edge of a bare one. Forge reports only the clicked side, so bare-face crowbar clicks on a monitored machine are also held during the fault. Clicking an installed cover of another type directly retains normal GT behavior. The server requests a GT tile update to restore any cover the client predicted it had detached.
+
 ### Network save warnings
 
 If the server cannot write your network changes, GTIE warns you in chat. **Wait for confirmation before restarting.** The server will retry on the next world save. If the problem persists, check server storage and write permissions. The confirmation covers the network registry only.
