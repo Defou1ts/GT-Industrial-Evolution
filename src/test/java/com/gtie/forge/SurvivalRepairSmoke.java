@@ -148,20 +148,25 @@ final class SurvivalRepairSmoke {
         check(player.getHeldItem() == null, "empty hand before attempted harvest");
         long stored = controller.getStoredEU();
         List<Node> members = network.boundNodes();
-        for (Pos pos : new Pos[] { position, terminal.node().pos, network.controllerPosition() }) {
+        Pos host = network.node(sensor).pos;
+        BaseMetaTileEntity machine = (BaseMetaTileEntity) world.getTileEntity(host.x, host.y, host.z);
+        for (Pos pos : new Pos[] { position, terminal.node().pos, network.controllerPosition(), host }) {
             check(!player.theItemInWorldManager.tryHarvestBlock(pos.x, pos.y, pos.z), "unsafe harvest succeeded");
         }
         check(
             CableSmoke.cable(world, position) == cable && cable.connected()
                 && terminal.connected()
                 && first.canInteractWith(player)
+                && world.getTileEntity(host.x, host.y, host.z) == machine
+                && machine.getStoredEU() == SurvivalRecipeSmoke.FINAL
+                && GtTelemetryAdapter.hasMonitoringCover(machine)
                 && network.connected(sensor)
                 && network.boundNodes()
                     .equals(members)
                 && controller.isActive()
                 && controller.getStoredEU() == stored,
             "unsafe harvest changed a live network");
-        System.out.println("GTIE PASS: empty hand preserved the powered MK I, cable, terminal and sensor");
+        System.out.println("GTIE PASS: empty hand preserved the powered MK I, cable, terminal and covered macerator");
     }
 
     void placed(DataCableTile cable, EntityPlayerMP player, BaseMetaTileEntity controller) {

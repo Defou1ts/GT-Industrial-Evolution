@@ -13,6 +13,7 @@ item.gtie.configuration_tool.guide.4=Sneak-right-click the center of a face to i
 tile.gtie.data_cable.name=Industrial Data Cable
 gtie.harvest.pickaxe=Block kept in place. Use a level 1 or better pickaxe to recover it.
 gtie.harvest.wrench=MK I kept in place. Use a level 1 or better wrench to recover it.
+gtie.harvest.monitor=Machine and Monitoring Cover kept in place. Use the tool required by the machine.
 gtie.diagnostic.denied=GTIE: Only the machine owner may read this diagnostic.
 gtie.diagnostic.unavailable=GTIE: Telemetry unavailable.
 gtie.diagnostic.active=GTIE: ACTIVE | %s / %s EU stored

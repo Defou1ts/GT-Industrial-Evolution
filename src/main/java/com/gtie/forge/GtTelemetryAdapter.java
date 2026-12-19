@@ -66,6 +66,13 @@ final class GtTelemetryAdapter implements TelemetryPort {
         return ((MonitoringCover) cover).nodeId();
     }
 
+    static boolean hasMonitoringCover(BaseMetaTileEntity machine) {
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (installedId(machine, side) != null) return true;
+        }
+        return false;
+    }
+
     Node sensorAt(Pos pos, ForgeDirection side) {
         return sensorAt(ownedMachine(world, pos, owner), pos, side);
     }

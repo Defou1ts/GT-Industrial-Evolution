@@ -1,6 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
-- DATA-001b protects the MK I, Data Cable and Industrial Terminal from [accidental loss in Survival](docs/forge-integration.md#removing-equipment-in-survival). If your tool cannot recover the block, it stays connected and a message identifies the required tool.
+- DATA-001b and NET-004a protect the MK I, Data Cable, Industrial Terminal and your GT machines with Monitoring Covers from [accidental loss in Survival](docs/forge-integration.md#removing-equipment-in-survival). With the wrong tool the block stays in place, keeping the cover, connection and sensor slot intact.
 - QUEST-001b lets a Survival player [pick up dropped parts](docs/questbook.md#collecting-dropped-parts) and use them immediately. Spending both Data Transceivers on cable and cover in the pickup tick keeps personal BetterQuesting credit.
 - DATA-001b lets the owner [free a missing cable or terminal slot](docs/forge-integration.md#repairing-an-offline-link) when an uncovered GT machine stands at its former location. Confirm with the Configuration Tool and reuse the slot elsewhere without moving the machine.
 - NET-004ai lets the owner [install a Monitoring Cover behind a Data Cable](docs/forge-integration.md#net-004a) from an already covered side. Sneak-right-click the nearest edge, then bind with the Configuration Tool. The server checks edit rights on both faces and keeps the first cover in place.

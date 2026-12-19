@@ -71,16 +71,23 @@ public final class GtieMod {
             || event.world.isRemote
             || player.worldObj != event.world
             || ((EntityPlayerMP) player).theItemInWorldManager.getGameType() != WorldSettings.GameType.SURVIVAL) return;
+        String hint = "gtie.harvest.pickaxe";
         if (machine) {
             if (!event.world.blockExists(event.x, event.y, event.z)) return;
             TileEntity tile = event.world.getTileEntity(event.x, event.y, event.z);
-            if (!(tile instanceof BaseMetaTileEntity)
-                || !(((BaseMetaTileEntity) tile).getMetaTileEntity() instanceof MTEIndustrialController)) return;
+            if (!(tile instanceof BaseMetaTileEntity)) return;
+            BaseMetaTileEntity host = (BaseMetaTileEntity) tile;
+            if (host.getMetaTileEntity() instanceof MTEIndustrialController) {
+                hint = "gtie.harvest.wrench";
+            } else {
+                if (!player.getUniqueID()
+                    .equals(host.getOwnerUuid()) || !GtTelemetryAdapter.hasMonitoringCover(host)) return;
+                hint = "gtie.harvest.monitor";
+            }
         }
         if (event.block.canHarvestBlock(player, event.blockMetadata)) return;
         event.setCanceled(true);
-        player.addChatComponentMessage(
-            new ChatComponentTranslation(machine ? "gtie.harvest.wrench" : "gtie.harvest.pickaxe"));
+        player.addChatComponentMessage(new ChatComponentTranslation(hint));
     }
 
     @Mod.EventHandler

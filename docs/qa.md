@@ -414,7 +414,8 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-proce
 
 1. Back up a stopped Survival world containing an owned MK I, terminal, cable and sensor. In a disposable control copy, use the player's server-side `tryHarvestBlock` with an empty hand on each of the three GTIE blocks. Require three refusals, zero drops and the original live tiles. Compare saved member IDs, positions, inventory and personal quest timestamps with the backup.
 2. Restart a copy of that result. Verify all four members rejoin. Use a suitable pickaxe on the cable and terminal, then a GT wrench on the controller. Require one drop per block, each endpoint released once and no registry entry after controller removal. Count both player inventory and ground items after shutdown.
-3. The [repair profile](#survival-cable-diagnosis) also tests three scripted empty-hand attempts on the powered network before the deliberate cable fault. Require two localized pickaxe messages, one wrench message, unchanged controller EU, original membership and a usable terminal. Continue through the normal fault, repair and save checks.
+3. In a separate copy, try an empty hand and a wooden shovel on the owner's covered macerator. Require the same machine, EU, cover ID and sensor reservation, no tool wear and no drops. A bare GT macerator must still pass the break event. Restart the protected copy and use a steel GT wrench. Expect one machine carrying the original cover, no loose cover and no remaining sensor reservation.
+4. The [repair profile](#survival-cable-diagnosis) also tests four scripted empty-hand attempts on the powered network before the deliberate cable fault. Require localized messages for two pickaxe failures, the MK I and the covered machine. Check unchanged controller and machine EU, original membership and a usable terminal. Continue through the normal fault, repair and save checks.
 
 ### Survival cable diagnosis
 

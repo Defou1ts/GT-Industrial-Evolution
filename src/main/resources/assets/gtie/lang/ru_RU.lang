@@ -13,6 +13,7 @@ item.gtie.configuration_tool.guide.4=Для замера нажмите ПКМ �
 tile.gtie.data_cable.name=Промышленный кабель данных
 gtie.harvest.pickaxe=Блок остался на месте. Для демонтажа нужна кирка уровня 1 или выше.
 gtie.harvest.wrench=MK I остался на месте. Для демонтажа нужен гаечный ключ уровня 1 или выше.
+gtie.harvest.monitor=Механизм и крышка мониторинга остались на месте. Используйте подходящий для механизма инструмент.
 gtie.diagnostic.denied=GTIE: Диагностика доступна только владельцу станка.
 gtie.diagnostic.unavailable=GTIE: Телеметрия недоступна.
 gtie.diagnostic.active=GTIE: АКТИВЕН | %s / %s EU

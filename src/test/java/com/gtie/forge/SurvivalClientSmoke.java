@@ -253,11 +253,12 @@ public final class SurvivalClientSmoke {
     private Object originalBinding;
     private UUID unboundId;
 
-    private int repairDiagnostics, pickaxeHints, wrenchHints;
+    private int repairDiagnostics, pickaxeHints, wrenchHints, monitorHints;
 
     private void checkRepairDiagnostic(String text) {
         if (text.equals(I18n.format("gtie.harvest.pickaxe")) && !text.contains("gtie.")) pickaxeHints++;
         if (text.equals(I18n.format("gtie.harvest.wrench")) && !text.contains("gtie.")) wrenchHints++;
+        if (text.equals(I18n.format("gtie.harvest.monitor")) && !text.contains("gtie.")) monitorHints++;
         if (repairDiagnostics >= 2 || !text.endsWith(I18n.format("gtie.diagnostic.reporting", 0, 8))) return;
         String host = I18n.format(
             "gtie.diagnostic.missing",
@@ -1710,7 +1711,7 @@ public final class SurvivalClientSmoke {
             "return to main menu after shutdown");
         if (REPAIR) {
             check(repairDiagnostics == 2, "missing localized place and bind hints");
-            check(pickaxeHints == 2 && wrenchHints == 1, "missing localized harvest hints");
+            check(pickaxeHints == 2 && wrenchHints == 1 && monitorHints == 1, "missing localized harvest hints");
         }
         UUID replacement = repair == null ? null : repair.verifySave(owner);
         if (quests != null) {
