@@ -1,5 +1,9 @@
 package com.gtie.forge;
 
+import java.lang.ref.WeakReference;
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
@@ -38,7 +42,9 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 
 @Mod(
     modid = GtieMod.ID,
@@ -53,6 +59,7 @@ public final class GtieMod {
     public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
     public static Block dataCable, terminal;
     static final TelemetryScheduler TELEMETRY = new TelemetryScheduler();
+    private final Map<EntityPlayer, HarvestWarning> harvestWarnings = new WeakHashMap<>();
 
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
@@ -60,7 +67,54 @@ public final class GtieMod {
         else TELEMETRY.finishTick();
     }
 
-    // In 1.7.10 a failed harvest still removes the tile and its network declaration.
+    // GT packs covers on a standing break and can detach them on a sneaking break.
+    // Requiring a change of stance allows both choices without a held mining key confirming itself.
+    private static final class HarvestWarning {
+
+        private final WeakReference<IMetaTileEntity> target;
+        private final String risk;
+        private final boolean sneaking;
+        private final long tick;
+
+        HarvestWarning(IMetaTileEntity target, String risk, boolean sneaking, long tick) {
+            this.target = new WeakReference<>(target);
+            this.risk = risk;
+            this.sneaking = sneaking;
+            this.tick = tick;
+        }
+
+        boolean matches(IMetaTileEntity machine, String currentRisk, long now) {
+            return target.get() == machine && risk.equals(currentRisk) && now >= tick && now - tick <= 200;
+        }
+    }
+
+    private void protectContents(BlockEvent.BreakEvent event, EntityPlayer player, BaseMetaTileEntity host,
+        HarvestWarning previous) {
+        if (!player.getUniqueID()
+            .equals(host.getOwnerUuid())) return;
+        IMetaTileEntity machine = host.getMetaTileEntity();
+        boolean controller = machine instanceof MTEIndustrialController;
+        if (!controller && !(machine instanceof MTEBasicMachine)) return;
+        // GT retains the pending output during an energy stall even at zero EU and negative progress.
+        boolean pending = !controller && host.getMaxProgress() > 0;
+        long stored = host.getStoredEU();
+        if (stored <= 0 && !pending && !(controller && ((MTEIndustrialController) machine).hasSavedLinks())) return;
+        String risk = controller ? "gtie.harvest.controller" : pending ? "gtie.harvest.recipe" : "gtie.harvest.charge";
+        long now = event.world.getTotalWorldTime();
+        boolean sneaking = player.isSneaking();
+        if (previous != null && previous.matches(machine, risk, now)) {
+            if (sneaking != previous.sneaking) return;
+            event.setCanceled(true);
+            harvestWarnings.put(player, previous);
+            return;
+        }
+        event.setCanceled(true);
+        harvestWarnings.put(player, new HarvestWarning(machine, risk, sneaking, now));
+        player.addChatComponentMessage(
+            new ChatComponentTranslation(risk, stored).appendText(" ")
+                .appendSibling(new ChatComponentTranslation(sneaking ? "gtie.harvest.stand" : "gtie.harvest.sneak")));
+    }
+
     // Cancel before tool wear and leave successful harvests (including drops) entirely to Forge and GT.
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void protectNetworkBlock(BlockEvent.BreakEvent event) {
@@ -71,12 +125,14 @@ public final class GtieMod {
             || event.world.isRemote
             || player.worldObj != event.world
             || ((EntityPlayerMP) player).theItemInWorldManager.getGameType() != WorldSettings.GameType.SURVIVAL) return;
+        HarvestWarning previous = harvestWarnings.remove(player);
+        BaseMetaTileEntity host = null;
         String hint = "gtie.harvest.pickaxe";
         if (machine) {
             if (!event.world.blockExists(event.x, event.y, event.z)) return;
             TileEntity tile = event.world.getTileEntity(event.x, event.y, event.z);
             if (!(tile instanceof BaseMetaTileEntity)) return;
-            BaseMetaTileEntity host = (BaseMetaTileEntity) tile;
+            host = (BaseMetaTileEntity) tile;
             if (host.getMetaTileEntity() instanceof MTEIndustrialController) {
                 hint = "gtie.harvest.wrench";
             } else {
@@ -85,13 +141,17 @@ public final class GtieMod {
                 hint = "gtie.harvest.monitor";
             }
         }
-        if (event.block.canHarvestBlock(player, event.blockMetadata)) return;
+        if (event.block.canHarvestBlock(player, event.blockMetadata)) {
+            if (host != null) protectContents(event, player, host, previous);
+            return;
+        }
         event.setCanceled(true);
         player.addChatComponentMessage(new ChatComponentTranslation(hint));
     }
 
     @Mod.EventHandler
     public void stopped(FMLServerStoppedEvent event) {
+        harvestWarnings.clear();
         TELEMETRY.clear();
     }
 

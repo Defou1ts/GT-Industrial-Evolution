@@ -531,6 +531,16 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         if (tile.isServerSide()) stop();
     }
 
+    // A disabled MK I can still own a saved network before its first live tick after restart.
+    boolean hasSavedLinks() {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (controllerId == null || tile == null || tile.getMetaTileEntity() != this) return false;
+        IndustrialNetwork stored = NetworkSavedData.declared(tile.getWorld(), tile.getOwnerUuid(), root(tile));
+        return stored != null && (stored == network || !stored.controllerLoaded())
+            && stored.boundNodes()
+                .size() > 1;
+    }
+
     @Override
     public void onRemoval() {
         IGregTechTileEntity tile = getBaseMetaTileEntity();

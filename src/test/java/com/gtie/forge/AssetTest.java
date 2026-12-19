@@ -158,7 +158,10 @@ public final class AssetTest {
                     || key.equals("gtie.tool.cable_first")
                     || key.equals("gtie.tool.cable_gap")
                     || key.equals("gtie.tool.sensor_shortfall")
-                    || key.equals("gtie.tool.sensor_cable")) arguments = 1;
+                    || key.equals("gtie.tool.sensor_cable")
+                    || key.equals("gtie.harvest.controller")
+                    || key.equals("gtie.harvest.recipe")
+                    || key.equals("gtie.harvest.charge")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.diagnostic.energy_stall")
                     || key.equals("gtie.power.space")

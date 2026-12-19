@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
+import net.minecraft.item.ItemStack;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -20,7 +21,10 @@ import com.gtie.domain.IndustrialNetwork.Snapshot;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.TerminalProtocol;
 
+import gregtech.api.enums.Materials;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.common.items.IDMetaTool01;
+import gregtech.common.items.MetaGeneratedTool01;
 
 /** The server removes one live cable. Only the client may replace it and use the tool. */
 final class SurvivalRepairSmoke {
@@ -153,6 +157,27 @@ final class SurvivalRepairSmoke {
         for (Pos pos : new Pos[] { position, terminal.node().pos, network.controllerPosition(), host }) {
             check(!player.theItemInWorldManager.tryHarvestBlock(pos.x, pos.y, pos.z), "unsafe harvest succeeded");
         }
+        ItemStack wrench = MetaGeneratedTool01.INSTANCE
+            .getToolWithStats(IDMetaTool01.WRENCH.ID, 1, Materials.Steel, Materials.Steel, null);
+        int slot = player.inventory.currentItem;
+        player.inventory.setInventorySlotContents(slot, wrench.copy());
+        try {
+            check(stored > 0 && machine.getStoredEU() > 0, "charged targets");
+            for (BaseMetaTileEntity tile : new BaseMetaTileEntity[] { controller, machine }) {
+                check(
+                    tile.getBlockType()
+                        .canHarvestBlock(player, tile.getBlockMetadata()),
+                    "valid wrench");
+                for (int i = 0; i < 2; i++) {
+                    check(
+                        !player.theItemInWorldManager.tryHarvestBlock(tile.xCoord, tile.yCoord, tile.zCoord),
+                        "held wrench confirmed removal");
+                }
+                check(ItemStack.areItemStacksEqual(wrench, player.getHeldItem()), "canceled wrench wear");
+            }
+        } finally {
+            player.inventory.setInventorySlotContents(slot, null);
+        }
         check(
             CableSmoke.cable(world, position) == cable && cable.connected()
                 && terminal.connected()
@@ -167,6 +192,7 @@ final class SurvivalRepairSmoke {
                 && controller.getStoredEU() == stored,
             "unsafe harvest changed a live network");
         System.out.println("GTIE PASS: empty hand preserved the powered MK I, cable, terminal and covered macerator");
+        System.out.println("GTIE PASS: repeated wrench attempts preserved both EU stores and all links");
     }
 
     void placed(DataCableTile cable, EntityPlayerMP player, BaseMetaTileEntity controller) {
