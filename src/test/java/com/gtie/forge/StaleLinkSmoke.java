@@ -41,6 +41,7 @@ final class StaleLinkSmoke {
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
     private Node savedAsCable, savedAsTerminal, cableCover, terminalCover;
     private Node missing, remote, other, north, formerCable;
+    private List<Node> reservedSlots;
     private BaseMetaTileEntity bareHost;
     private final CoverSmoke cover;
     private final GtTelemetryAdapter adapter;
@@ -172,6 +173,7 @@ final class StaleLinkSmoke {
         else if (step <= 74) recoverBareMachine(step - 59);
         else if (step <= 81) recoverMovedCover(step - 75);
         else if (step <= 97) recoverFilledSite(step - 82);
+        else if (step <= 106) recoverWallCover(step - 98);
         else replaceController();
         return false;
     }
@@ -626,7 +628,8 @@ final class StaleLinkSmoke {
             network.bind(actor, missing);
             check(
                 saveAndRead().registry()
-                    .find(actor, missing) != null && root.filledSite(UUID.randomUUID(), site, Blocks.stone, 0) == null,
+                    .find(actor, missing) != null
+                    && root.filledSite(UUID.randomUUID(), site, Face.UP, Blocks.stone, 0) == null,
                 "saved offline slot, owner only");
         }
         int chunks = world.getChunkProvider()
@@ -669,9 +672,79 @@ final class StaleLinkSmoke {
                 .find(actor, missing) == null,
             "only offline slot released on disk");
         if (step == 15) {
-            check(world.setBlockToAir(site.x, site.y, site.z), "fixture wall cleanup");
             System.out.println(
                 "GTIE PASS: solid wall retained, cable and terminal slots freed, changed block, metadata, chest, denial, face and recreated slot cancelled");
+        }
+    }
+
+    private void recoverWallCover(int step) throws IOException {
+        UUID actor = network.owner();
+        Pos p = network.controllerPosition();
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        if (step == 0) {
+            north = new Node(UUID.randomUUID(), Kind.SENSOR, site, Face.NORTH.mask());
+            other = new Node(UUID.randomUUID(), Kind.SENSOR, site, Face.SOUTH.mask());
+            network.bind(actor, north);
+            network.bind(actor, other);
+            reservedSlots = SlotRecoverySmoke.fillEndpoints(network);
+            check(network.topologyReady() && cover.installNeighbor() != null, "full network with unbound cover");
+            click(sensor.pos, false, "wall_cover_at_limit", ForgeDirection.NORTH, 0.5F, 0);
+            cover.removeNeighbor();
+            MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+            check(
+                root.filledSite(UUID.randomUUID(), site, Face.NORTH, Blocks.stone, 0) == null
+                    && root.filledSite(actor, site, Face.UP, Blocks.stone, 0) == null,
+                "private wall faces");
+        } else if (step % 2 == 1) {
+            click(site, false, "wall_cover", ForgeDirection.UP, 1, 0.125F);
+            check(
+                ("gtie.tool.face." + Face.NORTH.ordinal())
+                    .equals(((ChatComponentTranslation) message.getFormatArgs()[1]).getKey()),
+                "NORTH preview");
+        } else {
+            if (step == 6) {
+                network.unbind(actor, north.id);
+                north = new Node(north.id, Kind.SENSOR, site, north.faces);
+                network.bind(actor, north);
+            }
+            denyNorth = step == 4;
+            // Same top face, different edge. SOUTH has its own reservation.
+            click(
+                site,
+                true,
+                step == 8 ? "released_missing" : "release_cancelled",
+                ForgeDirection.UP,
+                1,
+                step == 2 ? 0.875F : 0.125F);
+            denyNorth = false;
+        }
+        check(
+            network.node(north.id) == (step == 8 ? null : north) && network.node(other.id) == other
+                && network.freeSlots(actor).sensors == (step == 8 ? 1 : 0)
+                && world.getBlock(site.x, site.y, site.z) == Blocks.stone
+                && world.getChunkProvider()
+                    .getLoadedChunkCount() == chunks
+                && cable.connected()
+                && terminal.connected()
+                && network.connected(sensor.id)
+                && controller.getStoredEU() == 8176
+                && bareHost.getStoredEU() == 128,
+            "wall cover " + step);
+        if (step == 0 || step == 8) {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(actor, other);
+            check(
+                copy != null && (step == 0 ? north.matches(copy.node(north.id)) : copy.node(north.id) == null),
+                "only NORTH changes on disk");
+        }
+        if (step == 8) {
+            for (Node slot : reservedSlots) network.unbind(actor, slot.id);
+            network.unbind(actor, other.id);
+            check(world.setBlockToAir(site.x, site.y, site.z), "fixture wall cleanup");
+            System.out.println(
+                "GTIE PASS: full wall, NORTH freed, SOUTH retained, wrong edge, denial and reused UUID cancelled");
         }
     }
 

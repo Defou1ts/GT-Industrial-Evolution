@@ -347,7 +347,13 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             Pos p = node.pos;
             if (!accessible.test(node) || !world.blockExists(p.x, p.y, p.z)) return false;
             IndustrialNetwork.Face face = IndustrialNetwork.Face.values()[Integer.numberOfTrailingZeros(node.faces)];
-            return missingMember(actor, p, face, world.getTileEntity(p.x, p.y, p.z)) == node;
+            TileEntity host = world.getTileEntity(p.x, p.y, p.z);
+            if (host == null) {
+                Block block = world.getBlock(p.x, p.y, p.z);
+                if (block != Blocks.air)
+                    return filledSite(actor, p, face, block, world.getBlockMetadata(p.x, p.y, p.z)) == node;
+            }
+            return missingMember(actor, p, face, host) == node;
         });
     }
 
@@ -379,12 +385,15 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return NetworkSavedData.declared(world, actor, node) == current && serves(current) ? node : null;
     }
 
-    /** An ordinary wall can outlive a removed cable in the chunk while the registry still reserves its slot. */
-    Node filledSite(UUID actor, Pos site, Block block, int meta) {
+    /** A wall may replace an entire host. Each former cover still reserves its own face. */
+    Node filledSite(UUID actor, Pos site, IndustrialNetwork.Face face, Block block, int meta) {
         if (!canConfigure(actor)) return null;
         IndustrialNetwork current = network;
-        Node node = current.offlineMember(actor, site, IndustrialNetwork.Face.DOWN);
-        if (node == null || node.faces != 63 || (node.kind != Kind.CABLE && node.kind != Kind.TERMINAL)) return null;
+        Node node = current.offlineMember(actor, site, face);
+        if (node == null) return null;
+        if (node.kind == Kind.SENSOR) {
+            if (node.faces != face.mask()) return null;
+        } else if (node.faces != 63 || (node.kind != Kind.CABLE && node.kind != Kind.TERMINAL)) return null;
         World world = getBaseMetaTileEntity().getWorld();
         if (!world.blockExists(site.x, site.y, site.z) || world.getBlock(site.x, site.y, site.z) != block
             || world.getBlockMetadata(site.x, site.y, site.z) != meta
@@ -394,9 +403,9 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return NetworkSavedData.declared(world, actor, node) == current && serves(current) ? node : null;
     }
 
-    boolean releaseFilledSite(UUID actor, Node expected, Block block, int meta) {
-        return expected != null && filledSite(actor, expected.pos, block, meta) == expected
-            && network.releaseOfflineMember(actor, IndustrialNetwork.Face.DOWN, expected);
+    boolean releaseFilledSite(UUID actor, IndustrialNetwork.Face face, Node expected, Block block, int meta) {
+        return expected != null && filledSite(actor, expected.pos, face, block, meta) == expected
+            && network.releaseOfflineMember(actor, face, expected);
     }
 
     Node missingSensorFeed(UUID actor, Node expected) {

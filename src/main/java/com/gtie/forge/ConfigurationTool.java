@@ -529,12 +529,18 @@ public final class ConfigurationTool extends ServerInteractionItem {
             kind,
             candidate -> withinReleaseRange(player, candidate.pos) && editableOnAllSides(player, stack, candidate.pos));
         if (node == null) return false;
-        boolean empty = player.worldObj.getBlock(node.pos.x, node.pos.y, node.pos.z) == Blocks.air;
+        World world = player.worldObj;
+        Pos site = node.pos;
+        if (!world.blockExists(site.x, site.y, site.z)) return false;
+        boolean empty = world.getBlock(site.x, site.y, site.z) == Blocks.air;
+        boolean wall = !empty && world.getTileEntity(site.x, site.y, site.z) == null;
         if (kind == Kind.SENSOR) return tell(
             player,
-            empty ? "gtie.tool.missing_cover_at_limit" : "gtie.tool.bare_face_at_limit",
+            wall ? "gtie.tool.wall_cover_at_limit"
+                : empty ? "gtie.tool.missing_cover_at_limit" : "gtie.tool.bare_face_at_limit",
             coordinates(node.pos),
             faceName(ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(node.faces))));
+        if (wall) return tell(player, "gtie.tool.wall_at_limit", coordinates(site));
         return tell(player, empty ? "gtie.tool.missing_at_limit" : "gtie.tool.machine_at_limit", coordinates(node.pos));
     }
 
@@ -554,11 +560,18 @@ public final class ConfigurationTool extends ServerInteractionItem {
         // A direct click on a wall must never release a neighboring air-gap reservation.
         if (confirm && expected.filler != null) {
             session.nextUse = now + INTERVAL;
-            boolean released = now <= session.confirmUntil && expected.matches(target, side, tile)
+            // Two edges of the same clicked side can address different former covers.
+            boolean released = now <= session.confirmUntil && wrenchFace != ForgeDirection.UNKNOWN
+                && expected.matches(target, side, tile)
                 && withinReleaseRange(player, target)
                 && validSelection(player, stack, session, selected)
                 && editableOnAllSides(player, stack, target)
-                && selected.releaseFilledSite(actor, expected.node, expected.filler, expected.metadata);
+                && selected.releaseFilledSite(
+                    actor,
+                    Face.values()[wrenchFace.ordinal()],
+                    expected.node,
+                    expected.filler,
+                    expected.metadata);
             return tell(player, released ? "gtie.tool.released_missing" : "gtie.tool.release_cancelled");
         }
         // A remaining machine is targeted directly, including an edge hidden behind a data cable.
@@ -584,12 +597,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Block filler = null;
         int metadata = 0;
         if (node == null && tile == null
+            && wrenchFace != ForgeDirection.UNKNOWN
             && withinReleaseRange(player, target)
             && world.blockExists(target.x, target.y, target.z)) {
             site = target;
+            port = wrenchFace;
             filler = world.getBlock(site.x, site.y, site.z);
             metadata = world.getBlockMetadata(site.x, site.y, site.z);
-            node = selected.filledSite(actor, site, filler, metadata);
+            node = selected.filledSite(actor, site, Face.values()[port.ordinal()], filler, metadata);
         }
         if (node == null || !editableOnAllSides(player, stack, site)) return false;
         session.nextUse = now + INTERVAL;
@@ -603,6 +618,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
             || !MonitoringCover.canPlace((BaseMetaTileEntity) tile, port, new ItemStack(GtieMod.monitoringCover))))
             feed = null;
         session.release = new Release(node, side, tile, feed, player.inventory.currentItem, filler, metadata);
+        if (filler != null && node.kind == Kind.SENSOR)
+            return tell(player, "gtie.tool.wall_cover", coordinates(site), faceName(port));
         if (filler != null) return tell(
             player,
             node.kind == Kind.CABLE ? "gtie.tool.wall_cable" : "gtie.tool.wall_terminal",
