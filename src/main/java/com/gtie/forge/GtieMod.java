@@ -196,7 +196,11 @@ public final class GtieMod {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
-        MinecraftForge.EVENT_BUS.register(new NetworkSavedData.Saver());
+        NetworkSavedData.Saver saver = new NetworkSavedData.Saver();
+        MinecraftForge.EVENT_BUS.register(saver);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(saver);
         MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()

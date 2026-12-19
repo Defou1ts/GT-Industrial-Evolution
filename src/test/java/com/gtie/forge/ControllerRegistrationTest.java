@@ -104,6 +104,8 @@ public final class ControllerRegistrationTest {
         for (int i = 1; i <= 4; i++)
             assertLocalized("item.gtie.monitoring_cover.guide." + i, "item.gtie.configuration_tool.guide." + i);
         assertLocalized(
+            "gtie.save.failed",
+            "gtie.save.recovered",
             "gtie.diagnostic.denied",
             "gtie.diagnostic.unavailable",
             "gtie.diagnostic.active",

@@ -9,14 +9,21 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.world.WorldEvent;
 
 import org.apache.logging.log4j.LogManager;
@@ -28,6 +35,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.NetworkRegistry;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent;
 
 /** Server save-wide declarations. A new object is locked until absence or a full decode is confirmed. */
 public final class NetworkSavedData extends WorldSavedData {
@@ -35,7 +43,9 @@ public final class NetworkSavedData extends WorldSavedData {
     static final String KEY = "gtie_networks";
     private static final int VERSION = 1;
     private NetworkRegistry registry;
-    private boolean pending;
+    // Session only. A registry edit can outlive the controller, chunk and player that made it.
+    private final Set<UUID> pendingOwners = new HashSet<>();
+    private Set<UUID> failedOwners = new HashSet<>();
 
     // MapStorage reflectively constructs this BEFORE it attempts to decompress an existing file.
     public NetworkSavedData(String name) {
@@ -97,12 +107,23 @@ public final class NetworkSavedData extends WorldSavedData {
     }
 
     // MapStorage truncates its target and clears dirty even on failure. Keep its writer idle.
-    private void changed() {
-        pending = true;
+    private void changed(UUID owner) {
+        pendingOwners.add(owner);
     }
 
     boolean needsSave() {
-        return pending;
+        return !pendingOwners.isEmpty();
+    }
+
+    boolean saveFailed(UUID owner) {
+        return failedOwners.contains(owner);
+    }
+
+    Set<UUID> recordFailure() {
+        Set<UUID> first = new HashSet<>(pendingOwners);
+        first.removeAll(failedOwners);
+        failedOwners.addAll(first);
+        return first;
     }
 
     /** All dimensions share the overworld MapStorage. Save only at its normal save boundary. */
@@ -116,20 +137,46 @@ public final class NetworkSavedData extends WorldSavedData {
             if (!(stored instanceof NetworkSavedData)) return;
             NetworkSavedData data = (NetworkSavedData) stored;
             if (!data.needsSave()) return;
+            Set<UUID> recovered;
             try {
                 File file = world.getSaveHandler()
                     .getMapFileFromName(KEY);
                 if (file == null) throw new IOException("Missing GTIE map file path");
-                data.save(file.toPath());
+                recovered = data.save(file.toPath());
             } catch (IOException | SecurityException failure) {
                 LogManager.getLogger(GtieMod.ID)
                     .error("GTIE network save failed. Changes remain pending until the next world save.", failure);
+                notifyOwners(data.recordFailure(), "gtie.save.failed");
+                return;
             }
+            notifyOwners(recovered, "gtie.save.recovered");
+        }
+
+        private static void notifyOwners(Set<UUID> owners, String key) {
+            if (owners.isEmpty()) return;
+            MinecraftServer server = MinecraftServer.getServer();
+            if (server == null || server.getConfigurationManager() == null) return;
+            for (EntityPlayerMP player : server.getConfigurationManager().playerEntityList) {
+                if (!(player instanceof FakePlayer) && owners.contains(player.getUniqueID()))
+                    player.addChatComponentMessage(new ChatComponentTranslation(key));
+            }
+        }
+
+        @SubscribeEvent
+        public void joined(PlayerLoggedInEvent event) {
+            if (!(event.player instanceof EntityPlayerMP) || event.player instanceof FakePlayer) return;
+            World world = event.player.worldObj;
+            if (world == null || world.isRemote) return;
+            WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
+            if (stored instanceof NetworkSavedData
+                && ((NetworkSavedData) stored).saveFailed(event.player.getUniqueID()))
+                event.player.addChatComponentMessage(new ChatComponentTranslation("gtie.save.failed"));
         }
     }
 
-    void save(Path target) throws IOException {
-        if (!pending) return;
+    /** Only a successful publication can resolve a previous failure. */
+    Set<UUID> save(Path target) throws IOException {
+        if (!needsSave()) return Collections.emptySet();
         target = target.toAbsolutePath();
         if (!Files.notExists(target, LinkOption.NOFOLLOW_LINKS)
             && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS))
@@ -148,10 +195,14 @@ public final class NetworkSavedData extends WorldSavedData {
                 channel.force(true);
             }
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            pending = false;
+            pendingOwners.clear();
         } finally {
-            if (pending) Files.deleteIfExists(staged);
+            if (needsSave()) Files.deleteIfExists(staged);
         }
+        if (failedOwners.isEmpty()) return Collections.emptySet();
+        Set<UUID> recovered = failedOwners;
+        failedOwners = new HashSet<>();
+        return recovered;
     }
 
     @Override
@@ -179,7 +230,8 @@ public final class NetworkSavedData extends WorldSavedData {
                     "Invalid or unsupported GTIE network registry. Registration and writes disabled. Check the save backup.");
         } finally {
             // Decode uses the same admission checks as live edits. It never requests a rewrite.
-            pending = false;
+            pendingOwners.clear();
+            failedOwners.clear();
             setDirty(false);
         }
     }

@@ -5,6 +5,9 @@ import static org.junit.Assert.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -101,6 +104,54 @@ public class NetworkSavedDataTest {
         assertNull(
             read(saved).registry()
                 .find(owner, cable));
+    }
+
+    @Test
+    public void failuresFollowOnlyChangedOwnersEvenAfterDismantling() throws IOException {
+        NetworkSavedData data = read(fixture());
+        NetworkRegistry registry = data.registry();
+        UUID other = UUID.randomUUID();
+        Path directory = temporary.newFolder()
+            .toPath();
+        Path target = directory.resolve("network.dat");
+        assertFalse(registry.remove(other, controller));
+        assertFalse(data.needsSave());
+        assertTrue(registry.remove(owner, controller));
+        assertFalse(data.saveFailed(owner));
+        assertThrows(IOException.class, () -> data.save(directory));
+        assertEquals(Collections.singleton(owner), data.recordFailure());
+        assertTrue(data.saveFailed(owner));
+        assertFalse(data.saveFailed(other));
+        assertThrows(IOException.class, () -> data.save(directory));
+        assertTrue(
+            data.recordFailure()
+                .isEmpty());
+
+        // Another owner changes the registry while the first edit still awaits a retry.
+        registry.create(other, controller);
+        assertFalse(data.saveFailed(other));
+        assertThrows(IOException.class, () -> data.save(directory));
+        assertEquals(Collections.singleton(other), data.recordFailure());
+        assertTrue(data.saveFailed(owner));
+        assertTrue(data.saveFailed(other));
+        assertEquals(new HashSet<>(Arrays.asList(owner, other)), data.save(target));
+        assertFalse(data.needsSave());
+        assertFalse(data.saveFailed(owner));
+        assertFalse(data.saveFailed(other));
+        assertTrue(
+            data.save(target)
+                .isEmpty());
+
+        assertTrue(registry.remove(other, controller));
+        assertTrue(
+            data.save(target)
+                .isEmpty());
+        registry.create(owner, controller);
+        assertThrows(IOException.class, () -> data.save(directory));
+        assertEquals(Collections.singleton(owner), data.recordFailure());
+        data.readFromNBT(fixture());
+        assertFalse(data.needsSave());
+        assertFalse(data.saveFailed(owner));
     }
 
     @Test

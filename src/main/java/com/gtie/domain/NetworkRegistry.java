@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import com.gtie.domain.IndustrialNetwork.Face;
@@ -20,9 +21,15 @@ public final class NetworkRegistry {
     private final Map<UUID, IndustrialNetwork> roots = new LinkedHashMap<>();
     private final Map<UUID, IndustrialNetwork> members = new HashMap<>();
     private final NodeIndex positions = new NodeIndex();
-    private final Runnable changed;
+    private final Consumer<UUID> changed;
 
     public NetworkRegistry(Runnable changed) {
+        Objects.requireNonNull(changed);
+        this.changed = owner -> changed.run();
+    }
+
+    /** Report the affected owner even when the last controller is being removed. */
+    public NetworkRegistry(Consumer<UUID> changed) {
         this.changed = Objects.requireNonNull(changed);
     }
 
@@ -177,13 +184,13 @@ public final class NetworkRegistry {
     void added(IndustrialNetwork network, Node node) {
         members.put(node.id, network);
         positions.add(node);
-        changed.run();
+        changed.accept(network.owner());
     }
 
     void removed(IndustrialNetwork network, Node node) {
         if (members.remove(node.id, network)) {
             positions.remove(node);
-            changed.run();
+            changed.accept(network.owner());
         }
     }
 
