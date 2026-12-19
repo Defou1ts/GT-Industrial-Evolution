@@ -253,9 +253,11 @@ public final class SurvivalClientSmoke {
     private Object originalBinding;
     private UUID unboundId;
 
-    private int repairDiagnostics;
+    private int repairDiagnostics, pickaxeHints, wrenchHints;
 
     private void checkRepairDiagnostic(String text) {
+        if (text.equals(I18n.format("gtie.harvest.pickaxe")) && !text.contains("gtie.")) pickaxeHints++;
+        if (text.equals(I18n.format("gtie.harvest.wrench")) && !text.contains("gtie.")) wrenchHints++;
         if (repairDiagnostics >= 2 || !text.endsWith(I18n.format("gtie.diagnostic.reporting", 0, 8))) return;
         String host = I18n.format(
             "gtie.diagnostic.missing",
@@ -1706,7 +1708,10 @@ public final class SurvivalClientSmoke {
         check(
             integrated.isServerStopped() && mc.theWorld == null && mc.currentScreen instanceof GuiMainMenu,
             "return to main menu after shutdown");
-        if (REPAIR) check(repairDiagnostics == 2, "missing localized place and bind hints");
+        if (REPAIR) {
+            check(repairDiagnostics == 2, "missing localized place and bind hints");
+            check(pickaxeHints == 2 && wrenchHints == 1, "missing localized harvest hints");
+        }
         UUID replacement = repair == null ? null : repair.verifySave(owner);
         if (quests != null) {
             quests.verifySave(Paths.get("saves", WORLD, "betterquesting"), mc.gameSettings.language);

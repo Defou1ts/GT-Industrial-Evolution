@@ -10,9 +10,13 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldSettings;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.world.BlockEvent;
 
 import org.apache.logging.log4j.LogManager;
 
@@ -27,12 +31,14 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStoppedEvent;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 @Mod(
     modid = GtieMod.ID,
@@ -52,6 +58,29 @@ public final class GtieMod {
     public void serverTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.START) TELEMETRY.beginTick();
         else TELEMETRY.finishTick();
+    }
+
+    // In 1.7.10 a failed harvest still removes the tile and its network declaration.
+    // Cancel before tool wear and leave successful harvests (including drops) entirely to Forge and GT.
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void protectNetworkBlock(BlockEvent.BreakEvent event) {
+        boolean machine = event.block == GregTechAPI.sBlockMachines;
+        if (!machine && event.block != dataCable && event.block != terminal) return;
+        EntityPlayer player = event.getPlayer();
+        if (!(player instanceof EntityPlayerMP) || player instanceof FakePlayer
+            || event.world.isRemote
+            || player.worldObj != event.world
+            || ((EntityPlayerMP) player).theItemInWorldManager.getGameType() != WorldSettings.GameType.SURVIVAL) return;
+        if (machine) {
+            if (!event.world.blockExists(event.x, event.y, event.z)) return;
+            TileEntity tile = event.world.getTileEntity(event.x, event.y, event.z);
+            if (!(tile instanceof BaseMetaTileEntity)
+                || !(((BaseMetaTileEntity) tile).getMetaTileEntity() instanceof MTEIndustrialController)) return;
+        }
+        if (event.block.canHarvestBlock(player, event.blockMetadata)) return;
+        event.setCanceled(true);
+        player.addChatComponentMessage(
+            new ChatComponentTranslation(machine ? "gtie.harvest.wrench" : "gtie.harvest.pickaxe"));
     }
 
     @Mod.EventHandler
@@ -101,6 +130,7 @@ public final class GtieMod {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         MinecraftForge.EVENT_BUS.register(new NetworkSavedData.Saver());
+        MinecraftForge.EVENT_BUS.register(this);
         FMLCommonHandler.instance()
             .bus()
             .register(this);

@@ -410,6 +410,12 @@ Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-proce
 4. Compare `survival-kit-processor-input.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Match both inventories, owner, four nodes, ten completion timestamps and seven balances. Reject mismatched profiles in both directions with `kit-terminal-input`. Change the processor Assembler balance from 6976 to 6977 EU on a disposable copy and require rejection without a restart marker.
 5. In a temporary test build remove the processor from the terminal Assembler at the start of `craftEquipment` on tick 41. Log entry to the cable job’s ingredient supply block. Require failure at slot 6 before that log line, with no client success marker. Restore the original test classes.
 
+### Safe equipment removal
+
+1. Back up a stopped Survival world containing an owned MK I, terminal, cable and sensor. In a disposable control copy, use the player's server-side `tryHarvestBlock` with an empty hand on each of the three GTIE blocks. Require three refusals, zero drops and the original live tiles. Compare saved member IDs, positions, inventory and personal quest timestamps with the backup.
+2. Restart a copy of that result. Verify all four members rejoin. Use a suitable pickaxe on the cable and terminal, then a GT wrench on the controller. Require one drop per block, each endpoint released once and no registry entry after controller removal. Count both player inventory and ground items after shutdown.
+3. The [repair profile](#survival-cable-diagnosis) also tests three scripted empty-hand attempts on the powered network before the deliberate cable fault. Require two localized pickaxe messages, one wrench message, unchanged controller EU, original membership and a usable terminal. Continue through the normal fault, repair and save checks.
+
 ### Survival cable diagnosis
 
 Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.

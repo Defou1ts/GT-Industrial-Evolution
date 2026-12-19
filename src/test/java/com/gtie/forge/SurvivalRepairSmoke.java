@@ -112,6 +112,7 @@ final class SurvivalRepairSmoke {
                 "quartz finished before cable removal");
             DataCableTile cable = CableSmoke.cable(world, position);
             check(original.equals(cable.nodeId()) && cable.connected(), "original cable");
+            checkUnsafeHarvest(player, controller, cable);
             CableSmoke.remove(world, position, cable);
             broken = true;
             check(disconnected(network.snapshot(sensor, GtieMod.TELEMETRY.tick())), "live cable removed");
@@ -140,6 +141,27 @@ final class SurvivalRepairSmoke {
                 quests,
                 expected -> diagnose(player, controller, expected));
         }
+    }
+
+    // Exercise Forge's server harvest path while the owner can still see the live network.
+    private void checkUnsafeHarvest(EntityPlayerMP player, BaseMetaTileEntity controller, DataCableTile cable) {
+        check(player.getHeldItem() == null, "empty hand before attempted harvest");
+        long stored = controller.getStoredEU();
+        List<Node> members = network.boundNodes();
+        for (Pos pos : new Pos[] { position, terminal.node().pos, network.controllerPosition() }) {
+            check(!player.theItemInWorldManager.tryHarvestBlock(pos.x, pos.y, pos.z), "unsafe harvest succeeded");
+        }
+        check(
+            CableSmoke.cable(world, position) == cable && cable.connected()
+                && terminal.connected()
+                && first.canInteractWith(player)
+                && network.connected(sensor)
+                && network.boundNodes()
+                    .equals(members)
+                && controller.isActive()
+                && controller.getStoredEU() == stored,
+            "unsafe harvest changed a live network");
+        System.out.println("GTIE PASS: empty hand preserved the powered MK I, cable, terminal and sensor");
     }
 
     void placed(DataCableTile cable, EntityPlayerMP player, BaseMetaTileEntity controller) {

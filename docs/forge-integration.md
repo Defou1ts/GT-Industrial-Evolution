@@ -157,6 +157,12 @@ Recovery checks up to eight declarations per network and 64 globally each tick a
 
 No NBT version change. For a backed-up v1 test world from before the registry, an enabled MK I retains its UUID and registers only itself. Explicitly bind owned cables from the controller outwards and then bind the installed covers. Legacy unowned cable blocks remain inert. A missing registry cannot reconstruct intent. A malformed or unsupported registry stays locked. If chunks and registry diverge, conflicting identities remain reserved and offline until explicitly resolved.
 
+### Removing equipment in Survival
+
+Use a level 1 or better pickaxe for a Data Cable or Industrial Terminal and a level 1 or better wrench for the MK I. If the tool cannot harvest the block, the server leaves it and its connections in place. Removing the MK I with a valid tool still dismantles its network.
+
+Forge 10.13.4.1614 calls `ForgeHooks.onBlockBreakEvent` before tool wear. In `ItemInWorldManager.tryHarvestBlock`, even a failed harvest can reach `removedByPlayer` and invalidate the tile. GTIE cancels the break when the block's own `canHarvestBlock` fails. For GT's shared machine block, only the live MK I metatile qualifies. [GT tiered machines](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/implementations/MTETieredMachineBlock.java) use wrench level 1 at MV. Successful breaks still use the normal Forge and GT drop paths. The guard applies to Survival players and leaves automation, creative removal and world edits alone.
+
 ### Repairing an offline link
 
 If the block is gone but the MK I still counts its slot, back up the stopped world first. After restart, select that MK I with the Configuration Tool. Right-click the face of an ordinary solid block pointing into the empty space. Place a temporary stone block beside the gap if necessary. For a missing machine, put the stone on the side where the Monitoring Cover was installed. For example, click the top of a stone underneath the gap to select the former bottom cover. Check the reported device, coordinates and cover face. Sneak-right-click that same stone face within 200 ticks to release just that reservation. Retry the new connection.
