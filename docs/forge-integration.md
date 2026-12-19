@@ -254,6 +254,12 @@ If the registry still remembers the original MK I, start with the replacement co
 
 Only the replacement tile adopts the offline network UUID. It keeps its own GT buffer and switch state. The occupied position blocks input even before the first tick. On the next enabled tick the usual bounded checks reconnect matching devices. New readings require power. No device is granted, no chunk is forced and no new save format is needed.
 
+### Network save warnings
+
+If the server cannot write your network changes, GTIE warns you in chat. **Wait for confirmation before restarting.** The server will retry on the next world save. If the problem persists, check server storage and write permissions. The confirmation covers the network registry only.
+
+The server tracks the owners of changed declarations, even after removal of their last controller. It sends one warning per affected online owner, repeats it on login while the failure persists and confirms recovery once to affected owners who are online. Repeated failures during play stay in the server log. Notifications carry no paths or exception text. They expire with this server session.
+
 `MapStorage.saveAllData` opens the destination directly and clears its dirty flag even on failure. GTIE tracks pending membership edits separately. On the overworld `WorldEvent.Save`, after `WorldServer.saveAllChunks` has asked the provider to save chunks, GTIE closes and forces a gzip file in the same directory and uses an atomic move. An I/O failure keeps the edit pending for the next save in this session and logs the error. Unsupported atomic moves have no fallback. After a crash only the published file is authoritative. Ignore orphan temporary files. This protects the registry file alone. Chunk, GT energy, inventory and quest saves are separate, so retain a complete world backup.
 
 ## GUI-001k and NET-003f — connecting a terminal
