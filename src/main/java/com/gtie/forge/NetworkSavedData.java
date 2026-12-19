@@ -23,6 +23,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
+import net.minecraft.world.storage.ISaveHandler;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.world.WorldEvent;
 
@@ -79,15 +80,34 @@ public final class NetworkSavedData extends WorldSavedData {
     static boolean unreserved(World world, Node node) {
         if (world == null || world.isRemote) return false;
         WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
-        if (stored == null) return absent(world);
+        if (stored == null) return absent(world.getSaveHandler());
         if (!(stored instanceof NetworkSavedData)) return false;
         NetworkRegistry registry = ((NetworkSavedData) stored).registry;
         return registry != null && registry.available(node);
     }
 
-    private static boolean absent(World world) {
-        File file = world.getSaveHandler()
-            .getMapFileFromName(KEY);
+    enum RemovalStatus {
+        READY,
+        UNREADABLE,
+        RETRY_PENDING
+    }
+
+    /** A failed lookup cannot establish that the block is safe to remove. Never allocate a registry here. */
+    static RemovalStatus removalStatus(World world, UUID owner) {
+        return removalStatus(world.loadItemData(NetworkSavedData.class, KEY), world.getSaveHandler(), owner);
+    }
+
+    static RemovalStatus removalStatus(WorldSavedData stored, ISaveHandler handler, UUID owner) {
+        if (stored == null) return absent(handler) ? RemovalStatus.READY : RemovalStatus.UNREADABLE;
+        if (!(stored instanceof NetworkSavedData)) return RemovalStatus.UNREADABLE;
+        NetworkSavedData data = (NetworkSavedData) stored;
+        if (data.registry == null) return RemovalStatus.UNREADABLE;
+        return data.saveFailed(owner) ? RemovalStatus.RETRY_PENDING : RemovalStatus.READY;
+    }
+
+    private static boolean absent(ISaveHandler handler) {
+        if (handler == null) return false;
+        File file = handler.getMapFileFromName(KEY);
         return file != null && Files.notExists(file.toPath(), LinkOption.NOFOLLOW_LINKS);
     }
 
@@ -95,7 +115,7 @@ public final class NetworkSavedData extends WorldSavedData {
         if (world == null || world.isRemote) return null;
         WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
         if (stored != null) return stored instanceof NetworkSavedData ? ((NetworkSavedData) stored).registry : null;
-        if (!absent(world)) return null;
+        if (!absent(world.getSaveHandler())) return null;
         NetworkSavedData data = new NetworkSavedData(KEY);
         data.registry = new NetworkRegistry(data::changed);
         world.setItemData(KEY, data);

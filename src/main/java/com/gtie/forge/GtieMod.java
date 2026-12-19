@@ -20,13 +20,17 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.BlockEvent;
 
 import org.apache.logging.log4j.LogManager;
 
 import com.cleanroommc.modularui.factory.GuiManager;
 import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.TelemetryScheduler;
+import com.gtie.forge.NetworkSavedData.RemovalStatus;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
@@ -43,8 +47,10 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.util.GTUtility;
 
 @Mod(
     modid = GtieMod.ID,
@@ -115,16 +121,50 @@ public final class GtieMod {
                 .appendSibling(new ChatComponentTranslation(sneaking ? "gtie.harvest.stand" : "gtie.harvest.sneak")));
     }
 
+    private static boolean survival(EntityPlayer player, World world) {
+        return player instanceof EntityPlayerMP && !(player instanceof FakePlayer)
+            && world != null
+            && !world.isRemote
+            && player.worldObj == world
+            && ((EntityPlayerMP) player).theItemInWorldManager.getGameType() == WorldSettings.GameType.SURVIVAL;
+    }
+
+    private static String removalWarning(RemovalStatus status) {
+        return status == RemovalStatus.UNREADABLE ? "gtie.harvest.unreadable" : "gtie.harvest.unsaved";
+    }
+
+    // GT charges the crowbar before onCoverRemoval. Intercept the server interaction before that point.
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void protectMonitoringCover(PlayerInteractEvent event) {
+        EntityPlayer player = event.entityPlayer;
+        if (event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || !survival(player, event.world)
+            || !player.isSneaking()
+            || event.face < 0
+            || event.face > 5
+            || !GTUtility.isStackInList(player.getHeldItem(), GregTechAPI.sCrowbarList)) return;
+        Pos pos = new Pos(player.dimension, event.x, event.y, event.z);
+        IGregTechTileEntity machine = GtTelemetryAdapter.ownedMachine(event.world, pos, player.getUniqueID());
+        if (!(machine instanceof BaseMetaTileEntity)) return;
+        BaseMetaTileEntity host = (BaseMetaTileEntity) machine;
+        ForgeDirection side = ForgeDirection.getOrientation(event.face);
+        // Forge only supplies the clicked face. On a bare face GT's wrench grid can target another side.
+        if (host.hasCoverAtSide(side) ? !(host.getCoverAtSide(side) instanceof MonitoringCover)
+            : !GtTelemetryAdapter.hasMonitoringCover(host)) return;
+        RemovalStatus status = NetworkSavedData.removalStatus(event.world, player.getUniqueID());
+        if (status == RemovalStatus.READY) return;
+        event.setCanceled(true);
+        harvestWarnings.remove(player);
+        host.issueTileUpdate(); // Undo the client's predicted detach using GT's own description packet.
+        player.addChatComponentMessage(new ChatComponentTranslation(removalWarning(status)));
+    }
+
     // Cancel before tool wear and leave successful harvests (including drops) entirely to Forge and GT.
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void protectNetworkBlock(BlockEvent.BreakEvent event) {
         boolean machine = event.block == GregTechAPI.sBlockMachines;
         if (!machine && event.block != dataCable && event.block != terminal) return;
         EntityPlayer player = event.getPlayer();
-        if (!(player instanceof EntityPlayerMP) || player instanceof FakePlayer
-            || event.world.isRemote
-            || player.worldObj != event.world
-            || ((EntityPlayerMP) player).theItemInWorldManager.getGameType() != WorldSettings.GameType.SURVIVAL) return;
+        if (!survival(player, event.world)) return;
         HarvestWarning previous = harvestWarnings.remove(player);
         BaseMetaTileEntity host = null;
         String hint = "gtie.harvest.pickaxe";
@@ -142,8 +182,13 @@ public final class GtieMod {
             }
         }
         if (event.block.canHarvestBlock(player, event.blockMetadata)) {
-            if (host != null) protectContents(event, player, host, previous);
-            return;
+            // Stance confirmation can acknowledge lost charge, but cannot repair a failed registry.
+            RemovalStatus status = NetworkSavedData.removalStatus(event.world, player.getUniqueID());
+            if (status == RemovalStatus.READY) {
+                if (host != null) protectContents(event, player, host, previous);
+                return;
+            }
+            hint = removalWarning(status);
         }
         event.setCanceled(true);
         player.addChatComponentMessage(new ChatComponentTranslation(hint));

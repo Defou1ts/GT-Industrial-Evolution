@@ -29,6 +29,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.NetworkRegistry;
+import com.gtie.forge.NetworkSavedData.RemovalStatus;
 
 public class NetworkSavedDataTest {
 
@@ -205,6 +206,27 @@ public class NetworkSavedDataTest {
     }
 
     @Test
+    public void removalHoldIsOwnerScopedAndEndsOnlyAfterPublication() throws IOException {
+        SaveHandler handler = new SaveHandler(temporary.getRoot(), "removal", false);
+        Path file = handler.getMapFileFromName(NetworkSavedData.KEY)
+            .toPath();
+        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(null, handler, owner));
+        assertTrue(Files.notExists(file));
+        NetworkSavedData data = read(fixture());
+        assertTrue(
+            data.registry()
+                .remove(owner, sensor));
+        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(data, handler, owner));
+        assertThrows(IOException.class, () -> data.save(file.getParent()));
+        data.recordFailure();
+        assertEquals(RemovalStatus.RETRY_PENDING, NetworkSavedData.removalStatus(data, handler, owner));
+        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(data, handler, UUID.randomUUID()));
+        data.save(file);
+        assertEquals(RemovalStatus.READY, NetworkSavedData.removalStatus(data, handler, owner));
+        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(null, handler, owner));
+    }
+
+    @Test
     public void truncatedFileStaysLockedAndUnchanged() throws IOException {
         SaveHandler handler = new SaveHandler(temporary.getRoot(), "registry-test", false);
         String name = NetworkSavedData.KEY;
@@ -225,6 +247,7 @@ public class NetworkSavedDataTest {
         NetworkSavedData locked = (NetworkSavedData) damaged.loadData(NetworkSavedData.class, name);
         assertNotNull(locked);
         assertNull(locked.registry());
+        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(locked, handler, owner));
         assertFalse(locked.isDirty());
         assertFalse(locked.needsSave());
         locked.save(file);
@@ -243,6 +266,7 @@ public class NetworkSavedDataTest {
         damage.accept(tag);
         NetworkSavedData broken = read(tag);
         assertNull(broken.registry());
+        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(broken, null, owner));
         assertThrows(IllegalStateException.class, () -> broken.writeToNBT(new NBTTagCompound()));
     }
 
@@ -250,6 +274,7 @@ public class NetworkSavedDataTest {
     public void malformedOrFutureDataNeverBecomesAnEmptySave() {
         NetworkSavedData locked = new NetworkSavedData(NetworkSavedData.KEY);
         assertNull(locked.registry());
+        assertEquals(RemovalStatus.UNREADABLE, NetworkSavedData.removalStatus(locked, null, owner));
         assertThrows(IllegalStateException.class, () -> locked.writeToNBT(new NBTTagCompound()));
         rejects(tag -> tag.setInteger("version", 2));
         rejects(tag -> tag.setByte("version", (byte) 1));
