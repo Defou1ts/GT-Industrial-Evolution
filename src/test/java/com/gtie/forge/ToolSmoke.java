@@ -296,7 +296,7 @@ public final class ToolSmoke {
             checkChargeSearch();
             return false;
         }
-        if (ticks == 53 && faceStep == 16 && ++splitStep <= 33) {
+        if (ticks == 53 && faceStep == 16 && ++splitStep <= 37) {
             checkBreakSearch();
             return false;
         }
@@ -320,13 +320,14 @@ public final class ToolSmoke {
             if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 296) {
+        if (ticks == 53 && ++controllerStep <= 372) {
             if (controllerStep <= 76) checkOtherController(controllerStep);
             else if (controllerStep <= 136) checkControllerSwitch(controllerStep - 76);
             else if (controllerStep % 4 == 0) {
                 if (controllerStep <= 204) checkBridge((controllerStep - 136) / 4);
                 else if (controllerStep <= 244) checkCableJoin((controllerStep - 204) / 4);
-                else checkFullController((controllerStep - 244) / 4);
+                else if (controllerStep <= 320) checkCableRepair((controllerStep - 244) / 4);
+                else checkFullController((controllerStep - 320) / 4);
             }
             return false;
         }
@@ -2566,6 +2567,90 @@ public final class ToolSmoke {
         }
     }
 
+    private Node originalSensor, originalTerminal;
+
+    private void checkCableRepair(int step) {
+        UUID actor = owner.getUniqueID();
+        IndustrialNetwork network = branch.network();
+        String wire = (x + 2) + " " + Y + " " + z;
+        if (step == 1) {
+            branchBinding = branch.binding();
+            originalSensor = network.sensor(sensorId);
+            originalTerminal = network.node(branch.node().id);
+        }
+        if (step == 1 || step == 7 || step == 10) {
+            expect(State.IDLE);
+            require(branch.connected() && root.unbindCable(actor, far.node().pos), "cut live branch");
+        } else if (step == 2 || step == 4 || step == 8 || step == 11) {
+            expect(State.DISCONNECTED);
+            owner.repair = null;
+            long before = controller.getStoredEU();
+            if (step < 8) clickAt(owner, x + 2, z + 1, false, "gtie.tool.terminal_split", 0.5F, 0.5F);
+            else click(owner, x + 3, false, "gtie.tool.sensor_split");
+            require(
+                wire.equals(owner.repair) && wire.equals(owner.args[0])
+                    && !branch.connected()
+                    && far.binding() == null
+                    && before == controller.getStoredEU(),
+                "preview keeps original break and consumes nothing");
+            if (step == 8) require(root.bindCable(actor, far.node().pos), "repair independently");
+        } else if (step == 3) {
+            owner.deniedX = x + 2;
+            owner.deniedFace = WEST;
+            clickAt(owner, x + 2, z + 1, true, "gtie.tool.join_cancelled", 0.5F, 0.5F);
+            owner.deniedX = null;
+            owner.deniedFace = null;
+            require(far.binding() == null && !branch.connected(), "revoked wire permission");
+            expect(State.DISCONNECTED);
+        } else if (step == 5 || step == 6) {
+            clickAt(owner, x + 2, z + 1, true, step == 5 ? "gtie.tool.restored" : null, 0.5F, 0.5F);
+        } else if (step == 9) {
+            click(owner, x + 3, true, "gtie.tool.join_cancelled");
+            require(branch.connected(), "stale confirmation leaves restored route alone");
+        } else if (step == 12 || step == 13) {
+            click(owner, x + 3, true, step == 12 ? "gtie.tool.restored" : null);
+        } else if (step == 14) {
+            require(
+                far.boundTo(actor, root) && branch.connected() && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "fresh sample after reconnecting only the cable");
+            expect(State.IDLE);
+            System.out.println(
+                "GTIE PASS: cable restored through bound terminal and cover, denial, stale offer and fresh EU");
+        } else if (step == 15) {
+            farBinding = far.binding();
+            require(root.unbindCable(actor, near.node().pos), "cut before junction");
+        } else if (step == 16) {
+            owner.repair = null;
+            click(owner, x + 2, false, "gtie.tool.cable_split");
+            require(
+                ((x + 1) + " " + Y + " " + z).equals(owner.repair) && !far.connected()
+                    && !branch.connected()
+                    && near.binding() == null
+                    && root.freeSlots(actor).cables == 255,
+                "isolated junction offers upstream cable only");
+            expect(State.DISCONNECTED);
+        } else if (step == 17 || step == 18) {
+            click(owner, x + 2, true, step == 17 ? "gtie.tool.restored" : null);
+        } else {
+            require(
+                near.boundTo(actor, root) && far.connected()
+                    && far.binding() == farBinding
+                    && farId.equals(far.nodeId())
+                    && branch.connected()
+                    && root.freeSlots(actor).cables == 254
+                    && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "restore both paths via original junction");
+            expect(State.IDLE);
+            System.out.println("GTIE PASS: upstream cable restored from isolated junction, terminal and fresh EU");
+        }
+        require(
+            branch.binding() == branchBinding && branch.boundTo(actor, root)
+                && network.sensor(sensorId) == originalSensor
+                && sensorId.equals(cover().nodeId())
+                && network.node(branch.node().id) == originalTerminal,
+            "original bindings throughout repair");
+    }
+
     private void checkFullController(int step) {
         UUID actor = owner.getUniqueID();
         DataCableTile input = DataCableTile.loadedAt(world, x - 3, Y, z);
@@ -2855,8 +2940,11 @@ public final class ToolSmoke {
             require(
                 single.sequence == 4 && single.page.total == 1 && single.page.rows.get(0).face == WEST.ordinal(),
                 "filter by WEST after grouping");
-            click(owner, x + 3, true, "gtie.tool.sensor_unbound", 0.5F, 0.125F);
+            // The NORTH inspection offered a repair. Reselect the MK I to unlink instead.
+            click(owner, x, false, "gtie.tool.selected");
         } else if (splitStep == 31) {
+            click(owner, x + 3, true, "gtie.tool.sensor_unbound", 0.5F, 0.125F);
+        } else if (splitStep == 35) {
             TerminalProtocol refreshed = grouped.page(owner, null);
             require(
                 refreshed.sequence == 4 && refreshed.page.total == 0
@@ -3530,6 +3618,7 @@ public final class ToolSmoke {
     static final class Tester extends FakePlayer {
 
         private String last;
+        private Object repair;
         private ForgeDirection deniedFace;
         private Integer deniedX;
         private Pos protectedBlock;
@@ -3560,6 +3649,7 @@ public final class ToolSmoke {
                 last = ((ChatComponentTranslation) message).getKey();
                 if (last.startsWith("gtie.terminal.closed_")) closeHints++;
                 args = ((ChatComponentTranslation) message).getFormatArgs();
+                if (last.equals("gtie.tool.repair_device")) repair = args[0];
             }
         }
     }

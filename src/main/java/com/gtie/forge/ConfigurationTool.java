@@ -62,9 +62,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final Node target, cable, feed;
         final Face input;
         final WeakReference<TileEntity> host, wire;
+        final boolean repair;
         boolean consumed;
 
-        CableJoin(Node target, Node cable, Node feed, Face input, TileEntity host, TileEntity wire) {
+        CableJoin(Node target, Node cable, Node feed, Face input, TileEntity host, TileEntity wire, boolean repair) {
+            this.repair = repair;
             this.target = target;
             this.cable = cable;
             this.feed = feed;
@@ -123,8 +125,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     && editable(player, world, pos, side, stack)
                     && validSelection(player, stack, previous, selected)
                     && confirmJoin(player, stack, selected, tile, face, offer);
-                return tell(player, joined ? "gtie.tool.joined" : "gtie.tool.join_cancelled");
+                if (!joined) return tell(player, "gtie.tool.join_cancelled");
+                return tell(player, offer.repair ? "gtie.tool.restored" : "gtie.tool.joined");
             }
+            if (now < previous.nextUse && offer.target.pos.equals(pos)) return true;
             previous.join = null;
         }
         if (previous != null && previous.release != null && player.isSneaking()) {
@@ -218,6 +222,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
                 IChatComponent message = linkMessage(player, stack, selected, member);
                 if (member instanceof DataCableTile) appendCableLinks(message, player, stack, selected, member);
+                if (!member.connected()) offerRepair(
+                    player,
+                    stack,
+                    selected,
+                    session,
+                    tile,
+                    member.network()
+                        .node(member.nodeId()));
                 player.addChatComponentMessage(message);
                 return true;
             }
@@ -277,6 +289,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (status != null) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
                 IChatComponent message = sensorMessage(player, stack, status, selected);
+                if (status.state == State.DISCONNECTED)
+                    offerRepair(player, stack, selected, session, tile, status.sensor);
                 // Keep the inspected face first. Other covers may belong to another controller or be protected.
                 message.appendText(" · ")
                     .appendSibling(new ChatComponentTranslation("gtie.tool.linked_faces", faceName(face)));
@@ -656,7 +670,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
         FreeSlots slots = selected.freeSlots(player.getUniqueID());
         if (slots != null && slots.cables > 0 && hasSlot(slots, endpoint.kind)) {
-            CableJoin join = previewJoin(player, stack, selected, tile, endpoint, last);
+            CableJoin join = previewJoin(player, stack, selected, tile, endpoint, last, false);
             if (join != null) {
                 session.join = join;
                 session.confirmUntil = player.worldObj.getTotalWorldTime() + CONFIRM_TICKS;
@@ -684,9 +698,21 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return terminal && tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
     }
 
+    /** Keep the original break report. Only offer a cable that reaches this exact live declaration. */
+    private static void offerRepair(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Session session, TileEntity tile, Node target) {
+        Node cable = adjacentCable(player, stack, target);
+        if (cable == null) return;
+        CableJoin join = previewJoin(player, stack, selected, tile, target, cable, true);
+        if (join == null) return;
+        session.join = join;
+        session.confirmUntil = player.worldObj.getTotalWorldTime() + CONFIRM_TICKS;
+        tell(player, "gtie.tool.repair_device", coordinates(cable.pos));
+    }
+
     /** The cable has no click event of its own. Check reach and every editable side on both interactions. */
     private static CableJoin previewJoin(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
-        TileEntity tile, Node endpoint, Node cable) {
+        TileEntity tile, Node endpoint, Node cable, boolean repair) {
         Pos pos = cable.pos;
         if (!(player.getDistanceSq(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5) <= 64)
             || !editableOnAllSides(player, stack, pos)) return null;
@@ -696,8 +722,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
             || !cable.matches(wire.node())) return null;
         for (Face input : Face.values()) {
             Node feed = selected.cableFeed(player.getUniqueID(), cable, input);
-            if (feed != null && accessibleJoin(player, stack, selected, pos, input, feed))
-                return new CableJoin(endpoint, cable, feed, input, tile, wire);
+            if (feed == null || !accessibleJoin(player, stack, selected, pos, input, feed)) continue;
+            if (repair && !selected.reconnects(player.getUniqueID(), cable, input, (side, node) -> node == endpoint))
+                return null;
+            return new CableJoin(endpoint, cable, feed, input, tile, wire, repair);
         }
         return null;
     }
@@ -706,19 +734,32 @@ public final class ConfigurationTool extends ServerInteractionItem {
         TileEntity tile, ForgeDirection face, CableJoin offered) {
         UUID actor = player.getUniqueID();
         Node target;
-        if (tile instanceof TerminalTile) {
+        if (offered.repair) {
+            if (tile instanceof NetworkTile) {
+                NetworkTile member = (NetworkTile) tile;
+                if (!member.boundTo(actor, selected)) return false;
+                target = member.network()
+                    .node(member.nodeId());
+            } else {
+                SensorStatus status = selected.inspectSensor(actor, offered.target.pos, face);
+                if (status == null || status.state != State.DISCONNECTED) return false;
+                target = status.sensor;
+            }
+            if (target != offered.target) return false;
+        } else if (tile instanceof TerminalTile) {
             TerminalTile terminal = (TerminalTile) tile;
             if (!terminal.ownedBy(actor) || terminal.binding() != null) return false;
             target = terminal.node();
         } else target = GtTelemetryAdapter.sensorFacingCable(player.worldObj, actor, offered.target.pos, face);
         if (!offered.target.matches(target)) return false;
-        Node cable = endpointCable(player, stack, target);
+        Node cable = offered.repair ? adjacentCable(player, stack, target) : endpointCable(player, stack, target);
         if (!offered.cable.matches(cable)) return false;
-        CableJoin current = previewJoin(player, stack, selected, tile, target, cable);
-        return current != null && current.feed == offered.feed
-            && current.input == offered.input
-            && current.wire.get() == offered.wire.get()
-            && selected.bindViaCable(actor, cable, current.input, current.feed, target);
+        CableJoin current = previewJoin(player, stack, selected, tile, target, cable, offered.repair);
+        if (current == null || current.feed != offered.feed
+            || current.input != offered.input
+            || current.wire.get() != offered.wire.get()) return false;
+        return offered.repair ? selected.bindCable(actor, cable.pos)
+            : selected.bindViaCable(actor, cable, current.input, current.feed, target);
     }
 
     private static Node endpointCable(EntityPlayer player, ItemStack stack, Node endpoint) {

@@ -168,6 +168,8 @@ public final class ControllerRegistrationTest {
             "gtie.tool.join_terminal",
             "gtie.tool.join_cover",
             "gtie.tool.joined",
+            "gtie.tool.repair_device",
+            "gtie.tool.restored",
             "gtie.tool.join_cancelled",
             "gtie.tool.terminal_cable",
             "gtie.tool.terminal_gap",
