@@ -171,6 +171,7 @@ final class StaleLinkSmoke {
         else if (step <= 58) recoverFormerCovers(step);
         else if (step <= 74) recoverBareMachine(step - 59);
         else if (step <= 81) recoverMovedCover(step - 75);
+        else if (step <= 97) recoverFilledSite(step - 82);
         else replaceController();
         return false;
     }
@@ -608,6 +609,69 @@ final class StaleLinkSmoke {
                         .find(owner, sensor) != null,
                 "confirmed move on disk");
             System.out.println("GTIE PASS: moved macerator, same DOWN UUID, 31 free sensors, 8176 EU");
+        }
+    }
+
+    private void recoverFilledSite(int step) throws IOException {
+        UUID actor = network.owner();
+        Pos p = network.controllerPosition();
+        // Reuse the cleared terminal site. The neighboring machine remains in the world.
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        if (step == 0 || step == 14) {
+            if (step == 0) check(
+                world.isAirBlock(site.x, site.y, site.z) && world.setBlock(site.x, site.y, site.z, Blocks.stone),
+                "wall at removed cable");
+            missing = new Node(UUID.randomUUID(), step == 0 ? Kind.CABLE : Kind.TERMINAL, site, 63);
+            network.bind(actor, missing);
+            check(
+                saveAndRead().registry()
+                    .find(actor, missing) != null && root.filledSite(UUID.randomUUID(), site, Blocks.stone, 0) == null,
+                "saved offline slot, owner only");
+        }
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        if (step % 2 == 0) {
+            click(site, false, step == 14 ? "wall_terminal" : "wall_cable");
+        } else {
+            if (step == 1) check(world.setBlock(site.x, site.y, site.z, Blocks.wool), "change wall block");
+            if (step == 3) check(world.setBlockMetadataWithNotify(site.x, site.y, site.z, 4, 3), "recolor wall");
+            if (step == 5) check(world.setBlock(site.x, site.y, site.z, Blocks.chest), "occupied by tile");
+            if (step == 7) denyNorth = true;
+            if (step == 11) {
+                network.unbind(actor, missing.id);
+                missing = new Node(missing.id, missing.kind, site, 63);
+                network.bind(actor, missing);
+            }
+            if (step == 9) click(site, true, "release_cancelled", ForgeDirection.SOUTH, 0.5F, 1);
+            else click(site, true, step < 13 ? "release_cancelled" : "released_missing");
+            denyNorth = false;
+            if (step == 5) {
+                check(world.getTileEntity(site.x, site.y, site.z) != null, "chest preserved");
+                check(world.setBlock(site.x, site.y, site.z, Blocks.stone), "restore wall");
+            }
+        }
+        boolean released = step == 13 || step == 15;
+        check(
+            network.node(missing.id) == (released ? null : missing)
+                && network.freeSlots(actor).cables == (step < 13 ? 253 : 254)
+                && network.freeSlots(actor).terminals == (step == 14 ? 2 : 3)
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount()
+                && cable.connected()
+                && terminal.connected()
+                && !bareHost.isDead()
+                && bareHost.getStoredEU() == 128
+                && controller.getStoredEU() == 8176,
+            "wall release " + step);
+        if (released) check(
+            world.getBlock(site.x, site.y, site.z) == Blocks.stone && saveAndRead().registry()
+                .find(actor, missing) == null,
+            "only offline slot released on disk");
+        if (step == 15) {
+            check(world.setBlockToAir(site.x, site.y, site.z), "fixture wall cleanup");
+            System.out.println(
+                "GTIE PASS: solid wall retained, cable and terminal slots freed, changed block, metadata, chest, denial, face and recreated slot cancelled");
         }
     }
 

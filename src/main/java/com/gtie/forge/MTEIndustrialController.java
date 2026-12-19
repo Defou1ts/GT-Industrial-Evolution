@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
@@ -376,6 +377,26 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             }
         }
         return NetworkSavedData.declared(world, actor, node) == current && serves(current) ? node : null;
+    }
+
+    /** An ordinary wall can outlive a removed cable in the chunk while the registry still reserves its slot. */
+    Node filledSite(UUID actor, Pos site, Block block, int meta) {
+        if (!canConfigure(actor)) return null;
+        IndustrialNetwork current = network;
+        Node node = current.offlineMember(actor, site, IndustrialNetwork.Face.DOWN);
+        if (node == null || node.faces != 63 || (node.kind != Kind.CABLE && node.kind != Kind.TERMINAL)) return null;
+        World world = getBaseMetaTileEntity().getWorld();
+        if (!world.blockExists(site.x, site.y, site.z) || world.getBlock(site.x, site.y, site.z) != block
+            || world.getBlockMetadata(site.x, site.y, site.z) != meta
+            || !block.isNormalCube()
+            || block.hasTileEntity(meta)
+            || world.getTileEntity(site.x, site.y, site.z) != null) return null;
+        return NetworkSavedData.declared(world, actor, node) == current && serves(current) ? node : null;
+    }
+
+    boolean releaseFilledSite(UUID actor, Node expected, Block block, int meta) {
+        return expected != null && filledSite(actor, expected.pos, block, meta) == expected
+            && network.releaseOfflineMember(actor, IndustrialNetwork.Face.DOWN, expected);
     }
 
     Node missingSensorFeed(UUID actor, Node expected) {

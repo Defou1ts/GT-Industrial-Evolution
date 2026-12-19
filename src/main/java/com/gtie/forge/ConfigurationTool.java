@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
@@ -236,9 +237,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final WeakReference<TileEntity> host;
         final Node feed;
         final int toolSlot;
+        final Block filler;
+        final int metadata;
         boolean consumed;
 
-        Release(Node node, ForgeDirection side, TileEntity tile, Node feed, int toolSlot) {
+        Release(Node node, ForgeDirection side, TileEntity tile, Node feed, int toolSlot, Block filler, int metadata) {
+            this.filler = filler;
+            this.metadata = metadata;
             this.feed = feed;
             this.toolSlot = toolSlot;
             this.node = node;
@@ -292,8 +297,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
         if (previous != null && previous.release != null && !previous.release.consumed && player.isSneaking()) {
             // Consume a missed confirmation before it can unlink a live neighbor.
-            if (world.getTotalWorldTime() <= previous.confirmUntil
-                || previous.release.node.pos.equals(previous.release.host == null ? adjacent(pos, clicked) : pos))
+            if (world.getTotalWorldTime() <= previous.confirmUntil || previous.release.node.pos.equals(
+                previous.release.host == null && previous.release.filler == null ? adjacent(pos, clicked) : pos))
                 return missingLink(player, stack, previous, pos, clicked, face, tile, true);
             previous.release = null;
         }
@@ -542,28 +547,50 @@ public final class ConfigurationTool extends ServerInteractionItem {
         World world = player.worldObj;
         long now = world.getTotalWorldTime();
         if (now < session.nextUse) return confirm;
-        // A remaining machine is targeted directly, including an edge hidden behind a data cable.
-        Pos site = tile == null ? adjacent(target, side) : target;
-        ForgeDirection port = tile == null ? side.getOpposite() : wrenchFace;
         MTEIndustrialController selected = session.selection.get();
         UUID actor = player.getUniqueID();
         Release expected = session.release;
         session.release = null;
+        // A direct click on a wall must never release a neighboring air-gap reservation.
+        if (confirm && expected.filler != null) {
+            session.nextUse = now + INTERVAL;
+            boolean released = now <= session.confirmUntil && expected.matches(target, side, tile)
+                && withinReleaseRange(player, target)
+                && validSelection(player, stack, session, selected)
+                && editableOnAllSides(player, stack, target)
+                && selected.releaseFilledSite(actor, expected.node, expected.filler, expected.metadata);
+            return tell(player, released ? "gtie.tool.released_missing" : "gtie.tool.release_cancelled");
+        }
+        // A remaining machine is targeted directly, including an edge hidden behind a data cable.
+        Pos site = tile == null ? adjacent(target, side) : target;
+        ForgeDirection port = tile == null ? side.getOpposite() : wrenchFace;
         boolean allowed = (tile == null ? world.getBlock(target.x, target.y, target.z)
             .isNormalCube() : tile instanceof BaseMetaTileEntity && port != ForgeDirection.UNKNOWN)
-            && withinReleaseRange(player, site)
             && editable(player, world, target, side.ordinal(), stack)
             && validSelection(player, stack, session, selected);
         if (confirm) {
             session.nextUse = now + INTERVAL;
-            boolean released = allowed && now <= session.confirmUntil
+            boolean released = allowed && withinReleaseRange(player, site)
+                && now <= session.confirmUntil
                 && expected.matches(site, side, tile)
                 && editableOnAllSides(player, stack, site)
                 && selected.releaseMissing(actor, Face.values()[port.ordinal()], expected.node, tile);
             return tell(player, released ? "gtie.tool.released_missing" : "gtie.tool.release_cancelled");
         }
         if (!allowed) return false;
-        Node node = selected.missingMember(actor, site, Face.values()[port.ordinal()], tile);
+        Node node = withinReleaseRange(player, site)
+            ? selected.missingMember(actor, site, Face.values()[port.ordinal()], tile)
+            : null;
+        Block filler = null;
+        int metadata = 0;
+        if (node == null && tile == null
+            && withinReleaseRange(player, target)
+            && world.blockExists(target.x, target.y, target.z)) {
+            site = target;
+            filler = world.getBlock(site.x, site.y, site.z);
+            metadata = world.getBlockMetadata(site.x, site.y, site.z);
+            node = selected.filledSite(actor, site, filler, metadata);
+        }
         if (node == null || !editableOnAllSides(player, stack, site)) return false;
         session.nextUse = now + INTERVAL;
         session.confirmUntil = now + CONFIRM_TICKS;
@@ -575,7 +602,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (feed != null && (!accessibleJoin(player, stack, selected, site, Face.values()[port.ordinal()], feed)
             || !MonitoringCover.canPlace((BaseMetaTileEntity) tile, port, new ItemStack(GtieMod.monitoringCover))))
             feed = null;
-        session.release = new Release(node, side, tile, feed, player.inventory.currentItem);
+        session.release = new Release(node, side, tile, feed, player.inventory.currentItem, filler, metadata);
+        if (filler != null) return tell(
+            player,
+            node.kind == Kind.CABLE ? "gtie.tool.wall_cable" : "gtie.tool.wall_terminal",
+            coordinates(site));
         if (feed != null) return tell(player, "gtie.tool.refit_cover", coordinates(site), faceName(port));
         if (node.kind == Kind.SENSOR)
             return tell(player, "gtie.tool.release_missing_cover", coordinates(site), faceName(port));
