@@ -195,6 +195,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.refit_cover")
                     || key.equals("gtie.tool.release_missing_cover")
                     || key.equals("gtie.tool.move_cover")
+                    || key.equals("gtie.tool.move_wall_cover")
                     || key.equals("gtie.tool.edge_pair")
                     || key.equals("gtie.tool.restore_pair")
                     || key.equals("gtie.tool.repair_pair")

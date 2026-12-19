@@ -174,6 +174,7 @@ final class StaleLinkSmoke {
         else if (step <= 81) recoverMovedCover(step - 75);
         else if (step <= 97) recoverFilledSite(step - 82);
         else if (step <= 106) recoverWallCover(step - 98);
+        else if (step <= 113) moveFromWall(step - 107);
         else replaceController();
         return false;
     }
@@ -746,6 +747,65 @@ final class StaleLinkSmoke {
             System.out.println(
                 "GTIE PASS: full wall, NORTH freed, SOUTH retained, wrong edge, denial and reused UUID cancelled");
         }
+    }
+
+    private void moveFromWall(int step) throws IOException {
+        UUID actor = network.owner();
+        Pos p = network.controllerPosition();
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        if (step == 0) {
+            check(
+                world.isAirBlock(site.x, site.y, site.z) && world.setBlock(site.x, site.y, site.z, Blocks.stone)
+                    && adapter.unbindSensor(network, sensor.pos, ForgeDirection.DOWN),
+                "move from filled site");
+            missing = new Node(sensor.id, Kind.SENSOR, site, sensor.faces);
+            network.bind(actor, missing);
+            reservedSlots = SlotRecoverySmoke.fillEndpoints(network);
+            check(
+                saveAndRead().registry()
+                    .find(actor, missing) != null,
+                "saved former face at capacity");
+        } else {
+            if (step == 2) check(world.setBlockToAir(site.x, site.y, site.z), "remove wall after preview");
+            if (step == 3) check(world.setBlock(site.x, site.y, site.z, Blocks.wool), "new wall");
+            if (step == 4) check(world.setBlockMetadataWithNotify(site.x, site.y, site.z, 4, 3), "change wall");
+            boolean confirm = step % 2 == 0;
+            click(
+                sensor.pos,
+                confirm,
+                confirm ? (step == 6 ? "replaced" : "replacement_cancelled") : "move_wall_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+        }
+        check(
+            network.freeSlots(actor).sensors == 0 && controller.getStoredEU() == 8176
+                && sensor.matches(adapter.sensorAt(sensor.pos, ForgeDirection.DOWN))
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount()
+                && cable.connected()
+                && terminal.connected(),
+            "no new slots, chunks or charge");
+        if (step < 6) {
+            check(network.sensor(sensor.id) == missing && !network.isLoaded(sensor.id), "offline until move");
+            return;
+        }
+        NetworkSavedData data = saveAndRead();
+        check(
+            world.getBlock(site.x, site.y, site.z) == Blocks.wool && world.getBlockMetadata(site.x, site.y, site.z) == 4
+                && data.registry()
+                    .find(actor, missing) == null
+                && data.registry()
+                    .find(actor, sensor) != null
+                && network.connected(sensor.id)
+                && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
+            "same cover restored through unchanged wall");
+        for (Node slot : reservedSlots) network.unbind(actor, slot.id);
+        check(world.setBlockToAir(site.x, site.y, site.z), "cleanup moved cover wall");
+        System.out
+            .println("GTIE PASS: moved DOWN from wall at 32 sensors, block and metadata changes cancelled, 8176 EU");
     }
 
     private NetworkSavedData saveAndRead() throws IOException {

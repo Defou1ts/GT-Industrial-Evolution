@@ -50,8 +50,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
         long nextUse;
         Join join;
-        Replacement replacement;
-        WeakReference<TileEntity> replacementTile;
+        PendingReplacement replacement;
         Release release;
         MTEIndustrialController.Recovery recovery;
         long confirmUntil;
@@ -311,14 +310,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (now < session.nextUse) return true;
         session.nextUse = now + INTERVAL;
         session.release = null;
-        Replacement pending = session.replacement;
-        WeakReference<TileEntity> pendingTile = session.replacementTile;
+        PendingReplacement pending = session.replacement;
         session.replacement = null;
-        session.replacementTile = null;
         MTEIndustrialController.Recovery recovery = session.recovery;
         session.recovery = null;
         boolean confirming = player.isSneaking() && pending != null
-            && (now <= session.confirmUntil || pending.candidate.pos.equals(pos));
+            && (now <= session.confirmUntil || pending.plan.candidate.pos.equals(pos));
         if (root == null || !diagnostic) session.lastMissing = null;
         if (root != null && !diagnostic) session.selection = null;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
@@ -372,12 +369,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean remove = player.isSneaking();
         if (confirming) {
             // A missed confirmation must not unlink a neighboring block or cover.
-            boolean repaired = pending.candidate.pos.equals(pos) && now <= session.confirmUntil
-                && pendingTile != null
-                && pendingTile.get() == tile
-                && accessibleReplacement(player, stack, selected, pending)
-                && (endpoint ? selected.replaceEndpoint(actor, (NetworkTile) tile, pending)
-                    : sensor && selected.replaceSensor(actor, pos, face, pending));
+            boolean repaired = pending.plan.candidate.pos.equals(pos) && now <= session.confirmUntil
+                && pending.host.get() == tile
+                && pending.sameOrigin(inspectReplacement(player, stack, selected, tile, pending.plan))
+                && (endpoint ? selected.replaceEndpoint(actor, (NetworkTile) tile, pending.plan)
+                    : sensor && selected.replaceSensor(actor, pos, face, pending.plan));
             return tell(player, repaired ? "gtie.tool.replaced" : "gtie.tool.replacement_cancelled");
         }
         if (!remove && endpoint) {
@@ -610,7 +606,6 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.nextUse = now + INTERVAL;
         session.confirmUntil = now + CONFIRM_TICKS;
         session.replacement = null;
-        session.replacementTile = null;
         session.recovery = null;
         session.lastMissing = null;
         Node feed = tile instanceof BaseMetaTileEntity ? selected.missingSensorFeed(actor, node) : null;
@@ -685,29 +680,64 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return tell(player, "gtie.tool.replacement_cancelled");
     }
 
-    private static boolean accessibleReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
-        Replacement offer) {
+    /** Recheck the former site without keeping its chunk or the new host alive. */
+    private static final class PendingReplacement {
+
+        final Replacement plan;
+        final WeakReference<TileEntity> host;
+        final Block origin;
+        final int metadata;
+
+        PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata) {
+            this.plan = plan;
+            this.host = new WeakReference<>(host);
+            this.origin = origin;
+            this.metadata = metadata;
+        }
+
+        boolean sameOrigin(PendingReplacement current) {
+            return current != null && origin == current.origin && metadata == current.metadata;
+        }
+    }
+
+    private static PendingReplacement inspectReplacement(EntityPlayer player, ItemStack stack,
+        MTEIndustrialController selected, TileEntity tile, Replacement offer) {
+        if (offer == null) return null;
         // Switching between one cover and a whole block changes the occupancy of all six faces.
         Pos site = offer.candidate.pos;
         if (offer.changesKind() && (offer.candidate.kind == Kind.SENSOR || offer.previousKind() == Kind.SENSOR)
-            && !editableOnAllSides(player, stack, site)) return false;
-        if (!accessibleJoin(player, stack, selected, site, offer.side, offer.feed)) return false;
+            && !editableOnAllSides(player, stack, site)) return null;
         Node old = offer.movedFrom();
-        // The same cover ID at another position could be a copy. Never infer absence from an unloaded chunk.
-        return old == null || (withinReleaseRange(player, old.pos) && editableOnAllSides(player, stack, old.pos)
-            && selected.missingMember(player.getUniqueID(), old.pos, offer.previousCoverFace(), null) == old);
+        if (old != null && (!withinReleaseRange(player, old.pos) || !editableOnAllSides(player, stack, old.pos)))
+            return null;
+        if (!accessibleJoin(player, stack, selected, site, offer.side, offer.feed)) return null;
+        World world = player.worldObj;
+        if (!world.blockExists(site.x, site.y, site.z) || world.getTileEntity(site.x, site.y, site.z) != tile)
+            return null;
+        if (old == null) return new PendingReplacement(offer, tile, null, 0);
+
+        // A second copy cannot prove the original is gone. Require loaded air or a plain wall at its old face.
+        Pos from = old.pos;
+        if (!world.blockExists(from.x, from.y, from.z)) return null;
+        Block block = world.getBlock(from.x, from.y, from.z);
+        int meta = world.getBlockMetadata(from.x, from.y, from.z);
+        Face face = offer.previousCoverFace();
+        UUID actor = player.getUniqueID();
+        Node reserved = block == Blocks.air ? selected.missingMember(actor, from, face, null)
+            : selected.filledSite(actor, from, face, block, meta);
+        return reserved == old ? new PendingReplacement(offer, tile, block, meta) : null;
     }
 
     private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
         Session session, TileEntity tile, Replacement offer, long now) {
-        if (offer == null || !accessibleReplacement(player, stack, selected, offer)) return false;
-        session.replacement = offer;
-        session.replacementTile = new WeakReference<>(tile);
+        PendingReplacement pending = inspectReplacement(player, stack, selected, tile, offer);
+        if (pending == null) return false;
+        session.replacement = pending;
         session.confirmUntil = now + CONFIRM_TICKS;
         Node old = offer.movedFrom();
         if (old != null) return tell(
             player,
-            "gtie.tool.move_cover",
+            pending.origin == Blocks.air ? "gtie.tool.move_cover" : "gtie.tool.move_wall_cover",
             coordinates(old.pos),
             faceName(
                 ForgeDirection.getOrientation(
