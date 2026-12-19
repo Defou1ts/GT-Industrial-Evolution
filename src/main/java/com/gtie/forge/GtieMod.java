@@ -39,6 +39,7 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStoppedEvent;
+import cpw.mods.fml.common.eventhandler.Event.Result;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -131,6 +132,25 @@ public final class GtieMod {
 
     private static String removalWarning(EditStatus status) {
         return status == EditStatus.UNREADABLE ? "gtie.harvest.unreadable" : "gtie.harvest.unsaved";
+    }
+
+    // Survival harvest is locked while the registry is unreadable. Avoid trapping a new block there.
+    // ItemInWorldManager checks useItem before ItemBlock placement, independently of block activation.
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void protectPlacement(PlayerInteractEvent event) {
+        EntityPlayer player = event.entityPlayer;
+        if (event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK || event.useItem == Result.DENY
+            || !survival(player, event.world)) return;
+        ItemStack stack = player.getHeldItem();
+        if (stack == null) return;
+        Item item = stack.getItem();
+        if (item != Item.getItemFromBlock(dataCable) && item != Item.getItemFromBlock(terminal)
+            && !(item == Item.getItemFromBlock(GregTechAPI.sBlockMachines)
+                && stack.getItemDamage() == MTEIndustrialController.ID))
+            return;
+        if (NetworkSavedData.editStatus(event.world, player.getUniqueID()) != EditStatus.UNREADABLE) return;
+        event.useItem = Result.DENY;
+        player.addChatComponentMessage(new ChatComponentTranslation("gtie.place.unreadable"));
     }
 
     // GT charges the crowbar before onCoverRemoval. Intercept the server interaction before that point.

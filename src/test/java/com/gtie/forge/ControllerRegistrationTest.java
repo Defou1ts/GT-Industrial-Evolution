@@ -106,6 +106,7 @@ public final class ControllerRegistrationTest {
         assertLocalized(
             "gtie.tool.unreadable",
             "gtie.tool.unsaved",
+            "gtie.place.unreadable",
             "gtie.harvest.unreadable",
             "gtie.harvest.unsaved",
             "gtie.save.failed",

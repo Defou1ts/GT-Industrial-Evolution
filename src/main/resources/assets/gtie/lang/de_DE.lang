@@ -16,6 +16,7 @@ gtie.save.failed=GTIE konnte deine Netzwerkänderungen nicht speichern. Bei eine
 gtie.save.recovered=GTIE hat deine ausstehenden Netzwerkänderungen gespeichert.
 gtie.tool.unreadable=GTIE kann das Netzwerkregister nicht lesen. Prüfe die Sicherung, bevor du Verbindungen änderst oder Abdeckungen anbringst.
 gtie.tool.unsaved=Warte auf die Speicherbestätigung von GTIE und wähle den MK I erneut aus. Prüfe Maschinen per Schleich-Rechtsklick.
+gtie.place.unreadable=GTIE kann das Netzwerkregister nicht lesen. Das Gerät bleibt im Inventar. Prüfe die Weltsicherung vor dem Platzieren.
 gtie.harvest.unreadable=Die Ausrüstung bleibt an Ort und Stelle. GTIE kann das Netzwerkregister nicht lesen. Prüfe vor dem Neustart die Sicherung der Welt.
 gtie.harvest.unsaved=Die Ausrüstung bleibt an Ort und Stelle. Warte, bis GTIE das Speichern deiner Netzwerkänderungen bestätigt.
 gtie.harvest.pickaxe=Der Block bleibt stehen. Zum Abbauen brauchst du eine Spitzhacke ab Stufe 1.

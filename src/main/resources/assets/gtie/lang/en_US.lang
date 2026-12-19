@@ -16,6 +16,7 @@ gtie.save.failed=GTIE could not save your network changes. A restart could undo 
 gtie.save.recovered=GTIE saved your pending network changes.
 gtie.tool.unreadable=GTIE cannot read the network registry. Check the backup before changing links or installing covers.
 gtie.tool.unsaved=Wait for GTIE to confirm the save, then select the MK I again. Sneak-right-click a machine to inspect it.
+gtie.place.unreadable=GTIE cannot read the network registry. Placement is paused to keep your equipment in your inventory. Check the world backup.
 gtie.harvest.unreadable=Equipment kept in place. GTIE cannot read the network registry. Check the world backup before restarting.
 gtie.harvest.unsaved=Equipment kept in place. Wait for GTIE to confirm that your network changes have been saved.
 gtie.harvest.pickaxe=Block kept in place. Use a level 1 or better pickaxe to recover it.
