@@ -92,6 +92,14 @@ Use the [cable edges](forge-integration.md#connecting-covers-from-a-cable) to co
 
 Restart a separate verified copy. Check for 23 unique nodes, eight installed covers, all twelve personal completions with unchanged times, the saved tool, spares, selectors and four dust. Restore power and read all eight machines without rebinding. Record any staged ingredients, machines, power or automated interactions separately from owner play.
 
+### Replacing a missing cover with a spare
+
+On dedicated, require `GTIE PASS: spare restored missing cover`. Use a second Macerator beside a working cable. Keep the old sensor slot reserved while its physical cover is absent. Aim at the wrong edge, deny cable access and recreate the reservation with the same UUID between preview and confirmation. In each case require two untouched spares, an empty face and the original slot. A correct attempt leaves one spare, changes only the missing sensor ID and shows no reading until a fresh poll. Check the other machine, terminal, EU and loaded chunk count throughout.
+
+For a saved-world check, back up the stopped [eight-machine network](#expanding-at-a-cable-junction). On an isolated copy simulate an interrupted save by removing only the NORTH cover from one MV Macerator while keeping its registry entry. Check that seven hosts report and the missing row has blank EU. Craft a spare with the saved transceiver, an LV sensor and two steel plates at selector 11. Expect 3,600 EU spent in the LV Assembler. [Fit and reconnect it](forge-integration.md#repairing-an-offline-link). Verify the eighth reading against the physical machine and interrupt power.
+
+Restart a second copy after shutdown. Restore power through copper and compare the eight readings. Check both saves against the backup for 22 unchanged nodes, one replacement UUID on the original face, seven unchanged covers, all twelve personal completion times and no spare or transceiver left over. Verify the source hashes after the run. Record scripted actions and supplied inputs separately from authenticated owner progression.
+
 ### Switch between owned controllers
 
 Run basic Survival in RU, EN and DE. Expect 65 server confirmations per client.

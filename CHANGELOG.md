@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b and NET-004a let you [fit and reconnect a spare Monitoring Cover](docs/forge-integration.md#repairing-an-offline-link) when a save still reserves an empty machine face. Inspect it with the Configuration Tool and confirm with the spare. The tool alone still frees the slot.
 - DEV-001b uses the [official Forge repository](https://maven.minecraftforge.net/) for three legacy Scala libraries so a mirror timeout no longer blocks the Minecraft launcher build. Versions and library contents are unchanged.
 - NET-003b and NET-004a let you [connect several installed Monitoring Covers from one Data Cable](docs/forge-integration.md#connecting-covers-from-a-cable). Use the Configuration Tool on the edge toward a cover, check the directions and confirm on the same edge. Aim at the center to inspect or unlink the cable.
 - NET-003b lets you [restore a cable through a bound terminal, Monitoring Cover or cable junction](docs/forge-integration.md#restoring-a-cable-through-a-bound-device). Confirm the repair with the Configuration Tool to reconnect the cable while keeping the original device. For the diagnosis quest, view the break on a working terminal before repairing it.
