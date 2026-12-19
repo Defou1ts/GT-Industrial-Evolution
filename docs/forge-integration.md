@@ -268,6 +268,12 @@ If the registry still remembers the original MK I, start with the replacement co
 
 Only the replacement tile adopts the offline network UUID. It keeps its own GT buffer and switch state. The occupied position blocks input even before the first tick. On the next enabled tick the usual bounded checks reconnect matching devices. New readings require power. No device is granted, no chunk is forced and no new save format is needed.
 
+### Starting a blocked MK I
+
+After an interrupted save the registry may still list a Data Cable or Industrial Terminal where you now have an MK I. Back up the stopped world. Leave the new controller wired and enabled. With the Configuration Tool, select the original MK I that still counts the missing device. Right-click the blocked MK I. Check the device type and coordinates, then sneak-right-click the same face within 200 ticks. This releases only that offline link. The new controller keeps its own UUID and buffer. It starts a separate network on its next eligible tick. No item or EU is refunded.
+
+The [server check](qa.md#starting-a-separate-mk-i) requires both owned controllers to be loaded, the original selection to be editable and all six sides of the new MK I to be editable. A different machine, UUID, link, face or owner cancels the confirmation. A known UUID, a live link or a sensor reservation prevents this operation. The [recovery of an offline controller](#repairing-an-offline-link) still restores its original network.
+
 ### Removal during save failures
 
 In Survival the server checks registry health before a player harvests a Data Cable, Industrial Terminal, MK I or an owned GT machine with a Monitoring Cover. If an existing registry cannot be read, the server cancels the break even on a discharged MK I. Changing stance cannot confirm it. Preserve a complete backup and check the world before restarting. A new world with no registry file still permits normal removal.

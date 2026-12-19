@@ -741,6 +741,12 @@ The first process leaves the machine disabled with 8176 EU and records the IDs o
 
 The plain `save` run also backs up the five declarations, removes the old MK I normally, restores just the test registry and places a fresh MK I. Require zero inherited EU, locked input before the first tick, cancellation on a neighboring terminal and denial after an owner change. After confirmation, all five nodes must rejoin. The fixture supplies 64 MV packets and checks 8176 EU and a fresh macerator reading. It reinstalls the separate diagnostic cover and records its new UUID. Require `GTIE PASS: replacement MK I`. Cold `restore` must match the original network UUID and verify the installed devices again.
 
+#### Starting a separate MK I
+
+In the dedicated `save` run, `StaleLinkSmoke` stages a missing cable under a second MK I. Require zero input before the first tick and while blocked. With the original controller selected, test a missed confirmation on its live terminal, another face, denied NORTH access, changed ownership and a declaration changed to a terminal with the same UUID. None may free the slot. Confirm the fresh terminal preview. Require a saved one-node network with the new MK I's own UUID, five unchanged original nodes and one accepted 128 EU test packet after startup. Check for `GTIE PASS: separate MK I` and the subsequent replacement controller result.
+
+On a separate copy of a stopped Survival world, use a staged offline cable reservation and [physical MV power](#physical-mv-power). Keep the new MK I connected for at least 60 ticks. Require zero EU and no power event while blocked. Select the original MK I, inspect the blocked one and confirm on the same face using the client. Require the localized cable coordinates and separate network warning. Check five packets, 39 paid ticks, 6 EU remaining and 2122 EU at the source. Cold-start a copy and compare tile and registry UUIDs, inventories, drops, energy and BQ completion times. Record staged equipment and dev client results separately from owner login and Survival crafting.
+
 #### Survival placement with an unreadable registry
 
 Use two verified copies of a stopped Survival save. Truncate only the first copy's registry to eight bytes. On each client, right-click stone supports with named stacks of two Data Cables, Industrial Terminals, MK I controllers and ordinary GT MV battery buffers. Use the actual client item controller and check [placement protection](forge-integration.md#placing-equipment-in-survival) after the server replies.

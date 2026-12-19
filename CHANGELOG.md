@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b and NET-003b let you [start a blocked MK I](docs/forge-integration.md#starting-a-blocked-mk-i) in place. Select the original controller and confirm removal of the missing cable or terminal link. The new MK I keeps its own identity and starts a separate network.
 - DATA-001b and NET-003b [keep equipment in your inventory](docs/forge-integration.md#placing-equipment-in-survival) when the server cannot read the network registry. This protects the MK I, Data Cable and Industrial Terminal from getting stuck in the world.
 - DATA-001b and NET-002b [pause first startup](docs/forge-integration.md#first-startup-after-a-failed-save) when GTIE cannot save your network changes. A new MK I waits without drawing EU. Leave it enabled and wired for automatic startup after recovery. Existing networks keep running.
 - DATA-001b [pauses link edits](docs/forge-integration.md#configuration-tool-during-save-failures) after a failed save. You can still inspect machines. GTIE keeps spare covers in your inventory and clears pending confirmations. Select the MK I again after the save succeeds.
