@@ -309,7 +309,7 @@ public final class ToolSmoke {
             checkLinkedFaces();
             return false;
         }
-        if (ticks == 53 && ++branchStep <= 40) {
+        if (ticks == 53 && ++branchStep <= 100) {
             checkBranchRepair(branchStep);
             return false;
         }
@@ -3727,7 +3727,77 @@ public final class ToolSmoke {
         }
     }
 
+    private void checkEdgeRepair(int step) {
+        UUID actor = owner.getUniqueID();
+        Pos first = new Pos(world.provider.dimensionId, x + 1, Y, z - 1);
+        Pos last = new Pos(world.provider.dimensionId, x + 2, Y, z - 1);
+        DataCableTile feed = DataCableTile.loadedAt(world, x, Y, z - 1);
+        DataCableTile a = DataCableTile.loadedAt(world, first.x, Y, first.z);
+        DataCableTile b = DataCableTile.loadedAt(world, last.x, Y, last.z);
+        long eu = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        ItemStack tool = owner.getHeldItem()
+            .copy();
+        if (step <= 7 && step % 2 == 1) {
+            expect(State.DISCONNECTED);
+            clickAt(owner, x, z - 1, false, "gtie.tool.edge_pair", .875F, .5F);
+            require(
+                java.util.Arrays.equals(
+                    owner.args,
+                    new Object[] { first.x + " " + Y + " " + first.z, last.x + " " + Y + " " + last.z }),
+                "ordered repair from live feed");
+            if (step == 3) require(root.bindCable(actor, first), "independent shorter path");
+        } else if (step == 2 || step == 4 || step == 6) {
+            if (step == 2) owner.protectedBlock = far.node().pos;
+            clickAt(owner, x, z - 1, true, "gtie.tool.join_cancelled", step == 6 ? .5F : .875F, .5F);
+            owner.protectedBlock = null;
+            if (step == 4)
+                require(a.boundTo(actor, root) && root.unbindCable(actor, first), "preserve independent bind");
+        } else if (step == 8 || step == 9) {
+            clickAt(owner, x, z - 1, true, step == 8 ? "gtie.tool.pair_restored" : null, .875F, .5F);
+            if (step == 8) require(snapshot().reading == null, "wait for fresh pair poll");
+            else expect(State.IDLE);
+        } else if (step == 10) {
+            require(root.unbindCable(actor, last), "single break");
+        } else if (step == 11) {
+            expect(State.DISCONNECTED);
+            clickAt(owner, x + 1, z - 1, false, "gtie.tool.edge_repair", .875F, .5F);
+            require(
+                owner.args.length == 1 && owner.args[0].equals(last.x + " " + Y + " " + last.z),
+                "single repair from feed");
+        } else if (step == 12 || step == 13) {
+            clickAt(owner, x + 1, z - 1, true, step == 12 ? "gtie.tool.restored" : null, .875F, .5F);
+            if (step == 12) require(snapshot().reading == null, "wait for fresh single poll");
+        } else {
+            expect(State.IDLE);
+            require(snapshot().tick == GtieMod.TELEMETRY.tick(), "fresh after edge repair");
+            System.out.println(
+                "GTIE PASS: live edge restored two cables then one, protected branch, shortened route and missed edge cancelled");
+        }
+        boolean joined = step == 8 || step == 9 || step >= 12;
+        boolean firstBound = step == 3 || step >= 8;
+        require(
+            feed.boundTo(actor, root) && feed.connected()
+                && far.binding() == farBinding
+                && branch.binding() == branchBinding
+                && sensorId.equals(cover().nodeId())
+                && a.boundTo(actor, root) == firstBound
+                && b.boundTo(actor, root) == joined
+                && branch.connected() == joined
+                && root.freeSlots(actor).cables == 254 - (firstBound ? 1 : 0) - (joined ? 1 : 0),
+            "feed and branch membership " + step);
+        require(
+            eu == controller.getStoredEU() && chunks == world.getChunkProvider()
+                .getLoadedChunkCount() && ItemStack.areItemStacksEqual(tool, owner.getHeldItem()),
+            "no forced loads, EU or item cost");
+    }
+
     private void checkBranchRepair(int step) {
+        if (step > 40 && step < 100) {
+            if (step % 4 == 0) checkEdgeRepair((step - 40) / 4);
+            return;
+        }
         UUID actor = owner.getUniqueID();
         if (step == 1) {
             place(new ItemStack(GtieMod.terminal), x + 2, z + 1);
@@ -3810,7 +3880,7 @@ public final class ToolSmoke {
         } else if (step == 36) {
             click(owner, x + 2, true, "gtie.tool.pair_restored");
             require(far.connected() && snapshot().reading == null, "junction waits for poll");
-        } else if (step == 28 || step == 40) {
+        } else if (step == 28 || step == 40 || step == 100) {
             expect(State.IDLE);
             IndustrialNetwork.FreeSlots free = root.freeSlots(actor);
             require(
@@ -3823,13 +3893,14 @@ public final class ToolSmoke {
                     && free.sensors == 31
                     && free.terminals == 3,
                 "same cable, terminal and sensor after bypass repair");
-            if (step == 28) {
+            if (step == 28 || step == 40) {
+                if (step == 40) System.out
+                    .println("GTIE PASS: two cables restored from bound junction, original terminal and sensor");
                 for (int i = 1; i <= 2; i++) require(
                     root.unbindCable(actor, new Pos(world.provider.dimensionId, x + i, Y, z - 1)),
                     "reopen both joins");
                 return;
             }
-            System.out.println("GTIE PASS: two cables restored from bound junction, original terminal and sensor");
             place(new ItemStack(GtieMod.dataCable), x + 1);
             near = DataCableTile.loadedAt(world, x + 1, Y, z);
             require(

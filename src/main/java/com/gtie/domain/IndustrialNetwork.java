@@ -593,6 +593,29 @@ public final class IndustrialNetwork {
         return false;
     }
 
+    /** From a selected cable port, identify a single disconnected member without advancing traversal. */
+    public Node repairTarget(UUID actor, Node feed, Face input, Node first, Node last) {
+        if (feed == null || feed.kind != Kind.CABLE
+            || cableFeed(actor, first, input) != feed
+            || !singleInput(first, input)
+            || !hasRoom(Kind.CABLE)) return null;
+        if (last != null) {
+            // A shorter repair must never silently become a two-cable operation, even across a denied face.
+            if (last.kind != Kind.CABLE || !canInsert(last)
+                || freeSlots(actor).cables < 2
+                || portToNewCable(last, first) == null
+                || reachesSplit(actor, first, input, (side, node) -> true)) return null;
+        }
+        Node end = null;
+        for (Face side : Face.values()) {
+            Node neighbor = reciprocalNeighbor(last == null ? first : last, side);
+            if (!confirmedSplit(actor, neighbor)) continue;
+            if (end != null) return null;
+            end = neighbor;
+        }
+        return end;
+    }
+
     /** The tool has verified both ends of the middle join. Never recommend a redundant first cable. */
     public boolean reconnectsThrough(UUID actor, Node first, Face input, Node last,
         BiPredicate<Face, Node> accessible) {

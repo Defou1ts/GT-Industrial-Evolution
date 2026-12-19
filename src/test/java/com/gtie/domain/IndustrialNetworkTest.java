@@ -115,6 +115,69 @@ public final class IndustrialNetworkTest {
             "Both samples within one full sweep");
     }
 
+    private static void repairFromFeed() {
+        UUID actor = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(actor, root);
+        Node feed = node(Kind.CABLE, 1, 64, 0, 63);
+        Node first = node(Kind.CABLE, 2, 64, 0, 63);
+        Node last = node(Kind.CABLE, 3, 64, 0, 63);
+        Node sensor = node(Kind.SENSOR, 4, 64, 0, Face.WEST.mask());
+        Node direct = node(Kind.TERMINAL, 2, 65, 0, 63);
+        Node extra = node(Kind.CABLE, 3, 65, 0, 63);
+        Face input = Face.WEST;
+        for (Node member : Arrays.asList(feed, sensor)) {
+            n.bind(actor, member);
+            n.setLoaded(member.id, true);
+        }
+        check(n.repairTarget(actor, feed, input, first, last) == null, "Wait for complete traversal");
+        n.beginTopologyTick(1);
+        int initial = edits[0];
+        check(
+            n.repairTarget(actor, feed, input, first, null) == null
+                && n.repairTarget(actor, feed, input, first, last) == sensor,
+            "Two wires reach the covered face");
+        check(
+            n.repairTarget(UUID.randomUUID(), feed, input, first, last) == null
+                && n.repairTarget(actor, new Node(feed.id, feed.kind, feed.pos, feed.faces), input, first, last) == null
+                && n.repairTarget(actor, feed, Face.EAST, first, last) == null
+                && n.repairTarget(actor, feed, input, first, new Node(first.id, last.kind, last.pos, 63)) == null
+                && n.repairTarget(actor, feed, input, first, node(Kind.CABLE, 3, 64, 0, input.mask())) == null
+                && edits[0] == initial
+                && registry.available(first)
+                && registry.available(last),
+            "Private read-only port");
+        n.bind(actor, extra);
+        n.setLoaded(extra.id, true);
+        n.beginTopologyTick(2);
+        check(n.repairTarget(actor, feed, input, first, last) == null, "Ambiguous destination");
+        n.setLoaded(extra.id, false);
+        n.beginTopologyTick(3);
+        check(n.repairTarget(actor, feed, input, first, last) == null, "Pending cable");
+        n.unbind(actor, extra.id);
+        n.bind(actor, direct);
+        n.setLoaded(direct.id, true);
+        n.beginTopologyTick(4);
+        check(
+            n.repairTarget(actor, feed, input, first, null) == direct
+                && n.repairTarget(actor, feed, input, first, last) == null,
+            "Shorter route takes priority");
+        n.unbind(actor, direct.id);
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT - 2; i++) {
+            Node spare = node(Kind.CABLE, i, 90, 0, 63);
+            n.bind(actor, spare);
+            n.setLoaded(spare.id, true);
+        }
+        n.beginTopologyTick(5);
+        check(
+            n.freeSlots(actor).cables == 1 && n.repairTarget(actor, feed, input, first, last) == null
+                && registry.available(first)
+                && registry.available(last),
+            "No half repair with only one slot");
+    }
+
     private static void restoreCablePair() {
         UUID actor = UUID.randomUUID(), visitor = UUID.randomUUID();
         int[] edits = { 0 };
@@ -4135,6 +4198,7 @@ public final class IndustrialNetworkTest {
         coversFromJunction();
         bindViaCable();
         bindViaPair();
+        repairFromFeed();
         restoreCablePair();
         emptyCableSites();
         liveCables();

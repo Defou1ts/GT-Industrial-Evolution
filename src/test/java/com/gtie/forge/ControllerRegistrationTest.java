@@ -178,6 +178,8 @@ public final class ControllerRegistrationTest {
             "gtie.tool.joined",
             "gtie.tool.replace_from_device",
             "gtie.tool.repair_device",
+            "gtie.tool.edge_repair",
+            "gtie.tool.edge_pair",
             "gtie.tool.restore_pair",
             "gtie.tool.pair_restored",
             "gtie.tool.restored",

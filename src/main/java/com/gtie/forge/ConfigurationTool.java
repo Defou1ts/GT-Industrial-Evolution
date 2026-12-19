@@ -150,6 +150,46 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
     }
 
+    /** The clicked member stays connected. Only the intervening cables change binding. */
+    private static final class EdgeRepair extends Join {
+
+        final Face input;
+        final Node first, last, end;
+        final WeakReference<DataCableTile> upstream, downstream;
+        final WeakReference<TileEntity> destination;
+        final WeakReference<MonitoringCover> cover;
+
+        EdgeRepair(Node feed, DataCableTile wire, Face input, DataCableTile first, DataCableTile last, Node end,
+            TileEntity destination, MonitoringCover cover) {
+            super(feed, wire, last == null ? "gtie.tool.restored" : "gtie.tool.pair_restored");
+            this.input = input;
+            this.first = first.node();
+            this.last = last == null ? null : last.node();
+            this.end = end;
+            this.upstream = new WeakReference<>(first);
+            this.downstream = new WeakReference<>(last);
+            this.destination = new WeakReference<>(destination);
+            this.cover = new WeakReference<>(cover);
+        }
+
+        @Override
+        boolean confirm(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, TileEntity tile,
+            ForgeDirection face) {
+            EdgeRepair current = previewEdge(player, stack, selected, (DataCableTile) tile, face);
+            if (current == null || current.target != target
+                || current.input != input
+                || current.end != end
+                || destination.get() != current.destination.get()
+                || cover.get() != current.cover.get()
+                || !first.matches(current.first)
+                || upstream.get() != current.upstream.get()
+                || downstream.get() != current.downstream.get()) return false;
+            UUID actor = player.getUniqueID();
+            if (last == null) return current.last == null && selected.bindCable(actor, first.pos);
+            return last.matches(current.last) && selected.restoreCablePair(actor, first, last, input, target, end);
+        }
+    }
+
     /** The session retains no host, cover or world strongly while waiting for a second use. */
     private static final class CoverJoin extends Join {
 
@@ -240,6 +280,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 boolean joined = now <= previous.confirmUntil && tile != null
                     && tile == offer.host.get()
                     && offer.target.pos.equals(pos)
+                    && (!(offer instanceof EdgeRepair) || face != clicked)
                     && editable(player, world, pos, side, stack)
                     && validSelection(player, stack, previous, selected)
                     && offer.confirm(player, stack, selected, tile, face);
@@ -338,9 +379,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
             NetworkTile member = (NetworkTile) tile;
             if (member.boundTo(actor, selected)) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
-                if (member instanceof DataCableTile && face != clicked
-                    && member.connected()
-                    && offerCovers(player, stack, session, (DataCableTile) member, face)) return true;
+                if (member instanceof DataCableTile && face != clicked && member.connected()) {
+                    DataCableTile wire = (DataCableTile) member;
+                    if (offerEdgeRepair(player, stack, selected, session, wire, face)
+                        || offerCovers(player, stack, session, wire, face)) return true;
+                }
                 IChatComponent message = linkMessage(player, stack, selected, member);
                 if (member instanceof DataCableTile) appendCableLinks(message, player, stack, selected, member);
                 if (!member.connected()) offerRepair(
@@ -895,6 +938,56 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return terminal && tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
     }
 
+    private static boolean offerEdgeRepair(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        Session session, DataCableTile wire, ForgeDirection edge) {
+        EdgeRepair repair = previewEdge(player, stack, selected, wire, edge);
+        if (repair == null) return false;
+        session.join = repair;
+        session.confirmUntil = player.worldObj.getTotalWorldTime() + CONFIRM_TICKS;
+        String first = coordinates(repair.first.pos);
+        return repair.last == null ? tell(player, "gtie.tool.edge_repair", first)
+            : tell(player, "gtie.tool.edge_pair", first, coordinates(repair.last.pos));
+    }
+
+    private static EdgeRepair previewEdge(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        DataCableTile wire, ForgeDirection edge) {
+        UUID actor = player.getUniqueID();
+        if (edge == ForgeDirection.UNKNOWN || !wire.boundTo(actor, selected)) return null;
+        IndustrialNetwork network = wire.network();
+        Node feed = network.node(wire.nodeId());
+        Node first = unboundNeighbor(player, stack, feed, edge, true);
+        if (first == null) return null;
+        Face input = Face.values()[edge.getOpposite()
+            .ordinal()];
+        Node last = null;
+        Node end = network.repairTarget(actor, feed, input, first, null);
+        if (end == null) {
+            last = adjacentCable(player, stack, first);
+            if (last == null) return null;
+            end = network.repairTarget(actor, feed, input, first, last);
+        }
+        if (end == null || !withinReleaseRange(player, end.pos) || !editableOnAllSides(player, stack, end.pos))
+            return null;
+        // Run all edit hooks before resolving the actual cables. A hook on the far wire may change the first.
+        if (!canEditWire(player, stack, first) || last != null && !canEditWire(player, stack, last)) return null;
+        DataCableTile upstream = looseWire(player, first);
+        DataCableTile downstream = last == null ? null : looseWire(player, last);
+        if (upstream == null || last != null && downstream == null
+            || !wire.boundTo(actor, selected)
+            || network.repairTarget(actor, feed, input, first, last) != end) return null;
+        World world = player.worldObj;
+        Pos pos = end.pos;
+        if (!world.blockExists(pos.x, pos.y, pos.z)) return null;
+        TileEntity destination = world.getTileEntity(pos.x, pos.y, pos.z);
+        MonitoringCover cover = null;
+        if (end.kind == Kind.SENSOR) {
+            cover = selected.boundCover(actor, end);
+            if (cover == null) return null;
+        } else if (!(destination instanceof NetworkTile)
+            || boundTarget(actor, selected, destination, pos, edge.getOpposite()) != end) return null;
+        return new EdgeRepair(feed, wire, input, upstream, downstream, end, destination, cover);
+    }
+
     private static CoverJoin collectCovers(EntityPlayer player, ItemStack stack, DataCableTile wire,
         ForgeDirection edge) {
         UUID actor = player.getUniqueID();
@@ -969,8 +1062,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     /** Neither hidden wire has its own click event. Require reach and every editable side on both uses. */
     private static DataCableTile looseWire(EntityPlayer player, ItemStack stack, Node cable) {
+        return canEditWire(player, stack, cable) ? looseWire(player, cable) : null;
+    }
+
+    private static boolean canEditWire(EntityPlayer player, ItemStack stack, Node cable) {
+        return withinReleaseRange(player, cable.pos) && editableOnAllSides(player, stack, cable.pos);
+    }
+
+    private static DataCableTile looseWire(EntityPlayer player, Node cable) {
         Pos pos = cable.pos;
-        if (!withinReleaseRange(player, pos) || !editableOnAllSides(player, stack, pos)) return null;
         DataCableTile wire = DataCableTile.loadedAt(player.worldObj, pos.x, pos.y, pos.z);
         return wire != null && wire.binding() == null
             && wire.ownedBy(player.getUniqueID())
