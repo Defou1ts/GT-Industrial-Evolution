@@ -1,6 +1,8 @@
 package com.gtie.forge;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -45,7 +47,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
     private static final class Session {
 
         long nextUse;
-        CableJoin join;
+        Join join;
         Replacement replacement;
         WeakReference<TileEntity> replacementTile;
         Release release;
@@ -57,22 +59,82 @@ public final class ConfigurationTool extends ServerInteractionItem {
         WeakReference<MTEIndustrialController> selection;
     }
 
-    private static final class CableJoin {
+    private abstract static class Join {
 
-        final Node target, cable, feed;
-        final Face input;
-        final WeakReference<TileEntity> host, wire;
-        final boolean repair;
+        final Node target;
+        final WeakReference<TileEntity> host;
+        final String success;
         boolean consumed;
 
-        CableJoin(Node target, Node cable, Node feed, Face input, TileEntity host, TileEntity wire, boolean repair) {
-            this.repair = repair;
+        Join(Node target, TileEntity host, String success) {
             this.target = target;
+            this.host = new WeakReference<>(host);
+            this.success = success;
+        }
+
+        abstract boolean confirm(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+            TileEntity tile, ForgeDirection face);
+    }
+
+    private static final class CableJoin extends Join {
+
+        final Node cable, feed;
+        final Face input;
+        final WeakReference<TileEntity> wire;
+        final boolean repair;
+
+        CableJoin(Node target, Node cable, Node feed, Face input, TileEntity host, TileEntity wire, boolean repair) {
+            super(target, host, repair ? "gtie.tool.restored" : "gtie.tool.joined");
+            this.repair = repair;
             this.cable = cable;
             this.feed = feed;
             this.input = input;
-            this.host = new WeakReference<>(host);
             this.wire = new WeakReference<>(wire);
+        }
+
+        @Override
+        boolean confirm(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, TileEntity tile,
+            ForgeDirection face) {
+            return confirmJoin(player, stack, selected, tile, face, this);
+        }
+    }
+
+    /** The session retains no host, cover or world strongly while waiting for a second use. */
+    private static final class CoverJoin extends Join {
+
+        final ForgeDirection edge;
+        final List<Node> sensors = new ArrayList<>();
+        final List<WeakReference<MonitoringCover>> covers = new ArrayList<>();
+
+        CoverJoin(Node cable, DataCableTile tile, ForgeDirection edge) {
+            super(cable, tile, "gtie.tool.covers_bound");
+            this.edge = edge;
+        }
+
+        @Override
+        boolean confirm(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, TileEntity tile,
+            ForgeDirection face) {
+            DataCableTile wire = (DataCableTile) tile;
+            UUID actor = player.getUniqueID();
+            if (edge != face || !wire.boundTo(actor, selected)) return false;
+            CoverJoin current = collectCovers(player, stack, wire, face);
+            if (current == null || current.target != target || current.sensors.size() != sensors.size()) return false;
+            // Finish all edit hooks before checking the actual installed objects one last time.
+            List<MonitoringCover> live = new ArrayList<>();
+            for (int i = 0; i < sensors.size(); i++) {
+                Node sensor = sensors.get(i);
+                if (!sensor.matches(current.sensors.get(i))) return false;
+                MonitoringCover cover = GtTelemetryAdapter.looseCover(player.worldObj, actor, sensor);
+                if (cover == null || covers.get(i)
+                    .get() != cover) return false;
+                live.add(cover);
+            }
+            if (!wire.boundTo(actor, selected)) return false;
+            IndustrialNetwork network = wire.network();
+            if (!network.bindCovers(actor, target, sensors)) return false;
+            for (int i = 0; i < live.size(); i++) live.get(i)
+                .attach(network, sensors.get(i));
+            return true;
         }
     }
 
@@ -111,7 +173,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Session previous = sessions.get(player);
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
         if (previous != null && previous.join != null) {
-            CableJoin offer = previous.join;
+            Join offer = previous.join;
             long now = world.getTotalWorldTime();
             if (player.isSneaking()
                 && (offer.target.pos.equals(pos) || !offer.consumed && now <= previous.confirmUntil)) {
@@ -124,9 +186,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     && offer.target.pos.equals(pos)
                     && editable(player, world, pos, side, stack)
                     && validSelection(player, stack, previous, selected)
-                    && confirmJoin(player, stack, selected, tile, face, offer);
+                    && offer.confirm(player, stack, selected, tile, face);
                 if (!joined) return tell(player, "gtie.tool.join_cancelled");
-                return tell(player, offer.repair ? "gtie.tool.restored" : "gtie.tool.joined");
+                return tell(player, offer.success);
             }
             if (now < previous.nextUse && offer.target.pos.equals(pos)) return true;
             previous.join = null;
@@ -220,6 +282,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
             NetworkTile member = (NetworkTile) tile;
             if (member.boundTo(actor, selected)) {
                 if (!selected.topologyReady()) return tell(player, "gtie.tool.updating");
+                if (member instanceof DataCableTile && face != clicked
+                    && member.connected()
+                    && offerCovers(player, stack, session, (DataCableTile) member, face)) return true;
                 IChatComponent message = linkMessage(player, stack, selected, member);
                 if (member instanceof DataCableTile) appendCableLinks(message, player, stack, selected, member);
                 if (!member.connected()) offerRepair(
@@ -348,6 +413,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                     return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }
+        // A lost edge preview (for example after reconnect) must not detach the entire branch.
+        if (remove && tile instanceof DataCableTile && face != clicked) return tell(player, "gtie.tool.cable_center");
         return tell(player, remove && selected.unbindCable(actor, pos) ? "gtie.tool.unbound" : "gtie.tool.rejected");
     }
 
@@ -696,6 +763,48 @@ public final class ConfigurationTool extends ServerInteractionItem {
             coordinates(first.pos),
             coordinates(last.pos));
         return terminal && tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
+    }
+
+    private static CoverJoin collectCovers(EntityPlayer player, ItemStack stack, DataCableTile wire,
+        ForgeDirection edge) {
+        UUID actor = player.getUniqueID();
+        IndustrialNetwork network = wire.network();
+        Node cable = network.node(wire.nodeId());
+        if (network.towardController(actor, cable) == null) return null;
+        CoverJoin group = new CoverJoin(cable, wire, edge);
+        boolean aimed = false;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if ((cable.faces & side.flag) == 0) continue;
+            Pos pos = adjacent(cable.pos, side);
+            if (!withinReleaseRange(player, pos)) continue;
+            Node sensor = GtTelemetryAdapter.sensorFacingCable(player.worldObj, actor, pos, side.getOpposite());
+            if (sensor == null || !editable(player, player.worldObj, cable.pos, side.ordinal(), stack)
+                || !editableOnAllSides(player, stack, pos)
+                || !NetworkSavedData.unreserved(player.worldObj, sensor)) continue;
+            MonitoringCover cover = GtTelemetryAdapter.looseCover(player.worldObj, actor, sensor);
+            if (cover == null) continue;
+            group.sensors.add(sensor);
+            group.covers.add(new WeakReference<>(cover));
+            if (side == edge) aimed = true;
+        }
+        return aimed && network.canBindCovers(actor, cable, group.sensors) ? group : null;
+    }
+
+    private static boolean offerCovers(EntityPlayer player, ItemStack stack, Session session, DataCableTile wire,
+        ForgeDirection edge) {
+        CoverJoin group = collectCovers(player, stack, wire, edge);
+        if (group == null) return false;
+        IChatComponent ports = null;
+        for (Node sensor : group.sensors) {
+            ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces))
+                .getOpposite();
+            if (ports == null) ports = faceName(side);
+            else ports.appendText(", ")
+                .appendSibling(faceName(side));
+        }
+        session.join = group;
+        session.confirmUntil = player.worldObj.getTotalWorldTime() + CONFIRM_TICKS;
+        return tell(player, "gtie.tool.cover_group", group.sensors.size(), ports);
     }
 
     /** Keep the original break report. Only offer a cable that reaches this exact live declaration. */

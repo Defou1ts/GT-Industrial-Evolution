@@ -441,6 +441,37 @@ public final class IndustrialNetwork {
         return true;
     }
 
+    /** Check every installed face against the same completed traversal before claiming any slot. */
+    public boolean canBindCovers(UUID actor, Node cable, List<Node> covers) {
+        if (!inspectableCable(actor, cable) || node(cable.id) != cable
+            || !reachable.contains(cable.id)
+            || covers == null
+            || covers.size() > Face.values().length
+            || !hasRoom(Kind.SENSOR, covers.size())) return false;
+        int sides = 0;
+        Set<UUID> ids = new HashSet<>();
+        for (Node sensor : covers) {
+            if (sensor == null || sensor.kind != Kind.SENSOR
+                || (sides & sensor.faces) != 0
+                || !ids.add(sensor.id)
+                || !canInsert(sensor)) return false;
+            Face towardWire = Face.values()[Integer.numberOfTrailingZeros(sensor.faces)];
+            if (reciprocalNeighbor(sensor, towardWire) != cable) return false;
+            sides |= sensor.faces;
+        }
+        return true;
+    }
+
+    /** The server has verified the live hosts, owners and cover instances. Never partially wire a junction. */
+    public boolean bindCovers(UUID actor, Node cable, List<Node> covers) {
+        if (!canBindCovers(actor, cable, covers)) return false;
+        for (Node sensor : covers) {
+            insert(sensor);
+            setLoaded(sensor.id, true);
+        }
+        return true;
+    }
+
     /** Confirm a single new cable and one endpoint. Validate both reservations before changing either. */
     public boolean bindViaCable(UUID actor, UUID placedBy, UUID endpointOwner, Node cable, Face input, Node feed,
         Node endpoint) {

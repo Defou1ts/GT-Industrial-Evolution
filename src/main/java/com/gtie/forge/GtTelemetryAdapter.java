@@ -86,6 +86,15 @@ final class GtTelemetryAdapter implements TelemetryPort {
         return sensorAt(machine, pos, side);
     }
 
+    static MonitoringCover looseCover(World world, UUID actor, Node sensor) {
+        ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
+        IGregTechTileEntity machine = ownedMachine(world, sensor.pos, actor);
+        if (machine == null || machine.getMetaTileEntity() instanceof MTEIndustrialController
+            || !sensor.id.equals(installedId(machine, side))) return null;
+        MonitoringCover cover = (MonitoringCover) machine.getCoverAtSide(side);
+        return cover.loose() ? cover : null;
+    }
+
     private static Node sensorAt(IGregTechTileEntity machine, Pos pos, ForgeDirection side) {
         UUID id = installedId(machine, side);
         return id == null ? null : new Node(id, Kind.SENSOR, pos, side.flag);

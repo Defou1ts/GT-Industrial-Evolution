@@ -320,14 +320,15 @@ public final class ToolSmoke {
             if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 372) {
+        if (ticks == 53 && ++controllerStep <= 448) {
             if (controllerStep <= 76) checkOtherController(controllerStep);
             else if (controllerStep <= 136) checkControllerSwitch(controllerStep - 76);
             else if (controllerStep % 4 == 0) {
                 if (controllerStep <= 204) checkBridge((controllerStep - 136) / 4);
                 else if (controllerStep <= 244) checkCableJoin((controllerStep - 204) / 4);
                 else if (controllerStep <= 320) checkCableRepair((controllerStep - 244) / 4);
-                else checkFullController((controllerStep - 320) / 4);
+                else if (controllerStep <= 396) checkCoverGroup((controllerStep - 320) / 4);
+                else checkFullController((controllerStep - 396) / 4);
             }
             return false;
         }
@@ -2649,6 +2650,77 @@ public final class ToolSmoke {
                 && sensorId.equals(cover().nodeId())
                 && network.node(branch.node().id) == originalTerminal,
             "original bindings throughout repair");
+    }
+
+    private void checkCoverGroup(int step) {
+        UUID actor = owner.getUniqueID();
+        Pos north = new Pos(world.provider.dimensionId, x + 2, Y, z - 1);
+        if (step == 1) {
+            require(root.unbindSensor(actor, sensorPos(), WEST), "release WEST");
+            place(ItemList.Machine_MV_Macerator.get(1L), north.x, north.z);
+            return;
+        }
+        BaseMetaTileEntity second = (BaseMetaTileEntity) world.getTileEntity(north.x, Y, north.z);
+        if (step == 2) click(owner, x + 2, false, "gtie.tool.link_ok");
+        if (step == 3) click(owner, x + 2, true, "gtie.tool.cable_center", 0.875F, 0.5F);
+        if (step < 7) return;
+        if (step == 7) {
+            second.setFrontFacing(WEST);
+            ItemStack item = new ItemStack(GtieMod.monitoringCover);
+            CoverPlacer placer = CoverRegistry.getCoverPlacer(item);
+            require(placer.isCoverPlaceable(SOUTH, item, second), "second cover facing cable");
+            placer.placeCover(owner, item, second, SOUTH);
+        }
+        MonitoringCover extra = (MonitoringCover) second.getCoverAtSide(SOUTH);
+        long charge = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        if (step == 8 || step == 10 || step == 12 || step == 14 || step == 16) {
+            if (step == 10) owner.protectedBlock = north;
+            click(owner, x + 2, false, "gtie.tool.cover_group", 0.875F, 0.5F);
+            owner.protectedBlock = null;
+            String json = IChatComponent.Serializer.func_150696_a(owner.message);
+            require(
+                owner.args[0].equals(step == 10 ? 1 : 2) && json.contains("gtie.tool.face.5")
+                    && json.contains("gtie.tool.face.2") == (step != 10),
+                "only authorized ports");
+        } else if (step == 9 || step == 11 || step == 13 || step == 15) {
+            if (step == 9) owner.protectedBlock = north;
+            if (step == 15) {
+                require(second.detachCover(SOUTH) != null, "replace cover");
+                ItemStack item = new ItemStack(GtieMod.monitoringCover);
+                CoverRegistry.getCoverPlacer(item)
+                    .placeCover(owner, item, second, SOUTH);
+                require(second.getCoverAtSide(SOUTH) != extra, "new cover instance");
+            }
+            click(owner, x + 2, true, "gtie.tool.join_cancelled", step == 13 ? 0.5F : 0.875F, 0.5F);
+            owner.protectedBlock = null;
+        } else if (step == 17 || step == 18) {
+            click(owner, x + 2, true, step == 17 ? "gtie.tool.covers_bound" : null, 0.875F, 0.5F);
+        }
+        require(
+            controller.getStoredEU() == charge && chunks == world.getChunkProvider()
+                .getLoadedChunkCount() && far.boundTo(actor, root) && branch.binding() == branchBinding,
+            "stable junction and budget");
+        if (step < 17) require(
+            snapshot() == null && root.freeSlots(actor).sensors == 32 && extra.loose() && cover().loose(),
+            "no partial bind");
+        if (step == 19) {
+            expect(State.IDLE);
+            Snapshot live = root.sensorSnapshot(actor, extra.nodeId());
+            require(
+                live != null && live.state == State.IDLE
+                    && live.reading.storedEU == second.getStoredEU()
+                    && root.freeSlots(actor).sensors == 30
+                    && branch.connected(),
+                "two live machines");
+            require(
+                second.detachCover(SOUTH) != null && world.setBlockToAir(north.x, Y, north.z)
+                    && root.freeSlots(actor).sensors == 31,
+                "remove only the extra host");
+            System.out.println(
+                "GTIE PASS: junction bound two installed covers, changed access, edge and replacement rejected");
+        }
     }
 
     private void checkFullController(int step) {

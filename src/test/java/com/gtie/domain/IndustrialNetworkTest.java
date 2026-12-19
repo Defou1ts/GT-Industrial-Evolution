@@ -1,5 +1,7 @@
 package com.gtie.domain;
 
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -36,6 +38,81 @@ public final class IndustrialNetworkTest {
 
     static Node node(Kind k, int x, int y, int d, int faces) {
         return new Node(UUID.randomUUID(), k, new Pos(d, x, y, 0), faces);
+    }
+
+    private static void coversFromJunction() {
+        UUID actor = UUID.randomUUID(), other = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(actor, root);
+        Node wire = node(Kind.CABLE, 1, 64, 0, 63 ^ Face.DOWN.mask());
+        Node east = node(Kind.SENSOR, 2, 64, 0, Face.WEST.mask());
+        Node up = node(Kind.SENSOR, 1, 65, 0, Face.DOWN.mask());
+        java.util.List<Node> pair = Arrays.asList(east, up);
+        n.beginTopologyTick(1);
+        check(n.bindAdjacentCable(actor, actor, wire), "Live feed");
+        check(!n.bindCovers(actor, wire, pair), "Wait for traversal");
+        n.beginTopologyTick(2);
+        int before = edits[0];
+        check(!n.bindCovers(other, wire, pair), "No visitor");
+        check(!n.bindCovers(actor, wire, Collections.emptyList()), "Empty selection");
+        check(!n.bindCovers(actor, new Node(wire.id, wire.kind, wire.pos, wire.faces), pair), "Changed feed");
+        check(
+            !n.bindCovers(actor, wire, Arrays.asList(east, new Node(east.id, up.kind, up.pos, up.faces))),
+            "Duplicate UUID");
+        check(
+            !n.bindCovers(actor, wire, Arrays.asList(east, new Node(other, east.kind, east.pos, east.faces))),
+            "Duplicate face");
+        check(
+            !n.bindCovers(actor, wire, Arrays.asList(east, node(Kind.SENSOR, 1, 63, 0, Face.UP.mask()))),
+            "Closed cable port");
+        check(
+            !n.bindCovers(actor, wire, Arrays.asList(east, node(Kind.SENSOR, 1, 65, 0, Face.UP.mask()))),
+            "Wrong face");
+        check(!n.bindCovers(actor, wire, Arrays.asList(east, node(Kind.TERMINAL, 1, 65, 0, 63))), "Covers only");
+        check(
+            n.canBindCovers(actor, wire, pair) && edits[0] == before
+                && registry.available(east)
+                && registry.available(up),
+            "No preview writes");
+        Node foreign = node(Kind.CONTROLLER, 10, 64, 0, 63);
+        registry.create(other, foreign)
+            .bind(other, up);
+        check(!n.bindCovers(actor, wire, pair) && registry.available(east), "No partial claim on conflict");
+        check(registry.remove(other, foreign), "Release conflict");
+        n.setLoaded(wire.id, false);
+        n.beginTopologyTick(3);
+        check(!n.bindCovers(actor, wire, pair), "Unloaded wire");
+        n.setLoaded(wire.id, true);
+        Node last = null;
+        for (int i = 0; i < IndustrialNetwork.MACHINE_LIMIT - 1; i++) {
+            last = node(Kind.SENSOR, 20 + i, 64, 0, Face.DOWN.mask());
+            n.bind(actor, last);
+        }
+        n.beginTopologyTick(4);
+        check(
+            !n.bindCovers(actor, wire, pair) && registry.available(east) && registry.available(up),
+            "One remaining slot never connects half a group");
+        n.unbind(actor, last.id);
+        n.beginTopologyTick(5);
+        check(n.bindCovers(actor, wire, pair), "Exact fit without power");
+        n.beginTopologyTick(6);
+        check(
+            n.connected(up.id) && n.connected(east.id)
+                && registry.find(actor, up) == n
+                && registry.find(actor, east) == n
+                && n.freeSlots(actor).sensors == 0,
+            "Both faces linked");
+        check(!n.bindCovers(actor, wire, pair), "Replay");
+        check(n.snapshot(east.id, 6).state == State.NO_POWER, "No early reading");
+        n.setPowered(true);
+        int reads = 0;
+        // Thirty offline reservations precede the pair. Only two slots advance per tick.
+        for (int tick = 7; tick <= 22; tick++) reads += n.poll(tick, 2, sensor -> new Reading(false, 5, 9));
+        check(
+            reads == 2 && n.snapshot(up.id, 22).reading.storedEU == 5 && n.snapshot(east.id, 22).reading.storedEU == 5,
+            "Both samples within one full sweep");
     }
 
     private static void bindViaCable() {
@@ -3834,6 +3911,7 @@ public final class IndustrialNetworkTest {
         endpointRoutes();
         twoCableLookup();
         terminalLookup();
+        coversFromJunction();
         bindViaCable();
         emptyCableSites();
         liveCables();
