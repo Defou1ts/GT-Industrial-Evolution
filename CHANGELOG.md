@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b lets you [free a missing cable or terminal slot](docs/forge-integration.md#repairing-an-offline-link) when a solid wall has already filled the gap. Confirm on the wall with the Configuration Tool. The wall stays in place.
+- NET-003b lets you [repair a branch from the connected side](docs/forge-integration.md#repairing-from-a-connected-cable). Aim at the edge facing the break and confirm to reconnect one or two installed Data Cables without exposing the disconnected junction.
 - NET-003b and NET-004a let you [repair a branch through two enclosed Data Cables](docs/forge-integration.md#restoring-a-cable-through-a-bound-device) from its disconnected terminal, Monitoring Cover or cable junction. Check both positions and confirm once to restore the original links without opening the wall.
 - NET-003b and NET-004a let you [connect a terminal or Monitoring Cover through two enclosed Data Cables](docs/forge-integration.md#connecting-a-hidden-data-cable). Select the MK I, check both positions and confirm on the device. You can leave the machinery around both cables in place.
 - DATA-001b and NET-003b let you [reconnect a replacement Data Cable through a neighboring device](docs/forge-integration.md#restoring-a-cable-through-a-bound-device) when the MK I still reserves the old cable's slot. You can leave the surrounding machines in place even with all 256 cable slots in use.
