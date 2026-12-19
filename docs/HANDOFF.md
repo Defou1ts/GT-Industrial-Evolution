@@ -1016,18 +1016,26 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## NET-003b / NET-004a · Connecting a hidden Data Cable · 19 December 2026
 
 - [Binding through a device](forge-integration.md#connecting-a-hidden-data-cable) complete at 420e0e8. On GTNH 2.9.0 with GTNL 0.2.7 dedicated (05:43–05:46 UTC), the fake owner confirmed the terminal and WEST cover routes. Denying the cable face before confirmation left both positions free. Holding use kept the connection and the next reading was fresh. All seven recipes ran and 7,806 quest files matched. The first run stopped on an obsolete message expectation for the newly available route.
-- JDK 21 passed 1,124 domain and 13 milestone assertions. Gradle 9.3.1 / JDK 25 passed clean build, Spotless, Checkstyle, 27 tests and both JAR checks. The corrected smoke was recompiled and run with identical production hashes. No new save fields or packets. Push and PR CI pending.
+- JDK 21 passed 1,124 domain and 13 milestone assertions. Gradle 9.3.1 / JDK 25 passed clean build, Spotless, Checkstyle, 27 tests and both JAR checks. The corrected smoke was recompiled and run with identical production hashes. No new save fields or packets. Push and PR CI passed 6/6 at ee0e86b.
 - Early dev probes attempted to charge a machine before GT tick 21 and mistook the navigation sequence for a page counter. Waiting for active input and tracking decoded pages resolved both. Known dev IC2 rubber and AE2 CSV errors remain.
-
-## Owner readiness · 19 December 2026
 
 - **CONTENT-001a / QUEST-001b partial · 420e0e8.** RU integrated Survival on a backup of the crafted MK I (05:52–05:56 UTC). The [second hull and terminal](qa.md#connecting-through-a-device) chain cost 60,000 EU in Assemblers. Confirmed the cable through the terminal and bound the cover. Across 167 pages the Macerator showed 4,096 EU, lost its reading, recovered and ran one quartz block to four dust at 960 EU. One metre of copper delivered 83 packets of 126 EU. With 6 EU initially stored, the MK I paid for 654 ticks and stopped at zero. Supplied parts, machines, charged cells and power for the Assemblers and Macerator. Scripted placement and transfers.
 - **QA-001b partial · 420e0e8.** Cold RU dev copy (05:56–05:58 UTC, 72 files) matched four node IDs, cable and terminal NBT, cover, seven spare cables, tool, transceiver, four Assemblers, four dust and ten BQ timestamps. Verified 0 EU in the MK I and 2,172 in the buffer before adding a cell. The terminal went from no reading to 960 EU without rebinding. After 141 paid ticks the MK I held 12 EU.
-- **Owner login unrun · high risk for 21 Dec.** 11 MiB free at preflight. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. No installed full client, launcher profile or authorized session. Dev lookup returned AuthenticationUnavailableException (connection refused). No owner login attempted.
+
+## NET-003b / QUEST-001b · Restoring a split branch · 19 December 2026
+
+- [Repair through an existing node](forge-integration.md#restoring-a-cable-through-a-bound-device) complete at db0c7bf. GTNH 2.9.0 + GTNL 0.2.7 dedicated, 06:48–06:51 UTC. A Forge fake owner restored a loose cable via a terminal, a WEST cover and an isolated junction. One cable slot reconnected both sides of the branch. Revoked edits and stale confirmations failed safely. All seven Assembler jobs passed and 7,806 pack quest files matched.
+- The first run confirmed a repair when the test expected to unlink NORTH. The prompt now explains how to cancel the offer by reselecting the MK I. Verified NORTH removal with WEST still live. JDK 21 passed 1,124 domain and 13 milestone assertions. Gradle 9.3.1 / JDK 25 passed Spotless, Checkstyle, build, 27 tests and both JAR checks. No save or packet changes. Push and PR CI pending.
+
+## Owner readiness · 19 December 2026
+
+- **QUEST-001b partial · db0c7bf.** RU dev [Survival repair](qa.md#restoring-the-original-cable), 06:51–06:53 UTC, on a verified 72-file copy from 420e0e8. Three spare cables kept the terminal online. Across 118 pages the Macerator went from 960 EU to DISCONNECTED with blank EU and back to 960 after EAST cover confirmation. Only the next successful poll earned diagnosis (11/12). A supplied cell fed 63 packets of 126 EU through copper for 496 paid ticks and 2 EU left. Scripted interactions. Known dev IC2 rubber and AE2 CSV errors remain.
+- **QA-001b partial · db0c7bf.** Cold RU dev copy, 06:54–06:55 UTC. All seven node IDs and eleven BQ completion records matched, including the four original nodes and ten earlier timestamps. Four spare cables, four dust, the tool, transceiver, cover and four Assemblers survived. The MK I loaded with 2 EU and the buffer with 2,050. Restoring power returned 960 EU to the terminal without rebinding. After 134 paid ticks the MK I held 0 EU.
+- **Owner login unrun · high risk for 21 Dec.** 6.9 MiB free at preflight. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. No installed pack client, launcher profile or authorized session. Prior dev authentication lookup failed with AuthenticationUnavailableException (connection refused). No owner login attempted.
 
 ## Next
 
-**NET-003b / QUEST-001b** — restore a loose cable through an already bound device without removing the original cover. Verify a real disconnection, a terminal on a separate working branch and personal diagnosis credit after recovery. Prioritize authorized dedicated play when the matching client, storage and session are available. Gathering, crafting, wiring, BQ sync, reconnect, restart, backed-up upgrade and TPS with the owner remain open on dedicated. Keep #2–#9 open and v0.2 gated.
+**QUEST-001b / CONTENT-001a** — qualify [eight reporting machines](questbook.md#eight-machines) on a copy of this crafted network using Assembler-made covers. Include the existing Assemblers and verify the twelfth completion survives restart. Prioritize authorized dedicated play when a matching installed client, storage and session are available. Owner gathering and crafting, wiring, BQ sync, reconnect, restart, backed-up upgrade and TPS with that player remain open. Keep #2–#9 open and v0.2 gated.
 
 ## Batched QA queue
 

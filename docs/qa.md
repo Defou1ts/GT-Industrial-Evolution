@@ -75,6 +75,12 @@ On a backed-up copy of the [crafted MK I world](#from-mv-components-to-a-powered
 
 Place one Data Cable next to the controller, the terminal beyond it and a covered MV Macerator beside the cable. Confirm the pair from the terminal, then bind the cover. Expect seven cables left and no connection credit until power. Open the terminal, supply the MK I through the actual copper line, drain the source and reapply power. For staged Macerator power, wait until [GT5 enables the input](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/BaseMetaTileEntity.java#L423-L445) after tick 20. Follow a quartz recipe from 4,096 EU through activity to four dust and 960 EU. Check ten personal completions, including connection and telemetry. On a cold copy compare the registry, cover, ordinary blocks, inventories, machine balances and completion times. Reapply power to see the retained reading.
 
+### Restoring the original cable
+
+On dedicated, expect `GTIE PASS: cable restored through bound terminal and cover`. Check that the original terminal and sensor declarations survive both routes, revoked cable access, an independently restored path and repeated confirmation. The preview must leave the EU balance and split unchanged. Then cut the input to the junction. Confirm on the isolated junction and require both paths to return with one cable slot used and the same junction UUID.
+
+On a backed-up copy of the [ten-completion world](#connecting-through-a-device), use three of the remaining seven Data Cables above the MK I, original cable and terminal to keep the terminal online. Power the MK I through copper. Check 960 EU in the Macerator row. Close the terminal, unbind the original cable and reopen the terminal. Check DISCONNECTED, the correct break position and blank EU. Close it and [repair through the EAST cover](forge-integration.md#restoring-a-cable-through-a-bound-device). Expect ten completions until a fresh poll, then eleven with the original cover, terminal, cable and dust. Verify four spare cables. Restart another copy, compare all seven node IDs and completion times, and check the reading after power returns.
+
 ### Switch between owned controllers
 
 Run basic Survival in RU, EN and DE. Expect 65 server confirmations per client.

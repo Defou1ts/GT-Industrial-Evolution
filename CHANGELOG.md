@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003b lets you [restore a cable through a bound terminal, Monitoring Cover or cable junction](docs/forge-integration.md#restoring-a-cable-through-a-bound-device). Confirm the repair with the Configuration Tool to reconnect the cable while keeping the original device. For the diagnosis quest, view the break on a working terminal before repairing it.
 - NET-003b and NET-004a let you [connect a hidden Data Cable](docs/forge-integration.md#connecting-a-hidden-data-cable) together with its terminal or Monitoring Cover. Check the cable position with the Configuration Tool and confirm on the same device. You can leave the machine and cover in place.
 - NET-002b and GUI-001b let you [measure MK I power](docs/forge-integration.md#measuring-mk-i-power) with the Configuration Tool or the terminal. Compare EU received and spent over 20 ticks to spot a controller running on reserve and see when the supply returns.
 - NET-004b and GUI-001b show [how much more EU a loaded GT machine needs](docs/forge-integration.md#when-a-machine-is-waiting-to-check-inputs) before it can check a recipe. The Industrial Terminal and Configuration Tool distinguish low starting charge from an interrupted recipe.
