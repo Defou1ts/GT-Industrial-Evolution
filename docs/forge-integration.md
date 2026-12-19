@@ -39,7 +39,7 @@ The pinned `World.blockExists` checks `ChunkProviderServer.chunkExists` before b
 
 ## NET-003b
 
-Right-click an owned MK I to select it, then right-click cables outwards from the controller. To unbind a cable directly, sneak-right-click it immediately after selecting the MK I. Sneak-right-click a supported GT machine for owner-only diagnostics. Selection belongs to the player on the logical server. The tool writes no credentials or target coordinates into item NBT. Reselect the controller after replacement or loss of the selection.
+Right-click an owned MK I to select it, then right-click cables outwards from the controller. To unbind a cable directly, sneak-right-click the center of its face immediately after selecting the MK I. Sneak-right-click a supported GT machine for owner-only diagnostics. Selection belongs to the player on the logical server. The tool writes no credentials or target coordinates into item NBT. Reselect the controller after replacement or loss of the selection.
 
 In Forge 10.13.4.1614, `ItemInWorldManager.activateBlockOrUseItem` posts `PlayerInteractEvent` and calls `onItemUseFirst` before checking `useItem` and `useBlock`. The tool observes the event and checks its final result, actor, world, position and side inside the item callback. The client returns false to allow `PlayerControllerMP` to send the normal interaction packet. `NetHandlerPlayServer` can replace the held stack with a copy. The server checks the equipped tool, range to the clicked block (up to eight blocks), loaded dimension, current controller instance, owner and both edit permissions. A selected controller can stay behind as the owner extends the line. Each clicked cable must still be within reach. The tool overrides the 1.7.10 default of `Item.canItemEditBlocks()` to avoid bypassing a player's disabled `allowEdit`. Actions share a four-tick cooldown. Test third-party claim integrations separately.
 
@@ -53,15 +53,23 @@ Select your MK I with the Configuration Tool. Right-click an unbound terminal or
 
 The preview reserves no slots. The server checks the loaded blocks, identities, owners, edit rights, reciprocal ports, free slots and selected feed before committing either link. The cable must be within eight blocks and editable on every side. A new direct path, an ambiguous cable, an expired confirmation or a changed target cancels the operation. After confirming, release sneak and right-click again before deliberately removing that link. Holding sneak and use cannot immediately undo the pair. No confirmation survives logout. The registry saves the ordinary two members.
 
+### Connecting covers from a cable
+
+Select the MK I, then right-click an edge of a connected Data Cable toward an installed, unbound Monitoring Cover. The tool lists the number and directions of eligible machines **from the cable**. For example, NORTH and SOUTH mean the machine north of the cable with a south-facing cover and the one south of it with a north-facing cover. Sneak-right-click the same edge within 200 ticks to bind the listed covers together. A corner targets the opposite side using GT's wrench grid. To bind just one, use the machine edge directly.
+
+Right-click the center to inspect the cable. To disconnect the cable deliberately, reselect the MK I and sneak-right-click the center. A stray sneak-use on an edge cannot unlink the branch.
+
+The server checks the six adjacent ports on demand. Each listed cover must face the loaded cable, have an unreserved UUID and belong to an owned, editable GT machine within eight blocks. The cable port must also be editable. Confirmation requires the same live cable and cover instances, the same eligible set, a complete route and enough free slots for the entire group after counting offline reservations. An expired or changed offer binds nothing. No items or EU change hands. Each face uses a normal sensor slot and waits for a paid poll. Only distinct reporting machines count toward [eight machines](questbook.md#eight-machines).
+
 ### Restoring a cable through a bound device
 
-Select the MK I. Right-click the disconnected terminal or the machine edge nearest its disconnected Monitoring Cover. For a break before a junction, right-click the first disconnected cable after the break. Restoring its input can reconnect the whole branch. If one loose Data Cable can restore the link, the tool offers its position alongside the usual break report. Sneak-right-click the same node within 200 ticks to bind only that cable. To unlink the node instead, reselect the controller first, then sneak-right-click the cable, terminal or cover edge directly.
+Select the MK I. Right-click the disconnected terminal or the machine edge nearest its disconnected Monitoring Cover. For a break before a junction, right-click the first disconnected cable after the break. Restoring its input can reconnect the whole branch. If one loose Data Cable can restore the link, the tool offers its position alongside the usual break report. Sneak-right-click the same node within 200 ticks to bind only that cable. To unlink the node instead, reselect the controller first, then sneak-right-click the cable center, terminal or cover edge directly.
 
 The repair uses the [same reach and permission checks](#connecting-a-hidden-data-cable) as initial wiring. It requires a free cable slot, a confirmed split and the same loaded declaration at both checks. A pending cable, a different feed or an independently restored route invalidates the offer. A missed or expired confirmation on the node leaves its binding alone. The next powered poll supplies fresh readings. For [cable diagnosis](questbook.md#cable-diagnosis), keep a working path to a terminal and observe the affected row before confirming.
 
 ## NET-003c
 
-With the Configuration Tool, right-click an already bound cable or terminal to inspect the data path to the selected MK I. The server checks the actor, live tile, owner, network, loaded declaration and exact node before reporting reachability. While topology is being rebuilt, the existing retry message takes priority. The probe leaves binding and power unchanged. A connected path does not imply that the MK I has enough EU. Sneak-right-click unbinds unless [confirming a repair](#restoring-a-cable-through-a-bound-device).
+With the Configuration Tool, right-click an already bound cable or terminal to inspect the data path to the selected MK I. The server checks the actor, live tile, owner, network, loaded declaration and exact node before reporting reachability. While topology is being rebuilt, the existing retry message takes priority. The probe leaves binding and power unchanged. A connected path does not imply that the MK I has enough EU. Sneak-right-click the cable center or the terminal to unbind unless [confirming a repair](#restoring-a-cable-through-a-bound-device).
 
 ## NET-003d
 
@@ -315,7 +323,7 @@ The selected MK I verifies the registry, loaded host, owner, installed face, cov
 
 ## NET-003x and NET-003y
 
-When an authorized binding attempt returns FULL, the Configuration Tool may give the position of an isolated cable or terminal of the same type. The owner can inspect it, reselect the MK I, sneak-right-click the isolated block to unlink it, then retry the original block. No automatic release, remote edit or item transfer occurs.
+When an authorized binding attempt returns FULL, the Configuration Tool may give the position of an isolated cable or terminal of the same type. The owner can inspect it, reselect the MK I, sneak-right-click the center of the isolated block to unlink it, then retry the original block. No automatic release, remote edit or item transfer occurs.
 
 The MK I tracks members without reciprocal contacts as declarations are added or removed. A removal rechecks only the former neighbors. Saved declarations rebuild this index on load. A reciprocal neighbor counts even while its chunk is unloaded. A dirty graph, an offline controller or an unauthorized actor cannot supply an address.
 

@@ -81,6 +81,16 @@ On dedicated, expect `GTIE PASS: cable restored through bound terminal and cover
 
 On a backed-up copy of the [ten-completion world](#connecting-through-a-device), use three of the remaining seven Data Cables above the MK I, original cable and terminal to keep the terminal online. Power the MK I through copper. Check 960 EU in the Macerator row. Close the terminal, unbind the original cable and reopen the terminal. Check DISCONNECTED, the correct break position and blank EU. Close it and [repair through the EAST cover](forge-integration.md#restoring-a-cable-through-a-bound-device). Expect ten completions until a fresh poll, then eleven with the original cover, terminal, cable and dust. Verify four spare cables. Restart another copy, compare all seven node IDs and completion times, and check the reading after power returns.
 
+### Expanding at a cable junction
+
+On dedicated, require `GTIE PASS: junction bound two installed covers`. Check that a center probe still works and a stray sneak-use on an edge leaves the cable linked. Deny access to one machine, then restore it between preview and confirmation. Test the reverse, a missed edge and a replaced cover. Each change must leave both slots free. A matching confirmation spends exactly two sensor slots, keeps the same branch, loads no chunks and charges no extra EU. Repeat use must preserve both readings. Removing one host frees only its own slot.
+
+Start from a stopped copy of the [repaired network](#restoring-the-original-cable) with eleven personal completions. Use four LV transceiver batches, one cable batch and seven cover batches with selector 11. Expect 39,600 EU spent in the Assembler. Use the saved transceiver and keep one spare. Install seven covers across the four existing Assemblers and three additional Macerators. Extend the working line with nine cables, leaving three in inventory.
+
+Use the [cable edges](forge-integration.md#connecting-covers-from-a-cable) to confirm three pairs. With the original Macerator there should be seven reporting hosts. Supply the MK I through the copper line and preview the last cover. Check that expansion stays open until the eighth machine reports. Compare all eight face positions and EU values in the terminal with the actual machines. Exhaust the source and require blank EU on all rows.
+
+Restart a separate verified copy. Check for 23 unique nodes, eight installed covers, all twelve personal completions with unchanged times, the saved tool, spares, selectors and four dust. Restore power and read all eight machines without rebinding. Record any staged ingredients, machines, power or automated interactions separately from owner play.
+
 ### Switch between owned controllers
 
 Run basic Survival in RU, EN and DE. Expect 65 server confirmations per client.
