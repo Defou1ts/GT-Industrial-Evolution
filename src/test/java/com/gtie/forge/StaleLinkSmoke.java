@@ -175,7 +175,11 @@ final class StaleLinkSmoke {
         else if (step <= 97) recoverFilledSite(step - 82);
         else if (step <= 106) recoverWallCover(step - 98);
         else if (step <= 113) moveFromWall(step - 107);
-        else replaceController();
+        else if (step <= 127) recoverBlockedController(step - 114);
+        else {
+            checkSeparateController();
+            replaceController();
+        }
         return false;
     }
 
@@ -806,6 +810,87 @@ final class StaleLinkSmoke {
         check(world.setBlockToAir(site.x, site.y, site.z), "cleanup moved cover wall");
         System.out
             .println("GTIE PASS: moved DOWN from wall at 32 sensors, block and metadata changes cancelled, 8176 EU");
+    }
+
+    private void recoverBlockedController(int step) {
+        Pos root = network.controllerPosition();
+        Pos site = new Pos(root.dimension, root.x + 3, root.y, root.z + 2);
+        UUID actor = network.owner();
+        if (step == 0) {
+            click(root, false, "selected");
+            missing = new Node(UUID.randomUUID(), Kind.CABLE, site, 63);
+            network.bind(actor, missing);
+            ItemStack item = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
+            check(
+                world.isAirBlock(site.x, site.y, site.z) && ((ItemBlock) item.getItem())
+                    .placeBlockAt(item, player, world, site.x, site.y, site.z, 1, 0.5F, 1, 0.5F, 0),
+                "MK I over a saved cable");
+        }
+        BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
+        if (step <= 12) check(
+            placed.getStoredEU() == 0 && placed.getInputAmperage() == 0
+                && placed.injectEnergyUnits(ForgeDirection.UP, 128, 1) == 0
+                && network.node(missing.id) == missing,
+            "reserved block must stay locked");
+        if (step == 1) replacementId = ControllerSmoke.identity(placed);
+        if (step == 2 || step == 4 || step == 6 || step == 8 || step == 10) click(site, false, "controller_cable");
+        if (step == 3) click(terminal.node().pos, true, "release_cancelled");
+        if (step == 5) click(site, true, "release_cancelled", ForgeDirection.SOUTH, 0.5F, 1);
+        if (step == 7) {
+            denyNorth = true;
+            click(site, true, "release_cancelled");
+            denyNorth = false;
+        }
+        if (step == 9) {
+            placed.setOwnerUuid(UUID.randomUUID());
+            click(site, true, "release_cancelled");
+            placed.setOwnerUuid(actor);
+        }
+        if (step == 11) {
+            network.unbind(actor, missing.id);
+            missing = new Node(missing.id, Kind.TERMINAL, site, 63);
+            network.bind(actor, missing);
+            click(site, true, "release_cancelled");
+        }
+        if (step == 12) {
+            click(site, false, "controller_terminal");
+            return;
+        }
+        if (step != 13) return;
+        click(site, true, "controller_freed");
+        check(
+            network.node(missing.id) == null && placed.getInputAmperage() == 0
+                && replacementId.equals(ControllerSmoke.identity(placed))
+                && terminal.connected(),
+            "only the stale link is released before startup");
+    }
+
+    private void checkSeparateController() throws IOException {
+        Pos site = missing.pos;
+        BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
+        Node independent = new Node(replacementId, Kind.CONTROLLER, site, 63);
+        NetworkSavedData snapshot = saveAndRead();
+        IndustrialNetwork separate = snapshot.registry()
+            .find(network.owner(), independent);
+        check(
+            separate != null && separate.boundNodes()
+                .size() == 1
+                && !network.id()
+                    .equals(separate.id())
+                && snapshot.registry()
+                    .find(network.owner(), missing) == null
+                && network.boundNodes()
+                    .size() == 5
+                && placed.getStoredEU() == 0
+                && placed.injectEnergyUnits(ForgeDirection.UP, 128, 1) == 1
+                && placed.getStoredEU() == 128,
+            "independent saved MK I accepts one packet");
+        check(
+            world.setBlockToAir(site.x, site.y, site.z) && NetworkSavedData.get(world)
+                .find(network.owner(), independent) == null,
+            "remove test MK I");
+        System.out
+            .println("GTIE PASS: separate MK I after stale link, preserved UUID, 0 to 128 EU, five original nodes");
     }
 
     private NetworkSavedData saveAndRead() throws IOException {

@@ -604,16 +604,22 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
         private final WeakReference<MTEIndustrialController> machine;
         private final UUID replacement;
-        private final Node saved;
+        final Node saved;
+        final int side;
 
-        private Recovery(MTEIndustrialController controller, Node saved) {
+        private Recovery(MTEIndustrialController controller, Node saved, int side) {
             machine = new WeakReference<>(controller);
             replacement = controller.controllerId;
             this.saved = saved;
+            this.side = side;
+        }
+
+        private boolean matches(MTEIndustrialController controller) {
+            return machine.get() == controller && replacement.equals(controller.controllerId);
         }
     }
 
-    private Node offlineController(UUID actor) {
+    private Node unregisteredRoot(UUID actor) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (network != null || invalidIdentity != null
             || controllerId == null
@@ -621,18 +627,43 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             || tile.getWorld() == null
             || tile.getMetaTileEntity() != this
             || GtTelemetryAdapter.ownedMachine(tile.getWorld(), position(tile), actor) != tile) return null;
-        return NetworkSavedData.offlineController(tile.getWorld(), actor, root(tile));
+        return root(tile);
     }
 
-    Recovery offerRecovery(UUID actor) {
-        Node saved = offlineController(actor);
-        return saved == null ? null : new Recovery(this, saved);
+    private Node blockingLink(UUID actor, Node candidate, MTEIndustrialController original) {
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (original == null || !original.canConfigure(actor)
+            || !tile.isAllowedToWork()
+            || original.getBaseMetaTileEntity()
+                .getWorld() != tile.getWorld())
+            return null;
+        Node link = NetworkSavedData.blockingLink(tile.getWorld(), actor, candidate);
+        return link != null && original.serves(NetworkSavedData.declared(tile.getWorld(), actor, link)) ? link : null;
+    }
+
+    Recovery offerRecovery(UUID actor, int side, MTEIndustrialController original) {
+        Node candidate = unregisteredRoot(actor);
+        if (candidate == null) return null;
+        Node saved = NetworkSavedData.offlineController(getBaseMetaTileEntity().getWorld(), actor, candidate);
+        if (saved == null) saved = blockingLink(actor, candidate, original);
+        return saved == null ? null : new Recovery(this, saved, side);
+    }
+
+    boolean releaseLink(UUID actor, Recovery offer, MTEIndustrialController original) {
+        Node candidate = unregisteredRoot(actor);
+        // The old link occupies all six faces. Only remove that declaration. GT handles startup next tick.
+        return candidate != null && offer.matches(this)
+            && blockingLink(actor, candidate, original) == offer.saved
+            && original.network.releaseOfflineMember(actor, IndustrialNetwork.Face.DOWN, offer.saved);
     }
 
     boolean recover(UUID actor, Recovery offer) {
-        if (offer == null || offer.machine.get() != this
-            || !offer.replacement.equals(controllerId)
-            || offlineController(actor) != offer.saved) return false;
+        Node candidate = unregisteredRoot(actor);
+        if (candidate == null || offer == null
+            || !offer.matches(this)
+            || offer.saved.kind != Kind.CONTROLLER
+            || NetworkSavedData.offlineController(getBaseMetaTileEntity().getWorld(), actor, candidate) != offer.saved)
+            return false;
         // Only repair the tile's identity. GT keeps its own buffer and switch. Normal ticks verify every link.
         controllerId = offer.saved.id;
         markDirty();

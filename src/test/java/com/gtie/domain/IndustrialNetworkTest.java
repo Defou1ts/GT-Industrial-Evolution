@@ -2141,6 +2141,58 @@ public final class IndustrialNetworkTest {
             "Ordinary removal never resurrects a network");
     }
 
+    private static void blockedController() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
+            int[] edits = { 0 };
+            NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+            Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+            Node link = node(kind, 1, 64, 0, 63);
+            Node placed = node(Kind.CONTROLLER, 1, 64, 0, 63);
+            Node sensor = node(Kind.SENSOR, 2, 64, 0, 1);
+            Node foreign = node(Kind.CONTROLLER, 3, 64, 0, 63);
+            IndustrialNetwork original = registry.activate(owner, root);
+            original.bind(owner, link);
+            original.bind(owner, sensor);
+            registry.create(other, foreign);
+            int before = edits[0];
+            check(
+                registry.activate(owner, placed) == null && registry.offlineController(owner, placed) == null,
+                "A stale link blocks startup and cannot become the controller identity");
+            check(
+                registry.blockingLink(owner, placed) == link && registry.blockingLink(other, placed) == null,
+                "Only the owner sees the exact offline link");
+            for (Node wrong : new Node[] { link, new Node(link.id, Kind.CONTROLLER, link.pos, 63),
+                new Node(foreign.id, Kind.CONTROLLER, link.pos, 63),
+                new Node(new UUID(0, 0), Kind.CONTROLLER, link.pos, 63), node(Kind.CONTROLLER, 1, 64, 1, 63),
+                node(Kind.CONTROLLER, 1, 64, 0, 16), node(Kind.CONTROLLER, 2, 64, 0, 63),
+                node(Kind.CONTROLLER, 0, 64, 0, 63) })
+                check(registry.blockingLink(owner, wrong) == null, "Invalid identity, position or reservation");
+            original.setLoaded(link.id, true);
+            check(registry.blockingLink(owner, placed) == null, "Never evict a live member");
+            original.deactivate();
+            check(registry.blockingLink(owner, placed) == null && edits[0] == before, "No edits without a live root");
+            registry.activate(owner, root);
+            original.unbind(owner, link.id);
+            Node changed = new Node(link.id, kind, link.pos, link.faces);
+            original.bind(owner, changed);
+            check(
+                !original.releaseOfflineMember(owner, Face.DOWN, link)
+                    && registry.blockingLink(owner, placed) == changed,
+                "Recreating a declaration cancels the first offer");
+            check(original.releaseOfflineMember(owner, Face.DOWN, changed), "Release the confirmed declaration");
+            IndustrialNetwork separate = registry.activate(owner, placed);
+            check(
+                separate != null && separate != original
+                    && separate.id()
+                        .equals(placed.id)
+                    && registry.find(owner, sensor) == original
+                    && registry.find(owner, root) == original
+                    && registry.find(owner, link) == null,
+                "Each MK I keeps its own network and UUID");
+        }
+    }
+
     private static void registryReservations() {
         int[] edits = { 0 };
         NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
@@ -4188,6 +4240,7 @@ public final class IndustrialNetworkTest {
         changedBlockRecovery();
         blockOnFormerMachine();
         offlineController();
+        blockedController();
         controllerLookup();
         switchController();
         fullControllerAlternatives();

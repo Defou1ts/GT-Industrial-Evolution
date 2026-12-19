@@ -310,6 +310,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
         if (ordinary && (previous == null || previous.selection == null)) return false;
         if (handleSaveFault(player, stack, pos, side, diagnostic ? machine : null)) return true;
+        if (previous != null && previous.recovery != null && previous.recovery.saved.kind != Kind.CONTROLLER) {
+            // Consume even a missed confirmation before any other link can be edited.
+            long now = world.getTotalWorldTime();
+            if (now < previous.nextUse) return true;
+            MTEIndustrialController.Recovery offer = previous.recovery;
+            previous.recovery = null;
+            if (player.isSneaking()) {
+                previous.nextUse = now + INTERVAL;
+                MTEIndustrialController original = previous.selection.get();
+                boolean released = now <= previous.confirmUntil && root != null
+                    && side == offer.side
+                    && offer.saved.pos.equals(pos)
+                    && validSelection(player, stack, previous, original)
+                    && editableOnAllSides(player, stack, pos)
+                    && root.releaseLink(player.getUniqueID(), offer, original);
+                return tell(player, released ? "gtie.tool.controller_freed" : "gtie.tool.release_cancelled");
+            }
+        }
         if (previous != null && previous.join != null) {
             Join offer = previous.join;
             long now = world.getTotalWorldTime();
@@ -354,6 +372,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean confirming = player.isSneaking() && pending != null
             && (now <= session.confirmUntil || pending.plan.candidate.pos.equals(pos));
         if (root == null || !diagnostic) session.lastMissing = null;
+        WeakReference<MTEIndustrialController> previousSelection = session.selection;
         if (root != null && !diagnostic) session.selection = null;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
         if (recovery != null && player.isSneaking() && (now <= session.confirmUntil || pos.equals(session.root))) {
@@ -371,11 +390,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (root != null) {
             FreeSlots slots = root.freeSlots(actor);
             if (slots == null) {
-                session.recovery = root.offerRecovery(actor);
+                MTEIndustrialController original = previousSelection == null ? null : previousSelection.get();
+                session.recovery = root.offerRecovery(actor, side, original);
                 if (session.recovery == null) return tell(player, "gtie.tool.denied");
+                session.confirmUntil = now + CONFIRM_TICKS;
+                if (session.recovery.saved.kind != Kind.CONTROLLER) {
+                    if (!validSelection(player, stack, session, original) || !editableOnAllSides(player, stack, pos)) {
+                        session.recovery = null;
+                        return tell(player, "gtie.tool.denied");
+                    }
+                    session.selection = previousSelection;
+                    return tell(
+                        player,
+                        session.recovery.saved.kind == Kind.CABLE ? "gtie.tool.controller_cable"
+                            : "gtie.tool.controller_terminal",
+                        coordinates(pos));
+                }
                 session.root = pos;
                 session.face = side;
-                session.confirmUntil = now + CONFIRM_TICKS;
                 return tell(player, "gtie.tool.recover_controller");
             }
             session.root = pos;

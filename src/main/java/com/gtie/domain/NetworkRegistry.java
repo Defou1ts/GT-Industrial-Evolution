@@ -133,13 +133,25 @@ public final class NetworkRegistry {
         return false;
     }
 
-    /** The saved identity may only return to its original owner and block. Never move a known UUID. */
-    public Node offlineController(UUID actor, Node replacement) {
+    private Node reservationForController(Node replacement) {
         if (replacement == null || replacement.kind != Kind.CONTROLLER
             || replacement.faces != 63
             || !valid(replacement.id)
             || members.containsKey(replacement.id)) return null;
-        Node old = positions.reservation(replacement);
+        return positions.reservation(replacement);
+    }
+
+    /** A new MK I can start separately only after the old whole-block link is relinquished. */
+    public Node blockingLink(UUID actor, Node replacement) {
+        Node old = reservationForController(replacement);
+        if (old == null || old.faces != 63 || (old.kind != Kind.CABLE && old.kind != Kind.TERMINAL)) return null;
+        IndustrialNetwork network = find(actor, old);
+        return network == null ? null : network.offlineMember(actor, old.pos, Face.DOWN);
+    }
+
+    /** The saved identity may only return to its original owner and block. Never move a known UUID. */
+    public Node offlineController(UUID actor, Node replacement) {
+        Node old = reservationForController(replacement);
         if (old == null || old.kind != Kind.CONTROLLER) return null;
         IndustrialNetwork network = find(actor, old);
         return network != null && !network.controllerLoaded() ? old : null;
