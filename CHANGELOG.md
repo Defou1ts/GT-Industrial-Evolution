@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b lets you [move an installed cover's link](docs/forge-integration.md#repairing-an-offline-link) from its old site even if a wall fills the gap. Confirm at the new machine to keep the UUID and reuse the slot at the 32-sensor limit.
+- DATA-001b lets you [recover individual Monitoring Cover slots](docs/forge-integration.md#repairing-an-offline-link) after a wall replaces a machine. Use the edge that points to the old face. Other covers keep their slots. At the sensor limit the tool can locate the wall.
 - DATA-001b lets you [free a missing cable or terminal slot](docs/forge-integration.md#repairing-an-offline-link) when a solid wall has already filled the gap. Confirm on the wall with the Configuration Tool. The wall stays in place.
 - NET-003b lets you [repair a branch from the connected side](docs/forge-integration.md#repairing-from-a-connected-cable). Aim at the edge facing the break and confirm to reconnect one or two installed Data Cables without exposing the disconnected junction.
 - NET-003b and NET-004a let you [repair a branch through two enclosed Data Cables](docs/forge-integration.md#restoring-a-cable-through-a-bound-device) from its disconnected terminal, Monitoring Cover or cable junction. Check both positions and confirm once to restore the original links without opening the wall.
