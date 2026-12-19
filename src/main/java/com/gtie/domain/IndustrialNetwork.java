@@ -476,35 +476,56 @@ public final class IndustrialNetwork {
         return true;
     }
 
-    /** Confirm a single new cable and one endpoint. Validate both reservations before changing either. */
     public boolean bindViaCable(UUID actor, UUID placedBy, UUID endpointOwner, Node cable, Face input, Node feed,
         Node endpoint) {
+        return bindViaCable(actor, placedBy, endpointOwner, null, cable, input, feed, endpoint);
+    }
+
+    /** Both cables must have the same verified owner. Check the entire short run before reserving any member. */
+    public boolean bindViaCable(UUID actor, UUID placedBy, UUID endpointOwner, Node upstream, Node cable, Face input,
+        Node feed, Node endpoint) {
         if (feed == null || !canEdit(placedBy)
             || !canEdit(endpointOwner)
-            || cableFeed(actor, cable, input) != feed
+            || cableFeed(actor, upstream == null ? cable : upstream, input) != feed
+            || cable == null
+            || cable.kind != Kind.CABLE
             || endpoint == null
             || (endpoint.kind != Kind.TERMINAL && endpoint.kind != Kind.SENSOR)
-            || endpoint.id.equals(cable.id)
             || !canInsert(endpoint)
-            || !hasRoom(Kind.CABLE)
-            || !hasRoom(endpoint.kind)) return false;
+            || !hasRoom(Kind.CABLE, upstream == null ? 1 : 2)
+            || !hasRoom(endpoint.kind)
+            || portToNewCable(endpoint, cable) == null) return false;
 
-        boolean joined = false;
-        for (Face face : Face.values()) {
-            if ((endpoint.faces & face.mask()) == 0) continue;
-            if (reachableConductor(endpoint, face) != null) return false;
-            if (endpoint.pos.adjacent(face)
-                .equals(cable.pos)
-                && (cable.faces & face.opposite()
-                    .mask()) != 0)
-                joined = true;
+        if (upstream != null) {
+            if (upstream.id.equals(endpoint.id) || upstream.pos.equals(endpoint.pos)
+                || !canInsert(cable)
+                || portToNewCable(cable, upstream) == null) return false;
+            for (Face side : Face.values()) {
+                if (side != input && reachableConductor(upstream, side) != null) return false;
+            }
+            insert(upstream);
         }
-        if (!joined) return false;
         insert(cable);
         insert(endpoint);
+        if (upstream != null) setLoaded(upstream.id, true);
         setLoaded(cable.id, true);
         setLoaded(endpoint.id, true);
         return true;
+    }
+
+    /** Require reciprocal ports and reject a shorter path to an existing conductor. */
+    private Face portToNewCable(Node member, Node cable) {
+        if (member.id.equals(cable.id)) return null;
+        Face back = null;
+        for (Face side : Face.values()) {
+            if ((member.faces & side.mask()) == 0) continue;
+            if (reachableConductor(member, side) != null) return null;
+            if ((cable.faces & side.opposite()
+                .mask()) != 0 && member.pos.adjacent(side)
+                    .equals(cable.pos))
+                back = side;
+        }
+        return back;
     }
 
     /** Inspect one port of a new cable without spending traversal budget or reserving either end. */
@@ -558,18 +579,9 @@ public final class IndustrialNetwork {
         BiPredicate<Face, Node> accessible) {
         if (cableFeed(actor, first, input) == null || last == null
             || last.kind != Kind.CABLE
-            || first.id.equals(last.id)
             || !canInsert(last)
             || freeSlots(actor).cables < 2) return false;
-        Face back = null;
-        for (Face side : Face.values()) {
-            if ((last.faces & side.mask()) == 0) continue;
-            if (reachableConductor(last, side) != null) return false;
-            if ((first.faces & side.opposite()
-                .mask()) != 0 && last.pos.adjacent(side)
-                    .equals(first.pos))
-                back = side;
-        }
+        Face back = portToNewCable(last, first);
         return back != null && reachesSplit(actor, last, back, accessible);
     }
 

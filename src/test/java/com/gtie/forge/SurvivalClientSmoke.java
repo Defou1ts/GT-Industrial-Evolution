@@ -385,12 +385,12 @@ public final class SurvivalClientSmoke {
             remainingHints++;
             System.out.println("GTIE PASS: localized remaining cable " + text);
         }
-        if (text.equals(I18n.format("gtie.tool.terminal_pair", position, upper)) && text.contains(position)
+        if (text.equals(I18n.format("gtie.tool.join_terminal_pair", position, upper)) && text.contains(position)
             && text.indexOf(upper) > text.indexOf(position)) {
             terminalHints++;
             System.out.println("GTIE PASS: localized terminal order " + text);
         }
-        if (text.equals(I18n.format("gtie.tool.sensor_pair", position, upper)) && text.contains(position)
+        if (text.equals(I18n.format("gtie.tool.join_cover_pair", position, upper)) && text.contains(position)
             && text.indexOf(upper) > text.indexOf(position)) {
             pairHints++;
             System.out.println("GTIE PASS: localized cover order " + text);

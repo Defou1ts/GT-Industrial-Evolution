@@ -238,11 +238,17 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return endpoint.bind(actor, network);
     }
 
-    /** Resolve both actual endpoints again. No world access or fallible second bind after committing the pair. */
-    boolean bindViaCable(UUID actor, Node wire, IndustrialNetwork.Face input, Node feed, Node target) {
+    private DataCableTile looseWire(UUID actor, Node wire) {
         DataCableTile cable = editableCable(actor, wire.pos);
-        if (cable == null || !cable.ownedBy(actor) || cable.binding() != null || !wire.matches(cable.node()))
-            return false;
+        return cable != null && cable.ownedBy(actor) && cable.binding() == null && wire.matches(cable.node()) ? cable
+            : null;
+    }
+
+    /** Resolve every tile before committing. No world access or fallible bind between insertions. */
+    boolean bindViaCable(UUID actor, Node upstream, Node wire, IndustrialNetwork.Face input, Node feed, Node target) {
+        DataCableTile first = upstream == null ? null : looseWire(actor, upstream);
+        DataCableTile cable = looseWire(actor, wire);
+        if (cable == null || (upstream != null && first == null)) return false;
         World world = cable.getWorldObj();
         Pos p = target.pos;
         NetworkTile terminal = null;
@@ -260,7 +266,8 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             cover = (MonitoringCover) host.getCoverAtSide(side);
             if (!cover.loose()) return false;
         } else return false;
-        if (!network.bindViaCable(actor, actor, actor, wire, input, feed, target)) return false;
+        if (!network.bindViaCable(actor, actor, actor, upstream, wire, input, feed, target)) return false;
+        if (first != null) first.attach(network);
         cable.attach(network);
         if (terminal != null) terminal.attach(network);
         else cover.attach(network, target);

@@ -115,6 +115,69 @@ public final class IndustrialNetworkTest {
             "Both samples within one full sweep");
     }
 
+    private static void bindViaPair() {
+        UUID actor = UUID.randomUUID(), visitor = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(actor, root);
+        Node a = node(Kind.CABLE, 1, 64, 0, 63), b = node(Kind.CABLE, 1, 65, 0, 63);
+        Node end = node(Kind.SENSOR, 2, 65, 0, Face.WEST.mask());
+        Face in = Face.WEST;
+        int before = edits[0];
+        check(!n.bindViaCable(actor, actor, actor, a, b, in, root, end), "Pending traversal");
+        n.beginTopologyTick(1);
+        check(
+            !n.bindViaCable(actor, actor, visitor, a, b, in, root, end)
+                && !n.bindViaCable(actor, visitor, actor, a, b, in, root, end)
+                && !n.bindViaCable(visitor, actor, actor, a, b, in, root, end),
+            "Foreign members and actor");
+        check(
+            !n.bindViaCable(actor, actor, actor, a, new Node(a.id, Kind.CABLE, b.pos, 63), in, root, end)
+                && !n.bindViaCable(actor, actor, actor, a, b, in, root, new Node(a.id, Kind.TERMINAL, end.pos, 63))
+                && !n.bindViaCable(actor, actor, actor, a, b, in, root, node(Kind.TERMINAL, 1, 64, 0, 63)),
+            "No ID or position overlap across the run");
+        check(
+            !n.bindViaCable(actor, actor, actor, a, node(Kind.CABLE, 1, 65, 0, Face.EAST.mask()), in, root, end)
+                && !n.bindViaCable(actor, actor, actor, node(Kind.CABLE, 1, 64, 0, in.mask()), b, in, root, end)
+                && !n.bindViaCable(actor, actor, actor, a, b, in, root, node(Kind.SENSOR, 2, 65, 0, Face.EAST.mask())),
+            "Reciprocal ports required on each edge");
+        check(
+            !n.bindViaCable(actor, actor, actor, a, b, in, root, node(Kind.TERMINAL, 0, 65, 0, 63))
+                && before == edits[0]
+                && registry.available(a)
+                && registry.available(b)
+                && registry.available(end),
+            "Direct terminal path and rejected attempts leave every member free");
+        Node detour = node(Kind.CABLE, 0, 65, 0, 63);
+        n.bind(actor, detour);
+        n.setLoaded(detour.id, true);
+        n.beginTopologyTick(2);
+        check(!n.bindViaCable(actor, actor, actor, a, b, in, root, end), "Direct second cable feed");
+        n.unbind(actor, detour.id);
+        Node spare = null;
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT - 1; i++) {
+            spare = node(Kind.CABLE, i, 91, 0, 63);
+            n.bind(actor, spare);
+        }
+        n.beginTopologyTick(3);
+        check(
+            !n.bindViaCable(actor, actor, actor, a, b, in, root, end) && registry.available(a)
+                && registry.available(b)
+                && registry.available(end),
+            "No partial last slot");
+        n.unbind(actor, spare.id);
+        n.beginTopologyTick(4);
+        check(n.bindViaCable(actor, actor, actor, a, b, in, root, end), "Bent run fits exactly, before power");
+        n.beginTopologyTick(5);
+        check(
+            n.connected(end.id) && n.freeSlots(actor).cables == 0
+                && n.freeSlots(actor).sensors == 31
+                && n.snapshot(end.id, 5).state == State.NO_POWER
+                && !n.bindViaCable(actor, actor, actor, a, b, in, root, end),
+            "Connected once, no phantom reading");
+    }
+
     private static void bindViaCable() {
         UUID actor = UUID.randomUUID(), other = UUID.randomUUID();
         int[] edits = { 0 };
@@ -3980,6 +4043,7 @@ public final class IndustrialNetworkTest {
         terminalLookup();
         coversFromJunction();
         bindViaCable();
+        bindViaPair();
         emptyCableSites();
         liveCables();
         terminalRecovery();

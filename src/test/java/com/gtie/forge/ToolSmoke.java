@@ -87,7 +87,7 @@ public final class ToolSmoke {
     private int ticks, waiting, settle, lowPowerTicks, conflictWait, faceStep, chargeStep, splitStep;
     private int branchStep;
     private int slotStep;
-    private int controllerStep;
+    private int controllerStep, pairStep;
     private int limitRepairStep;
     private java.util.List<Node> fullNetwork;
     private int sensorSlotStep;
@@ -319,6 +319,10 @@ public final class ToolSmoke {
         }
         if (ticks == 53 && controllerStep == 136 && ++limitRepairStep <= 40) {
             if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
+            return false;
+        }
+        if (ticks == 53 && controllerStep == 244 && ++pairStep <= 48) {
+            if (pairStep % 4 == 0) checkPairJoin(pairStep / 4);
             return false;
         }
         if (ticks == 53 && ++controllerStep <= 556) {
@@ -1256,7 +1260,7 @@ public final class ToolSmoke {
             x + 2,
             z - 1,
             false,
-            pair ? "gtie.tool.terminal_pair" : "gtie.tool.terminal_cable",
+            pair ? "gtie.tool.join_terminal_pair" : "gtie.tool.terminal_cable",
             0.5F,
             0.5F);
         require(
@@ -1269,7 +1273,7 @@ public final class ToolSmoke {
                 && network.freeSlots(actor).terminals == 4,
             "private terminal order " + step);
         boolean sensor = step == 0 || step == 1 || step == 6;
-        if (sensor) click(owner, x + 3, false, step == 0 ? "gtie.tool.sensor_pair" : "gtie.tool.sensor_cable");
+        if (sensor) click(owner, x + 3, false, step == 0 ? "gtie.tool.join_cover_pair" : "gtie.tool.sensor_cable");
         else click(owner, x + 2, false, step == 8 ? "gtie.tool.cable_first" : "gtie.tool.no_path");
         Object[] expected = step == 0 ? new Object[] { first, last }
             : sensor ? new Object[] { last } : step == 8 ? new Object[] { first } : new Object[0];
@@ -1726,15 +1730,22 @@ public final class ToolSmoke {
                 network.unbind(actor, reserved.remove(reserved.size() - 1).id);
                 require(network.topologyReady() && network.freeSlots(actor).cables == 1, "only one free slot");
             }
-            String suffix = step == 5 ? "_pair_gap" : step == 6 ? "_pair" : "_cable";
+            String suffix = step == 5 ? "_pair_gap" : "_cable";
             Object[] args = step == 5 || step == 6 ? new Object[] { first, last } : new Object[] { last };
             checkRouteHint(
                 installer,
                 x + 2,
                 z + 1,
-                step == 8 ? "gtie.tool.join_terminal" : "gtie.tool.terminal" + suffix,
+                step == 6 ? "gtie.tool.join_terminal_pair"
+                    : step == 8 ? "gtie.tool.join_terminal" : "gtie.tool.terminal" + suffix,
                 args);
-            checkRouteHint(owner, x + 3, z, step == 8 ? "gtie.tool.join_cover" : "gtie.tool.sensor" + suffix, args);
+            checkRouteHint(
+                owner,
+                x + 3,
+                z,
+                step == 6 ? "gtie.tool.join_cover_pair"
+                    : step == 8 ? "gtie.tool.join_cover" : "gtie.tool.sensor" + suffix,
+                args);
             require(branch.binding() == null && far.binding() == null && snapshot() == null, "no implicit binds");
             installer.protectedBlock = owner.protectedBlock = null;
             if (step == 2) for (int i = 1; i >= 0; i--) require(world.setBlockToAir(x + i, Y, z - 1), "remove detour");
@@ -2569,6 +2580,68 @@ public final class ToolSmoke {
             System.out.println(
                 "GTIE PASS: hidden cable joined through terminal and cover, revoked access, repeat and fresh EU");
         }
+    }
+
+    private void checkPairJoin(int step) {
+        UUID actor = owner.getUniqueID();
+        String first = (x + 1) + " " + Y + " " + z, last = (x + 2) + " " + Y + " " + z;
+        long eu = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        ItemStack tool = owner.getHeldItem()
+            .copy();
+        if (step == 1 || step == 9) {
+            expect(State.IDLE);
+            require(branch.connected() && near.boundTo(actor, root) && far.boundTo(actor, root), "live pair");
+            if (step == 9) {
+                new TerminalSmoke(owner, stranger, branch).checkUnfilteredPage(State.IDLE, machine(), WEST);
+                owner.openContainer = owner.inventoryContainer;
+            }
+            require(
+                step == 1 ? root.configureTerminal(actor, branch, true) : root.unbindSensor(actor, sensorPos(), WEST),
+                "release one endpoint");
+            require(
+                root.unbindCable(actor, far.node().pos) && root.unbindCable(actor, near.node().pos),
+                "release both cables");
+        } else if (step == 2 || step == 4 || step == 6) {
+            checkRouteHint(owner, x + 2, z + 1, "gtie.tool.join_terminal_pair", first, last);
+        } else if (step == 3 || step == 5) {
+            if (step == 3) {
+                owner.deniedX = x + 1;
+                owner.deniedFace = NORTH;
+            } else require(root.bindCable(actor, near.node().pos), "route shortened independently");
+            clickAt(owner, x + 2, z + 1, true, "gtie.tool.join_cancelled", 0.5F, 0.5F);
+            owner.deniedFace = null;
+            owner.deniedX = null;
+            if (step == 5) require(
+                near.boundTo(actor, root) && root.unbindCable(actor, near.node().pos),
+                "preserved independent bind");
+        } else if (step <= 8) {
+            clickAt(owner, x + 2, z + 1, true, step == 7 ? "gtie.tool.pair_joined" : null, 0.5F, 0.5F);
+        } else if (step == 10) checkRouteHint(owner, x + 3, z, "gtie.tool.join_cover_pair", first, last);
+        else if (step == 11) {
+            click(owner, x + 3, true, "gtie.tool.pair_joined");
+            require(snapshot().reading == null, "no cached sample");
+        } else {
+            expect(State.IDLE);
+            require(branch.connected() && snapshot().tick == GtieMod.TELEMETRY.tick(), "fresh poll via pair");
+            System.out.println(
+                "GTIE PASS: both hidden cables joined via terminal and cover, revoked and shortened routes cancelled");
+        }
+        boolean joined = step == 7 || step == 8 || step >= 11;
+        require(
+            root.freeSlots(actor).cables == (joined ? 254 : 256)
+                && root.freeSlots(actor).terminals == (step < 7 ? 4 : 3)
+                && root.freeSlots(actor).sensors == (step == 9 || step == 10 ? 32 : 31)
+                && near.boundTo(actor, root) == joined
+                && far.boundTo(actor, root) == joined
+                && branch.boundTo(actor, root) == (step >= 7),
+            "all slots or none at " + step);
+        require(
+            chunks == world.getChunkProvider()
+                .getLoadedChunkCount() && controller.getStoredEU() == eu
+                && ItemStack.areItemStacksEqual(tool, owner.getHeldItem()),
+            "no extra load, EU or item cost");
     }
 
     private Node originalSensor, originalTerminal;

@@ -174,6 +174,8 @@ public final class AssetTest {
                     || key.equals("gtie.diagnostic.reporting")
                     || key.equals("gtie.tool.reporting_face")
                     || key.equals("gtie.tool.shared_slots")
+                    || key.equals("gtie.tool.join_terminal_pair")
+                    || key.equals("gtie.tool.join_cover_pair")
                     || key.equals("gtie.tool.terminal_pair")
                     || key.equals("gtie.tool.terminal_pair_gap")
                     || key.equals("gtie.tool.sensor_pair_gap")
