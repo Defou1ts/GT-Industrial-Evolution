@@ -1665,6 +1665,71 @@ public final class IndustrialNetworkTest {
             "Replace only the selected face and keep the other live reservation");
     }
 
+    private static void movedCover() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        NetworkRegistry registry = new NetworkRegistry(() -> {});
+        IndustrialNetwork n = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+        IndustrialNetwork foreign = registry.activate(other, node(Kind.CONTROLLER, 5, 64, 0, 63));
+        Node old = node(Kind.SENSOR, 4, 64, 0, Face.WEST.mask());
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63);
+        Node moved = new Node(old.id, Kind.SENSOR, new Pos(0, 2, 64, 0), old.faces);
+        Node sibling = node(Kind.SENSOR, 2, 64, 0, Face.DOWN.mask());
+        Node occupied = node(Kind.SENSOR, 2, 64, 0, old.faces);
+        n.bind(owner, cable);
+        n.setLoaded(cable.id, true);
+        n.bind(owner, old);
+        n.bind(owner, sibling);
+        for (int i = 2; i < IndustrialNetwork.MACHINE_LIMIT; i++)
+            n.bind(owner, node(Kind.SENSOR, i, 80, 0, Face.DOWN.mask()));
+        n.beginTopologyTick(1);
+        check(
+            n.bindSensor(owner, owner, moved) == BindResult.REJECTED && n.replacement(owner, owner, moved) == null
+                && n.replacementForInstalledCover(other, owner, moved) == null
+                && n.replacementForInstalledCover(owner, other, moved) == null,
+            "No implicit relocation or foreign preview");
+        for (Node wrong : new Node[] { old, new Node(old.id, Kind.SENSOR, new Pos(1, 2, 64, 0), old.faces),
+            new Node(old.id, Kind.SENSOR, new Pos(0, -1, 64, 0), Face.EAST.mask()),
+            new Node(old.id, Kind.SENSOR, new Pos(0, 3, 64, 0), old.faces),
+            new Node(cable.id, Kind.SENSOR, moved.pos, old.faces) })
+            check(n.replacementForInstalledCover(owner, owner, wrong) == null, "Wrong site, face, feed or identity");
+        Replacement preview = n.replacementForInstalledCover(owner, owner, moved);
+        check(
+            preview != null && preview.movedFrom() == old && preview.feed == cable && !n.hasRoom(Kind.SENSOR),
+            "Preview uses the existing slot at capacity");
+        foreign.bind(other, occupied);
+        check(
+            !n.replaceEndpoint(owner, owner, moved, preview) && registry.find(other, occupied) == foreign,
+            "A competing reservation blocks confirmation");
+        foreign.unbind(other, occupied.id);
+        n.setLoaded(old.id, true);
+        n.beginTopologyTick(2);
+        check(!n.replaceEndpoint(owner, owner, moved, preview), "Original host returned");
+        n.setLoaded(old.id, false);
+        n.unbind(owner, cable.id);
+        Node newFeed = node(Kind.CABLE, 1, 64, 0, 63);
+        n.bind(owner, newFeed);
+        n.setLoaded(newFeed.id, true);
+        n.beginTopologyTick(3);
+        check(
+            !n.replaceEndpoint(owner, owner, moved, preview) && registry.find(owner, old) == n,
+            "Changed feed needs new confirmation");
+        Replacement fresh = n.replacementForInstalledCover(owner, owner, moved);
+        check(
+            !n.replaceEndpoint(owner, other, moved, fresh) && !n.replaceEndpoint(other, owner, moved, fresh)
+                && n.replaceEndpoint(owner, owner, moved, fresh)
+                && !n.replaceEndpoint(owner, owner, moved, fresh),
+            "Only the owner can confirm once");
+        check(
+            n.sensor(old.id) == moved && n.connected(old.id)
+                && !n.hasRoom(Kind.SENSOR)
+                && registry.find(owner, old) == null
+                && registry.freeBlock(old.pos)
+                && registry.find(owner, moved) == n
+                && registry.find(owner, sibling) == n
+                && !registry.available(old),
+            "Move one face, retain the other face and keep the UUID unique");
+    }
+
     private static void offlineController() {
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
         int[] edits = { 0 };
@@ -3564,6 +3629,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         offlineReplacement();
+        movedCover();
         machineOnFormerBlock();
         missingSlotRecovery();
         changedBlockRecovery();

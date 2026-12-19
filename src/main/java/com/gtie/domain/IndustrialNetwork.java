@@ -353,6 +353,11 @@ public final class IndustrialNetwork {
             return previous.kind != candidate.kind;
         }
 
+        /** Only a moved cover needs a second, independently verified site. */
+        public Node movedFrom() {
+            return previous.pos.equals(candidate.pos) ? null : previous;
+        }
+
         public Kind previousKind() {
             return previous.kind;
         }
@@ -372,10 +377,21 @@ public final class IndustrialNetwork {
         return previewReplacement(actor, placedBy, candidate, true);
     }
 
-    /** A verified GT host rules out an old whole-block device at this position. Only claim the installed face. */
+    /** A wrenched GT machine carries its installed cover's UUID and face to the new position. */
     public Replacement replacementForInstalledCover(UUID actor, UUID machineOwner, Node candidate) {
         if (candidate == null || candidate.kind != Kind.SENSOR) return null;
-        return previewReplacement(actor, machineOwner, candidate, true);
+        Node old = nodes.get(candidate.id);
+        if (old == null) return previewReplacement(actor, machineOwner, candidate, true);
+        if (old.kind != Kind.SENSOR || old.faces != candidate.faces
+            || old.pos.equals(candidate.pos)
+            || candidate.pos.dimension != controller.pos.dimension
+            || dirty
+            || !canEdit(machineOwner)) return null;
+        Face side = Face.values()[Integer.numberOfTrailingZeros(candidate.faces)];
+        if (offlineMember(actor, old.pos, side) != old || !positions.available(candidate)
+            || !registry.freeSensorFace(this, candidate.pos, side)) return null;
+        Node feed = reachableConductor(candidate, side);
+        return feed == null ? null : new Replacement(old, candidate, feed, side);
     }
 
     private Replacement previewReplacement(UUID actor, UUID placedBy, Node candidate, boolean allowBlockChange) {
@@ -406,7 +422,9 @@ public final class IndustrialNetwork {
     /** A same-kind repair reuses its slot. Recheck the destination limit and feed before retiring the offline UUID. */
     public boolean replaceEndpoint(UUID actor, UUID placedBy, Node candidate, Replacement expected) {
         if (expected == null || !expected.candidate.matches(candidate)) return false;
-        Replacement current = previewReplacement(actor, placedBy, candidate, expected.changesKind());
+        Replacement current = expected.movedFrom() == null
+            ? previewReplacement(actor, placedBy, candidate, expected.changesKind())
+            : replacementForInstalledCover(actor, placedBy, candidate);
         if (current == null || expected.previous != current.previous || expected.feed != current.feed) return false;
         unbind(actor, current.previous.id);
         insert(candidate);

@@ -114,6 +114,7 @@ gtie.tool.replace_terminal_with_cover=Hier ist noch ein Terminal am MK I angemel
 gtie.tool.replace_cover_with_cable=Der MK I kennt hier noch eine Abdeckung (%s). Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieses Kabel, um den Sensorplatz freizugeben und das Kabel zu verbinden.
 gtie.tool.replace_cover_with_terminal=Der MK I kennt hier noch eine Abdeckung (%s). Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieses Terminal, um den Sensorplatz freizugeben und das Terminal zu verbinden.
 gtie.tool.replace_cover=Der MK I kennt an dieser Seite eine andere Abdeckung. Ersetze die Verbindung innerhalb von 10 Sekunden mit einem Rechtsklick im Schleichen auf dieselbe Seite.
+gtie.tool.move_cover=Diese Abdeckung war bei %s (%s) verbunden. Klicke innerhalb von 10 Sekunden im Schleichen erneut mit rechts auf dieselbe Seite, um die Verbindung hierher zu verlegen.
 gtie.tool.replaced=Verbindung zum gewählten MK I wiederhergestellt. Die alte Verbindung wurde entfernt.
 gtie.tool.replacement_cancelled=Verbindung unverändert. Prüfe den Leitungsweg und fordere den Austausch erneut per Rechtsklick an.
 gtie.tool.terminal_unbound=Terminal getrennt.

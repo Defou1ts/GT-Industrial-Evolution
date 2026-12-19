@@ -114,6 +114,7 @@ gtie.tool.replace_terminal_with_cover=The MK I still reserves a terminal here. S
 gtie.tool.replace_cover_with_cable=The MK I remembers a cover here (%s). Sneak-right-click this cable within 10 seconds to free the sensor slot and connect the cable.
 gtie.tool.replace_cover_with_terminal=The MK I remembers a cover here (%s). Sneak-right-click this terminal within 10 seconds to free the sensor slot and connect the terminal.
 gtie.tool.replace_cover=The MK I remembers another cover on this face. Sneak-right-click the same face within 10 seconds to replace the link.
+gtie.tool.move_cover=This cover was linked at %s (%s). Sneak-right-click the same face within 10 seconds to move its link here.
 gtie.tool.replaced=Reconnected to the selected MK I. The old link has been removed.
 gtie.tool.replacement_cancelled=Link unchanged. Check the path and right-click again to request a replacement.
 gtie.tool.terminal_unbound=Terminal disconnected.

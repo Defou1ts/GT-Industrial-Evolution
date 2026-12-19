@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b lets you [reconnect a moved GT machine](docs/forge-integration.md#repairing-an-offline-link) if an interrupted save left its Monitoring Cover registered at the old location. Confirm the new connection with the Configuration Tool, keeping the same sensor slot even at the 32-cover limit.
 - DATA-001b and NET-004a protect the MK I, Data Cable, Industrial Terminal and your GT machines with Monitoring Covers from [accidental loss in Survival](docs/forge-integration.md#removing-equipment-in-survival). With the wrong tool the block stays in place, keeping the cover, connection and sensor slot intact.
 - QUEST-001b lets a Survival player [pick up dropped parts](docs/questbook.md#collecting-dropped-parts) and use them immediately. Spending both Data Transceivers on cable and cover in the pickup tick keeps personal BetterQuesting credit.
 - DATA-001b lets the owner [free a missing cable or terminal slot](docs/forge-integration.md#repairing-an-offline-link) when an uncovered GT machine stands at its former location. Confirm with the Configuration Tool and reuse the slot elsewhere without moving the machine.

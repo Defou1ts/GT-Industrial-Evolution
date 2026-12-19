@@ -170,6 +170,7 @@ final class StaleLinkSmoke {
         else if (step <= 51) recoverMachine(step);
         else if (step <= 58) recoverFormerCovers(step);
         else if (step <= 74) recoverBareMachine(step - 59);
+        else if (step <= 81) recoverMovedCover(step - 75);
         else replaceController();
         return false;
     }
@@ -555,6 +556,58 @@ final class StaleLinkSmoke {
                 "saved cable release");
             System.out
                 .println("GTIE PASS: bare machine retained 128 EU, terminal slots 0/1/0, cable released, five links");
+        }
+    }
+
+    private void recoverMovedCover(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos pos = sensor.pos;
+        Pos old = new Pos(pos.dimension, pos.x + 2, pos.y, pos.z);
+        if (step == 0) {
+            // GT carries the same cover ID in the wrenched machine. Only the registry predates the move.
+            check(
+                world.isAirBlock(old.x, old.y, old.z) && adapter.unbindSensor(network, pos, ForgeDirection.DOWN),
+                "disconnect before simulated move");
+            missing = new Node(sensor.id, Kind.SENSOR, old, sensor.faces);
+            network.bind(owner, missing);
+            check(
+                saveAndRead().registry()
+                    .find(owner, missing) != null,
+                "saved cover at old coordinates");
+        } else {
+            if (step == 2) check(world.setBlock(old.x, old.y, old.z, Blocks.stone), "old position occupied");
+            denyNorth = step == 4;
+            boolean confirm = step % 2 == 0;
+            click(
+                pos,
+                confirm,
+                confirm ? (step == 6 ? "replaced" : "replacement_cancelled") : "move_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+            denyNorth = false;
+            if (step == 2) check(world.setBlockToAir(old.x, old.y, old.z), "vacate former host site");
+        }
+        check(
+            sensor.matches(adapter.sensorAt(pos, ForgeDirection.DOWN)) && network.freeSlots(owner).sensors == 31
+                && terminal.connected()
+                && cable.connected()
+                && network.boundNodes()
+                    .size() == 5,
+            "same cover and slot");
+        if (step < 6) {
+            check(network.sensor(sensor.id) == missing && !network.isLoaded(sensor.id), "no premature move");
+        } else {
+            NetworkSavedData data = saveAndRead();
+            check(
+                adapter.verified(network, network.sensor(sensor.id)) == cover.macerator()
+                    && network.connected(sensor.id)
+                    && data.registry()
+                        .find(owner, missing) == null
+                    && data.registry()
+                        .find(owner, sensor) != null,
+                "confirmed move on disk");
+            System.out.println("GTIE PASS: moved macerator, same DOWN UUID, 31 free sensors, 8176 EU");
         }
     }
 

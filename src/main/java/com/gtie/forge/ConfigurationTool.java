@@ -368,7 +368,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Pos site = offer.candidate.pos;
         if (offer.changesKind() && (offer.candidate.kind == Kind.SENSOR || offer.previousKind() == Kind.SENSOR)
             && !editableOnAllSides(player, stack, site)) return false;
-        return accessibleJoin(player, stack, selected, site, offer.side, offer.feed);
+        if (!accessibleJoin(player, stack, selected, site, offer.side, offer.feed)) return false;
+        Node old = offer.movedFrom();
+        // The same cover ID at another position could be a copy. Never infer absence from an unloaded chunk.
+        return old == null || (withinReleaseRange(player, old.pos) && editableOnAllSides(player, stack, old.pos)
+            && selected.missingMember(player.getUniqueID(), old.pos, offer.previousCoverFace(), null) == old);
     }
 
     private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
@@ -377,6 +381,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.replacement = offer;
         session.replacementTile = new WeakReference<>(tile);
         session.confirmUntil = now + CONFIRM_TICKS;
+        Node old = offer.movedFrom();
+        if (old != null) return tell(
+            player,
+            "gtie.tool.move_cover",
+            coordinates(old.pos),
+            faceName(
+                ForgeDirection.getOrientation(
+                    offer.previousCoverFace()
+                        .ordinal())));
         if (offer.changesKind() && offer.previousKind() == Kind.SENSOR) return tell(
             player,
             offer.candidate.kind == Kind.CABLE ? "gtie.tool.replace_cover_with_cable"
