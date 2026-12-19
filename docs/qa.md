@@ -741,6 +741,22 @@ The first process leaves the machine disabled with 8176 EU and records the IDs o
 
 The plain `save` run also backs up the five declarations, removes the old MK I normally, restores just the test registry and places a fresh MK I. Require zero inherited EU, locked input before the first tick, cancellation on a neighboring terminal and denial after an owner change. After confirmation, all five nodes must rejoin. The fixture supplies 64 MV packets and checks 8176 EU and a fresh macerator reading. It reinstalls the separate diagnostic cover and records its new UUID. Require `GTIE PASS: replacement MK I`. Cold `restore` must match the original network UUID and verify the installed devices again.
 
+#### Survival placement with an unreadable registry
+
+Use two verified copies of a stopped Survival save. Truncate only the first copy's registry to eight bytes. On each client, right-click stone supports with named stacks of two Data Cables, Industrial Terminals, MK I controllers and ordinary GT MV battery buffers. Use the actual client item controller and check [placement protection](forge-integration.md#placing-equipment-in-survival) after the server replies.
+
+- In the damaged copy require three localized warnings. Check that both sides show the three original named stacks and empty target positions without tiles or drops. The battery buffer must still place once. Check the damaged bytes after shutdown.
+- In the restored copy require one debit per placement and matching owned tiles. Fail the next registry write, place another MK I and verify zero input until the retry succeeds. Check the new root identities against the chunks and compare all previous links, machine inventories, energy and quest timestamps.
+
+#### First MV packet after a failed save
+
+Use a verified copy of a stopped Survival world with a working MK I, cable, terminal and monitored machine. Record all node identities, inventory, energy and quest times. Unlink and rebind the terminal. Refuse publication as in the network save check below. Keep the original registry intact.
+
+1. Place another MK I on a free site for that owner. Before it ticks, require zero input amps and zero acceptance of a 128 V packet. Connect the [one-metre copper line](#physical-mv-power) and supply the 2814 EU cell. Check the [waiting state](forge-integration.md#first-startup-after-a-failed-save) with the Configuration Tool. Disable and enable the new controller while the failure persists.
+2. Wait at least 60 ticks. Require 2772 EU in the source, zero in the MK I, no UUID, network or power event for the new tile and unchanged links on the original network. Restore the write target and save. Leave the circuit untouched.
+3. Count 130 EU spent per packet and 126 EU received. Require one owner power event per paid tick. Fail another save after two paid ticks. The registered controller must finish five packets and 39 paid ticks with 6 EU left and 2122 EU in the buffer. Retry and save both networks.
+4. Restart a copy. Compare both network declarations with the actual tiles and check inventories, covers, drops, energy and quest times. During a new failure verify that an unloaded, declared controller accepts no input until it rejoins with the same UUID. Restore writes before shutdown. Keep scripted component placement separate from Survival crafting evidence.
+
 #### Configuration Tool recovery after a failed save
 
 Use independent, verified copies of a stopped Survival world. Keep the test player on solid ground and preserve the original registry. Use the refused-write setup below only inside a disposable copy.

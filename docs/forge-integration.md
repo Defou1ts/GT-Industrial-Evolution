@@ -21,6 +21,14 @@ The [physical power test](qa.md#physical-mv-power) accounts for three losses ups
 
 The root controller UUID is the network ID for this single-controller MVP. `gtieController` stores version 1 and the two UUID halves. A placement without this tag gets an ID on the first eligible server tick. An unrecognized or malformed tag is preserved and blocks operation. See DATA-001a for the save-wide checks.
 
+### First startup after a failed save
+
+If GTIE [cannot save your changes](#network-save-warnings), you can leave a new MK I wired to MV. Sneak-right-click the center of its face with the Configuration Tool to check why it is waiting. After a successful world save an enabled controller at a free position retries automatically. A disabled controller still needs enabling. A position reserved by another controller still requires the usual recovery procedure.
+
+GT5 can deliver energy before the first controller tick. During a failed write the server advertises zero input amps for a new MK I belonging to the affected owner. It also defers assigning a UUID and registering the network. An ID found only on a tile cannot start a new network during the failure. Existing networks keep working. An unloaded controller may rejoin only on an exact declaration match including owner, UUID, position and faces. An unreadable registry prevents registration for everyone.
+
+A normal unsaved edit does not pause startup. The failed-write state lasts only for the current server session. The recovery message confirms the previous changes. New declarations still need a subsequent save. See the [power and restart check](qa.md#first-mv-packet-after-a-failed-save).
+
 ### Measuring MK I power
 
 Hover over the MK I charge in the terminal or sneak-right-click your MK I with the Configuration Tool. After 20 consecutive intervals the owner sees the EU received and spent during the last 20 controller ticks. A running MK I that received 0 EU and spent 320 EU is using its reserve. Check the supply before the network stops. A nearly full buffer can also pause intake until a full packet fits.
@@ -204,6 +212,12 @@ On restart, decode declarations offline. GT5-Unofficial 5.09.54.265 calls `IMeta
 Recovery checks up to eight declarations per network and 64 globally each tick across dimensions, independently of the two and 64 sensor polling budgets. These are provisional engineering limits. A failed lookup moves to the back with a ten-tick retry delay. Only offline declared cables, terminals and covers enter this queue. No chunk tickets, force loads or discovery scans. A lookup revalidates the controller tile at its registered position and the exact loaded endpoint, including ownership, UUID, face or port mask. Success changes only the live state. It never adds a member or rewrites the registry. A machine can return before the intervening cables. It stays disconnected until a complete reciprocal path exists. A reading requires power and a new sample.
 
 No NBT version change. For a backed-up v1 test world from before the registry, an enabled MK I retains its UUID and registers only itself. Explicitly bind owned cables from the controller outwards and then bind the installed covers. Legacy unowned cable blocks remain inert. A missing registry cannot reconstruct intent. A malformed or unsupported registry stays locked. If chunks and registry diverge, conflicting identities remain reserved and offline until explicitly resolved.
+
+### Placing equipment in Survival
+
+When the server cannot read the network registry it already [prevents removal](#removal-during-save-failures). It also keeps the MK I, Data Cable and Industrial Terminal in your hand when you try to place them. Check the world backup before continuing. Other GT machines still use normal placement. A fresh world with no registry file allows placement. A readable registry with a failed write allows [wiring a new MK I while waiting for recovery](#first-startup-after-a-failed-save).
+
+The server sets only `PlayerInteractEvent.useItem` to `DENY` before Forge 1.7.10 calls `ItemStack.tryPlaceItemIntoWorld`. Activation of the clicked block retains its existing permissions. GT's shared machine item is matched by both item and MK I damage value. The ordinary server response corrects the block and stack on the client. GTIE never places a temporary server tile or creates a refund item.
 
 ### Removing equipment in Survival
 
