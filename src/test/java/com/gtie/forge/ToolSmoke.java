@@ -320,12 +320,13 @@ public final class ToolSmoke {
             if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 256) {
+        if (ticks == 53 && ++controllerStep <= 296) {
             if (controllerStep <= 76) checkOtherController(controllerStep);
             else if (controllerStep <= 136) checkControllerSwitch(controllerStep - 76);
             else if (controllerStep % 4 == 0) {
                 if (controllerStep <= 204) checkBridge((controllerStep - 136) / 4);
-                else checkFullController((controllerStep - 204) / 4);
+                else if (controllerStep <= 244) checkCableJoin((controllerStep - 204) / 4);
+                else checkFullController((controllerStep - 244) / 4);
             }
             return false;
         }
@@ -1128,7 +1129,7 @@ public final class ToolSmoke {
         int chunks = world.getChunkProvider()
             .getLoadedChunkCount();
         long charge = controller.getStoredEU();
-        click(owner, x - 2, false, step == 1 ? "gtie.tool.terminal_cable" : "gtie.tool.no_path");
+        click(owner, x - 2, false, step == 1 ? "gtie.tool.join_terminal" : "gtie.tool.no_path");
         checkNewTarget(x - 2, step == 1, owner.deniedFace, "gtie.tool.terminal_via", x - 1);
         Object[] expected = step == 1 ? new Object[] { (x - 1) + " " + Y + " " + z } : new Object[0];
         require(
@@ -1542,7 +1543,7 @@ public final class ToolSmoke {
                 installer,
                 target,
                 z - 2,
-                step == 4 ? "gtie.tool.terminal_gap" : "gtie.tool.terminal_cable",
+                step == 4 ? "gtie.tool.terminal_gap" : "gtie.tool.join_terminal",
                 address);
             installer.protectedBlock = null;
             require(
@@ -1722,8 +1723,13 @@ public final class ToolSmoke {
             }
             String suffix = step == 5 ? "_pair_gap" : step == 6 ? "_pair" : "_cable";
             Object[] args = step == 5 || step == 6 ? new Object[] { first, last } : new Object[] { last };
-            checkRouteHint(installer, x + 2, z + 1, "gtie.tool.terminal" + suffix, args);
-            checkRouteHint(owner, x + 3, z, "gtie.tool.sensor" + suffix, args);
+            checkRouteHint(
+                installer,
+                x + 2,
+                z + 1,
+                step == 8 ? "gtie.tool.join_terminal" : "gtie.tool.terminal" + suffix,
+                args);
+            checkRouteHint(owner, x + 3, z, step == 8 ? "gtie.tool.join_cover" : "gtie.tool.sensor" + suffix, args);
             require(branch.binding() == null && far.binding() == null && snapshot() == null, "no implicit binds");
             installer.protectedBlock = owner.protectedBlock = null;
             if (step == 2) for (int i = 1; i >= 0; i--) require(world.setBlockToAir(x + i, Y, z - 1), "remove detour");
@@ -2478,7 +2484,12 @@ public final class ToolSmoke {
                 owner.deniedX = x + 2;
                 owner.deniedFace = WEST;
             }
-            checkRouteHint(owner, x + 2, z + 1, "gtie.tool.terminal_cable", cable);
+            checkRouteHint(
+                owner,
+                x + 2,
+                z + 1,
+                step == 4 ? "gtie.tool.join_terminal" : "gtie.tool.terminal_cable",
+                cable);
         } else if (step == 5) click(owner, x - 2, false, "gtie.tool.selected");
         else if (step == 7 || step == 9) {
             checkRouteHint(owner, x + 3, z, "gtie.tool.sensor_cable", cable);
@@ -2507,6 +2518,52 @@ public final class ToolSmoke {
         if (step >= 4 && step <= 13) require(
             far.binding() == null && branch.binding() == null && snapshot() == null,
             "bridge lookup changed a binding");
+    }
+
+    private void checkCableJoin(int step) {
+        UUID actor = owner.getUniqueID();
+        String wire = (x + 2) + " " + Y + " " + z;
+        if (step == 1) {
+            require(
+                root.configureTerminal(actor, branch, true) && root.unbindCable(actor, far.node().pos),
+                "release test pair");
+        } else if (step == 2 || step == 4) {
+            checkRouteHint(owner, x + 2, z + 1, "gtie.tool.join_terminal", wire);
+        } else if (step == 3) {
+            owner.deniedX = x + 2;
+            owner.deniedFace = WEST;
+            clickAt(owner, x + 2, z + 1, true, "gtie.tool.join_cancelled", 0.5F, 0.5F);
+            owner.deniedX = null;
+            owner.deniedFace = null;
+            require(
+                far.binding() == null && branch.binding() == null
+                    && NetworkSavedData.get(world)
+                        .available(far.node())
+                    && NetworkSavedData.get(world)
+                        .available(branch.node()),
+                "revoked access left both free");
+        } else if (step == 5) {
+            clickAt(owner, x + 2, z + 1, true, "gtie.tool.joined", 0.5F, 0.5F);
+        } else if (step == 6) {
+            require(
+                far.boundTo(actor, root) && branch.boundTo(actor, root) && branch.connected(),
+                "terminal and hidden cable");
+            new TerminalSmoke(owner, stranger, branch).checkUnfilteredPage(State.IDLE, machine(), WEST);
+            owner.openContainer = owner.inventoryContainer;
+            require(
+                root.unbindSensor(actor, sensorPos(), WEST) && root.unbindCable(actor, far.node().pos),
+                "release cover pair");
+        } else if (step == 7) checkRouteHint(owner, x + 3, z, "gtie.tool.join_cover", wire);
+        else if (step == 8) click(owner, x + 3, true, "gtie.tool.joined");
+        else if (step == 9) click(owner, x + 3, true, null);
+        else {
+            require(
+                far.boundTo(actor, root) && branch.connected() && snapshot().tick == GtieMod.TELEMETRY.tick(),
+                "fresh covered sensor");
+            expect(State.IDLE);
+            System.out.println(
+                "GTIE PASS: hidden cable joined through terminal and cover, revoked access, repeat and fresh EU");
+        }
     }
 
     private void checkFullController(int step) {

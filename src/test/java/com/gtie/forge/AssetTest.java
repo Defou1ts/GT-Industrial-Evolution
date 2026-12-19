@@ -153,6 +153,8 @@ public final class AssetTest {
                     || key.equals("gtie.tool.terminal_split")
                     || key.equals("gtie.tool.repair_one")
                     || key.equals("gtie.tool.repair_gap")
+                    || key.equals("gtie.tool.join_terminal")
+                    || key.equals("gtie.tool.join_cover")
                     || key.equals("gtie.tool.terminal_cable")
                     || key.equals("gtie.tool.terminal_gap")
                     || key.equals("gtie.tool.cable_first")

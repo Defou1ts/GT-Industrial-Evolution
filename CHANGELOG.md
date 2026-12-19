@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-003b and NET-004a let you [connect a hidden Data Cable](docs/forge-integration.md#connecting-a-hidden-data-cable) together with its terminal or Monitoring Cover. Check the cable position with the Configuration Tool and confirm on the same device. You can leave the machine and cover in place.
 - NET-002b and GUI-001b let you [measure MK I power](docs/forge-integration.md#measuring-mk-i-power) with the Configuration Tool or the terminal. Compare EU received and spent over 20 ticks to spot a controller running on reserve and see when the supply returns.
 - NET-004b and GUI-001b show [how much more EU a loaded GT machine needs](docs/forge-integration.md#when-a-machine-is-waiting-to-check-inputs) before it can check a recipe. The Industrial Terminal and Configuration Tool distinguish low starting charge from an interrupted recipe.
 - NET-004a and DATA-001b [protect a charged or connected MK I and monitored GT basic machines](docs/forge-integration.md#removing-equipment-in-survival) from accidental dismantling with a valid wrench. You can restore power and finish an interrupted recipe even when the machine has run out of EU. To confirm removal with covers attached, start crouched and repeat standing within ten seconds.

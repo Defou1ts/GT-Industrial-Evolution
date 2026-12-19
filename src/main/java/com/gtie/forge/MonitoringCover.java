@@ -48,10 +48,7 @@ final class MonitoringCover extends Cover {
         IndustrialNetwork old = link == null ? null : link.get();
         if (old != null && linkedTo(old)) return BindResult.REJECTED;
         BindResult result = network.bindSensor(actor, host.getOwnerUuid(), sensor);
-        if (result == BindResult.BOUND) {
-            binding = network.sensor(sensor.id);
-            link = new WeakReference<>(network);
-        }
+        if (result == BindResult.BOUND) attach(network, network.sensor(sensor.id));
         return result;
     }
 
@@ -59,8 +56,7 @@ final class MonitoringCover extends Cover {
     boolean replace(UUID actor, IndustrialNetwork network, Node sensor, Replacement expected) {
         if (binding != null || !sensor.id.equals(nodeId) || !network.replaceEndpoint(actor, actor, sensor, expected))
             return false;
-        binding = sensor;
-        link = new WeakReference<>(network);
+        attach(network, sensor);
         return true;
     }
 
@@ -68,9 +64,17 @@ final class MonitoringCover extends Cover {
     boolean restore(IndustrialNetwork network, Node expected) {
         IndustrialNetwork old = link == null ? null : link.get();
         if ((old != null && linkedTo(old)) || network.sensor(nodeId) != expected) return false;
-        binding = expected;
-        link = new WeakReference<>(network);
+        attach(network, expected);
         return true;
+    }
+
+    boolean loose() {
+        return binding == null && link == null;
+    }
+
+    void attach(IndustrialNetwork network, Node sensor) {
+        binding = sensor;
+        link = new WeakReference<>(network);
     }
 
     boolean unbind(UUID actor, IndustrialNetwork network) {

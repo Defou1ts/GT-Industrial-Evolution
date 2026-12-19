@@ -38,6 +38,74 @@ public final class IndustrialNetworkTest {
         return new Node(UUID.randomUUID(), k, new Pos(d, x, y, 0), faces);
     }
 
+    private static void bindViaCable() {
+        UUID actor = UUID.randomUUID(), other = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(actor, root);
+        Node wire = node(Kind.CABLE, 1, 64, 0, 63);
+        Node end = node(Kind.SENSOR, 2, 64, 0, Face.WEST.mask());
+        int before = edits[0];
+        Face in = Face.WEST;
+        check(!n.bindViaCable(actor, actor, actor, wire, in, root, end), "No join during traversal");
+        n.beginTopologyTick(1);
+        check(!n.bindViaCable(other, actor, actor, wire, in, root, end), "Unauthorized actor");
+        check(!n.bindViaCable(actor, other, actor, wire, in, root, end), "Foreign cable");
+        check(!n.bindViaCable(actor, actor, other, wire, in, root, end), "Foreign endpoint");
+        check(
+            !n.bindViaCable(actor, actor, actor, wire, in, new Node(root.id, root.kind, root.pos, 63), end),
+            "Changed feed");
+        check(!n.bindViaCable(actor, actor, actor, wire, Face.UP, root, end), "Wrong input");
+        check(
+            !n.bindViaCable(actor, actor, actor, wire, in, root, new Node(wire.id, Kind.TERMINAL, end.pos, 63)),
+            "Duplicate ID");
+        check(
+            !n.bindViaCable(actor, actor, actor, wire, in, root, node(Kind.SENSOR, 2, 64, 0, Face.EAST.mask())),
+            "Wrong face");
+        check(
+            !n.bindViaCable(actor, actor, actor, node(Kind.CABLE, 1, 64, 0, in.mask()), in, root, end),
+            "Closed output");
+        check(
+            !n.bindViaCable(actor, actor, actor, wire, in, root, node(Kind.TERMINAL, 2, 64, 1, 63)),
+            "Wrong dimension");
+        check(!n.bindViaCable(actor, actor, actor, wire, in, root, node(Kind.TERMINAL, 3, 64, 0, 63)), "Gap");
+        check(!n.bindViaCable(actor, actor, actor, wire, in, root, node(Kind.CABLE, 2, 64, 0, 63)), "No chaining");
+        check(edits[0] == before && registry.available(wire) && registry.available(end), "Rejected pairs are inert");
+        Node unrelated = node(Kind.CONTROLLER, 10, 64, 0, 63);
+        registry.create(other, unrelated)
+            .bind(other, end);
+        check(
+            !n.bindViaCable(actor, actor, actor, wire, in, root, end) && registry.available(wire),
+            "Offline reservation");
+        check(registry.remove(other, unrelated), "Clear other network");
+        check(n.bindViaCable(actor, actor, actor, wire, in, root, end), "Join before power");
+        n.beginTopologyTick(2);
+        check(n.connected(wire.id) && n.connected(end.id) && registry.find(actor, end) == n, "Both installed");
+        check(!n.bindViaCable(actor, actor, actor, wire, in, root, end), "Replay");
+        Node branch = node(Kind.CABLE, 1, 65, 0, 63);
+        Node terminal = node(Kind.TERMINAL, 2, 65, 0, 63);
+        check(
+            !n.bindViaCable(actor, actor, actor, branch, Face.DOWN, wire, node(Kind.TERMINAL, 0, 65, 0, 63)),
+            "Already direct");
+        check(n.bindViaCable(actor, actor, actor, branch, Face.DOWN, wire, terminal), "Cable feed to terminal");
+        n.beginTopologyTick(3);
+        check(n.connected(terminal.id) && n.sensorCount() == 1 && n.freeSlots(actor).terminals == 3, "One of each");
+        Node extra = node(Kind.CABLE, 0, 65, 0, 63);
+        for (int i = 0; i < 3; i++) n.bind(actor, node(Kind.TERMINAL, 10 + i, 64, 0, 63));
+        n.beginTopologyTick(4);
+        check(
+            !n.bindViaCable(actor, actor, actor, extra, Face.DOWN, root, node(Kind.TERMINAL, -1, 65, 0, 63))
+                && registry.available(extra),
+            "Full terminals never strand a cable");
+        for (int i = 2; i < IndustrialNetwork.CABLE_LIMIT; i++) n.bind(actor, node(Kind.CABLE, 50 + i, 64, 0, 63));
+        n.beginTopologyTick(5);
+        Node sensor = node(Kind.SENSOR, -1, 65, 0, Face.EAST.mask());
+        check(
+            !n.bindViaCable(actor, actor, actor, extra, Face.DOWN, root, sensor) && registry.available(sensor),
+            "Full cables never claim an endpoint");
+    }
+
     private static void emptyCableSites() {
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
         int[] edits = { 0 };
@@ -3766,6 +3834,7 @@ public final class IndustrialNetworkTest {
         endpointRoutes();
         twoCableLookup();
         terminalLookup();
+        bindViaCable();
         emptyCableSites();
         liveCables();
         terminalRecovery();

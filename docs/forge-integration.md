@@ -47,6 +47,12 @@ An MK I grants at most 32 conductor expansions per world tick. Queries and edits
 
 The [crafted kit check](qa.md#deploying-a-crafted-kit) exercises the same Forge entry point for placement and tool clicks. GT5-Unofficial 5.09.54.265 `ItemMachines.placeBlockAt` reads the MTE ID from the stack and assigns the placing player's UUID. The monitoring item uses the south edge of the top face to reach the side behind the cable via `GTUtility.determineWrenchingSide`. The owner and visitor pass the same tool between them. The terminal and sensor must both deny the visitor.
 
+### Connecting a hidden Data Cable
+
+Select your MK I with the Configuration Tool. Right-click an unbound terminal or aim at the edge of a machine nearest its installed Monitoring Cover. If a single loose Data Cable can connect that device to the selected network, check the coordinates in chat. Sneak-right-click the same terminal or cover within ten seconds (200 server ticks) to bind both together. You can still bind the cable directly and then bind the device. Wiring can be done before applying EU. The first reading needs a powered controller.
+
+The preview reserves no slots. The server checks the loaded blocks, identities, owners, edit rights, reciprocal ports, free slots and selected feed before committing either link. The cable must be within eight blocks and editable on every side. A new direct path, an ambiguous cable, an expired confirmation or a changed target cancels the operation. After confirming, release sneak and right-click again before deliberately removing that link. Holding sneak and use cannot immediately undo the pair. No confirmation survives logout. The registry saves the ordinary two members.
+
 ## NET-003c
 
 With the Configuration Tool, right-click an already bound cable or terminal to inspect the data path to the selected MK I. The server checks the actor, live tile, owner, network, loaded declaration and exact node before reporting reachability. While topology is being rebuilt, the existing retry message takes priority. The probe leaves binding and power unchanged. A connected path does not imply that the MK I has enough EU. Sneak-right-click still unbinds.
@@ -237,7 +243,7 @@ Select the MK I and right-click a still-bound Data Cable downstream of a break. 
 
 ## NET-003l and NET-003m
 
-Select the MK I and use the Configuration Tool on a new terminal. Only an authorized `NO_PATH` result with a free terminal identity and position can reveal the coordinates of an adjacent unbound Data Cable. Zero or multiple eligible neighbors keep the general path advice. The address tells the owner where to check the end of the line. Earlier cables may still need binding from the MK I outwards.
+Select the MK I and use the Configuration Tool on a new terminal. Only an authorized `NO_PATH` result with a free terminal identity and position can reveal the coordinates of an adjacent unbound Data Cable. Zero or multiple eligible neighbors keep the general path advice. The address tells the owner where to check the end of the line. Earlier cables may still need binding from the MK I outwards. When just the final cable remains, you can [confirm both links on the terminal](#connecting-a-hidden-data-cable).
 
 Inspect a connected Data Cable to see **Ready to bind** after its current links. A direction back to the controller in the finished traversal proves reachability. The tool lists unbound Data Cables and terminals on the remaining sides by direction and type. The first candidate triggers one free-slot count including offline reservations. A full category disappears. The list describes individual options at inspection time. Binding still requires an explicit click and fresh server validation.
 
@@ -335,7 +341,7 @@ Before selecting a controller, use the tool on a new terminal with one unbound c
 
 ## NET-003p and NET-004j
 
-Select an MK I, then try to bind the second of two new cables. On an authorized `NO_PATH` the Configuration Tool names the first cable if it is the only neighbor that can complete the connection. Trying the Monitoring Cover facing the second cable instead gives both positions in order from the MK I. Each step still requires a separate click and server validation.
+Select an MK I, then try to bind the second of two new cables. On an authorized `NO_PATH` the Configuration Tool names the first cable if it is the only neighbor that can complete the connection. Trying the Monitoring Cover facing the second cable instead gives both positions in order from the MK I. After binding the upstream cable you can [confirm the final cable and cover together](#connecting-a-hidden-data-cable).
 
 The tool checks for two free cable slots, including all offline reservations. It looks at most six ways out of the second cable and six possible inputs per candidate. The input must match a loaded conductor in the selected MK I's finished traversal. Both ends of each join require matching ports and edit access. The two cables must belong to the owner and have distinct, unreserved identities and positions. The cover also needs a free identity and face. A direct connection, ambiguous choice or unavailable route leaves the existing advice intact. A cover can always indicate the block touching its face. No preview binds a block, advances traversal or reads telemetry.
 

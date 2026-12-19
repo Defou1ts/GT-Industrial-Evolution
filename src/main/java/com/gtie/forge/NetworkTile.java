@@ -75,8 +75,13 @@ abstract class NetworkTile extends TileEntity {
         IndustrialNetwork previous = network();
         if (previous != null && previous.isLoaded(nodeId)) return BindResult.REJECTED;
         BindResult result = network.bindEndpoint(actor, owner, node());
-        if (result == BindResult.BOUND) link = new WeakReference<>(network);
+        if (result == BindResult.BOUND) attach(network);
         return result;
+    }
+
+    // Only after the registry accepts the live tile.
+    void attach(IndustrialNetwork network) {
+        link = new WeakReference<>(network);
     }
 
     // Called only for a declared member resolved by loadedAt in the controller's world.
@@ -84,7 +89,7 @@ abstract class NetworkTile extends TileEntity {
         if (nodeId == null || !network.canEdit(owner) || !expected.matches(node())) return false;
         IndustrialNetwork previous = network();
         if (previous != null && previous.isLoaded(nodeId)) return false;
-        link = new WeakReference<>(network);
+        attach(network);
         return true;
     }
 

@@ -441,6 +441,37 @@ public final class IndustrialNetwork {
         return true;
     }
 
+    /** Confirm a single new cable and one endpoint. Validate both reservations before changing either. */
+    public boolean bindViaCable(UUID actor, UUID placedBy, UUID endpointOwner, Node cable, Face input, Node feed,
+        Node endpoint) {
+        if (feed == null || !canEdit(placedBy)
+            || !canEdit(endpointOwner)
+            || cableFeed(actor, cable, input) != feed
+            || endpoint == null
+            || (endpoint.kind != Kind.TERMINAL && endpoint.kind != Kind.SENSOR)
+            || endpoint.id.equals(cable.id)
+            || !canInsert(endpoint)
+            || !hasRoom(Kind.CABLE)
+            || !hasRoom(endpoint.kind)) return false;
+
+        boolean joined = false;
+        for (Face face : Face.values()) {
+            if ((endpoint.faces & face.mask()) == 0) continue;
+            if (reachableConductor(endpoint, face) != null) return false;
+            if (endpoint.pos.adjacent(face)
+                .equals(cable.pos)
+                && (cable.faces & face.opposite()
+                    .mask()) != 0)
+                joined = true;
+        }
+        if (!joined) return false;
+        insert(cable);
+        insert(endpoint);
+        setLoaded(cable.id, true);
+        setLoaded(endpoint.id, true);
+        return true;
+    }
+
     /** Inspect one port of a new cable without spending traversal budget or reserving either end. */
     public Node cableFeed(UUID actor, Node cable, Face face) {
         return cable != null && cable.kind == Kind.CABLE ? extensionFeed(actor, cable, face) : null;

@@ -399,7 +399,7 @@ public final class SurvivalClientSmoke {
             firstHints++;
             System.out.println("GTIE PASS: localized first cable " + text);
         }
-        if (text.equals(I18n.format("gtie.tool.terminal_cable", position)) && text.contains(position)) {
+        if (text.equals(I18n.format("gtie.tool.join_terminal", position)) && text.contains(position)) {
             pathHints++;
             System.out.println("GTIE PASS: localized unbound cable " + text);
         }

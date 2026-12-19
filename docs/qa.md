@@ -67,6 +67,14 @@ The first 128 EU packet can arrive after the controller has ticked. In the two-p
 
 For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
 
+### Connecting through a device
+
+In the dedicated tool smoke, keep the ordinary cable-first route checks. Release the terminal and its last cable. Preview the pair, deny the cable input face and confirm. Check both identities remain free. Restore access, preview again and confirm. Require a live page. Repeat through the WEST Monitoring Cover, hold sneak for another use and check the same sensor still reports fresh EU.
+
+On a backed-up copy of the [crafted MK I world](#from-mv-components-to-a-powered-mk-i), make a second MV hull and use the spare transceiver in the cable recipe. Run two transceiver batches, one processor, eight Data Cables, one cover with selector 11 and one terminal. Expect another 60,000 EU of Assembler work. Check both selectors, the saved tool and the remaining transceiver. Wait for personal retrieval credit before placing the outputs.
+
+Place one Data Cable next to the controller, the terminal beyond it and a covered MV Macerator beside the cable. Confirm the pair from the terminal, then bind the cover. Expect seven cables left and no connection credit until power. Open the terminal, supply the MK I through the actual copper line, drain the source and reapply power. For staged Macerator power, wait until [GT5 enables the input](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/BaseMetaTileEntity.java#L423-L445) after tick 20. Follow a quartz recipe from 4,096 EU through activity to four dust and 960 EU. Check ten personal completions, including connection and telemetry. On a cold copy compare the registry, cover, ordinary blocks, inventories, machine balances and completion times. Reapply power to see the retained reading.
+
 ### Switch between owned controllers
 
 Run basic Survival in RU, EN and DE. Expect 65 server confirmations per client.

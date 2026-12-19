@@ -238,6 +238,35 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return endpoint.bind(actor, network);
     }
 
+    /** Resolve both actual endpoints again. No world access or fallible second bind after committing the pair. */
+    boolean bindViaCable(UUID actor, Node wire, IndustrialNetwork.Face input, Node feed, Node target) {
+        DataCableTile cable = editableCable(actor, wire.pos);
+        if (cable == null || !cable.ownedBy(actor) || cable.binding() != null || !wire.matches(cable.node()))
+            return false;
+        World world = cable.getWorldObj();
+        Pos p = target.pos;
+        NetworkTile terminal = null;
+        MonitoringCover cover = null;
+        if (target.kind == Kind.TERMINAL) {
+            terminal = NetworkTile.loadedAt(world, p.x, p.y, p.z, Kind.TERMINAL);
+            if (terminal == null || !terminal.ownedBy(actor)
+                || terminal.binding() != null
+                || !target.matches(terminal.node())) return false;
+        } else if (target.kind == Kind.SENSOR) {
+            ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(target.faces));
+            IGregTechTileEntity host = GtTelemetryAdapter.ownedMachine(world, p, actor);
+            if (host == null || !target.matches(GtTelemetryAdapter.sensorFacingCable(world, actor, p, side)))
+                return false;
+            cover = (MonitoringCover) host.getCoverAtSide(side);
+            if (!cover.loose()) return false;
+        } else return false;
+        if (!network.bindViaCable(actor, actor, actor, wire, input, feed, target)) return false;
+        cable.attach(network);
+        if (terminal != null) terminal.attach(network);
+        else cover.attach(network, target);
+        return true;
+    }
+
     Replacement replacement(UUID actor, NetworkTile endpoint) {
         if (!canConfigure(actor) || endpoint.getWorldObj() != getBaseMetaTileEntity().getWorld()) return null;
         return endpoint.replacement(actor, network);

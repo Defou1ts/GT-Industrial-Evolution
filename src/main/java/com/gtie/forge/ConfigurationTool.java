@@ -45,6 +45,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
     private static final class Session {
 
         long nextUse;
+        CableJoin join;
         Replacement replacement;
         WeakReference<TileEntity> replacementTile;
         Release release;
@@ -54,6 +55,23 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Pos root;
         int face;
         WeakReference<MTEIndustrialController> selection;
+    }
+
+    private static final class CableJoin {
+
+        final Node target, cable, feed;
+        final Face input;
+        final WeakReference<TileEntity> host, wire;
+        boolean consumed;
+
+        CableJoin(Node target, Node cable, Node feed, Face input, TileEntity host, TileEntity wire) {
+            this.target = target;
+            this.cable = cable;
+            this.feed = feed;
+            this.input = input;
+            this.host = new WeakReference<>(host);
+            this.wire = new WeakReference<>(wire);
+        }
     }
 
     private static final class Release {
@@ -90,6 +108,25 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
         Session previous = sessions.get(player);
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
+        if (previous != null && previous.join != null) {
+            CableJoin offer = previous.join;
+            long now = world.getTotalWorldTime();
+            if (player.isSneaking()
+                && (offer.target.pos.equals(pos) || !offer.consumed && now <= previous.confirmUntil)) {
+                if (now < previous.nextUse || offer.consumed) return true;
+                previous.nextUse = now + INTERVAL;
+                offer.consumed = true;
+                MTEIndustrialController selected = previous.selection.get();
+                boolean joined = now <= previous.confirmUntil && tile != null
+                    && tile == offer.host.get()
+                    && offer.target.pos.equals(pos)
+                    && editable(player, world, pos, side, stack)
+                    && validSelection(player, stack, previous, selected)
+                    && confirmJoin(player, stack, selected, tile, face, offer);
+                return tell(player, joined ? "gtie.tool.joined" : "gtie.tool.join_cancelled");
+            }
+            previous.join = null;
+        }
         if (previous != null && previous.release != null && player.isSneaking()) {
             // Consume a missed confirmation before it can unlink a live neighbor.
             if (world.getTotalWorldTime() <= previous.confirmUntil
@@ -208,7 +245,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case NO_PATH:
                     Node node = member.node();
                     if (terminal) {
-                        if (member.binding() == null && endpointPathHint(player, stack, selected, node)) return true;
+                        if (member.binding() == null && endpointPathHint(player, stack, selected, node, session, tile))
+                            return true;
                         return tell(player, "gtie.tool.no_path");
                     }
                     if (member.binding() == null && cablePathHint(player, stack, selected, node)) return true;
@@ -283,7 +321,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 case UPDATING:
                     return tell(player, "gtie.tool.updating");
                 case NO_PATH:
-                    return sensorPathHint(player, stack, selected, pos, face);
+                    return sensorPathHint(player, stack, selected, pos, face, session, tile);
                 default:
                     if (offerReplacement(
                         player,
@@ -496,10 +534,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     private static boolean sensorPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
-        Pos pos, ForgeDirection face) {
+        Pos pos, ForgeDirection face, Session session, TileEntity tile) {
         World world = player.worldObj;
         Node sensor = GtTelemetryAdapter.sensorFacingCable(world, player.getUniqueID(), pos, face);
-        if (sensor != null && endpointPathHint(player, stack, selected, sensor)) return true;
+        if (sensor != null && endpointPathHint(player, stack, selected, sensor, session, tile)) return true;
         // The face itself identifies this position even if there is no cable or the chunk is unavailable.
         Pos target = new Pos(pos.dimension, pos.x + face.offsetX, pos.y + face.offsetY, pos.z + face.offsetZ);
         return tell(player, "gtie.tool.sensor_cable", coordinates(target));
@@ -603,7 +641,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     /** Direct feeds take precedence. For a loose cable, keep any path to the selected MK I first. */
     private static boolean endpointPathHint(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
-        Node endpoint) {
+        Node endpoint, Session session, TileEntity tile) {
         boolean terminal = endpoint.kind == Kind.TERMINAL;
         Node last = endpointCable(player, stack, endpoint);
         Route route = eligibleRoute(player, stack, endpoint, last, selected);
@@ -617,6 +655,17 @@ public final class ConfigurationTool extends ServerInteractionItem {
             return site != null && tell(player, "gtie.tool.terminal_gap", coordinates(site));
         }
         FreeSlots slots = selected.freeSlots(player.getUniqueID());
+        if (slots != null && slots.cables > 0 && hasSlot(slots, endpoint.kind)) {
+            CableJoin join = previewJoin(player, stack, selected, tile, endpoint, last);
+            if (join != null) {
+                session.join = join;
+                session.confirmUntil = player.worldObj.getTotalWorldTime() + CONFIRM_TICKS;
+                return tell(
+                    player,
+                    terminal ? "gtie.tool.join_terminal" : "gtie.tool.join_cover",
+                    coordinates(last.pos));
+            }
+        }
         CableStep first = firstCable(player, stack, selected, endpoint, last, slots);
         if (first != null && !first.place) return tell(
             player,
@@ -633,6 +682,43 @@ public final class ConfigurationTool extends ServerInteractionItem {
             coordinates(first.pos),
             coordinates(last.pos));
         return terminal && tell(player, "gtie.tool.terminal_cable", coordinates(last.pos));
+    }
+
+    /** The cable has no click event of its own. Check reach and every editable side on both interactions. */
+    private static CableJoin previewJoin(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        TileEntity tile, Node endpoint, Node cable) {
+        Pos pos = cable.pos;
+        if (!(player.getDistanceSq(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5) <= 64)
+            || !editableOnAllSides(player, stack, pos)) return null;
+        DataCableTile wire = DataCableTile.loadedAt(player.worldObj, pos.x, pos.y, pos.z);
+        if (wire == null || wire.binding() != null
+            || !wire.ownedBy(player.getUniqueID())
+            || !cable.matches(wire.node())) return null;
+        for (Face input : Face.values()) {
+            Node feed = selected.cableFeed(player.getUniqueID(), cable, input);
+            if (feed != null && accessibleJoin(player, stack, selected, pos, input, feed))
+                return new CableJoin(endpoint, cable, feed, input, tile, wire);
+        }
+        return null;
+    }
+
+    private static boolean confirmJoin(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
+        TileEntity tile, ForgeDirection face, CableJoin offered) {
+        UUID actor = player.getUniqueID();
+        Node target;
+        if (tile instanceof TerminalTile) {
+            TerminalTile terminal = (TerminalTile) tile;
+            if (!terminal.ownedBy(actor) || terminal.binding() != null) return false;
+            target = terminal.node();
+        } else target = GtTelemetryAdapter.sensorFacingCable(player.worldObj, actor, offered.target.pos, face);
+        if (!offered.target.matches(target)) return false;
+        Node cable = endpointCable(player, stack, target);
+        if (!offered.cable.matches(cable)) return false;
+        CableJoin current = previewJoin(player, stack, selected, tile, target, cable);
+        return current != null && current.feed == offered.feed
+            && current.input == offered.input
+            && current.wire.get() == offered.wire.get()
+            && selected.bindViaCable(actor, cable, current.input, current.feed, target);
     }
 
     private static Node endpointCable(EntityPlayer player, ItemStack stack, Node endpoint) {
