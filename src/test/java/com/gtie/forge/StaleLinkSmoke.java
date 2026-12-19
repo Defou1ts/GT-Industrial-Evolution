@@ -1,0 +1,805 @@
+package com.gtie.forge;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.UUID;
+
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.IChatComponent;
+import net.minecraft.world.MinecraftException;
+import net.minecraft.world.WorldServer;
+import net.minecraft.world.storage.MapStorage;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.gtie.domain.IndustrialNetwork;
+import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.Node;
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+import gregtech.api.GregTechAPI;
+import gregtech.api.covers.CoverRegistry;
+import gregtech.api.enums.ItemList;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
+/** Preserve the real placed blocks but simulate a registry one replacement behind the chunks. */
+final class StaleLinkSmoke {
+
+    private final WorldServer world;
+    private final IndustrialNetwork network;
+    private BaseMetaTileEntity controller;
+    private IndustrialNetwork saved;
+    private UUID replacementId;
+    private int replacementTicks;
+    private final FakePlayer player;
+    private final NetworkTile cable, terminal;
+    private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
+    private Node savedAsCable, savedAsTerminal, cableCover, terminalCover;
+    private Node missing, remote, other, north, formerCable;
+    private BaseMetaTileEntity bareHost;
+    private final CoverSmoke cover;
+    private final GtTelemetryAdapter adapter;
+    private ChatComponentTranslation message;
+    private boolean denyNorth;
+    private int ticks;
+
+    StaleLinkSmoke(WorldServer world, BaseMetaTileEntity controller, IndustrialNetwork network, CoverSmoke cover)
+        throws IOException {
+        this.world = world;
+        this.cover = cover;
+        this.controller = controller;
+        this.network = network;
+        player = new FakePlayer(
+            world,
+            FakePlayerFactory.getMinecraft(world)
+                .getGameProfile()) {
+
+            @Override
+            public boolean canPlayerEdit(int x, int y, int z, int side, ItemStack stack) {
+                return !(denyNorth && side == ForgeDirection.NORTH.ordinal())
+                    && super.canPlayerEdit(x, y, z, side, stack);
+            }
+
+            @Override
+            public void addChatComponentMessage(IChatComponent text) {
+                if (text instanceof ChatComponentTranslation) message = (ChatComponentTranslation) text;
+            }
+        };
+        player.inventory.mainInventory[player.inventory.currentItem] = new ItemStack(GtieMod.configurationTool);
+        Pos p = network.controllerPosition();
+        player.setPosition(p.x + 0.5, p.y + 1, p.z + 0.5);
+        cable = NetworkTile.loadedAt(world, p.x, p.y + 1, p.z, Kind.CABLE);
+        terminal = NetworkTile.loadedAt(world, p.x - 1, p.y, p.z, Kind.TERMINAL);
+        oldCable = stale(cable);
+        oldTerminal = stale(terminal);
+        adapter = new GtTelemetryAdapter(world, network.owner());
+        sensor = adapter.sensorAt(new Pos(p.dimension, p.x, p.y + 3, p.z), ForgeDirection.DOWN);
+        neighbor = cover.installNeighbor();
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        check(neighbor != null && root.unbindSensor(network.owner(), sensor.pos, ForgeDirection.DOWN), "release cover");
+        oldSensor = new Node(UUID.randomUUID(), Kind.SENSOR, sensor.pos, sensor.faces);
+        network.bind(network.owner(), oldSensor);
+        NetworkSavedData saved = saveAndRead();
+        check(
+            saved.registry()
+                .find(network.owner(), oldCable) != null
+                && saved.registry()
+                    .find(network.owner(), oldTerminal) != null
+                && saved.registry()
+                    .find(network.owner(), oldSensor) != null,
+            "first world save");
+    }
+
+    private Node stale(NetworkTile tile) {
+        return stale(tile, tile.node().kind);
+    }
+
+    private Node stale(NetworkTile tile, Kind previous) {
+        check(tile.unbind(network.owner(), network), "release test link");
+        Node old = new Node(UUID.randomUUID(), previous, tile.node().pos, tile.node().faces);
+        network.bind(network.owner(), old);
+        return old;
+    }
+
+    boolean tick() throws IOException {
+        if (saved != null) return recoverController();
+        check(!controller.isActive() && controller.getStoredEU() == 8176, "unexpected debit");
+        if (ticks++ % 4 != 0) return false;
+        int step = ticks / 4;
+        if (step == 0) click(network.controllerPosition(), false, "selected");
+        else if (step == 4) {
+            click(cable.node().pos, true, "replacement_cancelled");
+            check(cable.connected() && network.node(oldTerminal.id) == oldTerminal, "missed terminal confirmation");
+        } else if (step <= 6) {
+            NetworkTile tile = step <= 2 ? cable : terminal;
+            Node old = step <= 2 ? oldCable : oldTerminal;
+            boolean confirm = step % 2 == 0;
+            click(tile.node().pos, confirm, confirm ? "replaced" : "replace_offline");
+            if (confirm) check(
+                tile.connected() && network.node(old.id) == null
+                    && tile.node()
+                        .matches(network.node(tile.nodeId())),
+                "new live identity");
+            else check(!tile.connected() && network.node(old.id) == old && !network.isLoaded(old.id), "preview");
+        } else if (step <= 10) {
+            // Target the bottom cover via the lower edge. Its center is hidden by the cable.
+            if (step == 8) click(sensor.pos, true, "replacement_cancelled", ForgeDirection.NORTH, 0.5F, 0);
+            else click(
+                sensor.pos,
+                step == 10,
+                step == 10 ? "replaced" : "replace_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+            check(
+                neighbor.matches(adapter.sensorAt(sensor.pos, ForgeDirection.NORTH))
+                    && network.node(neighbor.id) == null,
+                "unrelated cover");
+            if (step < 10)
+                check(network.node(oldSensor.id) == oldSensor && network.sensor(sensor.id) == null, "cover preview");
+            else {
+                check(
+                    network.node(oldSensor.id) == null && network.isLoaded(sensor.id)
+                        && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
+                    "live cover");
+                cover.removeNeighbor();
+                System.out
+                    .println("GTIE PASS: owner recovered DOWN cover, wrong NORTH confirmation preserved both faces");
+            }
+        } else if (step == 11) {
+            check(
+                network.boundNodes()
+                    .size() == 5 && cable.connected()
+                    && terminal.connected(),
+                "membership");
+            System.out.println("GTIE PASS: owner confirmed stale cable and terminal, five declarations, 8176 EU");
+            savedAsCable = stale(terminal, Kind.CABLE);
+            savedAsTerminal = stale(cable, Kind.TERMINAL);
+            NetworkSavedData snapshot = saveAndRead();
+            IndustrialNetwork copy = snapshot.registry()
+                .find(network.owner(), savedAsCable);
+            check(copy != null && savedAsTerminal.matches(copy.node(savedAsTerminal.id)), "swapped save");
+        } else if (step <= 17) recoverChangedBlock(step);
+        else if (step <= 31) recoverEmptySite(step);
+        else if (step <= 44) recoverBareFace(step);
+        else if (step <= 51) recoverMachine(step);
+        else if (step <= 58) recoverFormerCovers(step);
+        else if (step <= 74) recoverBareMachine(step - 59);
+        else if (step <= 81) recoverMovedCover(step - 75);
+        else if (step <= 97) recoverFilledSite(step - 82);
+        else replaceController();
+        return false;
+    }
+
+    private void recoverChangedBlock(int step) {
+        UUID owner = network.owner();
+        if (step == 13) click(terminal.node().pos, true, "replacement_cancelled");
+        else if (step <= 15) click(cable.node().pos, step == 15, step == 15 ? "replaced" : "replace_with_cable");
+        else click(terminal.node().pos, step == 17, step == 17 ? "replaced" : "replace_with_terminal");
+
+        IndustrialNetwork.FreeSlots slots = network.freeSlots(owner);
+        check(
+            network.boundNodes()
+                .size() == 5 && sensor.matches(network.node(sensor.id)),
+            "unchanged membership");
+        if (step < 15) {
+            check(
+                network.node(savedAsTerminal.id) == savedAsTerminal && network.node(savedAsCable.id) == savedAsCable
+                    && !cable.connected()
+                    && !terminal.connected(),
+                "preview and missed confirmation");
+        } else if (step < 17) {
+            check(
+                network.node(savedAsTerminal.id) == null && network.node(savedAsCable.id) == savedAsCable
+                    && cable.connected()
+                    && !terminal.connected()
+                    && slots.cables == 253
+                    && slots.terminals == 4,
+                "terminal slot released for cable");
+        } else {
+            check(
+                network.node(savedAsCable.id) == null && cable.connected()
+                    && terminal.connected()
+                    && slots.cables == 254
+                    && slots.terminals == 3
+                    && network.connected(sensor.id),
+                "cable slot released for terminal");
+            System.out.println("GTIE PASS: offline terminal to cable and cable to terminal, 254/3 free, 8176 EU");
+        }
+    }
+
+    private void recoverEmptySite(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos p = network.controllerPosition();
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 2);
+        Pos support = new Pos(p.dimension, site.x, site.y - 1, site.z);
+        Pos target = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        if (step == 18) {
+            for (Pos pos : new Pos[] { site, support, target }) check(
+                world.blockExists(pos.x, pos.y, pos.z) && world.getBlock(pos.x, pos.y, pos.z) == Blocks.air,
+                "fixture site");
+            check(world.setBlock(support.x, support.y, support.z, Blocks.stone), "solid support");
+            ItemStack item = new ItemStack(GtieMod.terminal);
+            check(
+                ((ItemBlock) item.getItem())
+                    .placeBlockAt(item, player, world, target.x, target.y, target.z, 1, 0.5F, 1, 0.5F, 0),
+                "place fourth terminal");
+            missing = new Node(UUID.randomUUID(), Kind.TERMINAL, site, 63);
+            remote = new Node(UUID.randomUUID(), Kind.TERMINAL, new Pos(p.dimension, p.x + 5000, p.y, p.z), 63);
+            other = new Node(UUID.randomUUID(), Kind.TERMINAL, new Pos(p.dimension, p.x + 5001, p.y, p.z), 63);
+            network.bind(owner, remote);
+            network.bind(owner, other);
+            network.bind(owner, missing);
+            Pos far = remote.pos;
+            check(
+                !world.blockExists(far.x, far.y, far.z) && !root.releaseMissing(owner, Face.DOWN, remote, null)
+                    && !world.blockExists(far.x, far.y, far.z)
+                    && !root.releaseMissing(UUID.randomUUID(), Face.DOWN, missing, null),
+                "foreign and unloaded sites protected");
+            check(
+                saveAndRead().registry()
+                    .find(owner, missing) != null,
+                "saved empty site");
+        } else if (step == 19) click(target, false, "missing_at_limit");
+        else if (step == 20 || step == 22 || step == 24) click(support, false, "release_missing_terminal");
+        else if (step == 21) click(terminal.node().pos, true, "release_cancelled");
+        else if (step == 23) {
+            check(world.setBlock(site.x, site.y, site.z, Blocks.stone), "occupy site");
+            click(support, true, "release_cancelled");
+            check(world.setBlockToAir(site.x, site.y, site.z), "vacate site");
+        } else if (step == 25) {
+            click(support, true, "released_missing");
+            check(
+                network.freeSlots(owner).terminals == 1 && saveAndRead().registry()
+                    .find(owner, missing) == null,
+                "exactly one slot freed on disk");
+        } else if (step == 26) {
+            click(target, false, "terminal_bound");
+        } else if (step == 27) {
+            NetworkTile placed = NetworkTile.loadedAt(world, target.x, target.y, target.z, Kind.TERMINAL);
+            check(
+                placed != null && placed.connected()
+                    && network.freeSlots(owner).terminals == 0
+                    && network.node(remote.id) == remote
+                    && network.node(other.id) == other,
+                "fourth terminal rebound");
+            check(world.setBlockToAir(target.x, target.y, target.z), "remove test terminal");
+            network.unbind(owner, remote.id);
+            network.unbind(owner, other.id);
+            missing = new Node(UUID.randomUUID(), Kind.CABLE, site, 63);
+            network.bind(owner, missing);
+        } else if (step == 28) click(support, false, "release_missing_cable");
+        else if (step == 29) {
+            click(support, true, "released_missing");
+            check(network.node(missing.id) == null && network.freeSlots(owner).cables == 254, "cable released");
+            missing = new Node(UUID.randomUUID(), Kind.SENSOR, site, Face.DOWN.mask());
+            north = new Node(UUID.randomUUID(), Kind.SENSOR, site, Face.NORTH.mask());
+            network.bind(owner, missing);
+            network.bind(owner, north);
+        } else if (step == 30) click(support, false, "release_missing_cover");
+        else {
+            click(support, true, "released_missing");
+            check(network.node(missing.id) == null && network.node(north.id) == north, "only DOWN removed");
+            network.unbind(owner, north.id);
+            check(
+                world.setBlockToAir(support.x, support.y, support.z) && network.boundNodes()
+                    .size() == 5,
+                "cleanup");
+            System.out.println("GTIE PASS: missing links, terminal slots 0/1/0, cable and DOWN only, 8176 EU");
+        }
+        if (step > 18 && step < 25) check(
+            network.freeSlots(owner).terminals == 0 && network.node(missing.id) == missing && terminal.connected(),
+            "no release before confirmation");
+    }
+
+    private void recoverBareFace(int step) throws IOException {
+        UUID owner = network.owner();
+        BaseMetaTileEntity host = cover.macerator();
+        Pos pos = sensor.pos;
+        if (step == 32) {
+            // The chunk saved NORTH's removal but the registry still lists the original cover.
+            Node upper = new Node(UUID.randomUUID(), Kind.SENSOR, pos, Face.UP.mask());
+            network.bind(owner, upper);
+            List<Node> reserved = SlotRecoverySmoke.fillEndpoints(network);
+            check(network.freeSlots(owner).sensors == 0 && network.topologyReady(), "full sensor network");
+            north = cover.installNeighbor();
+            click(pos, false, "bare_face_at_limit", ForgeDirection.NORTH, 0.5F, 0);
+            check(network.node(upper.id) == upper && network.sensor(north.id) == null, "read-only vacancy hint");
+            cover.removeNeighbor();
+            for (Node slot : reserved) network.unbind(owner, slot.id);
+            network.unbind(owner, upper.id);
+            network.bind(owner, north);
+            check(
+                !host.hasCoverAtSide(ForgeDirection.NORTH) && saveAndRead().registry()
+                    .find(owner, north) != null,
+                "saved stale NORTH on intact macerator");
+        } else if (step % 2 == 1) {
+            click(pos, false, "release_missing_cover", ForgeDirection.UP, 1, 0.125F);
+        } else if (step == 34) {
+            click(pos, true, "release_cancelled", ForgeDirection.SOUTH, 0.125F, 1);
+        } else {
+            if (step == 36) denyNorth = true;
+            if (step == 38) host.setOwnerUuid(UUID.randomUUID());
+            if (step == 40) check(cover.installNeighbor() != null, "cover replaced after preview");
+            if (step == 42) {
+                network.unbind(owner, north.id);
+                north = new Node(north.id, Kind.SENSOR, pos, north.faces);
+                network.bind(owner, north);
+            }
+            click(pos, true, step == 44 ? "released_missing" : "release_cancelled", ForgeDirection.UP, 1, 0.125F);
+            denyNorth = false;
+            if (step == 38) host.setOwnerUuid(owner);
+            if (step == 40) cover.removeNeighbor();
+        }
+        check(
+            adapter.verified(network, network.sensor(sensor.id)) == host && cable.connected() && terminal.connected(),
+            "live DOWN and other links preserved");
+        if (step < 44)
+            check(network.node(north.id) == north && network.freeSlots(owner).sensors == 30, "NORTH retained");
+        else {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                network.freeSlots(owner).sensors == 31 && network.node(north.id) == null
+                    && copy != null
+                    && copy.node(north.id) == null
+                    && copy.boundNodes()
+                        .size() == 5,
+                "only bare NORTH released on disk");
+            System.out.println("GTIE PASS: bare NORTH released, live DOWN retained, 30 to 31 free sensors, 8176 EU");
+        }
+    }
+
+    private void recoverMachine(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos pos = sensor.pos;
+        if (step == 45) {
+            MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+            check(root.unbindSensor(owner, pos, ForgeDirection.DOWN), "clear the test binding");
+            formerCable = new Node(UUID.randomUUID(), Kind.CABLE, pos, 63);
+            network.bind(owner, formerCable);
+            north = cover.installNeighbor();
+            check(
+                north != null && saveAndRead().registry()
+                    .find(owner, formerCable) != null,
+                "older registry still reserves the macerator as a cable");
+        } else if (step == 47) {
+            click(pos, true, "replacement_cancelled", ForgeDirection.NORTH, 0.5F, 0);
+        } else {
+            denyNorth = step == 49;
+            boolean confirm = step % 2 == 1;
+            click(
+                pos,
+                confirm,
+                confirm ? (step == 51 ? "replaced" : "replacement_cancelled") : "replace_cable_with_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+            denyNorth = false;
+        }
+        check(
+            north.matches(adapter.sensorAt(pos, ForgeDirection.NORTH)) && network.sensor(north.id) == null
+                && terminal.connected()
+                && cable.connected()
+                && controller.getStoredEU() == 8176,
+            "adjacent links and EU");
+        IndustrialNetwork.FreeSlots slots = network.freeSlots(owner);
+        if (step < 51) {
+            check(
+                network.node(formerCable.id) == formerCable && network.sensor(sensor.id) == null
+                    && slots.cables == 253
+                    && slots.sensors == 32,
+                "unconfirmed cable reservation");
+        } else {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                copy != null && copy.node(formerCable.id) == null
+                    && copy.boundNodes()
+                        .size() == 5
+                    && slots.cables == 254
+                    && slots.sensors == 31
+                    && network.connected(sensor.id)
+                    && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
+                "saved macerator link");
+            cover.removeNeighbor();
+            System.out.println("GTIE PASS: offline cable to macerator DOWN, NORTH preserved, 254/31 free, 8176 EU");
+        }
+    }
+
+    private void recoverFormerCovers(int step) throws IOException {
+        UUID owner = network.owner();
+        if (step == 52) {
+            check(cable.unbind(owner, network) && terminal.unbind(owner, network), "clear test bindings");
+            cableCover = new Node(UUID.randomUUID(), Kind.SENSOR, cable.node().pos, Face.NORTH.mask());
+            terminalCover = new Node(UUID.randomUUID(), Kind.SENSOR, terminal.node().pos, Face.EAST.mask());
+            network.bind(owner, cableCover);
+            network.bind(owner, terminalCover);
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, cableCover);
+            check(copy != null && terminalCover.matches(copy.node(terminalCover.id)), "saved former covers");
+        } else if (step % 2 == 1) {
+            boolean wire = step < 57;
+            click(
+                wire ? cable.node().pos : terminal.node().pos,
+                false,
+                wire ? "replace_cover_with_cable" : "replace_cover_with_terminal");
+            Face face = wire ? Face.NORTH : Face.EAST;
+            check(
+                ("gtie.tool.face." + face.ordinal())
+                    .equals(((ChatComponentTranslation) message.getFormatArgs()[0]).getKey()),
+                "retired face named");
+        } else {
+            denyNorth = step == 54;
+            click(
+                step == 58 ? terminal.node().pos : cable.node().pos,
+                true,
+                denyNorth ? "replacement_cancelled" : "replaced");
+            denyNorth = false;
+        }
+        IndustrialNetwork.FreeSlots slots = network.freeSlots(owner);
+        check(
+            slots.sensors == (step < 56 ? 29 : step < 58 ? 30 : 31) && slots.cables == (step < 56 ? 255 : 254)
+                && slots.terminals == (step < 58 ? 4 : 3)
+                && network.node(cableCover.id) == (step < 56 ? cableCover : null)
+                && network.node(terminalCover.id) == (step < 58 ? terminalCover : null)
+                && network.node(sensor.id) != null
+                && controller.getStoredEU() == 8176,
+            "only confirmed slots change");
+        if (step == 58) {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                copy != null && copy.boundNodes()
+                    .size() == 5
+                    && cable.node()
+                        .matches(copy.node(cable.node().id))
+                    && terminal.node()
+                        .matches(copy.node(terminal.node().id))
+                    && copy.node(cableCover.id) == null
+                    && copy.node(terminalCover.id) == null,
+                "recovered block bindings on disk");
+            System.out.println("GTIE PASS: former NORTH to cable and EAST to terminal, 29/30/31 free sensors, 8176 EU");
+        }
+    }
+
+    private void placeBareMachine(Pos site) {
+        ItemStack machine = ItemList.Machine_MV_Macerator.get(1L);
+        check(
+            world.isAirBlock(site.x, site.y, site.z) && ((ItemBlock) machine.getItem())
+                .placeBlockAt(machine, player, world, site.x, site.y, site.z, 1, 0.5F, 1, 0.5F, 0),
+            "bare machine");
+        bareHost = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
+        check(bareHost.setStoredEU(128), "test machine balance");
+    }
+
+    private void recoverBareMachine(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos p = network.controllerPosition();
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 2);
+        Pos target = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        if (step == 0) {
+            placeBareMachine(site);
+            ItemStack item = new ItemStack(GtieMod.terminal);
+            check(
+                world.isAirBlock(target.x, target.y, target.z) && ((ItemBlock) item.getItem())
+                    .placeBlockAt(item, player, world, target.x, target.y, target.z, 1, 0.5F, 1, 0.5F, 0),
+                "new terminal");
+            missing = new Node(UUID.randomUUID(), Kind.TERMINAL, site, 63);
+            network.bind(owner, remote);
+            network.bind(owner, other);
+            network.bind(owner, missing);
+            check(
+                saveAndRead().registry()
+                    .find(owner, missing) != null,
+                "saved terminal under bare machine");
+        } else if (step == 1) click(target, false, "machine_at_limit");
+        else if (step <= 11) {
+            if (step == 3) {
+                check(world.setBlockToAir(site.x, site.y, site.z), "remove preview host");
+                placeBareMachine(site);
+            }
+            denyNorth = step == 5;
+            if (step == 7) bareHost.setOwnerUuid(UUID.randomUUID());
+            if (step == 9) {
+                ItemStack coverItem = new ItemStack(GtieMod.monitoringCover);
+                CoverRegistry.getCoverPlacer(coverItem)
+                    .placeCover(player, coverItem, bareHost, ForgeDirection.WEST);
+            }
+            boolean confirm = step % 2 == 1;
+            click(
+                site,
+                confirm,
+                confirm ? (step == 11 ? "released_missing" : "release_cancelled") : "release_missing_terminal");
+            denyNorth = false;
+            if (step == 7) bareHost.setOwnerUuid(owner);
+            if (step == 9) check(bareHost.detachCover(ForgeDirection.WEST) != null, "intervening cover preserved");
+        } else if (step == 12) click(target, false, "terminal_bound");
+        else if (step == 13) {
+            NetworkTile placed = NetworkTile.loadedAt(world, target.x, target.y, target.z, Kind.TERMINAL);
+            check(
+                placed != null && placed.connected()
+                    && saveAndRead().registry()
+                        .find(owner, missing) == null,
+                "terminal slot reused");
+            check(world.setBlockToAir(target.x, target.y, target.z), "clear new terminal");
+            network.unbind(owner, remote.id);
+            network.unbind(owner, other.id);
+            missing = new Node(UUID.randomUUID(), Kind.CABLE, site, 63);
+            network.bind(owner, missing);
+        } else click(site, step == 15, step == 15 ? "released_missing" : "release_missing_cable");
+        check(
+            bareHost == GtTelemetryAdapter.ownedMachine(world, site, owner) && bareHost.getStoredEU() == 128
+                && cable.connected()
+                && terminal.connected()
+                && network.connected(sensor.id),
+            "machine and active links");
+        if (step <= 12) check(
+            network.freeSlots(owner).terminals == (step == 11 ? 1 : 0)
+                && network.node(missing.id) == (step < 11 ? missing : null)
+                && network.node(other.id) == other
+                && network.node(remote.id) == remote,
+            "only confirmed terminal slot");
+        if (step == 15) {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(owner, sensor);
+            check(
+                copy != null && copy.node(missing.id) == null
+                    && copy.boundNodes()
+                        .size() == 5
+                    && network.freeSlots(owner).cables == 254,
+                "saved cable release");
+            System.out
+                .println("GTIE PASS: bare machine retained 128 EU, terminal slots 0/1/0, cable released, five links");
+        }
+    }
+
+    private void recoverMovedCover(int step) throws IOException {
+        UUID owner = network.owner();
+        Pos pos = sensor.pos;
+        Pos old = new Pos(pos.dimension, pos.x + 2, pos.y, pos.z);
+        if (step == 0) {
+            // GT carries the same cover ID in the wrenched machine. Only the registry predates the move.
+            check(
+                world.isAirBlock(old.x, old.y, old.z) && adapter.unbindSensor(network, pos, ForgeDirection.DOWN),
+                "disconnect before simulated move");
+            missing = new Node(sensor.id, Kind.SENSOR, old, sensor.faces);
+            network.bind(owner, missing);
+            check(
+                saveAndRead().registry()
+                    .find(owner, missing) != null,
+                "saved cover at old coordinates");
+        } else {
+            if (step == 2) check(world.setBlock(old.x, old.y, old.z, Blocks.stone), "old position occupied");
+            denyNorth = step == 4;
+            boolean confirm = step % 2 == 0;
+            click(
+                pos,
+                confirm,
+                confirm ? (step == 6 ? "replaced" : "replacement_cancelled") : "move_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+            denyNorth = false;
+            if (step == 2) check(world.setBlockToAir(old.x, old.y, old.z), "vacate former host site");
+        }
+        check(
+            sensor.matches(adapter.sensorAt(pos, ForgeDirection.DOWN)) && network.freeSlots(owner).sensors == 31
+                && terminal.connected()
+                && cable.connected()
+                && network.boundNodes()
+                    .size() == 5,
+            "same cover and slot");
+        if (step < 6) {
+            check(network.sensor(sensor.id) == missing && !network.isLoaded(sensor.id), "no premature move");
+        } else {
+            NetworkSavedData data = saveAndRead();
+            check(
+                adapter.verified(network, network.sensor(sensor.id)) == cover.macerator()
+                    && network.connected(sensor.id)
+                    && data.registry()
+                        .find(owner, missing) == null
+                    && data.registry()
+                        .find(owner, sensor) != null,
+                "confirmed move on disk");
+            System.out.println("GTIE PASS: moved macerator, same DOWN UUID, 31 free sensors, 8176 EU");
+        }
+    }
+
+    private void recoverFilledSite(int step) throws IOException {
+        UUID actor = network.owner();
+        Pos p = network.controllerPosition();
+        // Reuse the cleared terminal site. The neighboring machine remains in the world.
+        Pos site = new Pos(p.dimension, p.x, p.y, p.z + 1);
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        if (step == 0 || step == 14) {
+            if (step == 0) check(
+                world.isAirBlock(site.x, site.y, site.z) && world.setBlock(site.x, site.y, site.z, Blocks.stone),
+                "wall at removed cable");
+            missing = new Node(UUID.randomUUID(), step == 0 ? Kind.CABLE : Kind.TERMINAL, site, 63);
+            network.bind(actor, missing);
+            check(
+                saveAndRead().registry()
+                    .find(actor, missing) != null && root.filledSite(UUID.randomUUID(), site, Blocks.stone, 0) == null,
+                "saved offline slot, owner only");
+        }
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        if (step % 2 == 0) {
+            click(site, false, step == 14 ? "wall_terminal" : "wall_cable");
+        } else {
+            if (step == 1) check(world.setBlock(site.x, site.y, site.z, Blocks.wool), "change wall block");
+            if (step == 3) check(world.setBlockMetadataWithNotify(site.x, site.y, site.z, 4, 3), "recolor wall");
+            if (step == 5) check(world.setBlock(site.x, site.y, site.z, Blocks.chest), "occupied by tile");
+            if (step == 7) denyNorth = true;
+            if (step == 11) {
+                network.unbind(actor, missing.id);
+                missing = new Node(missing.id, missing.kind, site, 63);
+                network.bind(actor, missing);
+            }
+            if (step == 9) click(site, true, "release_cancelled", ForgeDirection.SOUTH, 0.5F, 1);
+            else click(site, true, step < 13 ? "release_cancelled" : "released_missing");
+            denyNorth = false;
+            if (step == 5) {
+                check(world.getTileEntity(site.x, site.y, site.z) != null, "chest preserved");
+                check(world.setBlock(site.x, site.y, site.z, Blocks.stone), "restore wall");
+            }
+        }
+        boolean released = step == 13 || step == 15;
+        check(
+            network.node(missing.id) == (released ? null : missing)
+                && network.freeSlots(actor).cables == (step < 13 ? 253 : 254)
+                && network.freeSlots(actor).terminals == (step == 14 ? 2 : 3)
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount()
+                && cable.connected()
+                && terminal.connected()
+                && !bareHost.isDead()
+                && bareHost.getStoredEU() == 128
+                && controller.getStoredEU() == 8176,
+            "wall release " + step);
+        if (released) check(
+            world.getBlock(site.x, site.y, site.z) == Blocks.stone && saveAndRead().registry()
+                .find(actor, missing) == null,
+            "only offline slot released on disk");
+        if (step == 15) {
+            check(world.setBlockToAir(site.x, site.y, site.z), "fixture wall cleanup");
+            System.out.println(
+                "GTIE PASS: solid wall retained, cable and terminal slots freed, changed block, metadata, chest, denial, face and recreated slot cancelled");
+        }
+    }
+
+    private NetworkSavedData saveAndRead() throws IOException {
+        try {
+            world.saveAllChunks(true, null);
+        } catch (MinecraftException failure) {
+            throw new IOException(failure);
+        }
+        return (NetworkSavedData) new MapStorage(world.getSaveHandler())
+            .loadData(NetworkSavedData.class, NetworkSavedData.KEY);
+    }
+
+    private void replaceController() throws IOException {
+        NetworkSavedData before = saveAndRead();
+        saved = before.registry()
+            .find(network.owner(), cable.node());
+        check(
+            saved != null && saved.boundNodes()
+                .size() == 5
+                && !saved.controllerLoaded()
+                && terminal.node()
+                    .matches(saved.node(terminal.nodeId()))
+                && saved.node(savedAsTerminal.id) == null
+                && saved.node(savedAsCable.id) == null,
+            "cold declarations");
+        Pos p = network.controllerPosition();
+        cover.detachDiagnostic();
+        check(world.setBlockToAir(p.x, p.y, p.z) && controller.isDead(), "remove old controller");
+        check(
+            NetworkSavedData.get(world)
+                .find(network.owner(), cable.node()) == null,
+            "ordinary removal");
+        // Simulate an interrupted save with newer blocks than the registry. Only the test world is involved.
+        world.setItemData(NetworkSavedData.KEY, before);
+        ItemStack item = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
+        check(
+            ((ItemBlock) item.getItem()).placeBlockAt(item, player, world, p.x, p.y, p.z, 1, 0.5F, 1, 0.5F, 0),
+            "place replacement");
+        controller = (BaseMetaTileEntity) world.getTileEntity(p.x, p.y, p.z);
+        check(controller.getStoredEU() == 0 && controller.getInputAmperage() == 0, "pre-tick power lock");
+    }
+
+    private boolean recoverController() throws IOException {
+        Pos p = saved.controllerPosition();
+        int step = ++replacementTicks - 25;
+        if (step < 0) return false;
+        if (step <= 24) {
+            check(
+                !controller.isActive() && controller.getStoredEU() == 0
+                    && !saved.controllerLoaded()
+                    && controller.getInputAmperage() == 0
+                    && controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 0,
+                "conflict power lock");
+            if (step == 0) replacementId = ControllerSmoke.identity(controller);
+            check(
+                !replacementId.equals(saved.id()) && replacementId.equals(ControllerSmoke.identity(controller)),
+                "no implicit takeover");
+            if (step == 0 || step == 8 || step == 20) click(p, false, "recover_controller");
+            if (step == 4) click(terminal.node().pos, true, "replacement_cancelled");
+            if (step == 12) {
+                controller.setOwnerUuid(UUID.randomUUID());
+                click(p, true, "replacement_cancelled");
+            }
+            if (step == 16) {
+                click(p, false, "denied");
+                controller.setOwnerUuid(network.owner());
+            }
+            if (step == 24) {
+                click(p, true, "controller_restored");
+                check(
+                    ControllerSmoke.identity(controller)
+                        .equals(saved.id()) && controller.getStoredEU() == 0
+                        && !saved.controllerLoaded()
+                        && controller.getInputAmperage() == 0,
+                    "identity only");
+            }
+            return false;
+        }
+        // Charge the new, empty MK I with exactly 64 test packets. No EU survives from the old controller.
+        if (step == 25) {
+            check(
+                saved.controllerLoaded() && !controller.isActive()
+                    && cable.connected()
+                    && terminal.connected()
+                    && saved.isLoaded(sensor.id)
+                    && saved.boundNodes()
+                        .size() == 5,
+                "automatic rejoin");
+            controller.disableWorking();
+        }
+        if (step <= 88) {
+            check(
+                controller.getStoredEU() == (step - 25) * 128L
+                    && controller.injectEnergyUnits(ForgeDirection.NORTH, 128, 1) == 1,
+                "replacement charge");
+            if (step == 88) controller.enableWorking();
+            return false;
+        }
+        MTEIndustrialController root = (MTEIndustrialController) controller.getMetaTileEntity();
+        check(
+            controller.isActive() && controller.getStoredEU() == 8176
+                && root.sensorSnapshot(network.owner(), sensor.id).reading != null,
+            "paid macerator sample");
+        controller.disableWorking();
+        cover.installDiagnostic(controller);
+        System.out
+            .println("GTIE PASS: replacement MK I, 5 rejoined, 0 inherited EU, 64 packets, 8176 EU and fresh reading");
+        return true;
+    }
+
+    private void click(Pos p, boolean sneak, String expected) {
+        click(p, sneak, expected, ForgeDirection.UP, 1, 0.5F);
+    }
+
+    private void click(Pos p, boolean sneak, String expected, ForgeDirection side, float y, float z) {
+        message = null;
+        player.setSneaking(sneak);
+        ItemStack held = player.getHeldItem();
+        boolean handled = player.theItemInWorldManager
+            .activateBlockOrUseItem(player, world, held, p.x, p.y, p.z, side.ordinal(), 0.5F, y, z);
+        check(
+            handled && message != null && ("gtie.tool." + expected).equals(message.getKey()),
+            expected + " got " + message);
+        check(ItemStack.areItemStacksEqual(new ItemStack(GtieMod.configurationTool), player.getHeldItem()), "tool");
+    }
+
+    private static void check(boolean result, String step) {
+        if (!result) throw new AssertionError("GTIE stale link: " + step);
+    }
+}

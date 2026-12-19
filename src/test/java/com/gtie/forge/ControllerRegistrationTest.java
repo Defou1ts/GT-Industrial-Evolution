@@ -1,0 +1,301 @@
+package com.gtie.forge;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.UUID;
+
+import net.minecraftforge.common.util.ForgeDirection;
+
+import org.junit.Test;
+
+import com.gtie.domain.ControllerPower;
+import com.gtie.domain.IndustrialNetwork.Face;
+import com.gtie.domain.IndustrialNetwork.Kind;
+import com.gtie.domain.IndustrialNetwork.State;
+
+import gregtech.api.GregTechAPI;
+import gregtech.api.enums.MetaTileEntityIDs;
+
+public final class ControllerRegistrationTest {
+
+    @Test
+    public void idAvoidsReservedRangesAndKnownMachines() {
+        int id = MTEIndustrialController.ID;
+        assertTrue(id > 2048 && id < GregTechAPI.MAXIMUM_METATILE_IDS);
+        assertFalse(id >= 4096 && id <= 6099);
+        for (MetaTileEntityIDs entry : MetaTileEntityIDs.values()) {
+            assertNotEquals(entry.name(), entry.ID, id);
+        }
+    }
+
+    @Test
+    public void machineAndNetworkTasksAreLocalized() throws Exception {
+        assertLocalized(
+            "gt.blockmachines." + MTEIndustrialController.NAME + ".name",
+            "gtie.task.controller_powered",
+            "gtie.task.sensors_connected",
+            "gtie.task.telemetry_seen",
+            "gtie.task.disconnect_recovered",
+            "gtie.task.eight_machines_connected");
+    }
+
+    @Test
+    public void brokenQuestListenerIsIsolatedAfterPayment() {
+        assertNull(NetworkMilestone.POWER.listener);
+        UUID owner = UUID.randomUUID();
+        int[] calls = { 0 };
+        try {
+            NetworkMilestone.CONNECT.listener = (machine, id) -> calls[0]++;
+            NetworkMilestone.POWER.listener = (machine, id) -> {
+                assertEquals(owner, id);
+                calls[0]++;
+                throw new IllegalStateException("test listener failure");
+            };
+            NetworkMilestone.POWER.fire(null, owner);
+            NetworkMilestone.POWER.fire(null, owner);
+            assertEquals(1, calls[0]);
+            NetworkMilestone.CONNECT.fire(null, owner);
+            assertEquals(2, calls[0]);
+            assertNull(NetworkMilestone.POWER.listener);
+        } finally {
+            NetworkMilestone.POWER.listener = null;
+            NetworkMilestone.CONNECT.listener = null;
+        }
+    }
+
+    @Test
+    public void sensorMaskIdentifiesTheSameForgeFace() {
+        for (Face face : Face.values()) {
+            ForgeDirection direction = ForgeDirection.valueOf(face.name());
+            assertEquals(face.mask(), direction.flag);
+            assertEquals(direction, ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(face.mask())));
+        }
+    }
+
+    @Test
+    public void monitoringCoverIsLocalized() throws Exception {
+        assertLocalized("item.gtie.monitoring_cover.name");
+    }
+
+    @Test
+    public void remainingAssemblerOutputsAreLocalized() throws Exception {
+        assertLocalized(
+            "nei.subsets.gtie",
+            "nei.subsets.gtie.lv",
+            "nei.subsets.gtie.mv",
+            "item.gtie.data_transceiver.name",
+            "item.gtie.control_processor.name",
+            "item.gtie.configuration_tool.name",
+            "tile.gtie.data_cable.name");
+    }
+
+    @Test
+    public void toolFeedbackIsLocalized() throws Exception {
+        for (int i = 1; i <= 4; i++)
+            assertLocalized("item.gtie.monitoring_cover.guide." + i, "item.gtie.configuration_tool.guide." + i);
+        assertLocalized(
+            "gtie.diagnostic.denied",
+            "gtie.diagnostic.unavailable",
+            "gtie.diagnostic.active",
+            "gtie.diagnostic.idle",
+            "gtie.tool.selected",
+            "gtie.tool.shared_slots",
+            "gtie.diagnostic.reporting",
+            "gtie.diagnostic.missing",
+            "gtie.diagnostic.place_cable",
+            "gtie.diagnostic.bind_cable",
+            "gtie.tool.reporting_face",
+            "gtie.tool.select",
+            "gtie.tool.select_at",
+            "gtie.tool.other_controller",
+            "gtie.tool.cover_controller",
+            "gtie.tool.terminal_controller",
+            "gtie.tool.terminal_limit",
+            "gtie.tool.cable_limit",
+            "gtie.tool.sensor_limit",
+            "gtie.tool.repair_controller",
+            "gtie.tool.denied",
+            "gtie.tool.bound",
+            "gtie.tool.link_ok",
+            "gtie.tool.link_split",
+            "gtie.tool.repair_one",
+            "gtie.tool.repair_gap",
+            "gtie.tool.repair_pair",
+            "gtie.tool.repair_pair_gap",
+            "gtie.tool.cable_split",
+            "gtie.tool.sensors_full",
+            "gtie.tool.isolated_sensor",
+            "gtie.tool.unbound",
+            "gtie.tool.rejected",
+            "gtie.tool.sensor_status",
+            "gtie.tool.sensor_reading",
+            "gtie.tool.linked_faces",
+            "gtie.tool.unbound_covers",
+            "gtie.tool.install_cover",
+            "gtie.tool.cable_faces",
+            "gtie.tool.can_bind",
+            "gtie.tool.reconnect",
+            "gtie.tool.reconnect_pair",
+            "gtie.tool.cable_none",
+            "gtie.tool.cable_toward",
+            "gtie.tool.sensor_stale",
+            "gtie.tool.sensor_split",
+            "gtie.tool.sensor_disabled",
+            "gtie.tool.sensor_shortfall",
+            "gtie.tool.sensor_bound",
+            "gtie.tool.sensor_unbound",
+            "gtie.tool.sensor_rejected",
+            "gtie.tool.sensor_cable",
+            "gtie.tool.updating");
+    }
+
+    @Test
+    public void terminalIsLocalized() throws Exception {
+        assertLocalized(
+            "tile.gtie.industrial_terminal.name",
+            "gtie.tool.terminal_bound",
+            "gtie.tool.terminal_split",
+            "gtie.tool.join_terminal_pair",
+            "gtie.tool.join_cover_pair",
+            "gtie.tool.pair_joined",
+            "gtie.tool.join_terminal",
+            "item.gtie.configuration_tool.guide.5",
+            "gtie.tool.refit_cover",
+            "gtie.tool.cover_group",
+            "gtie.tool.covers_bound",
+            "gtie.tool.cable_center",
+            "gtie.tool.join_cover",
+            "gtie.tool.joined",
+            "gtie.tool.replace_from_device",
+            "gtie.tool.repair_device",
+            "gtie.tool.wall_cable",
+            "gtie.tool.wall_terminal",
+            "gtie.tool.edge_repair",
+            "gtie.tool.edge_pair",
+            "gtie.tool.restore_pair",
+            "gtie.tool.pair_restored",
+            "gtie.tool.restored",
+            "gtie.tool.join_cancelled",
+            "gtie.tool.terminal_cable",
+            "gtie.tool.terminal_gap",
+            "gtie.tool.terminal_pair",
+            "gtie.tool.terminal_pair_gap",
+            "gtie.tool.terminal_via",
+            "gtie.tool.cover_via",
+            "gtie.tool.cable_first",
+            "gtie.tool.cable_gap",
+            "gtie.tool.sensor_pair",
+            "gtie.tool.sensor_pair_gap",
+            "gtie.tool.terminal_unbound",
+            "gtie.tool.terminal_rejected",
+            "gtie.tool.no_path",
+            "gtie.tool.cables_full",
+            "gtie.tool.isolated_cable",
+            "gtie.tool.isolated_terminal",
+            "gtie.tool.terminals_full",
+            "gtie.terminal.setup",
+            "gtie.terminal.rejoin",
+            "gtie.terminal.split",
+            "gtie.terminal.closed_split",
+            "gtie.terminal.closed_rejoin",
+            "gtie.terminal.denied",
+            "gtie.terminal.position",
+            "gtie.terminal.copy",
+            "gtie.terminal.controller_at",
+            "gtie.terminal.shortfall",
+            "gtie.terminal.controller_disabled",
+            "gtie.terminal.copy_controller",
+            "gtie.terminal.find_unpowered",
+            "gtie.terminal.free_slots",
+            "gtie.terminal.show_unloaded",
+            "gtie.terminal.offset",
+            "gtie.terminal.focus",
+            "gtie.terminal.focus_face",
+            "gtie.terminal.copied",
+            "gtie.terminal.copy_failed",
+            "gtie.terminal.break_at",
+            "gtie.terminal.copy_break",
+            "gtie.terminal.at_break",
+            "gtie.terminal.break_search",
+            "gtie.terminal.focus_break",
+            "gtie.terminal.focus_state",
+            "gtie.terminal.focus_empty",
+            "gtie.terminal.focus_charge",
+            "gtie.terminal.back",
+            "gtie.terminal.sample_age",
+            "gtie.terminal.state",
+            "gtie.terminal.energy",
+            "gtie.power.reserve",
+            "gtie.power.flow",
+            "gtie.power.space",
+            "gtie.power.locked",
+            "gtie.terminal.empty",
+            "gtie.terminal.page",
+            "gtie.terminal.search",
+            "gtie.terminal.search_help",
+            "gtie.terminal.filter_help",
+            "gtie.terminal.all",
+            "gtie.terminal.all_faces",
+            "gtie.terminal.face_help",
+            "gtie.terminal.no_reading",
+            "gtie.terminal.empty_buffer",
+            "gtie.terminal.empty_buffer_help",
+            "gtie.terminal.lowest_charge",
+            "gtie.terminal.lowest_charge_help",
+            "gtie.terminal.nearest",
+            "gtie.terminal.nearest_help",
+            "gtie.terminal.multi_cover",
+            "gtie.terminal.multi_cover_help",
+            "gtie.terminal.cover_side",
+            "gtie.terminal.reset",
+            "gtie.terminal.interrupted",
+            "gtie.terminal.updating",
+            "gtie.terminal.no_matches");
+        for (Kind kind : Kind.values()) assertLocalized(
+            "gtie.tool.neighbor." + kind.name()
+                .toLowerCase(Locale.ROOT));
+        for (Face face : Face.values()) {
+            assertLocalized("gtie.terminal.face." + face.ordinal());
+            assertLocalized("gtie.terminal.offset." + face.ordinal());
+            assertLocalized("gtie.tool.face." + face.ordinal());
+        }
+        for (ControllerPower.Status status : ControllerPower.Status.values()) {
+            if (status == ControllerPower.Status.UNAVAILABLE) continue;
+            String name = status.name()
+                .toLowerCase(Locale.ROOT);
+            assertLocalized("gtie.diagnostic.mk1." + name, "gtie.terminal.mk1." + name);
+        }
+        for (State state : State.values()) {
+            String name = state.name()
+                .toLowerCase(Locale.ROOT);
+            assertLocalized("gtie.terminal." + name, "gtie.terminal.help." + name);
+        }
+    }
+
+    private void assertLocalized(String... keys) throws Exception {
+        for (String locale : new String[] { "en_US", "ru_RU", "de_DE" }) {
+            Properties names = new Properties();
+            try (InputStream stream = getClass().getResourceAsStream("/assets/gtie/lang/" + locale + ".lang")) {
+                assertNotNull(locale, stream);
+                names.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            }
+            for (String key : keys) {
+                assertFalse(
+                    locale + " " + key,
+                    names.getProperty(key, "")
+                        .trim()
+                        .isEmpty());
+            }
+        }
+    }
+}

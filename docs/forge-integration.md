@@ -1,6 +1,632 @@
 # Forge integration prealpha.4
-Initial integration only. Build configuration based on GTNH ExampleMod1.7.10's settings convention 2.0.20 and Gradle 9.3.1; GT5-Unofficial 5.09.54.265 and related libraries are pinned to the proposed 2.9.0 manifest. Actual dependency resolution is checked by CI. No automatic publishing.
+Initial integration only. Build configuration based on GTNH ExampleMod1.7.10's settings convention 2.0.20 and Gradle 9.3.1. The four direct dev dependencies match the [official 2.9.0 manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.0.json) checked on 2026-12-13. These are GT5-Unofficial 5.09.54.265, GTNHLib 0.11.54, ModularUI2 2.3.94-1.7.10 and StructureLib 1.4.47. The Gradle runtime classpath can differ from the full pack. No automatic publishing.
 
-Registers three items and a passive cable block. Sneak-right-click a supported GregTech machine as its owner with the configuration tool to view active/idle and stored EU. Missing/invalid readings remain unavailable. Uses existing vanilla textures temporarily. No survival recipes, real network cable transport, GT covers, power-consuming controller, terminal or BQ integration yet.
+Registers four items, non-ticking data cable and terminal tiles and the MK I controller. Sneak-right-click a supported GregTech machine as its owner with the configuration tool to view active/idle and stored EU. Missing/invalid readings remain unavailable. See [CONTENT-001b](#content-001b) for sprite sources. The tool also edits owner-scoped cable connections. See CONTENT-001a for the Assembler recipes. The [optional BQ tasks](questbook.md#quest-001a) use a confirmed MK I debit, a fresh cable-connected sensor reading, a recipe observed in the owner’s terminal, an observed cable repair and eight machines reporting simultaneously. The mod never installs quests into a world automatically.
 
-The core CI compiles only the pure domain. Forge CI attempts a real Gradle build, not an in-game smoke test. Do not put experimental artifacts into a production world.
+Core CI compiles the pure domain. Forge CI checks formatting, tests and packages the mod. Run the dedicated [smoke test](qa.md) separately. Do not put experimental artifacts into a production world.
+
+## NET-002a
+
+[GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
+
+29300 is a GTIE save-format choice. It is outside GT reserved ranges and the pinned `MetaTileEntityIDs` enum. GT rejects an occupied slot. Never dynamically renumber a world on conflict. Recheck the full pack and add-ons before distribution. No claim of a global ID allocation.
+
+## NET-002b
+
+The MK I accepts one MV packet per tick (up to 128 V, any face) and has no EU output. GT5's `BaseMetaTileEntity.injectEnergyUnits` may accept a packet larger than the remaining space. The MK I advertises zero available amps above 8064 EU to leave room for a whole MV packet. This also defers smaller packets near capacity. The base tile remains the only store and serializes `mStoredEnergy`. GTIE adds no alternate charging path.
+
+Each enabled server tick costs 16 EU even before sensors are attached. The controller uses `IndustrialNetwork.consumePowerTick`, checks GT's non-forced debit and verifies the actual remainder. A shortfall leaves the balance untouched. The final 16 EU pay for one active tick. Disable, missing or mismatched owner, invalid energy, or unload stops the network. Power is never inferred from the saved GT active bit.
+
+The [physical power test](qa.md#physical-mv-power) accounts for three losses upstream of the controller in GT5 5.09.54.265. `MTEBasicBatteryBuffer` discharges below one third of its capacity. At MV, `GTModHandler.dischargeElectricItem` requests 134 EU from the cell to store 132 EU (`V[2] + B[2]`). `BaseMetaTileEntity.handleEUOutput` charges 130 EU for a successful 128 V packet above the buffer's 2048 EU reserve. `LoaderMetaPipeEntities` sets the loss of 1x insulated copper to 2 EU per metre. `PowerNodePath` and `PowerNodes` apply that loss, leaving 126 EU at the MK I one block of cable away. These values describe the test circuit only. GTIE does not deduct them again.
+
+The root controller UUID is the network ID for this single-controller MVP. `gtieController` stores version 1 and the two UUID halves. A placement without this tag gets an ID on the first eligible server tick. An unrecognized or malformed tag is preserved and blocks operation. See DATA-001a for the save-wide checks.
+
+### Measuring MK I power
+
+Hover over the MK I charge in the terminal or sneak-right-click your MK I with the Configuration Tool. After 20 consecutive intervals the owner sees the EU received and spent during the last 20 controller ticks. A running MK I that received 0 EU and spent 320 EU is using its reserve. Check the supply before the network stops. A nearly full buffer can also pause intake until a full packet fits.
+
+The meter counts energy reaching the controller after cable losses. [GT5](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/BaseMetaTileEntity.java#L1855-L1881) enforces the shared input limit of one amp per tick. For example, three 128 V packets through one metre of insulated copper deliver 378 EU. The outgoing total counts only verified 16 EU debits. The input total equals the change in stored EU plus those debits. A packet arriving after the controller tick can appear in the live balance before the next interval includes it.
+
+The server stores twenty balances and a payment mask in memory per MK I. It discards history on disable, unload, reload, an interrupted tick sequence or an invalid change. The first balance establishes the baseline. Measuring changes neither energy nor quest progress. Page flag `0x08` requires the power record and appends the received EU as a two-byte integer (0–2,560) and one byte for paid ticks (0–20). Deploy matching builds on both sides.
+
+## NET-003a
+
+The block keeps its existing registration and translation keys. Forge 1.7.10 build 10.13.4.1614 calls `Block.createTileEntity` for a block with `hasTileEntity(metadata)`. The tile ID is `gtie:data_cable`. Only a server-side player placement via `onBlockPlacedBy` sets the owner and a fresh node UUID. The v1 `gtieCable` compound stores the two UUIDs and a six-bit port mask in DOWN, UP, NORTH, SOUTH, WEST, EAST order. New placements allow all six faces. A malformed or future payload stays inert and is preserved. Old passive blocks without owner data remain unclaimed. Use new placements in a disposable world until migration is tested.
+
+`MTEIndustrialController.bindCable` is an internal server operation. The live cable and actor must share the controller owner. Each new binding requires a free position and UUID in the save, the same dimension, space within the cable cap and an adjacent reachable controller or cable with matching opposite ports. Placement alone creates no connection. Breaking the middle cable splits the graph. A replacement needs an explicit binding. Connectivity describes physical reachability and is independent of EU availability.
+
+The pinned `World.blockExists` checks `ChunkProviderServer.chunkExists` before block or tile access. Placement marks the current chunk via `markTileEntityChunkModified`, avoiding the neighbor reads of `TileEntity.markDirty`. No cable update loop or world scan runs. Invalidation, tile reload and chunk unload detach the live link. The registry keeps declarations across unload.
+
+## NET-003b
+
+Right-click an owned MK I to select it, then right-click cables outwards from the controller. To unbind a cable directly, sneak-right-click the center of its face immediately after selecting the MK I. Sneak-right-click a supported GT machine for owner-only diagnostics. Selection belongs to the player on the logical server. The tool writes no credentials or target coordinates into item NBT. Reselect the controller after replacement or loss of the selection.
+
+In Forge 10.13.4.1614, `ItemInWorldManager.activateBlockOrUseItem` posts `PlayerInteractEvent` and calls `onItemUseFirst` before checking `useItem` and `useBlock`. The tool observes the event and checks its final result, actor, world, position and side inside the item callback. The client returns false to allow `PlayerControllerMP` to send the normal interaction packet. `NetHandlerPlayServer` can replace the held stack with a copy. The server checks the equipped tool, range to the clicked block (up to eight blocks), loaded dimension, current controller instance, owner and both edit permissions. A selected controller can stay behind as the owner extends the line. Each clicked cable must still be within reach. The tool overrides the 1.7.10 default of `Item.canItemEditBlocks()` to avoid bypassing a player's disabled `allowEdit`. Actions share a four-tick cooldown. Test third-party claim integrations separately.
+
+An MK I grants at most 32 conductor expansions per world tick. Queries and edits share that allowance. A rebuild resumes from its frontier, and another topology change invalidates the frontier, reachability and readings. Until a traversal finishes, loaded sensors return WAITING without an old reading, polling is suppressed and new bindings wait for a retry. Controller and cable unload revoke live connectivity. A chunk reload preserves node identity. See DATA-001b for verification. The budget is per controller. Global telemetry scheduling belongs to NET-004b.
+
+The [crafted kit check](qa.md#deploying-a-crafted-kit) exercises the same Forge entry point for placement and tool clicks. GT5-Unofficial 5.09.54.265 `ItemMachines.placeBlockAt` reads the MTE ID from the stack and assigns the placing player's UUID. The monitoring item uses the south edge of the top face to reach the side behind the cable via `GTUtility.determineWrenchingSide`. The owner and visitor pass the same tool between them. The terminal and sensor must both deny the visitor.
+
+### Connecting a hidden Data Cable
+
+Select your MK I with the Configuration Tool. Right-click an unbound terminal or aim at the edge of a machine nearest its installed Monitoring Cover. If a single loose Data Cable can connect that device to the selected network, check the coordinates in chat. Sneak-right-click the same terminal or cover within ten seconds (200 server ticks) to bind both together. You can still bind the cable directly and then bind the device. Wiring can be done before applying EU. The first reading needs a powered controller.
+
+The preview reserves no slots. The server checks the loaded blocks, identities, owners, edit rights, reciprocal ports, free slots and selected feed before committing either link. The cable must be within eight blocks and editable on every side. A new direct path, an ambiguous cable, an expired confirmation or a changed target cancels the operation. After confirming, release sneak and right-click again before deliberately removing that link. Holding sneak and use cannot immediately undo the pair. No confirmation survives logout. The registry saves the ordinary two members.
+
+If **two cables** are enclosed, use the same gesture on the new terminal or cover. The tool lists the cable nearest the network first. Confirm only when the message offers to connect both. This requires one eligible route from the device to a single live feed. Both cables must pass the checks above, with room for two cables and the device after offline reservations. Confirmation checks the same tiles, ports and feed again. If access changes or a shorter path opens, nothing from the offer is added. Inspect the device again to see the new route. The three members use the existing save format.
+
+### Repairing from a connected cable
+
+When the disconnected junction is buried, select its MK I with the Configuration Tool. Right-click the edge of the last connected Data Cable pointing toward the break. Check the one or two cable positions in order from the connected end. Sneak-right-click the same edge within 200 ticks to restore the branch. Leave both end blocks in place. A center click inspects the line. After selecting the MK I again, a sneak-click on the center still unlinks that cable.
+
+The [GT wrench grid](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/util/GTUtility.java#L2618) determines the port. Both ends must be bound to the selected MK I. The tool requires a single feed and one confirmed disconnected neighbor at the far end. A direct repair takes priority. Keep each loose cable and the far node within eight blocks and editable on every side. The server rechecks the route, loaded objects, identities, permissions and slots at confirmation. A changed route, a different edge or a pending cable cancels the repair. A held confirmation cannot disconnect the feed. When a branch has multiple possible destinations, bind the loose cables individually. Only a new powered poll can restore readings.
+
+### Connecting covers from a cable
+
+Select the MK I, then right-click an edge of a connected Data Cable toward an installed, unbound Monitoring Cover. The tool lists the number and directions of eligible machines **from the cable**. For example, NORTH and SOUTH mean the machine north of the cable with a south-facing cover and the one south of it with a north-facing cover. Sneak-right-click the same edge within 200 ticks to bind the listed covers together. A corner targets the opposite side using GT's wrench grid. To bind just one, use the machine edge directly.
+
+Right-click the center to inspect the cable. To disconnect the cable deliberately, reselect the MK I and sneak-right-click the center. A stray sneak-use on an edge cannot unlink the branch.
+
+The server checks the six adjacent ports on demand. Each listed cover must face the loaded cable, have an unreserved UUID and belong to an owned, editable GT machine within eight blocks. The cable port must also be editable. Confirmation requires the same live cable and cover instances, the same eligible set, a complete route and enough free slots for the entire group after counting offline reservations. An expired or changed offer binds nothing. No items or EU change hands. Each face uses a normal sensor slot and waits for a paid poll. Only distinct reporting machines count toward [eight machines](questbook.md#eight-machines).
+
+### Restoring a cable through a bound device
+
+Select the MK I. Right-click the disconnected terminal or the machine edge nearest its disconnected Monitoring Cover. For a break before a junction, right-click the first disconnected cable after the break. Restoring its input can reconnect the whole branch. If one loose Data Cable can restore the link, the tool offers its position alongside the usual break report. Sneak-right-click the same node within 200 ticks to bind only that cable. To unlink the node instead, reselect the controller first, then sneak-right-click the cable center, terminal or cover edge directly.
+
+If **two enclosed cables** have lost their bindings, inspect the disconnected device as above. The tool offers both positions, starting at the connected end. Check the order and sneak-right-click the same target within 200 ticks. Aim at the same edge for a cover. The MK I needs two free cable slots and a single eligible feed. It binds both cables together and keeps the existing device in its original slot. The preview reserves nothing. If either cable changes, access is revoked or a shorter route opens, inspect again before trying to repair.
+
+If a save still lists a previous cable at the replacement's position, the tool reports the coordinates of the new cable. Confirm from the same bound terminal, cover face or disconnected cable within 200 ticks. The MK I replaces the old cable identity in its existing slot, even at 256 cables. The surrounding blocks and their links stay in place. A normal loose cable without a previous reservation still needs a free slot.
+
+These repairs require the [same reach and permissions](#connecting-a-hidden-data-cable) at inspection and confirmation. The server checks the exact loaded device, cable, reciprocal ports and live feed. Only the old cable at the verified replacement's position may be waiting to rejoin. Another pending cable, a changed reservation, ambiguous candidates or an independently restored path cancels the offer. The next powered poll supplies fresh readings. For [cable diagnosis](questbook.md#cable-diagnosis), keep a working path to a terminal and observe the affected row before confirming.
+
+## NET-003c
+
+With the Configuration Tool, right-click an already bound cable or terminal to inspect the data path to the selected MK I. The server checks the actor, live tile, owner, network, loaded declaration and exact node before reporting reachability. While topology is being rebuilt, the existing retry message takes priority. The probe leaves binding and power unchanged. A connected path does not imply that the MK I has enough EU. Sneak-right-click the cable center or the terminal to unbind unless [confirming a repair](#restoring-a-cable-through-a-bound-device).
+
+## NET-003d
+
+When the owner selects a loaded MK I, the Configuration Tool reports free cable, sensor and terminal slots in that order. The server counts declarations once on selection, including disconnected and unloaded members. Unbinding frees the slot. It checks the live controller and owner before returning any counts. This query does not load chunks, poll sensors or change the registry.
+
+## NET-004a
+
+The LV Monitoring Cover uses the existing quest target `gtie:monitoring_cover`. The inventory item and installed cover use separate GTIE sprites. Sneak-right-click a free face of an owned GT machine. The server checks the actual Forge click and edit rights through the same superclass as the Configuration Tool. The client sends the normal interaction packet and leaves placement to the server.
+
+If the Data Cable hides the free face, sneak-right-click the edge nearest the cable on a visible side. A corner targets the opposite face. This works even if the visible side already has a cover. Use the Configuration Tool separately on the same edge or corner to bind the new sensor.
+
+For NET-004ai the server checks edit rights on both the clicked and target faces. GT5-Unofficial 5.09.54.265 uses the wrench grid on bare faces, but `BaseMetaTileEntity.onRightclick` keeps the clicked side when it carries a cover. In that case only, GTIE sends the edge or corner action to the free target's center through `BlockMachines.onBlockActivated` on the same machine. The original Forge event must allow both block and item use. GT still checks access and placement rules, attaches one cover, handles stack consumption and returns the item on removal. The passive cover allows the same energy, item, fluid and redstone traffic as an uncovered face. No redstone output, extra tick loop, GUI or client telemetry is added.
+
+GT owns the face, current machine owner and cover serialization. Server placement assigns a random node UUID. Cover data v1 stores only version and UUID halves. Unsupported or malformed data stays inert and round-trips without generating a new identity. GT cover copy/paste is disabled. A replacement gets a new UUID. The owner-scoped `GtTelemetryAdapter` checks the dimension, loaded block, live tile and MTE, current owner, face and UUID before returning an immutable active/idle and EU reading. Bare machines still support the hand diagnostic only. The registry also verifies identity for network membership.
+
+## NET-004b
+
+Use a loaded MK I and an owned GT machine. Select the MK I with the Configuration Tool, bind cables outwards, and put a Monitoring Cover on the face against the last cable. Aim at the edge of a visible machine face toward that cable and right-click with the tool. To unbind directly, sneak-right-click that edge immediately after selecting the MK I. GT5-Unofficial 5.09.54.265 `GTUtility.determineWrenchingSide` maps corners to the opposite face. Sneak-right-click the center for the existing hand diagnostic. A controller remains a root. Sensors on different faces of one machine are independent endpoints and never forward a signal.
+
+The logical server uses one queue across dimensions. Forge 1.7.10 posts `TickEvent.ServerTickEvent` on the FML bus before and after the world ticks. During the tick, powered MK Is submit at most one request per network. At END, unserved networks keep their place and must renew their request on the next tick. A served network rejoins at the back. Each network examines at most two slots per tick and the server spends at most 64 slots, including disconnected or failing sensors and expired entries. Controller stop cancels outstanding work. Server stop clears the queue.
+
+A sample expires after 100 server ticks. STALE retains the original sample time and hides its value. ERROR denotes an adapter exception. UNAVAILABLE denotes an unsupported reading. Power loss, path edits and controller invalidation clear cached readings. GT cover removal, destruction or unload detaches the live binding. Sampling and snapshot access recheck the actual host, owner, face and installed UUID so a missed callback cannot expose a replacement. The Configuration Tool still reads a local diagnostic.
+
+### When a machine is waiting to check inputs
+
+An MV macerator holding quartz at 960 EU needs another 64 EU before GT can check the input. Hover over **Low EU** in the powered terminal or use the Configuration Tool on the bound cover or directly on the machine. Charge the machine to at least 1,024 EU and allow GT to recheck. The LV threshold is 256 EU. Clearing this warning does not guarantee a matching recipe or enough energy to finish it.
+
+This applies to enabled, idle, standard electric `MTEBasicMachineWithRecipe` machines with an item in a regular input slot. Selector, battery and output slots alone do not qualify. GTIE reads the [GT5 recipe check threshold](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/implementations/MTEBasicMachine.java#L675-L724) without invoking the energy check that changes GT's scanner flag. Sampling never tries a recipe.
+
+The server tags an `IDLE` row with `0x20` and sends two 32-bit integers (stored EU and threshold) followed by the 64-bit capacity. The decoder requires `0 ≤ stored < threshold ≤ capacity` and rejects other tags on the same row. Update both sides together. Older clients reject these pages. The page size and world format are unchanged.
+
+### When a recipe runs out of EU
+
+On a powered network the terminal and bound cover report an EU pause with the machine's live buffer. Sneak-right-click the center of a machine face with the tool for a direct reading. Check the machine's supply and allow GT to retry. An ordinary idle machine may need input or output space instead. If the MK I loses power, the terminal hides the reading.
+
+GT5-Unofficial 5.09.54.265 resets progress to −100 on a failed debit in `MTEBasicMachine.onPostTick`. An enabled electric non-steam machine with a positive recipe cost and duration can be counting down or still stuttering at zero. The pause takes precedence over the lagging active flag. Positive progress ends the pause even during the five ticks before GT clears its flag. A pause supplies no recipe completion evidence to BetterQuesting. GT alone owns the input, retry, EU costs and output.
+
+The idle filter includes paused machines. The server tags their `IDLE` rows with `0x40` and keeps the two EU values in the existing 16 bytes. The decoder requires positive capacity and a valid balance. Older clients reject pages with this tag, so deploy matching builds. The detail expires with its sample and adds no world data.
+
+## NET-002c / GUI-001e / NET-004c
+
+Sneak-right-click an owned, verified MK I with the Configuration Tool, or hover over its charge in the terminal header. Both views read the server buffer without drawing power. Disabled takes precedence over the previous tick. A paid tick can leave 0 EU and still be running. Otherwise a balance below 16 EU means insufficient power and 16 EU or more means ready for the next tick. After restart the tool can read a disabled MK I only if the offline registry entry matches its owner, UUID and exact location. This leaves the network offline and input locked. An unverified identity or an invalid raw balance exposes no MK I reading.
+
+The terminal includes the controller even with zero sensors or no matches. Bit 6 of the page index marks a trailer after the rows with the status byte (1 disabled, 2 low, 3 ready, 4 running) and signed big-endian short (0–8192 EU). The decoder rejects malformed lengths and inconsistent states. Unmarked legacy pages clear the controller field. Use matching client and server builds since older clients reject the new pages. The existing filter and timeout rules hide both the label and its tooltip.
+
+To inspect a linked Monitoring Cover, select its MK I and right-click the machine edge nearest the cover again. The tool verifies the loaded host, owner, face, UUID and live network, then reports the last sensor state or the broken cable path. Inspection never polls the host, marks a quest repair or moves the binding. After a repair offer, sneak-right-click on that edge [confirms the repair](#restoring-a-cable-through-a-bound-device).
+
+## NET-002d and NET-002e
+
+The terminal tooltip and the owner's tool reply derive the reserve from the same validated MK I balance. Divide by 16 EU and discard the remainder. An already paid tick can be running with zero ticks left. A disabled controller can have reserve without spending it. Both views drop the figures when the reading is unavailable.
+
+The controller advertises one input amp only when the full MV packet fits and its identity allows input. Above 8064 EU, show how much space is missing for 128 EU. At or below 8064 EU, omit that warning. The shared GT amperage limit still applies for the current tick. The tool separately reports an identity lock on a verified offline controller and tells the owner to enable it to reconnect. A live terminal requires an attached root. These checks add no packet fields, saved state or EU operations.
+
+## NET-004d / NET-003e
+
+Select the MK I with the Configuration Tool and right-click the machine edge by a linked Monitoring Cover. The server verifies the controller, owner, loaded host, cover face, ID and binding. The reply carries only the status, age or repair location. The tool reads the telemetry scheduler clock and the existing snapshot. The last valid sample expires at age 101. A missing or future timestamp gives no age. Reading the status never renews the sample.
+
+When a live cable is unbound or removed on a powered network, the transient break record retains the removed node. After traversal, a disconnected sensor can identify that cable even several blocks upstream. A bypass, a refilled position, a conductor unload or a loss of power suppresses the coordinates. Removing another cable before traversal finishes makes the location ambiguous. The tool then gives the general path warning. Only an observation on the terminal can arm quest recovery. The tool never sends a terminal packet or changes saved data.
+
+## NET-004e
+
+On a linked sensor reporting NO_POWER the tool asks the same selected MK I for its owner-checked power status. A disabled controller takes precedence over the buffer amount. For LOW_POWER, report only the deficit for one tick using the verified buffer and the existing tick cost. Other cases keep the sensor state without guessing a cause.
+
+## NET-004f
+
+For an unlinked Monitoring Cover the tool uses the result of the actual bind attempt. The controller checks the owner, host and installed face. An exact offline declaration can rejoin at capacity. A [stale link on the selected MK I](#repairing-an-offline-link) requires confirmation. Other conflicts, including a reservation on another MK I, get a generic refusal. A new sensor needs one of 32 slots, including slots reserved offline. Once a slot is available the server either waits for traversal or tests the connection on that face. Only a missing path yields the adjacent block coordinates. The cover stores a live link on success. An ordinary retry needs no new item, extra poll or EU payment.
+
+## NET-004g
+
+Select the MK I and right-click the machine edge by a bound cover. The status applies to the first listed face. The other names identify installed covers bound to the same controller, even if a cable has been disconnected. The server checks at most five additional faces on the loaded host. Each needs edit permission and a live link with the matching owner, UUID, position and face. The tool reuses read-only inspection and sends translatable chat components in one private reply. It does not poll the host or mark a repair. An unfinished traversal still yields the wait message.
+
+## NET-004h
+
+Sneak-right-click the center of a face on an owned GT machine with the Configuration Tool. The normal local diagnostic also lists unbound Monitoring Covers on that machine. Aim at the center because sneaking on an edge can unbind a cover. No controller selection is needed to inspect a machine. The MK I retains its own power diagnostic.
+
+The tool checks at most six sides of the verified host. Each listed side must be editable and have a valid installed sensor with both UUID and face free in the save registry. Offline reservations remain hidden. A full controller can still leave a cover unbound. The list makes no promise of capacity or connectivity. To bind, select an MK I, release Sneak and use the tool on the edge by that cover.
+
+## NET-004z, NET-004aa and NET-004ab
+
+The center diagnostic on a machine with no Monitoring Cover checks the selected MK I again. For a running controller with a completed traversal and a free sensor slot, inspect at most six neighboring tiles in loaded chunks. A candidate needs a free face in the save registry, edit access, a matching cable port and both GT placement checks (`CoverPlacer.isCoverPlaceable` and `IMetaTileEntity.allowCoverOnSide`). The preview creates no sensor UUID or reservation.
+
+Prefer a reachable cable bound to that MK I. If only a loose cable qualifies, check its owner, free identity and position, available cable slot and accessible feed from the selected MK I. Show the cable address before the face. The player performs each action separately. Existing Monitoring Covers retain their normal diagnostic.
+
+With no selection, prefer cables already bound to a running MK I. Verify each cable against its saved declaration and loaded tile. Check edit access to the controller and reserve no slots. Multiple contacts with one eligible controller give one suggestion. Two eligible controllers suppress the suggestion. The lookup leaves the selection empty.
+
+For NET-004ag, if no bound cable qualifies, consider a single editable, unreserved loose cable facing the machine. Require a live input, room for the cable and a free sensor face that GregTech permits the owner to cover. Check these conditions before resolving competing controllers. Show the unique MK I address, cable action and installation side in that order.
+
+For NET-004ah, if the inspection lists exactly one accessible unbound Monitoring Cover and the player has no selection, check its actual port. Use the [initial route checks](#net-003al-and-net-003am) for a connected cable or up to two loose cables. Limit suggestions to a unique running MK I. Keep the local face list even when no route qualifies. Both inspections leave controller selection and binding to the player.
+
+## NET-004ac and NET-003ag
+
+When no existing cable qualifies for the first cover, check the six neighboring positions for one missing Data Cable. A new terminal uses the same check after the selected MK I returns `NO_PATH`, subject to existing controller and loose cable guidance. Require an unreserved terminal or a free, installable sensor face. Selection, owner, power, topology and capacity checks apply to both steps.
+
+Only consider loaded air below the top layer. Check edit permissions, Minecraft placement and collision rules, whole-block availability across the save and a reachable controller or cable port on the same network. Verify the feed against its live tile. A second usable site suppresses the hint. Multiple feeds into one site are fine. This click creates no cable, identity or reservation. Placement and each bind still run their normal server checks.
+
+## NET-004ae
+
+On a bare machine, prefer an attached live cable, then an immediately bindable one, then a single adjacent placement. Competing placement sites suppress further advice. If none of these routes applies and exactly one eligible loose cable touches an installable face, check its open ports for [the first cable in binding order](#net-003aj-net-004ad-and-net-003ak). This requires two free cable slots. The tool tells the owner to place the first cable only if it is missing. Each inspection recalculates the remaining steps through installation of the first cover.
+
+## NET-004i
+
+With the MK I selected, inspect a linked cover at the machine edge. The owner sees the state and exact stored EU and capacity from the same immutable network sample as the terminal. The first face in the reply identifies that sensor. A genuine zero is visible. Only ACTIVE and IDLE carry readings. A sample aged 100 server ticks remains valid, while age 101 hides the values. Inspection cannot renew the sample, poll a machine or count toward BQ telemetry. The separate center diagnostic still reads the local machine directly.
+
+## DATA-001a
+
+Forge 10.13.4.1614 shares `World.mapStorage` across dimensions for the save handler. `WorldServerMulti` reuses the primary world's storage. Use `World.loadItemData` and `setItemData` on the logical server. The save key is `gtie_networks`. Keep the Minecraft `data` wrapper in `data/gtie_networks.dat`.
+
+Schema 1 stores an integer `version` and a `networks` compound list. Each record stores long `ownerMost` and `ownerLeast` and an ordered `nodes` compound list starting with the MK I. Each node has long `idMost` and `idLeast`, a stable `kind` string and integer `dimension`, `x`, `y`, `z` and `faces`. The root UUID identifies the network. A block reserves its whole position. A sensor reserves a single face. The registry rejects a reused UUID anywhere in this save, including another dimension. It uses the same limits and occupancy checks for edits and decoding. Membership edits mark the save dirty. EU stays in GT. Live flags, queues, topology, tool selection and readings never enter this payload.
+
+`MapStorage.loadData` constructs the object before opening the compressed file and may cache it even on a read error. Start locked. Initialize a new registry only on confirmed absence. Validate the complete file into a separate registry before exposing it. Invalid or future data disables registration and writes for the save. Do not delete the file to bypass this check. Stop the server and investigate a backup. Vanilla storage saves this file separately from chunks, so crash consistency across the two is still unverified.
+
+A saved MK I only activates at its declared position for its owner. A cold or conflicting saved identity accepts no EU until verified. A root unload clears live state for every member. A cable or cover unload clears that endpoint and invalidates reachability. Existing declarations must match the owner, UUID, kind, position and ports, and pass the live path checks. Unbinding or normal removal releases the matching reservation. Removing the root releases the network. Worlds without this registry have no prior declarations to restore. Keep legacy unowned cables inert. See DATA-001b for restart and migration behavior.
+
+## DATA-001b
+
+The [deployed kit restart](qa.md#restarting-a-deployed-kit) checks rejoin while the MK I has no power. An adjacent GT5 MV 1x1 battery buffer retains 2122 EU. Its 2048 EU minimum leaves only 74 EU available. In GT5 5.09.54.265, `BaseMetaTileEntity.handleEUOutput` needs 130 EU for a 128 V packet. A single 134 EU lithium discharge adds 132 EU to the buffer, allowing one packet and leaving 2124 EU. Depending on tile order, the first 16 EU debit occurs on the delivery tick or the next one. The same open terminal must show two current readings four ticks apart and hide stored EU and capacity again when power runs out.
+
+On restart, decode declarations offline. GT5-Unofficial 5.09.54.265 calls `IMetaTileEntity.onPostTick` from `BaseMetaTileEntity.doPostTick`. An enabled MK I submits pending members for end-of-tick verification. Forge 10.13.4.1614 queues chunk tile removals in `Chunk.onChunkUnload` and calls `TileEntity.onChunkUnload` during world processing. The GT unload path suspends the graph, while `BaseMetaTileEntity.invalidate` calls `onRemoval` before discarding the MTE. This lets even an inactive matching root release its declarations. A stale request must be renewed in the current server tick. Stop and removal cancel both queues.
+
+Recovery checks up to eight declarations per network and 64 globally each tick across dimensions, independently of the two and 64 sensor polling budgets. These are provisional engineering limits. A failed lookup moves to the back with a ten-tick retry delay. Only offline declared cables, terminals and covers enter this queue. No chunk tickets, force loads or discovery scans. A lookup revalidates the controller tile at its registered position and the exact loaded endpoint, including ownership, UUID, face or port mask. Success changes only the live state. It never adds a member or rewrites the registry. A machine can return before the intervening cables. It stays disconnected until a complete reciprocal path exists. A reading requires power and a new sample.
+
+No NBT version change. For a backed-up v1 test world from before the registry, an enabled MK I retains its UUID and registers only itself. Explicitly bind owned cables from the controller outwards and then bind the installed covers. Legacy unowned cable blocks remain inert. A missing registry cannot reconstruct intent. A malformed or unsupported registry stays locked. If chunks and registry diverge, conflicting identities remain reserved and offline until explicitly resolved.
+
+### Removing equipment in Survival
+
+Use a level 1 or better pickaxe for a Data Cable or Industrial Terminal and a level 1 or better wrench for the MK I. If the tool cannot harvest the block, the server leaves it and its connections in place. Removing the MK I dismantles its network.
+
+The first valid break attempt stops if your MK I has stored EU or saved connections, or your GT basic machine with a Monitoring Cover has charge or an unfinished recipe. Read the warning before proceeding. To save the batch, restore power, let it finish and collect the output. Disconnect the supply and use up the charge where possible. A confirmed break can still lose EU or discard unfinished work.
+
+To confirm, repeat the break on the same machine within 200 ticks, **changing stance**. Start crouched and finish standing to keep the covers on the machine. Start standing and finish crouched to use GT's usual separate cover drops without Silk Touch. Holding the mining key in one stance never confirms a warning. A new machine, changed warning or reconnect requires a fresh attempt. An empty, unconnected MK I or a drained basic machine with no pending work follows normal harvesting.
+
+[GT5's basic machine](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/implementations/MTEBasicMachine.java) keeps a positive maximum progress during an EU stall, even with negative progress and the active flag off. GTIE checks that value on the server. Only the current player's warning and a weak reference to that machine instance are needed. No charge, pending output or confirmation is copied into an item or save.
+
+Forge 10.13.4.1614 calls `ForgeHooks.onBlockBreakEvent` before tool wear. In `ItemInWorldManager.tryHarvestBlock`, even a failed harvest can reach `removedByPlayer` and invalidate the tile. GTIE cancels the break when the block's own `canHarvestBlock` fails. For GT's shared machine block, the guard covers the MK I and the owner's machines with a valid Monitoring Cover. On those machines, losing the block before GT generates its drop also skips sensor cleanup. With the right tool GT packs the cover into the machine and releases its sensor slot. [GT tiered machines](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/implementations/MTETieredMachineBlock.java) use wrench level 1 at MV. Successful breaks still use the normal Forge and GT drop paths. The guard applies to Survival players and leaves automation, creative removal and world edits alone.
+
+### Repairing an offline link
+
+If the block is gone but the MK I still counts its slot, back up the stopped world first. After restart, select that MK I with the Configuration Tool. Right-click the face of an ordinary solid block pointing into the empty space. Place a temporary stone block beside the gap if necessary. For a missing machine, put the stone on the side where the Monitoring Cover was installed. For example, click the top of a stone underneath the gap to select the former bottom cover. Check the reported device, coordinates and cover face. Sneak-right-click that same stone face within 200 ticks to release just that reservation. Retry the new connection.
+
+If a solid wall now occupies the missing **Data Cable or Industrial Terminal** position, right-click the wall itself after selecting the MK I. Check the device and coordinates before you sneak-right-click the same face within 200 ticks. An empty gap directly in front of the wall takes priority if it has an eligible reservation. Choose another face to avoid that gap. The tool leaves the wall in place and frees only the indicated offline slot. It accepts loaded normal cubes without a tile entity. A changed block, metadata, face, permission or reservation cancels confirmation.
+
+If only the Monitoring Cover is gone, leave the GT machine in place. Select its original MK I and right-click the vacant face with the Configuration Tool. If a cable hides it, aim at the edge of a visible side toward that cable. Check the reported coordinates and face. Within 200 ticks (10 seconds at 20 TPS), sneak-right-click the same spot with one of these items.
+
+- **LV Monitoring Cover** — when the tool offers reconnection, leave the tool in its hotbar slot and switch to a spare. GregTech installs one cover. The MK I reuses the reserved slot and waits for a new powered poll.
+- **Configuration Tool** — release just the empty face's reservation. This also works when the cable has no route to the MK I.
+
+The repair checks the same machine, vacant face, owner, edit access, original offline declaration and live cable or controller before placement. A miss or changed route cancels the repair. Inspect again to retry. If the route changes during placement, the fitted cover stays on the machine. Inspect it with the tool to reconnect it once the path works.
+
+At capacity the tool first looks for a live isolated member or an alternative route. If neither qualifies, it checks up to eight offline candidates of the requested kind for a loaded, editable empty site or vacant cover face within eight blocks. You can also approach a known site directly. The server rechecks the owner, MK I, access, range and original declaration. Releasing a slot from a neighboring support requires loaded air with no tile. A missing cover on an intact machine requires GT5's explicit `CoverRegistry.NO_COVER` on the same owned host. Unloaded chunks are skipped. No items or EU are returned.
+
+Back up the stopped world before recovery. If a Data Cable, terminal or Monitoring Cover was replaced at the same location just before a crash, select the original MK I and right-click the replacement with the Configuration Tool. Start at the controller end of a broken route. When the tool reports an old link, sneak-right-click the same block or cover face within 200 ticks (10 seconds at 20 TPS). Use the edge pointing to the cover if a cable hides it. A missed confirmation on a neighboring endpoint or another cover cancels the request. Inspect again if needed.
+
+The server rechecks edit access, the same owner, an offline reservation with matching type and ports, a free new UUID and the same reachable feed. For covers it checks the installed UUID on that exact face of the owned GT machine. Other faces keep their links. The swap occupies one slot even at capacity. It clears old readings and requires a new sample.
+
+GT can keep a Monitoring Cover inside a machine [removed with a wrench](#removing-equipment-in-survival). Link recovery does not restore energy. If the save still lists the cover at its old location, leave that space empty. Stand within eight blocks of both positions. Select the original MK I, then right-click the installed cover on its new machine site. Check the old coordinates and side before you sneak-right-click the same face within 200 ticks.
+
+The owner can move one offline link at a time. Both chunks must be loaded, the old site must be editable air and the same cover must occupy the same side on the new host. The new face must be free in the registry and still reach the same cable or MK I. Confirmation reuses the sensor UUID and slot, even when all 32 slots are taken. An ordinary bind or automatic rejoin cannot move a reservation.
+
+If the registry remembers a terminal where the world has a Data Cable, or the reverse, the tool names the change before confirmation. Only a real, unbound cable or terminal on that same block can request this repair. Both must use all six ports. The selected MK I must have room for the new type both when offering and confirming the change. The old reservation is released only on success. A terminal ends the path, so downstream devices need a separate cable route.
+
+If a cable or terminal now occupies a former machine site, select the original MK I and right-click the new block with the Configuration Tool. Check the old Monitoring Cover face in the message. Sneak-right-click the same block within 200 ticks to free that sensor slot and connect the block. The server requires edit access to all six faces and a reachable feed. A second saved face, even on a different network, blocks this repair. The old reading is discarded. No cover item or EU is returned.
+
+If an owned GT machine now stands where the MK I expects a cable or terminal, leave the machine in place. Select the original MK I and inspect the Monitoring Cover facing the live line. Check which slot the tool offers to release. Sneak-right-click the same cover within 200 ticks. The server checks the same loaded machine, access to all six sides, the installed cover, a reachable connection and a free sensor slot again. Only the selected face joins. A cover ends the line, so route a separate cable to any downstream devices.
+
+If the machine has no covers, select the original MK I and right-click the machine with the Configuration Tool. Check the missing cable or terminal and its coordinates. Sneak-right-click the same face within 200 ticks to free that slot. The machine stays in place and the owner can use the slot elsewhere. The server checks the same offline declaration, machine, owner, all six empty cover slots and edit rights again. This action gives no items or EU and creates no binding.
+
+If the registry still remembers the original MK I, start with the replacement controller. Put an owned MK I on the same block in the same dimension and enable it. After its first tick, right-click it with the Configuration Tool. Confirm the recovery prompt by sneak-right-clicking the same MK I within 200 ticks. The server checks both the installed controller and the saved identity again. A loaded root, another owner, an already registered replacement UUID or malformed data prevents recovery. Normal removal releases the network, so a routine rebuild has no saved links to recover.
+
+Only the replacement tile adopts the offline network UUID. It keeps its own GT buffer and switch state. The occupied position blocks input even before the first tick. On the next enabled tick the usual bounded checks reconnect matching devices. New readings require power. No device is granted, no chunk is forced and no new save format is needed.
+
+`MapStorage.saveAllData` opens the destination directly and clears its dirty flag even on failure. GTIE tracks pending membership edits separately. On the overworld `WorldEvent.Save`, after `WorldServer.saveAllChunks` has asked the provider to save chunks, GTIE closes and forces a gzip file in the same directory and uses an atomic move. An I/O failure keeps the edit pending for the next save in this session and logs the error. Unsupported atomic moves have no fallback. After a crash only the published file is authoritative. Ignore orphan temporary files. This protects the registry file alone. Chunk, GT energy, inventory and quest saves are separate, so retain a complete world backup.
+
+## GUI-001k and NET-003f — connecting a terminal
+
+An empty-hand activation that fails to open the window uses the same four-tick cooldown and local owner checks. The server verifies the live terminal, player, dimension, distance and edit permission. It sends a single translation key without positions or telemetry. The lookup never calls the registry creation path.
+
+- A free UUID and position, or a confirmed absent registry file in a new world, allows setup guidance. A locked registry, conflicting identity or foreign owner gives only the generic denial.
+- An exact declaration can outlive a controller unload. Wait for a loaded, enabled MK I and rejoin. A controller found at that position must match the expected owner and identity.
+- Advise checking the cables only for a loaded, unreachable terminal after traversal completes. A pending cable suppresses this diagnosis until it rejoins. The check reads the existing graph without advancing traversal.
+
+When the owner clicks with the Configuration Tool, the same binding attempt returns its outcome. New blocks need a free slot and a reciprocal connection to the selected controller or one of its reachable cables. Bind from the MK I outwards. An existing offline reservation can rejoin even at capacity. A rejected attempt keeps the original binding and inventory. Selection, edit checks, unbinding and the four-tick limit still apply.
+
+## GUI-001l and NET-003g — recovering an open terminal
+
+Minecraft 1.7.10 calls `detectAndSendChanges` before the interaction check in `EntityPlayerMP`. Both paths revoke the session before sending any recovery message. Only the current ModularUI2 opening for the same local owner, tile, binding, endpoint and saved network qualifies. A loaded controller must still be the original machine. A confirmed split suggests a tool check. A cold controller or incomplete route suggests waiting. No coordinates, rows or automatic reopening follow revocation.
+
+With the MK I selected, use the Configuration Tool on the still-bound terminal. The owner can locate the break using the same evidence as a downstream cable.
+
+## NET-003h
+
+Select the MK I and right-click a still-bound Data Cable downstream of a break. Removing a reachable cable saves its identity and swaps the last complete set of reachable IDs with an empty set. The normal bounded traversal removes every ID reached again, including through a bypass. The tool gives the removed cable's coordinates only for a verified, loaded and disconnected cable or terminal from the previous set. A pending cable, unfinished traversal or new reservation at the break suppresses the location. A second cut or conductor unload discards the old evidence. The probe needs no power, additional traversal, chunk load or saved fields and awards no quest credit.
+
+## NET-003l and NET-003m
+
+Select the MK I and use the Configuration Tool on a new terminal. Only an authorized `NO_PATH` result with a free terminal identity and position can reveal the coordinates of an adjacent unbound Data Cable. Zero or multiple eligible neighbors keep the general path advice. The address tells the owner where to check the end of the line. Earlier cables may still need binding from the MK I outwards. When just the final cable remains, you can [confirm both links on the terminal](#connecting-a-hidden-data-cable).
+
+Inspect a connected Data Cable to see **Ready to bind** after its current links. A direction back to the controller in the finished traversal proves reachability. The tool lists unbound Data Cables and terminals on the remaining sides by direction and type. The first candidate triggers one free-slot count including offline reservations. A full category disappears. The list describes individual options at inspection time. Binding still requires an explicit click and fresh server validation.
+
+Both checks use the six local sides, matching port masks, loaded tiles, the same owner and edit permission on both meeting faces. A live link or a save-wide UUID or position reservation excludes the neighbor. No membership, world data, quest progress or EU changes on inspection. See [Survival placement](qa.md#survival-client-placement) and the [dedicated checks](qa.md#controller-monitoring-cover-cable-and-configuration-tool-smoke-test).
+
+## NET-003aj, NET-004ad and NET-003ak
+
+When a new terminal or an installed Monitoring Cover cannot bind, the tool checks the single loose cable on a matching port. It can now [locate a gap one step further toward the MK I](qa.md#connect-a-terminal-and-cover-through-a-loose-cable). A live feed, an existing usable cable pair or a verified route through another controller takes priority over construction. The missing cable and its neighbor must both fit after offline reservations. The placement check uses the same loaded, editable sites and live ports as [NET-004ac](#net-004ac-and-net-003ag).
+
+For a bound device with no recorded break, the server confirms the split again after checking the route. The first address is the only verified placement site, the second is the loose cable. After placement, both cables exist and the next inspection gives only the binding order. Once the first cable is bound, only the second address remains. Each bind still requires a separate authorized interaction. Neither endpoint needs to be rebound.
+
+## NET-003ah and NET-003ai
+
+After an authorized `NO_PATH` on a loose Data Cable, look for a usable existing cable on the selected network before suggesting another MK I for a verified repair. Otherwise check for [one empty placement site](#net-004ac-and-net-003ag) on an open port. Both the clicked cable and the new one must fit. Offline reservations count toward the limit. After placement, inspecting the same cable gives the normal binding order.
+
+On a bound branch, keep a verified break location or an existing repair route first. If the controller confirms a split with no pending cable rejoin, the tool can identify a single site beside the isolated node that reaches a live port. This needs one free cable slot. The position describes a possible repair without attributing the break to that block. All actions remain manual.
+
+## NET-003ae and NET-003af
+
+At the cable limit, use the Configuration Tool on an unbound replacement. An [isolated cable](qa.md#recover-a-cable-or-terminal-slot) on the selected network still takes priority. Otherwise a completed traversal allows the [single-cable repair lookup](#net-003aa-and-net-003ab) on other owned controllers. It requires one eligible MK I with a free slot, a live feed and an accessible disconnected member. A plain extension cannot qualify. Select that MK I explicitly and bind the replacement.
+
+To [repair a two-cable gap](qa.md#repair-from-either-side-of-an-isolated-cable-branch), select the MK I or probe its connected cable next to the first replacement. A direct repair takes priority. Otherwise the tool checks up to six sides for a single accessible loose cable beside the first. The second cable must reach a confirmed split and have no direct feed from this network. The message gives the first direction and the second position in binding order.
+
+Both cables need available identities and positions, two free slots and reciprocal ports. The server checks loaded tiles and edit rights on both faces of each join. A pending cable or a protected far join suppresses the repair address. These lookups run only on interaction and never change selection, bindings, traversal budget or EU. The existing manual bind still validates each action.
+
+## NET-003ad and NET-004q
+
+When the selected MK I has four terminals or 32 sensors, the Configuration Tool first looks for an isolated member of the same type. If that check finds none, a new terminal or installed cover can [identify another owned MK I](qa.md#switch-between-owned-controllers) with room. The message names the exhausted limit and the alternative route. The owner must select the other controller and bind each block explicitly.
+
+`bindAdjacent` can report `FULL` before traversal completes. Require `readyController` on the selected network before looking for an alternative. Reuse the [direct and one-cable checks](#net-003ac-and-net-004p) on the new network, including capacity for both the endpoint and any loose cable. Multiple eligible controllers, reservations on the target or denied access suppress the address. A cover contributes only its installed face. The lookup never changes the current selection, frees a reservation or moves a reading to another network.
+
+## NET-003ac and NET-004p
+
+After a failed bind with `NO_PATH`, the Configuration Tool can [guide the owner](qa.md#switch-between-owned-controllers) to another MK I through one unbound Data Cable. A terminal needs one eligible adjacent cable. A Monitoring Cover uses only its installed face. The hint gives the MK I position first and the cable position second. Select that controller, bind the cable and retry the original endpoint.
+
+The registry returns positions for a single eligible route. A direct feed takes priority and two direct choices stop the search. For an indirect route the [existing lookup](#net-003s-and-net-003t) checks both slots, both joins, owner, reachability, live access and reservations. If the selected network can already accept the cable or offers a two-cable order, keep its guidance. Ambiguous or blocked routes give no controller address. Inspection keeps the selection and bindings, consumes no EU and takes no sample.
+
+## NET-003aa and NET-003ab
+
+When the owner uses the Configuration Tool on an unbound terminal or Data Cable, the selected MK I gets the first binding attempt. On `NO_PATH` the server checks up to six reciprocal contacts in the registry. A candidate needs a finished traversal, a loaded conductor, space including offline reservations and permission to edit the MK I and both meeting faces. See [NET-003ad](#net-003ad-and-net-004q) for the separate terminal limit case.
+
+For a terminal, the owner can select the single eligible MK I and bind the terminal. For a cable, an alternative MK I must also have a confirmed split on another port of that cable. The [existing repair check](#net-003v-and-net-003w) verifies the live target and both faces of the far join. A plain extension gives no repair hint. Multiple qualifying controllers suppress the address, even when each route would work. Multiple contacts to the same controller count once.
+
+The tool sends only the MK I position. It retains the current selection, makes no reservation and spends no EU. A subsequent manual selection and bind recheck permissions and connectivity. See the [game checks](qa.md#switch-between-owned-controllers).
+
+## NET-004n and NET-003z
+
+After selecting the wrong MK I, use the Configuration Tool on the edge beside a bound Monitoring Cover, a Data Cable or a terminal. On a rejected binding attempt the server looks up the exact declaration by owner, UUID, position, type and ports. A different MK I must serve that network and allow edits on all sides. The server checks the live tile or installed cover and requires a completed, connected path before returning only the controller position. Offline reservations, disconnected paths and denied access retain the generic refusal. Sneaking never requests a controller address.
+
+## NET-004o
+
+For an unbound cover, a verified `NO_PATH` response or [full sensor list](#net-003ad-and-net-004q) can lead to a suggestion to switch. A direct suggestion requires a reachable cable or controller of another owned network with room for the sensor. The indexed lookup checks edit access at the controller and both meeting faces. For an unbound cable see [NET-004p](#net-003ac-and-net-004p). Neither [lookup](qa.md#switch-between-owned-controllers) selects a controller, transfers a binding or polls a machine. The owner must select the indicated MK I and use the tool again.
+
+## NET-004m
+
+Before selecting an MK I, use the Configuration Tool on the machine edge beside an unbound Monitoring Cover. If there is no direct feed, the [initial lookup](#net-003al-and-net-003am) starts at the cable facing that cover. The matching sensor and cable slots must be available. Terminal capacity does not affect a cover. Select the suggested MK I explicitly, then bind the cables and cover.
+
+## NET-004l
+
+When all 32 sensor slots are reserved, trying to bind another Monitoring Cover can identify one isolated cover by machine coordinates and localized face. The hint uses the [same bounded lookup](#net-003x-and-net-003y) as cables and terminals. Each cover has one port. A connection on a different face of the same machine does not disqualify it. A reciprocal declaration facing the cover, even offline, blocks the suggestion.
+
+The selected MK I verifies the registry, loaded host, owner, installed face, cover UUID and live binding after the edit checks. To free a slot, sneak-right-click the edge beside the suggested face with the Configuration Tool. Release Sneak and retry the original cover. The two interactions use the existing server checks and leave the covers installed.
+
+## NET-003x and NET-003y
+
+When an authorized binding attempt returns FULL, the Configuration Tool may give the position of an isolated cable or terminal of the same type. The owner can inspect it, reselect the MK I, sneak-right-click the center of the isolated block to unlink it, then retry the original block. No automatic release, remote edit or item transfer occurs.
+
+The MK I tracks members without reciprocal contacts as declarations are added or removed. A removal rechecks only the former neighbors. Saved declarations rebuild this index on load. A reciprocal neighbor counts even while its chunk is unloaded. A dirty graph, an offline controller or an unauthorized actor cannot supply an address.
+
+One refusal checks at most eight loaded candidates of the requested kind in isolation order. The tool requires edit access on all six faces, a matching live tile, owner, binding, UUID, position and ports in the selected registry. If neither an isolated member nor an [alternative route](#net-003ad-and-net-004q) qualifies, the tool checks for a [nearby empty site](#repairing-an-offline-link) before reporting a full network. No chunk loads, traversal steps, polling, save fields or new packets are required for this lookup.
+
+## NET-003v and NET-003w
+
+With the original MK I selected, probe a still-bound cable on the isolated side. A known cut takes priority. Otherwise the cable uses the [same repair checks as a terminal](#net-003u-and-net-004k) and keeps its list of accessible connections. Bind the indicated replacement nearest the controller first. Probe again for the remaining position.
+
+From the live side, select the MK I or probe a connected cable. The tool marks a bindable cable that would restore a link to an isolated member of this network. It checks the input and at most five other faces of each candidate against the current graph. Both joins require reciprocal ports, edit access and live identities. A protected far join leaves only the ordinary expansion option. A pending cable suppresses repair guidance. This preview neither reserves a slot nor changes the graph, advances a quest or spends EU.
+
+## NET-003u and NET-004k
+
+Select the original MK I and use the Configuration Tool on the disconnected terminal or the edge beside the installed Monitoring Cover. A confirmed [cable break](#net-003h) keeps its existing message. When there is no recorded position, the owner may see a proposed repair. Bind the indicated cables in order from the MK I. After the first binding a fresh probe can point to the remaining cable. Reopen the terminal or wait for a new paid reading from the same face. Neither endpoint needs rebinding.
+
+The server verifies the live endpoint against the selected network and its exact declaration. An unfinished traversal or a pending cable blocks route advice. The cover contributes only its installed face. The terminal needs a single eligible neighboring cable. A direct feed takes priority, otherwise the [two-cable checks](#net-003p-and-net-004j) apply. Only cable capacity matters because both endpoints retain their reservations. An unavailable or ambiguous route gives no positions. The suggestion uses current connections and never becomes evidence for the diagnosis quest. No new packet, save field or per-tick search.
+
+## NET-003al and NET-003am
+
+The first tool click on a new terminal or unbound Monitoring Cover now gives the owner the controller position and the cable positions in binding order. A direct connection still shows only the MK I. Existing bindings and attempts to switch an already selected controller keep their own checks.
+
+The registry checks six indexed contacts at each of three possible points, starting at the endpoint. Only if there is no usable feed at the cable beside it can the initial lookup inspect a second loose cable. Multiple usable controllers at the same distance stop the search. Each loose step requires one accessible candidate with matching ports, distinct identities, loaded owner tiles and no offline reservation. The network needs room for the endpoint and all outstanding cables. The second cable is requested lazily. No click in this lookup changes the selection, binds a node or advances a traversal.
+
+## NET-003s and NET-003t
+
+After selecting an MK I, use the Configuration Tool on a terminal with two unbound cables in the way. The ordinary [terminal hint](#net-003l-and-net-003m) identifies a single adjacent cable. If only one more cable can link it to the selected network, the tool gives both positions in order from the MK I and can [connect all three](#connecting-a-hidden-data-cable) on confirmation. The [two-cable checks](#net-003p-and-net-004j) apply, including two available cable slots and three distinct node identities. Otherwise the owner still gets the existing advice about the last accessible cable or the generic path message.
+
+Before selecting a controller, use the tool on a new terminal with one unbound cable next to it. A direct controller lookup takes priority. Two eligible direct controllers stop the lookup. With no direct match, the owner can locate one eligible MK I through a single adjacent unbound cable. The server checks the terminal and cable ports and permissions, then at most six indexed cable contacts. Both the terminal and cable must fit, including offline reservations. The same MK I reached twice counts once. The owner still selects it in person. Neither hint changes a binding, spends EU, advances the traversal or loads a chunk.
+
+## NET-003p and NET-004j
+
+Select an MK I, then try to bind the second of two new cables. On an authorized `NO_PATH` the Configuration Tool names the first cable if it is the only neighbor that can complete the connection. Trying the Monitoring Cover facing the second cable instead gives both positions in order from the MK I. With a unique eligible feed you can [confirm both cables and the cover together](#connecting-a-hidden-data-cable) from that edge.
+
+The tool checks for two free cable slots, including all offline reservations. It looks at most six ways out of the second cable and six possible inputs per candidate. The input must match a loaded conductor in the selected MK I's finished traversal. Both ends of each join require matching ports and edit access. The two cables must belong to the owner and have distinct, unreserved identities and positions. The cover also needs a free identity and face. A direct connection, ambiguous choice or unavailable route leaves the existing advice intact. A cover can always indicate the block touching its face. No preview binds a block, advances traversal or reads telemetry.
+
+## NET-003o
+
+The cable's **Ready to bind** list can also point to a Monitoring Cover. The direction is from the cable to the machine. Only the opposite machine face can meet that cable. The server checks the GT host, its owner and the installed face UUID through the same adapter used when binding. Another MK I is never a candidate. Both meeting faces need edit access and the sensor needs a free UUID, a free face and room among the MK I's 32 declarations. No energy reading is taken. To finish, use the tool on the machine edge by the cable.
+
+## NET-003q and NET-003r
+
+With no selection, right-click a new cable, terminal or installed Monitoring Cover. The server checks the saved index at up to six adjacent contacts. Only a reachable conductor with an editable reciprocal connection to the new node can identify an eligible MK I. Check the live controller and all its faces, ownership of both ends, free capacity including offline reservations and the new node's identity and position. Two contacts on one network give one address. Zero or multiple eligible networks leave the ordinary selection prompt. The lookup does not select, bind, load chunks, spend EU or advance the topology traversal.
+
+Selecting the MK I still reports free slots. Once the network is ready, the same message lists eligible direct neighbors by type and side. Only an installed sensor facing the MK I qualifies as a cover. Both messages reuse the existing localized chat components. A separate interaction rechecks permission and performs the binding.
+
+## NET-003n
+
+Without a controller selected, right-click a connected Data Cable, terminal or machine edge by a Monitoring Cover with the Configuration Tool. The owner gets the MK I coordinates and must still select it in person. This works even when the MK I has run out of EU. Sneaking never performs the lookup.
+
+The server matches the exact node in the registry and the live binding, requires a completed route and checks the loaded controller. With no selected controller face to reuse, a denied edit on any controller side suppresses the address. Unloaded or mismatched members, splits and pending traversals retain the ordinary selection prompt. The lookup cannot advance traversal or restore a binding.
+
+## NET-003k
+
+Each visible connection in the [cable probe](#net-003i-and-net-003j) now pairs the local direction with the verified neighbor kind. The owner can distinguish a cable continuing the line from a machine cover or terminal that ends a branch. Only a reciprocal neighbor that passed both edit checks and the live identity check contributes a localized chat component. The controller direction remains a separate hint. This uses the existing snapshot and sends no neighbor addresses or identities.
+
+## NET-003i and NET-003j
+
+Select the MK I and use the Configuration Tool on a bound cable. The private [probe](#net-003c) now lists local connections even when the MK I is unreachable from that cable. Each direction must match both port masks and a loaded declaration in the same network. Check edit access on both meeting faces, then check the live controller instance, bound cable or terminal identity, or exact linked Monitoring Cover on the opposite side. A protected connection and an absent connection look alike. The [break location](#net-003h) is independent of the list.
+
+The first time the existing breadth-first search discovers a cable, record the face back to its predecessor. Equal-length paths follow the existing face order. Terminals and sensors never conduct. Clear the directions with reachability on every invalidation. Show a direction only after traversal finishes and only if that first hop passed the local visibility checks. This records at most 256 transient directions per network. Inspection looks at six sides without starting another traversal, polling a sensor, loading a chunk or consuming EU. Use the tool again after a topology change.
+
+## GUI-001a — Industrial Terminal MK I
+
+The [Survival client check](qa.md#survival-client-placement) uses Minecraft 1.7.10 `KeyBinding.onTick` for the hotbar and Use keys. It sets the viewing angles and checks the ray trace before each use. Minecraft handles the click and held-stack cleanup. `PlayerControllerMP.onPlayerRightClick` synchronizes the selected slot and sends the normal `C08PacketPlayerBlockPlacement`. The integrated server checks each `PlayerInteractEvent` against the local owner's UUID, slot and target. The client must receive a page through the `telemetry` sync handler of the current ModularUI2 container.
+
+The adjacent cable hides the macerator's north face. The client targets the top face at local X = 0.5 and Z = 0.125. In GT5-Unofficial 5.09.54.265 this selects NORTH through `GTUtility.determineWrenchingSide` even after packet quantization. `KeyBinding.setKeyBindState` drives Sneak for installation. The integrated server verifies the stance on installation and each binding attempt, the installed face, consumption and binding. After the second opening the test checks the decoded row and reads the current ModularUI2 `TextWidget` keys for position, status and EU. This checks the text supplied for drawing. Pixel layout and clipping still require visual QA.
+
+`SurvivalPowerSmoke` keeps the server container open while the client tracks the same window and nonce. In the idle control the server uses `injectEnergyUnits` once on the MV Macerator so its balance stays nonzero even when the network stops. The MK I receives power only from an adjacent GT buffer. The test checks the cell, buffer and controller balances every tick using the [GT5 losses](#net-002b) for direct contact. Five 128 EU packets fund 40 ticks. Each paid snapshot must match the current GT tile and scheduler tick. The client counts distinct decoded pages, since multiple frames can display one response. After depletion both fields must return to -1 and the EU label must go blank.
+
+In the [recipe run](qa.md#running-the-macerator-in-the-open-terminal) the server precharges the macerator with 32 separate 128 EU inputs. The MK I gets its own 32 packets from the buffer. `SurvivalRecipeSmoke` inserts one block into the GT input slot and checks each processing tick against the pinned `MTEBasicMachine`. GT starts the recipe before its first energy debit, stays active on the final debit when it writes the output, then clears the active flag on the next tick. The test compares the output stack with the unified Nether Quartz dust and verifies that the remaining 960 EU disappear from the terminal when the controller stops.
+
+The [filter run](qa.md#filtering-a-running-machine) finds enabled ModularUI2 buttons by their current `IKey` overlays. `SurvivalFilterSmoke` calls `ButtonWidget.onMousePressed` and `onMouseRelease`. Several state changes in one tick must produce one acknowledged selection. Two separate decoded pages must show no matches while the machine runs. Reset must restore the live row on the next acknowledgement. The test then focuses the live `TextFieldWidget`, enters a missing coordinate via `onKeyPressed`, corrects it and combines it with the ACTIVE filter. It verifies the text of all 48 sensor cells during edits and checks the same window and nonce through both resets.
+
+The [two-page run](qa.md#searching-across-two-pages) keeps the same initial owner and window checks. `SurvivalPageNetwork` adds one binding per tick in loaded chunks using GT cover placement and the MK I binding methods. The test feeds the MK I 9376 EU through GT input over 75 ticks, enough for 586 paid ticks. It verifies the one-EU boundary for the MV space warning. `SurvivalPagesSmoke` uses the enabled navigation buttons, search field and reset button. It reads the target X from the second decoded page and compares every visible cell with the expected placement. Navigation can retain the previous confirmed page until acknowledgement. Editing the query must hide that page immediately.
+
+The [interruption run](qa.md#interrupting-terminal-updates) uses the original `TerminalUI.Opening.session`. At server tick START with LOWEST event priority, `SurvivalInterruptionSmoke` runs after the telemetry clock advances and before ModularUI2 checks the container. It consumes each due send through `TerminalSession.send` with a local decoder. The session advances its normal four-tick deadline, so no page is sent to the client in that slot. The client observes the real timeout and releases the test flag. The original container delivers the next update. The fixture runs without BetterQuesting and makes no changes to the production protocol or clock.
+
+The [stale sample run](qa.md#delaying-sensor-polling) leaves the terminal session and its four-tick sends alone. At server tick END with HIGH priority, `SurvivalStaleSmoke` calls `TelemetryScheduler.cancel` on the single test network before `GtieMod` drains the queue. This also cancels pending rejoin work, so the test starts with all nodes connected. The controller stays powered and the GT machine continues processing. Every deferred tick checks the sample age against the server clock and the real machine debit. Outside this window the usual fresh-sample checks apply. This test simulates delayed sampling without generating server load.
+
+`gtie:industrial_terminal` is a passive endpoint. The terminal and cable share placement, unload, removal and identity validation. Their NBT keys are distinct (`gtieTerminal` and `gtieCable`, both v1). The save registry already supports terminal declarations. The tool binds a maximum of four per MK I and never traverses a terminal. The four horizontal sides show a screen. The top and bottom show vents.
+
+ModularUI2 2.3.94-1.7.10 uses `GuiManager` and `UIFactory` for both local activations and client opening requests. Only a server block interaction supplies an authorized opening. Wire data cannot select a target. Each server container checks the living player, world, owner, edit rights, distance to the block center, exact tile, membership, binding and connected MK I. Loss of access invalidates that opening. Registering an empty `PlayerSlotGroup` prevents the default 36 inventory slots. The panel has no machine actions. Client widgets live in `TerminalView`.
+
+Only the player's current container sends a page, at most once every four server ticks. A navigation request contains an opening nonce, next sequence and page index (17 bytes). The callback buffers one bounded request for validation on the server tick. The response has an 18-byte header, up to 16 rows of 30 bytes and up to four optional records for MK I power (3 bytes), position (12), slots (5) and measured flow (3), for a maximum of 521 bytes before ModularUI framing. Rows carry coordinates, face, state and a 16-byte payload. The server revalidates loaded sensor identities and uses cached readings without extra telemetry polls. Ordinary ACTIVE and IDLE rows carry two signed 64-bit EU values. Low starting charge uses the tagged layout described above. Other states render blank EU and use two -1 sentinels unless tagged for diagnostics. The nonce separates windows and the sequence rejects replay. Neither grants permission.
+
+The [telemetry task](questbook.md#terminal-telemetry) checks the current `ModularContainer.getGuiData()` against the server opening. With its optional listener enabled, a bound poll reads `getProgress()` and `getMaxProgress()` for a `RecipeMapWorkable` with a non-null map. GT5 `MTEBasicMachine.onPostTick` clears both on output and can set progress to -100 on an energy stall. An unsupported progress read preserves ordinary EU telemetry. Per-opening observation retains at most 16 sensor references and sample ticks between sends. It adds no polls, packets or saved fields.
+
+For [cable diagnosis](questbook.md#cable-diagnosis), `NetworkTile.invalidate` removes an exact registry match before detaching. `onChunkUnload` only detaches. Removing a reachable cable from a powered, fully traversed graph records at most 32 previously reachable sensors. The next completed traversal drops unaffected candidates. Only a verified DISCONNECTED row handed to ModularUI can mark the corresponding break as observed. The owner may leave the terminal for the repair. A later accepted cable reading for that sensor consumes the observation. The controller receives at most one recovery callback per poll. No second traversal, chunk lookup or packet is required.
+
+For [eight machines](questbook.md#eight-machines), the paid cable callback also checks for at least eight sensors. A controller can have at most six direct neighbors, so eight distinct hosts always involve a cable. Only an unfinished, unlocked owner task triggers the position check. Scan up to 32 cached sensor snapshots, then verify identities in loaded chunks only if eight different positions qualify. Stop at the eighth verified host. The checks spend no additional telemetry slots and leave the poll cursor unchanged.
+
+## NET-004s and NET-004t
+
+Sneak-right-click the MK I with the Configuration Tool to see how many different machines currently report toward the [eight-machine target](questbook.md#eight-machines). The owner diagnostic uses the same distinct positions, snapshot age and loaded cover verification as the expansion task. It stops at eight, works without BQ and never fires the task. An empty cache, a topology rebuild or a stopped controller gives 0/8. Earned completions persist.
+
+Select the MK I and right-click the edge by a linked cover. If that face has no reading, the tool checks the existing linked-face list for the first fresh ACTIVE or IDLE reading in Forge direction order. Only another editable face on this host and controller qualifies. The message identifies that face and its state alongside the original fault. It never substitutes the other face's EU. Neither diagnostic polls a machine, spends energy, loads a chunk or changes a binding.
+
+## NET-004u through NET-004y
+
+Below 8/8 the running MK I can name one machine missing from the live count. In declaration order, group up to 32 cached snapshots by host. A fresh face, an unloaded face or a pending first sample excludes the whole position. Check edit access on all sides, ownership and each installed cover’s identity and binding before showing the first affected face and its state. A failed check skips the machine. Dirty topology suppresses the lookup.
+
+The Configuration Tool keeps only the last reported sensor UUID in its per-player session for this lookup. Repeat the diagnostic to start after that host and wrap once. Each request rebuilds the candidates and checks access again. A missing cursor, another network or a previous host that has recovered starts the search at the beginning. A diagnostic with no result clears the cursor.
+
+For a confirmed cut beside that face or one intact cable farther along, check the cable limit, reservations, access and a live input from this MK I. The intermediate cable must match its loaded tile, owner, binding and reciprocal ports at both joins. Only the recorded cut determines the direction at a junction. In air, show where to place and bind a Data Cable. For a loose cable, check its actual owner, ports and identity before recommending just the bind.
+
+Power loss clears break observations. Once power returns, the server can still check the single position facing the cover for an existing loose cable with a live input. The owner performs the repair locally. Inspection neither marks a break observed for BQ nor changes the selected controller.
+
+## NET-004af
+
+When the verified loose cable at a silent cover lacks a direct feed, the MK I can now report a route through one more cable. As in [first cover setup](#net-004ae), prefer an existing cable to a placement. Check both slots, permissions and reciprocal ports, then confirm the split again before showing both actions. This identifies a usable repair even without a recorded cut. An empty block at the cover still needs a recorded break for placement advice. A pending rejoin, a protected join or competing upstream sites suppress the two steps.
+
+## GUI-001i and GUI-001j — missing readings and cover faces
+
+Right-click All states to select No reading. This includes every state except ACTIVE and IDLE. Even an empty buffer can give a valid reading. The row keeps its specific state and diagnostic. The adjacent face button cycles through all faces and the six localized side labels. Both buttons support left and right clicks. Editing coordinates retains both filters. Reset clears all three selections.
+
+Use matching builds. The low four bits of the selector retain 0 for all states and 1–9 for the original single states. Value 10 selects missing readings. Value 11 selects sensors with a confirmed cable location. Values 12 and 13 select Empty buffer and Lowest charge. Value 14 selects Nearest first. Value 15 selects 2+ covers and uses the last available filter code. The high four bits hold 0 for all faces or 1–6 for DOWN through EAST in Forge order. All other values are invalid. Older servers reject the new selections. Row encoding, update interval and authorization are unchanged.
+
+## GUI-001y and NET-004r
+
+Right-click All states five times for **2+ covers**. For each of at most 32 declared sensors the server checks the six face slots at that position in the authorized network’s index. An unloaded reservation still occupies its face. Unlinked covers and faces on other networks do not qualify. Coordinate and face filters narrow the result before pagination. Each row keeps its own verification, reading and cable diagnosis. Unlinking the penultimate cover removes the remaining singleton from this view on refresh.
+
+When selecting the MK I with the Configuration Tool, each controller, cable and terminal occupies a separate position. Subtract these blocks from the indexed position count to get distinct sensor hosts. If the number of reserved sensors exceeds that count, show the owner both the host count and the difference. Neither operation loads a host to count its covers or uses extra telemetry polls. The [expansion quest](questbook.md#eight-machines) still requires fresh readings from distinct machines.
+
+## GUI-001u and GUI-001v
+
+Right-click All states four times for Nearest first. The reference point is the authenticated terminal block. After the coordinate, cover face and identity checks, the server orders ACTIVE and IDLE rows by squared three-dimensional distance before taking up to 16 rows. Ties retain binding order, including multiple faces on a machine. A live reading with zero storage qualifies. A stale sample does not. Sorting uses at most 32 rows and requires no extra world reads or polls.
+
+Hover over a live row's coordinates for directions from the player's feet and the full cover side. The [offsets](#gui-001t--local-directions) follow world axes. The tooltip uses only the current row matching the drawn position and side. Changing pages, editing filters or losing fresh telemetry clears the guidance. Copy and focus retain their existing rules.
+
+## GUI-001w and GUI-001x
+
+Hover over the MK I charge to see free cable, sensor and terminal slots. Each authorized update uses the same declaration counts as the Configuration Tool. A filtered result of zero leaves the limits unchanged. Unloaded sensors retain their slots. Right-click the header when those reservations are shown to list unloaded sensors across the network. Right-click reset to return to the previous search and page. This uses the existing UNLOADED query and return history. Only the Configuration Tool can explicitly unbind a cover.
+
+Page index bit 4 requires both the position and power records. After the position, a big-endian short holds the free cable count. Three bytes hold free sensor slots, free terminal slots and the number of unloaded sensors. The open terminal always takes one slot. Reject inconsistent counts, impossible row totals and wrong lengths. Unmarked pages clear the counts. Use matching builds on both sides. No saves change.
+
+## GUI-001s — locating the controller
+
+The owner can hover over the MK I balance and left-click to copy the controller's signed X Y Z, including on an empty or filtered page. The server takes the position from the root of the authenticated network in this dimension. The opening is tied to the same terminal binding and controller instance. Every send still requires the current authorized container, the live connection and the loaded root. No client lookup, extra request, chunk load or saved state is needed.
+
+Page index bit 5 adds three signed big-endian integers after the MK I balance. It requires bit 6 and a valid power record. Reject wrong lengths and positions outside Minecraft 1.7.10 block bounds (−30000000 through 29999999 horizontally, 0 through 255 vertically). Older packets without bit 5 clear the location. Use matching builds since older clients reject the new marker.
+
+ModularUI2 rebuilds the tooltip while hovering. The header shares the position cell's clipboard handling. On left-click the current container and acknowledged address must still match the displayed location. Page turns, pending filters, pending returns and connection timeouts block copying, even between frames.
+
+## GUI-001t — local directions
+
+Both the MK I header and a confirmed cable break show block offsets from the player while their addresses are available. The client floors X, Z and the feet height used by Minecraft 1.7.10 (`boundingBox.minY`). It subtracts these from the target block on each tooltip build. West and north decrease X and Z respectively. Ignore axes with zero distance and show 0 in the same block. The directions use world axes, independent of camera rotation. They require no extra packets or path search. The clipboard continues to receive absolute coordinates only.
+
+## GUI-001q and GUI-001r
+
+Right-click All states twice for Empty buffer or three times for Lowest charge. Both modes keep the address and face filters. The server uses only verified ACTIVE or IDLE samples with positive capacity. Empty buffer requires exactly 0 EU, even if a small positive charge would display as 0%. A fresh sample after a refill removes the match. No reading still includes sensors without power or with expired data.
+
+Lowest charge orders all eligible sensors by stored EU divided by capacity before slicing the requested page. Equal fractions retain declaration order. The comparison uses exact integer cross products with a BigInteger fallback for overflow. Each update sorts at most 32 temporary rows, sends at most 16 and records quest observations only for the sent page. The two modes reuse scheduled GT samples and leave the saved order unchanged.
+
+## GUI-001b — terminal search and diagnostics
+
+ModularUI2 invokes `TextFieldWidget.onTextChanged` synchronously when its handler inserts or deletes text. `Search` calls the superclass to keep the local value current, then selects the new coordinates in `TerminalFeed` immediately. This hides the prior page even when the field changes between ticks. `Search.onUpdate` also catches changes on focus loss and remains the only place that sends a search request through `PageSync`. Typing several characters and choosing a state during one tick yields a single combined request.
+
+The client uses ModularUI2 2.3.94-1.7.10 `TextFieldWidget` with a local value, a 32-character cap and a restricted pattern. No generic text sync handler or server widget is involved. `TerminalView` owns the widgets and dynamic status tooltips. `TerminalFeed` coalesces new edits, permits one outstanding request per window and spaces sends by at least 200 ms. A page turn after an early reply waits for the next allowed send. The client holds one target and hides row actions until acknowledgement. A filter change, a timeout or a page disappearing cancels an unsent turn. Awaiting results for a new query hides the previous rows. After five seconds without a valid update the view hides readings until the same window resumes. This local timeout is separate from the server's STALE state for readings older than 100 ticks.
+
+Queries preserve the 17-byte navigation request and the same response format. A query uses the same nonce and next sequence followed by a negative length tag, one selector byte for state and face and 0–32 ASCII bytes. The complete query is 18–50 bytes before framing. The tag prevents a truncated query being interpreted as navigation. The callback retains one message. The server tick rechecks authority and validates length, sequence, state and characters. Three complete signed integers match the entire displayed X Y Z address after normalizing spaces. Shorter fragments keep literal substring search. Only digits, spaces and a minus sign are accepted.
+
+A query change starts on page one. The server filters up to 32 declarations before pagination, skipping face and coordinate misses and checking the live identity of loaded matches before applying the state filter. An unfiltered page still checks at most 16. Both paths read cached samples, skip world access for offline sensors and send at most 16 rows. A shrinking result clamps navigation to its last page. Searches and filter choices are per opening. No registry, NBT or machine settings change.
+
+## CONTENT-001d
+
+In NEI, search `%gtie` to see all seven network parts, `%gtie.lv` for the first four recipes below or `%gtie.mv` for the remaining three. Hover an output and use the NEI recipe key. The client plugin registers two subsets via `API.addSubset`. The controller uses the GregTech machine stack with metadata 29300, so the set includes that machine alongside the six GTIE items and blocks. GregTech supplies the Assembler pages. No additional recipes or handlers are registered.
+
+The development classpath resolves NEI 2.8.160-GTNH with CodeChickenCore 1.4.21. GTNH 2.9.0 ships NEI 2.8.171-GTNH with CodeChickenCore 1.4.22. Replacing NEI alone in development stops Forge at the minimum CodeChickenCore version check. The [recipe screen test](qa.md#finding-the-seven-network-recipes) passed on the RU development client with both pack versions supplied as dev JARs. Full-pack material sourcing remains open.
+
+## CONTENT-001a
+
+All seven recipes use the existing GT Assembler. Each row is one batch at its native tier. No fluid is required. Leave the circuit selector empty unless indicated.
+
+| Output | Consumable inputs | Selector | EU/t | Ticks | EU per batch |
+| --- | --- | --- | ---: | ---: | ---: |
+| 2 Data Transceivers | 1 LV circuit, 4 fine copper wires, 1 steel plate | — | 30 | 100 | 3000 |
+| 8 Data Cables | 4 bare 1x copper wires, 2 rubber plates, 1 transceiver | — | 30 | 80 | 2400 |
+| 1 Monitoring Cover | 1 LV sensor, 1 transceiver, 2 steel plates | 11 | 30 | 120 | 3600 |
+| 1 Configuration Tool | 1 LV circuit, 1 LV sensor, 1 transceiver, 2 steel plates | 12 | 30 | 160 | 4800 |
+| 1 Control Processor | 2 MV circuits, 2 aluminium plates, 4 fine copper wires | — | 120 | 200 | 24000 |
+| 1 Industrial Controller MK I | 1 MV hull, 2 processors, 2 transceivers, 1 MV sensor, 2 insulated 1x copper cables | — | 120 | 400 | 48000 |
+| 1 Industrial Terminal MK I | 1 MV hull, 1 processor, 2 transceivers, 2 glass plates | — | 120 | 200 | 24000 |
+
+The cover consumes a subset of the tool ingredients. GT accepts extra items in the input slots. To avoid ambiguous matches, select 11 or 12 in the machine's configuration slot. These are zero-count GT integrated circuits. The tool still consumes its separate LV circuit. The selector settings are a technical default. On the development classpath, setting 1 also matched three unrelated 7 EU/t recipes with null outputs. Keep the unique-match check in the dedicated test. Ingredient quantities, EU/t and times follow GDD section 16.
+
+`NetworkRecipes` registers during FML post-initialization after GregTech. The pinned GT5 sources above define the Assembler in `RecipeMaps.assemblerRecipes`, with six LV and nine MV input slots in `LoaderMetaTileEntities`. `MaterialsInit` names the LV and MV circuit materials Basic and Good. The adapter follows GT's `AssemblerRecipes` with `GTOreDictUnificator`, `ItemList`, `TierEU.RECIPE_LV` and `TierEU.RECIPE_MV`. `GTUtility.getIntegratedCircuit` supplies selectors. A missing ingredient or rejected recipe aborts registration. No original recipe, registry ID or save schema changes. The controller output remains GT's machine stack with metadata 29300.
+
+The [network kit](qa.md#network-kit) uses the inventory API of GT5 5.09.54.265. `MTEBasicMachine.onPostTick` can finish a batch and start the next on the same tick. The test checks the accumulated output against elapsed processing ticks and the actual EU debit. It moves intermediates via `BaseMetaTileEntity.decrStackSize`, which delegates to `CommonMetaTileEntity` to split a stack or clear the exhausted slot. The returned stack goes to the next machine's input. `MetaTileEntity.setInventorySlotContents` stores the selected circuit at count zero. GT serializes the real inventory in `CommonBaseMetaTileEntity` and the EU store in `BaseMetaTileEntity`. The test's balance record lives only in the disposable world.
+
+The [LV Assembler window test](qa.md#lv-assembler-output-through-the-survival-client) uses the default ModularUI2 path in GT5 5.09.54.265. `LoaderMetaTileEntities` builds the Assembler with `MTEBasicMachineWithRecipeBuilder`. `MTEBasicMachineWithRecipe.useMui2()` selects `MTEBasicMachineBaseGui.createItemOutputSlots`. Its `MachineModularSlot` allows extraction only. The client resolves the output by handler and machine slot index and the destination by player and inventory index. It sends two ordinary `PlayerControllerMP.windowClick` actions on the rendered window. The integrated server checks the actual tile, cursor and inventory between actions. The fixture moves the player into range for the interaction and leaves GT's access checks intact.
+
+The [two-window test](qa.md#collect-both-component-stacks-through-assembler-windows) uses the same GT5 path for both tiers. The LV and MV Assemblers have six and nine input slots respectively. Each visit resolves its own `MachineModularSlot` using the live inventory handler and `MTEBasicMachine.getOutputSlot()`. The server publishes a separate interaction for the MV window after the LV container closes. The test continues to check the first machine and its owner's first BQ completion while collecting the second stack. The fixture still supplies the platforms, movement, power, upstream materials and transfers to the five remaining jobs.
+
+The [cable pickup](qa.md#collect-crafted-data-cables-in-the-hotbar) uses GT5's LV Assembler output and the ModularUI2 2.3.94 player slot for hotbar index 6. The client resolves the player slot with `ModularSlot.getPlayerSlotPlayer` and `getSlotIndex()`, then clicks its window-specific `slotNumber`. The integrated server verifies the spare transceiver, the two original completion times and all three machine outputs. The fixture moves the player and supplies upstream inputs. It extracts the remaining four equipment stacks through inventory APIs and skips the occupied cable slot.
+
+The [LV equipment test](qa.md#collect-the-monitoring-cover-and-configuration-tool) checks the selectors in GT5 5.09.54.265 during every pickup. `MTEBasicMachine.getCircuitSlot()` returns 4 in the machine inventory. `GTUtility.getIntegratedCircuit(config)` uses `ItemList.Circuit_Integrated.getWithDamage(0, config)`. Compare the complete zero-count stack for configurations 11 and 12. The client resolves the player's hotbar indices 4 and 8 separately from the machine slots. The fixture validates all five destinations before filling the two empty MV slots. Movement, upstream supplies and transfer of components to the equipment jobs remain scripted.
+
+The [seven-window test](qa.md#collect-all-seven-assembler-outputs-through-windows) also collects both MV equipment outputs. GT5 5.09.54.265 `MetaTileEntity.getStackForm(1)` uses the shared machine block with the MTE ID as damage. Check the MK I metadata as well as the item when looking for duplicates. The sixth pickup fills hotbar index 5. The client selects the empty terminal slot at index 7 before pressing Use again. The server verifies the selected index and empty hand on the actual interaction. The seven-window path bypasses both scripted output extraction and hotbar filling. The remaining scripted inputs and transfers are unchanged.
+
+The [cable input test](qa.md#load-one-transceiver-through-the-cable-assembler-window) uses GT5 5.09.54.265 `MTEBasicMachineBaseGui.createItemInputSlots`. It builds a writable `MachineModularSlot` on `machine.inventoryHandler` at `getInputSlot() + i`. For this recipe, copper and rubber occupy the first two positions. The third input is machine index 7 (base 5 plus 2). Resolve it by handler and index, then use the rendered container's `slotNumber` for the click. ModularUI2 2.3.94 `ModularContainer.slotClick` in normal mode moves one item on a right click into a valid empty slot. The server checks the split and the closed window before precharge. The fixture skips that occupied input when routing components. Only the input and output visits for this job may reuse a machine, with different window IDs.
+
+For the [three LV input visits](qa.md#load-transceivers-through-three-lv-assembler-windows) the client resolves each slot against that machine’s own inventory handler. The transceiver goes into GT index 6 for the cover (after the sensor) and index 7 for the tool (after the circuit and sensor). The server checks that earlier inputs stay in place while the owner loads the next machine. Only the matching output visit can reuse a tile. The fixture adds the zero-count integrated circuits at `getCircuitSlot()` (index 4) after precharge. Both selectors must survive collection and restart.
+
+The [controller input test](qa.md#load-two-transceivers-through-the-controller-assembler-window) places two transceivers at `getInputSlot() + 2` after the hull and processor positions. In ModularUI2 2.3.94, `ModularContainer.slotClick` handles an occupied slot separately. A normal right click adds one item when the slot accepts the stack, the item, damage and tags match and there is room. The integrated server checks the machine, cursor and player slot after each click before permitting the next action. The fixture skips the full pair when it adds other inputs.
+
+The [terminal input test](qa.md#load-the-terminal-pair-and-verify-all-five-assemblers) uses the terminal Assembler’s third input for the last pair. Both the GT input and the empty player hotbar slot used to open the window have inventory index 7. Resolve the machine slot by its own handler and use its window-specific slot number. The fixture checks all preloaded machines in a separate pass before it supplies the first job. A missing part in the last machine therefore stops the test before any other job receives ingredients.
+
+The [processor input test](qa.md#load-all-three-processors-through-the-mv-windows) moves the processors in the same two MV windows as the transceivers. In GT5 5.09.54.265 both recipes place processors at `MTEBasicMachine.getInputSlot() + 1` (machine index 6). Resolve the player’s processor stack separately at inventory index 10. ModularUI2 2.3.94 `ModularContainer.slotClick` clears the cursor when a right click exhausts the held stack. Only the controller visit needs a return click. The integrated server checks both ingredients and the player’s inventory before authorizing the next click. The fixture skips both loaded inputs during supply.
+
+## GUI-001c
+
+The [energy tooltip](qa.md#searching-across-two-pages) resolves the row via `PageSync.display()` on every ModularUI2 2.3.94 tooltip build. `RichTooltip.draw` invalidates auto-updating content and `buildTooltip` clears earlier lines before invoking the builder. Only ACTIVE and IDLE rows have readings. The decoder already rejects negative EU and stored EU above capacity. A zero capacity displays the no-storage message. For positive capacity the client divides decimal values before percent formatting and rounds down to two decimal places so only a full buffer reads 100%. No extra requests or world access.
+
+## GUI-001d
+
+Left-click a position to copy signed X Y Z with single spaces, suitable for the existing search field. The client checks the drawn face and position against the current authorized row. A pending request, timeout, empty row, STALE, UNLOADED, UNAVAILABLE or ERROR blocks copying. A verified host can still be located during a cable split, power loss or polling wait. No new packets or server state. The client uses the same clipboard write as Minecraft 1.7.10 and reports failure if the desktop refuses it. It never reads or clears the player's clipboard.
+
+## GUI-001f
+
+Right-click the position of a machine to follow all its sensors at that address. The same authorization, freshness and rendered position checks apply as for copying. The search field and its ModularUI2 value receive the full signed address. Clearing both filters keeps every cover at this address visible through state changes. The normal rate-limited query runs on the next eligible update. Use the matching server build for exact three-coordinate matching. The request format is unchanged.
+
+## GUI-001n
+
+When an exact address is already selected with all states and faces, right-click a position to follow just that cover. Right-click the remaining row to restore all covers at this address. The localized prompt tracks the next action. Only the current rendered address and face can be selected. Both transitions clear old results immediately and use the existing rate-limited server query. The reset button still returns to the whole network.
+
+## GUI-001g / GUI-001h
+
+Hover the state of a verified sensor. A confirmed break shows the removed cable's X Y Z in the terminal's dimension. The server uses the same transient evidence as NET-003e. An unloaded path or ambiguous cut retains generic help. The client only sees the position. It cannot turn it into quest evidence. For STALE, the first line reports age in server ticks when the page was built. The next line retains the troubleshooting advice. The client never extrapolates. For NO_POWER with a READY controller, the status advises waiting for the next poll. The first packet alone cannot authorize a reading. Pending navigation, query changes and timeouts hide both state and energy tooltips.
+
+Use matching builds. Bit 6 of the **row state** marks optional details. Each tagged DISCONNECTED payload has three signed 32-bit coordinates and a reserved -1 word. Each tagged STALE payload has a signed 64-bit age above 100 and a reserved zero long. The decoder rejects other tagged states, heights outside 0–255, invalid ages and incorrect reserved fields. Both decoded EU fields stay at -1. Untagged rows, page size, requests, permissions and save data are unchanged. Older clients reject pages containing tagged rows.
+
+## GUI-001m
+
+Hover a disconnected status with a confirmed break and left-click the status to copy the cable's signed X Y Z. The position cell still copies the host. ModularUI2 2.3.94 rebuilds the dynamic tooltip on draw. The press handler checks that the current visible row still has the same host, cover face and break as the tooltip. A changed filter, pending navigation, timeout or recovery blocks the copy. A successful write or clipboard failure replaces the prompt for 1.8 seconds. The action is local and sends no request.
+
+## GUI-001o and GUI-001p
+
+Right-click the disconnected status after its tooltip shows a break. The same host, cover face and cable coordinates must still be visible and current. The terminal selects Cable break, fills the search box with that address and clears the face constraint. Left-click still copies the break. The state selector also offers Cable break immediately after Disconnected. With this filter, an empty field lists every confirmed break, a fragment searches cable positions and a full X Y Z matches just that cable.
+
+The server checks up to 32 declarations in the authorized network before pagination. Only a verified DISCONNECTED row with current repair evidence can match. The coordinates never select a world lookup. Ordinary searches continue to match host addresses. Repaired or unconfirmed rows drop out on refresh. The existing send path records quest observations only for rows actually sent.
+
+After following a machine, cover or break, right-click the reset button to return. The client requests the original query first. If the previous page still exists, it requests that page after the usual cooldown. The intermediate first page stays hidden. A reduced result set falls back to the last available page.
+
+## GUI-001ad and GUI-001ae
+
+Hover over No power to locate the MK I. An owner who disabled the MK I sees how to resume monitoring, regardless of the stored EU. An enabled controller below 16 EU shows the shortfall for one tick. Left-click the status to copy the controller's signed coordinates. Left-clicking the position still copies the machine. Right-clicking the status keeps the state filter. A packet that arrived before the first paid tick shows the waiting hint.
+
+When a filter hides every row, right-click the MK I header to search the network for sensors without power. This requires a stopped controller and a declared sensor. The existing unloaded list takes precedence. The global No power filter cannot open itself. Right-click `x` to return.
+
+Both actions use the authorized page and recheck the window, sequence, MK I location, power state and EU before acting. Copy also requires the same host, cover face and sensor state. Navigation and timeouts suppress both actions. No additional server fields or world lookups are required. See the [two-page Survival check](qa.md#searching-across-two-pages).
+
+## GUI-001ab and GUI-001ac
+
+Hover over a live EU value in a terminal row. Right-click 0 EU to show empty buffers or a positive value to rank machines by charge. Both shortcuts use the [existing filters](#gui-001q-and-gui-001r) across the whole authorized network. Right-click `x` to restore the previous search, face and page.
+
+The cell only offers a shortcut when capacity is positive and the target query differs from the current one. Immediately before navigation the client checks the window, slot, machine address, cover side, state, balance and capacity again. A changed or expired reading cancels the click. The original query protocol, server checks and sampling schedule are unchanged.
+
+## GUI-001z and GUI-001aa
+
+Hover over a status and right-click to find all sensors in that state on this MK I. This clears coordinate and face constraints. A confirmed cable break retains its own copy and search actions. While the controller awaits its first paid tick, the waiting hint takes precedence over a NO_POWER shortcut. A STALE report has a searchable state and no EU. A window that stops receiving updates loses its actions after five seconds.
+
+The status shortcut rechecks the open container, slot, address, face, state and absence of a confirmed break. A new balance alone leaves it usable. The same selection cannot add another return point. All searches use existing selectors and server permission checks.
+
+Right-click `x` once per step to retrace up to four searches in the current window. Keep only each query and page index. A fifth step drops the oldest entry. A manual edit or left-click reset clears the entire history. Each return waits for fresh data. See the [two-page check](qa.md#searching-across-two-pages).
+
+## CONTENT-001c
+
+The LV cover and tool show installation and diagnostic controls through the client item tooltip. On a failed bind the server rechecks the selected controller and installed cover before consulting the completed network graph. For a missing reciprocal path, the fallback hint gives the adjacent cable position on the effective GT face. See [NET-004o](#net-004o) for a verified alternative. Failed removals and ambiguous failures keep the generic message.
+
+## CONTENT-001b
+
+### Artwork provenance
+
+Codex authored all ten [GTIE sprites](../src/main/resources/assets/gtie/textures/) for this project on 2026-12-14. Each was drawn from scratch as a 16×16 character grid with a custom steel, copper and cyan palette. A local Java ImageIO writer mapped each character to one RGBA pixel. The lossless PNGs are the editable assets. No external artwork, tracing, model files or third-party textures were imported. No separate license is assigned here.
+
+| Path relative to `assets/gtie/textures/` | Use |
+| --- | --- |
+| `items/data_transceiver.png` | Opposing signal arrows and contacts |
+| `items/control_processor.png` | Socketed chip with an exposed die |
+| `items/configuration_tool.png` | Two-prong probe with a copper grip |
+| `items/monitoring_cover.png` | Sensor lens in inventory |
+| `blocks/data_cable.png` | Shielded data port on all six faces |
+| `blocks/industrial_terminal.png`, `blocks/terminal_vent.png` | Screen on sides and vent on top and bottom |
+| `blocks/gtie/monitoring_cover.png` | Installed sensor on the host face |
+| `blocks/gtie/controller.png`, `blocks/gtie/controller_active.png` | Dim and lit front panels over the GT MV casing |
+
+Forge handles the item and block atlases. Only client methods register and select the terminal vent. GT5-Unofficial 5.09.54.265 exposes `Textures.BlockIcons.custom(domain, path)`. Its `GTCustomBlockIconContainer.create` caches by path alone, so keep the extra `gtie/` prefix on the three GT icons. Register them at initialization before atlas stitching. The controller selects its panel from GT's existing active flag. The paintable casing still comes from `MACHINE_CASINGS` at runtime. The cable and terminal motifs are static and convey no live readings. No added ticks, packets, facing metadata or save changes.

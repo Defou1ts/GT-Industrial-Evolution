@@ -1,2 +1,976 @@
 # Quality gates
-Run bash test.sh with JDK 21 to compile Java 8 bytecode and execute 22 network + 13 milestone assertions. CI is scoped to the pure domain prototype, not a Forge build. Require actual build, client and dedicated server startup, GT cover/energy/cable behavior, GUI permissions, chunk and restart behavior, recipes, BQ import/localization and regression testing before a game release. Keep a backup and test in a separate world. No claim of compatibility without game evidence.
+
+- Use JDK 21 for `bash test.sh` (Java 8 bytecode). The Gradle JUnit suite also invokes both domain suites.
+- Run `python3 -m unittest discover -s tools` and `python3 tools/build_questbook.py` for the offline quest catalog. Verify actual BetterQuesting import and translations separately.
+- Use Gradle 9.3.1 on JDK 25 with GTNHGradle 2.0.20. There is no wrapper. Allow toolchain provisioning and provide writable Gradle and Maven caches. In a read-only home, set `GRADLE_USER_HOME` and point the JVM's `user.home` at a writable scratch directory for the Eclipse formatter.
+- Run `gradle --no-daemon spotlessCheck build` on a clean checkout. To correct violations locally use `gradle --no-daemon spotlessApply`, inspect the diff and commit it. CI checks committed sources directly.
+- For `patchedMinecraft`, Forge Maven provides the three legacy Scala JARs listed in `repositories.gradle`. The old mirror supplied empty dependency lists. Keep artifact-only resolution scoped to those exact versions. If changing repositories, compare the JAR bytes and dependency lists before testing the launcher build.
+- Keep the development server isolated under `run/` with a new world, a loopback bind and a separate port. Never commit its settings, EULA, logs or saves. Back up existing worlds before any migration test.
+
+Release gates include actual client and dedicated startup, ownership and multiplayer checks, GT covers, power and cable behavior, GUI permissions, unload/restart and migration, survival recipes, NEI, BQ, GTNL coexistence and profiling. Record untested cases explicitly.
+
+## GTNH 2.9.0 with GTNL
+
+For QA-001b use the [GTNL compatibility table](https://github.com/GTNotLeisure/GT-Not-Leisure/blob/0.2.8/README.md) for this specific pack. It lists [GTNL 0.2.7](https://github.com/GTNotLeisure/GT-Not-Leisure/releases/tag/0.2.7) for 2.9.0 and marks that combination end of life. The [0.2.7 build](https://github.com/GTNotLeisure/GT-Not-Leisure/blob/0.2.7/dependencies.gradle) matches GT5 5.09.54.265, GTNHLib 0.11.54 and BetterQuesting 3.8.92-GTNH. It references GTNLLib 1.1.6 and BetterQuestingAPI 1.1.3. Record the actual companion versions on both sides and preserve pack quests.
+
+On 17 December the release asset `sciencenotleisure-0.2.7.jar` matched SHA-256 `17e7f8b28f4de9f460cd0845fdbad3b57ff820b66b6de36c928107c43f0c97ce`. The [machine ID list](https://github.com/GTNotLeisure/GT-Not-Leisure/blob/0.2.7/src/main/java/com/science/gtnl/utils/enums/GTNLMachineID.java) contains no 29300. Verify the actual registry at startup on an isolated full client and dedicated server. Check one owner's login, reconnect, BQ sync, TPS and inventory against a backup of that test world before and after updating.
+
+For a clean server check, stage the [official 2.9.0 Java 17–26 archive](https://downloads.gtnewhorizons.com/ServerPacks/GT_New_Horizons_2.9.0_Server_Java_17-26.zip) in an isolated directory. Use the reobfuscated GTIE JAR, GTNL 0.2.7, [GTNLLib 1.1.6](https://github.com/GTNotLeisure/GTNLLib/releases/tag/1.1.6) and [BetterQuestingAPI 1.1.3](https://github.com/GTNotLeisure/BetterQuestingAPI/releases/tag/1.1.3). Verify release digests. The archive ships with an empty bind address. Set loopback and verify the port before starting. Launch the pack's Java command once without the auto-restart loop. Check the actual bind, loaded mods, MK I registration, world save and shutdown. An empty server cannot establish login, BQ sync or performance with a player.
+
+On 18 December the [official 2.9.0 Java 17–26 client archive](https://downloads.gtnewhorizons.com/Multi_mc_downloads/GT_New_Horizons_2.9.0_Java_17-26.zip) passed CRC checks with SHA-256 `6d0ebe7e6be18fb74b4fc920916cc5710e142a3f885072d324da05244d398b16`. All 215 shared JARs matched the dedicated pack by hash. Allow space for 899,495,677 unpacked bytes plus launcher libraries, saves and backups. Add the same GTIE build and three companion mods listed above to the client. Archive checks leave client startup and authenticated login unverified.
+
+### Dedicated assembler checks
+
+In a disposable full pack world, stage one independent batch of each [kit](#network-kit) recipe in seven GT assemblers. Supply each from its own matching 1×1 battery buffer. Use charged cells, with no direct machine EU. Read item IDs from that world's FML map. GT5 5.09.54.265 reserves five slots before the inputs. Its LV assembler has six inputs and output 11, MV has nine inputs and output 14. Use selector slot 4 for settings 11 and 12.
+
+Check the running rate and duration for each batch and inspect the stopped copy after completion. Expect two transceivers, eight cables, one cover, one tool, one processor, one MK I and one terminal, with both selectors intact. Check the tier boundary by running the same three MV input sets in powered LV assemblers alongside a working LV batch. All three must retain every input and produce nothing. This measures recipe processing with staged supplies. Verify NEI, sourcing, player crafting and BQ credit separately.
+
+### Keeping the MV chapter after startup
+
+GTNH 2.9.0 ships GTNewHorizonsCoreMod 2.9.99. Its `DreamCoreMod` treats either `config/modpack-update` or an absent or different `savedVersion` in `config/DreamCoreMod.properties` as an update. During server startup `MainRegistry` can then run `/bq_admin default load` **after** BetterQuesting logs the world counts. BQ can also reload defaults on its own. Either path can erase the new line.
+
+1. Initialize a separate test instance with an empty disposable world. Allow the pack to finish updating. Verify the default reload, world save and clean shutdown. The official archive can leave the update marker present even then. On this stopped test instance only, archive the processed marker outside the instance after confirming the update completed. Keep the original configs and default database. Never suppress a pending update.
+2. Run [QUEST-001c](questbook.md#quest-001c) against that instance and a separate stopped backup. A remaining marker must block preparation. Expect CoreMod's saved version 2.9.99, displayed pack version 2.9.0 and BQ's default reload on startup set to false. Changing the instance afterwards invalidates this check.
+3. Boot the prepared copy in the same instance. Check BQ's counts, absence of subsequent default reload, save and stop. Compare the saved database by UUID and line order, all default file hashes and the original backup. For the stock 4,007 quests in 49 lines, expect 4,019 in 50 with fifteen new links and no new rewards. Test progress, remote synchronization and owner reconnect separately.
+
+For an offline progress check, start with a prepared disposable copy with no players. Stage only the verified test progress file from a stopped [Survival quest run](#cold-restart-of-a-survival-quest-world). At server start a separate local test mod checks all twelve quest and task states through `QuestDatabase.INSTANCE` and requests a normal write via `SaveLoadHandler.INSTANCE.addDirtyPlayers` for the test UUID. Compare by quest UUID after shutdown and again after a cold restart of a backed-up copy. Require ten unchanged completions including timestamps and claim flags, diagnosis and expansion still open, and no completed pack quests or tasks. The network fixture and test progress can have different owners. This checks BQ storage only. Login, personal network access and sync need an authenticated client.
+
+## Development client and dedicated server
+
+Both launch tasks run `prepareLegacyMappings` first. It copies the same `packaged.srg`, `fields.csv` and `methods.csv` used by RetroFuturaGradle into ignored `run/conf` for CoFHCore and CodeChickenLib. If different files already exist, inspect and back up the directory or symlink before retrying. The standalone MCP stable 12 CSVs can break NEI's GuiContainer transformer because the Forge build retains `Slot.func_111238_b`. Missing mappings can trigger a Swing prompt on a headless server.
+
+Run `gradle --console=plain runClient` on a graphical display. Check the registration line for ID 29300, tier 2 and side CLIENT, reach the main menu and quit cleanly. For software rendering on a virtual display, pass `-Dorg.lwjgl.opengl.Display.allowSoftwareOpenGL=true` to the game JVM. Menu startup alone does not verify a world or multiplayer.
+
+Use a fresh `run/server/` and handle the Minecraft EULA in that directory only if you agree to it. Run `gradle --console=plain runServer`. For a missing `server.properties`, Gradle sets the bind to `127.0.0.1:25578` with online mode enabled. Existing files are preserved, so check them before launching and select a free port. Verify the effective bind address in the log, the registration line for ID 29300, tier 2 and side SERVER, then check the server reaches `Done` and accepts `stop`. Inspect logs for load errors. A development server does not cover the full pack or optional GTNL.
+
+## Survival client placement
+
+Use a separate display and a fresh `run/gtie-survival-client` directory. Preserve any prior run by moving the whole directory aside while stopped. Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient`. On Linux with Xvfb and Mesa, the following command keeps the client on a private display.
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
+    gradle --no-daemon --console=plain runClient -PgtieSurvivalClient
+```
+
+1. Let the automatic client run without input. It creates a flat single-player Survival world called `gtie-survival`. The integrated server supplies a platform, a bare south-facing MV Macerator and five stacks in empty hotbar slots 5–9 (one Monitoring Cover, one MK I, eight cables, one terminal and a Configuration Tool). The controller starts empty.
+2. The client uses the hotbar keys, aims at each block and presses Use. In the basic profile, place the MK I, cable and terminal. Open the unbound terminal empty-handed. Use the unselected tool first on that terminal, then on the new cable. Require `GTIE PASS: localized terminal lookup` through the unbound cable. Require `GTIE PASS: localized new cable lookup` with the MK I coordinates. Check the [cover lookup](#locate-a-controller-from-an-unbound-cover) before choosing the controller. Select the MK I and require `GTIE PASS: localized MK I options` with the east cable and 256/32/4 free slots. Then try to bind the terminal before the cable. Check `ClientChatReceivedEvent` for the setup message and `GTIE PASS: localized unbound cable` with the placed cable's exact coordinates. Neither click may open a window or reserve a slot. The fixture now places a temporary Data Cable over the player's cable and a macerator with a downward cover above it. Click the bottom edge of its north face with the tool. Require `GTIE PASS: localized cover order` listing the player's cable first and the upper cable second. Click the upper cable and require `GTIE PASS: localized first cable` with only the lower address. Both attempts leave 256/32/4 free, zero EU and the original inventory. The fixture replaces the upper machine with a temporary terminal. Use the tool there and require `GTIE PASS: localized terminal order` with both addresses in order. Bind the lower cable, upper cable and temporary terminal separately. Require `GTIE PASS: manual terminal order` with the original node IDs, 254 cable slots and three terminal slots left. Removing the temporary branch restores 255 and four. Inspect the lower cable before retrying the original terminal. Require `GTIE PASS: localized extension` with WEST connected to the MK I and EAST available for a terminal. The same terminal must still be unbound with all four slots free and the MK I at 0 EU. Bind it explicitly. Require `GTIE PASS: localized setup and path hints`. Open the terminal empty-handed. The terminal must connect through the cable. Check the empty page. In this profile the integrated server now unbinds its only cable while the window is open. Require the automatic close and exactly one localized split message. Probe the terminal with the selected tool. Verify the localized cable coordinates and the unchanged binding, then reconnect the same cable with Use.
+3. The client holds Sneak and presses Use on the northern edge of the machine's top face. Require exactly one installed cover on NORTH, facing the cable. In the basic profile the fixture reserves all 32 slots with offline declarations. Keep Sneak held and use the Configuration Tool on the top center. Require one `GTIE PASS: localized hidden cover` listing NORTH beside the idle reading of 0 / 8192 EU. The same cover must remain unbound and every reservation intact. Release Sneak and inspect the cable. Expect WEST and EAST links without a sensor option. Use the tool on the northern edge of the machine to attempt binding. Check one localized refusal, no binding, zero MK I energy and unchanged reservations. Use the [sensor slot recovery](#recover-a-sensor-slot) steps to free one slot. Probe the same cable and require `GTIE PASS: localized cover option` for SOUTH. Verify that the last slot remains free. Check the [other MK I](#switch-between-owned-controllers) before binding. Retry the same cover and require `GTIE PASS: localized 32-sensor refusal`. Remove the remaining test declarations after verifying the last slot was taken. Check the original sensor UUID, the matching owner on all four nodes and a connected sensor without a reading. Both inventories must retain seven cables, the tool and no spare cover.
+4. In the basic profile, use the tool on the cable. Require one `GTIE PASS: localized cable junction` from client chat. For [NET-003k](forge-integration.md#net-003k), require the localized neighbor type on each side. The reply must list SOUTH (cover), WEST (MK I), EAST (terminal) and point WEST to the MK I while it has zero EU. Open the terminal empty-handed again. Require `GTIE PASS: private terminal closure`, the [controller switch checks](#switch-between-owned-controllers) and two authorized read-only openings with distinct nonces. The second window must show one row at the machine coordinates with the north face, localized `NO_POWER` and a blank energy cell. Both EU fields on the wire must be `-1`.
+5. Keep the second window open. The server supplies 128 EU to the idle macerator and places an empty MV battery buffer west of the MK I. Only after the client confirms the blank cell does the server insert a lithium cell with 2814 EU. Require five direct MV packets and 40 paid ticks. The same container and nonce must show at least two separate `IDLE` updates with `128 / 8192`, then `NO_POWER` with both EU fields hidden again.
+6. In the basic profile close the window and select the Configuration Tool. The server supplies one more 128 EU packet to the MK I and checks all eight paid ticks. Use the tool on the northern edge of the macerator. Require `GTIE PASS: localized MK I reading` with IDLE, 128 / 8192 EU and the north face. After the last paid tick probe again. Require `GTIE PASS: localized cover after depletion` with a shortfall of 16 EU and no machine reading. Both inspections must leave the macerator at 128 EU.
+7. After Save and Quit the client returns to the main menu and exits. Require `GTIE PASS: Survival client`, `survival-client.passed`, the saved level and registry, and a successful build. In the stopped save compare both player inventories, the four network identities and the registry. The machine's `gt.covers` entry must have side 2 and the same UUID as the SENSOR node with face mask 4. Expect 128 EU in the macerator, 0 in the MK I and 2122 in the buffer with one spent cell.
+
+For [GUI-001w and GUI-001x](forge-integration.md#gui-001w-and-gui-001x), check the basic Survival profile in EN/RU/DE. The empty terminal must show 255/32/3 free slots. The fixture adds one unloaded sensor declaration during a search with no matches. Right-clicking the header must open the correct address with no EU, then right-clicking reset must restore the search. Releasing the reservation removes the shortcut. Require `GTIE PASS: MK I 32 -> 31 -> 32` and 31 free sensors after binding the actual cover. The interruption profile must clear the tooltip and block the shortcut on timeout.
+
+GUI-001e checks the controller separately from sensor rows. The empty network must show a low MK I with 0 EU. During the powered run compare the header and hover details to the same authorized page. Check the exact charge, 8192 EU capacity and 16 EU/t demand. A pending filter or a five-second interruption must hide both. A confirmed search with zero matches still shows the controller.
+
+The first 128 EU packet can arrive after the controller has ticked. In the two-page fixture, align that packet with the next page. Require `GTIE PASS: READY 128 EU` before the first paid tick. The sensor still has NO_POWER with blank EU and the tooltip asks the player to wait for a sample. No further READY page is allowed. Once power runs out, require LOW_POWER and an empty MK I.
+
+For each language, create a fresh test directory with only an `options.txt` containing one line such as `lang:ru_RU`. Repeat for `en_US` and `de_DE`. Compare the logged locale and status strings with the corresponding language file. The test reads live widget text, including the empty page and face label.
+
+### Connecting through a device
+
+In the dedicated tool smoke, keep the ordinary cable-first route checks. Release the terminal and its last cable. Preview the pair, deny the cable input face and confirm. Check both identities remain free. Restore access, preview again and confirm. Require a live page. Repeat through the WEST Monitoring Cover, hold sneak for another use and check the same sensor still reports fresh EU.
+
+On a backed-up copy of the [crafted MK I world](#from-mv-components-to-a-powered-mk-i), make a second MV hull and use the spare transceiver in the cable recipe. Run two transceiver batches, one processor, eight Data Cables, one cover with selector 11 and one terminal. Expect another 60,000 EU of Assembler work. Check both selectors, the saved tool and the remaining transceiver. Wait for personal retrieval credit before placing the outputs.
+
+Place one Data Cable next to the controller, the terminal beyond it and a covered MV Macerator beside the cable. Confirm the pair from the terminal, then bind the cover. Expect seven cables left and no connection credit until power. Open the terminal, supply the MK I through the actual copper line, drain the source and reapply power. For staged Macerator power, wait until [GT5 enables the input](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/BaseMetaTileEntity.java#L423-L445) after tick 20. Follow a quartz recipe from 4,096 EU through activity to four dust and 960 EU. Check ten personal completions, including connection and telemetry. On a cold copy compare the registry, cover, ordinary blocks, inventories, machine balances and completion times. Reapply power to see the retained reading.
+
+### Restoring the original cable
+
+On dedicated, expect `GTIE PASS: cable restored through bound terminal and cover`. Check that the original terminal and sensor declarations survive both routes, revoked cable access, an independently restored path and repeated confirmation. The preview must leave the EU balance and split unchanged. Then cut the input to the junction. Confirm on the isolated junction and require both paths to return with one cable slot used and the same junction UUID.
+
+On a backed-up copy of the [ten-completion world](#connecting-through-a-device), use three of the remaining seven Data Cables above the MK I, original cable and terminal to keep the terminal online. Power the MK I through copper. Check 960 EU in the Macerator row. Close the terminal, unbind the original cable and reopen the terminal. Check DISCONNECTED, the correct break position and blank EU. Close it and [repair through the EAST cover](forge-integration.md#restoring-a-cable-through-a-bound-device). Expect ten completions until a fresh poll, then eleven with the original cover, terminal, cable and dust. Verify four spare cables. Restart another copy, compare all seven node IDs and completion times, and check the reading after power returns.
+
+### Connecting a terminal through two enclosed cables
+
+On isolated dedicated, expect `GTIE PASS: both hidden cables joined via terminal and cover, revoked and shortened routes cancelled`. Deny one upstream face after preview, then independently bind the first cable in another attempt. Neither confirmation may add members. Check both endpoint types, slot counts, repeated use, loaded chunks, tool stack, EU and a fresh reading.
+
+On a backed-up Survival copy with eight reporting machines, 23 members and three spare cables, mine the terminal and collect it. Place two cables in series from a live branch and put the recovered terminal at the far end. Enclose every exposed cable face. With the MK I unpowered, select it and inspect the terminal. Require both positions in network order and 22 members until confirmation. Sneak-use the terminal twice. Expect 25 members, one spare cable and no duplicate terminal. Open the terminal, check blank readings and restore power through copper. Require all eight readings. Restart a copy without rebinding and repeat the power check. Compare registry IDs against actual tiles, the 22 unchanged members, covers, tool, inventories, EU and all twelve personal quest times with the backup. Record supplied materials and charge separately.
+
+### Freeing a slot behind a solid wall
+
+On an isolated dedicated save run, require `GTIE PASS: solid wall retained, cable and terminal slots freed, changed block, metadata, chest, denial, face and recreated slot cancelled`. Verify that each rejected confirmation leaves the reservation intact, including a new declaration with the same UUID. Check 8,176 EU, loaded chunks, connected cable and terminal throughout. After each successful confirmation, read the registry from disk and verify the old slot is gone and the stone remains. Restore a backed-up copy in another JVM and check that the five original members rejoin and the Macerator reports a fresh reading.
+
+On a disposable copy of the 25-member Survival save, simulate two outdated declarations at existing stone blocks, one cable and one terminal. [Inspect and confirm](forge-integration.md#repairing-an-offline-link) each one with the Configuration Tool. Require 27 → 26 → 25 entries and the corresponding slot counts. Compare the original IDs, wall blocks, EU, inventories and BQ completion times after a cold restart. Record synthetic input separately from actual interrupted writes.
+
+### Repairing a concealed junction from the connected side
+
+On isolated dedicated, require `GTIE PASS: live edge restored two cables then one, protected branch, shortened route and missed edge cancelled`. After preview, deny access to the downstream junction, bind the first cable independently or confirm at the center. Each attempt must leave the feed and downstream declarations intact and add no bindings. Repeat successful confirmations. Check slots, tool stack, EU, loaded chunks and fresh telemetry.
+
+On a backed-up copy of the [repaired 25-member Survival world](#restoring-two-enclosed-cables), unbind two overhead cables above the junction and the Macerator. Leave all six neighbors of the junction in place. Verify that the terminal refuses access across the break. Use the [west edge of the connected cable](forge-integration.md#repairing-from-a-connected-cable) above the controller line. Expect 23 members at preview, both coordinates in order, then 25 members on confirmation. Repeat sneak-use and check that the terminal opens with blank EU until powered. Supply charged test cells through the buffer and copper cable. Restart a copy, reapply power and compare the eight readings, all member IDs, sensor faces, inventories, charge and twelve completion times with the backup.
+
+### Restoring two enclosed cables
+
+On isolated dedicated, require `GTIE PASS: both cables restored from bound terminal and cover, revoked face, shorter route and missed edge cancelled` and `GTIE PASS: two cables restored from bound junction, original terminal and sensor`. Check that failed confirmations add no links and preserve the disconnected device and any independent binding. Repeated confirmation must keep the repaired links.
+
+Back up the [25-member Survival world](#connecting-a-terminal-through-two-enclosed-cables). On a copy, mine the two roof stones, unbind both cables with the tool and seal the roof with the recovered cobblestone. Open the disconnected terminal. Select the MK I, inspect the same terminal and check both positions in network order. Require 23 members until confirmation and the original 25 after a single sneak-use. Hold use and check again. Verify blank readings without power, then all eight readings after supplying EU through copper. Restart another copy and reapply power without rebinding. Compare IDs, owners, covers, inventories, machine EU and all twelve completion times with the backup. Reconcile battery discharge, buffer, wire losses and MK I consumption. Expect two uses of the pickaxe, one spare cable and no spare roof materials.
+
+### Reconnecting a replacement in a reserved cable slot
+
+On dedicated, require `GTIE PASS: reserved cable replaced via terminal, cover and junction`. Verify each route with a different cable UUID on the original site. Revoke edit access to the input or recreate the slot with the same old UUID between inspection and confirmation. Neither attempt may remove the declaration. Verify a successful retry, a held click, unchanged neighbors and free slots, no forced chunk loads and a fresh reading only after polling.
+
+Use a verified stopped copy of the [eight-machine network](#replacing-a-missing-cover-with-a-spare). Replace a cable at a junction shared by two machines and enclose it on all six faces. Keep a working terminal upstream. After shutdown make another copy and stage only the pre-replacement registry in it to simulate an interrupted save. Check that precisely one physical cable has a different ID from the registry.
+
+Use the original MK I and [repair through a bound cover](forge-integration.md#restoring-a-cable-through-a-bound-device). Verify the position in the prompt before confirming. Compare every machine with the terminal before and after repair, then exhaust the supply. Restart a separate copy, restore power over copper and check the new cable ID against the chunk. Require the other 22 declarations, all eight cover IDs, inventories, spare count and twelve completion times to match. Keep the source backups intact.
+
+### Expanding at a cable junction
+
+On dedicated, require `GTIE PASS: junction bound two installed covers`. Check that a center probe still works and a stray sneak-use on an edge leaves the cable linked. Deny access to one machine, then restore it between preview and confirmation. Test the reverse, a missed edge and a replaced cover. Each change must leave both slots free. A matching confirmation spends exactly two sensor slots, keeps the same branch, loads no chunks and charges no extra EU. Repeat use must preserve both readings. Removing one host frees only its own slot.
+
+Start from a stopped copy of the [repaired network](#restoring-the-original-cable) with eleven personal completions. Use four LV transceiver batches, one cable batch and seven cover batches with selector 11. Expect 39,600 EU spent in the Assembler. Use the saved transceiver and keep one spare. Install seven covers across the four existing Assemblers and three additional Macerators. Extend the working line with nine cables, leaving three in inventory.
+
+Use the [cable edges](forge-integration.md#connecting-covers-from-a-cable) to confirm three pairs. With the original Macerator there should be seven reporting hosts. Supply the MK I through the copper line and preview the last cover. Check that expansion stays open until the eighth machine reports. Compare all eight face positions and EU values in the terminal with the actual machines. Exhaust the source and require blank EU on all rows.
+
+Restart a separate verified copy. Check for 23 unique nodes, eight installed covers, all twelve personal completions with unchanged times, the saved tool, spares, selectors and four dust. Restore power and read all eight machines without rebinding. Record any staged ingredients, machines, power or automated interactions separately from owner play.
+
+### Replacing a missing cover with a spare
+
+On dedicated, require `GTIE PASS: spare restored missing cover`. Use a second Macerator beside a working cable. Keep the old sensor slot reserved while its physical cover is absent. Aim at the wrong edge, deny cable access and recreate the reservation with the same UUID between preview and confirmation. In each case require two untouched spares, an empty face and the original slot. A correct attempt leaves one spare, changes only the missing sensor ID and shows no reading until a fresh poll. Check the other machine, terminal, EU and loaded chunk count throughout.
+
+For a saved-world check, back up the stopped [eight-machine network](#expanding-at-a-cable-junction). On an isolated copy simulate an interrupted save by removing only the NORTH cover from one MV Macerator while keeping its registry entry. Check that seven hosts report and the missing row has blank EU. Craft a spare with the saved transceiver, an LV sensor and two steel plates at selector 11. Expect 3,600 EU spent in the LV Assembler. [Fit and reconnect it](forge-integration.md#repairing-an-offline-link). Verify the eighth reading against the physical machine and interrupt power.
+
+Restart a second copy after shutdown. Restore power through copper and compare the eight readings. Check both saves against the backup for 22 unchanged nodes, one replacement UUID on the original face, seven unchanged covers, all twelve personal completion times and no spare or transceiver left over. Verify the source hashes after the run. Record scripted actions and supplied inputs separately from authenticated owner progression.
+
+### Switch between owned controllers
+
+Run basic Survival in RU, EN and DE. Expect 65 server confirmations per client.
+
+For [NET-003ae](forge-integration.md#net-003ae-and-net-003af), try the loose cable after the terminal disconnects. Fill the selected second MK I and require `GTIE PASS: localized cable limit repair` with 256 and the original MK I address. Check that all 256 reservations remain and the original terminal stays disconnected until manual repair. On dedicated require `GTIE PASS: cable limit`. Test a plain extension and denial at either join, then select the original MK I and bind the replacement. Verify a fresh reading from the same sensor.
+
+For [NET-003ac and NET-004p](forge-integration.md#net-003ac-and-net-004p), place the second MK I after the initial terminal lookup. Select it after the first cover lookup. Probe the hidden DOWN cover and then the terminal. Require `GTIE PASS: localized cover bridge` and `GTIE PASS: localized terminal bridge` with the original MK I and cable positions in that order. Check 256/32/4 free slots, zero EU, no binding and no window.
+
+On loopback dedicated, use one loose cable for a terminal and the WEST cover. Check selected-network priority, two competing controllers and denial on the feed side. Neither endpoint may switch the tool or reserve a slot. Probe the second network's own cable to verify selection. Select the original controller, bind the cable and both endpoints manually, then require `GTIE PASS: cover bridge` with a fresh EU reading and `GTIE PASS: terminal bridge` after opening a live window.
+
+For [NET-003ad and NET-004q](forge-integration.md#net-003ad-and-net-004q), repeat both client probes after filling the selected MK I with offline declarations. Require `GTIE PASS: localized sensor alternative` and `GTIE PASS: localized fifth terminal` with the limit, other controller and loose cable in each language. Verify all 36 reservations before clearing the fixture.
+
+On dedicated, use four connected terminals on the full MK I and reserve 32 sensor slots. Suppress the alternative for two competing terminal feeds and denied cable faces. Confirm the tool still selects the full network through its own cable. Switch explicitly, bind the WEST cover and the fifth terminal and check current EU in a live window. Require `GTIE PASS: full sensor network` and `GTIE PASS: fifth terminal` with all four original terminals still connected.
+
+For [NET-003aa and NET-003ab](forge-integration.md#net-003aa-and-net-003ab), continue after repairing the vertical branch.
+
+1. Select the second MK I and probe the unbound terminal. Require `GTIE PASS: localized terminal feed` with the original MK I position. All four slots must remain available. Select that controller, bind the original terminal and open its empty window.
+2. After the fixture cuts the cable, inspect the terminal and select the second MK I again. Probe the loose cable and require `GTIE PASS: localized repair feed`. The window must stay closed and the cable free. Reselect the original controller and reconnect the same cable. Check the terminal binding, fresh window nonce and live EU in the remaining Survival steps.
+3. On loopback dedicated require `GTIE PASS: terminal controller unique` and `GTIE PASS: repair controller hidden`. Two live terminal routes, each denied contact and a protected far end during repair must hide the controller. Verify the second selection through its own cable and read the current IDLE sample in a fresh terminal window after repair.
+
+Continue with the cover and existing links.
+
+1. With one sensor slot free, select the temporary second MK I. Use the tool on the top edge beside the unbound NORTH cover. Require `GTIE PASS: localized cover feed` at the original MK I, 31 unchanged offline reservations and no automatic binding. Select the original MK I and bind the same cover.
+2. After the cable and terminal slot checks, select the second MK I again. Require three `GTIE PASS: localized other controller` replies with the first controller position, one each for the cover, cable and terminal. Check that the second MK I stays empty. Reselect the first MK I before opening the terminal and checking the powered reading.
+3. On loopback dedicated require `GTIE PASS: other MK I` and `GTIE PASS: live cover feed`. Verify that a disconnected branch and denied controller edits hide the MK I. Use the second network's own cable to confirm the selection. Deny only the cable face meeting the unbound cover, then allow it. Verify the same cover and a current IDLE reading after manual binding.
+
+### Install a cover from an occupied face
+
+For [NET-004ai](forge-integration.md#net-004a), run the [Survival quest line](#live-survival-quest-line). Only the `quests` profile starts the MV Macerator with a supplied, unbound top cover. Sneak-use the player's single cover on the north edge of that top face. Require the same top UUID, a distinct NORTH UUID against the cable, four bare sides and no sensor binding until the tool click. Require `GTIE PASS: occupied UP edge to NORTH` and the live recipe reading. Restart a copy and compare both cover identities, the single sensor binding and personal quest progress.
+
+On isolated dedicated with `-PgtieSmoke=quests`, require `GTIE PASS: covered NORTH to UP and SOUTH`. The upper edge and a corner each cost one item. Each removal returns one item exactly once. A duplicate click, another owner or an edit denial on either face must cost nothing. Include a bare edge aimed at a protected target.
+
+### Find the first Monitoring Cover face
+
+For NET-004ag and NET-004ah start with an empty tool selection. Put a loose Data Cable between a powered line and the north face of an MV Macerator. Sneak-right-click the center of the machine with the Configuration Tool. Expect the MK I address, cable address and NORTH in order. Select the controller, bind the cable and install one cover. Unbind the cable, clear the selection and inspect the machine again. Expect the hidden NORTH cover, controller and cable. After rebinding the cable, repeat with an empty selection. Only the cable step should disappear.
+
+For both loose cable cases, deny access to the feed or controller, fill cable or sensor slots and try two running controllers. Each must suppress the route. A second unpowered controller must leave the working route visible. Check unchanged EU, tool, chunk count and bindings. Click the loose cable to confirm the tool still needs a selection. Finish by binding the cover manually and compare the live EU and capacity with the machine. Look for `GTIE PASS: fresh bare and installed cover lookup` on the dev dedicated server. A fresh simulated owner session covers selection loss only. Verify authenticated reconnect separately.
+
+For NET-004ae put a loose cable against the north face of the bare MV Macerator one block short of the line. Check two loose contacts, denied placement, a single cable slot and a full sensor list. With one clear route expect the placement address, the loose cable address and NORTH in that order. Place the first cable and inspect after each bind. Verify that completed steps disappear and the cover consumes one item. Require `GTIE PASS: first cover via loose cable` with current EU and capacity.
+
+Start NET-004ac with one empty block between the machine and its feed. Deny the feed, the gap and the cover face in turn and test a stone obstruction. Expect only the local diagnostic until the route is clear. Require the placement address followed by NORTH and `GTIE PASS: first cover gap` after placing one loose cable through Forge. Continue with the same machine and cable below.
+
+For NET-004z and NET-004aa, use the dedicated tool fixture. Inspect a bare MV Macerator with the selected running MK I. Block access to the feed, close the cable port toward the machine and deny the NORTH face separately. Require the local reading alone. Restore access and require the loose cable address followed by NORTH. Bind the cable, then protect the MK I and the cable in turn. With access restored the message should give NORTH without the cable step.
+
+Install one cover through the north edge of the top face. Check that the next diagnostic lists the unbound cover, then bind the cover through the same edge and require an IDLE reading. Check inventory, EU, loaded chunks and reservations across inspections. The domain suite covers a full sensor list and offline reservations on another network.
+
+With no selection, check NET-004ab on the same bare machine. The north cable leads to the running MK I and the west cable to an unpowered one. Expect the first controller address and NORTH. Denying access to the first controller must leave just the local reading. Supply the second MK I with 128 EU and repeat with the same unselected tool. Require no address while both qualify. Protect the second controller and expect the first address again.
+
+### Connect a new terminal across a gap
+
+For NET-003ag, try binding the new terminal with two possible cable sites. Block one with stone and protect the other. Both attempts must return only the generic failure. Restore access. Two feeds into the same block must yield exactly one address. Place a single cable there, require the bind hint at that address, then bind the cable and terminal in order. Require `GTIE PASS: terminal gap` after the owner's server container returns the original machine's position, WEST face, IDLE state and EU values.
+
+### Find the controller and cables before selecting an MK I
+
+For NET-003al check the localized terminal and cover lookups in the basic Survival profile in EN/RU/DE. Require the exact MK I coordinates followed by the loose cable coordinates. Clicking the cable next must still ask for controller selection. Verify 256/32/4 free slots and finish the manual setup through a live terminal page.
+
+For NET-003am use the dedicated tool smoke. Before selection, inspect the terminal and WEST cover at the end of a two-cable line. Require the MK I followed by the upstream cable and then the cable beside the endpoints. Denied joins, a closed port, a foreign cable, competing branches, a reserved identity or only one available cable slot must suppress all addresses. Check `GTIE PASS: empty selection, MK I and two cables in order`. In the domain test bind both in order and check the remaining steps after each bind. Keep the one-cable and direct route checks.
+
+### Locate a controller from an unbound cover
+
+For [NET-004m](forge-integration.md#net-004m), the basic Survival fixture places a temporary macerator over the player's unbound cable after the first cable lookup. Aim at the bottom edge of the north face. Require `GTIE PASS: localized cover lookup` with the MK I position. Check 256/32/4 free slots, no binding or GUI and zero EU. Remove the temporary host after the second cover lookup. On dedicated, check the WEST cover through the unbound far cable. Denying EAST must hide the address. Require `GTIE PASS: WEST cover located MK I`.
+
+### Recover a sensor slot
+
+Exercise [NET-004l](forge-integration.md#net-004l) in the basic Survival client and dedicated tool smoke.
+
+1. After the ordinary 32-slot refusal, the Survival fixture replaces one offline reservation with a temporary WEST cover and cuts its feed. Retry the original NORTH cover. Require `GTIE PASS: localized isolated sensor` with the exact temporary host position and WEST in RU/EN/DE. The original sensor must still be unbound.
+2. Sneak-right-click the western edge of the temporary machine's north face. Verify one free slot, the same installed cover UUID and all 31 offline reservations intact. Remove the temporary test host. Release Sneak and bind the original cover after checking the cable prompt.
+3. On dedicated, keep WEST live and isolate NORTH on the same macerator. With 30 offline sensors, try to bind EAST. An offline reciprocal cable and denied NORTH edit access must each hide the address. Check that the hint changes no sample, EU, tool stack or loaded chunk count. Unlink NORTH, bind EAST and require `GTIE PASS: isolated NORTH cover` with all three covers retained and fresh WEST and EAST readings.
+
+### Recover a cable or terminal slot
+
+Exercise [NET-003x and NET-003y](forge-integration.md#net-003x-and-net-003y) with the dedicated tool smoke and basic [Survival placement](#survival-client-placement) profile. The fixture binds a block above a temporary bridge, removes that bridge, puts the new target in its place and fills the remaining capacity with offline reservations.
+
+1. On dedicated, verify that an offline reciprocal neighbor and a protected face each leave the refusal free of coordinates. Then require the isolated block's position. The probe must preserve the tool, EU, cached reading, bindings and loaded chunk count.
+2. On each RU/EN/DE client, require `GTIE PASS: localized isolated cable` and `GTIE PASS: localized isolated terminal`. Sneak-right-click the upper block, retry the lower one and confirm the original target UUID.
+3. Require `GTIE PASS: isolated CABLE manual release and retry` and the corresponding TERMINAL marker in both environments. Free slots must go from 0 to 1 to 0. Check all offline declarations, the live terminal's sensor reading and the stopped client's saved inventories.
+
+### Connect a terminal and cover through a loose cable
+
+For NET-004af also inspect the running MK I after disconnecting the WEST cover below. Check the missing machine and 0/8. Protecting either cable site must suppress both steps. With access restored expect placement and binding, then two binds, then one bind. After recovery require 1/8 without a fault and `GTIE PASS: MK I two-cable repair`.
+
+In the dedicated tool smoke test, a new terminal and the WEST Monitoring Cover of an MV Macerator touch the same unbound cable. Inspect both with the running MK I selected. Two possible sites, a protected site or only one free cable slot must hide the placement address. With one usable site and two slots, verify the empty position first and the existing cable second. Place one cable, check that the advice changes to binding, bind from the controller outward and then bind both devices. Require `GTIE PASS: terminal and WEST cover located upstream gap` and a fresh IDLE page with the machine's EU and capacity.
+
+Unbind the cable beside the devices and remove the other before the next traversal. With access denied, expect only the split report. Restore access, inspect each device and follow the two addresses. No disconnected reading may retain EU. Check that only one address remains after the first bind. The second must restore the original terminal and sensor with fresh EU. Require `GTIE PASS: endpoint repair across loose cable`.
+
+### Repair from either side of an isolated cable branch
+
+For [NET-003ah and NET-003ai](forge-integration.md#net-003ah-and-net-003ai), inspect the loose end of a line with two possible sites. Check that an existing loose cable beats an empty alternative. With one site left, a single free slot, denied access, a closed port or a reserved face must suppress the placement hint. Place one cable at the suggested address, bind both cables in order and connect the terminal. Require `GTIE PASS: loose cable gap` with the WEST reading.
+
+Remove two links before traversal settles. Protect the gap, restore access and probe the same isolated cable again. Expect the placement address, then a bind instruction after placement. Bind only the replacement. Require `GTIE PASS: bound branch gap` with the original cable and terminal bindings and a fresh terminal page. Compare EU, inventory and loaded chunk counts across probes.
+
+For [NET-003af](forge-integration.md#net-003ae-and-net-003af), inspect the connected cable before binding either replacement. Require `GTIE PASS: upstream cable shows` on dedicated. Protect the far join and check that only the ordinary extension remains. On RU/EN/DE clients select the original MK I and require `GTIE PASS: localized upstream pair` with EAST and the upper cable position. Verify zero EU and no sample until the repair. Bind both in order, then verify the original terminal and cover, a fresh IDLE sample and 48 EU remaining from 128 EU after five paid ticks.
+
+For [NET-003v and NET-003w](forge-integration.md#net-003v-and-net-003w), use the dedicated tool smoke and the basic [Survival placement](#survival-client-placement) profile.
+
+1. Require `GTIE PASS: isolated cable branch` on dedicated. The fixture cuts a bypass twice and replaces both cables. Check the isolated junction for the two positions in binding order and then the remaining position. A denied face hides the route and the protected terminal. Check that a hidden far join gives no repair marker from the live side. Binding just the two replacements must restore the original cable, terminal session access and a fresh IDLE sample from the same sensor.
+2. On the integrated client, bind the lower replacement and inspect it. Require `GTIE PASS: localized cable repair option` with UP marked for repair and the separate EAST terminal offered normally. After the later window closure, select the MK I again. Require `GTIE PASS: localized MK I repair option` with EAST marked for repair and 256/32/3 free. Check RU/EN/DE. Probing must leave each split intact until the player binds the cable.
+
+### Repair from a linked terminal or cover
+
+The basic [Survival placement](#survival-client-placement) profile exercises [NET-003u and NET-004k](forge-integration.md#net-003u-and-net-004k) before removing the temporary branch. A second MV Macerator faces the upper cable with a west cover. The fixture binds the cover and replaces both cables with new UUIDs. The player's seven spares and Configuration Tool stay in place.
+
+1. Probe the upper terminal and the west edge of the temporary machine. Require `GTIE PASS: localized terminal repair` and `GTIE PASS: localized cover repair`, lower position first. The cover message must include WEST. Both endpoints stay bound with 256/31/3 free and no reading.
+2. Bind only the lower cable. Probe the terminal again and require `GTIE PASS: localized remaining cable` with just the upper coordinates. Bind that cable. After a single 128 EU test packet, check for the original terminal binding and sensor UUID, 254/31/3 free and an IDLE sample after five 16 EU ticks. Require `GTIE PASS: repaired both endpoints`. The fixture removes the temporary branch before the normal extension check.
+3. On the [dedicated smoke](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test), require `GTIE PASS: terminal and cover repair`. A denied join, pending cable, competing paths or a foreign reservation must suppress both addresses. Confirm that each probe preserves the loaded chunk count, free slots, EU and disconnected state. The same endpoints must reconnect without a sample while the MK I is empty.
+
+### Finding the seven network recipes
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=nei` in a fresh [isolated client](#survival-client-placement) for each language. The Survival fixture searches the NEI item panel for `%gtie`, checks the LV and MV filters and opens the Assembler screen for every result. Require four LV and three MV outputs, one recipe per item, correct input and output amounts, non-consumed selectors 11 and 12, EU/t and durations from the [recipe table](forge-integration.md#content-001a). Require seven `GTIE PASS: NEI recipe` records and both `survival-nei.passed` and `survival-client.passed`. The subsequent placement check uses supplied stacks. Full-pack sourcing and tier progression remain separate checks.
+
+### Running the macerator in the open terminal
+
+Keep the short idle run as a control. In a fresh directory run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=recipe` on the same type of display. This repeats steps 1–4 and extends the powered phase without BetterQuesting.
+
+1. After the blank reading the integrated server finishes charging the machine to 4096 EU and inserts a 6432 EU lithium cell into the controller's buffer. Require at least two `IDLE` updates at `4096 / 8192`.
+2. On the controller's 24th paid tick the test supplies one quartz block to the macerator. Require consumption, 196 processing ticks at 16 EU/t and exactly four Nether Quartz dusts. During processing require at least two distinct `ACTIVE` pages with decreasing EU. Check the same window and nonce throughout.
+3. Require at least two new `IDLE` pages at `960 / 8192`, then `NO_POWER` and a blank EU cell. Only the MK I runs out of energy. Expect 32 MV packets and 256 paid ticks.
+4. Repeat the shutdown and identity checks in step 6. Require both `survival-client.passed` and `survival-recipe.passed`. Check the stopped macerator for four dusts, cleared progress and 960 EU, the empty MK I and the buffer for 2176 EU and one spent cell.
+
+### Interrupting the macerator's EU supply
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=stall` in a fresh Survival client directory without BQ. At 960 EU, check ordinary idle with an empty input. Insert one quartz block and check Low EU with 64 EU missing from 1,024. Disable work and check the warning clears. Top up to 1,280 EU and re-enable work. The fixture injects another 4,096 EU during GT's retry countdown. Require the same window to show active, paused with the live buffer, active again, idle at 960 / 8192, then a blank reading on MK I power loss. In the MK I tooltip check that a 320 EU window with incoming packets is followed by one with no input and 320 EU spent. Check the pause tooltip and hand diagnostic. Expect 80 paid ticks before the interruption, another 196 at 16 EU/t and just four dusts. The MK I must pay for 456 ticks from 57 packets. Require both client and recipe markers.
+
+On a fresh isolated loopback server use the same prerequisites as `quests` and run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-stall`. Before starting, require at least two decoded low-charge pages at 896 EU, no task credit and a 128 EU deficit on both the bound cover and direct tool readings. After the recipe starts and stalls, leave the macerator unpowered for twelve ticks after the countdown ends. Check the bound cover and direct tool readings, decoded pages at zero progress and the detached BQ task. Require no early credit, a second active interval and one completion after output. This uses a fake owner and test energy. It does not exercise a logged-in client or prove Survival sourcing.
+
+For the [full server pack](#gtnh-290-with-gtnl), use a clean disposable flat world. Load the packaged GTIE mod and a separate local test mod made by reobfuscating the compiled Forge smoke classes with the same mappings. Pass `-Dgtie.smoke=`, `-Dgtie.questStall=true` and `-Dgtie.questStaging=<absolute directory of the twelve generated fragments>` to the server JVM. Check the same seven assembler batches and twelve detached tasks, the controller marker, normal shutdown and unchanged pack quest files. Keep the test mod out of distribution.
+
+### Filtering a running machine
+
+Keep the unfiltered recipe as a control. In another fresh directory run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=filter`. Repeat with `en_US`, `ru_RU` and `de_DE`.
+
+1. After two `ACTIVE` updates the client cycles the state button in both directions and selects `IDLE` in one tick. Require the updating message and blank coordinates, status and EU in all 16 rows immediately.
+2. Expect two distinct replies with sequence 1, zero matches and no rows. Check the localized filter message against the language file. The empty-network message would be incorrect here.
+3. Reset with the `x` button. While waiting, all rows must stay blank. Require sequence 2 and one `ACTIVE` row with lower EU before the output arrives. The same window and nonce must survive both edits. The unfiltered sequence starts at 0.
+4. In the same window, focus the coordinate field and type the machine's X Y Z with an extra trailing digit. Check that each accepted key hides the old result before the next client update. Expect two distinct empty pages at sequence 3 and the localized no-match message.
+5. Backspace must hide that message immediately. Press Enter and select `ACTIVE` in the same tick. Sequence 4 must return the original sensor with lower EU. Compare the logged coordinates with the saved SENSOR position. Reset with `x`. Require an empty field and backing value, all states and an `ACTIVE` reading at sequence 5 before processing ends.
+6. Require the same output, shutdown and saved balances as the recipe run, plus `survival-filter.passed`. The test uses the live ModularUI2 focus, key and button handlers with LWJGL 2. Mouse targeting, visual layout and LWJGL3ify text events still need separate checks.
+
+### Searching across two pages
+
+For [GUI-001s](forge-integration.md#gui-001s--locating-the-controller) check the MK I header on the empty network, then verify the same address with machines connected. Expect the actual controller block one block west of the first cable. On a disposable clipboard with `-Dgtie.smokeClipboard=true`, require `GTIE PASS: copied MK I` and the localized confirmation. The right button leaves the clipboard alone. A queued page turn, a pending search and the five-second interruption must remove the address and reject a click before the next tooltip draw. Repeat across EN/RU/DE.
+
+For [GUI-001t](forge-integration.md#gui-001t--local-directions), the test player stands two blocks north of the first cable at the same height. Expect one block west and two south for the controller. In the repair profile the broken cable must show only two south. Verify absolute clipboard values, hide the hint while filtering and clear it after repair.
+
+For [GUI-001v](forge-integration.md#gui-001u-and-gui-001v), hover over the first machine's coordinates on each unfiltered page. Expect three blocks south on page one. On page two expect one east, three south and one up. Both must identify the north cover in full. Check that a page turn clears the hint and that power loss removes directions and the cover side even while copying remains available. The stale profile must show no position tooltip on expired samples.
+
+GUI-001f uses the position widget’s right-click handler. A click on a blank or pending row must be ignored even when clipboard checks are off.
+
+GUI-001d and CONTENT-001c use the same run. The pages fixture uses flat seed 8 for negative X and Z on both pages. Check the eight localized instruction lines on the two actual item stacks before placement. On an isolated display with a disposable clipboard only, pass `-Dgtie.smokeClipboard=true` to the game JVM (for instance via `JAVA_TOOL_OPTIONS`). This opts into overwriting that display's clipboard. Require two `GTIE PASS: copied` lines with different signed triples matching the first saved host on each page. The test invokes the rendered cell's press handler and reads back the clipboard through Minecraft. Check that the translated prompt becomes confirmation and that a pending page change, empty cell and new search leave a sentinel untouched. Mouse targeting and visual layout require separate checks.
+
+GUI-001c checks the first energy cell’s ModularUI2 tooltip on the live panel. Expect 0 / 8192 EU on page one, 128 / 8192 EU on page two and the corresponding localized charge. The tooltip must clear during a search and on power loss. For visual QA hover over a live row in each language, then hold the pointer still as readings change. Check a zero-capacity machine for the localized no-storage message. The automated check builds the widget tooltip directly and does not inspect pixels.
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=pages` on the same private display in a fresh directory for each of `en_US`, `ru_RU` and `de_DE`. Retain the single-machine idle, recipe and filter runs as controls.
+
+1. Repeat steps 1–4 of [Survival client placement](#survival-client-placement). Once the owner sees the unpowered machine, the integrated server adds 16 cables and 16 north-covered MV Macerators one level higher, extending east. These extra items and the finite GT input packets are supplied by the test.
+2. Before power arrives, right-click All states and open page two of No reading. Require 17 matches, a last row with NO_POWER and blank EU.
+   - For [GUI-001ad](forge-integration.md#gui-001ad-and-gui-001ae) enable `-Dgtie.smokeClipboard=true` only on a private display. Check the 16 EU shortfall, MK I location, offset from the player and left-click copy. Withhold updates for five seconds and require a blank cell and an ignored copy. Restore the feed, disable the MK I and verify the enable prompt and copy. Enable it again. Each transition must reject the old prompt before the tooltip is rebuilt.
+   - Supply the MK I. The first 128 EU must cancel the pending copy and show the READY waiting hint. As polling resumes, the same query must shrink to one partial page and then zero rows. Check the localized no-match message and blank cells.
+   - Right-click three times from No reading for [Nearest first](forge-integration.md#gui-001u-and-gui-001v). The upper machine one block east of the original machine was bound last. Expect it to move from page two to row two, tied with the first machine. Check the order of all 17 hosts. Press `>` for the farthest machine, 15 blocks east of the original.
+   - For [GUI-001q and GUI-001r](forge-integration.md#gui-001q-and-gui-001r), left-click Nearest first to select Lowest charge. This also brings the last bound machine next to the original machine. Both have 0 EU. All other machines have 128 EU. All capacities are 8192 EU.
+   - Left-click to select Empty buffer. Verify two matches and both localized filter hints. Reset and select NORTH. On page two right-click the live 0 EU value (GUI-001ab). Expect both empty machines across all faces, with no repeat action. Right-click `x` and verify NORTH on page two without displaying the intermediate page. Repeat the shortcut, inject one 128 EU packet into the last machine on the server and require just the original machine in the results.
+   - Reset and press `>` for the last host alone. Check the second-page footer, its 128 EU and 45 empty cells. Record its X coordinate and press `<`.
+3. From page one type that X and press Enter. While waiting, all 48 cells must be blank. Require one result. Right-click its 128 EU value (GUI-001ac). Require a blank search field and 17 matches in Lowest charge with the empty machine first. A positive reading in this view must ignore repeat clicks. Right-click `x`, verify the X field and wait for the original result. Right-click its position. Check the signed triple in the search field, a blank panel while waiting and one matching IDLE host after confirmation.
+   - For NET-002d/e, supply 72 packets of 128 EU followed by 1, 31 and 128 EU on consecutive ticks. At 8064 EU the MK I accepts one amp. At 8065 it advertises zero. Verify the full terminal tooltip against each decoded balance, including the remaining whole ticks. Require the space warning to appear above 8064 EU and clear as the buffer drains. A pending filter or interrupted feed must clear all MK I details.
+4. After 586 paid ticks the MK I must stop. Check the same address with NO_POWER and blank energy, then reset with `x`. Check the six footers (wire sequences 13–15 and 18–20) and 16 NO_POWER rows out of 17 with blank energy. Return to page two and right-click the last machine. Right-click `x` to restore the previous search. Require `GTIE PASS: restored page two`. The client must never draw the intermediate page at sequence 23. Sequence 24 must show just the last host on page two.
+5. For GUI-001z right-click the NO_POWER status on page two. Require a localized prompt in EN/RU/DE, blank rows while waiting, all 17 sensors in the state filter at sequence 25 and no recursive click. For GUI-001aa follow the first position and verify one machine. Right-click `x` twice, waiting for each result. Require the 17 state matches at sequence 27 and the original page two at sequence 29. Sequence 28 stays hidden. Require `GTIE PASS: page two -> NO_POWER -> machine -> NO_POWER -> page two`.
+6. Select Empty buffer again and require zero matches at sequence 30. For GUI-001ae right-click the MK I header to list all 17 NO_POWER sensors at sequence 31. Right-click `x` and require the previous empty filter at sequence 32 with no further return point.
+7. After shutdown require `survival-pages.passed`, `survival-client.passed`, the saved level and registry. Match all 36 node UUIDs to their tiles or covers. Check the owner's inventory, 17 NORTH covers, the unique logged X on the last bound upper machine and unchanged machine balances.
+
+### Interrupting terminal updates
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=interrupt` on a private display with a fresh directory for each of `en_US`, `ru_RU` and `de_DE`. Keep the [uninterrupted recipe](#running-the-macerator-in-the-open-terminal) as a control.
+
+1. After two ACTIVE readings the integrated server captures due pages locally for the open owner session. Each captured page must still show ACTIVE. Consecutive balances must decrease by 64 EU every four ticks. Keep the client clock, server ticks, sampling and recipe running.
+2. After five seconds without an update the client must hide all 48 cells and show `...` in the footer. Compare the logged warning with `gtie.terminal.interrupted` in the selected language. Right-clicking the previously visible ACTIVE status or charge must have no effect. Both tooltips must be empty. Reject an empty network, no matches or a pending query.
+3. After at least three client ticks with the warning and over 5000 ms since the last visible update, let ModularUI2 deliver the next due page. Require the same read-only window and nonce, ACTIVE, a lower balance than the last withheld page and no warning. Check the normal recipe output, power loss and saved balances. Require `survival-interrupt.passed` plus both recipe and client markers.
+4. This isolates a gap in terminal updates. Use the [stale sample run](#delaying-sensor-polling) for delayed polling. Test real network interruptions with a dedicated client separately.
+
+### Delaying sensor polling
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=stale` on a private display in a fresh directory for each of `en_US`, `ru_RU` and `de_DE`. Keep the recipe and interruption modes as controls.
+
+1. The integrated server retains the sample from the 44th paid tick of the quartz run. It skips polling for the next 116 ticks while the machine consumes 16 EU/t and the terminal continues sending pages.
+2. At age 100 require ACTIVE and the original cached balance. At 101 require STALE, no reading and the original sample timestamp. On the first resumed poll, 117 ticks after the saved reading, check the new timestamp and the actual GT balance.
+3. In the same read-only window expect repeated ACTIVE pages followed by at least two distinct STALE pages. Check the position, face and translated `gtie.terminal.stale` label. For GUI-001h require increasing server ages above 100 spaced by multiples of four ticks, plus the localized stale advice. The last page can reach 117 if sent before the resumed poll at tick END. Both decoded energy fields must be -1. The energy cell and its tooltip must be empty. The first fresh update must restore ordinary ACTIVE help. Right-clicks on the stale position or the previous EU reading must be ignored. A connection warning or loss of the row fails the run. Require ACTIVE again with the lower balance before the recipe finishes.
+4. Check the ordinary recipe output, power loss and [saved balances](#running-the-macerator-in-the-open-terminal). Require `survival-stale.passed` plus the recipe and client markers.
+
+### Live Survival quest line
+
+Use the [isolated Survival client](#survival-client-placement) with a fresh directory and default BQ settings. Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=quests` once each for `en_US`, `ru_RU` and `de_DE`. This opt-in recipe variant adds BetterQuesting 3.8.92-GTNH and test-only translations. Keep the [detached snapshot reader](#client-check-of-the-three-solo-saves) and the ordinary `recipe` mode without BQ as controls.
+
+1. The integrated server must see empty quest and line registries and edit mode off. The first rendered chapter must show the transceiver and its four immediate successors, with no quest or task complete. Require 12 matching IDs, 15 links, 26 translations, five localized event labels and no rewards.
+2. The server adds two Data Transceivers and two Control Processors to empty slots alongside the five supplied equipment stacks. In `quests` it calls the GTIE login handler directly before inventory sync. Require only the first task detected, both transceivers intact and the quest itself still pending. This checks the handler in isolation. The separate [first-pair test](#spending-the-first-pair-after-adding-the-mv-chapter) exercises an actual integrated login. The server requests BQ inventory checks every 20 ticks while the prerequisites unlock. Require all seven retrievals before placement, no item consumption and no early event.
+3. Repeat all ten interactions and the [quartz run](#running-the-macerator-in-the-open-terminal). BQ must credit the owner with power, connection and telemetry. On the second rendered screen require all twelve quest buttons and exactly ten completions. Diagnosis is available and expansion is locked.
+4. After Save and Quit, reload the stopped database and the local owner's progress in detached registries. Require the same ten completed quests and tasks, positive timestamps and no claims or foreign credit. Require `GTIE PASS: BQ Survival`, `survival-quests.passed` and both ordinary recipe markers. The final inventory retains the two extra stacks.
+5. Test a malformed profile only on a copy of the [seven stopped snapshots](#client-check-of-the-three-solo-saves). Add a second entry for the same player in a completed task's `completeUsers` list. The detached reader must reject the duplicate even if BQ would discard it.
+
+As a negative control, repeat the command without moving the directory. Gradle must refuse before launching Minecraft. Check that the stopped save is unchanged. All Survival client modes exclude upstream resource acquisition, external authentication and a second player. The [crafted kit](#survival-assembler-kit) replaces the supplied GTIE items with GT Assembler outputs. Keep the separate [dedicated restart](#restarting-a-deployed-kit) and multiplayer checks.
+
+### Survival Assembler kit
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit` on the [private display](#survival-client-placement) in fresh EN/RU/DE directories. Keep the supplied-item `quests` mode as a control. This opt-in integrated test uses the [network kit](#network-kit) recipes with the local Survival player as the owner of all seven Assemblers. The fixture supplies the machines, upstream materials, selectors, power and test site. It moves stacks through inventory APIs. Manual machine operation, upstream progression and full-pack tier gates require separate tests.
+
+1. Start with the same five visible buttons and empty progress as the [live quest line](#live-survival-quest-line). Leave hotbar slots 4–8 and inventory slots 9–10 empty (zero-based). Require zero task and quest credit while the first two machines work, even when one output is ready.
+2. Produce eight Data Transceivers and three Control Processors in four LV and three MV batches. Extract both actual stacks into slots 9 and 10 together. In `kit`, leave the stacks untouched and let BQ process the inventory change without fixture rescan requests. The processor task must first register on the server tick that completes the transceiver quest. Wait for the client to receive both stacks and for BQ to grant exactly the two corresponding retrievals. Both stacks must remain intact. Record both timestamps.
+3. Transfer seven transceivers and all three processors out of the owner's inventory into the five remaining jobs. Require one spare transceiver and no processors. Check every batch, 22,800 LV EU and 144,000 MV EU spent in total. Deliver the cover, MK I, eight cables, terminal and tool from the output slots to the hotbar. The seven Assemblers must be empty except for zero-count selectors 11 and 12.
+4. For the five outputs collected together, require the MK I and terminal tasks to register exactly when their respective prerequisites complete. Require seven non-consuming retrievals before placement. Use the ordinary ten client interactions, run the quartz recipe and stop on power loss. Require ten saved owner completions with the first seven timestamps intact, seven cables, one tool and the spare transceiver. Require seven `GTIE PASS: assembler` lines, `GTIE PASS: BQ Survival kit`, the client and recipe markers and `survival-kit.passed` containing the seven residual EU balances.
+5. Run the [cold restart](#cold-restart-of-a-survival-quest-world) on a copy. On a separate disposable copy change one balance in the kit marker. The restart must fail without a success marker. Also check rejection of a missing or empty balance record and selection of the wrong profile.
+
+### Starting with copper and steel ingots
+
+1. In a fresh Survival copy with the MV chapter, use two LV Wiremills and one LV Bending Machine with selector 1. Turn three copper ingots into six single wires (1,200 EU), one of those wires into four fine wires (1,600 EU) and three steel ingots into three plates (4,032 EU).
+2. Use three LV Assemblers. Make the pair with the four fine wires, one steel plate and a Basic Electronic Circuit. Drop the output for pickup and spend both transceivers in that tick. Use four single wires and two rubber plates for the cable batch, then the remaining steel plates and an LV Sensor with selector 11 for the cover.
+3. Check for eight cables, one cover, one spare wire, no transceivers and 15,832 EU spent across all six machines. Restart a verified copy and compare inventories, selectors, six energy balances and personal completion times keyed by quest ID. Record any supplied ingredients, machines, scripted transfers and injected power separately from gathered materials.
+
+### Making the LV Sensor for the first cover
+
+Repeat the [ingot run](#starting-with-copper-and-steel-ingots) with seven steel ingots and two LV circuits in total. Bend seven plates for 9,408 EU. Reserve three plates and one circuit for GTIE. Use four plates (P), a Certus Quartz gem (Q), a Brass rod (S) and the second circuit (C) for the LV Sensor.
+
+- In the dev client make both circuits with the [GT5 workbench recipe](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/loaders/postload/CraftingRecipeLoader.java#L1935-L1941). For each one place a steel casing between two resistors, a coated basic circuit board between two vacuum tubes and three single Red Alloy cables in the bottom row. Check that omitting the casing yields nothing. Spend one result on the pair and the other on the sensor.
+- For the sensor use the GT workbench pattern `P Q`, `PS `, `CPP`. Omit C first and check for no output. Add C, take exactly one sensor and require an empty grid. Spend it on the cover. Expect 21,208 EU across six machines.
+- In GTNH 2.9.0 check the [pack Assembler recipe](https://github.com/GTNewHorizons/NewHorizonsCoreMod/blob/9f108160f88f7d6ba7e20d830eeee760d7198144/src/main/java/com/dreammaster/gthandler/recipes/AssemblerRecipes.java#L3764-L3771) with the same ingredients in a seventh LV machine. Check the empty machine, load the inputs at zero EU and verify that the 256 EU warning clears at the threshold. Allow a recipe recheck. Require one sensor for 600 EU and 21,808 EU overall. Install the resulting cover once.
+
+Both routes should leave eight cables, one spare wire and no unused sensor or transceiver. Record which route ran, the player type, any scripted transfers and all supplied materials and EU.
+
+### From MV components to a powered MK I
+
+1. Use an isolated Survival copy. Check the [GT5 MV Sensor](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/common/items/MetaGeneratedItem01.java#L4905-L4910) on the workbench with the LV pattern above. Use four Aluminium plates, a Flawless Emerald, an Electrum rod and an MV circuit. Check the [MV hull](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/loaders/load/MTERecipeLoader.java#L2513-L2518) with an Aluminium plate between two Cast Iron plates, then an MV casing between two single insulated Copper cables. Omit the emerald and casing first. Each complete grid must yield one component and leave no ingredients.
+2. Run the [GTIE recipes](forge-integration.md#content-001a) in four Assemblers. Make four transceivers (6,000 EU), two processors (48,000 EU), one tool with selector 12 (4,800 EU) and one MK I using both workbench outputs (48,000 EU). Verify 106,800 EU spent, one spare transceiver, one tool, no spare controller components and the selector intact. Wait for personal BQ credit on each prerequisite before spending it.
+3. Place the crafted controller once. Require owner access, zero EU and no power credit. Connect one metre of insulated Copper to an MV 1x1 battery buffer and insert a 2,814 EU lithium cell. Check 39 paid ticks, 6 EU retained in the MK I and 2,122 EU in the buffer. On a cold copy compare all six balances, inventories, controller identity, registry and five BQ times by quest ID. The meter must start without history and settle at 0 received and 0 spent.
+4. Record supplied components, the external power setup, test EU for the Assemblers, scripted workbench, transfers and placement separately from real gathering and logged-in Survival play. For a relocated dev client preserve the sibling `conf` directory with the three checked legacy mappings. CoFH opens a file chooser if it cannot find them.
+
+### Spending the first pair after adding the MV chapter
+
+1. In an isolated dev Survival world with BetterQuesting and no MV chapter, make exactly two transceivers in a GT LV Assembler. Leave both in the player's main inventory. Stop and back up the world. Append the chapter to a copy and verify that only the quest database changed.
+2. Reopen with the same profile. Check personal task credit while the new quest is still absent from the saved active list. On the first server tick with the player present, transfer one transceiver into the cable recipe and the other into the cover recipe. Waiting until tick 30 can hide a missed login check. Save and quit before the first passive quest completion.
+3. On a fresh copy require a completed retrieval task, a pending quest, an empty player slot and one transceiver per Assembler before supplying EU. Finish both recipes. Require eight cables, one cover, no spare transceiver and selector 11 intact. Check the three recipe costs of 3,000, 2,400 and 3,600 EU.
+4. After a cold restart on another copy, compare the stacks, all three EU balances and all three personal completion times. Mark supplied inputs, power and scripted transfers separately from authenticated Survival progression.
+
+### Spending parts on the pickup tick
+
+1. Use the same isolated setup with the chapter already installed. Save with both transceivers still in the LV Assembler output and no retrieval credit. Keep the stopped source and compare its hashes before and after each copy.
+2. Wait for the client to enter the world. Drop the two items from that output separately at the player. Check the inventory after actual pickup. One item must leave the task incomplete. On receipt of the second, move both to the cable and cover inputs by the end of that server tick. Check personal task credit before the transfer and save before supplying power.
+3. Reopen a copy. Require both inputs, an empty source, no loose or carried transceivers and the same credit. Finish and collect the products. Compare the three recipe costs, outputs, selector and exactly three personal completion timestamps across another cold start as above.
+4. The supplied-item `-PgtieSurvivalClient=repair` control also exercises a delayed collision and immediate pickup before any scheduled check. Require `GTIE PASS: pickup registers the pair before the next inventory check` and the existing repair checks. This control uses a scripted collision and supplied equipment.
+
+### Collecting the kit from a chest
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-storage` in a fresh isolated client. This variant of the [Survival kit](#survival-assembler-kit) stages the real Assembler outputs in a vanilla chest and scripts server-side container clicks. It supplies the same upstream inputs and EU. Automatic export, manual clicks and authenticated dedicated play require separate checks.
+
+1. Leave eight transceivers and three processors in the open chest for 20 ticks with zero credit. Transfer them to inventory. Require both stacks on the client, the first task within 12 ticks and two personal completions before closing the chest. Preserve all eleven items for routing.
+2. Repeat with the five finished outputs. Require no new credit in storage, then seven personal completions before closing. Verify each exact stack transfer, empty cursor and empty chest. Deploy the kit and check ten saved completions, the spare transceiver and seven EU balances in `survival-kit-storage.passed`.
+3. [Cold restart](#cold-restart-of-a-survival-quest-world) a backed-up copy with `-PgtieQuestProfile=kit-storage`. Compare the network, inventories, timestamps and balances to the stopped source.
+
+### LV Assembler output through the Survival client
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-window` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit](#survival-assembler-kit) as the inventory API control.
+
+1. Let both component jobs finish without quest credit. The LV Assembler must contain eight transceivers after four batches costing 12,000 EU. Verify that the network site is out of range. The fixture moves the owner to a platform two blocks north of the Assembler.
+2. Select the empty MK I hotbar slot, leaving any starter book untouched. Press Use and wait for the actual Assembler window to render. Check its owner, position, window ID and output permissions.
+3. Left-click the output. The server must see all eight transceivers on the cursor, an empty machine output and no transceivers in the inventory. Hold for 20 ticks across a scheduled BQ check. Neither task nor quest may complete.
+4. Left-click inventory slot 9. Keep the Assembler open until the personal retrieval task registers, allowing up to twelve server ticks without a fixture inventory scan. Require an empty cursor, unchanged machine EU and all eight items retained. Close the window, wait for BQ to complete the quest, then return to the network site and collect the processors. The fixture still supplies upstream inputs and transfers the other stacks.
+5. Finish the usual kit placement and power test. Require `GTIE PASS: LV Assembler window`, `survival-kit-window.passed`, the client and recipe markers and ten saved completions. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check that the original LV timestamp, spare transceiver and seven EU balances persist. Reject a plain `kit` restart of this source.
+
+### Collect both component stacks through Assembler windows
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-parts-ui` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Retain `kit-window` for LV-only pickup and `kit` for scripted collection.
+
+1. Follow the [LV window test](#lv-assembler-output-through-the-survival-client) through its first retrieval. Require eight transceivers in slot 9, an empty cursor and a closed window. The MV Assembler must have finished three processor batches at 120 EU/t for 600 ticks, spending 72,000 EU.
+2. The fixture moves the owner from the LV platform to a second platform two blocks north of the MV Assembler. Open that machine with Use. Require a different window ID and resolve its output from the live MV machine. Keep the original transceiver stack, empty LV output, first unclaimed timestamp, starter slot and both EU balances intact throughout pickup.
+3. Left-click the MV output. All three processors must stay on the cursor for 20 ticks without quest or task credit. Left-click slot 10 and close after the server confirms delivery. Require `GTIE PASS: MV Assembler window` and two owner retrievals. Only after the client has seen both stacks may the fixture route seven transceivers and three processors to the five remaining jobs.
+4. Finish the kit and check ten owner completions. Compare the seven balances in `survival-kit-parts-ui.passed` against the controls. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language and verify both original timestamps, the spare transceiver and the empty processor slot. Reject `kit` and `kit-window` as restart profiles for this source.
+5. On a separate disposable copy only, increase the fifth balance in `survival-kit-parts-ui.passed` from 6976 to 6977 EU. Leave the saved world intact. The cold restart must report `changed Assembler balances or replacement UUID` and leave no `quest-restart.passed`.
+
+### Collect crafted Data Cables in the hotbar
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-cable-ui` on a [private display](#survival-client-placement) with a fresh EN/RU/DE world per run. Keep `kit-parts-ui`, `kit-window` and `kit` as controls.
+
+1. Collect [both component stacks](#collect-both-component-stacks-through-assembler-windows) and let all five equipment jobs finish. The LV cable Assembler must produce eight Data Cables from four copper wires, two rubber plates and one transceiver in 80 ticks at 30 EU/t. Check that one spare transceiver remains and all three processors were used.
+2. Use the cable Assembler from the north platform. Require a third distinct rendered window and empty outputs in both preceding machines. Hold all eight cables on the cursor for 20 server ticks. BQ must retain both component timestamps and grant no other task or quest.
+3. Click hotbar slot 6 (zero-based). Require the eight cables in that slot only, an empty cursor, 704 EU remaining in the cable Assembler and exactly three unclaimed retrievals after closing the window. Check for `GTIE PASS: CABLE Assembler window`. The fixture now transfers the other four outputs, leaving slot 6 untouched.
+4. Place one cable during normal network assembly and run the quartz test. Check seven cables, the tool and one spare transceiver in the saved inventory. Compare `survival-kit-cable-ui.passed` with the seven balances from the controls. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language and require the same ten timestamps. Reject the two-window profile for this save and vice versa.
+5. On a separate disposable copy, change only the second entry in `survival-kit-cable-ui.passed` from 704 to 705 EU. Require the restart to fail with `changed Assembler balances or replacement UUID` and no success marker.
+
+### Collect the Monitoring Cover and Configuration Tool
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-lv-ui` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep `kit-cable-ui` as the three-window control.
+
+1. Follow [cable pickup](#collect-crafted-data-cables-in-the-hotbar) through the third retrieval. Return to the network site between nearby LV machines. Require each previous window to be closed and its machine out of reach before moving to the next platform. Leave the selected MK I slot empty for Use.
+2. Open the cover Assembler and move its single Monitoring Cover to hotbar index 4. Require selector 11, 3600 EU spent and 784 EU left. Repeat with the tool Assembler and hotbar index 8. Require selector 12, 4800 EU spent and 864 EU left. Both integrated circuits must keep their zero count. Check five distinct rendered windows in total.
+3. Hold each output on the cursor for 20 server ticks across a BQ scan. Require no premature task or quest credit, unchanged earlier timestamps, eight cables, one spare transceiver and no duplicate stacks. Keep the cover during tool pickup. Require `GTIE PASS: COVER Assembler window` and `GTIE PASS: TOOL Assembler window` with four and five unclaimed retrievals respectively.
+4. Deliver only the two remaining MV outputs. Require seven retrievals before placement, one installed cover and the original tool after binding. Run the quartz test and check ten completions. Compare the balances in `survival-kit-lv-ui.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Verify all timestamps, selectors, seven remaining cables and both saved inventory records.
+5. Reject a `kit-cable-ui` restart of this source and the reverse combination. On a separate disposable copy change only the fourth balance in `survival-kit-lv-ui.passed` from 864 to 865 EU. The restart must report `changed Assembler balances or replacement UUID` and leave no success marker.
+
+### Collect all seven Assembler outputs through windows
+
+For every pickup check the [personal task](questbook.md#picking-up-parts-with-the-assembler-open) before closing its window. Expect seven `personal task before closing the Assembler` lines. Retain the 20-tick negative cursor checks, the final quest counts and the cold restart checks.
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-all-ui` in fresh EN/RU/DE worlds on a [private display](#survival-client-placement). Keep `kit-lv-ui` as the five-window control. The fixture supplies machines, upstream ingredients, power and movement and routes the two intermediate stacks into the equipment jobs.
+
+1. Follow [LV equipment pickup](#collect-the-monitoring-cover-and-configuration-tool) through the fifth retrieval. Leave the MK I and terminal in their MV Assemblers. Require hotbar indices 5 and 7 to be empty and all five earlier credits unchanged.
+2. Open the sixth window with empty hand at index 5. Collect one MK I (GT machine metadata 29300) into that slot. Require 48,000 EU spent, 5376 EU left and exactly six retrievals. Close the window and leave reach.
+3. Select index 7 for Use. Keep the controller at index 5 and the starter manual untouched. Open the seventh window and collect one terminal into index 7. Require 24,000 EU spent and 3776 EU left. Each MV pickup must wait 20 server ticks on the cursor across a BQ scan without credit. Check `GTIE PASS: CONTROLLER Assembler window` and `GTIE PASS: TERMINAL Assembler window`.
+4. Require seven distinct windows and seven unclaimed retrievals before placement, with no scripted output delivery. Deploy the kit, check telemetry, run the quartz test and wait for safe stop. Compare `survival-kit-all-ui.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check ten original timestamps, the owner, four nodes, the installed cover, tool, seven cables, spare transceiver and all seven Assembler balances.
+5. Reject a `kit-lv-ui` restart of this source and the reverse combination. On another disposable copy change only the last entry in `survival-kit-all-ui.passed` from 3776 to 3777 EU. Require `changed Assembler balances or replacement UUID` and no restart success marker.
+
+### Load one transceiver through the cable Assembler window
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-cable-input` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit-all-ui](#collect-all-seven-assembler-outputs-through-windows) as the control. Machines, movement, power, upstream supplies and the other four equipment jobs' input transfers remain scripted.
+
+1. After the two component pickups require eight transceivers in player slot 9, three processors in slot 10 and exactly two unclaimed owner completions. Open the empty LV cable Assembler with Use. Resolve its third recipe input and the player's slot 9 in the rendered window.
+2. Left-click slot 9 to lift all eight. Right-click the machine input to place one, then left-click the original player slot to return seven. Wait for the server after each click. Require an empty cursor, the original three processors, unchanged starter item, zero EU and no cable credit. Look for `GTIE PASS: cable input window`.
+3. Close the window and leave reach. Check the single input through precharge. Add four copper wires and two rubber plates without drawing another transceiver. The other jobs consume six transceivers and all three processors, leaving one spare. Require eight cables at 30 EU/t for 80 ticks and 704 EU left.
+4. Reopen the same machine in a new window. Collect the cables and the four remaining outputs. Require eight distinct windows, seven retrievals in order, the original component timestamps and the same seven EU balances as the control. Deploy the kit, run the quartz test and verify ten completions after a [cold restart](#cold-restart-of-a-survival-quest-world) in another language.
+5. Reject a restart with `kit-all-ui` and the reverse combination. On a disposable copy only, change the second balance in `survival-kit-cable-input.passed` from 704 to 705 EU. Require `changed Assembler balances or replacement UUID` and no restart success marker.
+6. To check detection of a double withdrawal, compile a temporary copy of `RecipeSmoke` for one isolated test run. Let `Job.tick` supply the occupied input a second time by omitting the `windowInput` skip. After the successful input click, require `GTIE Survival: intermediate balance` before cable output and no client success marker. Restore and verify the original test classes before continuing.
+
+### Load transceivers through three LV Assembler windows
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-lv-input` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit-cable-input](#load-one-transceiver-through-the-cable-assembler-window) as the single-input control.
+
+1. Collect both component stacks. Open the cable, cover and tool Assemblers in that order. In each window lift the stack from player slot 9, right-click one transceiver into the machine and return the rest to slot 9. Close the window and leave reach before the next visit.
+
+   | Job | GT inventory index | Returned to player | Selector at pickup | EU left |
+   |---|---:|---:|---:|---:|
+   | Cable | 7 | 7 | none | 704 |
+   | Cover | 6 | 6 | 11 | 784 |
+   | Tool | 7 | 5 | 12 | 864 |
+
+2. During these visits require zero EU and no progress. Each loaded machine must still contain only its transceiver. Keep three processors, the starter item and the two original unclaimed completions. Check all three inputs through precharge. At tick 41 the fixture adds the remaining ingredients and selectors, skipping each occupied slot. The two MV jobs consume four transceivers and all three processors, leaving one spare.
+3. Reopen the same three machines for output, then collect the MK I and terminal. Require ten distinct windows, seven retrievals before placement and the same energy cost as the control. Movement, power, upstream supplies and MV input transfers remain scripted.
+4. Deploy the network and run the quartz test. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Verify both inventories, selectors, seven EU balances, four network members and ten original completion timestamps. Reject either direction of a profile mismatch with `kit-cable-input`.
+5. On a disposable copy change only the tool balance from 864 to 865 in `survival-kit-lv-input.passed`. Require a balance failure and no restart marker. Separately repeat the double withdrawal test above for the tool only. Require all three input visits to finish and the intermediate balance check to fail before any equipment pickup.
+
+### Load two transceivers through the controller Assembler window
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-controller-input` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit-lv-input](#load-transceivers-through-three-lv-assembler-windows) as the control.
+
+1. After the three LV input visits, open the empty MV Assembler for the MK I. Lift all five transceivers from player slot 9. Right-click GT inventory index 7. Require one transceiver in the machine, four on the cursor and none in slot 9. Wait for the server to confirm this split before the second right click.
+2. Check two in the same input and three on the cursor. Return the three to slot 9 and close the window. Require an empty cursor, three processors, the original starter item and exactly two unchanged owner credits. The three LV machines must still hold one transceiver each. All four machines must be idle and unpowered during loading.
+3. Verify the four stacks through precharge. At tick 41 the fixture supplies the remaining ingredients without drawing the five loaded parts again. Movement, power, upstream materials, processor transfers and terminal inputs remain scripted. Require one spare transceiver and no processors. Check 120 EU/t for 400 ticks on the controller job. Reopen the same machine for the MK I with 5376 EU left.
+4. Require eleven distinct windows and seven retrievals before placement. Run the quartz test. Compare `survival-kit-controller-input.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language and verify the owner, both inventories, four nodes, ten original timestamps and seven energy balances.
+5. Reject mismatched profiles in both directions with `kit-lv-input`. On a disposable copy change only the controller Assembler balance from 5376 to 5377 EU. Require a balance failure without a restart marker.
+6. In a temporary test build change only the second insertion to a left click. Require the first split to pass, followed by a slot 7 failure before the input visit completes. Check that no success marker was written. Restore the original test classes before continuing.
+
+### Load the terminal pair and verify all five Assemblers
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-terminal-input` on a [private display](#survival-client-placement) in fresh EN/RU/DE worlds. Keep [kit-controller-input](#load-two-transceivers-through-the-controller-assembler-window) as the control.
+
+1. After the controller input visit, open the MV Assembler for the terminal. Lift the three remaining transceivers from player index 9. Right-click GT index 7 twice. Wait for the server to confirm one in the machine and two on the cursor, then two in the machine and one on the cursor. Return the spare to index 9 and close the window.
+2. Check the three processors, both original unclaimed quest timestamps and the empty cursor. The cable, cover, tool, controller and terminal Assemblers must hold only 1, 1, 1, 2 and 2 transceivers respectively. Through tick 41 check all five stacks before the fixture adds any other ingredient. Movement, power, upstream supplies and processor transfers remain scripted.
+3. Require a terminal at 120 EU/t for 200 ticks and 3776 EU left in its Assembler. Reopen that same machine for the last pickup. Check twelve distinct windows, seven retrievals, one spare and no processors before placement. Deploy the kit and run the quartz test.
+4. Compare `survival-kit-terminal-input.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Check the owner, both inventories, four nodes, ten original completion timestamps and seven energy balances. Reject mismatched profiles in both directions with `kit-controller-input`. On a disposable copy change only the terminal Assembler balance to 3777 EU. Require a balance failure without a restart marker.
+5. In a temporary test build remove one transceiver from the terminal input at the start of `craftEquipment` on tick 41. Log entry to the cable job's ingredient supply block. Require a slot 7 failure before that log line and no success marker. Restore the original test classes before continuing.
+
+### Load all three processors through the MV windows
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-processor-input` on a [private display](#survival-client-placement) with fresh EN/RU/DE worlds. Use [kit-terminal-input](#load-the-terminal-pair-and-verify-all-five-assemblers) as the control. Keep the same seven output visits and five input visits.
+
+1. In controller window 6, return the three unused transceivers to player index 9. Pick up all three processors from player index 10. Right-click GT index 6 twice. Check one processor in the machine and two on the cursor, then two in the machine and one on the cursor. Return that last processor to index 10. Keep both transceivers at GT index 7.
+2. In terminal window 7, return the spare transceiver to index 9. Lift the last processor from index 10 and right-click GT index 6 once. Require an empty cursor and empty player index 10 before closing. Both MV machines must still hold their transceiver pairs.
+3. Through tick 41 verify all seven input stacks in the five equipment machines, the spare and the two original unclaimed retrieval timestamps. Only then supply the other ingredients. Movement, upstream materials and power remain scripted. Check all seven pickups, 22,800 LV EU and 144,000 MV EU spent, deployment, quartz processing and safe stop.
+4. Compare `survival-kit-processor-input.passed` with the control. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Match both inventories, owner, four nodes, ten completion timestamps and seven balances. Reject mismatched profiles in both directions with `kit-terminal-input`. Change the processor Assembler balance from 6976 to 6977 EU on a disposable copy and require rejection without a restart marker.
+5. In a temporary test build remove the processor from the terminal Assembler at the start of `craftEquipment` on tick 41. Log entry to the cable job’s ingredient supply block. Require failure at slot 6 before that log line, with no client success marker. Restore the original test classes.
+
+### Safe equipment removal
+
+1. Back up a stopped Survival world containing an owned MK I, terminal, cable and sensor. In a disposable control copy, use the player's server-side `tryHarvestBlock` with an empty hand on each of the three GTIE blocks. Require three refusals, zero drops and the original live tiles. Compare saved member IDs, positions, inventory and personal quest timestamps with the backup.
+2. Restart a copy of that result. Verify all four members rejoin. Use a suitable pickaxe on the cable and terminal, then a GT wrench on the controller. If any links or charge remain, repeat on the same MK I in the opposite stance within 200 ticks. Require one drop per block, each endpoint released once and no registry entry after controller removal. Count both player inventory and ground items after shutdown.
+3. In a separate copy, try an empty hand and a wooden shovel on the owner's covered macerator. Require the same machine, EU, cover ID and sensor reservation, no tool wear and no drops. A bare GT macerator must still pass the break event. Restart the protected copy and use a steel GT wrench. If charged, attempt removal crouched first and repeat standing within 200 ticks. Expect one machine carrying the original cover, no loose cover and no remaining sensor reservation.
+4. The [repair profile](#survival-cable-diagnosis) tests four scripted empty-hand attempts on the powered network before the deliberate cable fault. Require localized messages for two pickaxe failures, the MK I and the covered machine. It also repeats valid steel wrench attempts without changing stance. Require unchanged tool, controller and machine EU, original membership and a usable terminal. Continue through the normal fault, repair and save checks.
+
+#### Protecting unfinished work
+
+On an isolated Survival copy, try removing a linked MK I at zero EU. Change stance only after 201 ticks and require another refusal. Power it via [one metre of insulated copper](#physical-mv-power). Two standing attempts with the correct wrench must preserve both the machine and the energy balance. Break and reconnect the supply, checking the missing reading and its return.
+
+With a Monitoring Cover on the MV Macerator, check the wrench warning while idle and charged, then change stance after starting a quartz recipe. The old charge warning must not confirm the new recipe warning. Let power run out. Try removing it at zero EU during negative progress. Save the stalled batch and restart a copy. Check all four UUIDs, the retained output and BQ timestamps. Confirm that the old warning cannot authorize a break. Restore power and require exactly four dust from the consumed block. Collect the dust. Confirm removal with a crouched attempt followed by a standing one, then use the opposite order on the MK I. Count the drops and check the registry after shutdown.
+
+### Survival cable diagnosis
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=repair` on the [private display](#survival-client-placement) in a fresh client directory for each of EN/RU/DE. Follow the [quest setup](#live-survival-quest-line). Place the terminal directly north of the MK I. The single cable east of the controller now serves only the north-covered Macerator. Select the controller from above.
+
+1. Supply a finite 9648 EU lithium cell. Complete the quartz recipe, show two post-recipe IDLE updates and wait for ten owner completions. Record the timestamps. The server removes the sensor cable without a drop to simulate a fault. The terminal must stay connected and the machine must stay loaded.
+2. Require two distinct unfiltered DISCONNECTED responses for that same sensor. For GUI-001g and GUI-001m check the localized status, the removed cable's exact X Y Z and the copy prompt. Only on a disposable display with `-Dgtie.smokeClipboard=true`, require `GTIE PASS: copied host`. The position and status widgets must copy different triples matching the host and break. Right-click on the status, a filter change between hover and left-click and a click after repair must leave the clipboard untouched. Require blank energy and its empty tooltip with both decoded EU values at -1. For [GUI-001o and GUI-001p](forge-integration.md#gui-001o-and-gui-001p) right-click the status. Require the localized cable filter with the exact cable address, no face restriction and blank EU. During the pending update both row actions must be blocked. Right-click `x` and require `GTIE PASS: focused the broken cable` after the original unfiltered selection returns in the same window. Close the window. Use the player's hotbar and Use key to place a spare cable on the same block, bind it with the selected Configuration Tool and reopen the terminal empty-handed.
+3. Require a new cable UUID. Before polling, the diagnosis task must still be incomplete, including after binding. Only the first fresh paid reading may complete the task. Verify a different window and nonce, ordinary IDLE help without the old coordinates and two new IDLE updates at 960 / 8192 EU. Expect 13 server-confirmed interactions, six cables left, 57 MV packets, 456 paid ticks, 2094 EU in the buffer, an empty MK I and a final blank NO_POWER row.
+4. Require 11 completed quests and tasks among 12 rendered buttons. Expansion must be unlocked and incomplete. After Save and Quit compare all eleven unclaimed timestamps, including the original ten. The saved registry must match the four repaired members and exclude the old cable. Require `GTIE PASS: BQ repair`, `survival-repair.passed` and both recipe and client markers.
+5. Preserve the stopped folder. Reuse and a lone repair marker must block a fresh run. The [ten-completion reader](#cold-restart-of-a-survival-quest-world) must refuse a repair fixture. Keep the ordinary `quests` mode as its input.
+
+### Repair with an assembled kit
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-repair` in a fresh [isolated client](#survival-client-placement) for each of EN/RU/DE. Keep `kit` and `repair` as separate controls. This profile combines the [seven Assemblers](#survival-assembler-kit) with the terminal position and power supply from [cable diagnosis](#survival-cable-diagnosis). The fixture still supplies upstream inputs and moves stacks through inventory APIs.
+
+1. Require the same twelve batches and EU costs as `kit`. Check that the seven retrieval timestamps survive placement and the quartz run. Record all ten owner completions before removing the live cable.
+2. Follow the split, placement, binding and reopening checks above. Use the remaining stack of seven cables and the crafted tool. The owner must finish with six cables, the tool and one transceiver. Require `GTIE PASS: BQ kit repair`, eleven saved completions, the client and recipe markers and `survival-kit-repair.passed`. This test record contains the seven EU balances on the first line and the replacement UUID on the second.
+3. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Match the new cable east of the MK I to the recorded UUID, owner and network. Verify all eleven timestamps, the inventory and the seven balances. On a separate disposable copy change just one hexadecimal digit of the recorded UUID. The restart must reject it without writing a success marker. Selecting the plain `repair` or `kit` profile must fail before launch.
+
+### Survival network expansion
+
+For NET-004w use the dedicated WEST fixture. Leave the cable against the cover bound and unlink the one beside the MK I. Check that the controller identifies the upstream cable. Deny access to each position separately and require the action to disappear. On the BQ server also break the upstream block, check placement in air, then binding of its replacement. Verify that inspection alone cannot arm recovery and that a fresh reading clears the hint.
+
+For NET-004x leave the seventh branch cable loose through a controller power cycle. After power returns require 7/8, no recorded cut and the correct bind action. Denying access to the feed or removing the loose block must suppress the action. Restore the link, check 8/8 and verify just one owner completion.
+
+For NET-004y unlink branch cable six after completion. With 6/8 reporting, repeat the MK I diagnostic on the same player every four ticks. Expect hosts six, seven, six, all pointing to cable six. A fresh session starts at six. Protect host seven for one request and expect six again. Restore access, expect seven, then bind cable six and require 8/8 with no stale hint. Check EU and loaded chunks on every use.
+
+For NET-004u and NET-004v check the MK I at 7/8 with a split machine on the dedicated quest server. Require its coordinates, DOWN face, disconnected state and loose cable address. Hide the host after an owner change and clear the fault on recovery. Both dedicated profiles must hide protected and unloaded machines, suppress the hint when WEST still reports through a NORTH outage and identify STALE at 101 ticks without renewing the sample.
+
+On the integrated client require two localized repair messages in order during the cable diagnosis. The first must direct placement and binding at the empty gap. The second must identify the existing replacement for binding. Require the original NORTH face and machine coordinates in each. Check that these simulated tool clicks do not grant the diagnosis task and that the first fresh reading clears the advice.
+
+For NET-004s the integrated server forwards two actual tool replies from a simulated owner interaction while the terminal stays open. Require localized 7/8 then 8/8 in client chat. In the dedicated quest run check 8/8 with the prerequisite locked, 7/8 after owner replacement or a cable split and 0/8 when disabled. The diagnostic must never grant credit. Both dedicated profiles check sample ages 100 and 101, real chunk unload, denial and unchanged controller EU.
+
+For NET-004t inspect the disconnected NORTH cover in the dedicated two-break scenario. Require the original repair address and no alternate while both links are down. After restoring WEST, deny access to WEST and check that its name and state are absent. Restore access and require WEST and IDLE through the chat codec with no copied EU.
+
+Use `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=expand` in fresh EN/RU/DE directories on the [private display](#survival-client-placement). Keep `repair` as an independent control. Repeat the [cable diagnosis](#survival-cable-diagnosis) through the two recovered IDLE responses. Record the eleven unclaimed timestamps before expanding. Leave the repaired window open.
+
+1. The integrated server supplies seven additional MV Macerators on a second level. Run seven cables east above the repaired cable and two around the west end. Check loaded air before placement. After GT initialization connect six north faces and a second cover on the west face of the first new host. Inject one 128 V packet per new machine, including the last one only when it joins.
+2. Wait for two different unfiltered updates showing eight readings on seven positions. Require no expansion task or quest. Bind the last north face and check that the old samples are gone. Recount distinct positions from the paid polls. Require the task exactly when the eighth machine reports. Leave passive completion to BQ.
+3. Check two updates with nine sensors on eight machines in the same terminal. Verify each row's coordinates, localized face, state and energy. Expect 960 EU on the original machine and 128 EU on each new machine. Require blank EU while waiting and on two NO_POWER updates after the same 456 paid ticks.
+4. In the `expand` profile, combine No reading with the exact address of the first upper machine. Select WEST and then NORTH. Each response must contain just the selected cover with blank EU. Reset must restore nine rows in the same window. Require `GTIE PASS: WEST and NORTH isolated`. For GUI-001n use the position widget of the west cover. Right-click to show both faces at that address, right-click the west row again to isolate it, then right-click to recover both. Check the localized prompt, a blocked repeat while awaiting each response and blank EU throughout. Reset and require `GTIE PASS: position focus 9 -> 2 -> WEST -> 2 -> 9`. The test calls the actual widget handler. Mouse targeting and visual layout remain separate checks.
+5. In `expand`, right-click All states five times. For GUI-001y require the localized 2+ covers label and help, both unpowered rows on the same upper machine with blank EU, then only WEST after filtering by face. Check 23 free slots throughout and nine rows after reset. Require `GTIE PASS: shared covers 9 -> 2 -> WEST -> 9`.
+6. Check twelve completed tasks and quests on the rendered line. Preserve the previous eleven timestamps, the four repaired nodes and the additional nine cables and eight sensors. Require `GTIE PASS: BQ expansion`, `survival-expand.passed` and the recipe and client markers. Preserve the stopped directory for a cold restart. The branch uses GT placement and controller binding APIs. This test cannot establish unaided crafting or placement of the extension by the player.
+
+### Expand a repaired Assembler kit
+
+Run `gradle --no-daemon --console=plain runClient -PgtieSurvivalClient=kit-expand` in fresh EN/RU/DE [isolated clients](#survival-client-placement). Keep `kit-repair` and `expand` as independent controls.
+
+1. Follow [repair with an assembled kit](#repair-with-an-assembled-kit) through the first eleven completions. Before adding the branch, check the seven Assemblers, the tool, six remaining cables and one transceiver. Record the entire player inventory.
+2. Run [Survival network expansion](#survival-network-expansion) in that same session. The fixture supplies the upper level, including seven machines, nine cables, eight covers and their GT inputs. Verify the eleven unclaimed timestamps while the eighth host is still pending. The second cover on the first upper machine must give no credit.
+3. After the first eight fresh machine readings and safe stop, require twelve completions with all prior timestamps intact. Check the original inventory, empty Assembler outputs, selectors and EU balances again. Require `GTIE PASS: BQ kit expansion`, `survival-kit-expand.passed` with the seven balances and replacement UUID, and the recipe and client markers.
+4. [Restart a copy](#cold-restart-of-a-survival-quest-world) in another language. Compare all 21 nodes, including the repaired cable and nine supplied cables. Reject `expand` and `kit-repair` as restart profiles for this fixture. On a separate disposable copy, change one bit of `gtieCable.nodeLeast` on an upper cable only. Leave the registry unchanged. A restart must fail without a success marker.
+
+### Cold restart of a Survival quest world
+
+Stop the [quest client](#live-survival-quest-line) and set `fixture` to the absolute path of its preserved **client directory** with all three success markers. Use the same local profile. The client reads the GTIE language files. This mode copies the world and, for kit profiles, the assembly record. It does not stage or import quests. Use a fresh `run/gtie-quest-restart` directory, optionally with a regular `options.txt` containing e.g. `lang:de_DE`. Change languages between runs to check navigation with existing progress.
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' \
+    gradle --no-daemon --console=plain runClient "-PgtieQuestRestart=$fixture"
+python3 tools/check_quest_telemetry.py --restart \
+    "$fixture/saves/gtie-survival" run/gtie-quest-restart/saves/gtie-survival
+```
+
+Choose the same profile for both commands. The default remains strict. Reject missing, conflicting or mismatched success markers before copying.
+
+| Stopped client | Additional Gradle option | Additional checker option | Owner credits | Members / sensors | Expansion |
+|---|---|---|---|---|---|
+| `quests` | none | none | 10 | 4 / 1 | locked |
+| `kit` | `-PgtieQuestProfile=kit` | none | 10 | 4 / 1 | locked |
+| `kit-window` | `-PgtieQuestProfile=kit-window` | none | 10 | 4 / 1 | locked |
+| `kit-parts-ui` | `-PgtieQuestProfile=kit-parts-ui` | none | 10 | 4 / 1 | locked |
+| `kit-cable-ui` | `-PgtieQuestProfile=kit-cable-ui` | none | 10 | 4 / 1 | locked |
+| `kit-lv-ui` | `-PgtieQuestProfile=kit-lv-ui` | none | 10 | 4 / 1 | locked |
+| `kit-all-ui` | `-PgtieQuestProfile=kit-all-ui` | none | 10 | 4 / 1 | locked |
+| `kit-cable-input` | `-PgtieQuestProfile=kit-cable-input` | none | 10 | 4 / 1 | locked |
+| `kit-lv-input` | `-PgtieQuestProfile=kit-lv-input` | none | 10 | 4 / 1 | locked |
+| `kit-controller-input` | `-PgtieQuestProfile=kit-controller-input` | none | 10 | 4 / 1 | locked |
+| `kit-terminal-input` | `-PgtieQuestProfile=kit-terminal-input` | none | 10 | 4 / 1 | locked |
+| `kit-processor-input` | `-PgtieQuestProfile=kit-processor-input` | none | 10 | 4 / 1 | locked |
+| `repair` | `-PgtieQuestProfile=repair` | `--repair` | 11 | 4 / 1 | unlocked |
+| `kit-repair` | `-PgtieQuestProfile=kit-repair` | `--repair` | 11 | 4 / 1 | unlocked |
+| `expand` | `-PgtieQuestProfile=expand` | `--expand` | 12 | 21 / 9 | completed |
+| `kit-expand` | `-PgtieQuestProfile=kit-expand` | `--expand` | 12 | 21 / 9 | completed |
+
+1. Record source file hashes before launch. Require an empty live quest registry before opening the copy. Compare the owner, inventory and all positive, unclaimed completion timestamps before login, during play and after Save and Quit.
+2. Require fresh inventory scans at ticks 1 and 205. At tick 270 all expected nodes must have rejoined with their original IDs. Compare the physical cable at every declared position with its saved UUID, owner and live connection. Expect one cable before expansion and ten afterwards. The owner's MK I must be inactive at 0 EU. Verify the installed covers and distinct owned machines. Expect 960 EU on the original Macerator and 128 EU on each additional one. The buffer must retain 2176 EU for `quests` and `kit` or 2094 EU after repair. For kit profiles also verify the seven Assembler owners, empty slots, selectors, residual EU and deployed inventory. The offline BQ checker alone cannot distinguish supplied equipment from crafted stacks. Each sensor must show `NO_POWER` without a reading. Check the unlocks against the profile.
+3. Check the rendered line for twelve buttons and the expected number of completions. Require `GTIE PASS: BQ cold restart`, `quest-restart.passed` and the offline comparison of quest definitions and progress by UUID. Compare source hashes and the two `data/gtie_networks.dat` files.
+4. A repeat run must refuse to overwrite the destination. Also try a recipe fixture without BQ, a linked source and a conflicting smoke mode. Check that source hashes still match. Move any previous destination aside while stopped. Test timestamp tampering only on another disposable copy.
+
+This checks a reward-free chapter with supplied items on the integrated server. It cannot establish payout safety or remote login behavior.
+
+## Controller, Monitoring Cover, cable and Configuration Tool smoke test
+
+Prepare a separate disposable `run/gtie-smoke/` directory and handle EULA acceptance there. Use these values in its `server.properties`, changing the port if occupied.
+
+```properties
+server-ip=127.0.0.1
+server-port=25578
+online-mode=true
+level-name=gtie-smoke
+level-type=FLAT
+view-distance=3
+enable-rcon=false
+enable-query=false
+```
+
+Run `gradle --console=plain runServer -PgtieSmoke`. The test mod places an MK I in loaded air above spawn, injects EU through the GT interface and checks real server ticks. It also places two cable blocks above the controller through the Forge item API. It removes all three blocks, writes a success marker and requests shutdown. Expect `GTIE PASS: monitoring cover`, `GTIE PASS: data cable` and `GTIE PASS: controller smoke`, followed by `BUILD SUCCESSFUL`. A failed test can leave a block behind. Use a new test world for retries. Only the opt-in task adds test classes to the launch classpath. No EULA, server settings or test mod ship in the JAR.
+
+For GUI-001w and GUI-001x require `GTIE PASS: terminal matches tool 254/31/3 with one unloaded sensor` after a real chunk unload. The same terminal must later match the controller at 254/31/3 before unlinking a cable and 255/31/3 after the cut under a filter. Reject a visitor and a revoked owner without sending another page.
+
+For GUI-001s require `GTIE PASS: branch terminal located MK I`. The dedicated container must send the placed controller's position to its owner without increasing the loaded chunk count. No payload may reach a visitor, a revoked owner or a window after the controller unloads.
+
+For [terminal recovery](forge-integration.md#gui-001k-and-net-003f--connecting-a-terminal), require `GTIE PASS: terminal setup, rejoin, private split and repair, cable retry`. Try the far cable before its neighbor. Check that all 256 cable slots remain available and that the same cable binds later. Use a second terminal behind the near cable. Disconnect the cable and require a repair hint only for the owner. A visitor or an owner who loses edit permission gets the generic denial. Check unchanged chunk count, zero message arguments and no window on failure. Rebind the cable and reopen without rebinding the terminal. Verify the wait hint on unload and setup after controller removal. The domain suite also checks both full limits, conflicting reservations and incomplete traversal.
+
+For [NET-003l and NET-003m](forge-integration.md#net-003l-and-net-003m), require `GTIE PASS: early terminal, both protections`. Check the unique cable position, then no address when either face is protected, there are two candidates, a port is closed, ownership differs, or another network reserves the UUID or position. Require `GTIE PASS: extension SOUTH terminal and EAST cable` after the first cable binds. Check both options through the chat serializer, hide each in turn by denying a face and hide the terminal when four offline reservations fill the limit. Neither inspection should bind a block, change EU or load a chunk. With the northern bypass intact the western cable must be offered for rebinding. A split branch must offer no extension even beside the unbound cable. Repeat the existing probe on the chunk boundary while the other chunk is absent.
+
+Require `GTIE PASS: single private closure` for [link loss during use](forge-integration.md#gui-001l-and-net-003g--recovering-an-open-terminal). Test the container check first on cable removal and the sender first on controller unload. Each must revoke the session and deliver one private hint with no arguments. No pages may follow. Check silence for a retired window, visitor, removal, revoked edit rights and distance failure. Repair must leave the old window invalid. Domain checks cover an upstream break without power, two cuts, a bypass, unload and a position claimed by another network.
+
+On the ordinary dedicated smoke, require `GTIE PASS: west cable hint`. The owner tries binding an installed cover before its two cables. For [NET-003p and NET-004j](forge-integration.md#net-003p-and-net-004j) require `GTIE PASS: ordered cable and cover hints`. Check both positions in order from the MK I on the cover and only the first position on the far cable. A protected join or a single remaining slot leaves the cover with only its west face location. Require generic cable advice for a closed input, a foreign owner, a second viable route, one slot or an offline UUID reservation. Verify unchanged bindings, inventory, EU, loaded chunk count and available slots on each attempt. The sensor stays unbound and another player gets a denial without arguments. Have a second simulated network reserve this exact cover UUID and face. Require `GTIE PASS: foreign cover reservation` with no message arguments, no EU debit and unchanged declarations. Release the test reservation, bind the two cables outwards from the selected MK I and retry the same cover. Require a fresh reading after power arrives.
+
+Alongside the tool checks, single-run mode also requires seven `GTIE PASS: assembler` lines before the success marker. `RecipeSmoke` uses literal ore names, GT items and GTIE stacks. It supplies a concrete Basic Electronic Circuit for the transceiver and two Good Integrated Circuits for the processor. It queries the recipe map with full batches, each ingredient short in turn, and at one tier below the required voltage. It expects exactly one match for the full batch and none for the negative cases. Four LV and three MV single-block assemblers run in parallel above spawn at Y=144. The fixture supplies inputs and packets through the GT tile API. It verifies actual output quantities, timing, EU/t, injected minus remaining EU, empty inputs and unchanged selectors. It removes the test machines. Keep the assembler checks concurrent with the chunk unload wait. WorldServer stops ticking tiles after 1200 ticks without players or persistent chunks. Save, restore and migration modes omit these jobs.
+
+For the client check, open each [network output](forge-integration.md#content-001a) in NEI in a disposable Survival world. Verify the Assembler page, ingredients, selector, output count, EU/t and duration. Use the actual GT machine item with metadata 29300 for the controller. In the full pack, also source each ingredient through normal progression, craft the whole network without commands and repeat with GTNL. The isolated tests supply items and do not establish that progression.
+
+For the full-pack Survival check, make the same [network kit](#network-kit) from normally obtained components. Use LV machines for the LV recipes and MV machines for the MV recipes. Account separately for the cost of upstream components, cable losses and controller operation. Verify that one transceiver remains before placing and binding the network.
+
+The cover fixture sends sneaking clicks through Forge's server interaction manager. It places a sensor on the north input face of the controller before injecting EU, checks active/idle and stored EU against the expected tick sequence and denies readings when ownership changes. Single-run mode also uses an MV macerator 48 blocks east of spawn. It checks two distinct faces, duplicate and unauthorized placement, item counts, the cover's I/O permissions, malformed and future data, identity after replacement, an unloaded target and one item returned per GT detach. The timing line reports elapsed nanoseconds for successful controller readings only. It does not measure server TPS or multiple networks.
+
+Cable checks use the internal controller operation and two Forge fake players. They exercise ownership, dimension, reciprocal faces, a duplicated UUID, bad or future NBT, a gap, removal and explicit rejoin. A lookup 16,384 blocks away must reject the target, leave its chunk unloaded and preserve the loaded chunk count. These checks cover the internal binding path, including during save and restore.
+
+In single-run mode also expect `GTIE PASS: server polling` and `GTIE PASS: tool authorization`. A separate fixture uses two Forge fake players and `ItemInWorldManager.activateBlockOrUseItem`, including the Forge event bus and held stack copies. It checks selection, diagnostics, cooldown, edit and range denial, protected interactions, explicit split/rejoin and replacement of the controller. The fixture straddles the eastern edge of the spawn area in the disposable world. The terminal stays in the last chunk whose center is within 128 blocks of spawn. The macerator is in the next chunk. The fixture requests a normal unload of the far cable chunk and checks that a binding attempt leaves that chunk absent. Hodgepodge 2.7.216 may protect newly generated terrain for 600 ticks. Waits vary by world. One run took 547 additional ticks. The fixture allows up to 640 additional ticks for the actual Forge unload event and requires a matching load event on restoration. Only the test fixture explicitly reloads the chunk to verify identity and automatic rejoin. The fake player does not keep the machine chunk loaded across autosaves. From the rejoin at fixture step 53, both test profiles hold the already loaded chunk with a Forge ticket through the controller switches, ownership checks and any BQ sequence. Verify that the original cable remains live at step 65. Release the ticket before requesting the real unload at step 79. After the load event and cold identity checks the repair fixture takes a separate ticket to prevent eviction during autosaves. The fixture clears the far blocks and releases the ticket before starting the replacement controller. Do not use a production world. Real networked players and third-party claims require further tests.
+
+For NET-002c check the server’s `GTIE PASS: read-only` results on the covered MK I. At 15 EU expect low power, at 16 ready, after the paid tick running at 0, then disabled at 128. Changing the owner must yield denial without EU. Restoring ownership and power must report 112 EU. Every click must leave the charge and work flags unchanged. A bare macerator retains the ordinary idle diagnostic.
+
+For NET-002d/e check the tool reply after Minecraft chat serialization. The same sequence must report reserves of 0, 1, 0 and 8 ticks. At 8064 EU expect 504 ticks and no space warning. At 8192 EU expect 512 ticks and a shortfall of 128 EU. After cold restore at 8176 EU require 511 ticks, a locked input hint and a shortfall of 112 EU. Denied and unverified controllers must expose no hints. Recheck charge, work flags and the input lock after inspection.
+
+For [NET-004i](forge-integration.md#net-004i), verify exact stored and maximum EU on the idle cover at age 97, the original snapshot at 100 and no reading at 101. Also check denial after an ownership change, lack of power and a split. In quest mode require `GTIE PASS: active cover sample` during the quartz recipe. Inspecting either state must leave the sample and both EU balances unchanged.
+
+For [NET-003o](forge-integration.md#net-003o), require `GTIE PASS: EAST cover offered`. Probe the second cable with a west-facing cover on the machine to its east. Confirm the chat codec preserves the option. Hide it when the west face is denied, the host changes owner or an offline declaration reserves the sensor. Verify no change to EU, chunk count, sensor identity or binding.
+
+For [NET-003s and NET-003t](forge-integration.md#net-003s-and-net-003t), require `GTIE PASS: ordered terminal hints and unselected lookup`. Before selection, a fresh owner gets the MK I address through one unbound cable. Denial, competing cables, closed ports, a foreign owner or an offline identity reservation hide it. After selection, check both addresses from the MK I outwards. A protected first join, closed input, foreign first cable, competing route, one free slot or reserved first cable must leave only the local cable address. Check EU, slot counts, unbound nodes and loaded chunks.
+
+For [NET-003q and NET-003r](forge-integration.md#net-003q-and-net-003r), require `GTIE PASS: new cable lookup and MK I options`. Repeat the lookup in one fresh owner session. Check direct and cable-fed paths, two contacts to one MK I, two distinct controllers, denied faces and the last free cable slot. Confirm the east cable option is hidden when the port is blocked or the cable cannot bind. Check unchanged slots, charge, stack and chunk count.
+
+For [NET-003n](forge-integration.md#net-003n), require `GTIE PASS: fresh owner located MK I`. Use another Forge fake player object with the same owner profile and no previous selection. The same coordinates must appear separately at the cable, terminal and cover. Hide them for a visitor, a protected controller or a split. Check the repair restores the hint without selecting the controller. This simulates a fresh tool session only. Keep real login and reconnect in the dedicated server plan.
+
+For NET-004c require `GTIE PASS: owner cover probe`. A repeated click on the covered edge reports idle, then no power when disabled. A visitor receives no state. After disconnecting an upstream cable, inspect the bound cover and require a broken path. Reconnecting the cable must restore the same sensor without a rebind or an extra poll.
+
+For [NET-004h](forge-integration.md#net-004h) require `GTIE PASS: unbound EAST only`. With WEST and NORTH linked, the local center diagnostic must list only the unbound EAST cover. Protect EAST and expect no face names. A visitor must not receive the owner's reading or directions. Check the same live snapshot, loaded chunk count, EU balance and sensor count. An earlier diagnostic on WEST with a conflicting offline reservation must also hide the face.
+
+For [NET-004g](forge-integration.md#net-004g) require `GTIE PASS: linked WEST and NORTH`. Bind a second cover on NORTH and leave EAST unbound. Inspect WEST and round-trip the owner's chat message through the Minecraft serializer. Expect WEST and NORTH only. Denying NORTH must hide it, denying WEST or using a visitor must disclose no faces. Detach NORTH and verify only WEST remains. Compare the original sample, charge, sensor count and loaded chunks before and after each probe.
+
+For NET-004d require `GTIE PASS: cover age`. The fixture defers this network’s polls before the chunk unload. Age 100 still gives IDLE. At 101 the owner gets only the age, a visitor gets no details, and the click leaves EU and the sample time unchanged. Require a fresh sample at 102 and an ordinary IDLE response on the next tool check.
+
+For NET-003e require `GTIE PASS: sensor located removed upstream cable`. Unbind the cable near the MK I and inspect the still-bound cover beyond the second cable. Only the owner should get the first cable’s X Y Z. Reconnect and verify the original sensor reports IDLE. The domain tests cover bypass and unload without a repair hint.
+
+For NET-004e require `GTIE PASS: cover detected 1 EU shortfall`. The first 15 EU cannot run the MK I. A probe at the cover must report 1 EU missing. Another 113 EU brings the total supply to 128 EU. After a live reading, disable the MK I with charge remaining. Repeat the probe and require only the instruction to enable it. At both stops verify visitor denial, binding identity and unchanged charge.
+
+For NET-003d require three `GTIE PASS: MK I free slots` lines. Check 256/32/4 on first selection, 254/32/4 after cover removal and 254/31/3 with the far cable and sensor unloaded. Verify no chunk load during the query and no counts in the visitor’s denial.
+
+For GUI-001q/r require `GTIE PASS: private empty NORTH`. Filter the empty macerator by exact position and NORTH face. Switch to Lowest charge for both covers. For GUI-001u select Nearest first and require `GTIE PASS: private nearest` with WEST still before NORTH. Reject a visitor and an early query. Require unchanged controller and machine EU and loaded chunk count. Disconnect both branches, replay Nearest first and verify zero matches without a new acknowledgement. Switch to Lowest charge and verify that both disconnected readings stay hidden.
+
+For GUI-001o require `GTIE PASS: two cable breaks` and `GTIE PASS: private WEST break query`. On one host isolate the NORTH and WEST covers by disconnecting different cables in separate completed traversals. Select the WEST break. Reject a visitor, an early query and a replay. Only WEST should match, with no EU or chunk count change. Repair WEST and require zero matches at its cable address. Clearing the address in Cable break must still find NORTH. Revoking access must close the next window before acknowledging a break query.
+
+For GUI-001y reject a visitor, then require the owner’s 2+ covers query to return WEST with live telemetry and NORTH with a cable break and no EU. Narrow to WEST, manually unlink NORTH and confirm the same query becomes empty with WEST still connected. Require `GTIE PASS: shared covers WEST live`. For NET-004r verify the MK I selection through the chat codec. Expect one host and one extra slot before unlinking, no shared-slot hint afterwards, then 31 hosts and one extra slot at capacity with 30 unloaded sensors.
+
+For [NET-003i and NET-003j](forge-integration.md#net-003i-and-net-003j) require `GTIE PASS: cable junction NORTH WEST EAST` and `GTIE PASS: cable unload, hidden ports`. Check the serialized chat components. For NET-003k verify the neighbor types in the decoded chat. The far cable must report data cables to the north and west and a monitoring cover to the east. The near cable must identify the controller to the west. Deny EAST on both cables and require only NORTH with no route. Deny NORTH alone and require WEST and EAST with the route WEST. Cut and restore the direct path and require WEST → NORTH → WEST. On chunk unload the near cable must see only the MK I, or no visible connections if WEST is protected. After rejoin, replace the eastern machine with one without a cover and connect the branch terminal to the south of the far cable. Cutting the direct path must leave only SOUTH alongside the original repair location. Removing the branch after repair must leave only WEST. Preserve the sample, loaded chunk count and EU during inspection.
+
+For NET-003c and NET-003h require `GTIE PASS: owner probe` and `GTIE PASS: downstream cable located upstream break`. Inspect the far cable with the selected tool, unbind the near cable and inspect the far one again. The owner should see the path change from intact to split and back after reconnecting the near cable. Require the near cable's exact coordinates on the split without an EU debit or a chunk load. Check the same far binding and UUID, no status or coordinates for a visitor and an intact path on the rejoined terminal.
+
+Expect `GTIE PASS: terminal container` in single-run mode. ModularUI2 skips fake players in `GuiManager.open`, so the test constructs the actual server container directly. It checks no inventory slots, denied wire openings and foreign access, live macerator EU, power loss, duplicate updates, exact eight-block range, edit permission loss, terminal unload/rejoin and controller removal. With `-PgtieSmoke=quests` also require `GTIE PASS: terminal break location` for the missing cable two blocks upstream from the sensor. The domain suite covers 0, 17 and 32 rows, stale values, the four-terminal cap, request replay, malformed fields and payload bounds.
+
+For a client test, bind an owned terminal beside the MK I or a cable. Right-click with an empty hand, compare the coordinates, covered face and EU with the host, check empty and offline rows, navigate forward and back across 17 sensors, disable the MK I and move beyond eight blocks. Verify other players cannot obtain telemetry. Repeat with claims and the full pack. Dedicated fake players alone cannot verify the network transport, client rendering or multiplayer behavior.
+
+For GUI-001b, expect `GTIE PASS: coordinate and state query after four ticks` from the single-run server. A query combining actual machine coordinates and NO_POWER must be rejected in the same tick and the next three ticks, then acknowledged once on the fourth tick as power drops. For GUI-001i/j require `GTIE PASS: private WEST break query` when a combined address, face and missing-reading query locates an upstream break. Check denial for another viewer and permanent closure after the owner loses edit permission. The domain runner also checks all 256 selector values, negative coordinates, filtering before pagination, state changes, malformed requests, coalesced edits and interrupted updates.
+
+In an isolated client, find a position from page two by typing its X coordinate. Cycle the state filter in both directions, check a matching and a nonmatching state, then reset. Hover over status text in EN/RU/DE. With [polling deferred past 100 ticks](#delaying-sensor-polling) and updates still flowing, expect STALE and no EU. Separately [interrupt terminal updates](#interrupting-terminal-updates) for over five seconds. Expect the connection warning with no old rows, then a fresh page on recovery. Test against a dedicated multiplayer server separately.
+
+The polling fixture links an MK I to an MV macerator through two cables crossing a chunk boundary. The west edge of the top face selects the covered side hidden by the cable. The owner binds through the Configuration Tool. Check that the network reports the actual macerator capacity and EU, refuses the second player and drops old values on disconnect or power loss. The test changes the owner, replaces the sensor, unloads and reloads the cable and machine chunk and removes the host. The test keeps the chunk absent across a retry, then changes the returning cable ports and the GT host owner. Both must stay offline until corrected. Expect fresh polling without a tool click after the exact identities return. A replacement machine needs a new explicit binding. The final fixture calls the controller unload callback before breaking the block and verifies reservation release and invalidation of the old tool selection.
+
+`bash test.sh` also exercises a shared queue of 97 simulated networks with 194 sensors, duplicate and missed submissions, a stopped server and a sensor that throws. Check that the 64-slot global cap, two-slot network cap and age boundary at 100/101 ticks hold. This stress test covers domain behavior only.
+
+`NetworkSavedDataTest` uses Minecraft NBT and a temporary save directory. It checks cold decode, rejected duplicate UUIDs and positions, unsupported schemas, wrong field and list types, and a truncated file. Minecraft logs the expected bad input during these negative tests. The damaged file must remain byte-identical after `MapStorage.saveAllData`. The single-run fixture also copies only the root identity into another MK I. It must refuse input and configuration without disturbing the original. Check that the far cable and cover remain declared but offline during chunk unload, and that root removal releases its reservations.
+
+For a real stop and restart, use two successive launches in the same test directory with the same mod version. After `save`, archive the stopped world and UUID files and run `restore` on a disposable copy.
+
+```sh
+gradle --console=plain runServer -PgtieSmoke=save
+gradle --console=plain runServer -PgtieSmoke=restore
+```
+
+Plain `save` also simulates stale offline UUIDs at the first cable, terminal and macerator cover. It reads the mismatched declarations back from disk before exercising [owner recovery](forge-integration.md#repairing-an-offline-link) through Forge with a fake player. Require `GTIE PASS: owner confirmed stale cable and terminal, five declarations, 8176 EU` and `GTIE PASS: owner recovered DOWN cover`. The first use must leave each reservation intact. A stray confirmation on the repaired cable must keep it connected. A stray confirmation on the north cover must leave both faces unchanged. Confirm on the lower edge to reconnect the bottom cover. After shutdown check all five declarations and the cold rejoin below. The restore fixture removes the test network at the end. Its final file must contain an empty v1 list.
+
+In the same run, verify that a saved terminal at the cable site and a saved cable at the terminal site are both read back before repair. A confirmation on the wrong block must leave both declarations intact. Recover the cable first (253 cable and four terminal slots free), then the terminal. Require `GTIE PASS: offline terminal to cable and cable to terminal, 254/3 free, 8176 EU`. The next registry read must retain the two installed UUIDs and neither obsolete one. Check that the macerator rejoins through the repaired cable on `restore`.
+
+Require `GTIE PASS: missing links, terminal slots 0/1/0, cable and DOWN only, 8176 EU`. The fake owner tries to bind another placed terminal at capacity. The tool locates a saved link at a loaded air block. Check refusal for an unloaded site, a foreign actor, a missed click on a live terminal and a site filled after preview. Confirm the release, read the registry back from disk and connect the new terminal. Repeat at the gap for a cable and the bottom cover of a missing host. Its north cover must remain reserved. The fixture removes its test links before the five-node restart check.
+
+On the intact macerator check that a full MK I identifies a vacant cover face without changing membership. Save the stale NORTH declaration, keep DOWN connected and use the top face's north edge. Check cancellation on a missed click, denied edit, ownership change, newly installed cover and replaced declaration with the same UUID. Require `GTIE PASS: bare NORTH released, live DOWN retained, 30 to 31 free sensors, 8176 EU`. Verify five declarations on disk and a new macerator reading after restart.
+
+Next, read back an offline cable reservation at the macerator. Inspect DOWN via the lower edge. Confirming on NORTH or losing edit access to NORTH must keep the old reservation and both installed covers. Confirm on DOWN with access restored. Require `GTIE PASS: offline cable to macerator DOWN, NORTH preserved, 254/31 free, 8176 EU`. The registry must contain the five live identities and exclude the former cable. Check the new sample on restart. Domain tests cover both previous device types and a sensor limit reached between clicks.
+
+Leave the cable and terminal in place and save one obsolete Monitoring Cover for each site. Check the tool names NORTH at the cable and EAST at the terminal. Deny NORTH between the two clicks and require cancellation with both reservations intact. Restore access and confirm both separately. Require `GTIE PASS: former NORTH to cable and EAST to terminal, 29/30/31 free sensors, 8176 EU`. Read back five identities without the obsolete covers. Domain tests exercise every orientation, an additional reservation from the same or another network and a cover that returns before confirmation.
+
+On a second MV Macerator with 128 test EU and no covers, simulate an old terminal occupying the last slot. The tool should locate the machine. Replace it between clicks, deny NORTH, change its owner and add a WEST cover in separate attempts. Each must cancel. Confirm again on the unchanged bare host, bind the waiting terminal, then check the old cable case. Require `GTIE PASS: bare machine retained 128 EU, terminal slots 0/1/0, cable released, five links`. Verify both obsolete links are absent from disk and the original five members rejoin on restart.
+
+Simulate a move by saving the macerator's DOWN cover at its former coordinates in the registry while the installed cover retains its ID. Preview the move with the Configuration Tool. Occupy the old site between clicks, then deny one edit face in a separate attempt. Each cancellation must preserve the original offline entry. Confirm from the lower edge of the new host with both sites accessible. Require `GTIE PASS: moved macerator, same DOWN UUID, 31 free sensors, 8176 EU`. Check the registry on disk, then the new reading after restart. Domain checks also cover a changed feed, a competing reservation and a full network.
+
+For a separate integrated Survival check, start from a stopped copy of the repaired network. Record the installed cover ID, connections and 11 BQ timestamps. [Remove the macerator](#safe-equipment-removal) with a steel wrench, finishing the break while standing. Collect the drop and place that stack with the same face against the MK I. Verify the old slot was released and the macerator starts empty. Simulate a stale save by restoring only the old sensor declaration in the copy. Require a localized preview and confirmation, then check the actual machine reading after a paid tick and again after restart. Compare both saves for a single cover and machine, the same sensor UUID, no loose copies and unchanged quest timestamps.
+
+The first process leaves the machine disabled with 8176 EU and records the IDs of the MK I, its unbound input cover, both cables, the terminal and the bound monitoring cover on the MV macerator. The second must find exactly five declared members offline before the first tick. Check that the disabled controller accepts no EU, the old reading is absent and the owner and all six IDs survive. Before enabling, inspect the MK I with the tool. Require disabled and 8176 EU with the declaration still offline and input locked. On the first enabled tick expect 8160 EU, a connected path and an owner-only macerator reading from the current tick without using the tool.
+
+The plain `save` run also backs up the five declarations, removes the old MK I normally, restores just the test registry and places a fresh MK I. Require zero inherited EU, locked input before the first tick, cancellation on a neighboring terminal and denial after an owner change. After confirmation, all five nodes must rejoin. The fixture supplies 64 MV packets and checks 8176 EU and a fresh macerator reading. It reinstalls the separate diagnostic cover and records its new UUID. Require `GTIE PASS: replacement MK I`. Cold `restore` must match the original network UUID and verify the installed devices again.
+
+For interrupted writes use a separate process on a copy of a populated registry. Keep an independent hash of the stopped backup. Interrupt a dirty save after gzip output starts and before the atomic move. Require a byte-identical published file and all prior nodes offline on cold decode. In another copy force a short write, check that the change remains pending, remove the fault and save again. Verify that only the intended edit survives restart. Never perform these fault tests on a live world.
+
+For the reobfuscated JAR on [GTNH with GTNL](#gtnh-290-with-gtnl), use a separate disposable copy after [pack initialization](#keeping-the-mv-chapter-after-startup). On this test fixture only, stage the five smoke declarations at spawn, preserving relative positions and IDs. The controller and sensor stay offline. Use console test blocks for the cables and terminal. Removing a terminal with the wrong owner must leave the registry byte-identical. Place its matching counterpart and both cables. Remove just the far cable, save and stop. Back up and restart a verified copy. Remove the matching terminal and save again. Compare the exact remaining records (5 → 4 → 3), chunk tiles, quest database, defaults and original hashes after each stop. This checks permission matching on removal and persistence through Forge. It cannot demonstrate a player login, natural crafting or a working GT power route.
+
+For a separate migration check, while stopped, make a disposable copy of the smoke world immediately after `save` and keep the fixture UUID files. Run `restore` on the original test fixture first. In the disposable copy only, move `data/gtie_networks.dat` aside, retain the v1 tiles and use that copy as the isolated smoke world. Run `gradle --console=plain runServer -PgtieSmoke=migrate`. The task refuses a present registry. Cold inspection must return unavailable without creating a root. On enable it must create only the matching root, leave existing nodes unclaimed, reject a foreign binding, accept the owner's explicit path and deliver a fresh reading. This simulates pre-registry v1 data. Never remove a registry from a real world. Crash recovery and migration from actual historic pack saves require separate backed-up tests.
+
+The domain suite also checks sensor-first recovery, missing and cancelled submissions, failures, retry timing and independent limits with 17 networks and 272 offline cables.
+
+## Network kit
+
+Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. The kit modes run without BetterQuesting.
+
+1. Start with no world at `run/gtie-smoke/gtie-smoke`. Run `gradle --console=plain runServer -PgtieSmoke=kit`. The fixture places four LV and three MV Assemblers at Y=144 above spawn. It supplies non-GTIE ingredients, selector settings and native voltage packets through GT's tile API. No player mines the materials or wires the machines.
+2. The first two machines run four transceiver and three processor batches concurrently. The remaining five receive only the intermediates extracted from the first two machines. Each working tick must debit the specified EU and every batch must increase its output at the expected tick. Require seven `GTIE PASS: assembler` lines, `GTIE PASS: network kit`, `GTIE PASS: controller smoke kit` and a successful shutdown. The two stages must finish before the empty world's 1200-tick pause.
+3. Preserve the stopped world with its `gtie-kit.passed` record of the seven remaining EU balances. Run `gradle --console=plain runServer -PgtieSmoke=kit-verify` on a disposable copy. On ticks 1 and 25 the test checks the saved machines without placing blocks, filling slots or injecting packets. Require `GTIE PASS: restored kit` and a successful shutdown. Move the world aside before other smoke modes.
+
+| Tier | Batches | Energy spent |
+| --- | --- | ---: |
+| LV | 4 transceiver, 1 cable, 1 cover, 1 tool | 22,800 EU |
+| MV | 3 processor, 1 controller, 1 terminal | 144,000 EU |
+
+Expect eight Data Cables, one Monitoring Cover, one Configuration Tool, one MK I controller (GT metadata 29300), one terminal and one spare transceiver. The processor output and all consumable inputs must be empty. Selector slots retain 11 and 12 with count zero. Check all remaining slots for unexpected items.
+
+For negative controls, try `kit` on an existing world and `kit-verify` on an unmarked test world. Both must fail before launch. On a separate copy of a successful kit, reduce only the cable output from eight to seven. Verification must fail on the cable slot without creating a new `controller.passed`. Never modify a real save for this test.
+
+## Deploying a crafted kit
+
+Preserve the stopped [network kit](#network-kit). Put a disposable copy with its `gtie-kit.passed` in the isolated server's world directory. Check the loopback port and run `gradle --console=plain runServer -PgtieSmoke=kit-deploy`. This consumes five Assembler outputs. Start from a new copy for every attempt, including after a failure.
+
+1. Require both inventory and EU checks before extraction. The owner places the MK I, one cable and the terminal on supplied supports. The Monitoring Cover goes on the south face of the MV Assembler that made the terminal. The spare transceiver stays in its LV Assembler.
+2. A second Forge fake player must fail to select the MK I with the crafted tool. The owner uses the same tool to select the controller and bind the cable, sensor and terminal. Both players use Survival interaction managers. Only the owner may read the server container.
+3. Start without power. Supply a lithium cell with 2814 EU to an adjacent MV battery buffer. Expect a fresh idle reading, no values after unbinding the cable and fresh values after rebinding it. Five 128 EU packets buy 40 active ticks. Require five subsequent ticks without readings, 0 EU in the MK I, 2122 EU in the buffer and an empty cell. The owner retains seven cables and the tool. The visitor retains nothing.
+
+Require `GTIE PASS: restored kit`, `GTIE PASS: deployed crafted kit`, `GTIE PASS: controller smoke kit-deploy` and successful shutdown. Gradle then renames the balance record to `gtie-kit-deployed.passed`. A second deployment on this world must fail before launch. On a separate copy with only seven cables in the output, expect failure before extraction. Move stopped worlds aside before other tests.
+
+The fixture transfers stacks directly into the owner's inventory and supplies the supports, buffer and cell. It exercises Forge interactions and the server side of ModularUI2. Test resource acquisition, inventory transfers through a GUI and connected players separately.
+
+## Restarting a deployed kit
+
+Preserve the stopped [deployment](#deploying-a-crafted-kit) and put a disposable copy in the isolated server's world directory. Check the loopback port and run `gradle --console=plain runServer -PgtieSmoke=kit-restart`. The copy must include `gtie-kit-deployed.passed` and its own `data/gtie_networks.dat`. Never replace a missing registry or marker to make this test run.
+
+1. Before the first tick, match the controller, cable, terminal and south cover to four offline declarations with the original owner. The MK I must be empty and refuse input. No terminal session or cached reading may survive. Verify all seven Assembler inventories and EU balances.
+2. Without using a tool or binding API, require all four members to rejoin by tick 25. Open one owner container and keep it open. The single sensor row must have no values while the MK I has no power. A visitor must be unable to open a session or read the sensor.
+3. At tick 29 the fixture transfers the spent cell to the owner's inventory and inserts one lithium cell with 134 EU. The existing MV buffer starts at 2122 EU, gains 132 EU and spends 130 EU to deliver a single 128 V packet. Require eight 16 EU debits and a current Assembler reading on each active tick. The terminal must deliver two live pages at four-tick intervals, then hide the values again. Require five stopped ticks, two spent cells, 2124 EU in the buffer and unchanged Assembler slots and EU.
+
+Require `GTIE PASS: cold kit`, `GTIE PASS: restarted kit`, `GTIE PASS: controller smoke kit-restart` and successful shutdown. Gradle moves the balance record to `gtie-kit-restarted.passed`. Compare the stopped world's registry and tile UUIDs with the source. Move the test world aside after each attempt. The battery swap uses GT inventory methods. This checks server behavior with Forge fake players and a server container. Real client transfers and multiplayer remain separate checks.
+
+For negative controls, try a kit awaiting deployment and a previously restarted copy. Gradle must reject both before launching Minecraft. On another disposable copy only, change one bit of the sensor's saved registry UUID while retaining the original cover. The fixture must report the mismatch before the first tick without marking success. This checks the fixture's identity comparison. It does not exercise crash recovery.
+
+## Physical MV power
+
+Check the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and the free loopback port. Run `gradle --console=plain runServer -PgtieSmoke=power` with no world at `run/gtie-smoke/gtie-smoke`. The fixture supplies the GT components and a charged cell. It leaves the circuit in the stopped test world. Move that world aside before any other run. Reusing an existing world must fail before Minecraft starts.
+
+1. The MV 1x1 battery buffer faces the MK I across a one-block gap. In 21 discharges the lithium cell spends 2814 EU and the buffer accumulates 2772 EU. The MK I must remain empty with no reading from the MV macerator directly above it.
+2. Place a single 1x insulated copper cable in the gap. Verify the [GT5 losses](forge-integration.md#net-002b) and each 16 EU debit against the two live stores on every tick. Remove the cable after three packets. The 378 EU delivered must buy 23 active ticks and leave 10 EU. Require five consecutive stopped ticks with `NO_POWER` and no reading.
+3. Replace the cable. Require fresh, current-tick macerator readings on recovery. Two more packets buy another 16 active ticks. At the second stop the buffer must retain 2122 EU, the MK I 6 EU and the sensor no reading.
+
+Check the [MK I meter](forge-integration.md#measuring-mk-i-power) on this line. After the third delivery and third paid tick expect 378 EU received and 48 EU spent. With copper removed, observe 0 EU received and 320 EU spent over a full window while the controller still runs. Require 252 EU received after reconnection. The owner's tool must match the controller and leave both balances intact. The `power` profile checks the meter in server code. Check the tool separately in a Survival session.
+
+A second line uses another cell charged to 2814 EU and one metre of copper. Connect both ends through GT before either machine ticks and leave the line intact. It must finish at 2122 EU in the buffer and 6 EU in the MK I without a restart. Writing connection bits with `setblock` can leave a new line idle until reload. Use real GT placement and connection calls to test startup.
+
+Expect `GTIE PASS: wired before first tick`, `GTIE PASS: physical MV power`, `GTIE PASS: controller smoke power`, shutdown and a successful build. The timing line samples Minecraft's `tickTimeArray` from the first discharge through the second stop. It includes world processing and excludes the Forge end-of-tick callbacks. Use it to describe the test run only. Profile sustained player load separately. Keep the ordinary direct-input smoke for packet rejection, capacity and ownership checks.
+
+## BetterQuesting tasks
+
+Use the isolated loopback setup above. Start with no world directory at `run/gtie-smoke/gtie-smoke`. Preserve any previous fixture separately while the server is stopped. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quests`. This regenerates the catalog, adds the pinned BQ dev JAR to the test server and runs the single-run checks. The `quests`, `quest-save`, `quest-merge`, `quest-party`, `quest-invite` and `quest-receipt` modes need Python on the server launch path. Normal smoke and production launches do not require BQ.
+
+Expect twelve `GTIE PASS: BQ` lines covering the [seven mapped stacks and five network events](questbook.md#quest-001a), seven Assembler passes, the controller success marker and a clean shutdown. `QuestSmoke` uses BQ's JSON to NBT conversion, task registry and an independent `QuestDatabase`. It checks icons, counts, prerequisite references and non-consuming detection using a Forge fake player. A different GT machine and short stacks must fail.
+
+`GTIE PASS: BQ network.power` requires a real server tick and the owner's completed controller retrieval. The fixture redirects the power listener to the detached database and calls BQ's update on detected prerequisites after the first debit. That first debit and manual Detect must leave the task incomplete. Reject a second UUID with the same prerequisite and a global quest. Check repeated paid ticks and reset the test task before checking an empty buffer, 15 EU, a disabled controller and a foreign tile owner. Verify the exact 16 EU debit, completion after recovery, the task NBT round trip and BQ quest update.
+
+`GTIE PASS: BQ network.connect` follows the two-cable macerator in `ToolSmoke`. Only the two fake players' prerequisites are seeded in the detached database. Each missing prerequisite must block credit. Check manual detection and foreign credit, then require a live reading. Reset the task before testing a split, changed owner, explicit unbind, cover replacement, disabled MK I and host replacement. Reset it again after the actual unload event and wait with the chunk absent. Verify that altered ports and a foreign owner prevent rejoin. Repeated valid observations must leave a single owner in the task's NBT.
+
+`GTIE PASS: BQ network.telemetry` uses the same owner's connection and a seeded terminal prerequisite. The fixture constructs a real ModularUI server container for a fake player and captures encoded pages locally. Run one quartz block through the covered MV macerator with 128 V packets. Verify four Nether Quartz dusts, consumed inputs and net EU. Observe ACTIVE with the stored EU and capacity, filter the row out and restore it during processing. The first subsequent IDLE page after output must trigger one owner event. A repeated page must add none. Reject manual Detect, another UUID and either missing prerequisite. This fixture does not exercise a client connection.
+
+`GTIE PASS: BQ network.diagnose` follows that recipe in the same network. Unbind a cable, hide the split with the IDLE filter and reconnect. No event may fire. Then remove the actual block, send a verified DISCONNECTED row with blank EU to the owner and close the test window. Place a cable with a new UUID and bind it with the configuration tool. Check DISCONNECTED before binding, WAITING immediately after and a fresh IDLE reading before completion. Deny manual, foreign and missing-prerequisite claims, restore the original telemetry progress from BQ NBT and check one owner event.
+
+`GTIE PASS: BQ network.expand` extends the repaired branch with seven MV macerators. Check that the terminal shows eight sensors on seven machines without credit. Attach the ninth cover on the eighth machine. Require fresh telemetry and completed diagnosis. Change one host owner between samples to check that cached readings alone cannot qualify. Reset the task, disconnect the eighth host and restore the branch with the controller disabled. Only the powered recovery may complete the task again. Check a single owner in task NBT. Detach the eight temporary covers before removing the branch and verify that the original sensor remains. Direct block removal skips the GT `getDrops` hook.
+
+Check that the saved quest database, lines and player progress are empty and run ordinary smoke without BQ. Live unlocks, quest screens, provenance, teams and rewards need separate tests.
+
+For a separate development client check, use the [prepared chapter](questbook.md#quest-001c) from an otherwise empty BQ database. Load the twelve quests and the network line into separate quest and line databases. Require the same twelve IDs in both. After each EN/RU/DE resource reload, require both UUID keys to resolve and compare `QuestTranslation.translateQuestName` and `translateQuestDescription` with the original catalog. Verify all fifteen prerequisite links and resolve all five event tasks' `getUnlocalisedName()` with `QuestTranslation.translate` in all three languages. Resolve the two line keys with `QuestTranslation.translateQuestLineName` and `translateQuestLineDescription` and compare them with the title and tier in `chapters.tsv`. Do not copy the staging directory over any world's defaults.
+
+## Live BetterQuesting restart
+
+Use the same isolated server settings. Start with no world folder, back up any previous fixture while stopped and keep the same working directory and mod version for all three runs. Copy each snapshot only after a successful shutdown.
+
+```sh
+set -e
+snapshots=$(mktemp -d)
+world=run/gtie-smoke/gtie-smoke
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-save
+cp -R "$world" "$snapshots/saved"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-restore
+cp -R "$world" "$snapshots/restored"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-verify
+python3 tools/check_quest_telemetry.py "$snapshots/saved" "$snapshots/restored" "$world"
+```
+
+1. The first command requires a new world and empty live BQ registries. Check one line with twelve quests, fifteen prerequisite links and edit mode off. The fake owner uses Detect with non-consuming inventory stacks. An early controller and a debit before the controller retrieval must fail. Six retrievals and the next paid tick should unlock connection. BQ must save seven completions for one UUID. Keep the disabled controller, cables, terminal, macerator and the fixture identity files for the second launch.
+2. Restore requires the successful save marker inside the test world and the BQ database and progress directory. It does not run the generator. Require seven task and quest completions before enabling the controller. A fresh cable sample must complete connection. Telemetry must remain locked until the terminal retrieval and remain locked for another UUID. Expect the automatic cold rejoin marker and a clean shutdown.
+3. During restore, require the same physical macerator and its DOWN sensor in the owner's server terminal. The fake stranger at the same distance must be denied. Process one quartz block into four Nether Quartz dusts using 128 V packets through the GT API. Check net EU and duration at recipe completion and the MK I debit on each tick. Hide the ACTIVE row, restore it during processing and wait for IDLE after output. Only the owner earns telemetry. A repeated page must preserve the completion time. The terminal timing measures local send and decode including the server observation, excluding network transport and client rendering.
+4. `quest-verify` reloads the saved BQ registries without importing or running the recipe again. Require ten owner tasks and completions. Diagnosis should be unlocked and incomplete. Expansion stays locked. The read-only script compares settings, definitions, line membership and player records by UUID. Only connection, terminal and telemetry may change on restore. Verification must preserve all progress including timestamps.
+5. On stopped copies, try `quest-verify` before the successful restore and `quest-restore` again after it. Both must fail before Minecraft launches and preserve the world byte for byte. A repeated save or restore without a matching save marker must also fail.
+
+`QuestWorldSmoke` uses the registered listeners. It registers a quest cache for the Forge fake player and invokes BQ's `IQuest.update` after checking unlock, submission and task completion, following the passive check in `EventHandler.onLivingUpdate`. This does not exercise real login, client synchronization, the automatic check interval or a party. Use fresh worlds for independent tests. Never run these modes on a production save.
+
+### Live cable diagnosis
+
+Use two copies of the same successful `quest-save` to compare telemetry alone with telemetry followed by a repair. After the three launches above, keep the same fixture UUID files in the working directory. Move the stopped control aside and restore the seven-completion snapshot into the empty location.
+
+```sh
+mv "$world" "$snapshots/control"
+cp -R "$snapshots/saved" "$world"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-repair
+cp -R "$world" "$snapshots/repaired"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-repair-verify
+python3 tools/check_quest_telemetry.py --repair "$snapshots/saved" "$snapshots/repaired" "$world"
+```
+
+1. Require the ten telemetry completions first. Manual Detect must leave diagnosis incomplete. The owner selects the powered MK I with the Configuration Tool, unbinds the first vertical cable and filters the terminal to IDLE. The disconnected row must be hidden. Rebinding and polling must leave diagnosis incomplete.
+2. Remove the connected cable block. Check that only the owner can open the terminal and see the original macerator's DOWN face as DISCONNECTED with no EU values. Close the window. The replacement cable must have a new UUID and stay disconnected until explicitly bound. WAITING must give no credit. Require a fresh IDLE reading from the original sensor before the owner's task completes. Subsequent polls must preserve its timestamp.
+3. Require eleven owner tasks and completions after restart. Expansion must be unlocked for the owner alone and incomplete. The offline check requires the seven original records unchanged, exactly four new completions and no changes on verification. The control still requires ten. Applying the other branch's verifier or repeating a restore on either finished copy must fail before boot. Compare each stopped copy byte for byte after a rejected launch.
+
+### Live eight-machine expansion
+
+Continue after the repair check above. Preserve the stopped repair world and reuse the original seven-completion save with its matching identity files. Use the same isolated loopback settings. Check the port before each launch. Keep the ten- and eleven-completion controls for comparison.
+
+```sh
+test ! -e "$snapshots/repair-control"
+test ! -e "$snapshots/expanded"
+mv "$world" "$snapshots/repair-control"
+cp -R "$snapshots/saved" "$world"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-expand
+cp -R "$world" "$snapshots/expanded"
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-expand-verify
+python3 tools/check_quest_telemetry.py --expand "$snapshots/saved" "$snapshots/expanded" "$world"
+```
+
+1. Require the same telemetry and repair evidence first. Keep the replacement cable above the controller. The new branch runs north from the MK I. Each of the seven new MV macerators sits one block above its cable. All placements require loaded air blocks. The first new machine also uses its south face next to the replacement cable.
+2. Manual Detect must give no expansion credit. Connect six new hosts and the extra face. Require eight readings from seven positions including the original machine. Bind the last cover and check that binding alone earns nothing. The registered listener must credit only the owner once eight distinct hosts report. Check nine readings, eight positions, the original diagnosis time and a stable expansion time. Remove only the added branch and allow the original sensor to poll again before the normal teardown.
+3. Require twelve owner tasks and completions on verification. The offline check allows exactly five new completions from the original seven, all unclaimed. On stopped copies, check that the telemetry and repair verifiers reject the expansion result, and that the expansion verifier rejects either control and any mixed markers before startup. Confirm the files are unchanged after rejection.
+
+The file check validates saved evidence only. Run the dedicated scenario for physical machine counts and the live listener. CI uses synthetic progress files and does not launch Minecraft.
+
+### Client check of the three solo saves
+
+After the expansion verifier stops, keep its world as the seventh snapshot in the directory used above. Preserve the other six. Run on a graphical display or with Xvfb and software OpenGL.
+
+```sh
+test ! -e "$snapshots/verified"
+cp -R "$world" "$snapshots/verified"
+gradle --no-daemon --console=plain runClient -PgtieQuestClient="$snapshots"
+```
+
+This opt-in test uses `run/gtie-quest-client`. The test loads translations from GTIE itself. The Python suite compares them to the generated `bq-lang` files. Require three `GTIE PASS: BQ client` lines, a fresh `quest-client.passed` file and clean shutdown. The test switches to EN, RU and DE at the main menu and checks the 26 quest and line strings, five event labels and 15 prerequisite links through BQ.
+
+For each language the test reads the chapter from `verified` and loads the owner's progress from `saved`, `restored`, `control`, `repaired`, `repair-control`, `expanded` and `verified` in that order. Reloading `saved` and `verified` again must give 7 and 12 completions in the same detached registry. Check the owner's exact task and quest IDs and absence of credit for the test stranger. On a separate copy replace the expansion row in `verified` with a duplicate of the connection row. Expect failure even though there are still twelve entries. Compare the stopped snapshots before and after the run.
+
+This tests local BQ deserialization and translations. See the [live Survival quest line](#live-survival-quest-line) for the integrated client. Dedicated login and remote synchronization need separate checks.
+
+## Populated BetterQuesting world
+
+This separate test uses synthetic Standard Expansion quests and two Forge fake players. Use the same loopback setup. Preserve previous fixtures while the server is stopped. Start with neither `gtie-smoke` nor `quest-seed` inside the smoke directory. Do not supply an external save.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-seed
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-merge
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-reload
+python3 tools/check_quest_merge.py
+```
+
+1. Seed creates a new, empty test world, adds Orchard before Woodshop and saves two players. The owner has two apples and one of four sticks credited. The other player has one of two apples credited. After clean shutdown Gradle marks the world and moves it to the unused sibling `quest-seed`.
+2. Merge requires a marked seed and an absent destination. It copies the stopped world without following links. Only the copy is launched. Four detached conflict cases must leave their targets unchanged. Expect two original quests and lines on load, followed by one appended network line, seven network completions and an unchanged retry.
+3. Reload requires the merge marker. It must load fourteen quests in three lines without the generator, verify both original players and unlock telemetry after connection and terminal retrieval. The ordinary `quest-restore` mode must refuse this copy. Repeating `quest-merge` with the destination present must also fail before startup.
+4. Run the read-only comparison after shutdown. It indexes saved records by UUID and checks the original definitions, line order, settings, player records and nine network completions for the owner only. Preserve both fixtures before repeating the test.
+
+For a separate development client check, read the stopped copy's `betterquesting/QuestDatabase.json` with BQ's `NBTConverter` into detached quest and line registries at the main menu. After each EN/RU/DE reload verify fourteen quests, the Orchard, Woodshop and Eyes of Industry order, the network translations, five event labels and fifteen prerequisite links.
+
+This covers a populated development save. Test historical GTNH pack backups, real logins, parties and rewards separately. BQ's `ParticipantInfo` skips party sharing for Forge fake players.
+
+## BetterQuesting party ownership
+
+Use the isolated loopback setup above with no connected players and no world directory. Preserve previous test worlds while the server is stopped. These modes use their own save marker. Do not run them on pack saves.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-party
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-party-restore
+python3 tools/check_quest_party.py
+```
+
+1. The machine owner is a BQ member. The other player leads the party. The normal Forge placement fixture supplies the machine owner's UUID. Two synthetic `EntityPlayerMP` instances with distinct profiles participate in BQ. The fixture adds them to the empty server player list only during synchronous retrieval checks and removes them in a `finally` block.
+2. The builder runs Detect against six stacks held by the leader. Require both players to complete each retrieval without consuming the items. After the next paid tick only the builder has the power task and quest. Detect and passing the leader UUID to the listener must both fail to earn credit. The fixture invokes BQ's party sync directly after removing both profiles from the active list. By the save boundary both players must have the power quest with the same timestamp. Only the builder may have the task and controller access.
+3. Restore loads the marked world, parties and progress without staging. Both players qualify for the connection quest. The first fresh cabled reading credits only the builder. Verify the stopped save with the Python command above. Expect eight completed quests for the builder and seven for the leader, including the shared power quest. Run this check before another party sync.
+4. A repeated `quest-party` or a normal `quest-restore` against a party world must fail before boot. Compare the stopped save against a backup after these negative checks.
+
+For a separate client check, load the saved chapter and party into detached registries at the main menu. Use `QuestDatabase.readProgressFromNBT` with merge disabled on the builder, leader and builder files in that order. After each switch ensure no task or quest remains credited to the previous profile. Expect eight completed quests and eight tasks for the builder, seven completed quests and six tasks for the leader. Repeat after each language reload.
+
+This exercises [BQ party semantics](questbook.md#party-progress) with the live database and synthetic server players. It omits network login, the automatic quest update interval, client packets, invitations, membership changes and reward delivery.
+
+## BetterQuesting invitations
+
+Use a fresh disposable loopback world and no connected players. Back up previous fixtures while stopped. Keep the default development reward settings. This test uses BQ's server methods directly with synthetic profiles. The separate test quest offers one paper for detecting an apple. No GTIE quest has a reward.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-invite
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-invite-restore
+python3 tools/check_quest_party.py
+```
+
+1. The controller owner completes seven network quests. Verify one paper after a valid claim, repeated requests and a forced-choice request. The solo guest has a completed transceiver task and one of eight cables. Revoking an invite must preserve both. Accept a new invite, reject its replay and verify that BQ resets the guest's task progress.
+2. BQ syncs on a worker. The test polls for the copied claim flags before removing the guest through `IParty.kickUser`, the membership operation used for leaving. Check claims outside the party and rejoin with a new invitation. At the normal save boundary both players have eight completed quests. Only the owner has machine access and personal task credit.
+3. Before the first powered poll after restart, verify roles, task ownership, timestamps and rejection of repeated claims with empty inventories. After a fresh connection and terminal retrieval expect ten owner completions and eight guest completions. The verifier also rejects missing or ambiguous world markers. Both `quest-party-restore` and a second `quest-invite` must reject this world before boot.
+4. For a separate [claim reset check](questbook.md#invitation-claims), use another disposable world. Give only the solo guest the synthetic completion and claim, with the leader's network quests as sync evidence. Check the guest's completion record, claim flag and item count after accepting. After leaving, repeat the detection and inspect `canClaim` without requesting a second payout. Reopened eligibility blocks one-time reward acceptance.
+
+These checks omit connected clients, invitation packets and real player inventory persistence. Never run them on a pack save.
+
+## BetterQuesting player receipts
+
+Use a fresh disposable loopback world with no connections, default inventory rules and reward sync disabled. These modes register a [test-only paper reward](questbook.md#player-receipt-experiment). After the first command stops, back up the whole world, including the journal files. Use separate copies of that backup for normal restore and rollback. Older fixtures lack the pre-claim snapshot and need a new test world.
+
+```sh
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt
+# Back up the stopped world here.
+gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt-restore
+```
+
+1. The guest detects an apple. A full inventory must block the first claim without reserving the reward. After clearing the test stacks, allow one paper. The builder has seven network completions and no paper quest completion.
+2. Accept the invitation. Check that BQ erased the guest's claim while the paper remained. After sync, leave and detect again. Require BQ basic eligibility and reject ordinary, forced-choice and direct reward retries. On a control with the same UUID but empty player data, the profile check alone must allow a retry and the journal must veto it.
+3. Write and read the guest through Minecraft's player file handler. Repeat the checks on restart, then clone the guest with an empty inventory through the respawn path. The clone must keep the receipt and receive zero paper. The builder can independently earn and save one paper. The test profiles participate in synchronous detection without a network login.
+4. On stopped copies, check that a missing guest file, the wrong restore mode or repeating the first command prevents boot. Restore the original copy before the valid run. Never use pack saves.
+
+### Interrupted delivery and rollback
+
+The save run also interrupts two synthetic claims through the BQ reward callback. One stops after reservation and keeps its earlier player file. The other stops after inventory insertion and saves the resulting player file. Both must remain unclaimed in BQ and reject retries before and after restart. Check the stopped files against these expectations.
+
+| Test profile | Paper count after normal restore | Journal state |
+|---|---:|---|
+| GTIEBefore | 0 | PENDING |
+| GTIEAfter | 1 | PENDING |
+| GTIEReceipt | 1 | ISSUED |
+| GTIEBuilder | 1 | ISSUED |
+
+For a player-only rollback, use a separate stopped copy of the first save at `run/gtie-smoke/gtie-smoke`. Move its `playerdata/00000000-0000-0004-0000-000000000004.dat` aside and copy the world's `gtie-guest-before.dat` to that filename. Leave BQ, the journal and other profiles intact. Run `gradle --no-daemon --console=plain runServer -PgtieSmoke=quest-receipt-rollback`. Only GTIEReceipt changes to zero paper. Its journal must still read ISSUED. The normal restore must reject the rolled-back copy and rollback mode must reject the untouched copy before launch.
+
+## Network sprites and translations
+
+`AssetTest` reads packaged resources on the test classpath. It checks ten distinct 16×16 sprites, cutouts for items and overlays, solid faces for cable and terminal, strict UTF-8, duplicate or empty entries, matching EN/RU/DE key sets and the argument counts used by the diagnostic tool and terminal. `ControllerRegistrationTest` checks the required keys independently, including generated state and face keys.
+
+In a disposable client world, put all seven outputs on the hotbar. Inspect the terminal sides and vents, the data cable, a Monitoring Cover installed on a GT host and two MK I fronts with and without power. Switch EN → RU → DE through full resource reloads. Inspect both atlases for missing sprites, compare the seven display names to each language file and look up every output in NEI. Check the GT machine item at metadata 29300. Repeat the dedicated single run to catch client-only class loading. A clean build alone does not exercise rendering.
