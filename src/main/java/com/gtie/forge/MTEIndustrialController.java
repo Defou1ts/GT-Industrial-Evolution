@@ -153,7 +153,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         // GT can deliver a packet before a newly placed machine's first enabled tick.
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile == null || tile.getWorld() == null || !tile.isServerSide()) return false;
-        NetworkRegistry registry = NetworkSavedData.get(tile.getWorld());
+        NetworkRegistry registry = NetworkSavedData.forController(tile.getWorld(), tile.getOwnerUuid(), null);
         return registry == null || !registry.freeBlock(position(tile));
     }
 
@@ -574,13 +574,21 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
     }
 
+    boolean awaitingIdentity() {
+        return controllerId == null && invalidIdentity == null;
+    }
+
     private void attach(IGregTechTileEntity tile) {
-        if (controllerId == null) {
+        UUID owner = tile.getOwnerUuid();
+        Node identity = controllerId == null ? null : root(tile);
+        NetworkRegistry registry = NetworkSavedData.forController(tile.getWorld(), owner, identity);
+        if (registry == null) return;
+        if (identity == null) {
             controllerId = UUID.randomUUID();
             markDirty();
+            identity = root(tile);
         }
-        NetworkRegistry registry = NetworkSavedData.get(tile.getWorld());
-        network = registry == null ? null : registry.activate(tile.getOwnerUuid(), root(tile));
+        network = registry.activate(owner, identity);
         if (network != null) telemetry = new GtTelemetryAdapter(tile.getWorld(), network.owner());
     }
 

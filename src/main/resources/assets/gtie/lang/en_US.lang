@@ -42,6 +42,7 @@ gtie.diagnostic.missing=No reading at %s (%s) · %s.
 gtie.diagnostic.place_cable=Place a Data Cable at %s and bind it to this MK I.
 gtie.diagnostic.bind_cable=Bind the existing Data Cable at %s to this MK I.
 gtie.power.space=To fit a %s EU packet, free %s EU of buffer space.
+gtie.power.save_wait=This new MK I is waiting for GTIE to save your changes. Leave it enabled and wired. It will retry startup automatically.
 gtie.power.locked=EU input locked. Enable the MK I to reconnect to the network.
 gtie.terminal.mk1.disabled=MK I off · %s EU
 gtie.terminal.mk1.low_power=MK I low power · %s EU

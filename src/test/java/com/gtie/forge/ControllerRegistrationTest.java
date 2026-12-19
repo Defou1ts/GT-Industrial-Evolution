@@ -248,6 +248,7 @@ public final class ControllerRegistrationTest {
             "gtie.power.reserve",
             "gtie.power.flow",
             "gtie.power.space",
+            "gtie.power.save_wait",
             "gtie.power.locked",
             "gtie.terminal.empty",
             "gtie.terminal.page",

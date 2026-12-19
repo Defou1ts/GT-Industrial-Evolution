@@ -42,6 +42,7 @@ gtie.diagnostic.missing=Keine Messwerte bei %s (%s) · %s.
 gtie.diagnostic.place_cable=Platziere ein Datenkabel bei %s und verbinde es mit diesem MK I.
 gtie.diagnostic.bind_cable=Verbinde das vorhandene Datenkabel bei %s mit diesem MK I.
 gtie.power.space=Für ein Paket mit %s EU noch %s EU im Puffer freimachen.
+gtie.power.save_wait=Dieser neue MK I wartet, bis GTIE deine Änderungen gespeichert hat. Lass ihn eingeschaltet und angeschlossen. Er versucht dann automatisch zu starten.
 gtie.power.locked=EU-Eingang gesperrt. MK I zum erneuten Verbinden mit dem Netzwerk einschalten.
 gtie.terminal.mk1.disabled=MK I aus · %s EU
 gtie.terminal.mk1.low_power=MK I zu wenig EU · %s EU

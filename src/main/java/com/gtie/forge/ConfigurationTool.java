@@ -282,6 +282,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (now < session.nextUse) return true;
         session.nextUse = now + INTERVAL;
         if (!editable(player, world, pos, side, stack)) return tell(player, "gtie.tool.denied");
+        if (status == EditStatus.RETRY_PENDING && diagnostic != null
+            && player.getUniqueID()
+                .equals(diagnostic.getOwnerUuid())
+            && diagnostic.getMetaTileEntity() instanceof MTEIndustrialController
+            && ((MTEIndustrialController) diagnostic.getMetaTileEntity()).awaitingIdentity())
+            return tell(player, "gtie.power.save_wait");
         if (diagnostic != null) return diagnose(player, world, diagnostic, pos, side, session);
         return tell(player, status == EditStatus.UNREADABLE ? "gtie.tool.unreadable" : "gtie.tool.unsaved");
     }

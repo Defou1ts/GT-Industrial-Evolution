@@ -113,14 +113,34 @@ public final class NetworkSavedData extends WorldSavedData {
     }
 
     static NetworkRegistry get(World world) {
+        NetworkSavedData data = loadOrCreate(world);
+        return data == null ? null : data.registry;
+    }
+
+    static NetworkRegistry forController(World world, UUID owner, Node identity) {
+        NetworkSavedData data = loadOrCreate(world);
+        return data == null ? null : data.forController(owner, identity);
+    }
+
+    // While a write is outstanding, allow the affected owner to reload an exact root but never create one.
+    NetworkRegistry forController(UUID owner, Node identity) {
+        if (registry == null || owner == null
+            || (owner.getMostSignificantBits() == 0 && owner.getLeastSignificantBits() == 0)) return null;
+        if (saveFailed(owner)
+            && (identity == null || identity.kind != Kind.CONTROLLER || registry.find(owner, identity) == null))
+            return null;
+        return registry;
+    }
+
+    private static NetworkSavedData loadOrCreate(World world) {
         if (world == null || world.isRemote) return null;
         WorldSavedData stored = world.loadItemData(NetworkSavedData.class, KEY);
-        if (stored != null) return stored instanceof NetworkSavedData ? ((NetworkSavedData) stored).registry : null;
+        if (stored != null) return stored instanceof NetworkSavedData ? (NetworkSavedData) stored : null;
         if (!absent(world.getSaveHandler())) return null;
         NetworkSavedData data = new NetworkSavedData(KEY);
         data.registry = new NetworkRegistry(data::changed);
         world.setItemData(KEY, data);
-        return data.registry;
+        return data;
     }
 
     NetworkRegistry registry() {

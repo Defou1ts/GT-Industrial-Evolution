@@ -112,6 +112,42 @@ public class NetworkSavedDataTest {
     }
 
     @Test
+    public void failedSaveAllowsOnlyExactControllerRejoinsForAffectedOwner() throws IOException {
+        NetworkSavedData data = read(fixture());
+        NetworkRegistry registry = data.registry();
+        Path directory = temporary.newFolder()
+            .toPath();
+        Node fresh = new Node(UUID.randomUUID(), Kind.CONTROLLER, new Pos(0, 8, 64, 0), 63);
+        assertNull(new NetworkSavedData(NetworkSavedData.KEY).forController(owner, null));
+        assertNull(data.forController(null, null));
+        assertNull(data.forController(new UUID(0, 0), null));
+        assertTrue(registry.remove(owner, sensor));
+        assertSame(registry, data.forController(owner, null));
+        assertThrows(IOException.class, () -> data.save(directory));
+        data.recordFailure(cancelled::add);
+
+        assertNull(data.forController(owner, null));
+        assertNull(data.forController(owner, fresh));
+        assertNull(data.forController(owner, new Node(controller.id, Kind.CONTROLLER, fresh.pos, 63)));
+        assertNull(data.forController(owner, new Node(fresh.id, Kind.CONTROLLER, controller.pos, 63)));
+        assertNull(data.forController(owner, cable));
+        assertSame(registry, data.forController(UUID.randomUUID(), null));
+        assertSame(
+            registry.find(owner, controller),
+            data.forController(owner, controller)
+                .activate(owner, controller));
+        assertNull(data.forController(owner, null));
+        assertEquals(Collections.singleton(owner), data.save(directory.resolve("network.dat")));
+        assertSame(registry, data.forController(owner, null));
+        assertFalse(registry.freeBlock(controller.pos));
+        assertTrue(registry.freeBlock(fresh.pos));
+        assertNotNull(
+            data.forController(owner, fresh)
+                .activate(owner, fresh));
+        assertNull(registry.activate(owner, fresh));
+    }
+
+    @Test
     public void failuresFollowOnlyChangedOwnersEvenAfterDismantling() throws IOException {
         NetworkSavedData data = read(fixture());
         NetworkRegistry registry = data.registry();
