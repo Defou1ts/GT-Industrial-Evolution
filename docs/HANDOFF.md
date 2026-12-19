@@ -1065,18 +1065,28 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 
 - [Initial connection](forge-integration.md#connecting-a-hidden-data-cable) complete at [6c7d679](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/6c7d679f11efb48a3c00f2805c4ec77188a78c20). Select the MK I, check both positions and confirm on the new terminal or cover within 200 ticks. A unique feed and space for all three are required. No new save format or packets.
 - GTNH 2.9.0 + GTNL 0.2.7 dedicated, 10:45–10:49 UTC. All 121 smoke markers passed. A Forge fake owner connected both device types and saw fresh telemetry. Revoked access and a shortened route cancelled confirmation. No extra EU, tool loss or chunk loads. Seven Assembler batches used supplied ingredients.
-- JDK 21 passed 1,163 network and 13 milestone assertions. Clean Gradle 9.3.1 / JDK 25 build, Spotless, Checkstyle, 27 tests and both JAR inspections passed. Push and PR CI pending.
+- JDK 21 passed 1,163 network and 13 milestone assertions. Clean Gradle 9.3.1 / JDK 25 build, Spotless, Checkstyle, 27 tests and both JAR inspections passed. All six checks passed on f386748 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50479437637) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50479441563).
 - [RU scripted Survival](qa.md#connecting-a-terminal-through-two-enclosed-cables) on a copy of b428355. Two fixture errors were corrected on fresh copies. The script initially placed the player inside an overhead cable and later applied a pickup timeout during restart. The west approach recovered one terminal. Two of three spare cables were placed and enclosed with supplied stone. Confirmation took the network from 22 to 25 members. Charged test cells powered 244 then 134 ticks. Battery, buffer, copper and controller EU reconciled. Both passing development logs had 918 errors including IC2 rubber and AE2 CSV.
-
-## Owner readiness · 19 December 2026
 
 - **RU development client · 6c7d679, 10:53–11:00 UTC.** Cold restart preserved 25 nodes, eight inventories, machine balances, covers and twelve BQ completion times. All 72 source hashes matched. Copper power restored eight readings without rebinding.
 - **QA-001b partial · 6c7d679, 11:00–11:02 UTC.** GTNH 2.9.0 + GTNL dedicated restored five nodes and fresh telemetry from a verified 470-file backup of 24ce8f2. Eight mappings, 4,019 quests, 50 lines, ten offline completions and 7,806 defaults matched. Both server runs stopped cleanly with 44 errors each, none attributed to GTIE, GTNL or BQ.
-- **Owner login unrun · high risk for 21 Dec.** [Full client](qa.md#gtnh-290-with-gtnl) unpacked, all 219 shared JARs identical. Official Prism 12.0.0 loaded the instance but reported a missing account list. No authorized Java Edition session, full game launch or dedicated login. Previous dev lookup failed with AuthenticationUnavailableException (connection refused).
+
+## NET-003b / NET-004a · Repair through two enclosed Data Cables · 19 December 2026
+
+- [Bound device repair](forge-integration.md#restoring-a-cable-through-a-bound-device) complete at [af01c76](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/af01c76450ef9ed08b205d121f53e4d23d434413). Check both positions and confirm on the disconnected terminal, cover or junction within 200 ticks. Both cables rejoin together. The original member keeps its slot. No packet or save format changes.
+- GTNH 2.9.0 + GTNL 0.2.7 dedicated, 11:35–11:39 UTC. All 123 smoke markers passed. A Forge fake owner repaired from all three targets. Revoked access, a shorter route and a missed edge cancelled the offer. No partial binds, tool loss or forced loads. Seven Assembler recipes used supplied inputs.
+- [RU scripted Survival](qa.md#restoring-two-enclosed-cables) on a copy of 6c7d679. The first probe skipped initialization at tick 60. Fixed the probe and restarted from the verified backup. The probe sealed the wiring with two recovered cobblestone blocks. One confirmation took the network from 23 to 25 members. Repeated use kept both links. Test cells powered 244 then 142 ticks. Battery, buffer, copper and MK I EU reconciled. Each passing dev log had 918 errors including IC2 rubber. None attributed to GTIE, GTNL or BQ.
+- JDK 21 passed 1,172 network and 13 milestone assertions. Clean Gradle 9.3.1 / JDK 25 build, Spotless, Checkstyle, 27 tests and both JAR inspections passed. Push and PR CI pending.
+
+## Owner readiness · 19 December 2026
+
+- **RU development client · af01c76, 11:41–11:46 UTC.** Cold restart preserved 25 IDs, player items after tool wear and cell transfers, eight machine inventories, EU, covers and twelve BQ completion times. All 72 source files matched. Power restored eight readings without rebinding.
+- **QA-001b partial · af01c76, 11:46–11:48 UTC.** GTNH 2.9.0 + GTNL dedicated restored five nodes and fresh telemetry from a verified 470-file backup of 24ce8f2. Eight mappings, 4,019 quests, 50 lines, ten staged offline completions and 7,806 defaults matched. Both server runs stopped cleanly with 44 errors each, none attributed to GTIE, GTNL or BQ.
+- **Owner login unrun · high risk for 21 Dec.** [Full client](qa.md#gtnh-290-with-gtnl) unpacked. All 219 shared JARs matched after updating GTIE. Official Prism 12.0.0 still has no account list. No authorized Java Edition session, full client launch or dedicated login. Previous dev lookup failed with AuthenticationUnavailableException (connection refused).
 
 ## Next
 
-**QA-001b** — with an authorized owner session, launch the full client against isolated dedicated. Verify sourcing, crafting, physical MV wiring, BQ sync, reconnect, restart, backed-up update and TPS with that player. If blocked, **NET-003b / NET-004a** — restore a split branch through two enclosed, unbound cables from the already registered device. Keep its identity and slot. A changed route or revoked access must leave the split intact. Keep #2–#9 open and v0.2 gated.
+**QA-001b** — with an authorized owner session, launch the full client against isolated dedicated. Verify sourcing, crafting, physical MV wiring, BQ sync, reconnect, restart, backed-up update and TPS with that player. If blocked, **NET-003b** — let the owner repair from the connected cable edge when the disconnected junction is inaccessible. The current tool only lists the route from that side. Preserve the live cable and reject changed routes or denied faces. Keep #2–#9 open and v0.2 gated.
 
 ## Batched QA queue
 
