@@ -22,6 +22,7 @@ final class SurvivalPowerSmoke {
     static final boolean RECIPE = Boolean.getBoolean("gtie.survivalRecipe");
     static final boolean STALL = Boolean.getBoolean("gtie.survivalStall");
     static final int MACHINE_EU = STALL ? 1280 : RECIPE ? SurvivalRecipeSmoke.INITIAL : 128, MACHINE_CAPACITY = 8192;
+    static final int PRECHARGE = STALL ? 960 : MACHINE_EU;
     private static final boolean LONG_RUN = SurvivalClientSmoke.REPAIR || STALL;
     // Leave time for passive BQ completion, replacement and a second terminal session.
     private static final int CHARGE = (LONG_RUN ? 72 : RECIPE ? 48 : 21) * 134;
@@ -71,15 +72,16 @@ final class SurvivalPowerSmoke {
         if (repair == null || !repair.changingWindow()) {
             check(player.openContainer == window && window.canInteractWith(player), "same authorized terminal");
         }
-        // Finish charging before activation. No more machine input is allowed during processing.
-        if (ticks * 128 < MACHINE_EU) {
+        // Leave the stall profile 64 EU below the recipe check until the owner sees the input.
+        int remaining = PRECHARGE - ticks * 128;
+        if (remaining > 0) {
             check(
                 machine.getStoredEU() == ticks * 128 && !machine.isActive()
-                    && machine.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1,
+                    && machine.injectEnergyUnits(ForgeDirection.DOWN, Math.min(128, remaining), 1) == 1,
                 "macerator precharge");
             return false;
         }
-        if (ticks * 128 == MACHINE_EU) {
+        if (remaining > -128) {
             check(
                 !controller.isActive() && controller.getStoredEU() == 0
                     && buffer.getStoredEU() == 0

@@ -48,7 +48,7 @@ final class TelemetrySmoke {
     private final ITask task;
     private final BiConsumer<MTEIndustrialController, UUID> original;
     private int ticks, start, duration, eut, supplied, activePages, events;
-    private int stalledPages, resumedPages;
+    private int prechargePages, stalledPages, resumedPages;
     private boolean output;
     private long creditedAt;
     private byte[] request;
@@ -150,6 +150,10 @@ final class TelemetrySmoke {
             output = true;
         }
         if (ticks % TerminalSession.INTERVAL == 0 && observe()) return true;
+        // Pause before GT's recipe check with seven MV packets, then top up and trigger a recheck.
+        if (STALL && ticks >= 8 && ticks < 30) return false;
+        if (STALL && ticks == 30) tile.disableWorking();
+        if (STALL && ticks == 32) tile.enableWorking();
         boolean refill = !STALL || supplied < LOST_EU || (start > 0 && ticks - start >= RETRY);
         if (!output && refill && tile.getStoredEU() + 128 <= tile.getEUCapacity()) {
             check(tile.injectEnergyUnits(ForgeDirection.DOWN, 128, 1) == 1, "MV energy");
@@ -182,6 +186,17 @@ final class TelemetrySmoke {
                 && row.stored == tile.getStoredEU()
                 && row.capacity == tile.getEUCapacity(),
             "position, state and EU");
+        if (row.recipeCheckEU > 0) {
+            check(
+                STALL && row.state == State.IDLE
+                    && !row.energyStall
+                    && row.stored == 896
+                    && row.recipeCheckEU == 1024
+                    && start == 0
+                    && !task.isComplete(owner),
+                "recipe check before starting");
+            prechargePages++;
+        }
         if (row.energyStall) {
             check(STALL && row.state == State.IDLE && row.stored == 0 && !output && resumedPages == 0, "EU pause");
             stalledPages++;
@@ -199,7 +214,9 @@ final class TelemetrySmoke {
             return false;
         }
         check(activePages >= 2 && task.isComplete(owner) && !task.isComplete(foreign), "owner credit");
-        if (STALL) check(stalledPages >= 2 && resumedPages >= 2, "missing EU pause or restart");
+        if (STALL) check(
+            prechargePages >= 2 && stalledPages >= 2 && resumedPages >= 2,
+            "missing precharge, EU pause or restart");
         if (worldQuests == null) {
             check(
                 NetworkMilestone.TELEMETRY.listener == original

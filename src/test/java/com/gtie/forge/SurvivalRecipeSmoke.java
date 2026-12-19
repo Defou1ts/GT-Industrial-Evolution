@@ -34,6 +34,10 @@ final class SurvivalRecipeSmoke {
     void tick(int paid, Snapshot sample) {
         ItemStack input = tile.getStackInSlot(machine.getInputSlot());
         ItemStack output = tile.getStackInSlot(machine.getOutputSlot());
+        if (SurvivalPowerSmoke.STALL && paid <= INSERT) {
+            checkCharge(paid, input, output, sample);
+            return;
+        }
         if (paid <= INSERT) {
             check(
                 input == null && output == null
@@ -106,6 +110,34 @@ final class SurvivalRecipeSmoke {
                 "four dusts and cleared progress");
             if (elapsed == DURATION) System.out.println(
                 "GTIE Survival: one quartz block -> four Nether Quartz dusts, 196 ticks at 16 EU/t, 960 EU left");
+        }
+    }
+
+    private void checkCharge(int paid, ItemStack input, ItemStack output, Snapshot sample) {
+        boolean loaded = paid > 8;
+        long stored = tile.getStoredEU();
+        check(
+            output == null && !tile.isActive()
+                && machine.mMaxProgresstime == 0
+                && stored == (paid <= 22 ? 960 : paid == 23 ? 1024 : 1152)
+                && (loaded ? ItemStack.areItemStacksEqual(input, new ItemStack(Blocks.quartz_block)) : input == null),
+            "precharge stock and balance");
+        if (paid == 0) return;
+        boolean low = loaded && paid <= 20;
+        check(sample.reading.recipeCheckEU == (low ? 1024 : 0) && !sample.reading.energyStall, "recipe check gate");
+        if (paid == 8) tile.setInventorySlotContents(machine.getInputSlot(), new ItemStack(Blocks.quartz_block));
+        if (paid == 20) {
+            Pos pos = new Pos(tile.getWorld().provider.dimensionId, tile.xCoord, tile.yCoord, tile.zCoord);
+            GtTelemetryAdapter adapter = new GtTelemetryAdapter(tile.getWorld(), tile.getOwnerUuid());
+            Reading probe = adapter.diagnose(pos, ForgeDirection.NORTH);
+            check(probe.recipeCheckEU - probe.storedEU == 64, "tool start deficit");
+            tile.disableWorking();
+            check(adapter.diagnose(pos, ForgeDirection.NORTH).recipeCheckEU == 0, "disabled machine");
+            System.out.println("GTIE PASS: loaded MV macerator at 960 EU needs 64 EU before recipe check");
+        }
+        if (paid >= 22) {
+            check(tile.injectEnergyUnits(ForgeDirection.DOWN, paid == 22 ? 64 : 128, 1) == 1, "finish precharge");
+            if (paid == INSERT) tile.enableWorking();
         }
     }
 

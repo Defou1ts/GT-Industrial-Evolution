@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- NET-004b and GUI-001b show [how much more EU a loaded GT machine needs](docs/forge-integration.md#when-a-machine-is-waiting-to-check-inputs) before it can check a recipe. The Industrial Terminal and Configuration Tool distinguish low starting charge from an interrupted recipe.
 - NET-004a and DATA-001b [protect a charged or connected MK I and monitored GT basic machines](docs/forge-integration.md#removing-equipment-in-survival) from accidental dismantling with a valid wrench. You can restore power and finish an interrupted recipe even when the machine has run out of EU. To confirm removal with covers attached, start crouched and repeat standing within ten seconds.
 - DATA-001b lets you [reconnect a moved GT machine](docs/forge-integration.md#repairing-an-offline-link) if an interrupted save left its Monitoring Cover registered at the old location. Confirm the new connection with the Configuration Tool, keeping the same sensor slot even at the 32-cover limit.
 - DATA-001b and NET-004a protect the MK I, Data Cable, Industrial Terminal and your GT machines with Monitoring Covers from [accidental loss in Survival](docs/forge-integration.md#removing-equipment-in-survival). With the wrong tool the block stays in place, keeping the cover, connection and sensor slot intact.

@@ -3191,7 +3191,59 @@ public final class IndustrialNetworkTest {
         }
     }
 
+    private static void terminalRecipeCharge() {
+        IndustrialNetwork n = poweredPair(0);
+        UUID owner = n.owner();
+        Node terminal = node(Kind.TERMINAL, 0, 65, 0, 63);
+        check(n.bindAdjacentTerminal(owner, owner, terminal), "Charging terminal");
+        Node first = n.sensorAt(0);
+        Reading low = Reading.awaitingCharge(960, 8192, 1024);
+        Reading empty = new Reading(false, 960, 8192);
+        n.poll(1, 2, sensor -> sensor == first ? low : empty);
+        java.util.function.LongFunction<TerminalPage> page = tick -> TerminalPage
+            .read(n, owner, terminal.id, 0, tick, a -> true);
+        byte[] packet = new TerminalProtocol(33, 0, page.apply(1)).encode();
+        TerminalProtocol decoded = TerminalProtocol.decode(packet);
+        TerminalPage.Row row = decoded.page.rows.get(0);
+        check(
+            row.state == State.IDLE && !row.energyStall
+                && row.recipeCheckEU - row.stored == 64
+                && row.capacity == 8192
+                && decoded.page.rows.get(1).recipeCheckEU == 0,
+            "Only the loaded machine needs EU");
+        check(java.util.Arrays.equals(packet, decoded.encode()), "Lossless precharge row");
+        check(
+            page.apply(102).rows.get(0).recipeCheckEU == 0
+                && TerminalPage.read(n, owner, terminal.id, 0, 1, a -> false).rows.get(0).recipeCheckEU == 0,
+            "Expired and unauthorized readings hide charge requirements");
+        TerminalFeed feed = new TerminalFeed();
+        feed.receive(decoded, 1);
+        n.poll(2, 2, sensor -> empty);
+        check(!feed.focusState(0, page.apply(2).rows.get(0), 2), "Ordinary idle cannot target charging input");
+        check(feed.focusState(0, row, 2), "Precharge stays in idle group");
+        n.poll(3, 2, sensor -> low);
+        n.setPowered(false);
+        check(page.apply(3).rows.get(0).recipeCheckEU == 0, "Controller outage clears startup threshold");
+        for (int tag : new int[] { 0x20 | State.ACTIVE.ordinal(), 0x60 | State.IDLE.ordinal(),
+            0x20 | State.NO_POWER.ordinal() }) {
+            byte[] invalid = packet.clone();
+            invalid[31] = (byte) tag;
+            check(TerminalProtocol.decode(invalid) == null, "Only plain IDLE can report precharge");
+        }
+        for (int value : new int[] { -1, 0, 960, 8193 }) {
+            byte[] invalid = packet.clone();
+            java.nio.ByteBuffer.wrap(invalid)
+                .putInt(36, value);
+            check(TerminalProtocol.decode(invalid) == null, "Reject impossible threshold");
+            rejects(IllegalArgumentException.class, () -> Reading.awaitingCharge(960, 8192, value));
+        }
+        java.nio.ByteBuffer.wrap(packet)
+            .putInt(32, -1);
+        check(TerminalProtocol.decode(packet) == null, "Reject negative precharge balance");
+    }
+
     private static void terminalRecipeObservation() {
+        terminalRecipeCharge();
         IndustrialNetwork n = poweredPair(0);
         UUID owner = n.owner();
         Node terminal = node(Kind.TERMINAL, 0, 65, 0, 63);

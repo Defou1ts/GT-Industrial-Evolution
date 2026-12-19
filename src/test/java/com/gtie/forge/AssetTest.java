@@ -164,6 +164,7 @@ public final class AssetTest {
                     || key.equals("gtie.harvest.charge")) arguments = 1;
                 if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.diagnostic.energy_stall")
+                    || key.equals("gtie.terminal.help.precharge")
                     || key.equals("gtie.power.space")
                     || key.equals("gtie.diagnostic.reporting")
                     || key.equals("gtie.tool.reporting_face")

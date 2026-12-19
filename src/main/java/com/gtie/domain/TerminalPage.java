@@ -56,6 +56,7 @@ public final class TerminalPage {
         public final State state;
         public final long stored, capacity;
         public final boolean energyStall;
+        public final int recipeCheckEU;
         public final long staleTicks;
         public final Location removedCable;
         // Only the server's selected rows carry evidence. Decoding a packet cannot reconstruct it.
@@ -69,17 +70,33 @@ public final class TerminalPage {
 
         Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
             Location removedCable) {
-            this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, false);
+            this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, false, 0);
         }
 
         Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
-            Location removedCable, boolean energyStall) {
-            this(x, y, z, face, state, stored, capacity, staleTicks, removedCable, energyStall, null, null, null);
+            Location removedCable, boolean energyStall, int recipeCheckEU) {
+            this(
+                x,
+                y,
+                z,
+                face,
+                state,
+                stored,
+                capacity,
+                staleTicks,
+                removedCable,
+                energyStall,
+                recipeCheckEU,
+                null,
+                null,
+                null);
         }
 
         private Row(int x, int y, int z, int face, State state, long stored, long capacity, long staleTicks,
-            Location removedCable, boolean energyStall, Node sensor, Snapshot sample, CableBreak cableBreak) {
+            Location removedCable, boolean energyStall, int recipeCheckEU, Node sensor, Snapshot sample,
+            CableBreak cableBreak) {
             this.energyStall = energyStall;
+            this.recipeCheckEU = recipeCheckEU;
             this.staleTicks = staleTicks;
             this.removedCable = removedCable;
             this.cableBreak = cableBreak;
@@ -215,6 +232,7 @@ public final class TerminalPage {
                     valid ? sample.staleTicks(tick) : -1,
                     cable == null ? null : new Location(cable),
                     reading != null && reading.energyStall,
+                    reading == null ? 0 : reading.recipeCheckEU,
                     sensor,
                     valid ? sample : null,
                     split));

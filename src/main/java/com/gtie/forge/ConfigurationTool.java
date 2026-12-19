@@ -855,10 +855,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
         IChatComponent state = sensorState(status);
         Reading sample = status.reading;
         if (sample == null) return new ChatComponentTranslation("gtie.tool.sensor_status", state);
-        return new ChatComponentTranslation("gtie.tool.sensor_reading", state, sample.storedEU, sample.capacityEU);
+        return withCharge(
+            new ChatComponentTranslation("gtie.tool.sensor_reading", state, sample.storedEU, sample.capacityEU),
+            sample);
+    }
+
+    private static IChatComponent withCharge(IChatComponent message, Reading reading) {
+        if (reading.recipeCheckEU > 0) message.appendText(" ")
+            .appendSibling(
+                new ChatComponentTranslation(
+                    "gtie.terminal.help.precharge",
+                    reading.recipeCheckEU - reading.storedEU,
+                    reading.recipeCheckEU));
+        return message;
     }
 
     private static IChatComponent sensorState(SensorStatus status) {
+        if (status.reading != null && status.reading.recipeCheckEU > 0)
+            return new ChatComponentTranslation("gtie.terminal.precharge");
         return status.reading != null && status.reading.energyStall
             ? new ChatComponentTranslation("gtie.terminal.energy_stall")
             : stateName(status.state);
@@ -979,6 +993,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 : r.active ? "gtie.diagnostic.active" : "gtie.diagnostic.idle",
             r.storedEU,
             r.capacityEU);
+        withCharge(message, r);
         // Existing covers take precedence, including those hidden behind cables or on a different network.
         boolean installed = false;
         boolean first = true;

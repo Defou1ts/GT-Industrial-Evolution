@@ -135,6 +135,8 @@ public final class IndustrialNetwork {
     public static final class Reading {
 
         public final boolean active, energyStall;
+        /** Positive only when GT cannot yet check a loaded input for recipes. */
+        public final int recipeCheckEU;
         public final long storedEU, capacityEU;
         final boolean processing, cleared;
 
@@ -144,21 +146,28 @@ public final class IndustrialNetwork {
 
         /** Only verified recipe machines supply progress. Negative progress can indicate an energy stall. */
         public Reading(boolean active, long storedEU, long capacityEU, int progress, int maximum) {
-            this(active, storedEU, capacityEU, progress, maximum, false);
+            this(active, storedEU, capacityEU, progress, maximum, false, 0);
         }
 
         /** A GT machine retrying an unfinished recipe still reports its live EU buffer. */
         public static Reading energyStall(long storedEU, long capacityEU) {
             if (capacityEU <= 0) throw new IllegalArgumentException("Stalled electric machine without a buffer");
-            return new Reading(false, storedEU, capacityEU, -1, -1, true);
+            return new Reading(false, storedEU, capacityEU, -1, -1, true, 0);
         }
 
-        private Reading(boolean active, long storedEU, long capacityEU, int progress, int maximum,
-            boolean energyStall) {
+        public static Reading awaitingCharge(long storedEU, long capacityEU, int recipeCheckEU) {
+            if (recipeCheckEU <= storedEU || recipeCheckEU > capacityEU)
+                throw new IllegalArgumentException("Invalid recipe check threshold");
+            return new Reading(false, storedEU, capacityEU, 0, 0, false, recipeCheckEU);
+        }
+
+        private Reading(boolean active, long storedEU, long capacityEU, int progress, int maximum, boolean energyStall,
+            int recipeCheckEU) {
             if (storedEU < 0 || capacityEU < 0 || storedEU > capacityEU)
                 throw new IllegalArgumentException("Invalid energy reading");
             this.active = active;
             this.energyStall = energyStall;
+            this.recipeCheckEU = recipeCheckEU;
             this.storedEU = storedEU;
             this.capacityEU = capacityEU;
             processing = active && progress > 0 && progress < maximum;

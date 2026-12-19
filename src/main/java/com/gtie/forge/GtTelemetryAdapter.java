@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import java.util.UUID;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -19,6 +20,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.metatileentity.implementations.MTEBasicMachineWithRecipe;
 import gregtech.common.covers.Cover;
 
 /** Server thread only. Revalidate the loaded host, owner and installed face on every read. */
@@ -167,6 +169,26 @@ final class GtTelemetryAdapter implements TelemetryPort {
         return sample(machine, false);
     }
 
+    // GT's isUniversalEnergyStored changes mHasEnoughEnergy on failure. Never run that check or a
+    // recipe lookup from a poll. Limit this to GT's standard machines with the known start gate.
+    private static int recipeCharge(IGregTechTileEntity tile, MTEBasicMachine basic, long stored, long capacity) {
+        if (basic.getClass() != MTEBasicMachineWithRecipe.class || basic.mMaxProgresstime != 0
+            || basic.mProgresstime != 0
+            || !tile.isAllowedToWork()
+            || !basic.isElectric()
+            || basic.isSteampowered()) return 0;
+        long threshold = basic.getMinimumStoredEU() / 2;
+        if (threshold <= stored || threshold > capacity
+            || threshold > Integer.MAX_VALUE
+            || tile.getUniversalEnergyStored() >= threshold) return 0;
+        // Ignore the selector, battery and outputs. An input is not proof of a valid recipe.
+        for (int i = 0; i < basic.mInputSlotCount; i++) {
+            ItemStack input = basic.getStackInSlot(basic.getInputSlot() + i);
+            if (input != null && input.stackSize > 0) return (int) threshold;
+        }
+        return 0;
+    }
+
     private static Reading sample(IGregTechTileEntity machine, boolean includeRecipe) {
         long capacity = machine.getEUCapacity();
         long stored = machine.getStoredEU();
@@ -174,6 +196,10 @@ final class GtTelemetryAdapter implements TelemetryPort {
         boolean active = machine.isActive();
         if (capacity > 0 && machine.getMetaTileEntity() instanceof MTEBasicMachine) {
             MTEBasicMachine basic = (MTEBasicMachine) machine.getMetaTileEntity();
+            if (!active) {
+                int threshold = recipeCharge(machine, basic, stored, capacity);
+                if (threshold > 0) return Reading.awaitingCharge(stored, capacity, threshold);
+            }
             // GT5 resets progress to -100 on a failed debit. The active bit can lag by one tick,
             // and isStuttering() stays true for the first five successful ticks after a retry.
             if (basic.mMaxProgresstime > 0 && basic.mEUt > 0

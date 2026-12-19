@@ -512,13 +512,20 @@ final class TerminalView {
                     t.addLine(prompt(now, "gtie.terminal.copy_controller"));
                 } else {
                     if (current.staleTicks >= 0) t.addLine(IKey.lang("gtie.terminal.sample_age", current.staleTicks));
-                    t.addLine(IKey.lang("gtie.terminal.help." + statusKey(current)));
+                    if (current.recipeCheckEU > 0) t.addLine(
+                        IKey.lang(
+                            "gtie.terminal.help.precharge",
+                            current.recipeCheckEU - current.stored,
+                            current.recipeCheckEU));
+                    else t.addLine(IKey.lang("gtie.terminal.help." + statusKey(current)));
                 }
                 if (!sync.feed.query()
                     .equals(TerminalQuery.of("", current.state))) {
                     shown = current;
                     t.addLine(
-                        IKey.lang(current.energyStall ? "gtie.terminal.focus_idle" : "gtie.terminal.focus_state"));
+                        IKey.lang(
+                            current.energyStall || current.recipeCheckEU > 0 ? "gtie.terminal.focus_idle"
+                                : "gtie.terminal.focus_state"));
                 }
             }).tooltipAutoUpdate(true);
         }
@@ -676,6 +683,7 @@ final class TerminalView {
     }
 
     private static String statusKey(Row row) {
+        if (row.recipeCheckEU > 0) return "precharge";
         return row.energyStall ? "energy_stall"
             : row.state.name()
                 .toLowerCase(Locale.ROOT);
@@ -686,7 +694,7 @@ final class TerminalView {
     }
 
     private static int color(Row row) {
-        if (row == null || row.state == State.IDLE && !row.energyStall) return TEXT;
+        if (row == null || row.state == State.IDLE && !row.energyStall && row.recipeCheckEU == 0) return TEXT;
         return row.state == State.ACTIVE ? 0xff85ebb1 : 0xffffc172;
     }
 

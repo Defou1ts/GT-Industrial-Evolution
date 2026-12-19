@@ -70,7 +70,8 @@ public final class ToolSmoke {
     private final MTEIndustrialController root;
     private UUID sensorId;
     private Snapshot heldSample;
-    private boolean probedActive;
+    private long chargeProbeTick;
+    private boolean probedActive, probedCharge, probedChargeDirect;
     private boolean probedStall, probedDirect;
     private TerminalSmoke terminal, grouped, retired, watching;
     private TerminalTile branch;
@@ -338,6 +339,19 @@ public final class ToolSmoke {
                 probedActive = true;
                 System.out.println("GTIE PASS: active cover sample " + owner.args[1] + " / " + owner.args[2] + " EU");
             }
+            if (TelemetrySmoke.STALL && snapshot().reading != null && snapshot().reading.recipeCheckEU > 0) {
+                if (!probedCharge) {
+                    checkSensorStatus("precharge");
+                    checkDeficit();
+                    probedCharge = true;
+                } else if (!probedChargeDirect && snapshot().tick >= chargeProbeTick + 5) {
+                    click(owner, x + 3, true, "gtie.diagnostic.idle", 0.5F, 0.5F);
+                    owner.setSneaking(false);
+                    checkDeficit();
+                    probedChargeDirect = true;
+                    System.out.println("GTIE PASS: tool and cover at 896 EU, 128 EU short of 1024");
+                }
+            }
             if (TelemetrySmoke.STALL && snapshot().reading != null && snapshot().reading.energyStall) {
                 if (!probedStall) {
                     checkSensorStatus("energy_stall");
@@ -351,6 +365,7 @@ public final class ToolSmoke {
                 }
             }
             if (telemetry.tick()) {
+                require(!TelemetrySmoke.STALL || probedChargeDirect, "cover and direct probes before recipe check");
                 require(!TelemetrySmoke.STALL || probedDirect, "cover and direct probes during EU pause");
                 require(probedActive, "cover probe during the real macerator recipe");
                 telemetry = null;
@@ -3369,6 +3384,17 @@ public final class ToolSmoke {
             "expected " + kind + " on " + side);
         ChatComponentTranslation direction = (ChatComponentTranslation) part.getFormatArgs()[0];
         require(("gtie.tool.face." + side.ordinal()).equals(direction.getKey()), "expected " + side);
+    }
+
+    private void checkDeficit() {
+        chargeProbeTick = snapshot().tick;
+        for (Object part : owner.message.getSiblings()) {
+            if (!(part instanceof ChatComponentTranslation)) continue;
+            ChatComponentTranslation line = (ChatComponentTranslation) part;
+            if ("gtie.terminal.help.precharge".equals(line.getKey())
+                && java.util.Arrays.equals(line.getFormatArgs(), new Object[] { 128L, 1024 })) return;
+        }
+        throw new AssertionError("Missing machine charge threshold");
     }
 
     private void checkSensorStatus(String state) {

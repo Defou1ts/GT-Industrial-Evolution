@@ -65,6 +65,14 @@ The logical server uses one queue across dimensions. Forge 1.7.10 posts `TickEve
 
 A sample expires after 100 server ticks. STALE retains the original sample time and hides its value. ERROR denotes an adapter exception. UNAVAILABLE denotes an unsupported reading. Power loss, path edits and controller invalidation clear cached readings. GT cover removal, destruction or unload detaches the live binding. Sampling and snapshot access recheck the actual host, owner, face and installed UUID so a missed callback cannot expose a replacement. The Configuration Tool still reads a local diagnostic.
 
+### When a machine is waiting to check inputs
+
+An MV macerator holding quartz at 960 EU needs another 64 EU before GT can check the input. Hover over **Low EU** in the powered terminal or use the Configuration Tool on the bound cover or directly on the machine. Charge the machine to at least 1,024 EU and allow GT to recheck. The LV threshold is 256 EU. Clearing this warning does not guarantee a matching recipe or enough energy to finish it.
+
+This applies to enabled, idle, standard electric `MTEBasicMachineWithRecipe` machines with an item in a regular input slot. Selector, battery and output slots alone do not qualify. GTIE reads the [GT5 recipe check threshold](https://github.com/GTNewHorizons/GT5-Unofficial/blob/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech/api/metatileentity/implementations/MTEBasicMachine.java#L675-L724) without invoking the energy check that changes GT's scanner flag. Sampling never tries a recipe.
+
+The server tags an `IDLE` row with `0x20` and sends two 32-bit integers (stored EU and threshold) followed by the 64-bit capacity. The decoder requires `0 ≤ stored < threshold ≤ capacity` and rejects other tags on the same row. Update both sides together. Older clients reject these pages. The page size and world format are unchanged.
+
 ### When a recipe runs out of EU
 
 On a powered network the terminal and bound cover report an EU pause with the machine's live buffer. Sneak-right-click the center of a machine face with the tool for a direct reading. Check the machine's supply and allow GT to retry. An ordinary idle machine may need input or output space instead. If the MK I loses power, the terminal hides the reading.

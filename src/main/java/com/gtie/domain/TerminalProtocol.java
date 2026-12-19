@@ -28,7 +28,7 @@ public final class TerminalProtocol {
         + CONTROLLER_BYTES
         + SLOT_BYTES;
     // Tagged IDLE rows retain both EU values. Split and stale rows reuse the same 16 bytes for details.
-    private static final int WITH_DETAIL = 0x40;
+    private static final int WITH_DETAIL = 0x40, WITH_RECIPE_CHARGE = 0x20;
     private static final State[] STATES = State.values();
     private static final Filter[] FILTERS = Filter.values();
     private static final Face[] FACES = Face.values();
@@ -136,6 +136,12 @@ public final class TerminalProtocol {
                 buf.put((byte) (state | WITH_DETAIL))
                     .putLong(row.staleTicks)
                     .putLong(0);
+            } else if (row.recipeCheckEU > 0) {
+                // Both values fit because 0 <= stored < threshold <= Integer.MAX_VALUE.
+                buf.put((byte) (state | WITH_RECIPE_CHARGE))
+                    .putInt((int) row.stored)
+                    .putInt(row.recipeCheckEU)
+                    .putLong(row.capacity);
             } else buf.put((byte) (state | (row.energyStall ? WITH_DETAIL : 0)))
                 .putLong(row.stored)
                 .putLong(row.capacity);
@@ -177,12 +183,20 @@ public final class TerminalProtocol {
         for (int i = 0; i < count; i++) {
             int x = buf.getInt(), y = buf.getInt(), z = buf.getInt(), face = buf.get(), state = buf.get();
             boolean detail = (state & WITH_DETAIL) != 0;
-            state &= ~WITH_DETAIL;
+            boolean charging = (state & WITH_RECIPE_CHARGE) != 0;
+            state &= ~(WITH_DETAIL | WITH_RECIPE_CHARGE);
             if (face < 0 || face >= 6 || state < 0 || state >= STATES.length || y < 0 || y >= 256) return null;
             long stored = -1, capacity = -1, age = -1;
             Location cable = null;
             boolean energyStall = detail && STATES[state] == State.IDLE;
-            if (!detail || energyStall) {
+            int recipeCheckEU = 0;
+            if (charging) {
+                if (detail || STATES[state] != State.IDLE) return null;
+                stored = buf.getInt();
+                recipeCheckEU = buf.getInt();
+                capacity = buf.getLong();
+                if (recipeCheckEU <= stored || recipeCheckEU > capacity) return null;
+            } else if (!detail || energyStall) {
                 stored = buf.getLong();
                 capacity = buf.getLong();
                 if (energyStall && capacity <= 0) return null;
@@ -193,7 +207,7 @@ public final class TerminalProtocol {
                 age = buf.getLong();
                 if (age <= IndustrialNetwork.MAX_SAMPLE_AGE || buf.getLong() != 0) return null;
             } else return null;
-            Row row = new Row(x, y, z, face, STATES[state], stored, capacity, age, cable, energyStall);
+            Row row = new Row(x, y, z, face, STATES[state], stored, capacity, age, cable, energyStall, recipeCheckEU);
             if (row.hasReading() ? stored < 0 || stored > capacity : stored != -1 || capacity != -1) return null;
             rows.add(row);
         }

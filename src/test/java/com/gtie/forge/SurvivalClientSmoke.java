@@ -508,7 +508,7 @@ public final class SurvivalClientSmoke {
     private final SurvivalRepairSmoke repair = REPAIR ? new SurvivalRepairSmoke(quests) : null;
     private final SurvivalNeiSmoke nei = Boolean.getBoolean("gtie.survivalNei") ? new SurvivalNeiSmoke() : null;
     private boolean reviewing, replacing;
-    private int livePages, activePages, finishedPages, stalledPages, resumedPages;
+    private int livePages, chargingPages, activePages, finishedPages, stalledPages, resumedPages;
     private boolean lostPower;
 
     static void register() {
@@ -1229,9 +1229,10 @@ public final class SurvivalClientSmoke {
         if (row == null) return;
         int status = labels.indexOf(
             translated(
-                row.energyStall ? "energy_stall"
-                    : row.state.name()
-                        .toLowerCase(Locale.ROOT)));
+                row.recipeCheckEU > 0 ? "precharge"
+                    : row.energyStall ? "energy_stall"
+                        : row.state.name()
+                            .toLowerCase(Locale.ROOT)));
         String energy = row.hasReading() ? row.stored + " / " + row.capacity : "";
         String position = x + " " + Y + " " + (z + 1) + " " + translated("face." + ForgeDirection.NORTH.ordinal());
         check(
@@ -1249,7 +1250,16 @@ public final class SurvivalClientSmoke {
         check(
             powerRequested && !lostPower && row.capacity == SurvivalPowerSmoke.MACHINE_CAPACITY,
             "powered macerator capacity");
-        if (row.energyStall) {
+        if (row.recipeCheckEU > 0) {
+            check(
+                SurvivalPowerSmoke.STALL && row.state == State.IDLE
+                    && row.stored == 960
+                    && row.recipeCheckEU == 1024
+                    && !row.energyStall
+                    && activePages == 0,
+                "visible precharge");
+            chargingPages++;
+        } else if (row.energyStall) {
             check(
                 SurvivalPowerSmoke.STALL && row.state == State.IDLE
                     && activePages >= 2
@@ -1261,6 +1271,7 @@ public final class SurvivalClientSmoke {
             check(SurvivalPowerSmoke.RECIPE && livePages >= 2 && finishedPages == 0, "activity after initial idle");
             long previous = lastReading.page.rows.get(0).stored;
             boolean initialRun = SurvivalPowerSmoke.STALL && stalledPages == 0;
+            if (initialRun && activePages == 0) previous = SurvivalPowerSmoke.MACHINE_EU;
             check(
                 row.stored >= (initialRun ? 0 : SurvivalRecipeSmoke.FINAL) && row.stored < previous
                     && (previous - row.stored) % SurvivalRecipeSmoke.COST == 0,
@@ -1273,7 +1284,11 @@ public final class SurvivalClientSmoke {
                 "idle after quartz output");
             finishedPages++;
         } else {
-            check(row.state == State.IDLE && row.stored == SurvivalPowerSmoke.MACHINE_EU, "initial idle balance");
+            check(
+                row.state == State.IDLE
+                    && (row.stored == SurvivalPowerSmoke.PRECHARGE || SurvivalPowerSmoke.STALL && chargingPages > 0
+                        && (row.stored == 1024 || row.stored == 1152 || row.stored == 1280)),
+                "initial idle balance");
         }
         livePages++;
     }
@@ -1380,6 +1395,11 @@ public final class SurvivalClientSmoke {
             if (page != lastReading) {
                 observeReading(row);
                 verifyLabels(window, row);
+                if (row.recipeCheckEU > 0 && chargingPages == 1) {
+                    String hint = I18n.format("gtie.terminal.help.precharge", 64, 1024);
+                    SurvivalPagesSmoke.checkStateHint(window, hint, translated("focus_idle"));
+                    System.out.println("GTIE PASS: terminal " + translated("precharge") + " " + hint);
+                }
                 if (row.energyStall && stalledPages == 1) {
                     SurvivalPagesSmoke
                         .checkStateHint(window, translated("help.energy_stall"), translated("focus_idle"));
@@ -1412,7 +1432,9 @@ public final class SurvivalClientSmoke {
         if (livePages == 0) return false;
         check(livePages >= 2, "repeated powered updates");
         if (SurvivalPowerSmoke.RECIPE) check(finishedPages >= 2, "missing completed recipe updates");
-        if (SurvivalPowerSmoke.STALL) check(stalledPages >= 2 && resumedPages >= 2, "visible pause and recovery");
+        if (SurvivalPowerSmoke.STALL) check(
+            chargingPages >= 2 && stalledPages >= 2 && resumedPages >= 2,
+            "visible precharge, pause and recovery");
         if (stale != null) check(stale.recovered(), "missing recovery after stale sample");
         if (interruption != null) check(interruption.recovered(), "missing live recovery after interruption");
         if (filter != null) check(filter.restored(), "missing active reading after search reset");
@@ -1428,7 +1450,8 @@ public final class SurvivalClientSmoke {
                 + finishedPages
                 + " idle after output, EU hidden again");
         String processing = SurvivalPowerSmoke.RECIPE
-            ? " -> " + translated("active")
+            ? (SurvivalPowerSmoke.STALL ? " -> " + translated("precharge") : "") + " -> "
+                + translated("active")
                 + (SurvivalPowerSmoke.STALL ? " -> " + translated("energy_stall") + " -> " + translated("active") : "")
                 + " -> "
                 + translated("idle")
@@ -1444,7 +1467,7 @@ public final class SurvivalClientSmoke {
                 + " -> "
                 + translated("idle")
                 + " "
-                + SurvivalPowerSmoke.MACHINE_EU
+                + SurvivalPowerSmoke.PRECHARGE
                 + " / "
                 + SurvivalPowerSmoke.MACHINE_CAPACITY
                 + processing

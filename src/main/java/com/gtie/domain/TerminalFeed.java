@@ -106,6 +106,7 @@ public final class TerminalFeed {
         return current != null && shown != null
             && current.state == shown.state
             && current.energyStall == shown.energyStall
+            && current.recipeCheckEU == shown.recipeCheckEU
             && current.x == shown.x
             && current.y == shown.y
             && current.z == shown.z
