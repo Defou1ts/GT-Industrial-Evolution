@@ -1,4 +1,4 @@
-# Codex handoff — 2026-12-18
+# Codex handoff — 2026-12-19
 
 Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 1.0 first. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
@@ -969,15 +969,25 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - 23:49–23:54 UTC, e5be2f7. RU repair with supplied kit passed delayed pickup, locked processors, 13 interactions, four saved members and eleven credits including the ten original timestamps. Dev dedicated on loopback passed seven recipes and twelve detached BQ tasks. No GTIE/BQ errors in successful runs. Existing GT rubber, AE2 export and optional download errors remain. All game processes stopped.
 - JDK 21 passed 1,048 domain and 13 milestone assertions. JDK 25 and Gradle 9.3.1 passed clean build, Spotless, Checkstyle, 27 JUnit tests and JAR inspection. No world format change.
 
-## Owner readiness · 18 December 2026
+## Pickup and recovery checks · 18 December 2026
 
-- **QUEST-001b pickup complete · e5be2f7.** RU integrated Survival retained three personal completions across immediate use and restart. Push and PR CI pending.
+- **QUEST-001b pickup complete · e5be2f7.** RU integrated Survival retained three personal completions across immediate use and restart. Push and PR CI passed 6/6 at 2c35922.
 - **QA-001b partial.** Dev dedicated passed at e5be2f7 without login. Last full GTNH 2.9.0 + GTNL 0.2.7 dedicated check at f142759, 22:52–23:03 UTC. Five nodes rejoined after restart and backed-up upgrade with a fake player and offline BQ record.
-- **Owner login unrun · high risk for 21 Dec.** About 60 MiB free. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. 215 shared JARs matched. No installed client, launcher profile or authorized session. Dev profile lookup returned AuthenticationUnavailableException (connection refused).
+
+## Safe removal in Survival · 19 December 2026
+
+- **DATA-001b / NET-004a · [safe harvest](qa.md#safe-equipment-removal) complete.** In RU integrated Survival, empty-hand removal at 2c35922 lost all three GTIE blocks with zero drops. With 1f30012 the same 72-file copy retained all four members, inventory and 11 BQ timestamps. After restart the right pickaxe and wrench recovered one cable, one terminal and one MK I. Removing the controller cleared its registry.
+- The covered macerator still disappeared at 1f30012, leaving a reserved sensor. At 7605359 an empty hand and wooden shovel left the machine, cover ID and 960 EU intact with no wear. After restart a steel wrench returned one machine with that cover, no loose copy and three remaining nodes. A bare GT macerator passed the break event. The scripted powered repair run at 00:54–00:57 UTC kept all four tiles, EU and terminal access before the separate cable fault. The replacement and 11 completions persisted. Test items and power. No save format change.
+- JDK 21 passed 1048 domain and 13 milestone assertions. JDK 25 / Gradle 9.3.1 passed clean build, Spotless, Checkstyle and 27 tests. Client logs still include the dev profile lookup failure, AE2 CSV export, IC2 rubber and OpenGL 1282. No GTIE or BetterQuesting errors in these checks.
+
+## Owner readiness · 19 December 2026
+
+- **QA-001b partial · 7605359.** GTNH 2.9.0 + GTNL 0.2.7 dedicated, 00:57–01:03 UTC. Seven assembler batches and 12 detached BQ tasks passed. After upgrading a verified 470-file copy from f142759, five members rejoined and the macerator reported fresh data. Eight mappings, 4019 quests, 50 lines and ten offline completions matched. Fake player only. Both servers stopped cleanly. Other mods logged errors, none attributed to GTIE, GTNL or BQ. Push and PR CI pending.
+- **Owner login unrun · high risk for 21 Dec.** 37 MiB free on disk after QA. The [full client](qa.md#gtnh-290-with-gtnl) needs 899,495,677 bytes plus libraries and saves. 215 shared JARs matched. No installed client, launcher profile or authorized session. Dev profile lookup returned AuthenticationUnavailableException (connection refused).
 
 ## Next
 
-**CONTENT-001a / QUEST-001b** — verify the owner's first LV craft from gathered materials through immediate cable and cover use and personal BQ sync after reconnect. Resume on isolated dedicated once a matching full client, space and authorized session are available. Physical MV loss and return, readings, restart, backed-up update and connected TPS with the owner remain open. Keep #4–#9 open and v0.2 gated.
+**CONTENT-001a / QUEST-001b** — verify the first two LV transceivers from gathered materials through immediate cable and cover use and personal BQ sync after reconnect. Resume on isolated dedicated once a matching full client, space and authorized session are available. Physical MV loss and return, readings, restart, backed-up update and connected TPS with the owner remain open. Keep #4–#9 open and v0.2 gated.
 
 ## Batched QA queue
 
