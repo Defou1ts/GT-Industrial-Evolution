@@ -28,6 +28,7 @@ gtie.diagnostic.mk1.disabled=MK I disabled. Enable it to resume. Buffer %s / %s 
 gtie.diagnostic.mk1.low_power=MK I stopped. Supply MV power. Buffer %s / %s EU, demand %s EU/t.
 gtie.diagnostic.mk1.ready=MK I ready for the next tick. Buffer %s / %s EU, demand %s EU/t.
 gtie.diagnostic.mk1.running=MK I running. Buffer %s / %s EU, demand %s EU/t.
+gtie.power.flow=Last 20 ticks: %s EU received, %s EU spent.
 gtie.power.reserve=Full ticks left without further input — %s.
 gtie.diagnostic.reporting=Expansion target · %s/%s machines reporting.
 gtie.diagnostic.missing=No reading at %s (%s) · %s.

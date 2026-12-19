@@ -28,6 +28,7 @@ gtie.diagnostic.mk1.disabled=MK I ausgeschaltet. Bitte einschalten. Puffer %s / 
 gtie.diagnostic.mk1.low_power=MK I steht. MV-Stromversorgung prüfen. Puffer %s / %s EU, Bedarf %s EU/t.
 gtie.diagnostic.mk1.ready=MK I bereit für den nächsten Tick. Puffer %s / %s EU, Bedarf %s EU/t.
 gtie.diagnostic.mk1.running=MK I läuft. Puffer %s / %s EU, Bedarf %s EU/t.
+gtie.power.flow=In 20 Ticks %s EU erhalten, %s EU verbraucht.
 gtie.power.reserve=Volle Ticks ohne weitere Energiezufuhr — %s.
 gtie.diagnostic.reporting=Netzausbau · %s/%s Maschinen melden Daten.
 gtie.diagnostic.missing=Keine Messwerte bei %s (%s) · %s.

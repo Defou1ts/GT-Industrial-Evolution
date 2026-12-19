@@ -508,6 +508,7 @@ public final class SurvivalClientSmoke {
     private final SurvivalRepairSmoke repair = REPAIR ? new SurvivalRepairSmoke(quests) : null;
     private final SurvivalNeiSmoke nei = Boolean.getBoolean("gtie.survivalNei") ? new SurvivalNeiSmoke() : null;
     private boolean reviewing, replacing;
+    private boolean sawInput, sawReserve;
     private int livePages, chargingPages, activePages, finishedPages, stalledPages, resumedPages;
     private boolean lostPower;
 
@@ -1300,6 +1301,15 @@ public final class SurvivalClientSmoke {
         }
         check(window == sensorWindow && page.nonce == sensorNonce && page.nonce != emptyNonce, "same sensor window");
         SurvivalPagesSmoke.checkController(window, page, sync.feed.controllerDetails(TerminalUI.PageSync.now()));
+        if (SurvivalPowerSmoke.STALL && page.power.hasFlow() && page.power.spentEU == 320) {
+            int received = page.power.receivedEU;
+            check(received % 128 == 0, "whole packets delivered to MK I");
+            if (received > 0 && !sawInput || received == 0 && !sawReserve) {
+                System.out.println("GTIE PASS: terminal " + I18n.format("gtie.power.flow", received, 320));
+            }
+            if (received > 0) sawInput = true;
+            else if (sawInput) sawReserve = true;
+        }
         if (ACTIONS.contains(Action.PROBE)) check(
             page.slots.cables == 255 && page.slots.sensors == 31
                 && page.slots.terminals == 3
@@ -1439,6 +1449,7 @@ public final class SurvivalClientSmoke {
         if (interruption != null) check(interruption.recovered(), "missing live recovery after interruption");
         if (filter != null) check(filter.restored(), "missing active reading after search reset");
         if (repair != null) repair.verify();
+        if (SurvivalPowerSmoke.STALL) check(sawInput && sawReserve, "live input then reserve on the same MK I");
         lostPower = true;
         verifyLabels(window, row);
         if (!depleted || ++visible < 20) return false;

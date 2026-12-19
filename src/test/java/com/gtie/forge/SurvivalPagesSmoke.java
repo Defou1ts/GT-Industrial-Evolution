@@ -768,6 +768,11 @@ final class SurvivalPagesSmoke {
             String reserve = I18n.format("gtie.power.reserve", power.stored / 16);
             check(!reserve.equals("gtie.power.reserve"), "localized MK I reserve");
             details.add(reserve);
+            if (power.hasFlow()) {
+                String flow = I18n.format("gtie.power.flow", power.receivedEU, power.spentEU);
+                check(!flow.equals("gtie.power.flow"), "localized MK I meter");
+                details.add(flow);
+            }
             if (power.stored > 8064) {
                 String space = I18n.format("gtie.power.space", 128, power.stored - 8064);
                 check(!space.equals("gtie.power.space"), "localized MV space");

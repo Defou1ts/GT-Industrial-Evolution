@@ -376,6 +376,7 @@ final class TerminalView {
                         ControllerPower.CAPACITY,
                         ControllerPower.COST));
                 t.addLine(IKey.lang("gtie.power.reserve", power.reserveTicks()));
+                if (power.hasFlow()) t.addLine(IKey.lang("gtie.power.flow", power.receivedEU, power.spentEU));
                 long needed = power.spaceNeeded(TierEU.MV);
                 if (needed > 0) t.addLine(IKey.lang("gtie.power.space", TierEU.MV, needed));
                 if (shown != null) {

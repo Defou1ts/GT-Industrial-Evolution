@@ -3574,13 +3574,85 @@ public final class IndustrialNetworkTest {
         }
     }
 
+    private static void controllerMeter(TerminalPage first, TerminalPage.Location root,
+        IndustrialNetwork.FreeSlots full) {
+        ControllerPower.Meter meter = new ControllerPower.Meter();
+        ControllerPower running = ControllerPower.read(true, true, 0);
+        meter.record(0, 336, 320);
+        for (int tick = 1; tick < 20; tick++) {
+            int before = 336 - tick * 16;
+            meter.record(tick, before, before - 16);
+        }
+        check(
+            !meter.attach(ControllerPower.read(true, true, 16), 19)
+                .hasFlow(),
+            "No partial window");
+        meter.record(20, 16, 0);
+        ControllerPower drained = meter.attach(running, 20);
+        check(drained.receivedEU == 0 && drained.spentEU == 320, "Loaded reserve is not income");
+        check(
+            !meter.attach(ControllerPower.UNAVAILABLE, 20)
+                .hasFlow()
+                && !meter.attach(ControllerPower.disabled(0), 20)
+                    .hasFlow()
+                && !meter.attach(running, 22)
+                    .hasFlow(),
+            "Hide private, disabled and old meter data");
+        meter.record(21, 0, 0);
+        ControllerPower ready = meter.attach(ControllerPower.read(true, false, 126), 21);
+        check(ready.receivedEU == 0 && ready.spentEU == 304, "Later packet belongs to next debit interval");
+        meter.record(22, 126, 110);
+        ControllerPower resumed = meter.attach(ControllerPower.read(true, true, 110), 23);
+        check(resumed.receivedEU == 126 && resumed.spentEU == 304, "Charge restored after one missed debit");
+        for (int tick = 23; tick <= 42; tick++) {
+            int next = 110 + (tick - 22) * 112;
+            meter.record(tick, next + 16, next);
+        }
+        ControllerPower steady = meter.attach(ControllerPower.read(true, true, 2350), 42);
+        check(steady.receivedEU == 2560 && steady.spentEU == 320, "Exactly twenty MV packets");
+        byte[] bytes = new TerminalProtocol(17, 0, first, steady, root, full).encode();
+        TerminalProtocol page = TerminalProtocol.decode(bytes);
+        check(
+            bytes.length == TerminalProtocol.MAX_BYTES && page.power.receivedEU == 2560
+                && page.power.spentEU == 320
+                && java.util.Arrays.equals(bytes, page.encode()),
+            "Metered maximum page round trip");
+        for (int cut = 1; cut <= 3; cut++) check(
+            TerminalProtocol.decode(java.util.Arrays.copyOf(bytes, bytes.length - cut)) == null,
+            "Truncated meter");
+        for (int[] bad : new int[][] { { -1, 20 }, { 2561, 20 }, { 0, -1 }, { 0, 0 }, { 0, 21 }, { 2560, 1 } }) {
+            byte[] invalid = bytes.clone();
+            java.nio.ByteBuffer.wrap(invalid)
+                .putShort(bytes.length - 3, (short) bad[0]);
+            invalid[bytes.length - 1] = (byte) bad[1];
+            check(TerminalProtocol.decode(invalid) == null, "Impossible incoming EU or paid ticks");
+        }
+        bytes[498] = (byte) ControllerPower.Status.DISABLED.ordinal();
+        check(TerminalProtocol.decode(bytes) == null, "No flow for disabled MK I");
+        for (int[] sample : new int[][] { { 44, 2350 }, { 43, 2479 }, { 43, 2349 }, { 43, 8200 } }) {
+            ControllerPower.Meter fresh = new ControllerPower.Meter();
+            for (int tick = 22; tick <= 42; tick++) fresh.record(tick, 2366, 2350);
+            fresh.record(sample[0], sample[1], sample[1] - 16);
+            check(
+                !fresh.attach(ControllerPower.read(true, true, sample[1] - 16), sample[0])
+                    .hasFlow(),
+                "Reset on gap, impossible delivery or damaged buffer");
+        }
+        meter.reset();
+        check(
+            !meter.attach(ControllerPower.read(true, true, 2350), 42)
+                .hasFlow(),
+            "Unload clears meter");
+    }
+
     private static void controllerSlots(TerminalPage first, IndustrialNetwork.FreeSlots full, TerminalPage empty) {
         ControllerPower power = ControllerPower.disabled(0);
         TerminalPage.Location root = new TerminalPage.Location(1, 64, -2);
+        controllerMeter(first, root, full);
         byte[] packet = new TerminalProtocol(17, 0, first, power, root, full).encode();
         TerminalProtocol decoded = TerminalProtocol.decode(packet);
         check(
-            packet.length == 518 && TerminalProtocol.MAX_BYTES == packet.length
+            packet.length == 518 && TerminalProtocol.MAX_BYTES == packet.length + 3
                 && decoded.slots.cables == 224
                 && decoded.slots.sensors == 0
                 && decoded.slots.terminals == 0

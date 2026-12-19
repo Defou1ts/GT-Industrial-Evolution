@@ -215,6 +215,7 @@ public final class ControllerRegistrationTest {
             "gtie.terminal.state",
             "gtie.terminal.energy",
             "gtie.power.reserve",
+            "gtie.power.flow",
             "gtie.power.space",
             "gtie.power.locked",
             "gtie.terminal.empty",

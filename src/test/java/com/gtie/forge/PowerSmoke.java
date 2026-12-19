@@ -10,6 +10,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Node;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -48,6 +49,7 @@ final class PowerSmoke {
     private Node sensor;
     private int packets, paid, stopped;
     private long previousEU;
+    private boolean onCable, onReserve, restored;
 
     PowerSmoke(WorldServer world, BaseMetaTileEntity controller, FakePlayer owner) {
         this.world = world;
@@ -146,6 +148,12 @@ final class PowerSmoke {
             check(previousEU < 16 && sample.state == State.NO_POWER && sample.reading == null, "unsafe stop");
         }
         check(eu == packets * DELIVERED - paid * 16, "controller balance at " + step);
+        ControllerPower flow = root.powerStatus(owner.getUniqueID());
+        check(flow.hasFlow() && flow.receivedEU % DELIVERED == 0, "meter after copper loss");
+        if (packets == 3 && flow.receivedEU == 378 && flow.spentEU == 48) onCable = true;
+        if (onCable && packets == 3 && flow.receivedEU == 0 && flow.spentEU == 320 && controller.isActive())
+            onReserve = true;
+        if (onReserve && packets == 5 && flow.receivedEU == 252 && controller.isActive()) restored = true;
         previousEU = eu;
         if (packets == 3 && spent > 0) {
             check(world.setBlockToAir(controller.xCoord + 1, controller.yCoord, controller.zCoord), "remove cable");
@@ -154,6 +162,8 @@ final class PowerSmoke {
             if (++stopped == 5) connect(0);
         } else if (packets == 5 && !controller.isActive()) {
             check(paid == 39 && eu == 6 && stored == 2122, "final balance");
+            check(restored, "meter missed initial input, running on reserve or reconnection");
+            System.out.println("GTIE PASS: meter 378 in / 48 spent, 0 / 320 running, 252 EU after recovery");
             long earlyEU = earlyController.getStoredEU();
             long earlyBuffer = earlySource.getStoredEU();
             check(

@@ -963,6 +963,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 ControllerPower.COST);
             message.appendText(" ")
                 .appendSibling(new ChatComponentTranslation("gtie.power.reserve", power.reserveTicks()));
+            if (power.hasFlow()) message.appendText(" ")
+                .appendSibling(new ChatComponentTranslation("gtie.power.flow", power.receivedEU, power.spentEU));
             if (root.inputLocked()) message.appendText(" ")
                 .appendSibling(new ChatComponentTranslation("gtie.power.locked"));
             long needed = power.spaceNeeded(root.maxEUInput());

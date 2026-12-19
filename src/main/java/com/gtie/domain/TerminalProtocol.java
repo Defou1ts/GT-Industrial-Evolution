@@ -23,10 +23,12 @@ public final class TerminalProtocol {
     private static final int WITH_POWER = 0x40, POWER_BYTES = 3;
     private static final int WITH_CONTROLLER = 0x20, CONTROLLER_BYTES = 12;
     private static final int WITH_SLOTS = 0x10, SLOT_BYTES = 5;
+    private static final int WITH_FLOW = 0x08, FLOW_BYTES = 3;
     public static final int MAX_BYTES = HEADER + TerminalPage.SIZE * ROW_BYTES
         + POWER_BYTES
         + CONTROLLER_BYTES
-        + SLOT_BYTES;
+        + SLOT_BYTES
+        + FLOW_BYTES;
     // Tagged IDLE rows retain both EU values. Split and stale rows reuse the same 16 bytes for details.
     private static final int WITH_DETAIL = 0x40, WITH_RECIPE_CHARGE = 0x20;
     private static final State[] STATES = State.values();
@@ -113,7 +115,8 @@ public final class TerminalProtocol {
     public byte[] encode() {
         boolean extended = power != ControllerPower.UNAVAILABLE;
         int flags = (extended ? WITH_POWER : 0) | (controller != null ? WITH_CONTROLLER : 0)
-            | (slots != null ? WITH_SLOTS : 0);
+            | (slots != null ? WITH_SLOTS : 0)
+            | (power.hasFlow() ? WITH_FLOW : 0);
         ByteBuffer buf = ByteBuffer.allocate(HEADER + page.rows.size() * ROW_BYTES + trailerSize(flags));
         buf.putLong(nonce)
             .putLong(sequence)
@@ -155,12 +158,15 @@ public final class TerminalProtocol {
             .put((byte) slots.sensors)
             .put((byte) slots.terminals)
             .put((byte) slots.unloadedSensors);
+        if (power.hasFlow()) buf.putShort((short) power.receivedEU)
+            .put((byte) (power.spentEU / ControllerPower.COST));
         return buf.array();
     }
 
     private static int trailerSize(int flags) {
         return ((flags & WITH_POWER) == 0 ? 0 : POWER_BYTES) + ((flags & WITH_CONTROLLER) == 0 ? 0 : CONTROLLER_BYTES)
-            + ((flags & WITH_SLOTS) == 0 ? 0 : SLOT_BYTES);
+            + ((flags & WITH_SLOTS) == 0 ? 0 : SLOT_BYTES)
+            + ((flags & WITH_FLOW) == 0 ? 0 : FLOW_BYTES);
     }
 
     public static TerminalProtocol decode(byte[] bytes) {
@@ -171,8 +177,9 @@ public final class TerminalProtocol {
         boolean extended = (tagged & WITH_POWER) != 0;
         boolean located = (tagged & WITH_CONTROLLER) != 0;
         boolean counted = (tagged & WITH_SLOTS) != 0;
-        if ((located && !extended) || (counted && !located)) return null;
-        int index = tagged & ~(WITH_POWER | WITH_CONTROLLER | WITH_SLOTS);
+        boolean measured = (tagged & WITH_FLOW) != 0;
+        if (((located || measured) && !extended) || (counted && !located)) return null;
+        int index = tagged & ~(WITH_POWER | WITH_CONTROLLER | WITH_SLOTS | WITH_FLOW);
         if (sequence < 0 || total < 0
             || total > IndustrialNetwork.MACHINE_LIMIT
             || index < 0
@@ -245,6 +252,10 @@ public final class TerminalProtocol {
             for (Row row : rows) if (row.state == State.UNLOADED) offlineRows++;
             if (offlineRows > unloaded || count - offlineRows > bound - unloaded) return null;
             slots = new FreeSlots(cables, sensors, terminals, unloaded);
+        }
+        if (measured) {
+            power = power.withFlow(buf.getShort(), buf.get());
+            if (power == null) return null;
         }
         return new TerminalProtocol(nonce, sequence, new TerminalPage(index, total, rows), power, controller, slots);
     }

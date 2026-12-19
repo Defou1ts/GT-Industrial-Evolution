@@ -58,6 +58,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     private NBTBase invalidIdentity;
     private IndustrialNetwork network;
     private GtTelemetryAdapter telemetry;
+    private final ControllerPower.Meter meter = new ControllerPower.Meter();
     private long lastTick = Long.MIN_VALUE;
 
     MTEIndustrialController() {
@@ -166,6 +167,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             return;
         }
         boolean active = false;
+        long before = -1;
         if (tile.canAccessData() && !tile.isDead()
             && tile.getWorld() != null
             && tile.isAllowedToWork()
@@ -174,10 +176,13 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             if (network == null || !network.controllerLoaded()) attach(tile);
             long stored = getEUVar(); // GT's public getStoredEU() masks over-capacity NBT.
             if (network != null && network.canEdit(tile.getOwnerUuid()) && stored >= 0 && stored <= CAPACITY) {
+                before = stored;
                 long remaining = network.consumePowerTick(stored, CAPACITY, COST);
                 active = remaining < stored && tile.decreaseStoredEnergyUnits(COST, false) && getEUVar() == remaining;
             }
         }
+        if (before >= 0 && (active || before < COST)) meter.record(GtieMod.TELEMETRY.tick(), before, getEUVar());
+        else meter.reset();
         if (!active && network != null) network.setPowered(false);
         if (network != null && tile.getWorld() != null) network.beginTopologyTick(
             tile.getWorld()
@@ -348,7 +353,8 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     ControllerPower powerStatus(UUID actor) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
-        if (canConfigure(actor)) return network.controllerPower(actor, tile.isAllowedToWork(), getEUVar());
+        if (canConfigure(actor)) return meter
+            .attach(network.controllerPower(actor, tile.isAllowedToWork(), getEUVar()), GtieMod.TELEMETRY.tick());
         // A disabled controller does not attach after restart. Inspect only an exact, offline declaration.
         if (network != null || controllerId == null
             || invalidIdentity != null
@@ -562,6 +568,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     }
 
     private void stop() {
+        meter.reset();
         if (network != null) {
             GtieMod.TELEMETRY.cancel(network);
             network.deactivate();

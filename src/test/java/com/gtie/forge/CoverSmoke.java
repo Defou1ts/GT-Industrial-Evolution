@@ -17,6 +17,7 @@ import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtie.domain.ControllerPower;
 import com.gtie.domain.IndustrialNetwork.BindResult;
 import com.gtie.domain.IndustrialNetwork.Kind;
 import com.gtie.domain.IndustrialNetwork.Node;
@@ -145,6 +146,12 @@ final class CoverSmoke {
         if (key.startsWith("mk1.")) {
             checkHint(parts, count + 1, "reserve", before / 16);
             count += 2;
+            ControllerPower power = ((MTEIndustrialController) controller.getMetaTileEntity())
+                .powerStatus(owner.getUniqueID());
+            if (power.hasFlow()) {
+                checkHint(parts, count + 1, "flow", power.receivedEU, power.spentEU);
+                count += 2;
+            }
             if ("restore".equals(mode)) {
                 checkHint(parts, count + 1, "locked");
                 count += 2;
