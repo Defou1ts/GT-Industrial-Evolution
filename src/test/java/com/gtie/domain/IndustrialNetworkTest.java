@@ -115,6 +115,97 @@ public final class IndustrialNetworkTest {
             "Both samples within one full sweep");
     }
 
+    private static void restoreCablePair() {
+        UUID actor = UUID.randomUUID(), visitor = UUID.randomUUID();
+        int[] edits = { 0 };
+        NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+        Node root = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(actor, root);
+        Node first = node(Kind.CABLE, 1, 64, 0, 63), last = node(Kind.CABLE, 2, 64, 0, 63);
+        Node end = node(Kind.TERMINAL, 3, 64, 0, 63);
+        Face input = Face.WEST;
+        n.bind(actor, end);
+        n.setLoaded(end.id, true);
+        for (int i = 1; i < IndustrialNetwork.TERMINAL_LIMIT; i++) n.bind(actor, node(Kind.TERMINAL, i, 80, 0, 63));
+        n.beginTopologyTick(1);
+        int before = edits[0];
+        check(
+            !n.restoreCablePair(visitor, actor, first, input, root, last, end)
+                && !n.restoreCablePair(actor, visitor, first, input, root, last, end)
+                && !n.restoreCablePair(
+                    actor,
+                    actor,
+                    first,
+                    input,
+                    new Node(root.id, root.kind, root.pos, root.faces),
+                    last,
+                    end),
+            "Only the owner and selected live feed");
+        check(
+            !n.restoreCablePair(actor, actor, first, input, root, last, new Node(end.id, end.kind, end.pos, end.faces))
+                && !n.restoreCablePair(
+                    actor,
+                    actor,
+                    first,
+                    input,
+                    root,
+                    new Node(first.id, last.kind, last.pos, last.faces),
+                    end)
+                && !n.restoreCablePair(actor, actor, first, input, root, node(Kind.CABLE, 2, 64, 0, input.mask()), end)
+                && !n.restoreCablePair(
+                    actor,
+                    actor,
+                    first,
+                    input,
+                    root,
+                    node(Kind.CABLE, 2, 64, 0, Face.EAST.mask()),
+                    end)
+                && edits[0] == before
+                && registry.available(first)
+                && registry.available(last),
+            "No recreated target, duplicate ID, broken middle or far ports or partial writes");
+        n.setLoaded(end.id, false);
+        n.beginTopologyTick(2);
+        check(!n.restoreCablePair(actor, actor, first, input, root, last, end), "Unloaded target");
+        n.setLoaded(end.id, true);
+        Node above = node(Kind.CABLE, 0, 65, 0, 63), alternate = node(Kind.CABLE, 1, 65, 0, 63);
+        n.bind(actor, above);
+        n.bind(actor, alternate);
+        n.setLoaded(above.id, true);
+        n.beginTopologyTick(3);
+        check(!n.restoreCablePair(actor, actor, first, input, root, last, end), "Pending cable may rejoin");
+        n.setLoaded(alternate.id, true);
+        n.beginTopologyTick(4);
+        check(!n.restoreCablePair(actor, actor, first, input, root, last, end), "Ambiguous feed");
+        n.unbind(actor, alternate.id);
+        n.unbind(actor, above.id);
+        Node spare = null;
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT - 1; i++) {
+            spare = node(Kind.CABLE, i, 90, 0, 63);
+            n.bind(actor, spare);
+            n.setLoaded(spare.id, true);
+        }
+        n.beginTopologyTick(5);
+        check(
+            !n.restoreCablePair(actor, actor, first, input, root, last, end) && registry.available(first)
+                && registry.available(last)
+                && n.freeSlots(actor).cables == 1,
+            "One spare slot stays free");
+        n.unbind(actor, spare.id);
+        check(!n.restoreCablePair(actor, actor, first, input, root, last, end), "Wait for complete traversal");
+        n.beginTopologyTick(6);
+        check(
+            n.restoreCablePair(actor, actor, first, input, root, last, end),
+            "Restore while unpowered at terminal limit");
+        n.beginTopologyTick(7);
+        check(
+            n.node(end.id) == end && n.connected(end.id)
+                && n.freeSlots(actor).terminals == 0
+                && n.freeSlots(actor).cables == 0
+                && !n.restoreCablePair(actor, actor, first, input, root, last, end),
+            "Same terminal, both slots, no repeated bind");
+    }
+
     private static void bindViaPair() {
         UUID actor = UUID.randomUUID(), visitor = UUID.randomUUID();
         int[] edits = { 0 };
@@ -4044,6 +4135,7 @@ public final class IndustrialNetworkTest {
         coversFromJunction();
         bindViaCable();
         bindViaPair();
+        restoreCablePair();
         emptyCableSites();
         liveCables();
         terminalRecovery();

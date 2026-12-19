@@ -499,10 +499,8 @@ public final class IndustrialNetwork {
         if (upstream != null) {
             if (upstream.id.equals(endpoint.id) || upstream.pos.equals(endpoint.pos)
                 || !canInsert(cable)
-                || portToNewCable(cable, upstream) == null) return false;
-            for (Face side : Face.values()) {
-                if (side != input && reachableConductor(upstream, side) != null) return false;
-            }
+                || portToNewCable(cable, upstream) == null
+                || !singleInput(upstream, input)) return false;
             insert(upstream);
         }
         insert(cable);
@@ -510,6 +508,27 @@ public final class IndustrialNetwork {
         if (upstream != null) setLoaded(upstream.id, true);
         setLoaded(cable.id, true);
         setLoaded(endpoint.id, true);
+        return true;
+    }
+
+    private boolean singleInput(Node cable, Face input) {
+        for (Face side : Face.values()) {
+            if (side != input && reachableConductor(cable, side) != null) return false;
+        }
+        return true;
+    }
+
+    /** Keep the exact split member and its slot. Both loose tiles must belong to the verified cable owner. */
+    public boolean restoreCablePair(UUID actor, UUID placedBy, Node first, Face input, Node feed, Node last,
+        Node member) {
+        if (feed == null || !canEdit(placedBy)
+            || cableFeed(actor, first, input) != feed
+            || !singleInput(first, input)
+            || !reconnectsThrough(actor, first, input, last, (side, target) -> target == member)) return false;
+        insert(first);
+        insert(last);
+        setLoaded(first.id, true);
+        setLoaded(last.id, true);
         return true;
     }
 

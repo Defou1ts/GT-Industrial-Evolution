@@ -309,7 +309,7 @@ public final class ToolSmoke {
             checkLinkedFaces();
             return false;
         }
-        if (ticks == 53 && ++branchStep <= 28) {
+        if (ticks == 53 && ++branchStep <= 40) {
             checkBranchRepair(branchStep);
             return false;
         }
@@ -321,8 +321,11 @@ public final class ToolSmoke {
             if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
             return false;
         }
-        if (ticks == 53 && controllerStep == 244 && ++pairStep <= 48) {
-            if (pairStep % 4 == 0) checkPairJoin(pairStep / 4);
+        if (ticks == 53 && controllerStep == 244 && ++pairStep <= 104) {
+            if (pairStep % 4 == 0) {
+                if (pairStep <= 48) checkPairJoin(pairStep / 4);
+                else checkPairRepair((pairStep - 48) / 4);
+            }
             return false;
         }
         if (ticks == 53 && ++controllerStep <= 556) {
@@ -2646,6 +2649,80 @@ public final class ToolSmoke {
 
     private Node originalSensor, originalTerminal;
 
+    private void checkPairRepair(int step) {
+        UUID actor = owner.getUniqueID();
+        IndustrialNetwork network = branch.network();
+        long eu = controller.getStoredEU();
+        ItemStack tool = owner.getHeldItem()
+            .copy();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        if (step == 1) {
+            originalTerminal = network.node(branch.nodeId());
+            originalSensor = network.sensor(sensorId);
+            branchBinding = branch.binding();
+        }
+        if (step == 1 || step == 9) {
+            expect(State.IDLE);
+            require(
+                branch.connected() && root.unbindCable(actor, far.node().pos)
+                    && root.unbindCable(actor, near.node().pos),
+                "split both hidden cables");
+        } else if (step % 2 == 0 && step != 8 && step != 14) {
+            expect(State.DISCONNECTED);
+            owner.repairPair = null;
+            if (step < 9) clickAt(owner, x + 2, z + 1, false, "gtie.tool.repair_pair", .5F, .5F);
+            else click(owner, x + 3, false, "gtie.tool.repair_pair");
+            require(
+                java.util.Arrays.equals(
+                    owner.repairPair,
+                    new Object[] { (x + 1) + " " + Y + " " + z, (x + 2) + " " + Y + " " + z }),
+                "ordered pair offered on original device");
+        } else if (step == 3 || step == 5) {
+            if (step == 3) {
+                owner.deniedX = x + 1;
+                owner.deniedFace = NORTH;
+            } else require(root.bindCable(actor, near.node().pos), "shorten offered repair");
+            clickAt(owner, x + 2, z + 1, true, "gtie.tool.join_cancelled", .5F, .5F);
+            owner.deniedX = null;
+            owner.deniedFace = null;
+            if (step == 5) require(
+                near.boundTo(actor, root) && root.unbindCable(actor, near.node().pos),
+                "independent binding preserved");
+        } else if (step == 7 || step == 8) {
+            clickAt(owner, x + 2, z + 1, true, step == 7 ? "gtie.tool.pair_restored" : null, .5F, .5F);
+            if (step == 7) require(snapshot().reading == null, "no sample from before terminal repair");
+            else expect(State.IDLE);
+        } else if (step == 11) {
+            click(owner, x + 3, true, "gtie.tool.join_cancelled", .875F, .5F);
+        } else if (step == 13) {
+            click(owner, x + 3, true, "gtie.tool.pair_restored");
+            require(snapshot().reading == null, "no sample from before cover repair");
+        } else {
+            expect(State.IDLE);
+            require(snapshot().tick == GtieMod.TELEMETRY.tick(), "fresh after pair repair");
+            System.out.println(
+                "GTIE PASS: both cables restored from bound terminal and cover, revoked face, shorter route and missed edge cancelled");
+        }
+        boolean joined = step == 7 || step == 8 || step >= 13;
+        require(
+            branch.binding() == branchBinding && network.node(branch.nodeId()) == originalTerminal
+                && network.sensor(sensorId) == originalSensor
+                && sensorId.equals(cover().nodeId())
+                && branch.connected() == joined
+                && near.boundTo(actor, root) == joined
+                && far.boundTo(actor, root) == joined
+                && root.freeSlots(actor).cables == (joined ? 254 : 256)
+                && root.freeSlots(actor).terminals == 3
+                && root.freeSlots(actor).sensors == 31,
+            "original slots and identities " + step);
+        require(
+            eu == controller.getStoredEU() && ItemStack.areItemStacksEqual(tool, owner.getHeldItem())
+                && chunks == world.getChunkProvider()
+                    .getLoadedChunkCount(),
+            "no tool cost, charge or forced loads");
+    }
+
     private void checkCableRepair(int step) {
         UUID actor = owner.getUniqueID();
         IndustrialNetwork network = branch.network();
@@ -3724,7 +3801,16 @@ public final class ToolSmoke {
                     "repair marker requires access to the far join");
             }
             terminalPlayer.deniedFace = null;
-        } else if (step == 28) {
+        } else if (step == 32) {
+            owner.repairPair = null;
+            click(owner, x + 2, false, "gtie.tool.repair_pair");
+            require(
+                owner.repairPair != null && !far.connected() && root.freeSlots(actor).cables == 254,
+                "offer from isolated junction");
+        } else if (step == 36) {
+            click(owner, x + 2, true, "gtie.tool.pair_restored");
+            require(far.connected() && snapshot().reading == null, "junction waits for poll");
+        } else if (step == 28 || step == 40) {
             expect(State.IDLE);
             IndustrialNetwork.FreeSlots free = root.freeSlots(actor);
             require(
@@ -3737,6 +3823,13 @@ public final class ToolSmoke {
                     && free.sensors == 31
                     && free.terminals == 3,
                 "same cable, terminal and sensor after bypass repair");
+            if (step == 28) {
+                for (int i = 1; i <= 2; i++) require(
+                    root.unbindCable(actor, new Pos(world.provider.dimensionId, x + i, Y, z - 1)),
+                    "reopen both joins");
+                return;
+            }
+            System.out.println("GTIE PASS: two cables restored from bound junction, original terminal and sensor");
             place(new ItemStack(GtieMod.dataCable), x + 1);
             near = DataCableTile.loadedAt(world, x + 1, Y, z);
             require(
@@ -3904,6 +3997,7 @@ public final class ToolSmoke {
 
         private String last;
         private Object repair, replacement;
+        private Object[] repairPair;
         private ForgeDirection deniedFace;
         private Integer deniedX;
         private Pos protectedBlock;
@@ -3935,6 +4029,7 @@ public final class ToolSmoke {
                 if (last.startsWith("gtie.terminal.closed_")) closeHints++;
                 args = ((ChatComponentTranslation) message).getFormatArgs();
                 if (last.equals("gtie.tool.repair_device")) repair = args[0];
+                if (last.equals("gtie.tool.restore_pair")) repairPair = args;
                 if (last.equals("gtie.tool.replace_from_device")) replacement = args[0];
             }
         }

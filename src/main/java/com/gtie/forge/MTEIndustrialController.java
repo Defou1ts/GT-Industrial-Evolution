@@ -244,6 +244,31 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
             : null;
     }
 
+    MonitoringCover boundCover(UUID actor, Node target) {
+        if (!canConfigure(actor) || target.kind != Kind.SENSOR || network.sensor(target.id) != target) return null;
+        IGregTechTileEntity host = telemetry.verified(network, target);
+        ForgeDirection side = ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(target.faces));
+        return host == null ? null : (MonitoringCover) host.getCoverAtSide(side);
+    }
+
+    /** Recheck the live branch without replacing its declaration or rebinding its tile. */
+    boolean restoreCablePair(UUID actor, Node first, Node last, IndustrialNetwork.Face input, Node feed, Node target) {
+        DataCableTile upstream = looseWire(actor, first);
+        DataCableTile downstream = looseWire(actor, last);
+        if (upstream == null || downstream == null) return false;
+        if (target.kind == Kind.SENSOR) {
+            if (boundCover(actor, target) == null) return false;
+        } else {
+            Pos pos = target.pos;
+            NetworkTile member = NetworkTile.loadedAt(upstream.getWorldObj(), pos.x, pos.y, pos.z, target.kind);
+            if (member == null || !member.boundTo(actor, this) || !target.matches(member.node())) return false;
+        }
+        if (!network.restoreCablePair(actor, actor, first, input, feed, last, target)) return false;
+        upstream.attach(network);
+        downstream.attach(network);
+        return true;
+    }
+
     /** Resolve every tile before committing. No world access or fallible bind between insertions. */
     boolean bindViaCable(UUID actor, Node upstream, Node wire, IndustrialNetwork.Face input, Node feed, Node target) {
         DataCableTile first = upstream == null ? null : looseWire(actor, upstream);
