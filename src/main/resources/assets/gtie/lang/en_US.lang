@@ -110,6 +110,7 @@ gtie.tool.missing_cover_at_limit=No free sensor slots. The missing machine at %s
 gtie.tool.machine_at_limit=No free slots. Right-click your uncovered machine at %s with the tool to inspect the old link.
 gtie.tool.release_missing_cable=Missing cable at %s. Sneak-right-click the same face within 10 seconds to free its slot.
 gtie.tool.release_missing_terminal=Missing terminal at %s. Sneak-right-click the same face within 10 seconds to free its slot.
+gtie.tool.refit_cover=Missing cover at %s (%s). Sneak-right-click the same spot within 10 seconds with a Monitoring Cover to install and reconnect it, or with the tool to free the slot.
 gtie.tool.release_missing_cover=Missing cover at %s (%s). Sneak-right-click the same face within 10 seconds to free only this slot.
 gtie.tool.released_missing=Slot freed. You can connect a new device.
 gtie.tool.release_cancelled=Slot still reserved. Check the location and try again.

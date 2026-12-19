@@ -33,6 +33,7 @@ import com.gtie.domain.IndustrialNetwork.SensorStatus;
 import com.gtie.domain.IndustrialNetwork.State;
 import com.gtie.domain.NetworkRegistry.Route;
 
+import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.util.GTUtility;
@@ -143,8 +144,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final Node node;
         final ForgeDirection side;
         final WeakReference<TileEntity> host;
+        final Node feed;
+        final int toolSlot;
+        boolean consumed;
 
-        Release(Node node, ForgeDirection side, TileEntity tile) {
+        Release(Node node, ForgeDirection side, TileEntity tile, Node feed, int toolSlot) {
+            this.feed = feed;
+            this.toolSlot = toolSlot;
             this.node = node;
             this.side = side;
             host = tile == null ? null : new WeakReference<>(tile);
@@ -193,7 +199,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
             if (now < previous.nextUse && offer.target.pos.equals(pos)) return true;
             previous.join = null;
         }
-        if (previous != null && previous.release != null && player.isSneaking()) {
+        if (previous != null && previous.release != null && !previous.release.consumed && player.isSneaking()) {
             // Consume a missed confirmation before it can unlink a live neighbor.
             if (world.getTotalWorldTime() <= previous.confirmUntil
                 || previous.release.node.pos.equals(previous.release.host == null ? adjacent(pos, clicked) : pos))
@@ -472,13 +478,70 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.replacementTile = null;
         session.recovery = null;
         session.lastMissing = null;
-        session.release = new Release(node, side, tile);
+        Node feed = tile instanceof BaseMetaTileEntity ? selected.missingSensorFeed(actor, node) : null;
+        if (feed != null && (!accessibleJoin(player, stack, selected, site, Face.values()[port.ordinal()], feed)
+            || !MonitoringCover.canPlace((BaseMetaTileEntity) tile, port, new ItemStack(GtieMod.monitoringCover))))
+            feed = null;
+        session.release = new Release(node, side, tile, feed, player.inventory.currentItem);
+        if (feed != null) return tell(player, "gtie.tool.refit_cover", coordinates(site), faceName(port));
         if (node.kind == Kind.SENSOR)
             return tell(player, "gtie.tool.release_missing_cover", coordinates(site), faceName(port));
         return tell(
             player,
             node.kind == Kind.CABLE ? "gtie.tool.release_missing_cable" : "gtie.tool.release_missing_terminal",
             coordinates(site));
+    }
+
+    /** A spare confirms the alternative to releasing the slot. GT owns placement and the debit. */
+    boolean refitCover(EntityPlayer player, ItemStack stack, Pos site, ForgeDirection clicked, ForgeDirection target) {
+        Session session = sessions.get(player);
+        Release offer = session == null ? null : session.release;
+        if (offer == null || offer.feed == null) return false;
+        World world = player.worldObj;
+        long now = world.getTotalWorldTime();
+        if (offer.consumed || now > session.confirmUntil && !offer.node.pos.equals(site)) {
+            // Holding use after a rejected confirmation must not fall through to ordinary placement.
+            if (offer.consumed && now <= session.confirmUntil && offer.node.pos.equals(site)) return true;
+            session.release = null;
+            return false;
+        }
+        if (now < session.nextUse) return true;
+        offer.consumed = true;
+        session.nextUse = now + INTERVAL;
+        UUID actor = player.getUniqueID();
+        TileEntity tile = world.getTileEntity(site.x, site.y, site.z);
+        ItemStack tool = player.inventory.getStackInSlot(offer.toolSlot);
+        MTEIndustrialController selected = session.selection.get();
+        if (now > session.confirmUntil || !offer.matches(site, clicked, tile)
+            || !(tile instanceof BaseMetaTileEntity)
+            || target == ForgeDirection.UNKNOWN
+            || target.flag != offer.node.faces
+            || tool == null
+            || tool.getItem() != this
+            || tool.stackSize != 1
+            || !validSelection(player, tool, session, selected)
+            || !editableOnAllSides(player, tool, site)
+            || !editableOnAllSides(player, stack, site)) return tell(player, "gtie.tool.replacement_cancelled");
+        Face face = Face.values()[target.ordinal()];
+        if (!accessibleJoin(player, tool, selected, site, face, offer.feed)
+            || selected.missingMember(actor, site, face, tile) != offer.node
+            || selected.missingSensorFeed(actor, offer.node) != offer.feed
+            || world.getBlock(site.x, site.y, site.z) != GregTechAPI.sBlockMachines
+            || !MonitoringCover.canPlace((BaseMetaTileEntity) tile, target, stack)
+            || player.getHeldItem() != stack
+            || stack.stackSize < 1) return tell(player, "gtie.tool.replacement_cancelled");
+
+        int remaining = stack.stackSize - (player.capabilities.isCreativeMode ? 0 : 1);
+        GregTechAPI.sBlockMachines
+            .onBlockActivated(world, site.x, site.y, site.z, player, target.ordinal(), 0.5F, 0.5F, 0.5F);
+        // Never refund or remove a physical cover here. A changed path leaves it available for manual binding.
+        if (stack.stackSize == remaining && world.blockExists(site.x, site.y, site.z)
+            && world.getTileEntity(site.x, site.y, site.z) == tile) {
+            Replacement swap = selected.sensorReplacement(actor, site, target);
+            if (swap != null && swap.replaces(offer.node, offer.feed)
+                && selected.replaceSensor(actor, site, target, swap)) return tell(player, "gtie.tool.replaced");
+        }
+        return tell(player, "gtie.tool.replacement_cancelled");
     }
 
     private static boolean accessibleReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,

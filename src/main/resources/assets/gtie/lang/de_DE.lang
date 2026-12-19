@@ -110,6 +110,7 @@ gtie.tool.missing_cover_at_limit=Alle Sensorplätze sind belegt. An der fehlende
 gtie.tool.machine_at_limit=Alle Plätze sind belegt. Klicke mit dem Werkzeug rechts auf deine Maschine ohne Abdeckungen bei %s, um die alte Verbindung zu prüfen.
 gtie.tool.release_missing_cable=Kabel bei %s fehlt. Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieselbe Fläche, um den Platz freizugeben.
 gtie.tool.release_missing_terminal=Terminal bei %s fehlt. Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieselbe Fläche, um den Platz freizugeben.
+gtie.tool.refit_cover=Abdeckung bei %s (%s) fehlt. Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieselbe Stelle. Mit der Überwachungsabdeckung installierst und verbindest du sie, mit dem Werkzeug gibst du den Platz frei.
 gtie.tool.release_missing_cover=Abdeckung bei %s (%s) fehlt. Klicke innerhalb von 10 Sekunden im Schleichen rechts auf dieselbe Fläche, um nur diesen Platz freizugeben.
 gtie.tool.released_missing=Platz freigegeben. Du kannst jetzt ein neues Gerät anschließen.
 gtie.tool.release_cancelled=Platz weiterhin belegt. Prüfe die Stelle und versuche es erneut.

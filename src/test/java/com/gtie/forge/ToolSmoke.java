@@ -64,6 +64,7 @@ public final class ToolSmoke {
     private final int x, z;
     private static final int Y = 128;
     private DataCableTile near;
+    private Node missingCover;
     private DataCableTile far;
     private final UUID farId;
     private final BaseMetaTileEntity controller;
@@ -320,7 +321,7 @@ public final class ToolSmoke {
             if (limitRepairStep % 4 == 0) checkLimitRepair(limitRepairStep / 4);
             return false;
         }
-        if (ticks == 53 && ++controllerStep <= 448) {
+        if (ticks == 53 && ++controllerStep <= 488) {
             if (controllerStep <= 76) checkOtherController(controllerStep);
             else if (controllerStep <= 136) checkControllerSwitch(controllerStep - 76);
             else if (controllerStep % 4 == 0) {
@@ -328,7 +329,8 @@ public final class ToolSmoke {
                 else if (controllerStep <= 244) checkCableJoin((controllerStep - 204) / 4);
                 else if (controllerStep <= 320) checkCableRepair((controllerStep - 244) / 4);
                 else if (controllerStep <= 396) checkCoverGroup((controllerStep - 320) / 4);
-                else checkFullController((controllerStep - 396) / 4);
+                else if (controllerStep <= 436) checkSpare((controllerStep - 396) / 4);
+                else checkFullController((controllerStep - 436) / 4);
             }
             return false;
         }
@@ -2714,12 +2716,81 @@ public final class ToolSmoke {
                     && root.freeSlots(actor).sensors == 30
                     && branch.connected(),
                 "two live machines");
+            missingCover = far.network()
+                .sensor(extra.nodeId());
+            require(second.detachCover(SOUTH) != null && root.freeSlots(actor).sensors == 31, "remove extra cover");
+            // Simulate a saved reservation whose physical cover was lost.
+            far.network()
+                .bind(actor, missingCover);
+            System.out.println(
+                "GTIE PASS: junction bound two installed covers, changed access, edge and replacement rejected");
+        }
+    }
+
+    private void checkSpare(int step) {
+        UUID actor = owner.getUniqueID();
+        Pos site = missingCover.pos;
+        BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(site.x, Y, site.z);
+        IndustrialNetwork network = far.network();
+        long charge = controller.getStoredEU();
+        int chunks = world.getChunkProvider()
+            .getLoadedChunkCount();
+        if (step <= 8 && step % 2 == 1) {
+            clickAt(owner, site.x, site.z, false, "gtie.tool.refit_cover", 0.5F, 0.875F);
+        } else if (step <= 8) {
+            if (step == 4) owner.protectedBlock = far.node().pos;
+            if (step == 6) {
+                network.unbind(actor, missingCover.id);
+                missingCover = new Node(missingCover.id, Kind.SENSOR, site, SOUTH.flag);
+                network.bind(actor, missingCover);
+            }
+            int slot = owner.inventory.currentItem;
+            int spare = (slot + 1) % 9;
+            ItemStack prior = owner.inventory.mainInventory[spare];
+            owner.inventory.mainInventory[spare] = new ItemStack(GtieMod.monitoringCover, 2);
+            owner.inventory.currentItem = spare;
+            clickAt(
+                owner,
+                site.x,
+                site.z,
+                true,
+                step == 8 ? "gtie.tool.replaced" : "gtie.tool.replacement_cancelled",
+                0.5F,
+                step == 2 ? 0.5F : 0.875F);
+            require(owner.getHeldItem().stackSize == (step == 8 ? 1 : 2), "one debit only for accepted spare");
+            owner.protectedBlock = null;
+            owner.inventory.currentItem = slot;
+            owner.inventory.mainInventory[spare] = prior;
+        }
+        require(
+            controller.getStoredEU() == charge && chunks == world.getChunkProvider()
+                .getLoadedChunkCount()
+                && root.freeSlots(actor).sensors == 30
+                && branch.connected()
+                && sensorId.equals(cover().nodeId()),
+            "repair leaves budget and neighboring links intact");
+        if (step < 8) {
             require(
-                second.detachCover(SOUTH) != null && world.setBlockToAir(north.x, Y, north.z)
+                !host.hasCoverAtSide(SOUTH) && network.sensor(missingCover.id) == missingCover,
+                "empty face and original slot retained");
+            return;
+        }
+        MonitoringCover installed = (MonitoringCover) host.getCoverAtSide(SOUTH);
+        Snapshot current = root.sensorSnapshot(actor, installed.nodeId());
+        require(
+            network.sensor(missingCover.id) == null && network.sensor(installed.nodeId()) != null,
+            "new identity in the reserved slot");
+        if (step == 8) require(current == null || current.reading == null, "wait for a new poll");
+        if (step == 10) {
+            require(
+                current != null && current.state == State.IDLE && current.reading.storedEU == host.getStoredEU(),
+                "fresh reading from spare");
+            require(
+                host.detachCover(SOUTH) != null && world.setBlockToAir(site.x, Y, site.z)
                     && root.freeSlots(actor).sensors == 31,
                 "remove only the extra host");
             System.out.println(
-                "GTIE PASS: junction bound two installed covers, changed access, edge and replacement rejected");
+                "GTIE PASS: spare restored missing cover, wrong face, protected cable and stale slot rejected");
         }
     }
 

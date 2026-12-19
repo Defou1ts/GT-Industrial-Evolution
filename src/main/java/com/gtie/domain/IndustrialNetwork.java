@@ -358,6 +358,10 @@ public final class IndustrialNetwork {
             this.side = side;
         }
 
+        public boolean replaces(Node reservation, Node input) {
+            return previous == reservation && feed == input;
+        }
+
         public boolean changesKind() {
             return previous.kind != candidate.kind;
         }
@@ -599,6 +603,13 @@ public final class IndustrialNetwork {
         return node != null && node.kind != Kind.CONTROLLER
             && !loaded.contains(node.id)
             && registry.find(actor, node) == this ? node : null;
+    }
+
+    /** Reuse a missing cover's slot only with a current path into its original face. */
+    public Node missingSensorFeed(UUID actor, Node expected) {
+        if (dirty || expected == null || expected.kind != Kind.SENSOR) return null;
+        Face face = Face.values()[Integer.numberOfTrailingZeros(expected.faces)];
+        return offlineMember(actor, expected.pos, face) == expected ? reachableConductor(expected, face) : null;
     }
 
     /** Confirmation belongs to this particular declaration, even if its UUID was reused after the preview. */

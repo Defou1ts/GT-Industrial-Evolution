@@ -1793,14 +1793,25 @@ public final class IndustrialNetworkTest {
         n.bind(owner, old);
         n.bind(owner, above);
         n.setLoaded(above.id, true);
+        check(n.missingSensorFeed(owner, old) == null, "No repair while topology is dirty");
         n.beginTopologyTick(1);
         Replacement offer = n.replacement(owner, owner, next);
         check(offer != null && offer.side == Face.WEST, "Offline west cover");
+        Node feed = n.missingSensorFeed(owner, old);
+        Node copy = new Node(old.id, old.kind, old.pos, old.faces);
+        check(feed != null && feed.kind == Kind.CONTROLLER && offer.replaces(old, feed), "Original input");
+        check(
+            n.missingSensorFeed(owner, above) == null && n.missingSensorFeed(visitor, old) == null
+                && n.missingSensorFeed(owner, copy) == null
+                && !offer.replaces(copy, feed)
+                && !offer.replaces(old, above),
+            "No live, foreign, copied or redirected repair");
         check(!n.replaceEndpoint(owner, owner, above, offer), "Wrong side");
         check(!n.replaceEndpoint(owner, visitor, next, offer), "Host owner changed");
         check(n.replaceEndpoint(owner, owner, next, offer), "Confirm west cover");
         check(
-            n.sensor(next.id) == next && n.connected(next.id)
+            n.missingSensorFeed(owner, old) == null && n.sensor(next.id) == next
+                && n.connected(next.id)
                 && n.sensor(old.id) == null
                 && registry.find(owner, old) == null
                 && registry.find(owner, next) == n

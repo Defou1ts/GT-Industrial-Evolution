@@ -346,6 +346,10 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return NetworkSavedData.declared(world, actor, node) == current && serves(current) ? node : null;
     }
 
+    Node missingSensorFeed(UUID actor, Node expected) {
+        return canConfigure(actor) ? network.missingSensorFeed(actor, expected) : null;
+    }
+
     boolean releaseMissing(UUID actor, IndustrialNetwork.Face face, Node expected, TileEntity host) {
         return expected != null && missingMember(actor, expected.pos, face, host) == expected
             && network.releaseOfflineMember(actor, face, expected);

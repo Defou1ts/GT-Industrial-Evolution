@@ -167,6 +167,7 @@ public final class ControllerRegistrationTest {
             "gtie.tool.terminal_split",
             "gtie.tool.join_terminal",
             "item.gtie.configuration_tool.guide.5",
+            "gtie.tool.refit_cover",
             "gtie.tool.cover_group",
             "gtie.tool.covers_bound",
             "gtie.tool.cable_center",
