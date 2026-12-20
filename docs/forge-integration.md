@@ -163,7 +163,18 @@ Top view, north at the top. Buffer 1 touches inlet 2 on its west side. Leave the
 2. With the Configuration Tool in normal mode and no controller selected, right-click buffer 1 on an uncovered face. Check the destination coordinates. Select the copper wire, enter 2 and approve the transfer. Closing cancels. Four wires and both plates stay in buffer 1.
 3. Right-click Wiremill 2 with the tool. Approve a single load of two cycles. Collect eight fine wires under buffer 2. Transfer alone never orders processing or schedules another batch.
 
-The server accepts one plain, untagged stack per transfer. It checks both squares, ownership, distance and GT side extraction. The chosen material must fit one of the first two occupied input positions after delivery. An existing matching stack with space takes priority. The window shows its remaining capacity as a limit. A changed source, changed selected destination or lost permission cancels the offer. Only the 27 storage slots are eligible. The buffer's last configuration slot is excluded. Keep native extraction below buffer 1 clear of competing inventories. The tool does not pause ordinary GT transfers.
+In single-material mode the server accepts one plain, untagged stack. Both modes exclude tagged stacks. It checks both squares, ownership, distance and GT side extraction. The chosen material must fit one of the first two occupied input positions after delivery. An existing matching stack with space takes priority. The window shows its remaining capacity as a limit. A changed source, changed selected destination or lost permission cancels the offer. Only the 27 storage slots are eligible. The buffer's last configuration slot is excluded. Keep native extraction below buffer 1 clear of competing inventories. The tool does not pause ordinary GT transfers.
+
+### Sending two materials together
+
+M1g uses the [same two squares](#passing-a-batch-to-the-next-section) and the LV Configuration Tool. Leave the second inlet empty or use two compatible stacks with room. Keep selector 1 on both upstream machines and on Wiremill 2. Set **Bender 2 to circuit 2** for double steel plates.
+
+1. Approve two steel ingots and three copper ingots at inlet 1. Wait for two steel plates and six single copper wires in buffer 1.
+2. Right-click buffer 1 with the tool. Choose the plates, press **Add second material** and select the copper wire if necessary. Each line has its own quantity. Set both to 2 and check both balances. **Remove second** returns to one material.
+3. Approve both transfers together. Four wires remain at the source. The second chest receives two plates and two wires. The machines wait.
+4. Right-click inlet 2 with the tool. Review one bending cycle and two drawing cycles. Approve the load to produce one double steel plate and eight fine copper wires. Collect them below buffer 2.
+
+The two rows must use different item identities and different destination slots. The shared limit is 64 items, including both rows. An empty chest uses slots 1 and 2 in selection order. A nonempty chest accepts a pair only when both fit within its first two occupied stacks after transfer. The server rechecks access and both quotes before writing. A stale row cancels the whole transfer. Closing the window cancels it too. Use matching GTIE builds on both sides because the transfer preview now includes the empty-inlet flag.
 
 ## NET-002a
 
