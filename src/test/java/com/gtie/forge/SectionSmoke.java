@@ -36,6 +36,7 @@ final class SectionSmoke {
     private final IInventory[] collectors = new IInventory[3];
     private int ticks;
     private boolean overlap;
+    private int exactStart;
 
     static BaseMetaTileEntity buffer(WorldServer world, EntityPlayerMP player, int x, int y, int z) {
         ItemStack item = ItemList.Automation_ChestBuffer_HV.get(1);
@@ -175,6 +176,7 @@ final class SectionSmoke {
 
     boolean tick() {
         if (++ticks < 60) return false;
+        if (exactStart > 0) return verifyExact();
         if (ticks == 60) {
             start();
             return false;
@@ -212,6 +214,102 @@ final class SectionSmoke {
                 + eu[1]
                 + " collector ticks "
                 + (ticks - 60));
+        startExact();
+        return false;
+    }
+
+    private void startExact() {
+        exactStart = ticks;
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(9, FabricationSmoke.input(0)));
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(6, FabricationSmoke.input(1)));
+        FabricationPair offer = pair();
+        FabricationPlan plan = offer.preview();
+        require(plan != null && plan.lanes[0].cycles == 9 && plan.lanes[1].cycles == 6, "bulk quote");
+        FabricationPlan order;
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            plan.write(packet);
+            FabricationPlan shown = FabricationPlan.read(packet, player.dimension);
+            require(plan.same(shown), "bulk preview packet");
+            packet.clear();
+            packet.writeLong(42)
+                .writeByte(3)
+                .writeByte(2);
+            order = plan.request(1, 42, packet);
+            require(
+                order != null && order.same(shown.select(3, 2))
+                    && order.inputs() == 5
+                    && order.lanes[0].forecast.stackSize == 3
+                    && order.lanes[1].forecast.stackSize == 8,
+                "two exact requests");
+            for (int[] invalid : new int[][] { { 0, 2 }, { 3, 0 }, { 10, 2 }, { 3, 7 }, { 255, 255 } }) {
+                packet.clear();
+                packet.writeLong(42)
+                    .writeByte(invalid[0])
+                    .writeByte(invalid[1]);
+                require(plan.request(1, 42, packet) == null, "invalid cycle count");
+            }
+            packet.clear();
+            packet.writeLong(42);
+            require(plan.request(1, 42, packet) == null, "absent counts");
+            packet.writeByte(3)
+                .writeByte(2);
+            require(plan.request(2, 43, packet) == null, "wrong revision");
+            packet.setIndex(0, 10);
+            packet.writeByte(0);
+            require(plan.request(1, 42, packet) == null, "trailing count");
+        } finally {
+            packet.release();
+        }
+
+        FabricationPair changed = pair();
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(5, FabricationSmoke.input(1)));
+        require(!changed.confirm(order), "changed spare even though requested amount still fits");
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(6, FabricationSmoke.input(1)));
+        for (int i = 0; i < 25; i++) outlet.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        outlet.setInventorySlotContents(25, GTUtility.copyAmount(61, FabricationSmoke.output(0)));
+        outlet.setInventorySlotContents(26, GTUtility.copyAmount(56, FabricationSmoke.output(1)));
+        FabricationPair tight = pair();
+        FabricationPlan small = tight.preview();
+        require(order.same(small), "only three plates and eight wires fit");
+        outlet.setInventorySlotContents(26, GTUtility.copyAmount(57, FabricationSmoke.output(1)));
+        require(!tight.confirm(small) && count(inlet, null) == 15, "lost room for one wire, reject whole order");
+        for (int i = 0; i < 27; i++) outlet.setInventorySlotContents(i, null);
+        FabricationPair revoked = pair();
+        player.capabilities.allowEdit = false;
+        require(!revoked.confirm(order) && count(inlet, null) == 15, "denied exact order");
+        player.capabilities.allowEdit = true;
+        require(offer.confirm(order) && !offer.confirm(order), "exact transfer once");
+        for (int i = 0; i < 2; i++) {
+            require(
+                machines[i].getStackInSlot(machines[i].getInputSlot()).stackSize == (i == 0 ? 3 : 2),
+                "selected load");
+            require(((BaseMetaTileEntity) machines[i].getBaseMetaTileEntity()).setStoredEU(CHARGE), "exact charge");
+        }
+    }
+
+    private boolean verifyExact() {
+        require(
+            count(inlet, FabricationSmoke.input(0)) == 6 && count(inlet, FabricationSmoke.input(1)) == 4,
+            "reserved stock untouched");
+        if (ticks - exactStart < 240 || count(collectors[0], null) < 21) return false;
+        require(
+            count(collectors[0], FabricationSmoke.output(0)) == 5
+                && count(collectors[0], FabricationSmoke.output(1)) == 16
+                && count(collectors[0], null) == 21
+                && count(outlet, null) == 0,
+            "exact delivery");
+        for (int i = 0; i < 2; i++) {
+            require(
+                CHARGE - machines[i].getBaseMetaTileEntity()
+                    .getStoredEU() == (i == 0 ? 16128 : 12800)
+                    && machines[i].getStackInSlot(machines[i].getInputSlot()) == null
+                    && machines[i].getStackInSlot(machines[i].getOutputSlot()) == null
+                    && machines[i].mMaxProgresstime == 0,
+                "exact EU and no refill");
+        }
+        System.out.println(
+            "GTIE PASS: M1c 3/2 cycles, 3 plates and 8 wires, 6/4 left, 16128+12800 EU, bounded outlet, denial, stale, invalid and replay");
         return true;
     }
 

@@ -1,7 +1,9 @@
 package com.gtie.forge;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import net.minecraft.network.PacketBuffer;
 
@@ -31,6 +33,18 @@ public final class FabricationPlanTest {
         assertEquals(0, FabricationPlan.batch(2, 3, 1, 64));
         assertEquals(0, FabricationPlan.batch(64, 1, 65, 64));
         assertEquals(0, FabricationPlan.batch(64, Integer.MAX_VALUE, 1, 64));
+    }
+
+    @Test
+    public void onlyWholeNumbersOfOriginalOperations() {
+        assertTrue(FabricationPlan.wholeCycles(9, 6, 3));
+        assertTrue(FabricationPlan.wholeCycles(16, 64, 16));
+        assertTrue(FabricationPlan.wholeCycles(64, 64, 64));
+        assertFalse(FabricationPlan.wholeCycles(6, 8, 3));
+        assertFalse(FabricationPlan.wholeCycles(7, 8, 4));
+        assertFalse(FabricationPlan.wholeCycles(6, 6, 0));
+        assertFalse(FabricationPlan.wholeCycles(64, 64, 255));
+        assertFalse(FabricationPlan.wholeCycles(65, 65, 1));
     }
 
     @Test

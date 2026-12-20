@@ -10,11 +10,12 @@ final class FabricationPlan {
 
     static final class Lane {
 
-        final int selector, rate, ticks;
+        final int selector, rate, ticks, cycles;
         final ItemStack feed, forecast, finished, stored;
 
         Lane(int selector, ItemStack feed, ItemStack forecast, int rate, int ticks, ItemStack finished,
-            ItemStack stored) {
+            ItemStack stored, int cycles) {
+            this.cycles = cycles;
             this.selector = selector;
             this.feed = ItemStack.copyItemStack(feed);
             this.forecast = ItemStack.copyItemStack(forecast);
@@ -24,8 +25,18 @@ final class FabricationPlan {
             this.stored = ItemStack.copyItemStack(stored);
         }
 
+        Lane withCycles(int count) {
+            if (count <= 0 || count > cycles) return null;
+            ItemStack input = feed.copy();
+            ItemStack output = forecast.copy();
+            input.stackSize = feed.stackSize / cycles * count;
+            output.stackSize = forecast.stackSize / cycles * count;
+            return new Lane(selector, input, output, rate, ticks, null, null, count);
+        }
+
         boolean same(Lane other) {
-            return selector == other.selector && rate == other.rate
+            return cycles == other.cycles && selector == other.selector
+                && rate == other.rate
                 && ticks == other.ticks
                 && ItemStack.areItemStacksEqual(feed, other.feed)
                 && ItemStack.areItemStacksEqual(forecast, other.forecast)
@@ -52,6 +63,7 @@ final class FabricationPlan {
         }
     }
 
+    private static final int SECTION = 130, TWO_ROUTES = 131;
     final Pos pos;
     final Lane[] lanes = new Lane[2];
 
@@ -103,6 +115,39 @@ final class FabricationPlan {
             && lanes[1].same(other.lanes[1]);
     }
 
+    // Only the two cycle counts come from the client. Source, costs and amounts belong to the server quote.
+    FabricationPlan select(int bend, int wire) {
+        if (!section()) return null;
+        FabricationPlan order = new FabricationPlan(pos);
+        for (int i = 0; i < 2; i++) {
+            order.lanes[i] = lanes[i].withCycles(i == 0 ? bend : wire);
+            if (order.lanes[i] == null) return null;
+            order.source(i, slots[i], available[i]);
+        }
+        return order;
+    }
+
+    boolean permits(FabricationPlan order) {
+        if (order == null || section() != order.section()) return false;
+        if (!section()) return same(order);
+        return order.same(select(order.lanes[0].cycles, order.lanes[1].cycles));
+    }
+
+    FabricationPlan request(int id, long revision, PacketBuffer buf) {
+        FabricationPlan route = id == 1 ? this : id == 2 ? alternate : null;
+        if (route == null || buf.readableBytes() != (section() ? 10 : 8) || buf.readLong() != revision) return null;
+        return section() ? route.select(buf.readUnsignedByte(), buf.readUnsignedByte()) : route;
+    }
+
+    static boolean wholeCycles(int inputs, int outputs, int cycles) {
+        return cycles > 0 && inputs > 0
+            && outputs > 0
+            && inputs <= 64
+            && outputs <= 64
+            && inputs % cycles == 0
+            && outputs % cycles == 0;
+    }
+
     static int batch(int available, int perCycle, int produced, int limit) {
         if (available < 1 || available > 64 || perCycle < 1 || produced < 1 || limit < 1) return 0;
         return Math.min(available / perCycle, Math.min(64, limit) / produced) * perCycle;
@@ -123,7 +168,7 @@ final class FabricationPlan {
             .writeInt(pos.y)
             .writeInt(pos.z);
         // Straight pairs start with a selector (1..24). The two section tags cannot be legacy selectors.
-        if (section()) buf.writeByte(alternate == null ? 128 : 129);
+        if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
     }
@@ -133,6 +178,7 @@ final class FabricationPlan {
             buf.writeByte(lane.selector)
                 .writeInt(lane.rate)
                 .writeInt(lane.ticks);
+            if (section()) buf.writeByte(lane.cycles);
             PatternPage.writeStack(buf, lane.feed);
             PatternPage.writeStack(buf, lane.forecast);
             PatternPage.writeStack(buf, lane.finished);
@@ -148,11 +194,11 @@ final class FabricationPlan {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
-            boolean section = tag == 128 || tag == 129;
+            boolean section = tag == SECTION || tag == TWO_ROUTES;
             if (section) buf.readByte();
             FabricationPlan plan = readRows(buf, pos, section);
             if (plan == null) return null;
-            if (tag == 129) {
+            if (tag == TWO_ROUTES) {
                 FabricationPlan other = readRows(buf, pos, true);
                 if (other == null || other.slot(0) != plan.slot(1)
                     || other.slot(1) != plan.slot(0)
@@ -170,10 +216,12 @@ final class FabricationPlan {
         FabricationPlan plan = new FabricationPlan(pos);
         for (int i = 0; i < 2; i++) {
             int selector = buf.readUnsignedByte(), rate = buf.readInt(), ticks = buf.readInt();
+            int cycles = section ? buf.readUnsignedByte() : 0;
             ItemStack feed = PatternPage.readStack(buf), forecast = PatternPage.readStack(buf);
             if (selector < 1 || selector > 24
                 || (feed == null) != (forecast == null)
                 || (feed == null ? rate != 0 || ticks != 0 : rate < 1 || rate > 512 || ticks < 1)) return null;
+            if (section && (feed == null || !wholeCycles(feed.stackSize, forecast.stackSize, cycles))) return null;
             plan.lanes[i] = new Lane(
                 selector,
                 feed,
@@ -181,7 +229,8 @@ final class FabricationPlan {
                 rate,
                 ticks,
                 PatternPage.readStack(buf),
-                PatternPage.readStack(buf));
+                PatternPage.readStack(buf),
+                cycles);
         }
         if (section) {
             for (int i = 0; i < 2; i++) {

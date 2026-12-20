@@ -30,23 +30,33 @@ final class FabricationOutlet {
             && host.getBackFacing() == ForgeDirection.DOWN;
     }
 
-    // Each forecast fits one stack. Require distinct usable slots even if both could fit the last empty slot.
-    boolean accepts(FabricationPlan plan, ForgeDirection[] ports) {
-        int choices = 0;
+    // One distinct physical slot per product. In a nearly full buffer offer only whole cycles that fit together.
+    FabricationPlan fit(FabricationPlan plan, ForgeDirection[] ports) {
+        int[][] space = new int[2][host.getSizeInventory()];
         for (int i = 0; i < 2; i++) {
-            ItemStack stack = plan.lanes[i].forecast;
+            FabricationPlan.Lane lane = plan.lanes[i];
+            ItemStack stack = lane.forecast;
+            int perCycle = stack.stackSize / lane.cycles;
             ForgeDirection side = ports[1 - i];
-            int candidates = 0;
             for (int slot : host.getAccessibleSlotsFromSide(side.ordinal())) {
                 if (!buffer.isValidSlot(slot) || !host.canInsertItem(slot, stack.copy(), side.ordinal())) continue;
                 ItemStack stored = host.getStackInSlot(slot);
-                if (stored != null && (!BendingRecipe.plain(stored) || !stack.isItemEqual(stored)
-                    || stored.stackSize + stack.stackSize > stack.getMaxStackSize())) continue;
-                candidates |= 1 << slot;
+                if (stored != null && (!BendingRecipe.plain(stored) || !stack.isItemEqual(stored))) continue;
+                int room = Math.min(stack.getMaxStackSize(), host.getInventoryStackLimit())
+                    - (stored == null ? 0 : stored.stackSize);
+                space[i][slot] = Math.min(lane.cycles, room / perCycle);
             }
-            if (candidates == 0) return false;
-            choices |= candidates;
         }
-        return Integer.bitCount(choices) >= 2;
+        int bend = 0, wire = 0;
+        for (int a = 0; a < space[0].length; a++) {
+            if (space[0][a] <= 0) continue;
+            for (int b = 0; b < space[1].length; b++) {
+                if (a == b || space[1][b] <= 0 || space[0][a] + space[1][b] <= bend + wire) continue;
+                bend = space[0][a];
+                wire = space[1][b];
+                if (bend == plan.lanes[0].cycles && wire == plan.lanes[1].cycles) return plan;
+            }
+        }
+        return plan.select(bend, wire);
     }
 }

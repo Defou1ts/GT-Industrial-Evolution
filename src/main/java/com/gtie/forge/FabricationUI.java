@@ -142,13 +142,9 @@ final class FabricationUI implements UIFactory<GuiData> {
 
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
-            if ((id == 1 || id == 2) && display.source != null
-                && display.page != null
-                && buffer.readableBytes() == 8
-                && buffer.readLong() == display.revision) {
-                FabricationPlan choice = id == 1 ? display.page : display.page.alternate;
-                if (choice != null) chosen.compareAndSet(null, choice);
-            }
+            if (display.source == null || display.page == null || chosen.get() != null) return;
+            FabricationPlan choice = display.page.request(id, display.revision, buffer);
+            if (choice != null) chosen.compareAndSet(null, choice);
         }
 
         @Override
@@ -167,9 +163,13 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm(boolean alternate) {
+        boolean confirm(boolean alternate, FabricationPlan order) {
             if (!submitted.compareAndSet(false, true)) return false;
-            syncToServer(alternate ? 2 : 1, buf -> buf.writeLong(display.revision));
+            syncToServer(alternate ? 2 : 1, buf -> {
+                buf.writeLong(display.revision);
+                if (order.section()) buf.writeByte(order.lanes[0].cycles)
+                    .writeByte(order.lanes[1].cycles);
+            });
             return true;
         }
 

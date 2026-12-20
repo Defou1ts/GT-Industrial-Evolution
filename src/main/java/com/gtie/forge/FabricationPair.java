@@ -180,7 +180,7 @@ final class FabricationPair {
         if (finished != null && (!BendingRecipe.plain(finished)
             || !host.canExtractItem(machine.getOutputSlot(), finished.copy(), port.ordinal()))) return null;
         ItemStack feed = buffer.getStackInSlot(source);
-        if (feed == null) return new Lane(selector, null, null, 0, 0, finished, stored);
+        if (feed == null) return new Lane(selector, null, null, 0, 0, finished, stored, 0);
         PatternPage.Row row = BendingRecipe.preview(host, port, feed, selector, map, 512);
         if (row.state != PatternPage.State.READY) return null;
         if (section()) {
@@ -197,7 +197,15 @@ final class FabricationPair {
         if (count == 0) return null;
         ItemStack forecast = row.output.copy();
         forecast.stackSize = count;
-        return new Lane(selector, feed, forecast, row.rate, row.ticks, finished, stored);
+        return new Lane(
+            selector,
+            feed,
+            forecast,
+            row.rate,
+            row.ticks,
+            finished,
+            stored,
+            section() ? feed.stackSize / row.input.stackSize : 0);
     }
 
     FabricationPlan preview() {
@@ -229,7 +237,7 @@ final class FabricationPair {
             plan.lanes[i] = row;
             if (section()) plan.source(i, source, buffer.getStackInSlot(source).stackSize);
         }
-        if (section() && !outlet.accepts(plan, ports)) return null;
+        if (section()) return outlet.fit(plan, ports);
         return plan.inputs() + plan.returns() > 0 ? plan : null;
     }
 
@@ -237,8 +245,16 @@ final class FabricationPair {
         if (spent) return false;
         try {
             FabricationPlan current = preview();
-            if (shown == null || current == null || !shown.same(current) && !shown.same(current.alternate))
+            if (current == null
+                || !current.permits(shown) && (current.alternate == null || !current.alternate.permits(shown)))
                 return false;
+            if (section()) {
+                for (int i = 0; i < 2; i++) {
+                    if (!hosts[i]
+                        .canInsertItem(machines[i].getInputSlot(), shown.lanes[i].feed.copy(), ports[i].ordinal()))
+                        return false;
+                }
+            }
             buffer.markDirty();
             for (BaseMetaTileEntity host : hosts) host.markDirty();
             boolean complete = false;
