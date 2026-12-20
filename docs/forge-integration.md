@@ -280,11 +280,13 @@ After an interrupted save the registry may still list a Data Cable or Industrial
 
 If the previous machine left a single offline Monitoring Cover link, inspect the blocked MK I from any side. Confirm on the vacant face named in the preview within 200 ticks. If a cable covers that face, aim at the edge of an exposed side towards the indicated face, following GT's wrench grid. Installed covers on other faces stay in place.
 
+If several covers are gone, select their original MK I. Right-click the **specific vacant face** on the blocked MK I, or aim at its edge. Check the coordinates and side in the preview. Sneak-right-click that same face within 200 ticks to give up just its sensor slot. Repeat for each missing cover. All reserved faces must be vacant and all links must be offline sensors on the selected network. Other installed covers stay in place. The new MK I refuses power while any link remains, including after a restart. A release returns neither a cover nor EU.
+
 If the same Monitoring Cover is already installed on a moved machine, you can keep its slot. Select the original controller, then inspect the **carried cover** at its new site. Check the old coordinates and face. Sneak-right-click the carried cover within 200 ticks. It reconnects to the selected controller.
 
 For several carried covers, repeat this for each one. Each cover must keep its original UUID and orientation. Its face must point toward a connected Data Cable or the selected controller. All reservations at the old site must be offline sensors on that network and their faces on the new MK I must be empty. The tool warns when other links will still block startup. Only the final move lets the new MK I start its own network and accept EU. After a restart, select the original controller again to continue.
 
-The [server check](qa.md#starting-a-separate-mk-i) requires both owned controllers to be loaded, the original selection to be editable and all six sides of the new MK I to be editable. Changing the machine, UUID, owner, target face or any reservation at the old site cancels confirmation. Turning the new MK I off also cancels it. Direct release at the MK I still requires a single offline link. The [recovery of an offline controller](#repairing-an-offline-link) still restores its original network.
+The [server check](qa.md#starting-a-separate-mk-i) requires both owned controllers to be loaded, the original selection to be editable and all six sides of the new MK I to be editable. Changing the machine, UUID, owner, target face or any reservation at the old site cancels confirmation. Turning the new MK I off also cancels it. The [recovery of an offline controller](#repairing-an-offline-link) still restores its original network.
 
 ### Removal during save failures
 

@@ -1,5 +1,6 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b and NET-002b let you [clear a missing cover link on a specific face](docs/forge-integration.md#starting-a-blocked-mk-i) when several links block a new MK I. Each confirmation frees one sensor slot. Power stays locked until the last link is gone.
 - DATA-001b and NET-003b let you [reconnect a carried Monitoring Cover through a new Data Cable](docs/forge-integration.md#repairing-an-offline-link) on the cover's former site. Confirm on the cover to connect both at once, even with all 32 sensor slots occupied.
 - DATA-001b and NET-003b let you [keep a moved cover connected](docs/forge-integration.md#repairing-an-offline-link) when you already placed a Data Cable or Industrial Terminal on the old site. Recover the sensor first, then connect the new block separately.
 - DATA-001b and NET-004a let you [move several cover links](docs/forge-integration.md#starting-a-blocked-mk-i) from one blocked MK I. Confirm each carried cover separately to keep its slot on the original network. The new controller waits for the last link before drawing power.
