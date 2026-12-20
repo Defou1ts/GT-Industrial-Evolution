@@ -362,6 +362,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
         boolean stock = player.isSneaking() && StockUI.supported(tile);
         if (!stock && ordinary && (previous == null || previous.selection == null)) {
+            if (!player.isSneaking() && FabricationUI.INSTANCE.open((EntityPlayerMP) player, pos, tile)) return true;
             if (!player.isSneaking() && BathBatch.supported(tile)) {
                 BathUI.INSTANCE.open((EntityPlayerMP) player, pos, tile);
                 return true;

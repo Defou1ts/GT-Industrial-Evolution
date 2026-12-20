@@ -49,6 +49,7 @@ public final class ControllerSmoke {
     private LineMeterSmoke meter;
     private PatternSmoke patterns;
     private BathSmoke bath;
+    private FabricationSmoke pair;
     private Runnable checkDrive;
     private java.util.function.BooleanSupplier orders, apiary;
     private CoverSmoke cover;
@@ -121,6 +122,7 @@ public final class ControllerSmoke {
             apiary = new ApiarySmoke(world, x, y + 50, z);
         if ("save".equals(mode) && questWorld == null) meter = new LineMeterSmoke(world, x, y + 58, z);
         if ("save".equals(mode) && questWorld == null) bath = new BathSmoke(world, x, y + 72, z);
+        if ("save".equals(mode) && questWorld == null) pair = new FabricationSmoke(world, x, y + 78, z);
         if (!restore) {
             ItemStack stack = prototype.getStackForm(1);
             require(world.isAirBlock(x, y, z), "empty test position");
@@ -179,6 +181,7 @@ public final class ControllerSmoke {
         if (event.phase == TickEvent.Phase.END && meter != null && meter.tick()) meter = null;
         if (event.phase == TickEvent.Phase.END && patterns != null && patterns.tick()) patterns = null;
         if (event.phase == TickEvent.Phase.END && bath != null && bath.tick()) bath = null;
+        if (event.phase == TickEvent.Phase.END && pair != null && pair.tick()) pair = null;
     }
 
     @SubscribeEvent
@@ -199,6 +202,7 @@ public final class ControllerSmoke {
                 require(meter == null, "E1 meter timeout");
                 require(patterns == null, "P1 timeout");
                 require(bath == null, "F1 timeout");
+                require(pair == null, "M1a timeout");
                 require(orders == null, "ME order calculation timeout");
                 require(apiary == null, "apiary timeout");
                 if (checkDrive != null) checkDrive.run();

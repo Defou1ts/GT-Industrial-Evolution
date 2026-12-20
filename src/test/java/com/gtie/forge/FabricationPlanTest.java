@@ -1,0 +1,41 @@
+package com.gtie.forge;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+
+import net.minecraft.network.PacketBuffer;
+
+import org.junit.Test;
+
+import io.netty.buffer.Unpooled;
+
+public final class FabricationPlanTest {
+
+    @Test
+    public void onlyWholeCyclesWithRealOutputSpace() {
+        assertEquals(64, FabricationPlan.outputCount(16, 1, 4, 64));
+        assertEquals(0, FabricationPlan.outputCount(17, 1, 4, 64));
+        assertEquals(0, FabricationPlan.outputCount(16, 1, 4, 16));
+        assertEquals(6, FabricationPlan.outputCount(9, 3, 2, 64));
+        assertEquals(0, FabricationPlan.outputCount(8, 3, 2, 64));
+        assertEquals(0, FabricationPlan.outputCount(2, 0, 4, 64));
+        assertEquals(0, FabricationPlan.outputCount(1, 1, Integer.MAX_VALUE, 64));
+        assertEquals(0, FabricationPlan.outputCount(Integer.MAX_VALUE, 1, 1, 64));
+    }
+
+    @Test
+    public void rejectTruncatedOrEmptyPair() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeZero(12);
+            for (int i = 0; i < 2; i++) buf.writeByte(1)
+                .writeZero(12);
+            for (int n = 0; n <= 38; n++) {
+                buf.setIndex(0, n);
+                assertNull(FabricationPlan.read(buf, 0));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+}

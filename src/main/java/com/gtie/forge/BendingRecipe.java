@@ -13,11 +13,12 @@ import com.gtie.forge.PatternPage.State;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.OverclockCalculator;
 
-/** One exact consumable and the reusable selector already installed in the MV Bender. */
+/** One exact consumable and the reusable selector installed in the native machine. */
 final class BendingRecipe {
 
     private BendingRecipe() {}
@@ -29,7 +30,7 @@ final class BendingRecipe {
         return number >= 1 && number <= 24 && circuit.isItemEqual(GTUtility.getIntegratedCircuit(number)) ? number : -1;
     }
 
-    private static boolean plain(ItemStack stack) {
+    static boolean plain(ItemStack stack) {
         return stack != null && stack.getItem() != null
             && !stack.hasTagCompound()
             && stack.getItemDamage() >= 0
@@ -40,6 +41,11 @@ final class BendingRecipe {
     }
 
     static Row preview(BaseMetaTileEntity host, ForgeDirection face, ItemStack sample, int selector) {
+        return preview(host, face, sample, selector, benderRecipes, 128);
+    }
+
+    static Row preview(BaseMetaTileEntity host, ForgeDirection face, ItemStack sample, int selector, RecipeMap<?> map,
+        int voltage) {
         if (sample == null || sample.getItem() == GtieMod.configurationTool)
             return new Row(null, null, 0, 0, State.EMPTY, -1);
         Row rejected = new Row(null, null, 0, 0, State.UNSUPPORTED, -1);
@@ -47,9 +53,9 @@ final class BendingRecipe {
         ItemStack input = sample.copy();
         input.stackSize = input.getMaxStackSize();
         ItemStack circuit = GTUtility.getIntegratedCircuit(selector);
-        GTRecipe recipe = benderRecipes.findRecipeQuery()
+        GTRecipe recipe = map.findRecipeQuery()
             .items(input, circuit)
-            .voltage(128)
+            .voltage(voltage)
             .find();
         if (recipe == null || !recipe.mEnabled
             || recipe.mFakeRecipe
@@ -61,7 +67,7 @@ final class BendingRecipe {
             || recipe.getMetadataOrDefault(COMPRESSION_TIER, 0) > 0
             || recipe.mDuration <= 0
             || recipe.mEUt <= 0
-            || recipe.mEUt > 128
+            || recipe.mEUt > voltage
             || recipe.mInputs.length != 2
             || recipe.mOutputs.length != 1
             || recipe.mFluidInputs.length != 0
@@ -84,7 +90,7 @@ final class BendingRecipe {
                     .setDuration(recipe.mDuration),
                 recipe)
             .calculate();
-        if (cost.getConsumption() < 1 || cost.getConsumption() > 128 || cost.getDuration() <= 0) return rejected;
+        if (cost.getConsumption() < 1 || cost.getConsumption() > voltage || cost.getDuration() <= 0) return rejected;
         return new Row(
             input,
             recipe.mOutputs[0].copy(),
