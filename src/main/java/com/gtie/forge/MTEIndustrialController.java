@@ -624,12 +624,18 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         private final UUID replacement;
         final Node saved;
         private final int side;
+        private final CoverMove group;
 
-        private Recovery(MTEIndustrialController controller, Node saved, int side) {
+        private Recovery(MTEIndustrialController controller, Node saved, int side, CoverMove group) {
             machine = new WeakReference<>(controller);
             replacement = controller.controllerId;
             this.saved = saved;
             this.side = side;
+            this.group = group;
+        }
+
+        boolean partial() {
+            return group != null;
         }
 
         private boolean matches(MTEIndustrialController controller) {
@@ -723,12 +729,20 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
     }
 
-    Recovery offerRecovery(UUID actor, int side, MTEIndustrialController original) {
+    Recovery offerRecovery(UUID actor, int side, ForgeDirection port, MTEIndustrialController original) {
         Node candidate = unregisteredRoot(actor);
         if (candidate == null) return null;
         Node saved = NetworkSavedData.offlineController(getBaseMetaTileEntity().getWorld(), actor, candidate);
         if (saved == null) saved = blockingLink(actor, candidate, original);
-        return saved == null ? null : new Recovery(this, saved, side);
+        if (saved != null) return new Recovery(this, saved, side, null);
+
+        // Several old covers have no default target. Snapshot the entire site, including the other faces.
+        if (port == ForgeDirection.UNKNOWN || !canStartAfterMove(actor, original)) return null;
+        Node target = original.network
+            .offlineMember(actor, candidate.pos, IndustrialNetwork.Face.values()[port.ordinal()]);
+        if (target == null || target.kind != Kind.SENSOR) return null;
+        CoverMove group = offerCoverMove(actor, target, original);
+        return group == null || group.lastLink() ? null : new Recovery(this, target, side, group);
     }
 
     boolean releaseLink(UUID actor, Recovery offer, MTEIndustrialController original, int clicked,
@@ -737,10 +751,12 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         if (port == ForgeDirection.UNKNOWN
             || (offer.saved.kind == Kind.SENSOR ? port != coverSide(offer.saved) : clicked != offer.side)) return false;
         Node candidate = unregisteredRoot(actor);
-        return candidate != null && offer.matches(this)
-            && blockingLink(actor, candidate, original) == offer.saved
-            && original.network
-                .releaseOfflineMember(actor, IndustrialNetwork.Face.values()[port.ordinal()], offer.saved);
+        if (candidate == null || !offer.matches(this)) return false;
+        if (offer.partial()) {
+            if (!offer.group.matches(offerCoverMove(actor, offer.saved, original))) return false;
+        } else if (blockingLink(actor, candidate, original) != offer.saved) return false;
+        return original.network
+            .releaseOfflineMember(actor, IndustrialNetwork.Face.values()[port.ordinal()], offer.saved);
     }
 
     boolean recover(UUID actor, Recovery offer) {

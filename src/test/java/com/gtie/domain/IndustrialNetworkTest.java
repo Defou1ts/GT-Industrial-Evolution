@@ -2365,6 +2365,20 @@ public final class IndustrialNetworkTest {
                 }
                 conflict.unbind(conflict.owner(), second.id);
             }
+            original.bind(owner, second);
+            int pending = edits[0];
+            check(
+                !original.releaseOfflineMember(other, face.opposite(), second)
+                    && !original.releaseOfflineMember(owner, face, second)
+                    && edits[0] == pending,
+                "Wrong actor or face cannot choose between two old sensors");
+            check(
+                original.releaseOfflineMember(owner, face.opposite(), second) && edits[0] == pending + 1
+                    && original.node(second.id) == null
+                    && original.node(cover.id) == cover
+                    && original.freeSlots(owner).sensors == IndustrialNetwork.MACHINE_LIMIT - 1
+                    && registry.activate(owner, placed) == null,
+                "One explicit release frees one slot but not the block");
             check(
                 registry.blockingLink(owner, placed) == cover && original.releaseOfflineMember(owner, face, cover)
                     && registry.activate(owner, placed)

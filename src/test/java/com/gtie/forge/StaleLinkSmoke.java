@@ -41,7 +41,7 @@ final class StaleLinkSmoke {
     private final NetworkTile cable, terminal;
     private final Node oldCable, oldTerminal, oldSensor, sensor, neighbor;
     private Node savedAsCable, savedAsTerminal, cableCover, terminalCover;
-    private Node missing, remote, other, north, formerCable;
+    private Node missing, remote, other, north, formerCable, down;
     private List<Node> reservedSlots;
     private BaseMetaTileEntity bareHost;
     private final CoverSmoke cover;
@@ -186,6 +186,8 @@ final class StaleLinkSmoke {
         else if (step <= 196) movePastEndpoint(step - 182, Kind.CABLE);
         else if (step <= 211) movePastEndpoint(step - 197, Kind.TERMINAL);
         else if (step <= 226) moveViaCable(step - 212);
+        else if (step <= 241) releaseControllerFaces(step - 227);
+        else if (step == 242) checkSeparateController();
         else replaceController();
         return false;
     }
@@ -1280,6 +1282,75 @@ final class StaleLinkSmoke {
             "only confirmed NORTH may change");
     }
 
+    private void releaseControllerFaces(int step) throws IOException {
+        UUID actor = network.owner();
+        if (step <= 1) {
+            recoverBlockedController(step, Kind.SENSOR);
+            if (step == 0) {
+                down = new Node(UUID.randomUUID(), Kind.SENSOR, missing.pos, ForgeDirection.DOWN.flag);
+                network.bind(actor, down);
+            }
+            return;
+        }
+        Pos site = missing.pos;
+        BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
+        check(
+            placed.getStoredEU() == 0 && placed.getInputAmperage() == 0
+                && placed.injectEnergyUnits(ForgeDirection.UP, 128, 1) == 0
+                && network.node(down.id) == down
+                && other.matches(adapter.sensorAt(site, ForgeDirection.SOUTH))
+                && terminal.connected(),
+            "DOWN keeps input locked and SOUTH remains installed");
+        if (step <= 11) {
+            if (step % 2 == 0) {
+                // DOWN is first in registry order. Only the north edge of UP should choose NORTH.
+                click(site, false, "controller_one_face", ForgeDirection.UP, 1, 0.125F);
+                check(
+                    "gtie.tool.face.2".equals(((ChatComponentTranslation) message.getFormatArgs()[1]).getKey()),
+                    "explicit NORTH preview");
+            } else {
+                if (step == 5) {
+                    network.unbind(actor, down.id);
+                    down = new Node(down.id, down.kind, site, down.faces);
+                    network.bind(actor, down);
+                }
+                if (step == 7) denyNorth = true;
+                if (step == 9) north = installCover(placed, ForgeDirection.NORTH);
+                if (step == 3) click(site, true, "release_cancelled", ForgeDirection.SOUTH, 0.125F, 1);
+                else click(
+                    site,
+                    true,
+                    step == 11 ? "controller_still_blocked" : "release_cancelled",
+                    ForgeDirection.UP,
+                    1,
+                    0.125F);
+                denyNorth = false;
+                if (step == 9) check(
+                    north.matches(adapter.sensorAt(site, ForgeDirection.NORTH))
+                        && placed.detachCover(ForgeDirection.NORTH) != null,
+                    "cannot discard a newly occupied face");
+            }
+            check(
+                network.node(missing.id) == (step == 11 ? null : missing)
+                    && network.freeSlots(actor).sensors == (step == 11 ? 30 : 29),
+                "only confirmed NORTH is released");
+        } else if (step == 12) {
+            NetworkSavedData data = saveAndRead();
+            IndustrialNetwork copy = data.registry()
+                .find(actor, down);
+            check(
+                copy != null && down.matches(copy.node(down.id))
+                    && copy.node(missing.id) == null
+                    && copy.sensorCount() == 2
+                    && data.registry()
+                        .find(actor, new Node(replacementId, Kind.CONTROLLER, site, 63)) == null,
+                "partial release persisted without an early second network");
+            missing = down;
+            System.out.println("GTIE PASS: released NORTH only, DOWN saved, SOUTH installed, MK I locked at 0 EU");
+        } else if (step == 13) click(site, false, "controller_cover");
+        else click(site, true, "controller_freed", ForgeDirection.SOUTH, 0.125F, 1);
+    }
+
     private void checkSeparateController() throws IOException {
         Pos site = missing.pos;
         BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
@@ -1311,6 +1382,9 @@ final class StaleLinkSmoke {
                         .find(network.owner(), sensor) != null,
                     "same sensor moved on disk");
                 System.out.println("GTIE PASS: moved DOWN and started separate MK I, SOUTH retained, 128 EU");
+            } else if (missing == down) {
+                System.out
+                    .println("GTIE PASS: final DOWN released, SOUTH and UUID retained, independent MK I at 128 EU");
             } else System.out.println("GTIE PASS: MK I freed NORTH, preserved SOUTH and UUID, 128 EU");
         }
         check(
