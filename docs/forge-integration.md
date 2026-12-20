@@ -37,6 +37,19 @@ Fit the cover to a horizontal side of your own single-slot MV Battery Buffer. Pl
 
 The cover records the installing owner's UUID in GT cover data. Missing or unknown data disables transfer. Both owners, edit rights, range, pipe access and loaded tiles are checked again on each pass. Only native Forestry 4.11.40 Apiary product slots 2 through 8 are candidates. Native bees in those slots are excluded. Frames and breeding slots never enter the transfer. There is no pairing or cycle restart in B1.
 
+## D00 experimental apiary restart
+
+B2 reuses the [MV service line](#d00-experimental-apiary-collection). The Configuration Tool takes one LV circuit, one LV Sensor, one GTIE Data Transceiver and two steel plates in an LV Assembler with selector 12. Leave the selector in the machine. No controller or ME access is needed.
+
+1. Put a spare princess in hotbar slot 1 and a drone with the same Forestry genome in slot 2. To protect more princesses, put additional matching spares on the hotbar before enabling repeat. For example, two matching princesses set a minimum of two. The samples stay in your inventory.
+2. Hold the tool in another slot. Sneak-right-click the edge of a visible battery buffer face nearest the Apiary. The message confirms the protected count. You may move the spares into your main inventory. Keep at least that many there or on the hotbar and stay within eight blocks of the line.
+3. Leave both breeding slots free. The cover collects products first. On an idle pass it returns one matching princess and one matching drone from the Apiary's own outputs for 128 EU total. It never draws from your inventory or from the chest. Forestry handles mating, conditions, production and offspring. Inspect the housing for a queen error and clear excess drones if outputs fill up.
+4. To stop, hold the tool in slot 1 and repeat the edge click. Stop before changing samples or lowering the reserve. Collection continues. Logging out, losing access, leaving range or reloading the housing cancels repeat. Re-enable it after returning.
+
+The server checks the exact native tile, owner, edit and pipe access for the line. The sample must round-trip through Forestry 4.11.40. Only the generation counter and analysis flag are ignored for matching. The actual stacks retain their tags. A missing reserve, unmatched offspring, occupied input, full product destination or insufficient power blocks restart. Four native slot writes and the final GT debit occur in one server call. A refused debit restores the original slots. Nothing is queued across saves. The existing v1 cover format stays unchanged.
+
+The reserve covers this local service only. Keep spare princesses in the owner's inventory, outside automated extraction. No team-wide custody, pair optimization or guarantees for an independently operated hive.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.

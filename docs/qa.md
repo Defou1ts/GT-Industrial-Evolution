@@ -838,6 +838,14 @@ With Forestry 4.11.40 installed, use the existing dedicated `save` smoke in an i
 
 The [test line](forge-integration.md#d00-experimental-apiary-collection) must retain five combs with the owner record missing, edit rights revoked or room for only four. Free one more space and check the exact stack and energy delta over two calls. Keep a native princess in the breeding slot, a drone among the products and a frame in its own slot. Compare the installed owner, hive, chest and running ME jobs on a stopped backup and its cold copy. In a profile without Forestry check startup and the base network separately. Automated fixture calls do not prove owner login, live poll timing or a natural bee cycle.
 
+## D00 B2 apiary restart
+
+In the same isolated dedicated save run, require both `GTIE PASS: B2` lines from `ApiaryCycleSmoke`. The second line of equipment uses a test cover, seeded Forestry items, a flower and a precharged buffer. A fake owner uses the real Configuration Tool edge interaction. Refuse mixed lines, an unrelated drone, a last princess without a spare, a short reserve of two and revoked edits. Force the GT debit to fail after slot movement. Check all four original slots and EU. Confirm that stop and NBT reload leave collection only.
+
+Compare an open native container with a princess, two matching drones and an unrelated drone against the same restored snapshot with repeat armed. Take the princess, insert her, right-click the two matching drones and insert one. Compare all slots, the empty cursor and the separate 128 EU service cost. Exclude equipment, sample setup and the enable action. This scripted comparison measures one ordinary click sequence, with no claim about the fastest shortcut or a human session.
+
+Run Forestry's own server update loop on the test housing until two successive generations have completed. Check the queen after 100 updates, the generation tags, remaining drones, untouched samples and the charge for each pair and each actual product stack. Product yield can vary. After shutdown compare offspring, EU, holder and chest in the stopped backup and cold copy. Advancing the test tile within a tick leaves normal owner polling, elapsed play time and connected TPS unmeasured.
+
 ## Network kit
 
 Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. The kit modes run without BetterQuesting.
