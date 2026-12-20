@@ -141,6 +141,7 @@ gtie.tool.replace_cover_with_terminal=Der MK I kennt hier noch eine Abdeckung (%
 gtie.tool.replace_cover=Der MK I kennt an dieser Seite eine andere Abdeckung. Ersetze die Verbindung innerhalb von 10 Sekunden mit einem Rechtsklick im Schleichen auf dieselbe Seite.
 gtie.tool.move_controller_cover=Nach dem Verlegen der Verbindung startet der MK I bei %s (Seite „%s“) ein eigenes Netz. Klicke innerhalb von 10 Sekunden im Schleichen erneut mit rechts auf diese Abdeckung, um ihren Platz im gewählten Netz zu behalten.
 gtie.tool.move_controller_partial=Klicke innerhalb von 10 Sekunden im Schleichen erneut mit rechts auf diese Abdeckung, um ihre Verbindung von %s (Seite „%s“) zu verlegen. Weitere Verbindungen blockieren dort noch den MK I.
+gtie.tool.move_endpoint_cover=Klicke innerhalb von 10 Sekunden im Schleichen erneut mit rechts auf diese Abdeckung, um ihre Verbindung von %s (Seite „%s“) zu verlegen. Das Kabel oder Terminal dort bleibt unverbunden.
 gtie.tool.move_machine_cover=An deiner Maschine bei %s ist die Seite „%s“ frei. Klicke innerhalb von 10 Sekunden im Schleichen erneut mit rechts auf diese Abdeckung, um die Verbindung zu verlegen und den Platz zu behalten.
 gtie.tool.move_wall_cover=Am alten Standort bei %s (%s) steht jetzt eine Wand. Umschalt + Rechtsklick auf diese Abdeckung innerhalb von 10 Sekunden verlegt die Verbindung und behält den Platz bei.
 gtie.tool.move_cover=Diese Abdeckung war bei %s (%s) verbunden. Klicke innerhalb von 10 Sekunden im Schleichen erneut mit rechts auf dieselbe Seite, um die Verbindung hierher zu verlegen.

@@ -135,20 +135,21 @@ public final class NetworkRegistry {
         return false;
     }
 
-    private boolean newController(Node replacement) {
-        return replacement != null && replacement.kind == Kind.CONTROLLER
+    private boolean unusedBlock(Node replacement) {
+        return replacement != null && replacement.kind != Kind.SENSOR
             && replacement.faces == 63
             && valid(replacement.id)
             && !members.containsKey(replacement.id);
     }
 
     private Node reservationForController(Node replacement) {
-        return newController(replacement) ? positions.reservation(replacement) : null;
+        return unusedBlock(replacement) && replacement.kind == Kind.CONTROLLER ? positions.reservation(replacement)
+            : null;
     }
 
     /** Only a carried sensor identifies one exact link at a shared site. Snapshot all six faces for confirmation. */
     public List<Node> blockingSensors(UUID actor, Node replacement, Node moving) {
-        if (!newController(replacement) || moving == null
+        if (!unusedBlock(replacement) || moving == null
             || moving.kind != Kind.SENSOR
             || !moving.pos.equals(replacement.pos)) return Collections.emptyList();
         IndustrialNetwork network = find(actor, moving);

@@ -641,12 +641,16 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
 
     static final class CoverMove {
 
-        private final UUID replacement;
+        private final Node replacement;
         private final List<Node> links;
 
-        private CoverMove(UUID replacement, List<Node> links) {
+        private CoverMove(Node replacement, List<Node> links) {
             this.replacement = replacement;
             this.links = links;
+        }
+
+        boolean atController() {
+            return replacement.kind == Kind.CONTROLLER;
         }
 
         boolean lastLink() {
@@ -654,7 +658,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         }
 
         boolean matches(CoverMove current) {
-            if (current == null || !replacement.equals(current.replacement) || links.size() != current.links.size())
+            if (current == null || !replacement.matches(current.replacement) || links.size() != current.links.size())
                 return false;
             // Even an unbind and rebind with the same UUID invalidates the original offer.
             for (int i = 0; i < links.size(); i++) if (links.get(i) != current.links.get(i)) return false;
@@ -662,17 +666,30 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         }
     }
 
+    /** A waiting cable or terminal keeps its own identity. Binding it is a separate player action. */
+    CoverMove offerMovePastEndpoint(UUID actor, Node moving, NetworkTile waiting) {
+        if (!canConfigure(actor) || waiting.getWorldObj() != getBaseMetaTileEntity().getWorld()) return null;
+        return snapshotMove(actor, moving, waiting.looseBlock(actor));
+    }
+
+    private CoverMove snapshotMove(UUID actor, Node moving, Node candidate) {
+        if (candidate == null) return null;
+        World world = getBaseMetaTileEntity().getWorld();
+        List<Node> links = NetworkSavedData.blockingSensors(world, actor, candidate, moving);
+        if (links.isEmpty() || !serves(NetworkSavedData.declared(world, actor, moving))) return null;
+        return new CoverMove(candidate, links);
+    }
+
     CoverMove offerCoverMove(UUID actor, Node moving, MTEIndustrialController original) {
         Node candidate = unregisteredRoot(actor);
         if (candidate == null || !canStartAfterMove(actor, original)) return null;
+        CoverMove move = original.snapshotMove(actor, moving, candidate);
+        if (move == null) return null;
         IGregTechTileEntity tile = getBaseMetaTileEntity();
-        World world = tile.getWorld();
-        List<Node> links = NetworkSavedData.blockingSensors(world, actor, candidate, moving);
-        if (links.isEmpty() || !original.serves(NetworkSavedData.declared(world, actor, moving))) return null;
-        for (Node link : links) {
+        for (Node link : move.links) {
             if (tile.getCoverAtSide(coverSide(link)) != CoverRegistry.NO_COVER) return null;
         }
-        return new CoverMove(candidate.id, links);
+        return move;
     }
 
     private Node blockingLink(UUID actor, Node candidate, MTEIndustrialController original) {

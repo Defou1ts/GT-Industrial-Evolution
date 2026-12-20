@@ -99,6 +99,10 @@ abstract class NetworkTile extends TileEntity {
             && loadedAt(worldObj, xCoord, yCoord, zCoord, kind) == this;
     }
 
+    Node looseBlock(UUID actor) {
+        return ownedBy(actor) && loose() ? node() : null;
+    }
+
     Replacement replacement(UUID actor, IndustrialNetwork network) {
         return loose() ? network.replacementForPlacedBlock(actor, owner, node()) : null;
     }

@@ -2236,6 +2236,20 @@ public final class IndustrialNetworkTest {
                         .size() == (conflict == original ? 2 : 0) && registry.blockingSensors(other, placed, second)
                             .isEmpty(),
                     "Only same-network offline links can move from a shared site");
+                for (Kind kind : new Kind[] { Kind.CABLE, Kind.TERMINAL }) {
+                    Node waiting = new Node(placed.id, kind, placed.pos, 63);
+                    check(
+                        registry.blockingSensors(owner, waiting, cover)
+                            .size() == (conflict == original ? 2 : 0)
+                            && registry.blockingSensors(owner, new Node(second.id, kind, placed.pos, 63), cover)
+                                .isEmpty()
+                            && registry
+                                .blockingSensors(owner, new Node(placed.id, kind, placed.pos, face.mask()), cover)
+                                .isEmpty()
+                            && registry.blockingLink(owner, waiting) == null
+                            && registry.find(owner, waiting) == null,
+                        "Loose full block with unused UUID only, no implicit binding or controller recovery");
+                }
                 if (conflict == original) {
                     check(
                         registry.blockingSensors(owner, placed, second)

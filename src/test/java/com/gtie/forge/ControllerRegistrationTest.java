@@ -219,6 +219,7 @@ public final class ControllerRegistrationTest {
             "gtie.tool.wall_cover",
             "gtie.tool.move_controller_cover",
             "gtie.tool.move_controller_partial",
+            "gtie.tool.move_endpoint_cover",
             "gtie.tool.move_machine_cover",
             "gtie.tool.move_wall_cover",
             "gtie.tool.wall_cable",

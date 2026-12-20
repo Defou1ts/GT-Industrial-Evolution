@@ -182,10 +182,10 @@ final class StaleLinkSmoke {
         else if (step <= 157) recoverBlockedController(step - 144, Kind.SENSOR);
         else if (step == 158) checkSeparateController();
         else if (step <= 180) moveFromController(step - 159);
-        else {
-            checkSeparateController();
-            replaceController();
-        }
+        else if (step == 181) checkSeparateController();
+        else if (step <= 196) movePastEndpoint(step - 182, Kind.CABLE);
+        else if (step <= 211) movePastEndpoint(step - 197, Kind.TERMINAL);
+        else replaceController();
         return false;
     }
 
@@ -1004,6 +1004,81 @@ final class StaleLinkSmoke {
                     && world.setBlockToAir(target.x, target.y, target.z),
                 "clear extra test machine");
             System.out.println("GTIE PASS: moved NORTH, DOWN still reserved, 30 free sensors, MK I locked");
+        }
+    }
+
+    private void placeWaitingBlock(Pos site, Kind kind) {
+        ItemStack item = new ItemStack(kind == Kind.CABLE ? GtieMod.dataCable : GtieMod.terminal);
+        check(
+            world.isAirBlock(site.x, site.y, site.z) && ((ItemBlock) item.getItem())
+                .placeBlockAt(item, player, world, site.x, site.y, site.z, 1, 0.5F, 1, 0.5F, 0),
+            "waiting block");
+    }
+
+    private void movePastEndpoint(int step, Kind kind) throws IOException {
+        UUID actor = network.owner();
+        Pos root = network.controllerPosition();
+        Pos site = new Pos(root.dimension, root.x, root.y, root.z + 1);
+        if (step == 0) {
+            click(root, false, "selected");
+            check(adapter.unbindSensor(network, sensor.pos, ForgeDirection.DOWN), "stage carried cover");
+            missing = new Node(sensor.id, Kind.SENSOR, site, sensor.faces);
+            network.bind(actor, missing);
+            placeWaitingBlock(site, kind);
+        }
+        NetworkTile waiting = NetworkTile.loadedAt(world, site.x, site.y, site.z, kind);
+        check(waiting != null && waiting.ownedBy(actor), "owned waiting block");
+        Node before = waiting.node();
+        if (step > 0 && step <= 12) {
+            NBTTagCompound original = new NBTTagCompound();
+            waiting.writeToNBT(original);
+            if (step == 2 || step == 4 || step == 6) {
+                NBTTagCompound changed = (NBTTagCompound) original.copy();
+                NBTTagCompound identity = changed.getCompoundTag(kind == Kind.CABLE ? "gtieCable" : "gtieTerminal");
+                UUID id = step == 6 ? cable.nodeId() : UUID.randomUUID();
+                String field = step == 4 ? "owner" : "node";
+                identity.setLong(field + "Most", id.getMostSignificantBits());
+                identity.setLong(field + "Least", id.getLeastSignificantBits());
+                waiting.readFromNBT(changed);
+            }
+            if (step == 8) {
+                check(world.setBlockToAir(site.x, site.y, site.z), "replace loose block");
+                placeWaitingBlock(site, kind);
+                waiting = NetworkTile.loadedAt(world, site.x, site.y, site.z, kind);
+                waiting.readFromNBT(original);
+            }
+            denyNorth = step == 10;
+            boolean confirm = step % 2 == 0;
+            click(
+                sensor.pos,
+                confirm,
+                confirm ? (step == 12 ? "replaced" : "replacement_cancelled") : "move_endpoint_cover",
+                ForgeDirection.SOUTH,
+                0.125F,
+                1);
+            denyNorth = false;
+            if (step == 2 || step == 4 || step == 6) waiting.readFromNBT(original);
+        }
+        if (step <= 12) check(
+            waiting.binding() == null && before.matches(waiting.node())
+                && network.node(before.id) == null
+                && network.freeSlots(actor).sensors == 31
+                && (step < 12 ? network.node(missing.id) == missing : sensor.matches(network.node(sensor.id))),
+            "only move the carried sensor on confirmation");
+        if (step == 13) click(site, false, kind == Kind.CABLE ? "bound" : "terminal_bound");
+        if (step == 14) {
+            IndustrialNetwork copy = saveAndRead().registry()
+                .find(actor, before);
+            check(
+                copy != null && sensor.matches(copy.node(sensor.id))
+                    && copy.boundNodes()
+                        .size() == 6
+                    && network.connected(sensor.id)
+                    && waiting.connected()
+                    && terminal.connected(),
+                "saved carried sensor and separately bound block");
+            check(waiting.unbind(actor, network) && world.setBlockToAir(site.x, site.y, site.z), "clear extra block");
+            System.out.println("GTIE PASS: moved DOWN then bound " + kind + " separately, 6 saved nodes, 8176 EU");
         }
     }
 

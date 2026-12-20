@@ -765,11 +765,11 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final WeakReference<TileEntity> host;
         final Block origin;
         final int metadata;
-        final WeakReference<BaseMetaTileEntity> formerHost;
+        final WeakReference<TileEntity> formerHost;
         final WeakReference<IMetaTileEntity> formerMachine;
         final MTEIndustrialController.CoverMove move;
 
-        PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata, BaseMetaTileEntity former,
+        PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata, TileEntity former,
             MTEIndustrialController.CoverMove move) {
             this.plan = plan;
             this.host = new WeakReference<>(host);
@@ -777,7 +777,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
             this.move = move;
             this.metadata = metadata;
             formerHost = former == null ? null : new WeakReference<>(former);
-            formerMachine = former == null ? null : new WeakReference<>(former.getMetaTileEntity());
+            formerMachine = former instanceof BaseMetaTileEntity
+                ? new WeakReference<>(((BaseMetaTileEntity) former).getMetaTileEntity())
+                : null;
         }
 
         boolean sameOrigin(PendingReplacement current) {
@@ -785,9 +787,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 || metadata != current.metadata
                 || (move == null ? current.move != null : !move.matches(current.move))) return false;
             if (formerHost == null || current.formerHost == null) return formerHost == current.formerHost;
-            BaseMetaTileEntity previous = formerHost.get();
-            return previous != null && previous == current.formerHost.get()
-                && previous.getMetaTileEntity() == formerMachine.get();
+            TileEntity previous = formerHost.get();
+            if (previous == null || previous != current.formerHost.get()) return false;
+            return formerMachine == null || ((BaseMetaTileEntity) previous).getMetaTileEntity() == formerMachine.get();
         }
     }
 
@@ -818,6 +820,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Face face = offer.previousCoverFace();
         UUID actor = player.getUniqueID();
         TileEntity former = world.getTileEntity(from.x, from.y, from.z);
+        if (former instanceof NetworkTile) {
+            MTEIndustrialController.CoverMove move = selected.offerMovePastEndpoint(actor, old, (NetworkTile) former);
+            return move == null ? null : new PendingReplacement(offer, tile, block, meta, former, move);
+        }
         if (former != null) {
             if (!(former instanceof BaseMetaTileEntity)) return null;
             MTEIndustrialController blocked = controller(former);
@@ -844,7 +850,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Node old = offer.movedFrom();
         if (old != null) {
             String key = pending.origin == Blocks.air ? "gtie.tool.move_cover" : "gtie.tool.move_wall_cover";
-            if (pending.move != null)
+            if (pending.move != null && !pending.move.atController()) key = "gtie.tool.move_endpoint_cover";
+            else if (pending.move != null)
                 key = pending.move.lastLink() ? "gtie.tool.move_controller_cover" : "gtie.tool.move_controller_partial";
             else if (pending.formerHost != null) key = "gtie.tool.move_machine_cover";
             return tell(player, key, coordinates(old.pos), faceName(MTEIndustrialController.coverSide(old)));
