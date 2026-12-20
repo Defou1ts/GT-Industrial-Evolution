@@ -1,4 +1,9 @@
 # Changelog
+
+## D00 experiments outside the 0.1 release
+
+- S1a and S1b add [local stock checks](docs/forge-integration.md#d00-experimental-local-stock) to the Configuration Tool. Sneak-right-click a single chest. Choose a hotbar sample and save its target. See the actual count and shortage for up to three items together, even without a controller. Targets survive a restart. The tool leaves items in place and sends no orders.
+
 ## 0.1.0-prealpha.4 (experimental branch)
 - DATA-001b and NET-002b let you [clear a missing cover link on a specific face](docs/forge-integration.md#starting-a-blocked-mk-i) when several links block a new MK I. Each confirmation frees one sensor slot. Power stays locked until the last link is gone.
 - DATA-001b and NET-003b let you [reconnect a carried Monitoring Cover through a new Data Cable](docs/forge-integration.md#repairing-an-offline-link) on the cover's former site. Confirm on the cover to connect both at once, even with all 32 sensor slots occupied.
