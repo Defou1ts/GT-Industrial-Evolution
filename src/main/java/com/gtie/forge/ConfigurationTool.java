@@ -343,20 +343,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
         Session previous = sessions.get(player);
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
-        if (player.isSneaking() && tile != null
+        boolean stock = player.isSneaking() && tile != null
             && tile.getClass() == TileEntityChest.class
-            && world.getBlock(pos.x, pos.y, pos.z) == Blocks.chest) {
-            long tick = world.getTotalWorldTime();
-            if (previous != null && tick < previous.nextUse) return true;
-            // Entering the local view cancels pending link confirmations, never applies them.
-            Session local = new Session();
-            local.nextUse = tick + INTERVAL;
-            sessions.put(player, local);
-            StockUI.INSTANCE.open((EntityPlayerMP) player, pos, (TileEntityChest) tile, side);
-            return true;
-        }
-        if (ordinary && (previous == null || previous.selection == null)) return false;
-        if (handleSaveFault(player, stack, pos, side, diagnostic ? machine : null)) return true;
+            && world.getBlock(pos.x, pos.y, pos.z) == Blocks.chest;
+        if (!stock && ordinary && (previous == null || previous.selection == null)) return false;
+        if ((!stock || previous != null && previous.selection != null)
+            && handleSaveFault(player, stack, pos, side, diagnostic ? machine : null)) return true;
         if (previous != null && previous.recovery != null && previous.recovery.saved.kind != Kind.CONTROLLER) {
             // Consume even a missed confirmation before any other link can be edited.
             long now = world.getTotalWorldTime();
@@ -405,6 +397,17 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 previous.release.host == null && previous.release.filler == null ? adjacent(pos, clicked) : pos))
                 return missingLink(player, stack, previous, pos, clicked, face, tile, true);
             previous.release = null;
+        }
+        // A chest may have replaced the block awaiting confirmation. Let the original action reject it first.
+        if (stock) {
+            long tick = world.getTotalWorldTime();
+            if (previous != null && tick < previous.nextUse) return true;
+            // Leave network selection behind when entering a local view.
+            Session local = new Session();
+            local.nextUse = tick + INTERVAL;
+            sessions.put(player, local);
+            StockUI.INSTANCE.open((EntityPlayerMP) player, pos, (TileEntityChest) tile, side);
+            return true;
         }
         if (ordinary)
             return !player.isSneaking() && missingLink(player, stack, previous, pos, clicked, face, tile, false);

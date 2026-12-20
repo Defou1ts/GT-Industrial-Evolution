@@ -7,7 +7,7 @@ Core CI compiles the pure domain. Forge CI checks formatting, tests and packages
 
 ## D00 experimental local stock
 
-Use the [Configuration Tool](#content-001a) with up to three samples in other hotbar slots. Sneak-right-click an accessible single vanilla chest. Choose a slot number, enter a target from 1 to 999999 and press Save for each sample. A matching sample updates its existing row. The × button forgets a target. This gesture ends any pending network selection. No controller, power or ME connection is required.
+Use the [Configuration Tool](#content-001a) with up to three samples in other hotbar slots. Sneak-right-click an accessible single vanilla chest. Choose a slot number, enter a target from 1 to 999999 and press Save for each sample. A matching sample updates its existing row. The × button forgets a target. A pending link confirmation takes priority. After cancellation, click again to leave network selection and open stock. No controller, power or ME connection is required.
 
 The header identifies the chest being counted. Each row shows the physical count, target and positive shortfall. Brackets identify the first matching hotbar slot. An asterisk marks an exact NBT sample. The next chest uses the same personal goals and its own contents. No items move and no jobs are submitted.
 
