@@ -50,6 +50,27 @@ The server checks the exact native tile, owner, edit and pipe access for the lin
 
 The reserve covers this local service only. Keep spare princesses in the owner's inventory, outside automated extraction. No team-wide custody, pair optimization or guarantees for an independently operated hive.
 
+## D00 experimental local survey
+
+A1 uses the [Configuration Tool](#d00-experimental-apiary-restart) alone. No controller, channel, network binding or power is needed for a scan. An LV Assembler makes two Data Transceivers from an LV circuit, four fine copper wires and a steel plate in 100 ticks at 30 EU/t.
+
+1. Sneak-right-click in the air. This clears previous tool selections and pending link confirmations. Repeat in the air to cancel.
+2. Release sneak. Right-click two opposite corner blocks in the same dimension with the tool in the same slot. Walk between them if needed. Both corners count. Choose at most 16 blocks per axis and 1,024 positions total within a minute.
+3. The snapshot shows its size and minimum X/Y/Z. Green marks an owned active GT machine, even behind a wall. Blue marks inactive GT tiles, amber marks owned GTIE cables and terminals. Grey shows ordinary blocks. Purple means unsupported, red means private, white means unloaded. These last three categories have no usable machine data.
+4. Turn by 15 degrees with the arrows. Lower or restore the top layer with minus and plus. Counts follow the visible layers. Close and rescan for a newer reading.
+
+The server validates the real tool interactions and both corners again at tick end. It checks loaded state, mining access and edit rights on all faces before looking in the existing chunk tile map. GT machine state requires a matching owner and live host. Only dimensions, origin and cell categories travel to the viewer. The client can rotate or slice without sending positions back. The page is transient. It cannot submit jobs, spend EU, place blocks or resume a link edit. The scan does not infer a machine's process from its inventory, and support for third-party claims is still unqualified.
+
+## D00 experimental platform draft
+
+A2 adds a ghost cobblestone platform to the [local survey](#d00-experimental-local-survey). Include the floor and two layers above it. Open **Platform**. The first three pairs of buttons move the corner in X, Y and Z relative to the survey minimum. The last two change width and depth. The coordinates under the view give the absolute corner. Moving or resizing restores all layers. Turn and cut controls still work. The quote always covers the whole draft.
+
+- Cyan diamonds mark empty floor positions. **Cobble +N** counts known additions. Existing plain cobblestone needs no replacement. No excavation credit or inventory withdrawal.
+- Red marks a known floor collision. Amber marks a column with less than two clear blocks above the proposed floor. White flags unknown space, including space outside the survey, private positions or unsupported tiles. Counts can overlap. A red mark takes precedence over amber, then white. A draft with any warning is unresolved.
+- **Save** stores geometry in one personal slot. **Replace** overwrites that slot explicitly, including a draft outside this view. To reopen, rescan a region containing the whole footprint at its elevation and open **Platform**. The quote uses the new snapshot. A smaller region starts a fresh preview without replacing the stored one.
+
+Only five bounded relative dimensions and a window revision travel back on save. The server verifies the open tool, operator, corners, surveyed columns and previous slot before writing. Rejection requires a new scan. The optional player tag `PlayerPersisted.gtiePlatform` v1 holds seven integers (version, dimension, X, Y, Z, width, depth). Unknown formats stay untouched. This is a layout preview. It neither validates structural support nor places blocks, orders materials or changes an active line.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.

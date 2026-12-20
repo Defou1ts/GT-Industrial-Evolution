@@ -2,6 +2,8 @@
 
 ## D00 experiments outside the 0.1 release
 
+- A1 adds a [3D workshop snapshot](docs/forge-integration.md#d00-experimental-local-survey). Sneak-right-click in the air with the LV Configuration Tool and select two corners. Rotate the workshop or cut away upper floors to spot running GT machines. Private and unloaded areas stay marked.
+- A2 adds a [platform draft](docs/forge-integration.md#d00-experimental-platform-draft) inside the snapshot. Move and resize a ghost cobblestone floor, check headroom and collisions, and see how many blocks to add. Save one personal draft and scan again after a restart. Planning never places blocks or consumes materials.
 - B2 adds [optional repeat cycles](docs/forge-integration.md#d00-experimental-apiary-restart) to the MV Apiary Service Cover. Choose a matching line with the Configuration Tool, keep a reserve of spare princesses and let the cover return a pair from the outputs for 128 EU. The server explains pauses and clears repeat on reload.
 - B1 adds an [Apiary Service Cover](docs/forge-integration.md#d00-experimental-apiary-collection) for your single-slot MV Battery Buffer. Collect products into a nearby chest while keeping bees and frames in the Apiary. Collection pauses when the chest cannot accept a stack.
 - S3 adds [confirmed ME orders](docs/forge-integration.md#d00-experimental-me-orders). Calculate your list, review rounded batches and confirm the ready rows together. See which jobs AE2 accepted and which need attention. Reopening the list never resubmits an order.

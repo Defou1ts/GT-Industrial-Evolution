@@ -1088,3 +1088,23 @@ For a player-only rollback, use a separate stopped copy of the first save at `ru
 `AssetTest` reads packaged resources on the test classpath. It checks ten distinct 16×16 sprites, cutouts for items and overlays, solid faces for cable and terminal, strict UTF-8, duplicate or empty entries, matching EN/RU/DE key sets and the argument counts used by the diagnostic tool and terminal. `ControllerRegistrationTest` checks the required keys independently, including generated state and face keys.
 
 In a disposable client world, put all seven outputs on the hotbar. Inspect the terminal sides and vents, the data cable, a Monitoring Cover installed on a GT host and two MK I fronts with and without power. Switch EN → RU → DE through full resource reloads. Inspect both atlases for missing sprites, compare the seven display names to each language file and look up every output in NEI. Check the GT machine item at metadata 29300. Repeat the dedicated single run to catch client-only class loading. A clean build alone does not exercise rendering.
+
+## D00 A1 local survey
+
+On the isolated GTNH 2.9.0 dedicated save probe with GTNL and Forestry require `GTIE PASS: A1 active assembler, owner, revoked, unloaded, forged open, unchanged EU and progress`. At tick 144 the existing MV service cover recipe must still be running. Check the private result for a different UUID or revoked edit rights. Check the unknown result for an absent chunk and verify it stays absent. A page returned by a client must never authorize an opening. Require the original 24,000 EU and one finished cover checks too.
+
+On a backed-up development copy, use the [A1 controls](forge-integration.md#d00-experimental-local-survey) across a running MV Bender, its power line and a separate GTIE network. Verify the active marker and counts in the visible layers. Rotate the view, hide the Bender's layer and restore it. Confirm exactly one plate arrives from one ingot during the open window. Check the original inventory, network identities, quests and existing stock targets against the stopped backup. Treat seeded ingredients and stored EU as a fixture. Repeat with normally obtained items on an authorized full-pack session for owner acceptance.
+
+![A1 in the Russian development client. One green MV Bender, one idle GT tile and five GTIE positions.](images/a1-survey.png)
+
+*The first survey build at 45°. The green marker identifies the active Bender. The client used a test ingot and stored power.*
+
+## D00 A2 platform draft
+
+Keep a hashed backup before opening the current save. Test a region with three layers or more. In [Platform](forge-integration.md#d00-experimental-platform-draft), move the footprint over an existing machine and into an access path. Check occupied floors and low clearance. Raise it until the upper clearance layer leaves the survey and check unknown coverage. Move to two empty cells with two clear blocks above each, explicitly save, then shut down. Reopen an independent copy and rescan. Require the same corner, dimensions and fresh quote. Check actual air at both positions, unrelated player data, running equipment output, charge, original network IDs, BQ records and ME ledger against the backup.
+
+The dedicated `restore` probe must report `GTIE PASS: A2 personal draft, revoked, stale, changed floor, cold MK I unchanged`. It tests the save guard with a fake owner and the existing disabled controller before normal recovery. Keep malformed, future-version, stale-slot and shifted-survey unit checks. Only a separate full-pack session with the authorized owner can qualify personal play.
+
+![A2 after a cold reload in the Russian development client. Two cyan cells need two cobblestone blocks.](images/a2-platform.png)
+
+*After restarting the dev client, the saved 2 × 1 outline appears over empty space. The refreshed model shows the idle line. Nothing was placed.*
