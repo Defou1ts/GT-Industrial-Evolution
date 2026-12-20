@@ -182,6 +182,7 @@ public final class AssetTest {
                     || key.equals("gtie.bath.allow")
                     || key.equals("gtie.bath.allowed")
                     || key.equals("gtie.pair.feed")
+                    || key.equals("gtie.route.both")
                     || key.equals("gtie.route.confirm")
                     || key.equals("gtie.route.done")
                     || key.equals("gtie.pair.loaded")

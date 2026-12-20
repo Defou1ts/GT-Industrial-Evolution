@@ -17,17 +17,19 @@ public final class FabricationPlanTest {
 
     @Test
     public void bufferRoutesRejectExtraBytesAndUnquotedSlots() {
-        BufferOffer empty = new BufferOffer(new Pos(0, 0, 64, 0));
+        BufferOffer empty = new BufferOffer(new Pos(0, 0, 64, 0), true);
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
-            for (int n = 0; n <= 12; n++) {
+            for (int n = 0; n <= 14; n++) {
                 buf.clear();
                 buf.writeZero(n);
                 assertNull(empty.request(1, 0, buf));
+                buf.readerIndex(0);
+                assertNull(empty.request(2, 0, buf));
             }
             for (int n : new int[] { 0, 1, 27, 28, 255 }) {
                 buf.clear();
-                buf.writeZero(12)
+                buf.writeZero(13)
                     .writeByte(n);
                 assertNull(BufferOffer.read(buf, 0));
             }

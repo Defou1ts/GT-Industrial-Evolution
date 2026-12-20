@@ -107,7 +107,8 @@ final class BufferRouteUI implements UIFactory<GuiData> {
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
-        ModularPanel panel = ModularPanel.defaultPanel("gtie_buffer_route", 308, 131);
+        ModularPanel panel = ModularPanel
+            .defaultPanel("gtie_buffer_route", 308, display.page != null && display.page.rows.size() > 1 ? 209 : 131);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("transfer", 0, sync);
@@ -148,18 +149,20 @@ final class BufferRouteUI implements UIFactory<GuiData> {
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
             if (INSTANCE.canInteractWith(player, display) && display.route.confirm(selection))
-                ServerInteractionItem.tell(player, "gtie.route.done", selection.count);
+                ServerInteractionItem.tell(player, "gtie.route.done", selection.total());
             else ServerInteractionItem.tell(player, "gtie.route.stale");
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm(int row, int count) {
+        boolean confirm(BufferOffer.Selection choice) {
             if (!submitted.compareAndSet(false, true)) return false;
-            syncToServer(
-                1,
-                buf -> buf.writeLong(display.revision)
-                    .writeByte(row)
-                    .writeByte(count));
+            syncToServer(choice.second == null ? 1 : 2, buf -> {
+                buf.writeLong(display.revision)
+                    .writeByte(display.page.rows.indexOf(choice.row))
+                    .writeByte(choice.count);
+                if (choice.second != null) buf.writeByte(display.page.rows.indexOf(choice.second))
+                    .writeByte(choice.extra);
+            });
             return true;
         }
 

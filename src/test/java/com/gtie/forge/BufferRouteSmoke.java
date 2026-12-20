@@ -33,13 +33,17 @@ final class BufferRouteSmoke {
     private final MTEBasicMachine[] first = new MTEBasicMachine[2], next = new MTEBasicMachine[2];
     private int wireCost;
     private boolean sent;
+    private final boolean paired;
+    private int plateCost;
 
-    BufferRouteSmoke(WorldServer world, int x, int y, int z) {
-        owner = new ToolSmoke.Tester(world, "M1f");
+    BufferRouteSmoke(WorldServer world, int x, int y, int z, boolean paired) {
+        this.paired = paired;
+        owner = new ToolSmoke.Tester(world, paired ? "M1g" : "M1f");
         owner.setPosition(x - .5, y + 1, z + 1.5);
         outPos = new Pos(owner.dimension, x - 1, y, z + 1);
         out = SectionSmoke.emptySquare(world, owner, x, y, z, first, false);
         end = SectionSmoke.emptySquare(world, owner, x - 2, y, z + 1, next, true);
+        if (paired) next[0].setInventorySlotContents(next[0].getCircuitSlot(), GTUtility.getIntegratedCircuit(2));
         inlet = (IInventory) world.getTileEntity(x - 2, y, z + 1);
         collector = (IInventory) world.getTileEntity(x - 3, y - 1, z + 2);
         IInventory hopper = (IInventory) world.getTileEntity(x, y + 1, z);
@@ -77,6 +81,10 @@ final class BufferRouteSmoke {
         require(
             count(out, FabricationSmoke.input(1)) == 6 && count(out, FabricationSmoke.output(0)) == 2,
             "real source");
+        if (paired) {
+            checkPair();
+            return;
+        }
         checkTransfer();
         require(
             count(inlet, null) == 2 && count(out, null) == 6 && next[1].getStackInSlot(next[1].getInputSlot()) == null,
@@ -163,7 +171,125 @@ final class BufferRouteSmoke {
         require(route.confirm(selected) && !route.confirm(selected), "one approval");
     }
 
+    private static Selection both(BufferRoute route) {
+        BufferOffer offer = route.preview();
+        BufferOffer.Row wire = wires(route).row;
+        BufferOffer.Row steel = offer.rows.get(0) == wire ? offer.rows.get(1) : offer.rows.get(0);
+        return new Selection(steel, 2, wire, 2);
+    }
+
+    private void checkPair() {
+        BufferRoute stale = route();
+        Selection choice = both(stale);
+        BufferOffer limits = new BufferOffer(stale.preview().target, true);
+        BufferOffer.Row plates = new BufferOffer.Row(0, 0, GTUtility.copyAmount(64, choice.row.stack), 0);
+        BufferOffer.Row wire = new BufferOffer.Row(1, 0, GTUtility.copyAmount(64, choice.second.stack), 0);
+        BufferOffer.Row repeated = new BufferOffer.Row(2, 0, wire.stack, 0);
+        limits.rows.add(plates);
+        limits.rows.add(wire);
+        limits.rows.add(repeated);
+        require(
+            limits.accepts(new Selection(plates, 32, wire, 32)) && !limits.accepts(new Selection(plates, 32, wire, 33))
+                && !limits.accepts(new Selection(wire, 1, repeated, 1))
+                && !limits.accepts(new Selection(plates, 1, wire, 0)),
+            "combined limit and distinct materials");
+        int slot = choice.second.from;
+        out.setInventorySlotContents(slot, GTUtility.copyAmount(5, choice.second.stack));
+        require(!stale.confirm(choice) && count(inlet, null) == 0 && count(out, null) == 7, "second source changed");
+        out.setInventorySlotContents(slot, choice.second.stack.copy());
+
+        BufferRoute denied = route();
+        choice = both(denied);
+        end.setOwnerUuid(UUID.randomUUID());
+        require(!denied.confirm(choice) && count(inlet, null) == 0 && count(out, null) == 8, "both denied");
+        end.setOwnerUuid(owner.getUniqueID());
+
+        BufferRoute blocked = route();
+        choice = both(blocked);
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(64, choice.second.stack));
+        require(!blocked.confirm(choice) && count(inlet, null) == 64 && count(out, null) == 8, "second slot taken");
+        inlet.setInventorySlotContents(1, FabricationSmoke.input(0));
+        BufferRoute noRoom = route();
+        require(!noRoom.confirm(both(noRoom)) && count(inlet, null) == 2 && count(out, null) == 8, "one free position");
+        inlet.setInventorySlotContents(1, null);
+
+        BufferRoute transfer = route();
+        BufferOffer offer = transfer.preview();
+        choice = both(transfer);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            offer.write(packet);
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                copy != null && copy.emptyInlet && copy.secondSlot(copy.rows.get(0), copy.rows.get(1)) == 1,
+                "empty destination");
+            packet.clear();
+            int steel = offer.rows.indexOf(choice.row);
+            packet.writeLong(42)
+                .writeByte(steel)
+                .writeByte(2)
+                .writeByte(steel)
+                .writeByte(2);
+            require(offer.request(2, 42, packet) == null, "duplicate source");
+            packet.setIndex(0, 10);
+            require(offer.request(2, 42, packet) == null, "truncated pair");
+            packet.setIndex(0, 12);
+            packet.setByte(10, 1 - steel);
+            require(offer.request(1, 42, packet) == null, "extra row");
+            choice = offer.request(2, 42, packet);
+            require(
+                choice != null && choice.total() == 4 && transfer.confirm(choice) && !transfer.confirm(choice),
+                "one paired approval");
+        } finally {
+            packet.release();
+        }
+        require(
+            count(out, null) == 4 && count(out, FabricationSmoke.input(1)) == 4
+                && count(inlet, null) == 4
+                && ItemStack.areItemStacksEqual(inlet.getStackInSlot(0), FabricationSmoke.output(0))
+                && ItemStack.areItemStacksEqual(inlet.getStackInSlot(1), FabricationSmoke.input(1)),
+            "both delivered");
+        for (MTEBasicMachine machine : next)
+            require(machine.getStackInSlot(machine.getInputSlot()) == null, "wait for processing approval");
+        FabricationPair finish = pair((TileEntity) inlet);
+        FabricationPlan plan = finish.preview();
+        require(
+            plan != null && plan.lanes[0].forecast.isItemEqual(doublePlate())
+                && plan.lanes[0].cycles == 1
+                && plan.lanes[1].cycles == 2
+                && finish.confirm(plan),
+            "double plate and fine wire approval");
+        plateCost = plan.lanes[0].ticks * plan.lanes[0].rate;
+        for (MTEBasicMachine machine : next)
+            require(((BaseMetaTileEntity) machine.getBaseMetaTileEntity()).setStoredEU(CHARGE), "power both");
+    }
+
+    private static ItemStack doublePlate() {
+        return GTOreDictUnificator.get(OrePrefixes.plateDouble, Materials.Steel, 1);
+    }
+
     void verify() {
+        if (paired) {
+            require(
+                sent && count(out, null) == 4
+                    && count(out, FabricationSmoke.input(1)) == 4
+                    && count(inlet, null) == 0
+                    && count(end, null) == 0
+                    && count(collector, null) == 9
+                    && count(collector, doublePlate()) == 1
+                    && count(collector, FabricationSmoke.output(1)) == 8,
+                "joint production");
+            require(
+                plateCost > 0 && CHARGE - next[0].getBaseMetaTileEntity()
+                    .getStoredEU() == plateCost
+                    && CHARGE - next[1].getBaseMetaTileEntity()
+                        .getStoredEU() == 12800,
+                "both GT costs");
+            System.out.println(
+                "GTIE PASS: M1g 2 plates and 2 wires to 1 double and 8 fine, 4 wires retained, EU " + plateCost
+                    + "+12800, stale, denial, capacity, replay");
+            return;
+        }
         require(
             sent && count(inlet, null) == 0
                 && count(out, FabricationSmoke.input(1)) == 4

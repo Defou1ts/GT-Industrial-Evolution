@@ -96,10 +96,15 @@ final class BufferRoute {
         return empty < 0 ? null : new Row(slot, empty, item, 0);
     }
 
+    private boolean emptyInlet() {
+        for (int i = 0; i < inlet.getSizeInventory(); i++) if (inlet.getStackInSlot(i) != null) return false;
+        return true;
+    }
+
     BufferOffer preview() {
         if (!valid(owner)) return null;
         if (page != null) return page;
-        BufferOffer offer = new BufferOffer(target);
+        BufferOffer offer = new BufferOffer(target, emptyInlet());
         for (int slot : outlet.getAccessibleSlotsFromSide(side)) {
             if (slot < 0 || slot >= BufferOffer.SLOTS) continue;
             Row row = quote(slot);
@@ -112,21 +117,24 @@ final class BufferRoute {
 
     boolean confirm(Selection selected) {
         if (spent) return false;
-        try {
-            if (page == null || selected == null || !page.rows.contains(selected.row) || !valid(owner)) return false;
-            Row row = selected.row;
-            int count = selected.count;
-            if (count <= 0 || count > row.limit()) return false;
-            boolean accessible = false;
-            for (int slot : outlet.getAccessibleSlotsFromSide(side)) if (slot == row.from) accessible = true;
-            if (!accessible || !row.same(quote(row.from))) return false;
-            ItemStack moved = amount(row.stack, count);
-            if (!outlet.canExtractItem(row.from, moved, side) || !inlet.isItemValidForSlot(row.to, moved)) return false;
-            spent = true;
-            return transfer(row, count);
-        } finally {
-            spent = true;
-        }
+        boolean allowed = valid(owner);
+        spent = true;
+        if (!allowed || page == null || selected == null || !page.accepts(selected)) return false;
+        Move first = prepare(selected.row, selected.count, selected.row.to);
+        if (first == null) return false;
+        if (selected.second == null) return transfer(first);
+        if (page.emptyInlet != emptyInlet()) return false;
+        Move second = prepare(selected.second, selected.extra, page.secondSlot(selected.row, selected.second));
+        return second != null && transfer(first, second);
+    }
+
+    private Move prepare(Row row, int count, int targetSlot) {
+        boolean accessible = false;
+        for (int slot : outlet.getAccessibleSlotsFromSide(side)) if (slot == row.from) accessible = true;
+        if (!accessible || !row.same(quote(row.from))) return null;
+        ItemStack moved = amount(row.stack, count);
+        if (!outlet.canExtractItem(row.from, moved, side) || !inlet.isItemValidForSlot(targetSlot, moved)) return null;
+        return new Move(row, count, targetSlot);
     }
 
     private static ItemStack amount(ItemStack stack, int count) {
@@ -136,23 +144,44 @@ final class BufferRoute {
         return result;
     }
 
-    // Both inventories are concrete, loaded in the same chunk. No item or outstanding job lives on the tool.
-    private boolean transfer(Row row, int count) {
-        ItemStack remaining = amount(row.stack, row.stack.stackSize - count);
-        ItemStack delivered = amount(row.stack, row.stored + count);
-        ItemStack before = ItemStack.copyItemStack(inlet.getStackInSlot(row.to));
+    private final class Move {
+
+        final Row row;
+        final int to;
+        final ItemStack remaining, delivered, before;
+
+        Move(Row row, int count, int to) {
+            this.row = row;
+            this.to = to;
+            remaining = amount(row.stack, row.stack.stackSize - count);
+            delivered = amount(row.stack, row.stored + count);
+            before = ItemStack.copyItemStack(inlet.getStackInSlot(to));
+        }
+
+        boolean matches() {
+            return ItemStack.areItemStacksEqual(outlet.getStackInSlot(row.from), remaining)
+                && ItemStack.areItemStacksEqual(inlet.getStackInSlot(to), delivered);
+        }
+    }
+
+    // Disjoint slots in two concrete inventories in one loaded chunk. Validate all writes before committing either.
+    private boolean transfer(Move... moves) {
         boolean complete = false;
         try {
-            outlet.setInventorySlotContents(row.from, ItemStack.copyItemStack(remaining));
-            inlet.setInventorySlotContents(row.to, delivered.copy());
+            for (Move move : moves) {
+                outlet.setInventorySlotContents(move.row.from, ItemStack.copyItemStack(move.remaining));
+                inlet.setInventorySlotContents(move.to, move.delivered.copy());
+            }
             outlet.markDirty();
-            complete = ItemStack.areItemStacksEqual(outlet.getStackInSlot(row.from), remaining)
-                && ItemStack.areItemStacksEqual(inlet.getStackInSlot(row.to), delivered);
-            return complete;
+            for (Move move : moves) if (!move.matches()) return false;
+            complete = true;
+            return true;
         } finally {
             if (!complete) {
-                inlet.setInventorySlotContents(row.to, before);
-                outlet.setInventorySlotContents(row.from, row.stack.copy());
+                for (Move move : moves) {
+                    inlet.setInventorySlotContents(move.to, move.before);
+                    outlet.setInventorySlotContents(move.row.from, move.row.stack.copy());
+                }
                 outlet.markDirty();
             }
         }
