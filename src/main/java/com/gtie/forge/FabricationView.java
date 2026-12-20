@@ -20,6 +20,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class FabricationView {
 
+    private static final int INK = 0xff192936;
+
     private FabricationView() {}
 
     private static String stack(ItemStack item) {
@@ -96,14 +98,14 @@ final class FabricationView {
         }
 
         void controls(ModularPanel panel, int lane, int y) {
-            panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, 0xff9debab));
+            panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, INK));
             fields[lane] = new TextFieldWidget().setMaxLength(2)
                 .setPattern(Pattern.compile("[0-9]*"))
                 .value(new StringValue(Integer.toString(route.shared() ? 1 : route.lanes[lane].cycles)));
             panel.child(
                 fields[lane].pos(50, y)
                     .size(25, 17));
-            panel.child(TerminalView.label(IKey.dynamic(() -> "/ " + limit(lane)), 78, y + 4, 25, 0xffe1edf3));
+            panel.child(TerminalView.label(IKey.dynamic(() -> "/ " + limit(lane)), 78, y + 4, 25, INK));
             panel.child(
                 new ButtonWidget<>().pos(104, y)
                     .size(24, 17)
@@ -122,7 +124,7 @@ final class FabricationView {
                         set(lane, limit(lane));
                         return true;
                     }));
-            panel.child(TerminalView.label(IKey.dynamic(() -> balance(lane)), 162, y + 4, 135, 0xff9debab));
+            panel.child(TerminalView.label(IKey.dynamic(() -> balance(lane)), 162, y + 4, 135, INK));
         }
     }
 
@@ -140,7 +142,7 @@ final class FabricationView {
                 9,
                 8,
                 275,
-                0xff192936));
+                INK));
         Editor editor = new Editor(plan);
         if (plan.alternate != null) panel.child(
             new ButtonWidget<>().pos(8, 162)
@@ -155,11 +157,12 @@ final class FabricationView {
             int index = i;
             Lane lane = plan.lanes[i];
             int y = 23 + i * 65;
+            // ModularUI draws widget backgrounds before this rectangle. Leave the input strip clear.
             panel.child(
                 new Rectangle().color(0xff0c1c25)
                     .asWidget()
                     .pos(6, y)
-                    .size(296, 62));
+                    .size(296, plan.section() ? 36 : 62));
             panel.child(
                 TerminalView.label(
                     IKey.lang(i == 0 ? "gtie.pair.bend" : "gtie.pair.wire", lane.selector),
