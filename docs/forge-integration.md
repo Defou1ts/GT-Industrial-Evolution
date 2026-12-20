@@ -137,6 +137,16 @@ M1c and M1d apply to the square above. Both machines must be ready. Opening the 
 
 The server accepts only the displayed assignment, window revision and two cycle counts. It recomputes the recipes, checks ownership, access, inputs and buffer space again, then debits a shared slot once. A stale count, zero, overdraw or invalid assignment cannot queue a partial transfer. An accepted load goes directly to the native input slots. It can wait there for EU through a restart. No continuous refills. Keep the same GTIE build on both sides for the new window format. The straight pair keeps its original protocol.
 
+### Loading one machine
+
+For M1e, use the same [square](#d00-experimental-hv-section) and tool with no controller selected. Right-click the Bender or Wiremill itself on a face without a monitoring cover. The single-machine window shows the inlet coordinates, the active recipe, the source slot and the cost of the chosen number of cycles. Right-click the chest for the original two-machine order. The straight layout stays unchanged.
+
+1. Put the material in one of the first two occupied slots of the inlet. Wait for the hopper to settle. If both stacks fit the selected machine, **Other stack** switches the source and resets the cycle count to that stack's limit.
+2. Enter whole cycles, use **1/2** or keep the maximum. Review the count and press the load button once. Closing the window cancels. Each new batch needs its own approval.
+3. Only the selected machine needs to be idle. A second machine can be processing or holding a previous load. Both machines and the buffer must still belong to the player and be accessible. One compatible slot with enough space in the HV buffer suffices for this load. GT handles output contention after approval.
+
+The server resolves a unique adjacent square in the same loaded chunk from the actual clicked host. The client chooses a quoted source and sends the window revision and one count. A second count, an expired interaction, a changed input stack or insufficient output space cannot debit the chest. The server only writes to that slot and the selected machine. The pending selection expires with the screen. Native GT inventory and energy are the only persistent state for this job.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.

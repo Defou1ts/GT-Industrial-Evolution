@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1e lets you [load just one HV machine](docs/forge-integration.md#loading-one-machine) while its partner is busy. Use the Configuration Tool directly on the Bender or Wiremill, choose a compatible source and confirm the number of cycles. The chest still opens the two-machine order.
 - M1c and M1d let you [set a batch for each HV machine](docs/forge-integration.md#selecting-hv-batches). Split a single stack between plates and wire or use two materials. Check the combined cost in items and the EU for each machine. One confirmation loads both and leaves the rest in the chest.
 - M1b adds a [2×2 HV section](docs/forge-integration.md#d00-experimental-hv-section). Feed two materials through one hopper and collect both products under a shared HV Chest Buffer. Compare valid assignments, swap the inputs and approve a single finite load. The two machines keep their own GT recipes and power costs.
 - M1a adds a [shared HV buffer](docs/forge-integration.md#d00-experimental-hv-fabrication-pair). Use the Configuration Tool on a single chest between an HV Bender and an HV Wiremill. Collect the last batch and load both machines in one confirmed exchange. Each machine runs its own GT recipe on its own power.
