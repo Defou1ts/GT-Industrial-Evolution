@@ -36,7 +36,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
     private final Map<EntityPlayer, Long> cooldown = new WeakHashMap<>();
     private WeakReference<PlayerInteractEvent> air;
 
-    private static final class Selection {
+    static final class Selection {
 
         final int slot, dimension;
         final long start;
@@ -62,7 +62,9 @@ public final class SurveyUI implements UIFactory<GuiData> {
         }
 
         Survey scan(EntityPlayer player) {
-            if (!valid(player) || first == null
+            if (!ready(player) || slot != player.inventory.currentItem
+                || dimension != player.dimension
+                || first == null
                 || last == null
                 || !near(player, last)
                 || !allowed(player, first)
@@ -147,7 +149,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
     void finishTick() {
         pending.forEach((player, selection) -> {
             if (player.openContainer != player.inventoryContainer || player.isDead) return;
-            Survey page = selection.scan(player);
+            Survey page = selection.valid(player) ? selection.scan(player) : null;
             if (page == null) ServerInteractionItem.tell(player, "gtie.survey.failed");
             else GuiManager.open(this, new Display(player, page, selection), player);
         });
@@ -161,7 +163,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
         air = null;
     }
 
-    private static final class Display extends GuiData {
+    static final class Display extends GuiData {
 
         final Survey page;
         final Selection source;
@@ -207,7 +209,9 @@ public final class SurveyUI implements UIFactory<GuiData> {
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         ModularPanel panel = ModularPanel.defaultPanel("gtie_survey", 308, 218);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
-        if (data.isClient()) SurveyView.populate(panel, ((Display) data).page);
+        PlatformSync draft = new PlatformSync((Display) data);
+        manager.syncValue("platform", 0, draft);
+        if (data.isClient()) SurveyView.populate(panel, ((Display) data).page, draft);
         return panel;
     }
 

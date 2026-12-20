@@ -50,6 +50,40 @@ final class SurveySmoke {
             "GTIE PASS: A1 active assembler, owner, revoked, unloaded, forged open, unchanged EU and progress");
     }
 
+    static void platform(BaseMetaTileEntity host) {
+        WorldServer world = (WorldServer) host.getWorldObj();
+        ToolSmoke.Tester owner = new ToolSmoke.Tester(
+            world,
+            new com.mojang.authlib.GameProfile(host.getOwnerUuid(), "Survey"));
+        owner.setPosition(host.xCoord + .5, host.yCoord + 1, host.zCoord + .5);
+        SurveyUI.Selection selection = new SurveyUI.Selection(owner);
+        selection.first = new Pos(owner.dimension, host.xCoord, host.yCoord, host.zCoord);
+        selection.last = new Pos(owner.dimension, host.xCoord + 1, host.yCoord + 2, host.zCoord);
+        Survey page = selection.scan(owner);
+        require(page != null, "cold survey");
+        SurveyUI.Display display = new SurveyUI.Display(owner, page, selection);
+        PlatformDraft draft = PlatformDraft.local(page, 0, 0, 0, 2, 1);
+        require(
+            !PlatformSync.save(new ToolSmoke.Tester(world, "Other"), display, draft, PlatformDraft.EMPTY),
+            "another player");
+        owner.capabilities.allowEdit = false;
+        require(!PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "revoked save");
+        owner.capabilities.allowEdit = true;
+        Survey changed = Survey.capture(selection.first, selection.last, p -> Cell.AIR);
+        require(
+            !PlatformSync.save(owner, new SurveyUI.Display(owner, changed, selection), draft, PlatformDraft.EMPTY),
+            "changed floor");
+        require(PlatformDraft.read(owner.getEntityData()) == PlatformDraft.EMPTY, "unexpected draft");
+        require(PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "save");
+        require(!PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "stale save");
+        require(
+            PlatformDraft.read(owner.getEntityData())
+                .fits(page) && host.getStoredEU() == 8176
+                && !host.isAllowedToWork(),
+            "reopen");
+        System.out.println("GTIE PASS: A2 personal draft, revoked, stale, changed floor, cold MK I unchanged");
+    }
+
     private static void require(boolean condition, String reason) {
         if (!condition) throw new AssertionError("A1 " + reason);
     }

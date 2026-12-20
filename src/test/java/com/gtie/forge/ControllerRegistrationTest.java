@@ -147,7 +147,18 @@ public final class ControllerRegistrationTest {
             "gtie.survey.private",
             "gtie.survey.unknown",
             "gtie.survey.turn",
-            "gtie.survey.layers");
+            "gtie.survey.layers",
+            "gtie.plan.edit",
+            "gtie.plan.back",
+            "gtie.plan.stone",
+            "gtie.plan.collision",
+            "gtie.plan.low",
+            "gtie.plan.unknown",
+            "gtie.plan.save",
+            "gtie.plan.replace",
+            "gtie.plan.saved",
+            "gtie.plan.wait",
+            "gtie.plan.refused");
     }
 
     @Test

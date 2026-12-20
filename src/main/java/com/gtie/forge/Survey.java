@@ -26,7 +26,8 @@ final class Survey {
         NETWORK,
         UNSUPPORTED,
         PRIVATE,
-        UNKNOWN
+        UNKNOWN,
+        PAVING
     }
 
     private static final Cell[] TYPES = Cell.values();
@@ -93,6 +94,7 @@ final class Survey {
         TileEntity tile = chunk.chunkTileEntityMap.get(new ChunkPosition(x, pos.y, z));
         if (tile == null) {
             if (block.hasTileEntity(chunk.getBlockMetadata(x, pos.y, z))) return Cell.UNSUPPORTED;
+            if (block == Blocks.cobblestone) return Cell.PAVING;
             return block == Blocks.air ? Cell.AIR : Cell.BLOCK;
         }
         if (tile.isInvalid() || tile.getWorldObj() != world

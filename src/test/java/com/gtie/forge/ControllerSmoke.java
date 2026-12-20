@@ -216,6 +216,7 @@ public final class ControllerSmoke {
         if (restore) {
             if (step == 0) {
                 expect(false, 8176);
+                if ("restore".equals(mode)) SurveySmoke.platform(tile);
                 if (migrate) cover.checkDiagnostic("unavailable");
                 else cover.checkDiagnostic("mk1.disabled", 8176L, 8192L, 16L);
                 IndustrialNetwork saved = NetworkSavedData.get(tile.getWorld())
