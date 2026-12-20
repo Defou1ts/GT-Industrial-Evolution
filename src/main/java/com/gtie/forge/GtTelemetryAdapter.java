@@ -75,6 +75,16 @@ final class GtTelemetryAdapter implements TelemetryPort {
         return false;
     }
 
+    /** An unreadable monitor cannot prove that the moved ID is unique on the two affected hosts. */
+    static boolean clearOfCopies(BaseMetaTileEntity machine, UUID moving, ForgeDirection except) {
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (side == except || !(machine.getCoverAtSide(side) instanceof MonitoringCover)) continue;
+            UUID id = installedId(machine, side);
+            if (id == null || moving.equals(id)) return false;
+        }
+        return true;
+    }
+
     Node sensorAt(Pos pos, ForgeDirection side) {
         return sensorAt(ownedMachine(world, pos, owner), pos, side);
     }

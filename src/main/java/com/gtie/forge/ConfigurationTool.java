@@ -37,6 +37,7 @@ import com.gtie.domain.NetworkRegistry.Route;
 import com.gtie.forge.NetworkSavedData.EditStatus;
 
 import gregtech.api.GregTechAPI;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.util.GTUtility;
@@ -764,16 +765,24 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final WeakReference<TileEntity> host;
         final Block origin;
         final int metadata;
+        final WeakReference<BaseMetaTileEntity> formerHost;
+        final WeakReference<IMetaTileEntity> formerMachine;
 
-        PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata) {
+        PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata, BaseMetaTileEntity former) {
             this.plan = plan;
             this.host = new WeakReference<>(host);
             this.origin = origin;
             this.metadata = metadata;
+            formerHost = former == null ? null : new WeakReference<>(former);
+            formerMachine = former == null ? null : new WeakReference<>(former.getMetaTileEntity());
         }
 
         boolean sameOrigin(PendingReplacement current) {
-            return current != null && origin == current.origin && metadata == current.metadata;
+            if (current == null || origin != current.origin || metadata != current.metadata) return false;
+            if (formerHost == null || current.formerHost == null) return formerHost == current.formerHost;
+            BaseMetaTileEntity previous = formerHost.get();
+            return previous != null && previous == current.formerHost.get()
+                && previous.getMetaTileEntity() == formerMachine.get();
         }
     }
 
@@ -791,18 +800,29 @@ public final class ConfigurationTool extends ServerInteractionItem {
         World world = player.worldObj;
         if (!world.blockExists(site.x, site.y, site.z) || world.getTileEntity(site.x, site.y, site.z) != tile)
             return null;
-        if (old == null) return new PendingReplacement(offer, tile, null, 0);
+        if (old == null) return new PendingReplacement(offer, tile, null, 0, null);
 
-        // A second copy cannot prove the original is gone. Require loaded air or a plain wall at its old face.
+        // The original face must be empty even if a machine now occupies the old position.
         Pos from = old.pos;
-        if (!world.blockExists(from.x, from.y, from.z)) return null;
+        if (!world.blockExists(from.x, from.y, from.z) || !(tile instanceof BaseMetaTileEntity)
+            || !GtTelemetryAdapter
+                .clearOfCopies((BaseMetaTileEntity) tile, old.id, ForgeDirection.getOrientation(offer.side.ordinal())))
+            return null;
         Block block = world.getBlock(from.x, from.y, from.z);
         int meta = world.getBlockMetadata(from.x, from.y, from.z);
         Face face = offer.previousCoverFace();
         UUID actor = player.getUniqueID();
+        TileEntity former = world.getTileEntity(from.x, from.y, from.z);
+        if (former != null) {
+            if (!(former instanceof BaseMetaTileEntity) || selected.missingMember(actor, from, face, former) != old)
+                return null;
+            BaseMetaTileEntity machine = (BaseMetaTileEntity) former;
+            if (!GtTelemetryAdapter.clearOfCopies(machine, old.id, ForgeDirection.UNKNOWN)) return null;
+            return new PendingReplacement(offer, tile, block, meta, machine);
+        }
         Node reserved = block == Blocks.air ? selected.missingMember(actor, from, face, null)
             : selected.filledSite(actor, from, face, block, meta);
-        return reserved == old ? new PendingReplacement(offer, tile, block, meta) : null;
+        return reserved == old ? new PendingReplacement(offer, tile, block, meta, null) : null;
     }
 
     private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
@@ -814,7 +834,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Node old = offer.movedFrom();
         if (old != null) return tell(
             player,
-            pending.origin == Blocks.air ? "gtie.tool.move_cover" : "gtie.tool.move_wall_cover",
+            pending.formerHost != null ? "gtie.tool.move_machine_cover"
+                : pending.origin == Blocks.air ? "gtie.tool.move_cover" : "gtie.tool.move_wall_cover",
             coordinates(old.pos),
             faceName(
                 ForgeDirection.getOrientation(

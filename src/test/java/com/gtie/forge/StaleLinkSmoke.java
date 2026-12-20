@@ -175,9 +175,10 @@ final class StaleLinkSmoke {
         else if (step <= 97) recoverFilledSite(step - 82);
         else if (step <= 106) recoverWallCover(step - 98);
         else if (step <= 113) moveFromWall(step - 107);
-        else if (step <= 127) recoverBlockedController(step - 114, Kind.CABLE);
-        else if (step == 128) checkSeparateController();
-        else if (step <= 142) recoverBlockedController(step - 129, Kind.SENSOR);
+        else if (step <= 128) moveFromMachine(step - 114);
+        else if (step <= 142) recoverBlockedController(step - 129, Kind.CABLE);
+        else if (step == 143) checkSeparateController();
+        else if (step <= 157) recoverBlockedController(step - 144, Kind.SENSOR);
         else {
             checkSeparateController();
             replaceController();
@@ -812,6 +813,74 @@ final class StaleLinkSmoke {
         check(world.setBlockToAir(site.x, site.y, site.z), "cleanup moved cover wall");
         System.out
             .println("GTIE PASS: moved DOWN from wall at 32 sensors, block and metadata changes cancelled, 8176 EU");
+    }
+
+    private void moveFromMachine(int step) throws IOException {
+        Pos site = new Pos(sensor.pos.dimension, sensor.pos.x + 2, sensor.pos.y, sensor.pos.z);
+        UUID actor = network.owner();
+        if (step == 0) {
+            check(adapter.unbindSensor(network, sensor.pos, ForgeDirection.DOWN), "stage carried sensor");
+            missing = new Node(sensor.id, Kind.SENSOR, site, sensor.faces);
+            network.bind(actor, missing);
+            reservedSlots = SlotRecoverySmoke.fillEndpoints(network);
+            placeBareMachine(site);
+            return;
+        }
+        if (step == 2) {
+            check(world.setBlockToAir(site.x, site.y, site.z), "change former machine");
+            placeBareMachine(site);
+        }
+        if (step == 3) other = installCover(bareHost, ForgeDirection.WEST);
+        denyNorth = step == 4;
+        if (step == 6) bareHost.setOwnerUuid(UUID.randomUUID());
+        if (step == 8) installCover(bareHost, ForgeDirection.DOWN);
+        BaseMetaTileEntity duplicate = step == 10 ? bareHost : cover.macerator();
+        if (step == 10 || step == 12) {
+            ItemStack item = new ItemStack(GtieMod.monitoringCover);
+            CoverRegistry.getCoverPlacer(item)
+                .placeCover(player, item, duplicate, ForgeDirection.NORTH);
+            MonitoringCover moving = (MonitoringCover) cover.macerator()
+                .getCoverAtSide(ForgeDirection.DOWN);
+            MonitoringCover copy = (MonitoringCover) duplicate.getCoverAtSide(ForgeDirection.NORTH);
+            copy.readDataFromNbt(moving.saveDataToNbt());
+            check(sensor.id.equals(copy.nodeId()), "duplicate on another face");
+        }
+        boolean confirm = step % 2 == 0;
+        click(
+            sensor.pos,
+            confirm,
+            confirm ? (step == 14 ? "replaced" : "replacement_cancelled") : "move_machine_cover",
+            ForgeDirection.SOUTH,
+            0.125F,
+            1);
+        denyNorth = false;
+        if (step == 6) bareHost.setOwnerUuid(actor);
+        if (step == 8) check(bareHost.detachCover(ForgeDirection.DOWN) != null, "occupied face retained");
+        if (step == 10 || step == 12) check(duplicate.detachCover(ForgeDirection.NORTH) != null, "copy retained");
+        check(
+            network.freeSlots(actor).sensors == 0 && controller.getStoredEU() == 8176
+                && bareHost.getStoredEU() == 128
+                && cable.connected()
+                && terminal.connected()
+                && (step < 3 || other.matches(adapter.sensorAt(site, ForgeDirection.WEST))),
+            "machine move preserved slot, adjacent cover, links and energy");
+        if (step < 14) {
+            check(network.sensor(sensor.id) == missing && !network.isLoaded(sensor.id), "no early transfer");
+            return;
+        }
+        NetworkSavedData data = saveAndRead();
+        check(
+            data.registry()
+                .find(actor, missing) == null
+                && data.registry()
+                    .find(actor, sensor) != null
+                && network.connected(sensor.id)
+                && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
+            "confirmed carried cover on disk");
+        for (Node slot : reservedSlots) network.unbind(actor, slot.id);
+        check(world.setBlockToAir(site.x, site.y, site.z), "remove former test machine");
+        System.out.println(
+            "GTIE PASS: moved DOWN from owned machine at capacity, WEST retained, copies rejected, 128 and 8176 EU");
     }
 
     private void recoverBlockedController(int step, Kind previous) {
