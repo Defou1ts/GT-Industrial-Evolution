@@ -745,9 +745,15 @@ The plain `save` run also backs up the five declarations, removes the old MK I n
 
 In the dedicated `save` run, `StaleLinkSmoke` stages a missing cable under a second MK I. Require zero input before the first tick and while blocked. With the original controller selected, test a missed confirmation on its live terminal, another face, denied NORTH access, changed ownership and a declaration changed to a terminal with the same UUID. None may free the slot. Confirm the fresh terminal preview. Require a saved one-node network with the new MK I's own UUID, five unchanged original nodes and one accepted 128 EU test packet after startup. Check for `GTIE PASS: separate MK I` and the subsequent replacement controller result.
 
+For a former sensor, require `GTIE PASS: MK I freed NORTH`. Preview from above. Try the opposite edge, denied access, a newly installed NORTH cover, a second reservation and a replaced declaration with the same ID. Each attempt must leave the controller locked. Confirm the north edge and check that SOUTH stays installed, the old network still contains five nodes and the new UUID takes power only after registration.
+
 On a separate copy of a stopped Survival world, use a staged offline cable reservation and [physical MV power](#physical-mv-power). Keep the new MK I connected for at least 60 ticks. Require zero EU and no power event while blocked. Select the original MK I, inspect the blocked one and confirm on the same face using the client. Require the localized cable coordinates and separate network warning. Check five packets, 39 paid ticks, 6 EU remaining and 2122 EU at the source. Cold-start a copy and compare tile and registry UUIDs, inventories, drops, energy and BQ completion times. Record staged equipment and dev client results separately from owner login and Survival crafting.
 
+Repeat the physical power check with an offline EAST sensor instead of a cable reservation. Leave a SOUTH cover on the MK I. Confirm EAST through the east edge of NORTH with the copper cable still connected. Verify both the separate controller and the SOUTH cover identity after restart.
+
 #### Survival placement with an unreadable registry
+
+For packed machines, compare a bare MV Macerator with a drop returned by GT's `getDrops()` with an EAST Monitoring Cover. On an unreadable copy the bare machine must place. For the packed one expect one warning, unchanged stack and cover data on both sides, no server tile, no loose items and unchanged damaged bytes. On a clean copy check one debit per machine, the same installed cover UUID and persistence after a cold restart.
 
 Use two verified copies of a stopped Survival save. Truncate only the first copy's registry to eight bytes. On each client, right-click stone supports with named stacks of two Data Cables, Industrial Terminals, MK I controllers and ordinary GT MV battery buffers. Use the actual client item controller and check [placement protection](forge-integration.md#placing-equipment-in-survival) after the server replies.
 

@@ -215,9 +215,9 @@ No NBT version change. For a backed-up v1 test world from before the registry, a
 
 ### Placing equipment in Survival
 
-When the server cannot read the network registry it already [prevents removal](#removal-during-save-failures). It also keeps the MK I, Data Cable and Industrial Terminal in your hand when you try to place them. Check the world backup before continuing. Other GT machines still use normal placement. A fresh world with no registry file allows placement. A readable registry with a failed write allows [wiring a new MK I while waiting for recovery](#first-startup-after-a-failed-save).
+If the server cannot read the network registry, it [prevents removal](#removal-during-save-failures) and keeps protected equipment in your hand when you try to place it. This covers the MK I, Data Cable, Industrial Terminal and any GT machine carrying a Monitoring Cover. Check the world backup before continuing. Ordinary machines without that cover still place normally. A fresh world with no registry file allows placement. A readable registry with a failed write allows [wiring a new MK I while waiting for recovery](#first-startup-after-a-failed-save).
 
-The server sets only `PlayerInteractEvent.useItem` to `DENY` before Forge 1.7.10 calls `ItemStack.tryPlaceItemIntoWorld`. Activation of the clicked block retains its existing permissions. GT's shared machine item is matched by both item and MK I damage value. The ordinary server response corrects the block and stack on the client. GTIE never places a temporary server tile or creates a refund item.
+The server sets only `PlayerInteractEvent.useItem` to `DENY` before Forge 1.7.10 calls `ItemStack.tryPlaceItemIntoWorld`. Activation of the clicked block retains its existing permissions. For GT's shared machine item the server checks the MK I damage value and the installed covers in `gt.covers`. It compares the saved stack IDs with the registered Monitoring Cover ID without loading cover data. An oversized list of more than six faces also blocks placement during a read failure. The ordinary server response corrects the block and stack on the client. GTIE never places a temporary server tile or creates a refund item.
 
 ### Removing equipment in Survival
 
@@ -272,7 +272,9 @@ Only the replacement tile adopts the offline network UUID. It keeps its own GT b
 
 After an interrupted save the registry may still list a Data Cable or Industrial Terminal where you now have an MK I. Back up the stopped world. Leave the new controller wired and enabled. With the Configuration Tool, select the original MK I that still counts the missing device. Right-click the blocked MK I. Check the device type and coordinates, then sneak-right-click the same face within 200 ticks. This releases only that offline link. The new controller keeps its own UUID and buffer. It starts a separate network on its next eligible tick. No item or EU is refunded.
 
-The [server check](qa.md#starting-a-separate-mk-i) requires both owned controllers to be loaded, the original selection to be editable and all six sides of the new MK I to be editable. A different machine, UUID, link, face or owner cancels the confirmation. A known UUID, a live link or a sensor reservation prevents this operation. The [recovery of an offline controller](#repairing-an-offline-link) still restores its original network.
+If the previous machine left a single offline Monitoring Cover link, inspect the blocked MK I from any side. Confirm on the vacant face named in the preview within 200 ticks. If a cable covers that face, aim at the edge of an exposed side towards the indicated face, following GT's wrench grid. Installed covers on other faces stay in place.
+
+The [server check](qa.md#starting-a-separate-mk-i) requires both owned controllers to be loaded, the original selection to be editable and all six sides of the new MK I to be editable. A different machine, UUID, link, face or owner cancels the confirmation. A known controller UUID, a live link, multiple reservations at the site or an installed cover on the required face prevents release. The [recovery of an offline controller](#repairing-an-offline-link) still restores its original network.
 
 ### Removal during save failures
 
