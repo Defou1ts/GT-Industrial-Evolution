@@ -1318,17 +1318,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [b07d126](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/b07d126a8991593ea363a761d6c5eaaddebc957b) lets the player [save one pair of HV recipes](forge-integration.md#reusing-a-pair-of-hv-recipes) with separate cycle counts for the same inlet. Applying the preset updates the preview. Each batch still requires explicit approval. The v1 player record holds no materials. Use matching client and server builds. M1 and #15 remain open.
 - [Full GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1k-saved-hv-recipe-pair), 22:37–22:41 UTC. Fake owner, supplied materials and EU. Reordered stock, replacement, invalid records, revoked access, insufficient room and replay checks passed. Five MK I network members matched on disk.
 - RU integrated dev Survival, 22:41–22:50 UTC. Save and cancel preserved all 15 items. The 3 + 2 preset survived restart. Manual vs preset took 6 vs 4 actions including one approval each. Both produced three plates and eight fine copper wires for 28,928 EU. Restored archives matched 504 server and 74 client files.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 59 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 59 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. All six checks passed on c3f473f, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50691037223) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50691041788).
+
+## D00 M1l · Orders by finished quantity · 20 December 2026 UTC
+
+- [2d503d7](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/2d503d7a75f2002a4d9da3781d777c14efece6e9) lets the player [request minimum finished quantities](forge-integration.md#ordering-by-finished-quantity) in the HV square. The preview shows whole cycles and surplus before explicit approval. Over-limit orders cannot load or replace a preset. Packet and save formats are unchanged. M1 and #15 remain open.
+- [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1l-orders-by-finished-quantity), 23:36–23:39 UTC. Fake owners and supplied resources. Ten fine wires quoted twelve. Space for eight blocked the whole transfer. Shared stock, stale state, revoked access, delivery and replay checks passed. Five network IDs matched on disk.
+- RU integrated dev Survival, 23:39–23:46 UTC. Cancel preserved 17 inputs. Two matched repeats each took eight actions including one approval, producing three plates and twelve fine wires for 35,328 EU. No action saving. The original 3 + 2 preset survived. Restored archives matched 476 server and 74 client files.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 60 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1k · b07d126, 22:50 UTC on 20 Dec.** [Cold dev copies](qa.md#d00-m1k-saved-hv-recipe-pair) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
+- **M1l · 2d503d7, 23:46 UTC on 20 Dec.** [Updated dev copies](qa.md#d00-m1l-orders-by-finished-quantity) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
 - **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and a matched ME repeat remain open.
 - **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev service error `AuthenticationUnavailableException`. No retry. Check disk space before full client launch.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1l (#15). Let the player request output quantities for both HV lanes. Show whole recipe cycles and any surplus before approval. For ten fine wires, show three cycles and twelve wires. Reject a batch that cannot fit. Keep native costs and explicit approval.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1m (#15). Preview the exact intermediate material needed from an adjacent HV buffer for a downstream output target. Account for matching stock already in the inlet. Transfer only the shortfall on approval and keep machine loading separately confirmed.
 
 **QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
 

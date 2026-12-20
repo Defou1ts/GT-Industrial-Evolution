@@ -234,6 +234,16 @@ Use the [two-machine square](#d00-experimental-hv-section) and the LV Configurat
 
 The preview checks both assignments of the first two stacks. Reordering materials is fine. If the section, selectors, products or recipe costs differ, or the complete batch cannot fit, the preset is unavailable. A manual order remains possible when the section can offer another valid batch. Damaged or newer preset data is preserved and cannot be overwritten here. The direct machine and straight pair windows do not offer presets. Keep client and server builds matched.
 
+### Ordering by finished quantity
+
+M1l adds a **Need, pcs** field for each machine in the [HV square](#d00-experimental-hv-section). Enter the minimum number of **new** items for this batch. Finished goods already in storage do not count toward it. The number next to the field is the current maximum for that product.
+
+1. With both selectors on 1, put six steel ingots and five single copper wires into the inlet. Right-click the center of the lid with the Configuration Tool. Check that the Bender gets steel and the Wiremill gets copper. Swap the inputs if needed.
+2. Enter 3 for the plates and 10 for the fine wires. The Bender needs three cycles. The Wiremill makes four per cycle, so the preview shows three cycles, twelve fine wires and a surplus of two. Check the actual outputs, materials left and EU before approving.
+3. Confirm once to load three ingots and three single wires. Collect all three plates and twelve fine wires below the buffer. Closing without approval leaves the inlet untouched.
+
+The same calculation works with one shared input stack and in the single-machine window. If either request exceeds the physical limits, reduce the request or supply more room and material, then reopen. A batch is never shortened to fit. Editing cycles or choosing half or maximum clears that row's target. Changing the assignment or applying a preset clears both targets. A saved preset records the resulting whole cycles. No target is monitored in the background.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
