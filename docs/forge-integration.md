@@ -5,6 +5,14 @@ Registers four items, non-ticking data cable and terminal tiles and the MK I con
 
 Core CI compiles the pure domain. Forge CI checks formatting, tests and packages the mod. Run the dedicated [smoke test](qa.md) separately. Do not put experimental artifacts into a production world.
 
+## D00 experimental local stock
+
+Use the [Configuration Tool](#content-001a) with up to three samples in other hotbar slots. Sneak-right-click an accessible single vanilla chest. Choose a slot number, enter a target from 1 to 999999 and press Save for each sample. A matching sample updates its existing row. The × button forgets a target. This gesture ends any pending network selection. No controller, power or ME connection is required.
+
+The header identifies the chest being counted. Each row shows the physical count, target and positive shortfall. Brackets identify the first matching hotbar slot. An asterisk marks an exact NBT sample. The next chest uses the same personal goals and its own contents. No items move and no jobs are submitted.
+
+The server accepts only the active tool window, current revision and unchanged sample. It checks edit rights, distance, tile identity and vanilla chest access before reading. Missing neighbors, double chests, obstruction or lost access invalidate the view. The client hides readings after two seconds without a refresh. PlayerPersisted stores version 1 of gtieStock with registry names, damage, optional exact tags up to 4096 bytes each and goals. An unreadable list blocks edits. Existing network and item save formats are unchanged.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.

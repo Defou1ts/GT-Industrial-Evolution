@@ -814,6 +814,12 @@ For a separate migration check, while stopped, make a disposable copy of the smo
 
 The domain suite also checks sensor-first recovery, missing and cancelled submissions, failures, retry timing and independent limits with 17 networks and 272 offline cables.
 
+## D00 S1 local stock
+
+The dedicated save fixture includes StockSmoke. Require the marker `GTIE PASS: stock 48/40/4, refresh, exact NBT, conservation and revoked access`. The fake player checks a real vanilla chest, two stacks of steel plates, copper wire and LV circuits. Extra copper plates and renamed steel plates must not count. Reject stale and out-of-range edits, a fourth row, changed samples, forged openings, permission loss, a blocked lid, replacement and an unknown schema. Compare the chest before and after review.
+
+Separately, in an isolated Survival copy, [set the three targets](forge-integration.md#d00-experimental-local-stock) to 128, 64 and 16 against 80, 24 and 12. Confirm all three gaps in the same window. Add 16 matching plates while the window stays open and verify 96 held and 32 missing. Withdraw the 16, restart on a copy of the stopped world and reopen without entering targets. Compare original player data, chest, samples, network IDs and BetterQuesting times. Distinguish fixture supplies from a real Survival craft. Do not count a local review as an accepted order.
+
 ## Network kit
 
 Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. The kit modes run without BetterQuesting.

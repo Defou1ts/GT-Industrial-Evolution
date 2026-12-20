@@ -12,9 +12,11 @@ import java.util.function.Predicate;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
@@ -341,6 +343,18 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
         Session previous = sessions.get(player);
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
+        if (player.isSneaking() && tile != null
+            && tile.getClass() == TileEntityChest.class
+            && world.getBlock(pos.x, pos.y, pos.z) == Blocks.chest) {
+            long tick = world.getTotalWorldTime();
+            if (previous != null && tick < previous.nextUse) return true;
+            // Entering the local view cancels pending link confirmations, never applies them.
+            Session local = new Session();
+            local.nextUse = tick + INTERVAL;
+            sessions.put(player, local);
+            StockUI.INSTANCE.open((EntityPlayerMP) player, pos, (TileEntityChest) tile, side);
+            return true;
+        }
         if (ordinary && (previous == null || previous.selection == null)) return false;
         if (handleSaveFault(player, stack, pos, side, diagnostic ? machine : null)) return true;
         if (previous != null && previous.recovery != null && previous.recovery.saved.kind != Kind.CONTROLLER) {

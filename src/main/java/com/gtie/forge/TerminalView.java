@@ -666,7 +666,7 @@ final class TerminalView {
         return result.toString();
     }
 
-    private static TextWidget<?> label(IKey key, int x, int y, int width, int color) {
+    static TextWidget<?> label(IKey key, int x, int y, int width, int color) {
         return new Cell(key, width).pos(x, y)
             .size(width, 10)
             .color(color)

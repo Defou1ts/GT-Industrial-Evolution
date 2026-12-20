@@ -104,6 +104,7 @@ public final class AssetTest {
                         .isEmpty());
                 int arguments = 0;
                 if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
+                    || key.equals("gtie.stock.scope")
                     || key.equals("gtie.terminal.free_slots")
                     || key.equals("gtie.tool.sensor_reading")
                     || key.equals("gtie.diagnostic.missing")

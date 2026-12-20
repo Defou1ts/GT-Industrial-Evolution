@@ -1,0 +1,257 @@
+package com.gtie.forge;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.world.World;
+
+import com.cleanroommc.modularui.api.UIFactory;
+import com.cleanroommc.modularui.factory.GuiData;
+import com.cleanroommc.modularui.factory.GuiManager;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.SyncHandler;
+import com.cleanroommc.modularui.widgets.slot.PlayerSlotGroup;
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** Local, read-only inventory scope. Only the server's validated tool click creates an Opening. */
+final class StockUI implements UIFactory<GuiData> {
+
+    static final StockUI INSTANCE = new StockUI();
+
+    static final class Opening extends GuiData {
+
+        final Pos pos;
+        private final World world;
+        private final TileEntityChest chest;
+        private final int side;
+        private final int toolSlot;
+        private final ItemStack[] samples = new ItemStack[9];
+        final StockTargets targets;
+        long revision = UUID.randomUUID()
+            .getMostSignificantBits();
+        private boolean closed;
+
+        Opening(EntityPlayerMP player, Pos pos, TileEntityChest chest, int side) {
+            super(player);
+            this.world = player.worldObj;
+            this.pos = pos;
+            this.chest = chest;
+            this.side = side;
+            this.toolSlot = player.inventory.currentItem;
+            this.targets = StockTargets.read(player);
+            for (int i = 0; i < samples.length; i++) {
+                ItemStack stack = player.inventory.mainInventory[i];
+                if (StockTargets.allowed(stack)) samples[i] = stack.copy();
+            }
+        }
+
+        boolean valid() {
+            if (closed) return false;
+            EntityPlayer p = getPlayer();
+            ItemStack tool = p.getHeldItem();
+            int x = pos.x, y = pos.y, z = pos.z;
+            // Vanilla checks obstructions and the four neighboring blocks. Never load a missing neighbor.
+            if (targets != null && p.worldObj == world
+                && p.dimension == pos.dimension
+                && p.isEntityAlive()
+                && p.inventory.currentItem == toolSlot
+                && tool != null
+                && tool.getItem() == GtieMod.configurationTool
+                && tool.stackSize == 1
+                && !chest.isInvalid()
+                && chest.getWorldObj() == world
+                && chest.xCoord == x
+                && chest.yCoord == y
+                && chest.zCoord == z
+                && world.blockExists(x - 1, y, z)
+                && world.blockExists(x + 1, y, z)
+                && world.blockExists(x, y, z - 1)
+                && world.blockExists(x, y, z + 1)
+                && ServerInteractionItem.editable(p, world, pos, side, tool)
+                && world.getBlock(x, y, z) == Blocks.chest
+                && world.getTileEntity(x, y, z) == chest
+                && chest.isUseableByPlayer(p)
+                && Blocks.chest.func_149951_m(world, x, y, z) == chest) return true;
+            closed = true;
+            ServerInteractionItem.tell(p, targets == null ? "gtie.stock.unreadable" : "gtie.stock.unknown");
+            return false;
+        }
+
+        boolean edit(long expected, int slot, int goal) {
+            if (revision != expected || !valid()) return false;
+            if (goal == 0) {
+                if (slot < 0 || slot >= targets.rows.size()) return false;
+                targets.rows.remove(slot);
+            } else {
+                if (slot < 0 || slot >= samples.length
+                    || !StockTargets.matches(samples[slot], getPlayer().inventory.mainInventory[slot])
+                    || !targets.set(samples[slot], goal)) return false;
+            }
+            targets.save(getPlayer());
+            revision++;
+            return true;
+        }
+
+        void write(PacketBuffer out) {
+            out.writeLong(revision);
+            out.writeInt(pos.x);
+            out.writeInt(pos.y);
+            out.writeInt(pos.z);
+            out.writeByte(targets.rows.size());
+            for (StockTargets.Target row : targets.rows) {
+                // Use local names on the client. Never transmit the contents of a chest or the sample's NBT.
+                out.writeInt(Item.getIdFromItem(row.sample.getItem()));
+                out.writeInt(row.sample.getItemDamage());
+                out.writeBoolean(row.sample.hasTagCompound());
+                out.writeInt(row.goal);
+                out.writeInt(row.held(chest));
+                int matching = 0;
+                for (int i = 0; i < samples.length; i++) {
+                    if (StockTargets.matches(row.sample, getPlayer().inventory.mainInventory[i])) matching |= 1 << i;
+                }
+                out.writeShort(matching);
+            }
+        }
+    }
+
+    // Finish the vanilla placement packet first. It replaces the held stack with a copy and can
+    // address an inventory slot for resync. A stock window deliberately has no such slots.
+    private final Map<EntityPlayerMP, Opening> pendingWindows = new HashMap<>();
+
+    void open(EntityPlayerMP player, Pos pos, TileEntityChest chest, int side) {
+        Opening opening = new Opening(player, pos, chest, side);
+        if (player.openContainer == player.inventoryContainer && opening.valid()) pendingWindows.put(player, opening);
+    }
+
+    void finishTick() {
+        if (pendingWindows.isEmpty()) return;
+        pendingWindows.forEach((player, opening) -> {
+            if (player.openContainer == player.inventoryContainer && !player.isDead && opening.valid())
+                GuiManager.open(this, opening, player);
+        });
+        clear();
+    }
+
+    void clear() {
+        pendingWindows.clear();
+    }
+
+    @Override
+    public String getFactoryName() {
+        return "gtie:local_stock";
+    }
+
+    @Override
+    public boolean canInteractWith(EntityPlayer player, GuiData data) {
+        return data.getPlayer() == player && (data.isClient() || (data instanceof Opening && ((Opening) data).valid()));
+    }
+
+    @Override
+    public void writeGuiData(GuiData data, PacketBuffer buffer) {}
+
+    @Override
+    public GuiData readGuiData(EntityPlayer player, PacketBuffer buffer) {
+        return new GuiData(player);
+    }
+
+    @Override
+    public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
+        ModularPanel panel = ModularPanel.defaultPanel("gtie_stock", 306, 174);
+        Sync sync = new Sync(data instanceof Opening ? (Opening) data : null);
+        manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
+        manager.syncValue("stock", 0, sync);
+        if (data.isClient()) StockView.populate(panel, sync);
+        return panel;
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public ModularScreen createScreen(GuiData data, ModularPanel mainPanel) {
+        return new ModularScreen(GtieMod.ID, mainPanel);
+    }
+
+    static final class Sync extends SyncHandler<Sync> {
+
+        private static final int UPDATE = 1, EDIT = 2;
+        private final Opening opening;
+        private final AtomicReference<Edit> pending = new AtomicReference<>();
+        private long next;
+        private volatile StockView.Page page;
+
+        Sync(Opening opening) {
+            this.opening = opening;
+            allowC2S();
+        }
+
+        private static final class Edit {
+
+            final long revision;
+            final int slot, goal;
+
+            Edit(PacketBuffer buffer) {
+                revision = buffer.readLong();
+                slot = buffer.readUnsignedByte();
+                goal = buffer.readInt();
+            }
+        }
+
+        @Override
+        public void readOnServer(int id, PacketBuffer buffer) {
+            if (opening != null && id == EDIT && buffer.readableBytes() == 13 && pending.get() == null)
+                pending.compareAndSet(null, new Edit(buffer));
+        }
+
+        @Override
+        public void detectAndSendChanges(boolean init) {
+            long now = GtieMod.TELEMETRY.tick();
+            if (opening == null || now < next
+                || getSyncManager().getPlayer() != opening.getPlayer()
+                || opening.getPlayer().openContainer != getSyncManager().getContainer()
+                || !opening.valid()) return;
+            next = now + 5;
+            Edit edit = pending.getAndSet(null);
+            if (edit != null && !opening.edit(edit.revision, edit.slot, edit.goal))
+                ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.rejected");
+            syncToClient(UPDATE, opening::write);
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public void readOnClient(int id, PacketBuffer buffer) {
+            page = id == UPDATE ? StockView.Page.read(buffer) : null;
+        }
+
+        @SideOnly(Side.CLIENT)
+        StockView.Page visible() {
+            StockView.Page current = page;
+            return current != null && current.fresh() ? current : null;
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean request(int slot, int goal) {
+            StockView.Page current = visible();
+            if (current == null || !isValid()) return false;
+            syncToServer(EDIT, buf -> {
+                buf.writeLong(current.revision);
+                buf.writeByte(slot);
+                buf.writeInt(goal);
+            });
+            return true;
+        }
+    }
+}

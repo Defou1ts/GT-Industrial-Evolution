@@ -129,6 +129,25 @@ public final class ControllerRegistrationTest {
     }
 
     @Test
+    public void localStockIsLocalized() throws Exception {
+        assertLocalized(
+            "item.gtie.configuration_tool.guide.6",
+            "gtie.stock.scope",
+            "gtie.stock.sample",
+            "gtie.stock.held",
+            "gtie.stock.goal",
+            "gtie.stock.gap",
+            "gtie.stock.remove",
+            "gtie.stock.help",
+            "gtie.stock.choose",
+            "gtie.stock.save",
+            "gtie.stock.local",
+            "gtie.stock.rejected",
+            "gtie.stock.unknown",
+            "gtie.stock.unreadable");
+    }
+
+    @Test
     public void toolFeedbackIsLocalized() throws Exception {
         for (int i = 1; i <= 4; i++)
             assertLocalized("item.gtie.monitoring_cover.guide." + i, "item.gtie.configuration_tool.guide." + i);

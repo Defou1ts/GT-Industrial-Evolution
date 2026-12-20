@@ -75,7 +75,10 @@ public final class GtieMod {
     @SubscribeEvent
     public void serverTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.START) TELEMETRY.beginTick();
-        else TELEMETRY.finishTick();
+        else {
+            TELEMETRY.finishTick();
+            StockUI.INSTANCE.finishTick();
+        }
     }
 
     // GT packs covers on a standing break and can detach them on a sneaking break.
@@ -237,6 +240,7 @@ public final class GtieMod {
     public void stopped(FMLServerStoppedEvent event) {
         harvestWarnings.clear();
         TELEMETRY.clear();
+        StockUI.INSTANCE.clear();
     }
 
     @Mod.EventHandler
@@ -294,6 +298,7 @@ public final class GtieMod {
             .bus()
             .register(this);
         GuiManager.registerFactory(TerminalUI.INSTANCE);
+        GuiManager.registerFactory(StockUI.INSTANCE);
         MonitoringCover.register(new ItemStack(monitoringCover));
         LogManager.getLogger(ID)
             .info("Registered gtie:monitoring_cover on {}", event.getSide());
