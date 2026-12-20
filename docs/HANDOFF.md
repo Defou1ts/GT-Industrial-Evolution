@@ -1276,17 +1276,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [9c67899](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/9c67899fe9c2bb93aaab2d6945053a42922e4a04) lets a player [load one machine](forge-integration.md#loading-one-machine) in the HV square while its partner works. The server binds the clicked machine, rechecks the selected source and buffer space, and accepts one confirmed batch. No new recipes, saved fields or automatic requests. M1 and #15 remain open.
 - [GTNH 2.9.0 dedicated + GTNL 0.2.7](qa.md#d00-m1e-independent-hv-loads), 16:40–16:44 UTC. Fake owner, test supplies and EU. Loading the Bender preserved the running Wiremill's progress, input and charge. Delivered three plates and eight fine wires for 16,128 and 12,800 EU. One free slot worked. Stale stock, revoked access, lost capacity, invalid requests and replay failed safely.
 - RU integrated dev Survival, 16:44–16:54 UTC. Cancellation preserved stock. Both unpowered loads survived restart. Matched repeat loads took 6 → 4 actions for bending and 6 → 5 for drawing, with one GTIE approval each. Deliveries, remainders and costs matched. Verified restores of 502 server and 74 client files.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 56 JUnit tests and both JAR checks. All 147 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 56 JUnit tests and both JAR checks. All 147 source and dependency hashes matched. All six checks passed on 7f51083, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50653301243) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50653305772). Two push attempts failed during Spotless initialization before the successful diagnostic run on unchanged code.
+
+## D00 M1f · Adjacent HV buffers · 20 December 2026
+
+- [046b6c0](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/046b6c09643cb169ce04a6dc640d54653e4f26c4) lets a player [send a selected batch](forge-integration.md#passing-a-batch-to-the-next-section) from one HV Chest Buffer to the next section's inlet. The server checks both squares and the exact stacks before moving items. Processing needs its own approval. No new recipes, saved fields or standing orders. M1 and #15 remain open.
+- [GTNH 2.9.0 dedicated + GTNL 0.2.7](qa.md#d00-m1f-adjacent-hv-buffers), 17:45–17:49 UTC. Fake owner, test supplies and EU. Transferred two of six wires and kept both plates. The receiving Wiremill made eight fine wires for 12,800 EU. Changed rights, NBT, capacity, excess quantity, stale window and replay failed without a second debit.
+- Scripted RU integrated Survival, 17:53–18:09 UTC. Cancel left stock intact. The cold save preserved both sides. With the same accessible inlet and stock, manual transfer took six actions through receipt and GTIE took five including one approval. Both paths delivered sixteen fine wires for 25,600 EU after separate orders. Verified restores of 516 dedicated and 74 client files.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 57 JUnit tests and both JAR checks. All 152 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 20 December 2026
 
-- **M1e · 9c67899, 16:54 UTC.** [RU dev Survival](qa.md#d00-m1e-independent-hv-loads) retained 34 nodes and 12 quest completions. Two lots delivered four plates and sixteen fine wires on separate squares. Dedicated used a fake owner.
-- **S4 partial · 62d9304, 08:58 UTC.** The RU dev client received twelve confirmed plates after restart with test inputs. Normal sourcing and a repeat ME delivery remain open.
+- **M1f · 046b6c0, 18:09 UTC.** [RU dev Survival](qa.md#d00-m1f-adjacent-hv-buffers) retained 34 nodes and 12 quest records. The repeated transfer preserved balances across restart. Dedicated used a fake owner. Both environments used test supplies and EU.
+- **S4 partial · 62d9304, 08:58 UTC.** The RU dev client received twelve confirmed plates after restart with test inputs. Natural sourcing and repeat ME delivery remain open.
 - **Owner entry blocked · high risk for 21 Dec.** All 219 shared JARs match the 246-JAR client. Prism 12.0.0 still lacks an authorized owner profile. Prior dev service error `AuthenticationUnavailableException`. No login retry.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 once an authorized Java Edition session is available. Use normally sourced materials and power, verify delivery, withdraw stock and measure the repeat order. Otherwise take M1f (#15). Transfer one confirmed batch of a selected intermediate between adjacent physical buffers. Prove quantity conservation, unchanged stock on a blocked destination and no automatic second transfer.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 once an authorized Java Edition session is available. Verify delivery from normally sourced stock and EU, withdraw stock and measure repeat orders. Otherwise take M1g (#15). Send two materials to one adjacent inlet for a joint downstream load, up to 64 items in total. Confirm both transfers together, reject the entire batch if either side changes and keep processing separately approved.
 
 **QA-001b** remains separate. Assess each owner criterion on 21 Dec. Full dedicated owner entry, real material sourcing and crafting, physical MV, binding and live power cycle, BQ sync, reconnect, populated owner backup upgrade and TPS with the player connected remain open. Retain #2–#9 and all release gates.
 

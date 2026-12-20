@@ -147,6 +147,24 @@ For M1e, use the same [square](#d00-experimental-hv-section) and tool with no co
 
 The server resolves a unique adjacent square in the same loaded chunk from the actual clicked host. The client chooses a quoted source and sends the window revision and one count. A second count, an expired interaction, a changed input stack or insufficient output space cannot debit the chest. The server only writes to that slot and the selected machine. The pending selection expires with the screen. Native GT inventory and energy are the only persistent state for this job.
 
+### Passing a batch to the next section
+
+M1f connects two [HV squares](#d00-experimental-hv-section) without an external item pipe or an inventory on the tool. Place both in one chunk. Each uses its own single inlet chest, Bender, Wiremill and downward-facing HV Chest Buffer. Keep both machines on selector 1 for this example and enable their automatic outputs into their own buffer. Supply each machine with GT power.
+
+Top view, north at the top. Buffer 1 touches inlet 2 on its west side. Leave the space below buffer 1 empty so GT holds intermediate products there. Put a collector under buffer 2. Keep the top of inlet 2 open so you can also reach it by hand.
+
+| West | | | East |
+| --- | --- | --- | --- |
+| | | Bender 1 | Inlet 1 |
+| Bender 2 | Inlet 2 | Buffer 1 | Wiremill 1 |
+| Buffer 2 | Wiremill 2 | | |
+
+1. Load two steel ingots and three copper ingots into inlet 1 in that order. Approve both jobs at the chest. Wait for the plates and single copper wires to reach buffer 1.
+2. With the Configuration Tool in normal mode and no controller selected, right-click buffer 1 on an uncovered face. Check the destination coordinates. Select the copper wire, enter 2 and approve the transfer. Closing cancels. Four wires and both plates stay in buffer 1.
+3. Right-click Wiremill 2 with the tool. Approve a single load of two cycles. Collect eight fine wires under buffer 2. Transfer alone never orders processing or schedules another batch.
+
+The server accepts one plain, untagged stack per transfer. It checks both squares, ownership, distance and GT side extraction. The chosen material must fit one of the first two occupied input positions after delivery. An existing matching stack with space takes priority. The window shows its remaining capacity as a limit. A changed source, changed selected destination or lost permission cancels the offer. Only the 27 storage slots are eligible. The buffer's last configuration slot is excluded. Keep native extraction below buffer 1 clear of competing inventories. The tool does not pause ordinary GT transfers.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
