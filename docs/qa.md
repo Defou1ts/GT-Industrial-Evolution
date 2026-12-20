@@ -743,6 +743,12 @@ The plain `save` run also backs up the five declarations, removes the old MK I n
 
 In the same dedicated run require `GTIE PASS: moved DOWN from owned machine at capacity`. At 32 sensors, replace the machine at the old site, revoke access, change ownership, occupy DOWN and introduce a second copy of the UUID on each host in turn. Each interrupted confirmation must preserve the offline slot. Confirm with DOWN vacant and a different cover on WEST. Check the original UUID at the new position on disk, WEST still installed, zero free sensor slots and the same 128 and 8176 EU.
 
+#### Keeping a carried cover when a new block occupies its site
+
+In the dedicated `save` run, check both `GTIE PASS: moved DOWN then bound CABLE separately` and the corresponding `TERMINAL` record. After the preview, change the waiting block's UUID, change its owner, copy a live cable UUID, replace its tile with the same saved identity or deny NORTH access. Each attempt must cancel without touching the slot. On a fresh confirmation check the original DOWN identity at its new host, 31 free sensor slots and no automatic binding. Connect the block separately and require six saved nodes and 8,176 EU in the MK I.
+
+On a backed-up Survival copy, put an unbound Industrial Terminal at the old site and confirm the EAST transfer at the moved Macerator. Require four free terminal slots until the explicit connection, then three. Power the MK I through copper. Check readings and power loss, then restart and compare both identities, EU, item stacks and BQ times.
+
 #### Starting a separate MK I
 
 In the dedicated `save` run, `StaleLinkSmoke` stages a missing cable under a second MK I. Require zero input before the first tick and while blocked. With the original controller selected, test a missed confirmation on its live terminal, another face, denied NORTH access, changed ownership and a declaration changed to a terminal with the same UUID. None may free the slot. Confirm the fresh terminal preview. Require a saved one-node network with the new MK I's own UUID, five unchanged original nodes and one accepted 128 EU test packet after startup. Check for `GTIE PASS: separate MK I` and the subsequent replacement controller result.
@@ -756,6 +762,10 @@ Repeat the physical power check with an offline EAST sensor instead of a cable r
 For a carried cover that blocks a new controller require `GTIE PASS: moved DOWN and started separate MK I`. Disable the waiting MK I, change its UUID, deny edits, add a second reservation and occupy DOWN between separate preview and confirmation attempts. Check zero input and no transfer. On a clean retry the original network must keep its five members including the reconnected cover. Check the independent one-node MK I on disk and one accepted 128 EU packet after startup.
 
 In the [Survival client](#survival-client-placement) compare two backed-up copies with an EAST cover still on a moved MV Macerator and a staged offline reservation. At the old site use an owned second Macerator, then a blocked MK I on the other copy. Check both localized previews and confirm through the NORTH edge facing EAST. The first controller must take fresh readings from the new host under power and report no power when the supply runs out. After restart compare cover and controller IDs, sensor slots, EU, inventories, loose items and quest times. Account separately for any supplied test packets.
+
+For two carried covers, require `GTIE PASS: moved NORTH, DOWN still reserved` before the final DOWN transfer. Replacing the pending DOWN declaration with the same UUID after the NORTH preview must invalidate confirmation. After a fresh preview, move NORTH and read the save back. Check both slots, the pending DOWN reservation, the unrelated SOUTH cover, zero input and no registered second controller. Remove only the extra test machine and its new link before finishing the original DOWN check.
+
+On a stopped Survival copy, stage two offline links under one new MK I with EAST and UP installed on two reachable MV Macerators. Confirm EAST and save while UP still blocks startup. Restart on a copy, verify that the new controller still rejects EU and select the original controller again. Confirm UP. Check that both sensor UUIDs now resolve only at their new positions. Power the original MK I through copper and check both readings through power loss. Test the independent MK I separately. Restart again and compare IDs, EU, inventory, drops and BQ times with the backups.
 
 #### Survival placement with an unreadable registry
 

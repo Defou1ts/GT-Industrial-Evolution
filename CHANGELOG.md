@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b and NET-003b let you [keep a moved cover connected](docs/forge-integration.md#repairing-an-offline-link) when you already placed a Data Cable or Industrial Terminal on the old site. Recover the sensor first, then connect the new block separately.
+- DATA-001b and NET-004a let you [move several cover links](docs/forge-integration.md#starting-a-blocked-mk-i) from one blocked MK I. Confirm each carried cover separately to keep its slot on the original network. The new controller waits for the last link before drawing power.
 - DATA-001b and NET-004a let you [move a Monitoring Cover link](docs/forge-integration.md#repairing-an-offline-link) after another machine of yours takes the old spot. Confirm at the new host to reuse the sensor slot, even at the 32-sensor limit. The old face must be vacant.
 - NET-002b and DATA-001b let you [start a blocked MK I](docs/forge-integration.md#starting-a-blocked-mk-i) and reconnect the carried cover in one confirmation. The cover stays on the selected network. The new controller starts its own network.
 - DATA-001b and NET-004a let you [start a new MK I](docs/forge-integration.md#starting-a-blocked-mk-i) where a removed machine left one offline Monitoring Cover link. Confirm the vacant face with the Configuration Tool, even from an exposed edge. Other covers stay installed.

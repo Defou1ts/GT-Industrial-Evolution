@@ -258,7 +258,12 @@ The owner can move one offline link at a time. Both chunks must be loaded and ed
 
 If the registry remembers a terminal where the world has a Data Cable, or the reverse, the tool names the change before confirmation. Only a real, unbound cable or terminal on that same block can request this repair. Both must use all six ports. The selected MK I must have room for the new type both when offering and confirming the change. The old reservation is released only on success. A terminal ends the path, so downstream devices need a separate cable route.
 
-If a cable or terminal now occupies a former machine site, select the original MK I and right-click the new block with the Configuration Tool. Check the old Monitoring Cover face in the message. Sneak-right-click the same block within 200 ticks to free that sensor slot and connect the block. The server requires edit access to all six faces and a reachable feed. A second saved face, even on a different network, blocks this repair. The old reading is discarded. No cover item or EU is returned.
+If you placed a Data Cable or Industrial Terminal where the machine used to be, select the original MK I. Choose what to keep before confirming with the Configuration Tool.
+
+- **Keep the sensor.** Right-click the carried cover at its new position. Confirm the old coordinates and face by sneak-right-clicking that cover within 200 ticks. The link follows the cover. The block at the old site stays unbound. It must belong to you and have an unused UUID. If several links remain, all must be offline sensors on the same network. Once the site is clear, right-click the new block to connect it normally.
+- **Give up the old sensor slot.** Right-click the new block instead. Check the old Monitoring Cover face in the message. Sneak-right-click the same block within 200 ticks to free that slot and connect the block. A second saved face, even on a different network, blocks this action.
+
+Both actions require edit access to all six faces of the old site and a reachable feed at the destination. The old reading is discarded. No cover item or EU is returned.
 
 If an owned GT machine now stands where the MK I expects a cable or terminal, leave the machine in place. Select the original MK I and inspect the Monitoring Cover facing the live line. Check which slot the tool offers to release. Sneak-right-click the same cover within 200 ticks. The server checks the same loaded machine, access to all six sides, the installed cover, a reachable connection and a free sensor slot again. Only the selected face joins. A cover ends the line, so route a separate cable to any downstream devices.
 
@@ -274,9 +279,11 @@ After an interrupted save the registry may still list a Data Cable or Industrial
 
 If the previous machine left a single offline Monitoring Cover link, inspect the blocked MK I from any side. Confirm on the vacant face named in the preview within 200 ticks. If a cable covers that face, aim at the edge of an exposed side towards the indicated face, following GT's wrench grid. Installed covers on other faces stay in place.
 
-If the same Monitoring Cover is already installed on a moved machine, you can keep its slot. Select the original controller, then inspect the **carried cover** at its new site. Check the old coordinates, face and separate network warning. Sneak-right-click the carried cover within 200 ticks. It reconnects to the selected controller. The new MK I can now start at the old site with its own UUID. Turning it off or changing its identity before confirmation cancels the move.
+If the same Monitoring Cover is already installed on a moved machine, you can keep its slot. Select the original controller, then inspect the **carried cover** at its new site. Check the old coordinates and face. Sneak-right-click the carried cover within 200 ticks. It reconnects to the selected controller.
 
-The [server check](qa.md#starting-a-separate-mk-i) requires both owned controllers to be loaded, the original selection to be editable and all six sides of the new MK I to be editable. A different machine, UUID, link, face or owner cancels the confirmation. A known controller UUID, a live link, multiple reservations at the site or an installed cover on the required face prevents release. The [recovery of an offline controller](#repairing-an-offline-link) still restores its original network.
+For several carried covers, repeat this for each one. Each cover must keep its original UUID and orientation. Its face must point toward a connected Data Cable or the selected controller. All reservations at the old site must be offline sensors on that network and their faces on the new MK I must be empty. The tool warns when other links will still block startup. Only the final move lets the new MK I start its own network and accept EU. After a restart, select the original controller again to continue.
+
+The [server check](qa.md#starting-a-separate-mk-i) requires both owned controllers to be loaded, the original selection to be editable and all six sides of the new MK I to be editable. Changing the machine, UUID, owner, target face or any reservation at the old site cancels confirmation. Turning the new MK I off also cancels it. Direct release at the MK I still requires a single offline link. The [recovery of an offline controller](#repairing-an-offline-link) still restores its original network.
 
 ### Removal during save failures
 
