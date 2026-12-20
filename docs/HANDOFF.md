@@ -1255,17 +1255,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [0c37f62](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/0c37f624715f277e155066b6923d3a040f1ee59f) adds a [local HV pair](forge-integration.md#d00-experimental-hv-fabrication-pair). One confirmation collects finished goods and feeds the next lot through one chest. The two physical GT machines retain their native EU, recipes and progress. This experiment uses complete machines and a chest in place of custom section parts. Keep #15 and M1 open.
 - [Dedicated GTNH 2.9.0 + GTNL 0.2.7](qa.md#d00-m1a-shared-hv-buffer), 13:45–13:48 UTC. With a fake owner, both lanes overlapped and matched standalone controls exactly. Two steel plates cost 10,752 EU in 29 ticks and eight fine copper wires cost 12,800 EU in 101 ticks. Blocked returns, changed inputs, denial and replay caused no duplicate transfers.
 - RU dev Survival, 13:52–14:05 UTC. Cancel preserved all inputs. Unpowered loads survived cold restart. Two identical copies took 16 actions through ordinary windows and 3 through GTIE for the same repeat exchange, with one confirmation in GTIE. Both produced four plates and sixteen wires over two lots. Test supplies and charge only. Verified 490 server and 74 client backup files, 34 nodes, 12 quest records, P1 and F1 contents.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 52 JUnit tests and both JAR checks. All 144 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 52 JUnit tests and both JAR checks. All 144 source and dependency hashes matched. All six checks passed on d96f5c3, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50635227862) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50635231595).
+
+## D00 M1b · Separate HV ports · 20 December 2026
+
+- [240795e](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/240795eca5dfb36bf7b10f0c46b6a8af78eece37) adds a [local 2×2 layout](forge-integration.md#d00-experimental-hv-section). One inlet, one physical HV Chest Buffer and one collector serve both machines. Compare both legal input assignments and approve a finite lot. Only GT handles processing and delivery. No new saved fields. Keep #15 and broader M1 open.
+- [Dedicated GTNH 2.9.0 + GTNL 0.2.7](qa.md#d00-m1b-separate-hv-ports), 14:55–14:59 UTC. Fake owner, two external item connections versus four on the reference builds. Both delivered two plates and eight fine wires for 10,752 + 12,800 EU. Full outlet, stale inputs, changed ownership and replay rejected. Fixed the Forestry fixture's sky obstruction and reran all checks.
+- RU dev Survival, 14:59–15:07 UTC. Identical copies measured 10 native actions versus 4 including one GTIE confirmation. Both ended with 4 plates and 16 fine wires over two lots. A separate 20-wire test retained 16 in the machine and 4 in the chest across restart. Test supplies and power. Restored 500 server and 74 client files.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 53 JUnit tests and both JAR checks. All 146 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 20 December 2026
 
-- **M1a · 0c37f62, 14:05 UTC.** GTNH 2.9.0 + GTNL dedicated matched native HV performance with a fake owner. [RU dev Survival](qa.md#d00-m1a-shared-hv-buffer) saved, restarted and completed two batches with test inputs and power.
+- **M1b · 240795e, 15:07 UTC.** [RU dev Survival](qa.md#d00-m1b-separate-hv-ports) verified the switched route, cancel, cold reload, repeat delivery and preservation of 34 nodes and 12 quest records. Full dedicated tested with a fake owner.
 - **S4 partial · 62d9304, 08:58 UTC.** RU dev Survival received 12 confirmed plates after restart with test supplies. Legal sourcing and repeat delivery remain unverified.
 - **Owner entry blocked · high risk for 21 Dec.** 246 client JARs, 219 identical shared files. Prism 12.0.0 has no owner profile. The dev profile service previously raised AuthenticationUnavailableException. No login retry.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized Java Edition session. Source materials and power normally, verify delivery, withdraw stock and compare equivalent repeat orders. Otherwise continue M1b (#15) with a physical section buffer for the HV pair. Compare external item connections to an equally supplied GT line. Preserve the tier, finite capacity, one lane per machine, all products and confirmation before each order.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized Java Edition session. Source materials and power normally, verify delivery, withdraw stock and compare equivalent repeat orders. Otherwise continue M1c (#15). Let the player select a finite number of cycles per lane from bulk stock. Recheck both requested counts, preserve all unused material and require a fresh confirmation for every order.
 
 **QA-001b** remains separate. Assess each owner criterion on 21 Dec. Full dedicated owner entry, real material sourcing and crafting, physical MV, binding and live power cycle, BQ sync, reconnect, populated owner backup upgrade and TPS with the player connected remain open. Retain #2–#9 and all release gates.
 

@@ -112,6 +112,22 @@ The server checks owner, edit and port access, distances, tile references, stack
 
 This first pair uses a chest and complete HV machines in place of the eventual custom section hardware. The full Fabrication core, section structure, configurable routes, transfer budgets and module upgrades in #15 remain open.
 
+## D00 experimental HV section
+
+M1b adds a second layout for the [HV pair](#d00-experimental-hv-fabrication-pair). Separate the mixed supply from finished goods. A hopper can feed the whole square. Both machines route finished items into one physical **HV Chest Buffer**. The original straight layout still supports manual pickup.
+
+1. Craft the GT buffer at a workbench. Place a crafting chest, HV Machine Hull and HV Conveyor Module across the top row and one HV circuit under the hull. Use the existing LV [Configuration Tool](#content-001a). No ME system is needed.
+2. Build this horizontal square in one chunk. Use your own machines and buffer. Put a collector under the buffer and point its output down. Keep the inlet chest single and accessible. In this example, the Bender faces north with output south. The Wiremill faces east with output west. Enable automatic item output on both, set both selectors to 1 and supply power separately.
+
+   | West | East |
+   | --- | --- |
+   | HV Bending Machine | Single vanilla chest |
+   | HV Chest Buffer | HV Wiremill |
+
+3. Feed two single copper wires and two steel ingots through a hopper above the chest. When the supply has settled, right-click the chest with the tool in normal mode with no controller selected. Review the two source slots, quantities, products and costs. With the copper wire first, choose **Swap inputs** to send the ingots to the Bender and the wire to the Wiremill. Confirm once. GT produces two steel plates and eight fine copper wires and transfers them to the common buffer. Each new load requires another review and approval.
+
+The tool takes the first two occupied slots in chest order. It tests both assignments. If both work, the first stack defaults to the Bender. Switch assignments to see the other products and costs before committing. The switch alone moves nothing. Each machine takes whole cycles up to one output stack. Extra material stays in the chest. Each offered assignment must pass the same dry recipe restrictions as M1a. A blocked lane, changed source count or missing permission cancels the whole load. Keep the output path free. Two distinct compatible buffer slots must be available at approval. Later transfers, storage and any backpressure are native GT behavior. GTIE neither reserves future capacity against other writers nor spawns a predicted product. There is no GTIE inventory, save migration or ongoing dispatcher.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
