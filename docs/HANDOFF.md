@@ -1185,7 +1185,9 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 
 ## Next
 
-**QA-001b** — first authorized GTNH + GTNL login, source materials, craft the kit, wire MV, link and read a working machine, cycle power, verify BQ sync, reconnect, restart, backed-up upgrade and connected TPS. If blocked, **DATA-001b / NET-003b** — let the owner free one missing sensor link under an unbound Data Cable or Industrial Terminal when several such links block it. Keep the block unbound until the last conflict is resolved and the existing connection checks pass. Reject mixed networks or changed links. Keep #2–#9 open and v0.2 gated.
+[D00 Roadmap 2.0](development-roadmap-2.0.md) · **S1a** first. Set one exact item target with a Survival tool, read an authorized local inventory and show a live shortage. Then S1b combined list, S2 ME planning, S3 one confirmation, S4 delivery. If blocked move to B1 Forestry, then A1 existing-base 3D scan, returning when unblocked. Defer additional missing-link variants pending a real incident.
+
+**QA-001b** remains open in parallel. On changed prerequisites verify authorized GTNH + GTNL login, Survival crafting, physical MV, telemetry, power cycle, BQ sync, reconnect, restart, backup upgrade and TPS. Keep #2–#9 open and full release gates intact.
 
 ## Batched QA queue
 

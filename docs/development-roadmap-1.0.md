@@ -1,4 +1,6 @@
 # GTIE — Development Roadmap 1.0
+
+> [D00 Roadmap 2.0](development-roadmap-2.0.md) supersedes task order and permits separate early experiments. Keep the release gates below.
 12 December 2026. Companion to [GDD 1.0](GDD-1.0.md). This is a dependency-based implementation plan, not a calendar or a statement of completion. Preserve 0.1–1.0 milestones from the initial roadmap; detailed science/magic/genetics expansions enter as cross-cutting thematic work only when prerequisites are ready. Use small experimental builds, stable themed releases. No expanding 0.1 MVP.
 
 ## Current checkpoint
