@@ -25,6 +25,10 @@ final class FabricationPlan {
             this.stored = ItemStack.copyItemStack(stored);
         }
 
+        int cyclesFor(int wanted) {
+            return forecast == null ? 0 : cyclesForOutput(wanted, forecast.stackSize, cycles);
+        }
+
         Lane withCycles(int count) {
             if (count <= 0 || count > cycles) return null;
             ItemStack input = feed.copy();
@@ -199,6 +203,12 @@ final class FabricationPlan {
             && outputs <= 64
             && inputs % cycles == 0
             && outputs % cycles == 0;
+    }
+
+    // The quoted forecast already includes the outlet and native stack limits. Never round a request down.
+    static int cyclesForOutput(int wanted, int forecast, int cycles) {
+        if (wanted < 1 || wanted > forecast || forecast > 64 || cycles < 1 || forecast % cycles != 0) return 0;
+        return 1 + (wanted - 1) / (forecast / cycles);
     }
 
     static int batch(int available, int perCycle, int produced, int limit) {

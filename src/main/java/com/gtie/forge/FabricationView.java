@@ -36,6 +36,7 @@ final class FabricationView {
 
         private static final Pattern DIGITS = Pattern.compile("[0-9]{1,2}");
         private final TextFieldWidget[] fields = new TextFieldWidget[2];
+        private final TextFieldWidget[] targets = new TextFieldWidget[2];
         private FabricationPlan route, order;
         private int bend = -1, wire = -1;
 
@@ -51,18 +52,47 @@ final class FabricationView {
             if (route.includes(1)) set(1, wireCount);
         }
 
-        private void set(int lane, int count) {
-            String text = Integer.toString(count);
-            fields[lane].getStringValue()
+        // TextFieldWidget.setText updates the display without firing a user edit. Update its backing value too.
+        private static void write(TextFieldWidget field, int amount) {
+            String text = amount == 0 ? "" : Integer.toString(amount);
+            field.getStringValue()
                 .setStringValue(text);
-            fields[lane].setText(text);
+            field.setText(text);
+        }
+
+        private void set(int lane, int count) {
+            write(targets[lane], 0);
+            write(fields[lane], count);
+        }
+
+        private static int number(TextFieldWidget field) {
+            String text = field.getText();
+            return DIGITS.matcher(text)
+                .matches() ? Integer.parseInt(text) : 0;
+        }
+
+        private TextFieldWidget quantity(int lane, boolean output, String initial) {
+            return new TextFieldWidget() {
+
+                @Override
+                protected void onTextChanged() {
+                    super.onTextChanged();
+                    if (!isFocused()) return;
+                    if (output) write(fields[lane], route.lanes[lane].cyclesFor(number(this)));
+                    else write(targets[lane], 0);
+                }
+            }.setMaxLength(6)
+                .setPattern(Pattern.compile("[0-9]*"))
+                .value(new StringValue(initial));
         }
 
         private int count(int lane) {
             if (!route.includes(lane)) return 0;
-            String text = fields[lane].getText();
-            return DIGITS.matcher(text)
-                .matches() ? Integer.parseInt(text) : 0;
+            int value = number(fields[lane]);
+            // Refuse stale or mismatched edits even if focus changes before the next frame.
+            if (!targets[lane].getText()
+                .isEmpty() && value != route.lanes[lane].cyclesFor(number(targets[lane]))) return 0;
+            return value;
         }
 
         private int limit(int lane) {
@@ -99,11 +129,17 @@ final class FabricationView {
                 (long) row.cycles * row.rate * row.ticks);
         }
 
+        String surplus(int lane) {
+            FabricationPlan current = order();
+            if (current == null || targets[lane].getText()
+                .isEmpty()) return "";
+            return I18n.format("gtie.pair.surplus", current.lanes[lane].forecast.stackSize - number(targets[lane]));
+        }
+
         void controls(ModularPanel panel, int lane, int y) {
             panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, INK));
-            fields[lane] = new TextFieldWidget().setMaxLength(2)
-                .setPattern(Pattern.compile("[0-9]*"))
-                .value(new StringValue(Integer.toString(route.shared() ? 1 : route.lanes[lane].cycles)));
+            fields[lane] = quantity(lane, false, Integer.toString(route.shared() ? 1 : route.lanes[lane].cycles));
+            targets[lane] = quantity(lane, true, "");
             panel.child(
                 fields[lane].pos(50, y)
                     .size(25, 17));
@@ -126,7 +162,14 @@ final class FabricationView {
                         set(lane, limit(lane));
                         return true;
                     }));
-            panel.child(TerminalView.label(IKey.dynamic(() -> balance(lane)), 162, y + 4, 135, INK));
+            panel.child(TerminalView.label(IKey.lang("gtie.pair.wanted"), 165, y + 4, 62, INK));
+            panel.child(
+                targets[lane].pos(229, y)
+                    .size(31, 17));
+            panel.child(TerminalView.label(IKey.dynamic(() -> {
+                Lane row = route.lanes[lane];
+                return "/ " + limit(lane) * (row.forecast.stackSize / row.cycles);
+            }), 264, y + 4, 33, INK));
         }
     }
 
@@ -204,7 +247,7 @@ final class FabricationView {
                 new Rectangle().color(0xff0c1c25)
                     .asWidget()
                     .pos(6, y)
-                    .size(296, plan.section() ? 36 : 62));
+                    .size(296, plan.section() ? 39 : 62));
             panel.child(
                 TerminalView.label(
                     IKey.lang(i == 0 ? "gtie.pair.bend" : "gtie.pair.wire", lane.selector),
@@ -216,13 +259,18 @@ final class FabricationView {
                 Lane current = editor.route.lanes[index];
                 return I18n.format("gtie.pair.cost", current.rate, current.ticks);
             }), 166, y + 5, 130, 0xff71e7ef));
+            int itemsY = y + (plan.section() ? 16 : 24);
             panel
-                .child(TerminalView.label(IKey.dynamic(() -> editor.amount(index, true)), 11, y + 24, 128, 0xffe1edf3));
-            panel.child(TerminalView.label(IKey.str("→"), 145, y + 24, 12, 0xffe1edf3));
+                .child(TerminalView.label(IKey.dynamic(() -> editor.amount(index, true)), 11, itemsY, 128, 0xffe1edf3));
+            panel.child(TerminalView.label(IKey.str("→"), 145, itemsY, 12, 0xffe1edf3));
             panel.child(
-                TerminalView.label(IKey.dynamic(() -> editor.amount(index, false)), 160, y + 24, 137, 0xffe1edf3));
-            if (plan.section()) editor.controls(panel, index, y + 39);
-            else panel.child(
+                TerminalView.label(IKey.dynamic(() -> editor.amount(index, false)), 160, itemsY, 137, 0xffe1edf3));
+            if (plan.section()) {
+                panel.child(TerminalView.label(IKey.dynamic(() -> editor.balance(index)), 11, y + 28, 151, 0xff9debab));
+                panel
+                    .child(TerminalView.label(IKey.dynamic(() -> editor.surplus(index)), 166, y + 28, 131, 0xffffd071));
+                editor.controls(panel, index, y + 42);
+            } else panel.child(
                 TerminalView
                     .label(IKey.lang("gtie.pair.return", i + 3, stack(lane.finished)), 11, y + 43, 285, 0xff9debab));
         }

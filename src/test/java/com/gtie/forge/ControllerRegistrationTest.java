@@ -190,6 +190,8 @@ public final class ControllerRegistrationTest {
             "gtie.pair.single.setup",
             "gtie.pair.source",
             "gtie.pair.section",
+            "gtie.pair.wanted",
+            "gtie.pair.surplus",
             "gtie.pair.cycles",
             "gtie.pair.max",
             "gtie.pair.balance",

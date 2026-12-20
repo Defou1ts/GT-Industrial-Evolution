@@ -297,6 +297,10 @@ final class SectionSmoke {
         } finally {
             buf.release();
         }
+        require(
+            chosen.same(plan.select(plan.lanes[0].cyclesFor(3), plan.lanes[1].cyclesFor(3)))
+                && plan.select(plan.lanes[0].cyclesFor(9), plan.lanes[1].cyclesFor(3)) == null,
+            "rounding on a shared stock cannot spend the last ingot twice");
         require(shared().submit(chosen, true) && count(sharedIn, null) == 10, "save shared without debit");
         FabricationPreset preset = pair.preset(plan);
         require(preset.route(plan) == plan && chosen.same(plan.select(preset.bend, preset.wire)), "shared preset");
@@ -377,6 +381,13 @@ final class SectionSmoke {
             packet.release();
         }
 
+        FabricationPlan rounded = plan.select(plan.lanes[0].cyclesFor(3), plan.lanes[1].cyclesFor(10));
+        require(
+            rounded != null && rounded.inputs() == 6
+                && rounded.lanes[1].cycles == 3
+                && rounded.lanes[1].forecast.stackSize == 12
+                && rounded.remaining(1, true).stackSize == 3,
+            "ten fine wires need three inputs");
         order = PresetSmoke.repeat(player, plan, inlet, order);
         FabricationPair changed = pair();
         inlet.setInventorySlotContents(1, GTUtility.copyAmount(5, FabricationSmoke.input(1)));
@@ -388,6 +399,9 @@ final class SectionSmoke {
         FabricationPair tight = pair();
         FabricationPlan small = tight.preview();
         require(order.same(small), "only three plates and eight wires fit");
+        require(
+            small.lanes[1].cyclesFor(10) == 0 && !pair().confirm(rounded) && count(inlet, null) == 15,
+            "an outlet with room for eight cannot silently shorten an order for ten");
         outlet.setInventorySlotContents(26, GTUtility.copyAmount(57, FabricationSmoke.output(1)));
         require(pair().preset(pair().preview()) == FabricationPreset.BLOCKED, "preset cannot shrink");
         require(!tight.confirm(small) && count(inlet, null) == 15, "lost room for one wire, reject whole order");
@@ -396,6 +410,9 @@ final class SectionSmoke {
         player.capabilities.allowEdit = false;
         require(!revoked.confirm(order) && count(inlet, null) == 15, "denied exact order");
         player.capabilities.allowEdit = true;
+        require(
+            order.same(plan.select(plan.lanes[0].cyclesFor(3), plan.lanes[1].cyclesFor(7))),
+            "seven requested fine wires round to the checked two-cycle load");
         require(offer.confirm(order) && !offer.confirm(order), "exact transfer once");
         for (int i = 0; i < 2; i++) {
             require(
@@ -432,6 +449,7 @@ final class SectionSmoke {
         fork.verify();
         assigned.verify();
         gathered.verify();
+        System.out.println("GTIE PASS: M1l 10 to 12, shared limit and outlet rejection, 7 to 8 delivered");
         System.out.println(
             "GTIE PASS: M1k stored, reversed, replaced and recalled 3+2, no save debit, denied, malformed, limited and replay");
         System.out.println(

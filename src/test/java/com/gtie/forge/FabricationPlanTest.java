@@ -63,6 +63,28 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void minimumOutputRequiresEnoughSpaceForTheLastWholeCycle() {
+        assertEquals(3, FabricationPlan.cyclesForOutput(10, 24, 6));
+        assertEquals(0, FabricationPlan.cyclesForOutput(10, 8, 2));
+        assertEquals(0, FabricationPlan.cyclesForOutput(10, 11, 3));
+        assertEquals(0, FabricationPlan.cyclesForOutput(Integer.MAX_VALUE, 64, 16));
+        assertEquals(0, FabricationPlan.cyclesForOutput(1, 65, 1));
+        assertEquals(0, FabricationPlan.cyclesForOutput(1, 4, 0));
+        for (int perCycle = 1; perCycle <= 64; perCycle++) {
+            for (int cycles = 1; cycles * perCycle <= 64; cycles++) {
+                int maximum = cycles * perCycle;
+                assertEquals(0, FabricationPlan.cyclesForOutput(0, maximum, cycles));
+                assertEquals(0, FabricationPlan.cyclesForOutput(maximum + 1, maximum, cycles));
+                for (int wanted = 1; wanted <= maximum; wanted++) {
+                    int selected = FabricationPlan.cyclesForOutput(wanted, maximum, cycles);
+                    assertTrue(
+                        selected <= cycles && selected * perCycle >= wanted && (selected - 1) * perCycle < wanted);
+                }
+            }
+        }
+    }
+
+    @Test
     public void onlyWholeCyclesWithRealOutputSpace() {
         assertEquals(64, FabricationPlan.outputCount(16, 1, 4, 64));
         assertEquals(0, FabricationPlan.outputCount(17, 1, 4, 64));

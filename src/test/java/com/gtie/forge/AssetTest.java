@@ -184,6 +184,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.repair_device")
                     || key.equals("gtie.bath.allow")
                     || key.equals("gtie.bath.allowed")
+                    || key.equals("gtie.pair.surplus")
                     || key.equals("gtie.pair.feed")
                     || key.equals("gtie.route.both")
                     || key.equals("gtie.route.confirm")
