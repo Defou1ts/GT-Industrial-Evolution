@@ -1,5 +1,5 @@
 # Forge integration prealpha.4
-Initial integration only. Build configuration based on GTNH ExampleMod1.7.10's settings convention 2.0.20 and Gradle 9.3.1. The four direct dev dependencies match the [official 2.9.0 manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.0.json) checked on 2026-12-13. These are GT5-Unofficial 5.09.54.265, GTNHLib 0.11.54, ModularUI2 2.3.94-1.7.10 and StructureLib 1.4.47. The Gradle runtime classpath can differ from the full pack. No automatic publishing.
+Initial integration only. Build configuration based on GTNH ExampleMod1.7.10's settings convention 2.0.20 and Gradle 9.3.1. The original four direct dev dependencies match the [official 2.9.0 manifest](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.0.json) checked on 2026-12-13. These are GT5-Unofficial 5.09.54.265, GTNHLib 0.11.54, ModularUI2 2.3.94-1.7.10 and StructureLib 1.4.47. D00 S2 pins the fifth dev dependency, Applied-Energistics-2-Unofficial rv3-beta-1095-GTNH, to the installed pack version. The Gradle runtime classpath can differ from the full pack. No automatic publishing.
 
 Registers four items, non-ticking data cable and terminal tiles and the MK I controller. Sneak-right-click a supported GregTech machine as its owner with the configuration tool to view active/idle and stored EU. Missing/invalid readings remain unavailable. See [CONTENT-001b](#content-001b) for sprite sources. The tool also edits owner-scoped cable connections. See CONTENT-001a for the Assembler recipes. The [optional BQ tasks](questbook.md#quest-001a) use a confirmed MK I debit, a fresh cable-connected sensor reading, a recipe observed in the owner’s terminal, an observed cable repair and eight machines reporting simultaneously. The mod never installs quests into a world automatically.
 
@@ -12,6 +12,14 @@ Use the [Configuration Tool](#content-001a) with up to three samples in other ho
 The header identifies the chest being counted. Each row shows the physical count, target and positive shortfall. Brackets identify the first matching hotbar slot. An asterisk marks an exact NBT sample. The next chest uses the same personal goals and its own contents. No items move and no jobs are submitted.
 
 The server accepts only the active tool window, current revision and unchanged sample. It checks edit rights, distance, tile identity and vanilla chest access before reading. Missing neighbors, double chests, obstruction or lost access invalidate the view. The client hides readings after two seconds without a refresh. PlayerPersisted stores version 1 of gtieStock with registry names, damage, optional exact tags up to 4096 bytes each and goals. An unreadable list blocks edits. Existing network and item save formats are unchanged.
+
+## D00 experimental ME planning
+
+Sneak-right-click a powered **ME Drive** with the Configuration Tool. The same three saved goals apply. The header identifies the drive. Each refresh reads one grid through its item monitor, including attached storage buses. It never adds a separate chest count. No MK I is required. The chest path does not use an ME grid. GT5 itself requires the AE2 mod in this pack.
+
+The server checks the original tile, node and grid, active channel, power, edit access and AE2 EXTRACT and CRAFT permissions. Access loss closes the view. Every ten ticks a read-only preview shows physical stock, the remaining primary output of standalone CPU jobs, and the net shortage. AE2 [CraftingCPUCluster](https://github.com/GTNewHorizons/Applied-Energistics-2-Unofficial/blob/rv3-beta-1095-GTNH/src/main/java/appeng/me/cluster/implementations/CraftingCPUCluster.java) decrements the final output as it returns. Intermediate steps, jobs for external requesters and potential byproducts receive no credit. No orders are submitted.
+
+A missing pattern and the absence of an idle player CPU are separate indicators. The batch preview rounds the net shortage up to a whole number of pattern runs. Different yields, unknown outputs or suspended deliveries leave the affected values unknown. A question mark never means zero. The preview checks at most 256 active CPUs, 64 patterns per target and 64 outputs per pattern. Larger sets have no corresponding estimate. An idle CPU does not guarantee enough bytes or ingredients.
 
 ## NET-002a
 

@@ -820,6 +820,12 @@ The dedicated save fixture includes StockSmoke. Require the marker `GTIE PASS: s
 
 Separately, in an isolated Survival copy, [set the three targets](forge-integration.md#d00-experimental-local-stock) to 128, 64 and 16 against 80, 24 and 12. Confirm all three gaps in the same window. Add 16 matching plates while the window stays open and verify 96 held and 32 missing. Withdraw the 16, restart on a copy of the stopped world and reopen without entering targets. Compare original player data, chest, samples, network IDs and BetterQuesting times. Distinguish fixture supplies from a real Survival craft. Do not count a local review as an accepted order.
 
+## D00 S2 ME planning
+
+In the isolated dedicated save run with AE2, require both the S1 marker above and `GTIE PASS: ME drive 80/24/12 to 88/24/12, access and power revoked, detached CPU 32/40/4`. The fixture supplies test energy, one drive and a 1k cell. It reads the real item monitor twice, adds eight plates, checks the next packet, revokes edit access and disconnects power. Separate tests deny each AE2 permission via the security interface. The detached AE2 cluster has 16 of 24 plates remaining. Count it once, exclude external and renamed outputs, and require 32 missing plates or 36 at six per batch. A suspended job or competing yields must not produce a guessed quantity.
+
+In a Survival copy with the three saved goals, keep the original chest beside an independent ME Drive. Open [ME planning](forge-integration.md#d00-experimental-me-planning) using the tool. Check the drive coordinates, stock, pattern and CPU states. Change the ME inventory without touching the chest, verify live rounding, then remove power. The window must close. Compare the stopped copy with its backup. These staged supplies and CPU states do not establish a submitted or delivered order.
+
 ## Network kit
 
 Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. The kit modes run without BetterQuesting.

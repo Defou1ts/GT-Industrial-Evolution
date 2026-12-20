@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- S2 adds [ME planning](docs/forge-integration.md#d00-experimental-me-planning). Sneak-right-click a powered ME Drive with the Configuration Tool to see how much is still missing after pending ME deliveries. The preview shows batch rounding, missing patterns and CPU availability. It uses your saved goals and never sends a crafting order.
 - S1a and S1b add [local stock checks](docs/forge-integration.md#d00-experimental-local-stock) to the Configuration Tool. Sneak-right-click a single chest. Choose a hotbar sample and save its target. See the actual count and shortage for up to three items together, even without a controller. Targets survive a restart. The tool leaves items in place and sends no orders.
 
 ## 0.1.0-prealpha.4 (experimental branch)
