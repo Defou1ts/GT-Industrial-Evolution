@@ -1,0 +1,222 @@
+package com.gtie.forge;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.function.BooleanSupplier;
+
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.WorldServer;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.StockUI.Line;
+
+import appeng.api.AEApi;
+import appeng.api.definitions.IDefinitions;
+import appeng.api.definitions.ITileDefinition;
+import appeng.tile.misc.TileInterface;
+import appeng.util.Platform;
+import gregtech.api.enums.Materials;
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.util.GTOreDictUnificator;
+import io.netty.buffer.Unpooled;
+
+/** Isolated real AE grid. The processing patterns have no machine, so acceptance cannot look like delivery. */
+final class MeOrderSmoke implements BooleanSupplier {
+
+    private final ToolSmoke.Tester player;
+    private final Pos pos;
+    private final TileEntity drive;
+    private final ItemStack[] bar;
+    private final Line[] lines = new Line[3];
+    private final long[] held = new long[3], incoming = new long[3];
+    private StockUI.Opening window;
+    private int phase;
+
+    MeOrderSmoke(WorldServer world, int x, int y, int z) {
+        MeStockSmoke.place(world, x, y, z);
+        drive = world.getTileEntity(x, y, z);
+        player = new ToolSmoke.Tester(world, "MeOrder");
+        player.setPosition(x + .5, y, z + 1.5);
+        pos = new Pos(player.dimension, x, y, z);
+        bar = player.inventory.mainInventory;
+        bar[1] = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Steel, 1);
+        bar[2] = GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.Copper, 1);
+        bar[3] = GTOreDictUnificator.get(OrePrefixes.circuit, Materials.LV, 1);
+        IDefinitions defs = AEApi.instance()
+            .definitions();
+        place(
+            world,
+            x,
+            y,
+            z - 1,
+            defs.blocks()
+                .iface());
+        place(
+            world,
+            x,
+            y,
+            z - 2,
+            defs.blocks()
+                .craftingStorage1k());
+        place(
+            world,
+            x + 1,
+            y,
+            z,
+            defs.blocks()
+                .craftingStorage1k());
+        TileInterface iface = (TileInterface) world.getTileEntity(x, y, z - 1);
+        pattern(iface, 0, Materials.Steel, bar[1], 6);
+        pattern(iface, 1, Materials.Copper, bar[2], 1);
+    }
+
+    private static void place(WorldServer world, int x, int y, int z, ITileDefinition tile) {
+        require(
+            world.isAirBlock(x, y, z) && world.setBlock(
+                x,
+                y,
+                z,
+                tile.maybeBlock()
+                    .get(),
+                tile.maybeStack(1)
+                    .get()
+                    .getItemDamage(),
+                3),
+            "setup");
+    }
+
+    private static void pattern(TileInterface iface, int slot, Materials material, ItemStack sample, int batch) {
+        ItemStack stack = AEApi.instance()
+            .definitions()
+            .items()
+            .encodedPattern()
+            .maybeStack(1)
+            .get();
+        NBTTagCompound data = new NBTTagCompound();
+        NBTTagList in = new NBTTagList(), out = new NBTTagList();
+        ItemStack output = sample.copy();
+        output.stackSize = batch;
+        in.appendTag(
+            Platform.writeItemStackToNBT(
+                GTOreDictUnificator.get(OrePrefixes.ingot, material, batch),
+                new NBTTagCompound()));
+        out.appendTag(Platform.writeItemStackToNBT(output, new NBTTagCompound()));
+        data.setBoolean("crafting", false);
+        data.setBoolean("substitute", false);
+        data.setBoolean("beSubstitute", false);
+        data.setTag("in", in);
+        data.setTag("out", out);
+        stack.setTagCompound(data);
+        iface.getInventoryByName("patterns")
+            .setInventorySlotContents(slot, stack);
+    }
+
+    private void read() {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            window.write(packet);
+            require(packet.readableBytes() == 142, "snapshot");
+            packet.skipBytes(22);
+            for (int i = 0; i < 3; i++) {
+                packet.skipBytes(13);
+                held[i] = packet.readLong();
+                incoming[i] = packet.readLong();
+                packet.skipBytes(8);
+                lines[i] = Line.values()[packet.readUnsignedByte()];
+                packet.skipBytes(2);
+            }
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void plan() throws IOException {
+        read();
+        require(
+            StockLedger.open(player)
+                .find(bar[1]) == null && incoming[0] == 0
+                && incoming[1] == 0,
+            "no implicit order");
+        require(window.action(window.revision, false), "preview " + Arrays.toString(lines));
+    }
+
+    @Override
+    public boolean getAsBoolean() {
+        try {
+            return advance();
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private boolean advance() throws IOException {
+        if (phase == 0) {
+            window = new StockUI.Opening(player, pos, drive, 1);
+            int[] amounts = { 80, 24, 12 }, goals = { 128, 64, 16 };
+            for (int i = 0; i < 3; i++) {
+                require(window.edit(window.revision, i + 1, goals[i]), "save");
+                MeStockSmoke.put(player, drive, bar[i + 1], amounts[i]);
+            }
+            MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 48);
+            MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 1), 40);
+            plan();
+            phase++;
+            return false;
+        }
+        read();
+        if (lines[0] == Line.CALCULATING) return false;
+        require(
+            lines[0] == Line.READY && lines[1] == Line.READY && lines[2] == Line.NONE,
+            "two eligible " + phase + " " + Arrays.toString(lines));
+        if (phase == 1) {
+            player.capabilities.allowEdit = false;
+            require(!window.action(window.revision, true), "permission revoked");
+            player.capabilities.allowEdit = true;
+            window = new StockUI.Opening(player, pos, drive, 1);
+            plan();
+        } else if (phase == 2) {
+            MeStockSmoke.put(player, drive, bar[1], 6);
+            require(!window.action(window.revision, true), "changed stock");
+            plan();
+        } else {
+            long consent = window.revision;
+            require(window.action(consent, true) && !window.action(consent, true), "confirm exactly once");
+            StockLedger ledger = StockLedger.open(player);
+            StockLedger.Entry a = ledger.find(bar[1]), b = ledger.find(bar[2]);
+            require(
+                a != null && b != null
+                    && !a.job.isEmpty()
+                    && !b.job.isEmpty()
+                    && !a.job.equals(b.job)
+                    && a.expected == 128
+                    && b.expected == 64
+                    && ledger.find(bar[3]) == null,
+                "distinct receipts");
+            // Simulate a stop between durable intent and AE reply. Neither a reopen nor an old packet can retry it.
+            ledger.reserve(bar[3], a.storage, 16);
+            window = new StockUI.Opening(player, pos, drive, 1);
+            read();
+            require(
+                !window.action(consent, true) && !window.action(window.revision, false)
+                    && lines[0] == Line.TRACKED
+                    && lines[1] == Line.TRACKED
+                    && lines[2] == Line.CHECK
+                    && Arrays.equals(held, new long[] { 86, 24, 12 })
+                    && Arrays.equals(incoming, new long[] { 42, 40, 0 }),
+                "reopen " + Arrays.toString(lines) + " " + Arrays.toString(incoming));
+            System.out
+                .println("GTIE PASS: ME orders 42/40, two IDs, stale plan, denial, replay and unresolved receipt");
+            return true;
+        }
+        phase++;
+        return false;
+    }
+
+    private static void require(boolean ok, String message) {
+        if (!ok) throw new AssertionError("ME orders " + message);
+    }
+}

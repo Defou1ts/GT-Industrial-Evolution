@@ -1,0 +1,264 @@
+package com.gtie.forge;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.function.BooleanSupplier;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+
+import org.apache.logging.log4j.LogManager;
+
+import com.gtie.forge.MeStock.Reading;
+import com.gtie.forge.StockUI.Line;
+
+import appeng.api.AEApi;
+import appeng.api.config.CraftingMode;
+import appeng.api.networking.crafting.ICraftingCPU;
+import appeng.api.networking.crafting.ICraftingJob;
+import appeng.api.networking.crafting.ICraftingLink;
+import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.PlayerSource;
+import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
+
+/** One window, one short-lived review. Only confirm() can pass work to an AE CPU. */
+final class MeOrders {
+
+    private final MeStock source;
+    private final EntityPlayer player;
+    private final PlayerSource actor;
+    private final Line[] result = new Line[StockTargets.LIMIT];
+    private StockLedger ledger;
+    private boolean locked;
+    private Reading displayed, basis;
+    private Task[] tasks;
+    private long expires;
+    private boolean calculated;
+
+    private static final class Task {
+
+        final long units;
+        final Future<ICraftingJob> calculation;
+        ICraftingJob<?> job;
+        ICraftingCPU cpu;
+
+        Task(long units, Future<ICraftingJob> calculation) {
+            this.units = units;
+            this.calculation = calculation;
+        }
+    }
+
+    MeOrders(MeStock source, EntityPlayer player) {
+        this.source = source;
+        this.player = player;
+        actor = new PlayerSource(player, (IActionHost) source.drive);
+    }
+
+    void discard() {
+        if (tasks != null) for (Task task : tasks) {
+            if (task != null && !task.calculation.isDone()) task.calculation.cancel(false);
+        }
+        tasks = null;
+        calculated = false;
+        basis = null;
+        displayed = null;
+        Arrays.fill(result, null);
+    }
+
+    private void lock(Exception failure) {
+        locked = true;
+        discard();
+        LogManager.getLogger(GtieMod.ID)
+            .warn("GTIE order state unavailable. Submissions locked for this window.", failure);
+    }
+
+    StockUI.Snapshot read(StockTargets targets) {
+        Reading current = source.inspect(targets);
+        if (current == null) {
+            discard();
+            return null;
+        }
+        if (!locked) try {
+            if (ledger == null) ledger = StockLedger.open(player);
+            if (basis != null) {
+                if (!basis.same(current) || expired()) {
+                    discard();
+                    Arrays.fill(result, Line.CHANGED);
+                } else if (!calculated) poll(targets);
+            }
+            for (int i = 0; i < targets.rows.size(); i++)
+                current.view.lines[i] = status(current, targets.rows.get(i), i);
+        } catch (IOException | RuntimeException failure) {
+            lock(failure);
+        }
+        if (locked) Arrays.fill(current.view.lines, Line.CHECK);
+        displayed = current;
+        return current.view;
+    }
+
+    private boolean expired() {
+        return GtieMod.TELEMETRY.tick() >= expires;
+    }
+
+    private Line status(Reading current, StockTargets.Target target, int index) throws IOException {
+        StockPlan quantities = current.view.rows[index];
+        StockLedger.Entry entry = ledger.find(target.sample);
+        if (entry != null) {
+            if (current.storage != entry.storage) return Line.CHECK;
+            if (current.jobs.contains(entry.job)) return Line.TRACKED;
+            // A disappeared CPU might be unloaded, cancelled or still returning items. Never assume completion.
+            if (quantities.incoming != 0 || quantities.held < entry.expected) return Line.CHECK;
+            ledger.retire(entry);
+            result[index] = Line.FILLED;
+        }
+        long units = quantities.rounded(target.goal);
+        if (units <= 0) return result[index] == Line.FILLED ? Line.FILLED : Line.NONE;
+        if (ledger.full() || units > StockTargets.MAX_GOAL) return Line.CHECK;
+        if (!current.view.freeCpu) return Line.NO_CPU;
+        if (result[index] != null && result[index] != Line.FILLED) return result[index];
+        return Line.AVAILABLE;
+    }
+
+    boolean action(StockTargets targets, boolean confirm, BooleanSupplier valid) {
+        if (locked || displayed == null || !valid.getAsBoolean()) return false;
+        try {
+            Reading current = source.inspect(targets);
+            if (!displayed.same(current)) {
+                discard();
+                return false;
+            }
+            ledger = StockLedger.open(player);
+            if (!confirm) return prepare(targets, current);
+            if (!calculated || basis == null || expired() || !basis.same(current)) {
+                discard();
+                return false;
+            }
+            return confirm(targets, current, valid);
+        } catch (IOException | RuntimeException failure) {
+            // A thrown call may already have transferred inputs. Its durable intent must survive.
+            lock(failure);
+            return false;
+        }
+    }
+
+    private boolean prepare(StockTargets targets, Reading current) {
+        if (!current.view.freeCpu || ledger.full()) return false;
+        if (tasks != null && (!calculated || Arrays.asList(result)
+            .contains(Line.READY))) return false;
+        discard();
+        basis = current;
+        tasks = new Task[targets.rows.size()];
+        expires = GtieMod.TELEMETRY.tick() + 600;
+        boolean started = false;
+        for (int i = 0; i < tasks.length; i++) {
+            StockTargets.Target row = targets.rows.get(i);
+            long units = basis.view.rows[i].rounded(row.goal);
+            if (units <= 0 || units > StockTargets.MAX_GOAL || ledger.find(row.sample) != null) continue;
+            IAEStack<?> output = AEApi.instance()
+                .storage()
+                .createItemStack(row.sample.copy())
+                .setStackSize(units);
+            tasks[i] = new Task(
+                units,
+                basis.crafting.beginCraftingJob(player.worldObj, source.grid, actor, output, null));
+            result[i] = Line.CALCULATING;
+            started = true;
+        }
+        if (!started) discard();
+        return started;
+    }
+
+    // AE2 schedules the calculation on ticks. Do not wait on the server thread or submit from a callback.
+    private void poll(StockTargets targets) {
+        for (Task task : tasks) if (task != null && !task.calculation.isDone()) return;
+        Set<ICraftingCPU> idle = new HashSet<>(basis.idle);
+        for (int i = 0; i < tasks.length; i++) {
+            Task task = tasks[i];
+            if (task == null) continue;
+            result[i] = Line.MISSING;
+            if (task.calculation.isCancelled()) continue;
+            try {
+                task.job = task.calculation.get();
+            } catch (ExecutionException failed) {
+                continue;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread()
+                    .interrupt();
+                discard();
+                return;
+            }
+            if (!usable(task, targets.rows.get(i).sample)) continue;
+            for (ICraftingCPU cpu : idle) {
+                if (cpu.getAvailableStorage() >= task.job.getByteTotal() && task.job.supportsCPUCluster(cpu)
+                    && (task.cpu == null || cpu.getAvailableStorage() < task.cpu.getAvailableStorage())) task.cpu = cpu;
+            }
+            if (task.cpu == null) result[i] = Line.NO_CPU;
+            else {
+                idle.remove(task.cpu);
+                result[i] = Line.READY;
+            }
+        }
+        calculated = true;
+    }
+
+    private static boolean usable(Task task, ItemStack sample) {
+        ICraftingJob<?> job = task.job;
+        if (job == null || job.isSimulation()
+            || job.getCraftingMode() != CraftingMode.STANDARD
+            || job.getByteTotal() < 0) return false;
+        IAEStack<?> output = job.getOutput();
+        return output instanceof IAEItemStack && output.getStackSize() == task.units
+            && StockTargets.matches(sample, MeStock.item((IAEItemStack) output));
+    }
+
+    private boolean confirm(StockTargets targets, Reading current, BooleanSupplier valid) throws IOException {
+        if (!Arrays.asList(result)
+            .contains(Line.READY)) return false;
+        // Consume before any external side effect. Later rows use distinct CPUs and fresh amounts.
+        Task[] confirmed = tasks;
+        Reading approved = basis;
+        Line[] outcome = result.clone();
+        discard();
+        boolean unchanged = true;
+        for (int i = 0; i < confirmed.length; i++) {
+            if (outcome[i] != Line.READY) continue;
+            Task task = confirmed[i];
+            StockTargets.Target target = targets.rows.get(i);
+            if (!valid.getAsBoolean()) return false;
+            if (current == null || current.storage != approved.storage
+                || current.patterns != approved.patterns
+                || current.crafting != approved.crafting
+                || !approved.sameLine(current, i)
+                || !current.idle.contains(task.cpu)
+                || task.cpu.getAvailableStorage() < task.job.getByteTotal()
+                || !task.job.supportsCPUCluster(task.cpu)
+                || !usable(task, target.sample)
+                || ledger.full()
+                || ledger.find(target.sample) != null) {
+                outcome[i] = Line.CHANGED;
+                unchanged = false;
+                continue;
+            }
+            StockPlan amounts = current.view.rows[i];
+            StockLedger.Entry receipt = ledger
+                .reserve(target.sample, current.storage, amounts.held + amounts.incoming + task.units);
+            ICraftingLink link = current.crafting.submitJob(task.job, null, task.cpu, false, actor);
+            if (link == null) {
+                ledger.retire(receipt);
+                outcome[i] = Line.REJECTED;
+            } else {
+                if (!link.isStandalone()) throw new IOException("Unexpected ME crafting recipient");
+                ledger.accepted(receipt, link.getCraftingID());
+                outcome[i] = null;
+            }
+            if (i + 1 < confirmed.length && valid.getAsBoolean()) current = source.inspect(targets);
+        }
+        System.arraycopy(outcome, 0, result, 0, result.length);
+        return unchanged;
+    }
+}

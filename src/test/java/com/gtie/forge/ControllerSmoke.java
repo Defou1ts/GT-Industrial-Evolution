@@ -47,6 +47,7 @@ public final class ControllerSmoke {
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
     private Runnable checkDrive;
+    private java.util.function.BooleanSupplier orders;
     private CoverSmoke cover;
     private PowerSmoke power;
     private QuestSmoke quests;
@@ -107,8 +108,11 @@ public final class ControllerSmoke {
                     .toFile());
         }
         owner = player.getUniqueID();
-        if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2"))
+        if ("save".equals(mode) && questWorld == null
+            && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")) {
             MeStockSmoke.place(world, x, y + 38, z);
+            orders = new MeOrderSmoke(world, x, y + 44, z);
+        }
         if (!restore) {
             ItemStack stack = prototype.getStackForm(1);
             require(world.isAirBlock(x, y, z), "empty test position");
@@ -174,7 +178,9 @@ public final class ControllerSmoke {
             return;
         }
         if (recovery != null) {
+            if (orders != null && orders.getAsBoolean()) orders = null;
             if (recovery.tick()) {
+                require(orders == null, "ME order calculation timeout");
                 if (checkDrive != null) checkDrive.run();
                 pass();
             }

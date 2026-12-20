@@ -96,20 +96,45 @@ final class StockTargets {
             || count > LIMIT) return null;
         for (int i = 0; i < count; i++) {
             NBTTagCompound row = saved.getCompoundTag("row" + i);
-            String name = row.getString("item");
-            Item item = (Item) Item.itemRegistry.getObject(name);
-            if (item == null || !name.equals(Item.itemRegistry.getNameForObject(item))
-                || !row.hasKey("damage", 3)
-                || !row.hasKey("goal", 3)) return null;
-            ItemStack sample = new ItemStack(item, 1, row.getInteger("damage"));
-            if (row.hasKey("tag")) {
-                if (!row.hasKey("tag", 10)) return null;
-                sample.setTagCompound(row.getCompoundTag("tag"));
-            }
-            if (sample.getItemDamage() != row.getInteger("damage") || !result.set(sample, row.getInteger("goal"))
+            ItemStack sample = decode(row);
+            if (sample == null || !row.hasKey("goal", 3)
+                || !result.set(sample, row.getInteger("goal"))
                 || result.rows.size() != i + 1) return null;
         }
         return result;
+    }
+
+    static ItemStack decode(NBTTagCompound row) {
+        String name = row.getString("item");
+        Item item = (Item) Item.itemRegistry.getObject(name);
+        if (item == null || !name.equals(Item.itemRegistry.getNameForObject(item)) || !row.hasKey("damage", 3))
+            return null;
+        ItemStack sample = new ItemStack(item, 1, row.getInteger("damage"));
+        if (row.hasKey("tag")) {
+            if (!row.hasKey("tag", 10)) return null;
+            sample.setTagCompound(row.getCompoundTag("tag"));
+        }
+        return sample.getItemDamage() == row.getInteger("damage") ? sample : null;
+    }
+
+    static NBTTagCompound encode(ItemStack stack) {
+        NBTTagCompound row = new NBTTagCompound();
+        row.setString("item", Item.itemRegistry.getNameForObject(stack.getItem()));
+        row.setInteger("damage", stack.getItemDamage());
+        if (stack.hasTagCompound()) row.setTag(
+            "tag",
+            stack.getTagCompound()
+                .copy());
+        return row;
+    }
+
+    boolean same(StockTargets other) {
+        if (other == null || rows.size() != other.rows.size()) return false;
+        for (int i = 0; i < rows.size(); i++) {
+            Target a = rows.get(i), b = other.rows.get(i);
+            if (a.goal != b.goal || !matches(a.sample, b.sample)) return false;
+        }
+        return true;
     }
 
     void save(EntityPlayer player) {
@@ -118,15 +143,8 @@ final class StockTargets {
         saved.setInteger("count", rows.size());
         for (int i = 0; i < rows.size(); i++) {
             Target target = rows.get(i);
-            ItemStack stack = target.sample;
-            NBTTagCompound row = new NBTTagCompound();
-            row.setString("item", Item.itemRegistry.getNameForObject(stack.getItem()));
-            row.setInteger("damage", stack.getItemDamage());
+            NBTTagCompound row = encode(target.sample);
             row.setInteger("goal", target.goal);
-            if (stack.hasTagCompound()) row.setTag(
-                "tag",
-                stack.getTagCompound()
-                    .copy());
             saved.setTag("row" + i, row);
         }
         NBTTagCompound data = player.getEntityData();

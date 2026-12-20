@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 import net.minecraft.client.Minecraft;
@@ -33,6 +34,13 @@ final class StockView {
         final String[][] cells;
         final boolean freeCpu;
         final int rows;
+        int ready;
+        private boolean canPlan, calculating;
+
+        boolean enabled(boolean confirm) {
+            return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
+        }
+
         private final long received = System.nanoTime();
 
         private Page(PacketBuffer in, boolean me) {
@@ -49,7 +57,7 @@ final class StockView {
             if (in.readableBytes() < (me ? 22 : 21)) return null;
             Page page = new Page(in, me);
             int rows = page.rows;
-            if (rows > StockTargets.LIMIT || in.readableBytes() != rows * (me ? 39 : 19)) return null;
+            if (rows > StockTargets.LIMIT || in.readableBytes() != rows * (me ? 40 : 19)) return null;
             for (int i = 0; i < rows; i++) {
                 Item item = Item.getItemById(in.readInt());
                 int damage = in.readInt();
@@ -57,6 +65,9 @@ final class StockView {
                 int goal = in.readInt();
                 StockPlan plan = me ? new StockPlan(in.readLong(), in.readLong(), in.readLong())
                     : new StockPlan(in.readInt(), 0, 0);
+                int state = me ? in.readUnsignedByte() : 0;
+                if (state >= StockUI.Line.values().length) return null;
+                StockUI.Line line = StockUI.Line.values()[state];
                 int mask = in.readUnsignedShort();
                 if (item == null || goal < 1
                     || goal > StockTargets.MAX_GOAL
@@ -76,9 +87,18 @@ final class StockView {
                         ? I18n.format(plan.batch == 0 ? "gtie.stock.no_pattern" : "gtie.stock.no_batch")
                         : I18n.format("gtie.stock.batch", plan.batch, amount(plan.rounded(goal)));
                     row[4] = I18n.format("gtie.stock.delivery", amount(plan.incoming), batch);
+                    if (line != StockUI.Line.NONE) row[4] += "  /  " + I18n.format(
+                        "gtie.stock.state." + line.name()
+                            .toLowerCase(Locale.ROOT));
+                    if (line == StockUI.Line.READY) {
+                        if (!page.freeCpu || plan.rounded(goal) <= 0) return null;
+                        page.ready++;
+                    }
+                    page.canPlan |= line.canPlan();
+                    page.calculating |= line == StockUI.Line.CALCULATING;
                 }
             }
-            return page;
+            return page.calculating && page.ready > 0 ? null : page;
         }
 
         private static String amount(long value) {
@@ -194,8 +214,24 @@ final class StockView {
                 sync.me ? IKey.dynamic(() -> cpu(sync)) : IKey.lang("gtie.stock.local"),
                 8,
                 154 + extra,
-                290,
+                sync.me ? 94 : 290,
                 INK));
+        if (sync.me) {
+            panel.child(orderButton(sync, false, 106, 77));
+            panel.child(orderButton(sync, true, 186, 112));
+        }
+    }
+
+    private static ButtonWidget<?> orderButton(Sync sync, boolean confirm, int x, int width) {
+        return new ButtonWidget<>().pos(x, 191)
+            .size(width, 18)
+            .overlay(IKey.dynamic(() -> {
+                Page page = sync.visible();
+                String color = page != null && page.enabled(confirm) ? "§0" : "§8";
+                return color + (confirm ? I18n.format("gtie.stock.confirm", page == null ? 0 : page.ready)
+                    : I18n.format("gtie.stock.plan"));
+            }))
+            .onMousePressed(button -> button == 0 && sync.order(confirm));
     }
 
     private static String cpu(Sync sync) {

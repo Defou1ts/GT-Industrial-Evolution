@@ -1,12 +1,15 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -20,6 +23,7 @@ import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.crafting.ICraftingCPU;
 import appeng.api.networking.crafting.ICraftingGrid;
+import appeng.api.networking.crafting.ICraftingLink;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.security.ISecurityGrid;
@@ -28,14 +32,16 @@ import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
+import appeng.me.cluster.implementations.CraftingCPUCluster;
 
 /** Optional AE2 bridge. No grid, item key or quantity is supplied by a client. */
 final class MeStock implements StockUI.Source {
 
     private static final int MAX_CPUS = 256, MAX_PATTERNS = 64, MAX_OUTPUTS = 64;
-    private final TileEntity drive;
+    final TileEntity drive;
     private final IGridNode node;
-    private final IGrid grid;
+    final IGrid grid;
+    private final MeOrders orders;
     private boolean failed;
 
     static boolean drive(TileEntity tile) {
@@ -46,14 +52,15 @@ final class MeStock implements StockUI.Source {
             .isSameAs(tile.getWorldObj(), tile.xCoord, tile.yCoord, tile.zCoord);
     }
 
-    static StockUI.Source bind(TileEntity drive) {
-        return new MeStock(drive);
+    static StockUI.Source bind(TileEntity drive, EntityPlayer player) {
+        return new MeStock(drive, player);
     }
 
-    private MeStock(TileEntity drive) {
+    private MeStock(TileEntity drive, EntityPlayer player) {
         this.drive = drive;
         node = ((IGridHost) drive).getGridNode(ForgeDirection.UNKNOWN);
         grid = node == null ? null : node.getGrid();
+        orders = new MeOrders(this, player);
     }
 
     @Override
@@ -75,6 +82,60 @@ final class MeStock implements StockUI.Source {
 
     @Override
     public StockUI.Snapshot read(StockTargets targets) {
+        return orders.read(targets);
+    }
+
+    @Override
+    public boolean action(StockTargets targets, boolean confirm, BooleanSupplier valid) {
+        return orders.action(targets, confirm, valid);
+    }
+
+    @Override
+    public void discard() {
+        orders.discard();
+    }
+
+    static final class Reading {
+
+        final StockUI.Snapshot view;
+        final ICraftingGrid crafting;
+        final long storage;
+        final Object patterns;
+        final Set<ICraftingCPU> idle = new HashSet<>();
+        final Set<String> jobs = new HashSet<>();
+
+        Reading(StockUI.Snapshot view, ICraftingGrid crafting, long storage, Object patterns, Set<ICraftingCPU> cpus) {
+            this.view = view;
+            this.crafting = crafting;
+            this.storage = storage;
+            this.patterns = patterns;
+            for (ICraftingCPU cpu : cpus) {
+                if (available(cpu)) idle.add(cpu);
+                if (cpu instanceof CraftingCPUCluster && cpu.isBusy()) {
+                    ICraftingLink link = ((CraftingCPUCluster) cpu).getLastCraftingLink();
+                    if (link != null) jobs.add(link.getCraftingID());
+                }
+            }
+        }
+
+        boolean same(Reading other) {
+            if (other == null || storage != other.storage
+                || crafting != other.crafting
+                || patterns != other.patterns
+                || !idle.equals(other.idle)
+                || !jobs.equals(other.jobs)
+                || view.rows.length != other.view.rows.length) return false;
+            for (int i = 0; i < view.rows.length; i++) if (!sameLine(other, i)) return false;
+            return true;
+        }
+
+        boolean sameLine(Reading other, int i) {
+            StockPlan a = view.rows[i], b = other.view.rows[i];
+            return a.held == b.held && a.incoming == b.incoming && a.batch == b.batch;
+        }
+    }
+
+    Reading inspect(StockTargets targets) {
         try {
             IStorageGrid storage = grid.getCache(IStorageGrid.class);
             ICraftingGrid crafting = grid.getCache(ICraftingGrid.class);
@@ -82,7 +143,15 @@ final class MeStock implements StockUI.Source {
             IMEMonitor<IAEItemStack> monitor = storage.getItemInventory();
             if (monitor == null) return null;
             // AE's network monitor already accounts for its storage buses. Never add a chest or cell to this list.
-            return snapshot(targets, monitor.getStorageList(), crafting.getCpus(), crafting.getCraftingMultiPatterns());
+            NBTTagCompound data = new NBTTagCompound();
+            // The pinned node persists its storage number under g. IGrid.getId() changes on restart.
+            node.saveToNBT("drive", data);
+            NBTTagCompound saved = data.getCompoundTag("drive");
+            if (!saved.hasKey("g", 4)) return null;
+            Set<ICraftingCPU> cpus = crafting.getCpus();
+            Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> patterns = crafting.getCraftingMultiPatterns();
+            StockUI.Snapshot view = snapshot(targets, monitor.getStorageList(), cpus, patterns);
+            return view == null ? null : new Reading(view, crafting, saved.getLong("g"), patterns, cpus);
         } catch (RuntimeException unavailable) {
             // A third-party storage bus or pattern may fail. Invalidate this window instead of replaying stale counts.
             failed = true;
@@ -90,6 +159,12 @@ final class MeStock implements StockUI.Source {
                 .warn("Cannot read ME stock. Closing stock window.", unavailable);
             return null;
         }
+    }
+
+    private static boolean available(ICraftingCPU cpu) {
+        return !cpu.isBusy() && !cpu.isSuspended()
+            && cpu.getAvailableStorage() > 0
+            && cpu.getCraftingAllowMode() != CraftingAllow.ONLY_NONPLAYER;
     }
 
     static StockUI.Snapshot snapshot(StockTargets targets, IItemList<IAEItemStack> stock, Set<ICraftingCPU> cpus,
@@ -100,8 +175,7 @@ final class MeStock implements StockUI.Source {
         // rv3-beta-1095 returns a set of active clusters. Only standalone jobs return to this ME domain.
         for (ICraftingCPU cpu : cpus) {
             if (!cpu.isBusy()) {
-                if (!cpu.isSuspended() && cpu.getAvailableStorage() > 0
-                    && cpu.getCraftingAllowMode() != CraftingAllow.ONLY_NONPLAYER) free = true;
+                if (available(cpu)) free = true;
                 continue;
             }
             if (!cpu.isCraftingLinkStandalone()) continue;
@@ -138,7 +212,7 @@ final class MeStock implements StockUI.Source {
     }
 
     // AE craftable-only entries can have a physical size of zero. Compare identity on a fresh copy.
-    private static ItemStack item(IAEItemStack stack) {
+    static ItemStack item(IAEItemStack stack) {
         ItemStack result = stack.getItemStack();
         result.stackSize = 1;
         return result;

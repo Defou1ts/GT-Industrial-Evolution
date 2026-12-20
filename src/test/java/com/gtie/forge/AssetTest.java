@@ -111,6 +111,7 @@ public final class AssetTest {
                     || key.equals("gtie.diagnostic.missing")
                     || key.startsWith("gtie.diagnostic.mk1.")) arguments = 3;
                 if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
+                    || key.equals("gtie.stock.confirm")
                     || key.equals("gtie.power.reserve")
                     || key.equals("gtie.diagnostic.place_cable")
                     || key.equals("gtie.diagnostic.bind_cable")

@@ -156,7 +156,7 @@ final class MeStockSmoke {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {
             opening.write(packet);
-            require(packet.readableBytes() == 22 + 3 * 39 && packet.readLong() == opening.revision, "ME header");
+            require(packet.readableBytes() == 22 + 3 * 40 && packet.readLong() == opening.revision, "ME header");
             packet.skipBytes(12);
             require(packet.readUnsignedByte() == 3 && !packet.readBoolean(), "no idle CPU");
             for (int i = 0; i < 3; i++) {
@@ -164,6 +164,7 @@ final class MeStockSmoke {
                 require(
                     packet.readLong() == held[i] && packet.readLong() == 0
                         && packet.readLong() == 0
+                        && packet.readUnsignedByte() == StockUI.Line.NONE.ordinal()
                         && packet.readUnsignedShort() == (2 << i),
                     "ME quantities");
             }

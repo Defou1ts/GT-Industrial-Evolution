@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -30,7 +31,7 @@ import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** One read-only inventory scope per window. Only the server's validated tool click creates an Opening. */
+/** One server-selected inventory scope per window. Only the server's validated tool click creates an Opening. */
 final class StockUI implements UIFactory<GuiData> {
 
     static final StockUI INSTANCE = new StockUI();
@@ -42,20 +43,46 @@ final class StockUI implements UIFactory<GuiData> {
                 || Loader.isModLoaded("appliedenergistics2") && MeStock.drive(tile));
     }
 
+    enum Line {
+
+        NONE,
+        AVAILABLE,
+        CALCULATING,
+        READY,
+        MISSING,
+        NO_CPU,
+        REJECTED,
+        TRACKED,
+        CHECK,
+        FILLED,
+        CHANGED;
+
+        boolean canPlan() {
+            return this == AVAILABLE || this == REJECTED || this == MISSING || this == CHANGED || this == NO_CPU;
+        }
+    }
+
     interface Source {
 
         boolean accessible(EntityPlayer player);
 
         Snapshot read(StockTargets targets);
+
+        boolean action(StockTargets targets, boolean confirm, BooleanSupplier valid);
+
+        void discard();
     }
 
     static final class Snapshot {
 
         final StockPlan[] rows;
         final boolean freeCpu;
+        final Line[] lines;
 
         Snapshot(StockPlan[] rows, boolean freeCpu) {
             this.rows = rows;
+            lines = new Line[rows.length];
+            java.util.Arrays.fill(lines, Line.NONE);
             this.freeCpu = freeCpu;
         }
     }
@@ -89,7 +116,7 @@ final class StockUI implements UIFactory<GuiData> {
             this.world = player.worldObj;
             this.pos = pos;
             this.tile = tile;
-            this.source = me && supported(tile) ? MeStock.bind(tile) : null;
+            this.source = me && supported(tile) ? MeStock.bind(tile, player) : null;
             this.side = side;
             this.toolSlot = player.inventory.currentItem;
             this.targets = StockTargets.read(player);
@@ -121,6 +148,7 @@ final class StockUI implements UIFactory<GuiData> {
                 && world.getTileEntity(x, y, z) == tile
                 && accessible(p)) return true;
             closed = true;
+            if (source != null) source.discard();
             ServerInteractionItem
                 .tell(p, targets == null ? "gtie.stock.unreadable" : me ? "gtie.stock.denied" : "gtie.stock.unknown");
             return false;
@@ -148,9 +176,17 @@ final class StockUI implements UIFactory<GuiData> {
                     || !StockTargets.matches(samples[slot], getPlayer().inventory.mainInventory[slot])
                     || !targets.set(samples[slot], goal)) return false;
             }
+            if (me) source.discard();
             targets.save(getPlayer());
             revision++;
             return true;
+        }
+
+        boolean action(long expected, boolean confirm) {
+            if (!me || revision != expected || !valid() || !targets.same(StockTargets.read(getPlayer()))) return false;
+            // Consume the displayed revision even on a refusal. Nothing on the wire describes an item or CPU.
+            revision++;
+            return source.action(targets, confirm, this::valid);
         }
 
         void write(PacketBuffer out) {
@@ -171,10 +207,11 @@ final class StockUI implements UIFactory<GuiData> {
                 out.writeBoolean(row.sample.hasTagCompound());
                 out.writeInt(row.goal);
                 if (me) {
-                    StockPlan plan = snapshot.rows[index++];
+                    StockPlan plan = snapshot.rows[index];
                     out.writeLong(plan.held);
                     out.writeLong(plan.incoming);
                     out.writeLong(plan.batch);
+                    out.writeByte(snapshot.lines[index++].ordinal());
                 } else out.writeInt(row.held((TileEntityChest) tile));
                 int matching = 0;
                 for (int i = 0; i < samples.length; i++) {
@@ -246,9 +283,9 @@ final class StockUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
-        private static final int UPDATE = 1, EDIT = 2;
+        private static final int UPDATE = 1, EDIT = 2, PLAN = 3, CONFIRM = 4;
         private final Opening opening;
-        private final AtomicReference<Edit> pending = new AtomicReference<>();
+        private final AtomicReference<Command> pending = new AtomicReference<>();
         private long next;
         private volatile StockView.Page page;
 
@@ -260,22 +297,25 @@ final class StockUI implements UIFactory<GuiData> {
             allowC2S();
         }
 
-        private static final class Edit {
+        private static final class Command {
 
             final long revision;
-            final int slot, goal;
+            final int id, slot, goal;
 
-            Edit(PacketBuffer buffer) {
+            Command(int id, PacketBuffer buffer) {
+                this.id = id;
                 revision = buffer.readLong();
-                slot = buffer.readUnsignedByte();
-                goal = buffer.readInt();
+                slot = id == EDIT ? buffer.readUnsignedByte() : -1;
+                goal = id == EDIT ? buffer.readInt() : -1;
             }
         }
 
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
-            if (opening != null && id == EDIT && buffer.readableBytes() == 13 && pending.get() == null)
-                pending.compareAndSet(null, new Edit(buffer));
+            if (opening == null || pending.get() != null) return;
+            if (id == EDIT && buffer.readableBytes() == 13
+                || me && (id == PLAN || id == CONFIRM) && buffer.readableBytes() == 8)
+                pending.compareAndSet(null, new Command(id, buffer));
         }
 
         @Override
@@ -286,9 +326,14 @@ final class StockUI implements UIFactory<GuiData> {
                 || opening.getPlayer().openContainer != getSyncManager().getContainer()
                 || !opening.valid()) return;
             next = now + (me ? 10 : 5);
-            Edit edit = pending.getAndSet(null);
-            if (edit != null && !opening.edit(edit.revision, edit.slot, edit.goal))
-                ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.rejected");
+            Command command = pending.getAndSet(null);
+            if (command != null) {
+                if (command.id == EDIT) {
+                    if (!opening.edit(command.revision, command.slot, command.goal))
+                        ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.rejected");
+                } else if (!opening.action(command.revision, command.id == CONFIRM))
+                    ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.review");
+            }
             syncToClient(UPDATE, opening::write);
         }
 
@@ -302,6 +347,14 @@ final class StockUI implements UIFactory<GuiData> {
         StockView.Page visible() {
             StockView.Page current = page;
             return current != null && current.fresh() ? current : null;
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean order(boolean confirm) {
+            StockView.Page current = visible();
+            if (!me || current == null || !isValid() || !current.enabled(confirm)) return false;
+            syncToServer(confirm ? CONFIRM : PLAN, buf -> buf.writeLong(current.revision));
+            return true;
         }
 
         @SideOnly(Side.CLIENT)
