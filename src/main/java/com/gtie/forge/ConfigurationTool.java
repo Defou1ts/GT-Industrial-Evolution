@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -767,18 +768,23 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final int metadata;
         final WeakReference<BaseMetaTileEntity> formerHost;
         final WeakReference<IMetaTileEntity> formerMachine;
+        final UUID blockedId;
 
-        PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata, BaseMetaTileEntity former) {
+        PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata, BaseMetaTileEntity former,
+            UUID blockedId) {
             this.plan = plan;
             this.host = new WeakReference<>(host);
             this.origin = origin;
+            this.blockedId = blockedId;
             this.metadata = metadata;
             formerHost = former == null ? null : new WeakReference<>(former);
             formerMachine = former == null ? null : new WeakReference<>(former.getMetaTileEntity());
         }
 
         boolean sameOrigin(PendingReplacement current) {
-            if (current == null || origin != current.origin || metadata != current.metadata) return false;
+            if (current == null || origin != current.origin
+                || metadata != current.metadata
+                || !Objects.equals(blockedId, current.blockedId)) return false;
             if (formerHost == null || current.formerHost == null) return formerHost == current.formerHost;
             BaseMetaTileEntity previous = formerHost.get();
             return previous != null && previous == current.formerHost.get()
@@ -800,7 +806,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         World world = player.worldObj;
         if (!world.blockExists(site.x, site.y, site.z) || world.getTileEntity(site.x, site.y, site.z) != tile)
             return null;
-        if (old == null) return new PendingReplacement(offer, tile, null, 0, null);
+        if (old == null) return new PendingReplacement(offer, tile, null, 0, null, null);
 
         // The original face must be empty even if a machine now occupies the old position.
         Pos from = old.pos;
@@ -814,15 +820,22 @@ public final class ConfigurationTool extends ServerInteractionItem {
         UUID actor = player.getUniqueID();
         TileEntity former = world.getTileEntity(from.x, from.y, from.z);
         if (former != null) {
-            if (!(former instanceof BaseMetaTileEntity) || selected.missingMember(actor, from, face, former) != old)
-                return null;
+            if (!(former instanceof BaseMetaTileEntity)) return null;
+            MTEIndustrialController blocked = controller(former);
+            UUID blockedId = null;
+            if (blocked != null) {
+                // Reuse the startup checks but leave the reservation intact until the sensor actually moves.
+                MTEIndustrialController.Recovery recovery = blocked.offerRecovery(actor, face.ordinal(), selected);
+                if (recovery == null || recovery.saved != old) return null;
+                blockedId = recovery.replacement;
+            } else if (selected.missingMember(actor, from, face, former) != old) return null;
             BaseMetaTileEntity machine = (BaseMetaTileEntity) former;
             if (!GtTelemetryAdapter.clearOfCopies(machine, old.id, ForgeDirection.UNKNOWN)) return null;
-            return new PendingReplacement(offer, tile, block, meta, machine);
+            return new PendingReplacement(offer, tile, block, meta, machine, blockedId);
         }
         Node reserved = block == Blocks.air ? selected.missingMember(actor, from, face, null)
             : selected.filledSite(actor, from, face, block, meta);
-        return reserved == old ? new PendingReplacement(offer, tile, block, meta, null) : null;
+        return reserved == old ? new PendingReplacement(offer, tile, block, meta, null, null) : null;
     }
 
     private static boolean offerReplacement(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,
@@ -832,15 +845,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         session.replacement = pending;
         session.confirmUntil = now + CONFIRM_TICKS;
         Node old = offer.movedFrom();
-        if (old != null) return tell(
-            player,
-            pending.formerHost != null ? "gtie.tool.move_machine_cover"
-                : pending.origin == Blocks.air ? "gtie.tool.move_cover" : "gtie.tool.move_wall_cover",
-            coordinates(old.pos),
-            faceName(
-                ForgeDirection.getOrientation(
-                    offer.previousCoverFace()
-                        .ordinal())));
+        if (old != null) {
+            String key = pending.origin == Blocks.air ? "gtie.tool.move_cover" : "gtie.tool.move_wall_cover";
+            if (pending.formerHost != null)
+                key = pending.blockedId == null ? "gtie.tool.move_machine_cover" : "gtie.tool.move_controller_cover";
+            return tell(player, key, coordinates(old.pos), faceName(MTEIndustrialController.coverSide(old)));
+        }
         if (offer.changesKind() && offer.previousKind() == Kind.SENSOR) return tell(
             player,
             offer.candidate.kind == Kind.CABLE ? "gtie.tool.replace_cover_with_cable"

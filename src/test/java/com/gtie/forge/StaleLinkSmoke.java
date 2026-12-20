@@ -7,6 +7,7 @@ import java.util.UUID;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.world.MinecraftException;
@@ -179,6 +180,8 @@ final class StaleLinkSmoke {
         else if (step <= 142) recoverBlockedController(step - 129, Kind.CABLE);
         else if (step == 143) checkSeparateController();
         else if (step <= 157) recoverBlockedController(step - 144, Kind.SENSOR);
+        else if (step == 158) checkSeparateController();
+        else if (step <= 172) moveFromController(step - 159);
         else {
             checkSeparateController();
             replaceController();
@@ -883,6 +886,74 @@ final class StaleLinkSmoke {
             "GTIE PASS: moved DOWN from owned machine at capacity, WEST retained, copies rejected, 128 and 8176 EU");
     }
 
+    private void placeBlockedController() {
+        Pos site = missing.pos;
+        network.bind(network.owner(), missing);
+        ItemStack item = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
+        check(
+            world.isAirBlock(site.x, site.y, site.z) && ((ItemBlock) item.getItem())
+                .placeBlockAt(item, player, world, site.x, site.y, site.z, 1, 0.5F, 1, 0.5F, 0),
+            "MK I over a missing link");
+    }
+
+    private void moveFromController(int step) {
+        Pos root = network.controllerPosition();
+        Pos site = new Pos(root.dimension, root.x + 3, root.y, root.z + 2);
+        UUID actor = network.owner();
+        if (step == 0) {
+            click(root, false, "selected");
+            check(adapter.unbindSensor(network, sensor.pos, ForgeDirection.DOWN), "carry DOWN past MK I");
+            missing = new Node(sensor.id, Kind.SENSOR, site, sensor.faces);
+            placeBlockedController();
+        }
+        BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
+        check(
+            placed.getStoredEU() == 0 && placed.injectEnergyUnits(ForgeDirection.UP, 128, 1) == 0
+                && network.node(sensor.id) == missing
+                && !network.isLoaded(sensor.id),
+            "locked until transfer");
+        if (step == 1) {
+            replacementId = ControllerSmoke.identity(placed);
+            other = installCover(placed, ForgeDirection.SOUTH);
+        }
+        if (step < 2) return;
+        MTEIndustrialController blocked = (MTEIndustrialController) placed.getMetaTileEntity();
+        NBTTagCompound original = new NBTTagCompound();
+        if (step == 3) placed.disableWorking();
+        if (step == 5) {
+            blocked.saveNBTData(original);
+            NBTTagCompound changed = (NBTTagCompound) original.copy();
+            changed.getCompoundTag("gtieController")
+                .setLong("least", replacementId.getLeastSignificantBits() ^ 1L);
+            blocked.loadNBTData(changed);
+        }
+        denyNorth = step == 7;
+        if (step == 9) network.bind(actor, new Node(UUID.randomUUID(), Kind.SENSOR, site, ForgeDirection.EAST.flag));
+        if (step == 11) installCover(placed, ForgeDirection.DOWN);
+        boolean confirm = step % 2 == 1;
+        click(
+            sensor.pos,
+            confirm,
+            confirm ? (step == 13 ? "replaced" : "replacement_cancelled") : "move_controller_cover",
+            ForgeDirection.SOUTH,
+            0.125F,
+            1);
+        if (step == 3) placed.enableWorking();
+        if (step == 5) blocked.loadNBTData(original);
+        denyNorth = false;
+        if (step == 9) network.unbind(actor, network.offlineMember(actor, site, Face.EAST).id);
+        if (step == 11) check(placed.detachCover(ForgeDirection.DOWN) != null, "intervening DOWN retained");
+        check(
+            placed.getInputAmperage() == 0 && other.matches(adapter.sensorAt(site, ForgeDirection.SOUTH))
+                && network.freeSlots(actor).sensors == 31
+                && terminal.connected(),
+            "no early EU or extra slots");
+        if (step == 13) check(
+            sensor.matches(network.sensor(sensor.id)) && network.connected(sensor.id)
+                && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
+            "DOWN recovered before startup");
+    }
+
     private void recoverBlockedController(int step, Kind previous) {
         Pos root = network.controllerPosition();
         Pos site = new Pos(root.dimension, root.x + 3, root.y, root.z + 2);
@@ -894,12 +965,7 @@ final class StaleLinkSmoke {
                 previous,
                 site,
                 previous == Kind.SENSOR ? ForgeDirection.NORTH.flag : 63);
-            network.bind(actor, missing);
-            ItemStack item = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
-            check(
-                world.isAirBlock(site.x, site.y, site.z) && ((ItemBlock) item.getItem())
-                    .placeBlockAt(item, player, world, site.x, site.y, site.z, 1, 0.5F, 1, 0.5F, 0),
-                "MK I over a missing link");
+            placeBlockedController();
         }
         BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
         if (step <= 12) check(
@@ -1021,7 +1087,13 @@ final class StaleLinkSmoke {
                 other.matches(adapter.sensorAt(site, ForgeDirection.SOUTH))
                     && network.freeSlots(network.owner()).sensors == 31,
                 "one slot freed, SOUTH retained");
-            System.out.println("GTIE PASS: MK I freed NORTH, preserved SOUTH and UUID, 128 EU");
+            if (missing.id.equals(sensor.id)) {
+                check(
+                    snapshot.registry()
+                        .find(network.owner(), sensor) != null,
+                    "same sensor moved on disk");
+                System.out.println("GTIE PASS: moved DOWN and started separate MK I, SOUTH retained, 128 EU");
+            } else System.out.println("GTIE PASS: MK I freed NORTH, preserved SOUTH and UUID, 128 EU");
         }
         check(
             world.setBlockToAir(site.x, site.y, site.z) && NetworkSavedData.get(world)

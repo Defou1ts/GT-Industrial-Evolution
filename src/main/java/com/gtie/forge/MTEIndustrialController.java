@@ -603,7 +603,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     static final class Recovery {
 
         private final WeakReference<MTEIndustrialController> machine;
-        private final UUID replacement;
+        final UUID replacement;
         final Node saved;
         private final int side;
 
