@@ -176,6 +176,24 @@ M1g uses the [same two squares](#passing-a-batch-to-the-next-section) and the LV
 
 The two rows must use different item identities and different destination slots. The shared limit is 64 items, including both rows. An empty chest uses slots 1 and 2 in selection order. A nonempty chest accepts a pair only when both fit within its first two occupied stacks after transfer. The server rechecks access and both quotes before writing. A stale row cancels the whole transfer. Closing the window cancels it too. Use matching GTIE builds on both sides because the transfer preview now includes the empty-inlet flag.
 
+### Splitting one stack between two HV sections
+
+M1h supplies two separate production lines from one physical HV Chest Buffer. Use the same [LV Configuration Tool and HV section parts](#d00-experimental-hv-section). Build three squares in one chunk, as shown from above with north at the top. The two single chests touch the west and south faces of the source buffer. Leave those faces open for GT extraction. Keep the space under the source buffer empty and put a collector below each receiving buffer. Keep the inlet chests accessible.
+
+| West | | | East |
+| --- | --- | --- | --- |
+| Buffer A | Wiremill A | Source Bender | Source inlet |
+| Bender A | Inlet A | Source buffer | Source Wiremill |
+| | | Inlet B | Wiremill B |
+| | | Bender B | Buffer B |
+
+1. Use your own HV machines and buffers. Point each machine output toward its own buffer, enable automatic item output and point all three buffer outputs down. Keep front faces clear of the input and output. Supply GT power and set the selectors to 1.
+2. Load three copper ingots in the source inlet. Approve three cycles at the source Wiremill. Wait for six single copper wires in the source buffer.
+3. With no controller selected, right-click the source buffer with the tool. Choose the wire stack. Check the two inlet coordinates. The default shares are equal and leave any odd remainder behind. Enter 2 for A and 3 for B. Approve the split once. One wire remains in the source. Closing cancels.
+4. Right-click each receiving Wiremill separately with the tool and confirm its load. Collect eight fine wires below A and twelve below B.
+
+With two valid receiving sections the tool offers a split only. Both shares must be positive and fit the same plain source stack, up to 64 items total. Both destinations must have room among their first two active stacks. A stale balance, changed owner or unavailable port cancels the whole split. A single adjacent section keeps the existing one- or two-material transfer. There is no recurring order.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.

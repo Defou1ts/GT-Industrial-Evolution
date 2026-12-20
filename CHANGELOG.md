@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1h lets you [split one stack between two HV sections](docs/forge-integration.md#splitting-one-stack-between-two-hv-sections). Review the inlet coordinates and quantities, then approve both deliveries together. A blocked branch stops the whole transfer. Each machine still waits for its own order.
 - M1g lets you [send two different materials together](docs/forge-integration.md#sending-two-materials-together) from an HV buffer. Review both quantities and approve up to 64 items in total. If either row fails its checks, both stay put. Processing still requires a separate order.
 - M1f lets you [send a batch to the next HV section](docs/forge-integration.md#passing-a-batch-to-the-next-section). Choose material and quantity at the first HV Chest Buffer, review both balances and confirm. The wire goes directly into the adjacent inlet. The receiving machine waits for a separate order.
 - M1e lets you [load just one HV machine](docs/forge-integration.md#loading-one-machine) while its partner is busy. Use the Configuration Tool directly on the Bender or Wiremill, choose a compatible source and confirm the number of cycles. The chest still opens the two-machine order.
