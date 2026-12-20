@@ -30,10 +30,10 @@ public final class AssetTest {
     public void networkSpritesAreDistinctAndHaveTheRightTransparency() throws IOException {
         Set<String> pixels = new HashSet<>();
         for (String item : new String[] { "data_transceiver", "configuration_tool", "monitoring_cover",
-            "control_processor" }) checkSprite(pixels, "items/" + item, true);
+            "control_processor", "apiary_service" }) checkSprite(pixels, "items/" + item, true);
         for (String block : new String[] { "data_cable", "industrial_terminal", "terminal_vent" })
             checkSprite(pixels, "blocks/" + block, false);
-        for (String overlay : new String[] { "controller", "controller_active", "monitoring_cover" })
+        for (String overlay : new String[] { "controller", "controller_active", "monitoring_cover", "apiary_service" })
             checkSprite(pixels, "blocks/gtie/" + overlay, true);
     }
 

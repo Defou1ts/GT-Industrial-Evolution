@@ -1,3 +1,9 @@
+item.gtie.apiary_service.name=Imkereiabdeckung (MV)
+item.gtie.apiary_service.guide.1=Seitlich am eigenen MV-Batteriepuffer mit einem Platz anbringen.
+item.gtie.apiary_service.guide.2=Im selben Chunk in einer Reihe aufstellen. Eigene Forestry-Imkerei an die Abdeckung, dahinter eine einzelne Truhe.
+item.gtie.apiary_service.guide.3=In 8 Blöcken Reichweite bleiben. Pro Stapel fallen 128 EU an.
+item.gtie.apiary_service.guide.4=Bienen und Rahmen bleiben vor Ort. Rohrzugriff erlauben.
+gtie.apiary.full=Sammlung pausiert. Platz für einen ganzen Stapel in der Truhe schaffen.
 item.gtie.monitoring_cover.name=LV-Überwachungsabdeckung
 item.gtie.data_transceiver.name=Daten-Transceiver
 item.gtie.control_processor.name=Steuerprozessor

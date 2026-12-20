@@ -1,3 +1,9 @@
+item.gtie.apiary_service.name=Apiary Service Cover (MV)
+item.gtie.apiary_service.guide.1=Fit to a side of your 1-slot MV Battery Buffer.
+item.gtie.apiary_service.guide.2=In a row in one chunk, place your Forestry Apiary against the cover, then a single chest.
+item.gtie.apiary_service.guide.3=Stay within 8 blocks. Each stack costs 128 EU.
+item.gtie.apiary_service.guide.4=Keeps bees and frames in place. Enable pipe access.
+gtie.apiary.full=Apiary paused. Make room for a full stack in the chest.
 item.gtie.monitoring_cover.name=LV Monitoring Cover
 item.gtie.data_transceiver.name=Data Transceiver
 item.gtie.control_processor.name=Control Processor

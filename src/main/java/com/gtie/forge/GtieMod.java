@@ -67,7 +67,7 @@ public final class GtieMod {
 
     public static final String ID = "gtie";
     static final String VERSION = "0.1.0-prealpha.4";
-    public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover;
+    public static Item dataTransceiver, controlProcessor, configurationTool, monitoringCover, apiaryService;
     public static Block dataCable, terminal;
     static final TelemetryScheduler TELEMETRY = new TelemetryScheduler();
     private final Map<EntityPlayer, HarvestWarning> harvestWarnings = new WeakHashMap<>();
@@ -249,6 +249,7 @@ public final class GtieMod {
         controlProcessor = registerItem("control_processor", new Item());
         configurationTool = registerItem("configuration_tool", new ConfigurationTool().setMaxStackSize(1));
         monitoringCover = registerItem("monitoring_cover", new MonitoringCoverItem());
+        apiaryService = registerItem("apiary_service", new ApiaryServiceCover.Plate());
         dataCable = new NetworkBlock(false).setBlockName("gtie.data_cable")
             .setBlockTextureName(ID + ":data_cable")
             .setHardness(3.0F)
@@ -300,6 +301,7 @@ public final class GtieMod {
         GuiManager.registerFactory(TerminalUI.INSTANCE);
         GuiManager.registerFactory(StockUI.INSTANCE);
         MonitoringCover.register(new ItemStack(monitoringCover));
+        ApiaryServiceCover.register(new ItemStack(apiaryService));
         LogManager.getLogger(ID)
             .info("Registered gtie:monitoring_cover on {}", event.getSide());
         MTEIndustrialController controller = new MTEIndustrialController();

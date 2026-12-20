@@ -1,3 +1,9 @@
+item.gtie.apiary_service.name=Крышка обслуживания пасеки (MV)
+item.gtie.apiary_service.guide.1=Установите сбоку на свой буфер MV с одним слотом.
+item.gtie.apiary_service.guide.2=В один ряд в одном чанке поставьте вплотную к крышке пасеку Forestry, за ней одиночный сундук.
+item.gtie.apiary_service.guide.3=Оставайтесь в пределах 8 блоков. Перенос стопки стоит 128 EU.
+item.gtie.apiary_service.guide.4=Пчёлы и рамки остаются на месте. Разрешите доступ труб.
+gtie.apiary.full=Сбор приостановлен. Освободите место для целой стопки в сундуке.
 item.gtie.monitoring_cover.name=Крышка мониторинга (LV)
 item.gtie.data_transceiver.name=Приёмопередатчик данных
 item.gtie.control_processor.name=Управляющий процессор

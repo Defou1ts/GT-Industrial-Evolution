@@ -6,6 +6,7 @@ import static gregtech.api.recipe.RecipeMaps.assemblerRecipes;
 
 import net.minecraft.item.ItemStack;
 
+import cpw.mods.fml.common.Loader;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
@@ -78,6 +79,15 @@ final class NetworkRecipes {
             new ItemStack(GtieMod.controlProcessor),
             new ItemStack(GtieMod.dataTransceiver, 2),
             ore(OrePrefixes.plate, Materials.Glass, 2));
+        if (Loader.isModLoaded("Forestry")) assemble(
+            new ItemStack(GtieMod.apiaryService),
+            RECIPE_MV,
+            200,
+            ItemList.Conveyor_Module_MV.get(1),
+            ItemList.Sensor_MV.get(1),
+            new ItemStack(GtieMod.controlProcessor),
+            ore(OrePrefixes.plate, Materials.Aluminium, 2),
+            GTUtility.getIntegratedCircuit(13));
     }
 
     private static ItemStack ore(OrePrefixes prefix, Materials material, int count) {
