@@ -431,6 +431,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 && root.recover(player.getUniqueID(), recovery);
             return tell(player, restored ? "gtie.tool.controller_restored" : "gtie.tool.replacement_cancelled");
         }
+        if (diagnostic && face != clicked
+            && face != ForgeDirection.UNKNOWN
+            && machine.getCoverAtSide(face) instanceof ApiaryServiceCover) {
+            if (!editable(player, world, pos, face.ordinal(), stack)) return tell(player, "gtie.tool.denied");
+            return ((ApiaryServiceCover) machine.getCoverAtSide(face)).configure(player);
+        }
         if (diagnostic && !(sensor && confirming)) return diagnose(player, world, machine, pos, side, session);
         if (sensor && (!player.getUniqueID()
             .equals(machine.getOwnerUuid()) || !editable(player, world, pos, face.ordinal(), stack)))

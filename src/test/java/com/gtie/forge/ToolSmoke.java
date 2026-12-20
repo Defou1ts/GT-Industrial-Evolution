@@ -4076,6 +4076,10 @@ public final class ToolSmoke {
         private int closeHints;
         private Object[] args;
 
+        String lastMessage() {
+            return last;
+        }
+
         Tester(WorldServer world, String name) {
             this(world, new GameProfile(UUID.randomUUID(), name));
         }

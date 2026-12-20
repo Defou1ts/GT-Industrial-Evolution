@@ -33,6 +33,7 @@ final class ApiarySmoke implements BooleanSupplier {
     private final int x, y, z;
     private final BaseMetaTileEntity buffer, assembler;
     private final MTEBasicMachine machine;
+    private final BaseMetaTileEntity repeat;
     private int ticks, paid;
 
     ApiarySmoke(WorldServer world, int start, int y, int z) {
@@ -42,6 +43,8 @@ final class ApiarySmoke implements BooleanSupplier {
         this.z = z;
         player = new ToolSmoke.Tester(world, "Apiary");
         player.setPosition(x + 1.5, y, z + 1.5);
+        repeat = place(ItemList.Battery_Buffer_1by1_MV.get(1), x, y + 3);
+        repeat.setFrontFacing(ForgeDirection.WEST);
         buffer = place(ItemList.Battery_Buffer_1by1_MV.get(1), x);
         buffer.setFrontFacing(ForgeDirection.WEST);
         buffer.setInventorySlotContents(0, ItemList.Battery_RE_MV_Lithium.getWithCharge(1, 2814));
@@ -50,6 +53,10 @@ final class ApiarySmoke implements BooleanSupplier {
     }
 
     private BaseMetaTileEntity place(ItemStack item, int px) {
+        return place(item, px, y);
+    }
+
+    private BaseMetaTileEntity place(ItemStack item, int px, int y) {
         require(
             world.blockExists(px, y, z) && world.isAirBlock(px, y, z)
                 && ((ItemBlock) item.getItem()).placeBlockAt(item, player, world, px, y, z, 1, .5F, .5F, .5F, 0),
@@ -113,6 +120,7 @@ final class ApiarySmoke implements BooleanSupplier {
             cover,
             (TileApiary) world.getTileEntity(x + 1, y, z),
             (TileEntityChest) world.getTileEntity(x + 2, y, z));
+        new ApiaryCycleSmoke(world, repeat, player).exercise();
         return true;
     }
 

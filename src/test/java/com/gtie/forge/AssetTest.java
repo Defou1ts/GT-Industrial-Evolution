@@ -110,7 +110,8 @@ public final class AssetTest {
                     || key.equals("gtie.tool.sensor_reading")
                     || key.equals("gtie.diagnostic.missing")
                     || key.startsWith("gtie.diagnostic.mk1.")) arguments = 3;
-                if (key.equals("gtie.terminal.stored") || key.equals("gtie.terminal.capacity")
+                if (key.equals("gtie.apiary.armed") || key.equals("gtie.terminal.stored")
+                    || key.equals("gtie.terminal.capacity")
                     || key.equals("gtie.stock.confirm")
                     || key.equals("gtie.power.reserve")
                     || key.equals("gtie.diagnostic.place_cable")
@@ -175,7 +176,8 @@ public final class AssetTest {
                     || key.equals("gtie.harvest.controller")
                     || key.equals("gtie.harvest.recipe")
                     || key.equals("gtie.harvest.charge")) arguments = 1;
-                if (key.equals("gtie.diagnostic.active") || key.equals("gtie.diagnostic.idle")
+                if (key.equals("gtie.apiary.reserve") || key.equals("gtie.diagnostic.active")
+                    || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.diagnostic.energy_stall")
                     || key.equals("gtie.terminal.help.precharge")
                     || key.equals("gtie.stock.batch")

@@ -18,15 +18,17 @@ final class ForestryProducts {
 
     private ForestryProducts() {}
 
-    static Result collect(EntityPlayer player, BaseMetaTileEntity host, TileEntity source, TileEntityChest chest,
-        int face) {
-        if (source.getClass() != TileApiary.class || BeeManager.beeRoot == null) return Result.IDLE;
+    static boolean allowed(EntityPlayer player, TileEntity source) {
+        if (source.getClass() != TileApiary.class || BeeManager.beeRoot == null) return false;
         TileApiary hive = (TileApiary) source;
         IAccessHandler access = hive.getAccessHandler();
-        if (!access.isOwner(player) || !access.allowsAlteration(player)
-            || !access.allowsPipeConnections()
-            || !hive.isUseableByPlayer(player)) return Result.IDLE;
+        return access.isOwner(player) && access.allowsAlteration(player)
+            && access.allowsPipeConnections()
+            && hive.isUseableByPlayer(player);
+    }
 
+    static Result collect(BaseMetaTileEntity host, TileEntity source, TileEntityChest chest, int face) {
+        TileApiary hive = (TileApiary) source;
         boolean blocked = false;
         for (int slot : hive.getAccessibleSlotsFromSide(face)) {
             if (slot < InventoryBeeHousing.SLOT_PRODUCT_1
