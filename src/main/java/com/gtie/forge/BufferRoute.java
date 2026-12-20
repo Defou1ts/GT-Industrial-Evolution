@@ -3,6 +3,7 @@ package com.gtie.forge;
 import static gregtech.api.enums.MetaTileEntityIDs.CHEST_BUFFER_HV;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
@@ -15,15 +16,13 @@ import com.gtie.forge.BufferOffer.Selection;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
-/** One approved side extraction from a square's HV buffer into the next square's adjacent inlet. */
+/** One approved side extraction from a square's HV buffer into one or two adjacent inlets. */
 final class BufferRoute {
 
     private final EntityPlayer owner;
-    private final FabricationPair source, destination;
+    private final FabricationPair source;
+    private final Inlet primary, branch;
     private final BaseMetaTileEntity outlet;
-    private final TileEntityChest inlet;
-    private final Pos target;
-    private final int side;
     private BufferOffer page;
     private boolean spent;
 
@@ -34,8 +33,8 @@ final class BufferRoute {
             || pos.dimension != player.dimension
             || !world.blockExists(pos.x, pos.y, pos.z)
             || world.getTileEntity(pos.x, pos.y, pos.z) != tile) return null;
-        FabricationPair source = null, destination = null;
-        Pos target = null;
+        FabricationPair source = null;
+        Inlet primary = null, branch = null;
         // Source inlet is diagonal to the clicked output. Only a face neighbour can receive the batch.
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -50,36 +49,57 @@ final class BufferRoute {
                     if (source != null) return null;
                     source = pair;
                 } else if (dx == 0 || dz == 0) {
-                    if (destination != null) return null;
-                    target = location;
-                    destination = pair;
+                    Inlet next = new Inlet(pair, (TileEntityChest) candidate, location, dx, dz);
+                    if (primary == null) primary = next;
+                    else if (branch == null) branch = next;
+                    else return null;
                 }
             }
         }
-        if (source == null || destination == null) return null;
-        return new BufferRoute(player, source, destination, (BaseMetaTileEntity) tile, target);
+        if (source == null || primary == null) return null;
+        return new BufferRoute(player, source, (BaseMetaTileEntity) tile, primary, branch);
     }
 
-    private BufferRoute(EntityPlayer owner, FabricationPair source, FabricationPair destination,
-        BaseMetaTileEntity outlet, Pos target) {
+    private static final class Inlet {
+
+        final FabricationPair section;
+        final TileEntityChest chest;
+        final Pos pos;
+        final int side;
+
+        Inlet(FabricationPair section, TileEntityChest chest, Pos pos, int dx, int dz) {
+            this.section = section;
+            this.chest = chest;
+            this.pos = pos;
+            side = (dx < 0 ? ForgeDirection.WEST
+                : dx > 0 ? ForgeDirection.EAST : dz < 0 ? ForgeDirection.NORTH : ForgeDirection.SOUTH).ordinal();
+        }
+    }
+
+    private BufferRoute(EntityPlayer owner, FabricationPair source, BaseMetaTileEntity outlet, Inlet primary,
+        Inlet branch) {
         this.owner = owner;
         this.source = source;
-        this.destination = destination;
         this.outlet = outlet;
-        this.target = target;
-        inlet = (TileEntityChest) owner.worldObj.getTileEntity(target.x, target.y, target.z);
-        side = (target.x < outlet.xCoord ? ForgeDirection.WEST
-            : target.x > outlet.xCoord ? ForgeDirection.EAST
-                : target.z < outlet.zCoord ? ForgeDirection.NORTH : ForgeDirection.SOUTH).ordinal();
+        this.primary = primary;
+        this.branch = branch;
     }
 
     boolean valid(EntityPlayer player) {
-        return !spent && source.valid(player) && destination.valid(player);
+        return !spent && source.valid(player)
+            && primary.section.valid(player)
+            && (branch == null || branch.section.valid(player));
     }
 
-    private Row quote(int slot) {
+    private boolean accessible(int slot, Inlet port) {
+        for (int exposed : outlet.getAccessibleSlotsFromSide(port.side)) if (exposed == slot) return true;
+        return false;
+    }
+
+    private Row quote(int slot, Inlet port) {
+        TileEntityChest inlet = port.chest;
         ItemStack item = outlet.getStackInSlot(slot);
-        if (!BendingRecipe.plain(item) || !outlet.canExtractItem(slot, item.copy(), side)) return null;
+        if (!BendingRecipe.plain(item) || !outlet.canExtractItem(slot, item.copy(), port.side)) return null;
         // Only the first two occupied slots are usable in the receiving square. Never displace a third material.
         int empty = -1, occupied = 0;
         for (int i = 0; i < inlet.getSizeInventory(); i++) {
@@ -97,6 +117,7 @@ final class BufferRoute {
     }
 
     private boolean emptyInlet() {
+        TileEntityChest inlet = primary.chest;
         for (int i = 0; i < inlet.getSizeInventory(); i++) if (inlet.getStackInSlot(i) != null) return false;
         return true;
     }
@@ -104,11 +125,18 @@ final class BufferRoute {
     BufferOffer preview() {
         if (!valid(owner)) return null;
         if (page != null) return page;
-        BufferOffer offer = new BufferOffer(target, emptyInlet());
-        for (int slot : outlet.getAccessibleSlotsFromSide(side)) {
+        BufferOffer offer = new BufferOffer(primary.pos, emptyInlet(), branch == null ? null : branch.pos);
+        for (int slot : outlet.getAccessibleSlotsFromSide(primary.side)) {
             if (slot < 0 || slot >= BufferOffer.SLOTS) continue;
-            Row row = quote(slot);
-            if (row != null) offer.rows.add(row);
+            Row row = quote(slot, primary);
+            if (row == null) continue;
+            if (branch != null) {
+                if (row.stack.stackSize < 2 || !accessible(slot, branch)) continue;
+                Row other = quote(slot, branch);
+                if (other == null) continue;
+                row = new Row(slot, row.to, row.stack, row.stored, other);
+            }
+            offer.rows.add(row);
         }
         if (offer.rows.isEmpty()) return null;
         page = offer;
@@ -120,21 +148,34 @@ final class BufferRoute {
         boolean allowed = valid(owner);
         spent = true;
         if (!allowed || page == null || selected == null || !page.accepts(selected)) return false;
-        Move first = prepare(selected.row, selected.count, selected.row.to);
+        Change first = credit(primary, selected.row, selected.count, selected.row.to);
         if (first == null) return false;
-        if (selected.second == null) return transfer(first);
+        if (branch != null) {
+            Change other = credit(branch, selected.second, selected.extra, selected.second.to);
+            // Both credits draw from exactly one physical stack.
+            return other != null && transfer(debit(selected.row, selected.total()), first, other);
+        }
+        Change sourceChange = debit(selected.row, selected.count);
+        if (selected.second == null) return transfer(sourceChange, first);
         if (page.emptyInlet != emptyInlet()) return false;
-        Move second = prepare(selected.second, selected.extra, page.secondSlot(selected.row, selected.second));
-        return second != null && transfer(first, second);
+        Change second = credit(
+            primary,
+            selected.second,
+            selected.extra,
+            page.secondSlot(selected.row, selected.second));
+        return second != null && transfer(sourceChange, debit(selected.second, selected.extra), first, second);
     }
 
-    private Move prepare(Row row, int count, int targetSlot) {
-        boolean accessible = false;
-        for (int slot : outlet.getAccessibleSlotsFromSide(side)) if (slot == row.from) accessible = true;
-        if (!accessible || !row.same(quote(row.from))) return null;
+    private Change credit(Inlet port, Row row, int count, int targetSlot) {
+        if (!accessible(row.from, port) || !row.same(quote(row.from, port))) return null;
         ItemStack moved = amount(row.stack, count);
-        if (!outlet.canExtractItem(row.from, moved, side) || !inlet.isItemValidForSlot(targetSlot, moved)) return null;
-        return new Move(row, count, targetSlot);
+        if (!outlet.canExtractItem(row.from, moved, port.side) || !port.chest.isItemValidForSlot(targetSlot, moved))
+            return null;
+        return new Change(port.chest, targetSlot, amount(row.stack, row.stored + count));
+    }
+
+    private Change debit(Row row, int count) {
+        return new Change(outlet, row.from, amount(row.stack, row.stack.stackSize - count));
     }
 
     private static ItemStack amount(ItemStack stack, int count) {
@@ -144,44 +185,40 @@ final class BufferRoute {
         return result;
     }
 
-    private final class Move {
+    private static final class Change {
 
-        final Row row;
-        final int to;
-        final ItemStack remaining, delivered, before;
+        final IInventory inventory;
+        final int slot;
+        final ItemStack before, after;
 
-        Move(Row row, int count, int to) {
-            this.row = row;
-            this.to = to;
-            remaining = amount(row.stack, row.stack.stackSize - count);
-            delivered = amount(row.stack, row.stored + count);
-            before = ItemStack.copyItemStack(inlet.getStackInSlot(to));
+        Change(IInventory inventory, int slot, ItemStack after) {
+            this.inventory = inventory;
+            this.slot = slot;
+            this.before = ItemStack.copyItemStack(inventory.getStackInSlot(slot));
+            this.after = after;
+        }
+
+        void write(ItemStack stack) {
+            inventory.setInventorySlotContents(slot, ItemStack.copyItemStack(stack));
         }
 
         boolean matches() {
-            return ItemStack.areItemStacksEqual(outlet.getStackInSlot(row.from), remaining)
-                && ItemStack.areItemStacksEqual(inlet.getStackInSlot(to), delivered);
+            return ItemStack.areItemStacksEqual(inventory.getStackInSlot(slot), after);
         }
     }
 
-    // Disjoint slots in two concrete inventories in one loaded chunk. Validate all writes before committing either.
-    private boolean transfer(Move... moves) {
+    // Disjoint slots in one loaded chunk. Restore every balance if a native inventory rejects a write.
+    private boolean transfer(Change... changes) {
         boolean complete = false;
         try {
-            for (Move move : moves) {
-                outlet.setInventorySlotContents(move.row.from, ItemStack.copyItemStack(move.remaining));
-                inlet.setInventorySlotContents(move.to, move.delivered.copy());
-            }
+            for (Change change : changes) change.write(change.after);
             outlet.markDirty();
-            for (Move move : moves) if (!move.matches()) return false;
+            for (Change change : changes) if (!change.matches()) return false;
             complete = true;
             return true;
         } finally {
             if (!complete) {
-                for (Move move : moves) {
-                    inlet.setInventorySlotContents(move.to, move.before);
-                    outlet.setInventorySlotContents(move.row.from, move.row.stack.copy());
-                }
+                for (int i = changes.length - 1; i >= 0; i--) changes[i].write(changes[i].before);
                 outlet.markDirty();
             }
         }

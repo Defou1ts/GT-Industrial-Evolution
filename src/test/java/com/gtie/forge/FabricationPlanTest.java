@@ -39,6 +39,27 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void splitRequestsNeedBothAmountsAndAnOfferedSource() {
+        BufferOffer split = new BufferOffer(new Pos(0, 0, 64, 0), true, new Pos(0, 1, 64, 1));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int size = 0; size <= 13; size++) {
+                for (int id = 1; id <= 3; id++) {
+                    buf.clear();
+                    buf.writeZero(size);
+                    assertNull(split.request(id, 0, buf));
+                }
+            }
+            buf.clear();
+            buf.writeZero(26)
+                .writeByte(1);
+            assertNull(BufferOffer.read(buf, 0));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void onlyWholeCyclesWithRealOutputSpace() {
         assertEquals(64, FabricationPlan.outputCount(16, 1, 4, 64));
         assertEquals(0, FabricationPlan.outputCount(17, 1, 4, 64));

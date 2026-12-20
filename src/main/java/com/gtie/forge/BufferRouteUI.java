@@ -107,12 +107,17 @@ final class BufferRouteUI implements UIFactory<GuiData> {
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
-        ModularPanel panel = ModularPanel
-            .defaultPanel("gtie_buffer_route", 308, display.page != null && display.page.rows.size() > 1 ? 209 : 131);
+        ModularPanel panel = ModularPanel.defaultPanel(
+            "gtie_buffer_route",
+            308,
+            display.page == null ? 131 : display.page.branch != null ? 200 : display.page.rows.size() > 1 ? 209 : 131);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("transfer", 0, sync);
-        if (data.isClient() && display.page != null) BufferRouteView.populate(panel, display.page, sync);
+        if (data.isClient() && display.page != null) {
+            if (display.page.branch == null) BufferRouteView.populate(panel, display.page, sync);
+            else BufferSplitView.populate(panel, display.page, sync);
+        }
         return panel;
     }
 
@@ -148,19 +153,23 @@ final class BufferRouteUI implements UIFactory<GuiData> {
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
-            if (INSTANCE.canInteractWith(player, display) && display.route.confirm(selection))
-                ServerInteractionItem.tell(player, "gtie.route.done", selection.total());
-            else ServerInteractionItem.tell(player, "gtie.route.stale");
+            if (!INSTANCE.canInteractWith(player, display) || !display.route.confirm(selection))
+                ServerInteractionItem.tell(player, "gtie.route.stale");
+            else if (display.page.branch != null)
+                ServerInteractionItem.tell(player, "gtie.split.done", selection.count, selection.extra);
+            else ServerInteractionItem.tell(player, "gtie.route.done", selection.total());
         }
 
         @SideOnly(Side.CLIENT)
         boolean confirm(BufferOffer.Selection choice) {
             if (!submitted.compareAndSet(false, true)) return false;
-            syncToServer(choice.second == null ? 1 : 2, buf -> {
+            boolean split = display.page.branch != null;
+            syncToServer(split ? 3 : choice.second == null ? 1 : 2, buf -> {
                 buf.writeLong(display.revision)
                     .writeByte(display.page.rows.indexOf(choice.row))
                     .writeByte(choice.count);
-                if (choice.second != null) buf.writeByte(display.page.rows.indexOf(choice.second))
+                if (split) buf.writeByte(choice.extra);
+                else if (choice.second != null) buf.writeByte(display.page.rows.indexOf(choice.second))
                     .writeByte(choice.extra);
             });
             return true;

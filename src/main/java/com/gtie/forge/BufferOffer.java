@@ -13,11 +13,16 @@ final class BufferOffer {
 
     static final int SLOTS = 27;
     static final int BATCH = 64;
-    final Pos target;
+    final Pos target, branch;
     final boolean emptyInlet;
     final List<Row> rows = new ArrayList<>();
 
     BufferOffer(Pos target, boolean emptyInlet) {
+        this(target, emptyInlet, null);
+    }
+
+    BufferOffer(Pos target, boolean emptyInlet, Pos branch) {
+        this.branch = branch;
         this.emptyInlet = emptyInlet;
         this.target = target;
     }
@@ -26,8 +31,14 @@ final class BufferOffer {
 
         final int from, to, stored;
         final ItemStack stack;
+        final Row branch;
 
         Row(int from, int to, ItemStack stack, int stored) {
+            this(from, to, stack, stored, null);
+        }
+
+        Row(int from, int to, ItemStack stack, int stored, Row branch) {
+            this.branch = branch;
             this.from = from;
             this.to = to;
             this.stack = stack.copy();
@@ -79,6 +90,10 @@ final class BufferOffer {
 
     boolean accepts(Selection choice) {
         if (!rows.contains(choice.row) || choice.count <= 0 || choice.count > choice.row.limit()) return false;
+        if (branch != null) return choice.second != null && choice.second == choice.row.branch
+            && choice.extra > 0
+            && choice.extra <= choice.second.limit()
+            && choice.total() <= choice.row.stack.stackSize;
         if (choice.second == null) return choice.extra == 0;
         return rows.contains(choice.second) && choice.extra > 0
             && choice.extra <= choice.second.limit()
@@ -87,6 +102,15 @@ final class BufferOffer {
     }
 
     Selection request(int id, long revision, PacketBuffer packet) {
+        // A split returns one source index and two amounts. Both destinations are fixed by the server.
+        if (branch != null) {
+            if (id != 3 || packet.readableBytes() != 11 || packet.readLong() != revision) return null;
+            int index = packet.readUnsignedByte();
+            if (index >= rows.size()) return null;
+            Row row = rows.get(index);
+            Selection split = new Selection(row, packet.readUnsignedByte(), row.branch, packet.readUnsignedByte());
+            return accepts(split) ? split : null;
+        }
         // Different IDs prevent a truncated pair from turning into a valid one-material approval.
         if ((id != 1 && id != 2) || packet.readableBytes() != 8 + 2 * id || packet.readLong() != revision) return null;
         int index = packet.readUnsignedByte(), count = packet.readUnsignedByte();
@@ -102,30 +126,47 @@ final class BufferOffer {
         packet.writeInt(target.x)
             .writeInt(target.y)
             .writeInt(target.z)
-            .writeBoolean(emptyInlet)
-            .writeByte(rows.size());
+            .writeBoolean(emptyInlet);
+        // Zero is not a valid row count. Single-inlet previews retain their original encoding.
+        if (branch != null) packet.writeByte(0)
+            .writeInt(branch.x)
+            .writeInt(branch.y)
+            .writeInt(branch.z);
+        packet.writeByte(rows.size());
         for (Row row : rows) {
             packet.writeByte(row.from)
                 .writeByte(row.to)
                 .writeByte(row.stored);
+            if (branch != null) packet.writeByte(row.branch.to)
+                .writeByte(row.branch.stored);
             PatternPage.writeStack(packet, row.stack);
         }
     }
 
     static BufferOffer read(PacketBuffer packet, int dimension) {
         try {
-            BufferOffer page = new BufferOffer(
-                new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt()),
-                packet.readBoolean());
+            Pos target = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
+            boolean empty = packet.readBoolean();
             int length = packet.readUnsignedByte();
+            Pos branch = null;
+            if (length == 0) {
+                branch = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
+                if (branch.equals(target) || branch.y != target.y) return null;
+                length = packet.readUnsignedByte();
+            }
+            BufferOffer page = new BufferOffer(target, empty, branch);
             if (length < 1 || length > SLOTS) return null;
             int previous = -1;
             for (int i = 0; i < length; i++) {
                 int from = packet.readUnsignedByte(), to = packet.readUnsignedByte(),
                     stored = packet.readUnsignedByte();
+                int other = branch == null ? -1 : packet.readUnsignedByte();
+                int balance = branch == null ? 0 : packet.readUnsignedByte();
                 ItemStack stack = PatternPage.readStack(packet);
                 if (from <= previous || from >= SLOTS || to >= SLOTS || !BendingRecipe.plain(stack)) return null;
-                Row row = new Row(from, to, stack, stored);
+                Row split = branch == null ? null : new Row(from, other, stack, balance);
+                if (split != null && (other >= SLOTS || split.limit() <= 0 || stack.stackSize < 2)) return null;
+                Row row = new Row(from, to, stack, stored, split);
                 if (row.limit() <= 0) return null;
                 page.rows.add(row);
                 previous = from;
