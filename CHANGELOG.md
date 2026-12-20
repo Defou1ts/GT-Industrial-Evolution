@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- P1 lets the Configuration Tool [preview and install MV Bender patterns](docs/forge-integration.md#d00-experimental-bending-patterns) in a selected ME Interface. Review three samples, energy costs and duplicate outputs. Confirm once to pay one real blank per ready recipe. No orders start.
 - E1 adds a [local MV energy measurement](docs/forge-integration.md#d00-experimental-mv-line-meter). Sneak-right-click one GT cable with the Configuration Tool to compare generation, recipe costs, storage and losses over the same 20 ticks. A broken or unsupported connection cancels the reading.
 - A1 adds a [3D workshop snapshot](docs/forge-integration.md#d00-experimental-local-survey). Sneak-right-click in the air with the LV Configuration Tool and select two corners. Rotate the workshop or cut away upper floors to spot running GT machines. Private and unloaded areas stay marked.
 - A2 adds a [platform draft](docs/forge-integration.md#d00-experimental-platform-draft) inside the snapshot. Move and resize a ghost cobblestone floor, check headroom and collisions, and see how many blocks to add. Save one personal draft and scan again after a restart. Planning never places blocks or consumes materials.
