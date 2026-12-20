@@ -2,6 +2,8 @@
 
 ## D00 experiments outside the 0.1 release
 
+- B1 adds an [Apiary Service Cover](docs/forge-integration.md#d00-experimental-apiary-collection) for your single-slot MV Battery Buffer. Collect products into a nearby chest while keeping bees and frames in the Apiary. Collection pauses when the chest cannot accept a stack.
+- S3 adds [confirmed ME orders](docs/forge-integration.md#d00-experimental-me-orders). Calculate your list, review rounded batches and confirm the ready rows together. See which jobs AE2 accepted and which need attention. Reopening the list never resubmits an order.
 - S2 adds [ME planning](docs/forge-integration.md#d00-experimental-me-planning). Sneak-right-click a powered ME Drive with the Configuration Tool to see how much is still missing after pending ME deliveries. The preview shows batch rounding, missing patterns and CPU availability. It uses your saved goals and never sends a crafting order.
 - S1a and S1b add [local stock checks](docs/forge-integration.md#d00-experimental-local-stock) to the Configuration Tool. Sneak-right-click a single chest. Choose a hotbar sample and save its target. See the actual count and shortage for up to three items together, even without a controller. Targets survive a restart. The tool leaves items in place and sends no orders.
 

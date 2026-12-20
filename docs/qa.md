@@ -826,6 +826,18 @@ In the isolated dedicated save run with AE2, require both the S1 marker above an
 
 In a Survival copy with the three saved goals, keep the original chest beside an independent ME Drive. Open [ME planning](forge-integration.md#d00-experimental-me-planning) using the tool. Check the drive coordinates, stock, pattern and CPU states. Change the ME inventory without touching the chest, verify live rounding, then remove power. The window must close. Compare the stopped copy with its backup. These staged supplies and CPU states do not establish a submitted or delivered order.
 
+## D00 S3 ME orders
+
+On an isolated dedicated save with AE2, require the S1 and S2 checks above and `GTIE PASS: ME orders 42/40, two IDs, stale plan, denial, replay and unresolved receipt`. The test installs two 1k CPUs and two processing patterns on a separate drive. It stages stock, materials and power. No processing machine is attached. Verify that revoked edit access and six extra plates invalidate separate previews before submission. Confirm 42 plates and 40 wires together, leave the circuit without a pattern, reject the same revision again and reopen. Expect two distinct standalone IDs, 86/24/12 held and 42/40/0 incoming. A synthetic interrupted intent on the third row must block submission.
+
+In a backed-up client copy, check [the ME controls](forge-integration.md#d00-experimental-me-orders), confirm once, close the client and reopen a copy with an outstanding job. Compare the receipt to the saved CPU, amounts, goals, nearby chest, inventory, network and quest records. Test partial delivery against physical counts and require a fresh review after any withdrawal. A staged input or energy source does not qualify as S4. Keep the authorized, repeated Survival order and its manual baseline separate.
+
+## D00 B1 apiary collection
+
+With Forestry 4.11.40 installed, use the existing dedicated `save` smoke in an isolated world. Require `GTIE PASS: MV apiary cover assembled for 24000 EU, 59+5 combs once for 128 EU, full and denied paused, princess, drone and frame retained`. The MV Assembler receives staged ingredients and EU. Check the lower tier refusal, the unconsumed selector and the single output. Install that cover with the GT placer on a one-slot MV buffer powered by a test battery. The service call uses a fake owner on the server thread.
+
+The [test line](forge-integration.md#d00-experimental-apiary-collection) must retain five combs with the owner record missing, edit rights revoked or room for only four. Free one more space and check the exact stack and energy delta over two calls. Keep a native princess in the breeding slot, a drone among the products and a frame in its own slot. Compare the installed owner, hive, chest and running ME jobs on a stopped backup and its cold copy. In a profile without Forestry check startup and the base network separately. Automated fixture calls do not prove owner login, live poll timing or a natural bee cycle.
+
 ## Network kit
 
 Use the [isolated server settings](#controller-monitoring-cover-cable-and-configuration-tool-smoke-test) and check the loopback port before each launch. Keep the independent single-run checks above. The kit modes run without BetterQuesting.
