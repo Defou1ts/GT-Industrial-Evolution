@@ -192,7 +192,18 @@ M1h supplies two separate production lines from one physical HV Chest Buffer. Us
 3. With no controller selected, right-click the source buffer with the tool. Choose the wire stack. Check the two inlet coordinates. The default shares are equal and leave any odd remainder behind. Enter 2 for A and 3 for B. Approve the split once. One wire remains in the source. Closing cancels.
 4. Right-click each receiving Wiremill separately with the tool and confirm its load. Collect eight fine wires below A and twelve below B.
 
-With two valid receiving sections the tool offers a split only. Both shares must be positive and fit the same plain source stack, up to 64 items total. Both destinations must have room among their first two active stacks. A stale balance, changed owner or unavailable port cancels the whole split. A single adjacent section keeps the existing one- or two-material transfer. There is no recurring order.
+Choose the same source slot for both sections to split one stack. Both shares must be positive and fit the same plain source stack, up to 64 items total. Both destinations must have room among their first two active stacks. A stale balance, changed owner or unavailable port cancels the whole split. A single adjacent section keeps the existing one- or two-material transfer. There is no recurring order.
+
+### Sending different materials to two HV sections
+
+M1i uses the [same three squares](#splitting-one-stack-between-two-hv-sections) and the LV Configuration Tool. The west line will bend steel and the south line will draw copper. Put selector 2 in Bender A and keep selector 1 in the other machines. Enable automatic output into each section's own HV Chest Buffer. Keep the space below the source buffer clear and collect below A and B.
+
+1. Feed two steel ingots and three copper ingots to the source inlet. Approve the Bender and Wiremill load there. Wait for two steel plates and six single copper wires in the source buffer.
+2. With no controller selected, right-click that buffer with the tool. Each inlet has its own list of stacks. Check the coordinates and use the stack buttons to put plates on A and wire on B. Select materials first. Changing a selection resets both quantities. Matching stocks in the receivers take priority in the initial suggestion.
+3. Set A to 2 and B to 3. Check both balances and approve once. Three wires stay at the source. Closing cancels. The two machines still have empty inputs.
+4. Right-click Bender A and approve one cycle. Right-click Wiremill B and approve three. Collect one double steel plate under A and twelve fine copper wires under B.
+
+Both quantities must be positive and total at most 64. Choose two different materials or the same physical slot for an equal or custom split. The two-inlet preview changed, so use matching client and server builds. A changed source or destination balance, insufficient space or revoked access stops both deliveries. GTIE keeps no extra stock and does not repeat the order.
 
 ## NET-002a
 

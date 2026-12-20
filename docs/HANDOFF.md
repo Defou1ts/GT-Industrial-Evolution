@@ -1297,17 +1297,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [5e020cc](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5e020cc1594aab8ab603d4a625d828eaaf2c760e) lets the owner [split one physical stack](forge-integration.md#splitting-one-stack-between-two-hv-sections) between two adjacent HV sections. Both quantities and inlet coordinates are visible. A changed balance, full branch or lost access cancels the entire transfer. Processing needs separate approval. Use matching builds. No new saved fields. M1 and #15 remain open.
 - [GTNH 2.9.0 dedicated + GTNL 0.2.7](qa.md#d00-m1h-two-adjacent-inlets), 19:39–19:42 UTC. Fake owner, supplied items and EU. Three ingots yielded six wires. Two went west, three south, one stayed. The mills delivered eight and twelve fine wires. Invalid requests and replay failed safely. Five saved members matched.
 - Scripted RU dev Survival, 19:42–19:53 UTC. Cancel preserved six wires. A confirmed 1 + 1 survived restart. On matched copies, manual vs GTIE took 10 vs 3 actions to deliver 2 + 2 and 16 vs 7 through both load approvals. Each path delivered 24 fine wires for 38,400 EU. Restore checks matched 487 server and 74 client files.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 58 JUnit tests and both JAR inspections. All 154 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 58 JUnit tests and both JAR inspections. All 154 source and dependency hashes matched. All six checks passed on bf3d6ca, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50672377646) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50672382364).
+
+## D00 M1i · Independent inlet materials · 20 December 2026
+
+- [813b4dc](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/813b4dc2cfee5d2d4ceb30628b09630726f7323a) lets the player [send plates and wire to different sections](forge-integration.md#sending-different-materials-to-two-hv-sections) in one confirmed transfer. Each inlet has its own choice and quantity. A failed check on either side stops both deliveries. Matching builds required for the two-inlet preview. No new saved fields or automatic orders. M1 and #15 remain open.
+- [Full GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1i-separate-materials-for-two-inlets), 20:39–20:42 UTC. Fake owner and supplied resources. Two plates went west, three wires south and three wires stayed behind. Separate orders delivered one double plate and twelve fine wires. Stale stock, capacity, revoked access and replay checks passed. Only the client view changed in the subsequent build.
+- RU dev Survival, 20:44–20:53 UTC. A confirmed plate and wire survived restart. From matched saves, manual vs GTIE took 9 vs 3 actions to receipt and 15 vs 7 through both accepted loads. Both produced one double plate and twelve fine wires for 40,704 test EU. Restore checks matched 483 server and 74 client files.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 58 JUnit tests and both JAR inspections. All 155 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1h · 5e020cc, 19:53 UTC on 20 Dec.** [Cold dev copies](qa.md#d00-m1h-two-adjacent-inlets) preserved 34 nodes and 12 BQ records. Full dedicated startup passed. All 219 shared JARs matched.
-- **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with supplied inputs. Natural sourcing and a matched repeat ME comparison remain open.
-- **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev service error `AuthenticationUnavailableException`. No retry. Check space before full client launch.
+- **M1i · 813b4dc, 20:53 UTC on 20 Dec.** [Cold dev copies](qa.md#d00-m1i-separate-materials-for-two-inlets) kept 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
+- **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and a matched ME repeat remain open.
+- **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev service error `AuthenticationUnavailableException`. No retry. Check disk space before full client launch.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 once the isolated launcher has an authorized session. Verify natural inputs and EU, delivery, withdrawal and repeat orders. Otherwise take M1i (#15). Send plates and wire from one buffer to different adjacent inlets in one confirmed transfer. Recheck both assignments, move neither on failure and keep machine loads separately approved.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1j (#15). Bring two different ingredients from two adjacent producer buffers to a single receiving section in one approved transfer. Require space and permission for both and a separate processing order.
 
 **QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
 
