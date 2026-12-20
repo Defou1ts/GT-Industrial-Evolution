@@ -50,6 +50,7 @@ public final class ControllerSmoke {
     private PatternSmoke patterns;
     private BathSmoke bath;
     private FabricationSmoke pair;
+    private SectionSmoke section;
     private Runnable checkDrive;
     private java.util.function.BooleanSupplier orders, apiary;
     private CoverSmoke cover;
@@ -119,10 +120,12 @@ public final class ControllerSmoke {
             patterns = new PatternSmoke(world, x, y + 66, z);
         }
         if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("Forestry"))
-            apiary = new ApiarySmoke(world, x, y + 50, z);
+            // Keep sky access clear of the GT and ME fixtures even when spawn is at the chunk center.
+            apiary = new ApiarySmoke(world, x, y + 50, (z & ~15) + 3);
         if ("save".equals(mode) && questWorld == null) meter = new LineMeterSmoke(world, x, y + 58, z);
         if ("save".equals(mode) && questWorld == null) bath = new BathSmoke(world, x, y + 72, z);
         if ("save".equals(mode) && questWorld == null) pair = new FabricationSmoke(world, x, y + 78, z);
+        if ("save".equals(mode) && questWorld == null) section = new SectionSmoke(world, x, y + 84, z);
         if (!restore) {
             ItemStack stack = prototype.getStackForm(1);
             require(world.isAirBlock(x, y, z), "empty test position");
@@ -182,6 +185,7 @@ public final class ControllerSmoke {
         if (event.phase == TickEvent.Phase.END && patterns != null && patterns.tick()) patterns = null;
         if (event.phase == TickEvent.Phase.END && bath != null && bath.tick()) bath = null;
         if (event.phase == TickEvent.Phase.END && pair != null && pair.tick()) pair = null;
+        if (event.phase == TickEvent.Phase.END && section != null && section.tick()) section = null;
     }
 
     @SubscribeEvent
@@ -203,6 +207,7 @@ public final class ControllerSmoke {
                 require(patterns == null, "P1 timeout");
                 require(bath == null, "F1 timeout");
                 require(pair == null, "M1a timeout");
+                require(section == null, "M1b timeout");
                 require(orders == null, "ME order calculation timeout");
                 require(apiary == null, "apiary timeout");
                 if (checkDrive != null) checkDrive.run();

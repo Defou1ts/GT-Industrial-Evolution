@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import static gregtech.api.enums.MetaTileEntityIDs.BENDING_MACHINE_HV;
+import static gregtech.api.enums.MetaTileEntityIDs.CHEST_BUFFER_HV;
 import static gregtech.api.enums.MetaTileEntityIDs.WIREMILL_HV;
 import static gregtech.api.recipe.RecipeMaps.benderRecipes;
 import static gregtech.api.recipe.RecipeMaps.wiremillRecipes;
@@ -19,6 +20,7 @@ import com.gtie.forge.FabricationPlan.Lane;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachineWithRecipe;
 import gregtech.api.recipe.RecipeMap;
+import gregtech.common.tileentities.automation.MTEChestBuffer;
 
 /** One manually operated HV cell. The native machines own all processing, power and in-flight storage. */
 final class FabricationPair {
@@ -30,19 +32,22 @@ final class FabricationPair {
     private final BaseMetaTileEntity[] hosts;
     private final MTEBasicMachineWithRecipe[] machines;
     private final ForgeDirection[] ports;
+    private final FabricationOutlet outlet;
     private final long opened;
     private final int slot;
     private boolean spent;
 
-    private static BaseMetaTileEntity neighbor(World world, Pos pos, ForgeDirection dir, int id) {
-        int x = pos.x + dir.offsetX, z = pos.z + dir.offsetZ;
+    private static BaseMetaTileEntity neighbor(World world, Pos pos, int dx, int dz, int id) {
+        int x = pos.x + dx, z = pos.z + dz;
         if ((x >> 4) != (pos.x >> 4) || (z >> 4) != (pos.z >> 4) || !world.blockExists(x, pos.y, z)) return null;
         TileEntity tile = world.getTileEntity(x, pos.y, z);
         if (!(tile instanceof BaseMetaTileEntity)) return null;
         BaseMetaTileEntity host = (BaseMetaTileEntity) tile;
         return host.getMetaTileID() == id && host.getMetaTileEntity() != null
             && host.getMetaTileEntity()
-                .getClass() == MTEBasicMachineWithRecipe.class ? host : null;
+                .getClass() == (id == CHEST_BUFFER_HV.ID ? MTEChestBuffer.class : MTEBasicMachineWithRecipe.class)
+                    ? host
+                    : null;
     }
 
     static FabricationPair bind(EntityPlayer player, Pos pos, TileEntity tile) {
@@ -54,18 +59,33 @@ final class FabricationPair {
         FabricationPair found = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if (side.offsetY != 0) continue;
-            BaseMetaTileEntity bend = neighbor(world, pos, side, BENDING_MACHINE_HV.ID);
+            BaseMetaTileEntity bend = neighbor(world, pos, side.offsetX, side.offsetZ, BENDING_MACHINE_HV.ID);
             if (bend == null) continue;
-            BaseMetaTileEntity wire = neighbor(world, pos, side.getOpposite(), WIREMILL_HV.ID);
-            if (wire == null) continue;
-            if (found != null) return null;
-            found = new FabricationPair(player, pos, (TileEntityChest) tile, bend, wire, side);
+            for (ForgeDirection other : ForgeDirection.VALID_DIRECTIONS) {
+                if (other.offsetY != 0 || other == side) continue;
+                BaseMetaTileEntity wire = neighbor(world, pos, other.offsetX, other.offsetZ, WIREMILL_HV.ID);
+                if (wire == null) continue;
+                FabricationOutlet outlet = null;
+                if (other != side.getOpposite()) {
+                    BaseMetaTileEntity corner = neighbor(
+                        world,
+                        pos,
+                        side.offsetX + other.offsetX,
+                        side.offsetZ + other.offsetZ,
+                        CHEST_BUFFER_HV.ID);
+                    if (corner == null) continue;
+                    outlet = new FabricationOutlet(corner);
+                }
+                if (found != null) return null;
+                found = new FabricationPair(player, pos, (TileEntityChest) tile, bend, wire, side, other, outlet);
+            }
         }
         return found;
     }
 
     private FabricationPair(EntityPlayer player, Pos pos, TileEntityChest buffer, BaseMetaTileEntity bend,
-        BaseMetaTileEntity wire, ForgeDirection side) {
+        BaseMetaTileEntity wire, ForgeDirection side, ForgeDirection other, FabricationOutlet outlet) {
+        this.outlet = outlet;
         this.owner = player;
         this.world = player.worldObj;
         this.pos = pos;
@@ -73,7 +93,7 @@ final class FabricationPair {
         hosts = new BaseMetaTileEntity[] { bend, wire };
         machines = new MTEBasicMachineWithRecipe[] { (MTEBasicMachineWithRecipe) bend.getMetaTileEntity(),
             (MTEBasicMachineWithRecipe) wire.getMetaTileEntity() };
-        ports = new ForgeDirection[] { side.getOpposite(), side };
+        ports = new ForgeDirection[] { side.getOpposite(), other.getOpposite() };
         opened = world.getTotalWorldTime();
         slot = player.inventory.currentItem;
     }
@@ -121,17 +141,25 @@ final class FabricationPair {
                     .equals(host.getOwnerUuid())
                 || !host.isUseableByPlayer(player)) return false;
         }
-        return true;
+        return outlet == null || accessible(
+            outlet.host,
+            pos.x - ports[0].offsetX - ports[1].offsetX,
+            pos.z - ports[0].offsetZ - ports[1].offsetZ) && outlet.ready(player);
     }
 
-    private Lane lane(int i) {
+    boolean section() {
+        return outlet != null;
+    }
+
+    private Lane lane(int i, int source) {
         BaseMetaTileEntity host = hosts[i];
         MTEBasicMachineWithRecipe machine = machines[i];
         RecipeMap<?> map = i == 0 ? benderRecipes : wiremillRecipes;
         ForgeDirection port = ports[i];
         int selector = BendingRecipe.selector(machine);
-        if (selector < 1 || host.getFrontFacing() != port
-            || machine.doesAutoOutput()
+        ForgeDirection output = section() ? ports[1 - i].getOpposite() : port;
+        if (selector < 1 || host.getFrontFacing() != output
+            || machine.doesAutoOutput() != section()
             || !host.isAllowedToWork()
             || machine.getRecipeMap() != map
             || machine.mMaxProgresstime != 0
@@ -146,15 +174,24 @@ final class FabricationPair {
             || machine.getStackInSlot(machine.getInputSlot()) != null
             || machine.getStackInSlot(machine.getInputSlot() + 1) != null) return null;
         ItemStack finished = machine.getStackInSlot(machine.getOutputSlot());
-        ItemStack stored = buffer.getStackInSlot(i + 2);
+        if (section() && finished != null) return null;
+        ItemStack stored = section() ? null : buffer.getStackInSlot(i + 2);
         if (stored != null && !BendingRecipe.plain(stored)) return null;
         if (finished != null && (!BendingRecipe.plain(finished)
             || !host.canExtractItem(machine.getOutputSlot(), finished.copy(), port.ordinal()))) return null;
-        ItemStack feed = buffer.getStackInSlot(i);
+        ItemStack feed = buffer.getStackInSlot(source);
         if (feed == null) return new Lane(selector, null, null, 0, 0, finished, stored);
         PatternPage.Row row = BendingRecipe.preview(host, port, feed, selector, map, 512);
-        if (row.state != PatternPage.State.READY
-            || !host.canInsertItem(machine.getInputSlot(), feed.copy(), port.ordinal())) return null;
+        if (row.state != PatternPage.State.READY) return null;
+        if (section()) {
+            int count = FabricationPlan
+                .batch(feed.stackSize, row.input.stackSize, row.output.stackSize, row.output.getMaxStackSize());
+            if (count == 0 || !host.canExtractItem(machine.getOutputSlot(), row.output.copy(), output.ordinal()))
+                return null;
+            feed = feed.copy();
+            feed.stackSize = count;
+        }
+        if (!host.canInsertItem(machine.getInputSlot(), feed.copy(), port.ordinal())) return null;
         int count = FabricationPlan
             .outputCount(feed.stackSize, row.input.stackSize, row.output.stackSize, row.output.getMaxStackSize());
         if (count == 0) return null;
@@ -165,19 +202,43 @@ final class FabricationPair {
 
     FabricationPlan preview() {
         if (!valid(owner)) return null;
+        if (!section()) return route(0, 1);
+        int first = -1;
+        for (int slot = 0; slot < buffer.getSizeInventory(); slot++) {
+            if (buffer.getStackInSlot(slot) == null) continue;
+            if (first < 0) first = slot;
+            else {
+                // Only inspect the first two stacks. Try both assignments, never skip an unsupported lot.
+                FabricationPlan direct = route(first, slot);
+                FabricationPlan reverse = route(slot, first);
+                if (direct == null) return reverse;
+                if (!ItemStack.areItemStacksEqual(buffer.getStackInSlot(first), buffer.getStackInSlot(slot)))
+                    direct.alternate = reverse;
+                return direct;
+            }
+        }
+        return null;
+    }
+
+    private FabricationPlan route(int bend, int wire) {
         FabricationPlan plan = new FabricationPlan(pos);
         for (int i = 0; i < 2; i++) {
-            Lane row = lane(i);
+            int source = i == 0 ? bend : wire;
+            Lane row = lane(i, source);
             if (row == null || !row.fits()) return null;
             plan.lanes[i] = row;
+            if (section()) plan.source(i, source, buffer.getStackInSlot(source).stackSize);
         }
+        if (section() && !outlet.accepts(plan, ports)) return null;
         return plan.inputs() + plan.returns() > 0 ? plan : null;
     }
 
     boolean confirm(FabricationPlan shown) {
         if (spent) return false;
         try {
-            if (shown == null || !shown.same(preview())) return false;
+            FabricationPlan current = preview();
+            if (shown == null || current == null || !shown.same(current) && !shown.same(current.alternate))
+                return false;
             buffer.markDirty();
             for (BaseMetaTileEntity host : hosts) host.markDirty();
             boolean complete = false;
@@ -206,7 +267,7 @@ final class FabricationPair {
                 buffer.setInventorySlotContents(i + 2, forward ? row.collected() : ItemStack.copyItemStack(row.stored));
             }
             if (row.feed != null) {
-                buffer.setInventorySlotContents(i, forward ? null : row.feed.copy());
+                buffer.setInventorySlotContents(plan.slot(i), plan.remaining(i, forward));
                 hosts[i].setInventorySlotContents(machine.getInputSlot(), forward ? row.feed.copy() : null);
             }
         }
@@ -216,8 +277,9 @@ final class FabricationPair {
         for (int i = 0; i < 2; i++) {
             Lane row = plan.lanes[i];
             MTEBasicMachineWithRecipe machine = machines[i];
-            if (buffer.getStackInSlot(i) != null || machine.getStackInSlot(machine.getOutputSlot()) != null
-                || !ItemStack.areItemStacksEqual(buffer.getStackInSlot(i + 2), row.collected())
+            if (!ItemStack.areItemStacksEqual(buffer.getStackInSlot(plan.slot(i)), plan.remaining(i, true))
+                || machine.getStackInSlot(machine.getOutputSlot()) != null
+                || !section() && !ItemStack.areItemStacksEqual(buffer.getStackInSlot(i + 2), row.collected())
                 || !ItemStack.areItemStacksEqual(machine.getStackInSlot(machine.getInputSlot()), row.feed))
                 return false;
         }

@@ -24,6 +24,16 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void meteredLoadsLeaveWholeCycleRemaindersAndRespectItemLimits() {
+        assertEquals(16, FabricationPlan.batch(64, 1, 4, 64));
+        assertEquals(4, FabricationPlan.batch(64, 1, 4, 16));
+        assertEquals(6, FabricationPlan.batch(8, 3, 1, 64));
+        assertEquals(0, FabricationPlan.batch(2, 3, 1, 64));
+        assertEquals(0, FabricationPlan.batch(64, 1, 65, 64));
+        assertEquals(0, FabricationPlan.batch(64, Integer.MAX_VALUE, 1, 64));
+    }
+
+    @Test
     public void rejectTruncatedOrEmptyPair() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

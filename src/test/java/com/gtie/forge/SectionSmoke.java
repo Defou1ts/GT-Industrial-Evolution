@@ -1,0 +1,221 @@
+package com.gtie.forge;
+
+import static net.minecraftforge.common.util.ForgeDirection.EAST;
+import static net.minecraftforge.common.util.ForgeDirection.SOUTH;
+import static net.minecraftforge.common.util.ForgeDirection.UP;
+
+import java.util.UUID;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.world.WorldServer;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+import gregtech.api.enums.ItemList;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.util.GTUtility;
+import io.netty.buffer.Unpooled;
+
+/** Physical comparison. Hopper → machines → HV chest buffers → collectors. Only the square has a shared inlet. */
+final class SectionSmoke {
+
+    private static final int CHARGE = 32768;
+    private final WorldServer world;
+    private final Pos pos;
+    private final ToolSmoke.Tester player;
+    private final TileEntityChest inlet;
+    private final BaseMetaTileEntity outlet;
+    private final MTEBasicMachine[] machines = new MTEBasicMachine[4];
+    private final IInventory[] collectors = new IInventory[3];
+    private int ticks;
+    private boolean overlap;
+
+    static BaseMetaTileEntity buffer(WorldServer world, EntityPlayerMP player, int x, int y, int z) {
+        ItemStack item = ItemList.Automation_ChestBuffer_HV.get(1);
+        require(
+            world.isAirBlock(x, y, z)
+                && ((ItemBlock) item.getItem()).placeBlockAt(item, player, world, x, y, z, 1, .5f, .5f, .5f, 0),
+            "HV buffer");
+        BaseMetaTileEntity tile = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
+        tile.setFrontFacing(UP);
+        return tile;
+    }
+
+    static IInventory place(WorldServer world, int x, int y, int z, boolean hopper) {
+        require(
+            world.isAirBlock(x, y, z) && world.setBlock(x, y, z, hopper ? Blocks.hopper : Blocks.chest, 0, 3),
+            "port");
+        return (IInventory) world.getTileEntity(x, y, z);
+    }
+
+    static void supply(IInventory hopper) {
+        // Wire arrives first. The ordinary straight pair would send it to the bender.
+        hopper.setInventorySlotContents(0, FabricationSmoke.input(1));
+        hopper.setInventorySlotContents(1, FabricationSmoke.input(0));
+        hopper.markDirty();
+    }
+
+    static BaseMetaTileEntity install(WorldServer world, EntityPlayerMP owner, int x, int y, int z,
+        MTEBasicMachine[] machines) {
+        place(world, x, y, z, false);
+        machines[0] = FabricationSmoke.install(world, owner, x - 1, y, z, 0);
+        machines[1] = FabricationSmoke.install(world, owner, x, y, z + 1, 1);
+        require(machines[1].setMainFacing(EAST), "wiremill face");
+        machines[0].getBaseMetaTileEntity()
+            .setFrontFacing(SOUTH);
+        machines[0].mItemTransfer = machines[1].mItemTransfer = true;
+        BaseMetaTileEntity out = buffer(world, owner, x - 1, y, z + 1);
+        place(world, x - 1, y - 1, z + 1, false);
+        supply(place(world, x, y + 1, z, true));
+        return out;
+    }
+
+    SectionSmoke(WorldServer world, int x, int y, int z) {
+        this.world = world;
+        x = (x & ~15) + 7;
+        z = (z & ~15) + 7;
+        pos = new Pos(world.provider.dimensionId, x, y, z);
+        player = new ToolSmoke.Tester(world, "M1b");
+        player.setPosition(x + .5, y, z - 1.5);
+        outlet = install(world, player, x, y, z, machines);
+        inlet = (TileEntityChest) world.getTileEntity(x, y, z);
+        collectors[0] = (IInventory) world.getTileEntity(x - 1, y - 1, z + 1);
+        for (int i = 0; i < 2; i++) {
+            int a = x + 6 * i - 3;
+            machines[i + 2] = FabricationSmoke.install(world, player, a, y, z + 4, i);
+            machines[i + 2].mItemTransfer = true;
+            buffer(world, player, a + 1 - 2 * i, y, z + 4);
+            collectors[i + 1] = place(world, a + 1 - 2 * i, y - 1, z + 4, false);
+            place(world, a, y + 1, z + 4, true).setInventorySlotContents(0, FabricationSmoke.input(i));
+        }
+    }
+
+    private FabricationPair pair() {
+        FabricationPair pair = FabricationPair.bind(player, pos, inlet);
+        require(pair != null && pair.section() && pair.valid(player), "binding");
+        return pair;
+    }
+
+    private void start() {
+        FabricationPair offer = pair();
+        FabricationPlan first = offer.preview();
+        require(first != null, "no route through empty outlet");
+        require(first.alternate != null && first.slot(0) == 0, "two legal recipe assignments");
+        require(first.lanes[0].forecast.stackSize == 4 && first.lanes[1].forecast.stackSize == 4, "alternate products");
+        FabricationPlan plan = first.alternate;
+        require(
+            plan != null && plan.section() && plan.inputs() == 4 && plan.slot(0) == 1 && plan.slot(1) == 0,
+            "hopper route");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            first.write(packet);
+            int length = packet.writerIndex();
+            FabricationPlan received = FabricationPlan.read(packet, player.dimension);
+            require(first.same(received) && plan.same(received.alternate), "both assignments roundtrip");
+            packet.setIndex(0, length - 4);
+            require(FabricationPlan.read(packet, player.dimension) == null, "missing route");
+            packet.setIndex(0, length);
+            packet.setByte(length - 2, plan.slot(0));
+            require(FabricationPlan.read(packet, player.dimension) == null, "one source twice");
+        } finally {
+            packet.release();
+        }
+        FabricationPair denied = pair();
+        outlet.setOwnerUuid(UUID.randomUUID());
+        require(!denied.confirm(plan), "revoked outlet");
+        outlet.setOwnerUuid(player.getUniqueID());
+        FabricationPair stale = pair();
+        machines[1].mItemTransfer = false;
+        require(!stale.confirm(plan), "auto output changed");
+        machines[1].mItemTransfer = true;
+        FabricationPair full = pair();
+        for (int i = 0; i < 26; i++) outlet.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        require(!full.confirm(plan), "cannot share last slot");
+        for (int i = 0; i < 26; i++) outlet.setInventorySlotContents(i, null);
+        FabricationPair changed = pair();
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(20, FabricationSmoke.input(1)));
+        FabricationPlan partial = pair().preview().alternate;
+        require(
+            partial != null && partial.lanes[1].feed.stackSize == 16 && partial.remaining(1, true).stackSize == 4,
+            "bounded lot");
+        require(!changed.confirm(plan), "stale wire");
+        inlet.setInventorySlotContents(0, FabricationSmoke.input(1));
+        for (int i = 0; i < 2; i++) {
+            require(
+                ItemStack.areItemStacksEqual(inlet.getStackInSlot(1 - i), FabricationSmoke.input(i))
+                    && machines[i].getStackInSlot(machines[i].getInputSlot()) == null,
+                "no debit");
+            require(ItemStack.areItemStacksEqual(plan.lanes[i].forecast, FabricationSmoke.output(i)), "forecast");
+            require(
+                ItemStack.areItemStacksEqual(
+                    machines[i + 2].getStackInSlot(machines[i + 2].getInputSlot()),
+                    FabricationSmoke.input(i)),
+                "reference hopper");
+        }
+        require(offer.confirm(plan) && !offer.confirm(plan), "one approval");
+        for (MTEBasicMachine m : machines)
+            require(((BaseMetaTileEntity) m.getBaseMetaTileEntity()).setStoredEU(CHARGE), "charge");
+    }
+
+    static int count(IInventory chest, ItemStack type) {
+        int count = 0;
+        for (int i = 0; i < chest.getSizeInventory(); i++) {
+            ItemStack stack = chest.getStackInSlot(i);
+            if (stack != null && (type == null || type.isItemEqual(stack))) count += stack.stackSize;
+        }
+        return count;
+    }
+
+    boolean tick() {
+        if (++ticks < 60) return false;
+        if (ticks == 60) {
+            start();
+            return false;
+        }
+        if (machines[0].mMaxProgresstime > 0 && machines[1].mMaxProgresstime > 0) overlap = true;
+        if (count(collectors[0], null) < 10 || count(collectors[1], null) + count(collectors[2], null) < 10)
+            return false;
+        require(
+            overlap && count(inlet, null) == 0 && count(outlet, null) == 0 && count(collectors[0], null) == 10,
+            "conservation");
+        long[] eu = new long[2];
+        for (int i = 0; i < 2; i++) {
+            ItemStack expected = FabricationSmoke.output(i);
+            require(
+                count(collectors[0], expected) == expected.stackSize
+                    && count(collectors[i + 1], expected) == expected.stackSize
+                    && count(collectors[i + 1], null) == expected.stackSize,
+                "collector parity");
+            eu[i] = CHARGE - machines[i].getBaseMetaTileEntity()
+                .getStoredEU();
+            require(
+                eu[i] > 0 && eu[i] == CHARGE - machines[i + 2].getBaseMetaTileEntity()
+                    .getStoredEU(),
+                "energy parity");
+        }
+        for (MTEBasicMachine machine : machines) require(
+            machine.getStackInSlot(machine.getInputSlot()) == null
+                && machine.getStackInSlot(machine.getOutputSlot()) == null
+                && machine.mMaxProgresstime == 0,
+            "empty machines");
+        System.out.println(
+            "GTIE PASS: M1b one mixed hopper and collector vs two each, 2 plates and 8 fine wire, revoked, stale, full, replay, EU "
+                + eu[0]
+                + "+"
+                + eu[1]
+                + " collector ticks "
+                + (ticks - 60));
+        return true;
+    }
+
+    private static void require(boolean ok, String reason) {
+        if (!ok) throw new AssertionError("GTIE M1b " + reason);
+    }
+}

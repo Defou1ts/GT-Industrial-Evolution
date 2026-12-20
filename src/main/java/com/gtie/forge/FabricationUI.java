@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -62,7 +63,8 @@ final class FabricationUI implements UIFactory<GuiData> {
             } catch (RuntimeException unavailable) {
                 page = null;
             }
-            if (page == null) ServerInteractionItem.tell(player, "gtie.pair.unavailable");
+            if (page == null)
+                ServerInteractionItem.tell(player, offer.section() ? "gtie.pair.setup" : "gtie.pair.unavailable");
             else GuiManager.open(
                 this,
                 new Display(
@@ -130,6 +132,7 @@ final class FabricationUI implements UIFactory<GuiData> {
 
         private final Display display;
         private final AtomicBoolean submitted = new AtomicBoolean();
+        private final AtomicReference<FabricationPlan> chosen = new AtomicReference<>();
         private boolean processed;
 
         Sync(Display display) {
@@ -139,29 +142,34 @@ final class FabricationUI implements UIFactory<GuiData> {
 
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
-            if (id == 1 && display.source != null
+            if ((id == 1 || id == 2) && display.source != null
                 && display.page != null
                 && buffer.readableBytes() == 8
-                && buffer.readLong() == display.revision) submitted.set(true);
+                && buffer.readLong() == display.revision) {
+                FabricationPlan choice = id == 1 ? display.page : display.page.alternate;
+                if (choice != null) chosen.compareAndSet(null, choice);
+            }
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
             EntityPlayer player = display.getPlayer();
-            if (!submitted.get() || processed
+            FabricationPlan choice = chosen.get();
+            if (choice == null || processed
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
-            if (INSTANCE.canInteractWith(player, display) && display.source.confirm(display.page))
-                ServerInteractionItem.tell(player, "gtie.pair.result", display.page.returns(), display.page.inputs());
-            else ServerInteractionItem.tell(player, "gtie.pair.stale");
+            if (!INSTANCE.canInteractWith(player, display) || !display.source.confirm(choice))
+                ServerInteractionItem.tell(player, "gtie.pair.stale");
+            else if (choice.section()) ServerInteractionItem.tell(player, "gtie.pair.loaded", choice.inputs());
+            else ServerInteractionItem.tell(player, "gtie.pair.result", choice.returns(), choice.inputs());
             // source.valid() expires after one attempt. Vanilla closes the container on its next tick.
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm() {
+        boolean confirm(boolean alternate) {
             if (!submitted.compareAndSet(false, true)) return false;
-            syncToServer(1, buf -> buf.writeLong(display.revision));
+            syncToServer(alternate ? 2 : 1, buf -> buf.writeLong(display.revision));
             return true;
         }
 
