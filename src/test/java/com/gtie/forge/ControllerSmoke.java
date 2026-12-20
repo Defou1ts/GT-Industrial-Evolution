@@ -47,6 +47,7 @@ public final class ControllerSmoke {
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
     private LineMeterSmoke meter;
+    private PatternSmoke patterns;
     private Runnable checkDrive;
     private java.util.function.BooleanSupplier orders, apiary;
     private CoverSmoke cover;
@@ -113,6 +114,7 @@ public final class ControllerSmoke {
             && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")) {
             MeStockSmoke.place(world, x, y + 38, z);
             orders = new MeOrderSmoke(world, x, y + 44, z);
+            patterns = new PatternSmoke(world, x, y + 66, z);
         }
         if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("Forestry"))
             apiary = new ApiarySmoke(world, x, y + 50, z);
@@ -173,6 +175,7 @@ public final class ControllerSmoke {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void meterTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && meter != null && meter.tick()) meter = null;
+        if (event.phase == TickEvent.Phase.END && patterns != null && patterns.tick()) patterns = null;
     }
 
     @SubscribeEvent
@@ -191,6 +194,7 @@ public final class ControllerSmoke {
             if (orders != null && orders.getAsBoolean()) orders = null;
             if (recovery.tick()) {
                 require(meter == null, "E1 meter timeout");
+                require(patterns == null, "P1 timeout");
                 require(orders == null, "ME order calculation timeout");
                 require(apiary == null, "apiary timeout");
                 if (checkDrive != null) checkDrive.run();

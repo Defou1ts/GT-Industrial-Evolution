@@ -1,0 +1,66 @@
+package com.gtie.forge;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import net.minecraft.network.PacketBuffer;
+
+import org.junit.Test;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.PatternPage.Row;
+import com.gtie.forge.PatternPage.State;
+
+import io.netty.buffer.Unpooled;
+
+public final class PatternPageTest {
+
+    private static PatternPage page(int x, int selector, int blanks) {
+        PatternPage page = new PatternPage(new Pos(0, x, 70, -4), selector, blanks);
+        for (int i = 0; i < page.rows.length; i++) page.rows[i] = new Row(null, null, 0, 0, State.EMPTY, -1);
+        return page;
+    }
+
+    @Test
+    public void reviewIncludesTargetCircuitStockAndEveryRow() {
+        PatternPage a = page(8, 1, 4);
+        assertTrue(a.same(page(8, 1, 4)));
+        assertFalse(a.same(page(9, 1, 4)));
+        assertFalse(a.same(page(8, 2, 4)));
+        assertFalse(a.same(page(8, 1, 5)));
+        PatternPage b = page(8, 1, 4);
+        b.rows[2] = b.rows[2].with(State.UNSUPPORTED, -1);
+        assertFalse(a.same(b));
+    }
+
+    @Test
+    public void rejectMalformedAndPartialQuotes() {
+        PatternPage a = page(8, 1, 4);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            a.write(buf);
+            int bytes = buf.readableBytes();
+            assertTrue(a.same(PatternPage.read(buf, 0)));
+            for (int n = 0; n < bytes; n++) {
+                buf.setIndex(0, n);
+                assertNull(PatternPage.read(buf, 0));
+            }
+            buf.setIndex(0, bytes);
+            buf.writeByte(1);
+            assertNull(PatternPage.read(buf, 0));
+            for (int offset : new int[] { 12, 13, 14, 15, 16, 20 }) {
+                buf.clear();
+                a.write(buf);
+                buf.setByte(offset, 99);
+                assertNull(PatternPage.read(buf, 0));
+            }
+            buf.clear();
+            a.rows[1] = a.rows[1].with(State.READY, 0);
+            a.write(buf);
+            assertNull(PatternPage.read(buf, 0));
+        } finally {
+            buf.release();
+        }
+    }
+}

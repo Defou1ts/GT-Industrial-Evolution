@@ -339,6 +339,12 @@ public final class ConfigurationTool extends ServerInteractionItem {
         float hitZ) {
         if (SurveyUI.INSTANCE.select((EntityPlayerMP) player, pos)) return true;
         TileEntity tile = world.getTileEntity(pos.x, pos.y, pos.z);
+        if (player.isSneaking() && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")
+            && BendingPatterns.supported(tile)) {
+            sessions.remove(player);
+            PatternUI.INSTANCE.open((EntityPlayerMP) player, pos, tile);
+            return true;
+        }
         if (player.isSneaking() && tile instanceof BaseMetaPipeEntity
             && ((BaseMetaPipeEntity) tile).getMetaTileEntity() instanceof MTECable)
             return MvLineMeter.start((EntityPlayerMP) player, pos, (BaseMetaPipeEntity) tile);
