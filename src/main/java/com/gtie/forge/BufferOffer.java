@@ -13,7 +13,8 @@ final class BufferOffer {
 
     static final int SLOTS = 27;
     static final int BATCH = 64;
-    final Pos target, branch;
+    // A second list names either another inlet or, with firstSource present, the other buffer.
+    final Pos target, branch, firstSource;
     final boolean emptyInlet;
     final List<Row> rows = new ArrayList<>();
     final List<Row> branchRows = new ArrayList<>();
@@ -23,9 +24,26 @@ final class BufferOffer {
     }
 
     BufferOffer(Pos target, boolean emptyInlet, Pos branch) {
+        this(target, emptyInlet, branch, null);
+    }
+
+    BufferOffer(Pos target, boolean emptyInlet, Pos branch, Pos firstSource) {
+        this.firstSource = firstSource;
         this.branch = branch;
         this.emptyInlet = emptyInlet;
         this.target = target;
+    }
+
+    boolean gathering() {
+        return firstSource != null;
+    }
+
+    boolean splitsStack(Selection selection) {
+        return selection.second != null && sameSlot(selection.row, selection.second);
+    }
+
+    private boolean sameSlot(Row first, Row second) {
+        return !gathering() && first.from == second.from;
     }
 
     static final class Row {
@@ -71,10 +89,6 @@ final class BufferOffer {
             this.extra = extra;
         }
 
-        boolean shared() {
-            return second != null && row.from == second.from;
-        }
-
         int total() {
             return count + extra;
         }
@@ -82,7 +96,7 @@ final class BufferOffer {
 
     // The single-row quotes both name slot zero on an empty inlet. Reserve slot one for the second material.
     int secondSlot(Row first, Row second) {
-        if (first.from == second.from || first.stack.isItemEqual(second.stack)) return -1;
+        if (sameSlot(first, second) || first.stack.isItemEqual(second.stack)) return -1;
         if (first.to != second.to) return second.to;
         return emptyInlet && first.to == 0 && first.stored == 0 && second.stored == 0 ? 1 : -1;
     }
@@ -98,7 +112,7 @@ final class BufferOffer {
         Selection result = null;
         for (Row a : rows) {
             for (Row b : branchRows) {
-                int score = (a.stored > 0 ? 2 : 0) + (b.stored > 0 ? 2 : 0) + (a.from == b.from ? 0 : 1);
+                int score = (a.stored > 0 ? 2 : 0) + (b.stored > 0 ? 2 : 0) + (sameSlot(a, b) ? 0 : 1);
                 if (score <= best) continue;
                 Selection choice = quantities(a, b);
                 if (accepts(choice)) {
@@ -110,8 +124,8 @@ final class BufferOffer {
         return result;
     }
 
-    static Selection quantities(Row a, Row b) {
-        if (a.from == b.from) {
+    Selection quantities(Row a, Row b) {
+        if (sameSlot(a, b)) {
             int share = Math.min(a.stack.stackSize / 2, Math.min(a.limit(), b.limit()));
             return new Selection(a, share, b, share);
         }
@@ -125,14 +139,18 @@ final class BufferOffer {
         if (choice.extra <= 0 || choice.extra > choice.second.limit() || choice.total() > BATCH) return false;
         if (branch == null) return rows.contains(choice.second) && secondSlot(choice.row, choice.second) >= 0;
         if (!branchRows.contains(choice.second)) return false;
-        if (choice.shared()) return ItemStack.areItemStacksEqual(choice.row.stack, choice.second.stack)
+        if (gathering()) return secondSlot(choice.row, choice.second) >= 0;
+        if (splitsStack(choice)) return ItemStack.areItemStacksEqual(choice.row.stack, choice.second.stack)
             && choice.total() <= choice.row.stack.stackSize;
         return !choice.row.stack.isItemEqual(choice.second.stack);
     }
 
     Selection request(int id, long revision, PacketBuffer packet) {
         // IDs 1/2 target one inlet. ID 3 splits a stack. ID 4 assigns different materials to separate inlets.
-        if (branch == null ? id != 1 && id != 2 : id != 3 && id != 4) return null;
+        // ID 5 collects one stack per buffer. Never interpret a split or a single debit as a collection.
+        if (gathering()) {
+            if (id != 5) return null;
+        } else if (branch == null ? id != 1 && id != 2 : id != 3 && id != 4) return null;
         int length = id == 1 ? 10 : id == 3 ? 11 : 12;
         if (packet.readableBytes() != length || packet.readLong() != revision) return null;
         int index = packet.readUnsignedByte(), count = packet.readUnsignedByte();
@@ -142,9 +160,9 @@ final class BufferOffer {
         if (id == 1) choice = new Selection(first, count);
         else if (id == 3) choice = new Selection(first, count, sameSource(first), packet.readUnsignedByte());
         else {
-            List<Row> options = id == 4 ? branchRows : rows;
+            List<Row> options = branch == null ? rows : branchRows;
             int other = packet.readUnsignedByte();
-            if (other >= options.size() || first.from == options.get(other).from) return null;
+            if (other >= options.size() || sameSlot(first, options.get(other))) return null;
             choice = new Selection(first, count, options.get(other), packet.readUnsignedByte());
         }
         return accepts(choice) ? choice : null;
@@ -156,8 +174,12 @@ final class BufferOffer {
             .writeInt(target.z)
             .writeBoolean(emptyInlet);
         // Single-inlet pages retain their encoding. Two inlets can expose different slots on different faces.
-        if (branch != null) packet.writeByte(255)
-            .writeInt(branch.x)
+        if (gathering()) packet.writeByte(254)
+            .writeInt(firstSource.x)
+            .writeInt(firstSource.y)
+            .writeInt(firstSource.z);
+        else if (branch != null) packet.writeByte(255);
+        if (branch != null) packet.writeInt(branch.x)
             .writeInt(branch.y)
             .writeInt(branch.z);
         writeRows(packet, rows);
@@ -189,22 +211,31 @@ final class BufferOffer {
         return true;
     }
 
+    private static boolean adjacent(Pos a, Pos b) {
+        return a.y == b.y && (a.x >> 4) == (b.x >> 4)
+            && (a.z >> 4) == (b.z >> 4)
+            && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) == 1;
+    }
+
     static BufferOffer read(PacketBuffer packet, int dimension) {
         try {
             Pos target = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
             boolean empty = packet.readBoolean();
             int length = packet.readUnsignedByte();
-            Pos branch = null;
-            if (length == 255) {
+            Pos branch = null, first = null;
+            if (length == 254 || length == 255) {
+                if (length == 254) first = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
                 branch = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
                 if (branch.equals(target) || branch.y != target.y) return null;
+                if (first != null && (first.equals(branch) || !adjacent(first, target) || !adjacent(branch, target)))
+                    return null;
                 length = packet.readUnsignedByte();
             }
-            BufferOffer page = new BufferOffer(target, empty, branch);
+            BufferOffer page = new BufferOffer(target, empty, branch, first);
             if (!readRows(packet, length, page.rows)) return null;
             if (branch != null) {
                 if (!readRows(packet, packet.readUnsignedByte(), page.branchRows)) return null;
-                for (Row row : page.rows) {
+                if (!page.gathering()) for (Row row : page.rows) {
                     Row same = page.sameSource(row);
                     if (same != null && !ItemStack.areItemStacksEqual(row.stack, same.stack)) return null;
                 }

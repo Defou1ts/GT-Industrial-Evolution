@@ -29,7 +29,7 @@ public abstract class ServerInteractionItem extends Item {
     @SideOnly(Side.CLIENT)
     public void addInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean advanced) {
         String key = getUnlocalizedName(stack) + ".guide.";
-        int count = this == GtieMod.configurationTool ? 12 : 4;
+        int count = this == GtieMod.configurationTool ? 13 : 4;
         for (int i = 1; i <= count; i++) lines.add(I18n.format(key + i));
     }
 

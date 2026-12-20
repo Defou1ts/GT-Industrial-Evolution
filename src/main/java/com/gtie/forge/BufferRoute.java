@@ -18,13 +18,14 @@ import com.gtie.forge.BufferOffer.Selection;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 
-/** One approved side extraction from a square's HV buffer into one or two adjacent inlets. */
+/** One approval covers at most two physical paths through adjacent HV sections. */
 final class BufferRoute {
 
     private final EntityPlayer owner;
     private final FabricationPair source;
     private final Inlet primary, branch;
     private final BaseMetaTileEntity outlet;
+    private final BufferRoute partner;
     private BufferOffer page;
     private boolean spent;
 
@@ -59,7 +60,29 @@ final class BufferRoute {
             }
         }
         if (source == null || primary == null) return null;
-        return new BufferRoute(player, source, (BaseMetaTileEntity) tile, primary, branch);
+        return new BufferRoute(player, source, (BaseMetaTileEntity) tile, primary, branch, null);
+    }
+
+    static BufferRoute gather(EntityPlayer player, Pos pos, TileEntity tile) {
+        World world = player.worldObj;
+        if (!(tile instanceof TileEntityChest) || world.isRemote || pos.dimension != player.dimension) return null;
+        BufferRoute first = null, second = null;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (side.offsetY != 0) continue;
+            int x = pos.x + side.offsetX, z = pos.z + side.offsetZ;
+            if ((x >> 4) != (pos.x >> 4) || (z >> 4) != (pos.z >> 4) || !world.blockExists(x, pos.y, z)) continue;
+            BufferRoute route = bind(player, new Pos(pos.dimension, x, pos.y, z), world.getTileEntity(x, pos.y, z));
+            if (route == null || route.primary.chest != tile || route.branch != null) continue;
+            if (first == null) first = route;
+            else if (second == null) second = route;
+            else return null;
+        }
+        if (second == null || first.outlet == second.outlet) return null;
+        return new BufferRoute(player, first.source, first.outlet, first.primary, null, second);
+    }
+
+    private Pos address() {
+        return new Pos(primary.pos.dimension, outlet.xCoord, outlet.yCoord, outlet.zCoord);
     }
 
     private static final class Inlet {
@@ -79,7 +102,8 @@ final class BufferRoute {
     }
 
     private BufferRoute(EntityPlayer owner, FabricationPair source, BaseMetaTileEntity outlet, Inlet primary,
-        Inlet branch) {
+        Inlet branch, BufferRoute partner) {
+        this.partner = partner;
         this.owner = owner;
         this.source = source;
         this.outlet = outlet;
@@ -90,7 +114,8 @@ final class BufferRoute {
     boolean valid(EntityPlayer player) {
         return !spent && source.valid(player)
             && primary.section.valid(player)
-            && (branch == null || branch.section.valid(player));
+            && (branch == null || branch.section.valid(player))
+            && (partner == null || partner.source.valid(player));
     }
 
     private boolean accessible(int slot, Inlet port) {
@@ -127,11 +152,14 @@ final class BufferRoute {
     BufferOffer preview() {
         if (!valid(owner)) return null;
         if (page != null) return page;
-        BufferOffer offer = new BufferOffer(primary.pos, emptyInlet(), branch == null ? null : branch.pos);
+        BufferOffer offer = partner == null
+            ? new BufferOffer(primary.pos, emptyInlet(), branch == null ? null : branch.pos)
+            : new BufferOffer(primary.pos, emptyInlet(), partner.address(), address());
         offers(primary, offer.rows);
         if (offer.rows.isEmpty()) return null;
-        if (branch != null) {
-            offers(branch, offer.branchRows);
+        if (offer.branch != null) {
+            if (partner == null) offers(branch, offer.branchRows);
+            else partner.offers(partner.primary, offer.branchRows);
             if (offer.suggested() == null) return null;
         }
         page = offer;
@@ -156,18 +184,16 @@ final class BufferRoute {
         if (branch != null) {
             Change other = credit(branch, selected.second, selected.extra, selected.second.to);
             if (other == null) return false;
-            if (selected.shared()) return transfer(debit(selected.row, selected.total()), first, other);
+            if (page.splitsStack(selected)) return transfer(debit(selected.row, selected.total()), first, other);
             return transfer(debit(selected.row, selected.count), debit(selected.second, selected.extra), first, other);
         }
         Change sourceChange = debit(selected.row, selected.count);
         if (selected.second == null) return transfer(sourceChange, first);
         if (page.emptyInlet != emptyInlet()) return false;
-        Change second = credit(
-            primary,
-            selected.second,
-            selected.extra,
-            page.secondSlot(selected.row, selected.second));
-        return second != null && transfer(sourceChange, debit(selected.second, selected.extra), first, second);
+        BufferRoute other = partner == null ? this : partner;
+        Change second = other
+            .credit(other.primary, selected.second, selected.extra, page.secondSlot(selected.row, selected.second));
+        return second != null && transfer(sourceChange, other.debit(selected.second, selected.extra), first, second);
     }
 
     private Change credit(Inlet port, Row row, int count, int targetSlot) {
@@ -211,19 +237,24 @@ final class BufferRoute {
         }
     }
 
+    private void markOutlets() {
+        outlet.markDirty();
+        if (partner != null) partner.outlet.markDirty();
+    }
+
     // Disjoint slots in one loaded chunk. Restore every balance if a native inventory rejects a write.
     private boolean transfer(Change... changes) {
         boolean complete = false;
         try {
             for (Change change : changes) change.write(change.after);
-            outlet.markDirty();
+            markOutlets();
             for (Change change : changes) if (!change.matches()) return false;
             complete = true;
             return true;
         } finally {
             if (!complete) {
                 for (int i = changes.length - 1; i >= 0; i--) changes[i].write(changes[i].before);
-                outlet.markDirty();
+                markOutlets();
             }
         }
     }

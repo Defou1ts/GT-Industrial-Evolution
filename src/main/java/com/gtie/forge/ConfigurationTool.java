@@ -16,6 +16,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
@@ -362,7 +363,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
         boolean stock = player.isSneaking() && StockUI.supported(tile);
         if (!stock && ordinary && (previous == null || previous.selection == null)) {
-            if (!player.isSneaking() && BufferRouteUI.INSTANCE.open((EntityPlayerMP) player, pos, tile)) return true;
+            boolean inletEdge = tile instanceof TileEntityChest && clicked == ForgeDirection.UP && face.offsetY == 0;
+            if (!player.isSneaking() && BufferRouteUI.INSTANCE.open((EntityPlayerMP) player, pos, tile, inletEdge))
+                return true;
             if (!player.isSneaking() && FabricationUI.INSTANCE.open((EntityPlayerMP) player, pos, tile)) return true;
             if (!player.isSneaking() && BathBatch.supported(tile)) {
                 BathUI.INSTANCE.open((EntityPlayerMP) player, pos, tile);

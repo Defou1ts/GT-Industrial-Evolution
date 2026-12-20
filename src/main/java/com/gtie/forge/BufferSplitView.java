@@ -20,7 +20,7 @@ import com.gtie.forge.BufferOffer.Selection;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** One source, two server-selected addresses. Editing the quantities never moves items. */
+/** Two server-selected sources or destinations. Editing the quantities never moves items. */
 @SideOnly(Side.CLIENT)
 final class BufferSplitView {
 
@@ -51,7 +51,7 @@ final class BufferSplitView {
     }
 
     private boolean resetAmounts() {
-        Selection suggested = BufferOffer.quantities(destination(0), destination(1));
+        Selection suggested = page.quantities(destination(0), destination(1));
         for (int i = 0; i < amounts.length; i++) {
             String value = Integer.toString(i == 0 ? suggested.count : suggested.extra);
             amounts[i].getStringValue()
@@ -75,7 +75,7 @@ final class BufferSplitView {
         Selection order = choice();
         if (!page.accepts(order)) return I18n.format("gtie.split.invalid");
         Row row = destination(i);
-        int debit = order.shared() ? order.total() : count(i);
+        int debit = page.splitsStack(order) ? order.total() : count(i);
         return I18n.format("gtie.route.from", row.from + 1, row.stack.stackSize, row.stack.stackSize - debit);
     }
 
@@ -84,7 +84,13 @@ final class BufferSplitView {
             new Widget<>().background(new Rectangle().color(0xff0c1c25))
                 .pos(6, y)
                 .size(296, 74));
-        panel.child(TerminalView.label(IKey.lang("gtie.split.inlet", pos.x, pos.y, pos.z), 11, y + 8, 172, 0xff9debab));
+        panel.child(
+            TerminalView.label(
+                IKey.lang(page.gathering() ? "gtie.gather.source" : "gtie.split.inlet", pos.x, pos.y, pos.z),
+                11,
+                y + 8,
+                172,
+                0xff9debab));
         if (options(i).size() > 1) panel.child(
             new ButtonWidget<>().pos(185, y + 4)
                 .size(112, 17)
@@ -108,7 +114,8 @@ final class BufferSplitView {
         panel.child(TerminalView.label(IKey.dynamic(() -> {
             Row row = destination(i);
             int next = page.accepts(choice()) ? row.stored + count(i) : row.stored;
-            return I18n.format("gtie.route.to", row.to + 1, row.stored, next);
+            int slot = page.gathering() && i == 1 ? page.secondSlot(destination(0), row) : row.to;
+            return slot < 0 ? "" : I18n.format("gtie.route.to", slot + 1, row.stored, next);
         }), 11, y + 57, 143, 0xffe1edf3));
         panel.child(TerminalView.label(IKey.lang("gtie.route.amount"), 164, y + 57, 49, 0xffe1edf3));
         panel.child(
@@ -116,7 +123,7 @@ final class BufferSplitView {
                 .size(30, 17));
         panel.child(TerminalView.label(IKey.dynamic(() -> {
             Row row = destination(i);
-            int reserve = choice().shared() ? 1 : 0;
+            int reserve = page.splitsStack(choice()) ? 1 : 0;
             return "/ " + Math.min(row.limit(), row.stack.stackSize - reserve);
         }), 252, y + 57, 44, 0xff71e6fa));
     }
@@ -124,17 +131,22 @@ final class BufferSplitView {
     static void populate(ModularPanel panel, BufferOffer page, BufferRouteUI.Sync sync) {
         BufferSplitView view = new BufferSplitView(page);
         panel.child(ButtonWidget.panelCloseButton());
-        panel.child(TerminalView.label(IKey.lang("gtie.split.title"), 9, 9, 275, INK));
-        view.inlet(panel, 0, page.target, 23);
+        panel.child(
+            TerminalView.label(
+                page.gathering() ? IKey.lang("gtie.gather.title", page.target.x, page.target.y, page.target.z)
+                    : IKey.lang("gtie.split.title"),
+                9,
+                9,
+                275,
+                INK));
+        view.inlet(panel, 0, page.gathering() ? page.firstSource : page.target, 23);
         view.inlet(panel, 1, page.branch, 102);
         panel.child(
             new ButtonWidget<>().pos(8, 183)
                 .size(91, 21)
                 .overlay(
                     IKey.dynamic(
-                        () -> I18n.format(
-                            view.choice()
-                                .shared() ? "gtie.split.equal" : "gtie.split.max")))
+                        () -> I18n.format(page.splitsStack(view.choice()) ? "gtie.split.equal" : "gtie.split.max")))
                 .onMousePressed(button -> button == 0 && view.resetAmounts()));
         panel.child(
             new ButtonWidget<>().pos(105, 183)

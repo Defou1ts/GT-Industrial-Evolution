@@ -41,13 +41,16 @@ public final class FabricationPlanTest {
     @Test
     public void splitRequestsNeedBothAmountsAndAnOfferedSource() {
         BufferOffer split = new BufferOffer(new Pos(0, 0, 64, 0), true, new Pos(0, 1, 64, 1));
+        BufferOffer gather = new BufferOffer(split.target, true, new Pos(0, 1, 64, 0), new Pos(0, 0, 64, 1));
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             for (int size = 0; size <= 13; size++) {
-                for (int id = 1; id <= 4; id++) {
+                for (int id = 1; id <= 5; id++) {
                     buf.clear();
                     buf.writeZero(size);
                     assertNull(split.request(id, 0, buf));
+                    buf.readerIndex(0);
+                    assertNull(gather.request(id, 0, buf));
                 }
             }
             buf.clear();

@@ -44,9 +44,9 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         }
     }
 
-    boolean open(EntityPlayerMP player, Pos pos, TileEntity tile) {
+    boolean open(EntityPlayerMP player, Pos pos, TileEntity tile, boolean edge) {
         pending.remove(player);
-        BufferRoute route = BufferRoute.bind(player, pos, tile);
+        BufferRoute route = edge ? BufferRoute.gather(player, pos, tile) : BufferRoute.bind(player, pos, tile);
         if (route == null) return false;
         pending.put(player, route);
         return true;
@@ -155,6 +155,8 @@ final class BufferRouteUI implements UIFactory<GuiData> {
             processed = true;
             if (!INSTANCE.canInteractWith(player, display) || !display.route.confirm(selection))
                 ServerInteractionItem.tell(player, "gtie.route.stale");
+            else if (display.page.gathering())
+                ServerInteractionItem.tell(player, "gtie.gather.done", selection.count, selection.extra);
             else if (display.page.branch != null)
                 ServerInteractionItem.tell(player, "gtie.split.done", selection.count, selection.extra);
             else ServerInteractionItem.tell(player, "gtie.route.done", selection.total());
@@ -163,13 +165,15 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         @SideOnly(Side.CLIENT)
         boolean confirm(BufferOffer.Selection choice) {
             if (!submitted.compareAndSet(false, true)) return false;
-            boolean split = display.page.branch != null;
-            int id = split ? (choice.shared() ? 3 : 4) : (choice.second == null ? 1 : 2);
+            int id;
+            if (display.page.gathering()) id = 5;
+            else if (display.page.branch != null) id = display.page.splitsStack(choice) ? 3 : 4;
+            else id = choice.second == null ? 1 : 2;
             syncToServer(id, buf -> {
                 buf.writeLong(display.revision)
                     .writeByte(display.page.rows.indexOf(choice.row))
                     .writeByte(choice.count);
-                if (id == 4) buf.writeByte(display.page.branchRows.indexOf(choice.second))
+                if (id == 4 || id == 5) buf.writeByte(display.page.branchRows.indexOf(choice.second))
                     .writeByte(choice.extra);
                 else if (id == 3) buf.writeByte(choice.extra);
                 else if (choice.second != null) buf.writeByte(display.page.rows.indexOf(choice.second))

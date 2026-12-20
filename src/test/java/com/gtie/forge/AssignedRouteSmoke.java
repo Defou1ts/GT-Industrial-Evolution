@@ -129,8 +129,7 @@ final class AssignedRouteSmoke {
         require(
             restricted.rows.size() == 1 && restricted.branchRows.size() == 1
                 && restricted.accepts(choice(restricted))
-                && !restricted.suggested()
-                    .shared(),
+                && !restricted.splitsStack(restricted.suggested()),
             "independent inlet choices");
         for (IInventory chest : new IInventory[] { west, south }) {
             chest.setInventorySlotContents(0, null);
@@ -146,11 +145,7 @@ final class AssignedRouteSmoke {
         try {
             page.write(packet);
             BufferOffer copy = BufferOffer.read(packet, owner.dimension);
-            require(
-                copy != null && copy.accepts(choice(copy))
-                    && !copy.suggested()
-                        .shared(),
-                "preview");
+            require(copy != null && copy.accepts(choice(copy)) && !copy.splitsStack(copy.suggested()), "preview");
             packet.clear();
             int steel = page.rows.indexOf(order.row);
             int copper = page.branchRows.indexOf(order.second);
