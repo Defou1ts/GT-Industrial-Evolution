@@ -2165,7 +2165,7 @@ public final class IndustrialNetworkTest {
             for (Node wrong : new Node[] { link, new Node(link.id, Kind.CONTROLLER, link.pos, 63),
                 new Node(foreign.id, Kind.CONTROLLER, link.pos, 63),
                 new Node(new UUID(0, 0), Kind.CONTROLLER, link.pos, 63), node(Kind.CONTROLLER, 1, 64, 1, 63),
-                node(Kind.CONTROLLER, 1, 64, 0, 16), node(Kind.CONTROLLER, 2, 64, 0, 63),
+                node(Kind.CONTROLLER, 1, 64, 0, 16), node(Kind.CONTROLLER, 4, 64, 0, 63),
                 node(Kind.CONTROLLER, 0, 64, 0, 63) })
                 check(registry.blockingLink(owner, wrong) == null, "Invalid identity, position or reservation");
             original.setLoaded(link.id, true);
@@ -2190,6 +2190,55 @@ public final class IndustrialNetworkTest {
                     && registry.find(owner, root) == original
                     && registry.find(owner, link) == null,
                 "Each MK I keeps its own network and UUID");
+        }
+    }
+
+    private static void blockedControllerFace() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        for (Face face : Face.values()) {
+            int[] edits = { 0 };
+            NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
+            IndustrialNetwork original = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
+            IndustrialNetwork foreign = registry.activate(other, node(Kind.CONTROLLER, 2, 64, 0, 63));
+            Node cover = node(Kind.SENSOR, 1, 64, 0, face.mask());
+            Node placed = node(Kind.CONTROLLER, 1, 64, 0, 63);
+            Node second = node(
+                Kind.SENSOR,
+                1,
+                64,
+                0,
+                face.opposite()
+                    .mask());
+            original.bind(owner, cover);
+            int before = edits[0];
+            check(
+                registry.activate(owner, placed) == null && registry.blockingLink(owner, placed) == cover
+                    && registry.blockingLink(other, placed) == null
+                    && registry.blockingLink(owner, new Node(cover.id, Kind.CONTROLLER, placed.pos, 63)) == null,
+                "Exact single former face, same owner and unused MK I identity");
+            original.setLoaded(cover.id, true);
+            check(
+                registry.blockingLink(owner, placed) == null && !original.releaseOfflineMember(owner, face, cover),
+                "Never release a loaded cover");
+            original.setLoaded(cover.id, false);
+            check(
+                !original.releaseOfflineMember(owner, face.opposite(), cover) && edits[0] == before,
+                "Inspecting and targeting a different face leave the slot alone");
+            for (IndustrialNetwork conflict : new IndustrialNetwork[] { original, foreign }) {
+                conflict.bind(conflict.owner(), second);
+                check(
+                    registry.blockingLink(owner, placed) == null && registry.blockingLink(other, placed) == null
+                        && registry.activate(owner, placed) == null,
+                    "No choice between two reservations");
+                conflict.unbind(conflict.owner(), second.id);
+            }
+            check(
+                registry.blockingLink(owner, placed) == cover && original.releaseOfflineMember(owner, face, cover)
+                    && registry.activate(owner, placed)
+                        .id()
+                        .equals(placed.id)
+                    && original.freeSlots(owner).sensors == IndustrialNetwork.MACHINE_LIMIT,
+                "Release one cover and start an independent MK I");
         }
     }
 
@@ -4241,6 +4290,7 @@ public final class IndustrialNetworkTest {
         blockOnFormerMachine();
         offlineController();
         blockedController();
+        blockedControllerFace();
         controllerLookup();
         switchController();
         fullControllerAlternatives();

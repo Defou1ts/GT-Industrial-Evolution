@@ -141,12 +141,13 @@ public final class NetworkRegistry {
         return positions.reservation(replacement);
     }
 
-    /** A new MK I can start separately only after the old whole-block link is relinquished. */
+    /** A new MK I requires the whole site. Multiple sensor reservations are ambiguous even across networks. */
     public Node blockingLink(UUID actor, Node replacement) {
         Node old = reservationForController(replacement);
-        if (old == null || old.faces != 63 || (old.kind != Kind.CABLE && old.kind != Kind.TERMINAL)) return null;
+        if (old == null || old.kind == Kind.CONTROLLER || (old.kind != Kind.SENSOR && old.faces != 63)) return null;
         IndustrialNetwork network = find(actor, old);
-        return network == null ? null : network.offlineMember(actor, old.pos, Face.DOWN);
+        Face face = Face.values()[Integer.numberOfTrailingZeros(old.faces)];
+        return network == null ? null : network.offlineMember(actor, old.pos, face);
     }
 
     /** The saved identity may only return to its original owner and block. Never move a known UUID. */

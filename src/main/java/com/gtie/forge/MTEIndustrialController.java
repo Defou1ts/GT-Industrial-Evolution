@@ -605,7 +605,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         private final WeakReference<MTEIndustrialController> machine;
         private final UUID replacement;
         final Node saved;
-        final int side;
+        private final int side;
 
         private Recovery(MTEIndustrialController controller, Node saved, int side) {
             machine = new WeakReference<>(controller);
@@ -638,7 +638,14 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
                 .getWorld() != tile.getWorld())
             return null;
         Node link = NetworkSavedData.blockingLink(tile.getWorld(), actor, candidate);
-        return link != null && original.serves(NetworkSavedData.declared(tile.getWorld(), actor, link)) ? link : null;
+        if (link == null || !original.serves(NetworkSavedData.declared(tile.getWorld(), actor, link))) return null;
+        // An MK I can carry diagnostic covers. Never discard the declaration of an occupied face.
+        if (link.kind == Kind.SENSOR && tile.getCoverAtSide(coverSide(link)) != CoverRegistry.NO_COVER) return null;
+        return link;
+    }
+
+    static ForgeDirection coverSide(Node sensor) {
+        return ForgeDirection.getOrientation(Integer.numberOfTrailingZeros(sensor.faces));
     }
 
     Recovery offerRecovery(UUID actor, int side, MTEIndustrialController original) {
@@ -649,12 +656,16 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return saved == null ? null : new Recovery(this, saved, side);
     }
 
-    boolean releaseLink(UUID actor, Recovery offer, MTEIndustrialController original) {
+    boolean releaseLink(UUID actor, Recovery offer, MTEIndustrialController original, int clicked,
+        ForgeDirection port) {
+        // A hidden sensor is addressed through GT's wrench grid. Whole blocks use the original clicked side.
+        if (port == ForgeDirection.UNKNOWN
+            || (offer.saved.kind == Kind.SENSOR ? port != coverSide(offer.saved) : clicked != offer.side)) return false;
         Node candidate = unregisteredRoot(actor);
-        // The old link occupies all six faces. Only remove that declaration. GT handles startup next tick.
         return candidate != null && offer.matches(this)
             && blockingLink(actor, candidate, original) == offer.saved
-            && original.network.releaseOfflineMember(actor, IndustrialNetwork.Face.DOWN, offer.saved);
+            && original.network
+                .releaseOfflineMember(actor, IndustrialNetwork.Face.values()[port.ordinal()], offer.saved);
     }
 
     boolean recover(UUID actor, Recovery offer) {

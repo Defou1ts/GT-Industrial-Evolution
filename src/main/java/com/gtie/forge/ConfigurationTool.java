@@ -320,11 +320,10 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 previous.nextUse = now + INTERVAL;
                 MTEIndustrialController original = previous.selection.get();
                 boolean released = now <= previous.confirmUntil && root != null
-                    && side == offer.side
                     && offer.saved.pos.equals(pos)
                     && validSelection(player, stack, previous, original)
                     && editableOnAllSides(player, stack, pos)
-                    && root.releaseLink(player.getUniqueID(), offer, original);
+                    && root.releaseLink(player.getUniqueID(), offer, original, side, face);
                 return tell(player, released ? "gtie.tool.controller_freed" : "gtie.tool.release_cancelled");
             }
         }
@@ -400,10 +399,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         return tell(player, "gtie.tool.denied");
                     }
                     session.selection = previousSelection;
+                    Node saved = session.recovery.saved;
+                    if (saved.kind == Kind.SENSOR) return tell(
+                        player,
+                        "gtie.tool.controller_cover",
+                        coordinates(pos),
+                        faceName(MTEIndustrialController.coverSide(saved)));
                     return tell(
                         player,
-                        session.recovery.saved.kind == Kind.CABLE ? "gtie.tool.controller_cable"
-                            : "gtie.tool.controller_terminal",
+                        saved.kind == Kind.CABLE ? "gtie.tool.controller_cable" : "gtie.tool.controller_terminal",
                         coordinates(pos));
                 }
                 session.root = pos;

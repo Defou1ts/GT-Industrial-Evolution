@@ -175,7 +175,9 @@ final class StaleLinkSmoke {
         else if (step <= 97) recoverFilledSite(step - 82);
         else if (step <= 106) recoverWallCover(step - 98);
         else if (step <= 113) moveFromWall(step - 107);
-        else if (step <= 127) recoverBlockedController(step - 114);
+        else if (step <= 127) recoverBlockedController(step - 114, Kind.CABLE);
+        else if (step == 128) checkSeparateController();
+        else if (step <= 142) recoverBlockedController(step - 129, Kind.SENSOR);
         else {
             checkSeparateController();
             replaceController();
@@ -812,19 +814,23 @@ final class StaleLinkSmoke {
             .println("GTIE PASS: moved DOWN from wall at 32 sensors, block and metadata changes cancelled, 8176 EU");
     }
 
-    private void recoverBlockedController(int step) {
+    private void recoverBlockedController(int step, Kind previous) {
         Pos root = network.controllerPosition();
         Pos site = new Pos(root.dimension, root.x + 3, root.y, root.z + 2);
         UUID actor = network.owner();
         if (step == 0) {
             click(root, false, "selected");
-            missing = new Node(UUID.randomUUID(), Kind.CABLE, site, 63);
+            missing = new Node(
+                UUID.randomUUID(),
+                previous,
+                site,
+                previous == Kind.SENSOR ? ForgeDirection.NORTH.flag : 63);
             network.bind(actor, missing);
             ItemStack item = GregTechAPI.METATILEENTITIES[MTEIndustrialController.ID].getStackForm(1);
             check(
                 world.isAirBlock(site.x, site.y, site.z) && ((ItemBlock) item.getItem())
                     .placeBlockAt(item, player, world, site.x, site.y, site.z, 1, 0.5F, 1, 0.5F, 0),
-                "MK I over a saved cable");
+                "MK I over a missing link");
         }
         BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
         if (step <= 12) check(
@@ -833,6 +839,10 @@ final class StaleLinkSmoke {
                 && network.node(missing.id) == missing,
             "reserved block must stay locked");
         if (step == 1) replacementId = ControllerSmoke.identity(placed);
+        if (previous == Kind.SENSOR) {
+            recoverControllerFace(step, placed);
+            return;
+        }
         if (step == 2 || step == 4 || step == 6 || step == 8 || step == 10) click(site, false, "controller_cable");
         if (step == 3) click(terminal.node().pos, true, "release_cancelled");
         if (step == 5) click(site, true, "release_cancelled", ForgeDirection.SOUTH, 0.5F, 1);
@@ -865,6 +875,58 @@ final class StaleLinkSmoke {
             "only the stale link is released before startup");
     }
 
+    private Node installCover(BaseMetaTileEntity host, ForgeDirection side) {
+        ItemStack item = new ItemStack(GtieMod.monitoringCover);
+        CoverRegistry.getCoverPlacer(item)
+            .placeCover(player, item, host, side);
+        Node installed = adapter.sensorAt(missing.pos, side);
+        check(installed != null, "real diagnostic cover installed");
+        return installed;
+    }
+
+    private void recoverControllerFace(int step, BaseMetaTileEntity placed) {
+        UUID actor = network.owner();
+        Pos site = missing.pos;
+        if (step == 1) other = installCover(placed, ForgeDirection.SOUTH);
+        if (step < 2) return;
+        if (step % 2 == 0) {
+            click(site, false, "controller_cover");
+            check(
+                "gtie.tool.face.2".equals(((ChatComponentTranslation) message.getFormatArgs()[1]).getKey()),
+                "preview identifies the old NORTH face");
+            return;
+        }
+        if (step == 5) denyNorth = true;
+        if (step == 7) north = installCover(placed, ForgeDirection.NORTH);
+        if (step == 9) network.bind(actor, new Node(UUID.randomUUID(), Kind.SENSOR, site, ForgeDirection.EAST.flag));
+        if (step == 11) {
+            network.unbind(actor, missing.id);
+            missing = new Node(missing.id, Kind.SENSOR, site, missing.faces);
+            network.bind(actor, missing);
+        }
+        // Click the south edge first, then the north edge of the same top face.
+        click(
+            site,
+            true,
+            step == 13 ? "controller_freed" : "release_cancelled",
+            ForgeDirection.UP,
+            1,
+            step == 3 ? 0.875F : 0.125F);
+        denyNorth = false;
+        if (step == 7) {
+            check(
+                north.matches(adapter.sensorAt(site, ForgeDirection.NORTH))
+                    && placed.detachCover(ForgeDirection.NORTH) != null,
+                "intervening cover retained");
+        }
+        if (step == 9) network.unbind(actor, network.offlineMember(actor, site, Face.EAST).id);
+        check(
+            network.node(missing.id) == (step == 13 ? null : missing) && placed.getInputAmperage() == 0
+                && other.matches(adapter.sensorAt(site, ForgeDirection.SOUTH))
+                && terminal.connected(),
+            "only confirmed NORTH may change");
+    }
+
     private void checkSeparateController() throws IOException {
         Pos site = missing.pos;
         BaseMetaTileEntity placed = (BaseMetaTileEntity) world.getTileEntity(site.x, site.y, site.z);
@@ -885,6 +947,13 @@ final class StaleLinkSmoke {
                 && placed.injectEnergyUnits(ForgeDirection.UP, 128, 1) == 1
                 && placed.getStoredEU() == 128,
             "independent saved MK I accepts one packet");
+        if (missing.kind == Kind.SENSOR) {
+            check(
+                other.matches(adapter.sensorAt(site, ForgeDirection.SOUTH))
+                    && network.freeSlots(network.owner()).sensors == 31,
+                "one slot freed, SOUTH retained");
+            System.out.println("GTIE PASS: MK I freed NORTH, preserved SOUTH and UUID, 128 EU");
+        }
         check(
             world.setBlockToAir(site.x, site.y, site.z) && NetworkSavedData.get(world)
                 .find(network.owner(), independent) == null,

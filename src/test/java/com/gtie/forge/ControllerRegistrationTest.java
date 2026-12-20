@@ -193,6 +193,7 @@ public final class ControllerRegistrationTest {
             "gtie.tool.wall_terminal",
             "gtie.tool.controller_cable",
             "gtie.tool.controller_terminal",
+            "gtie.tool.controller_cover",
             "gtie.tool.controller_freed",
             "gtie.tool.edge_repair",
             "gtie.tool.edge_pair",
