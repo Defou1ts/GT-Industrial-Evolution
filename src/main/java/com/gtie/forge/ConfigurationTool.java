@@ -122,6 +122,38 @@ public final class ConfigurationTool extends ServerInteractionItem {
         }
     }
 
+    /** This one wire can only join by moving the existing sensor off its position in the same operation. */
+    private static final class CarriedJoin extends Join {
+
+        final Replacement swap;
+        final WeakReference<DataCableTile> wire;
+        final WeakReference<MonitoringCover> cover;
+        final WeakReference<TileEntity> source;
+
+        CarriedJoin(Node sensor, TileEntity host, DataCableTile wire, MonitoringCover cover, TileEntity source,
+            Replacement swap) {
+            super(sensor, host, "gtie.tool.joined");
+            this.swap = swap;
+            this.wire = new WeakReference<>(wire);
+            this.cover = new WeakReference<>(cover);
+            this.source = new WeakReference<>(source);
+        }
+
+        @Override
+        boolean confirm(EntityPlayer player, ItemStack stack, MTEIndustrialController selected, TileEntity tile,
+            ForgeDirection face) {
+            CarriedJoin current = previewCarriedJoin(player, stack, selected, tile, target.pos, face);
+            DataCableTile cable = wire.get();
+            if (current == null || !target.matches(current.target)
+                || cable == null
+                || current.wire.get() != cable
+                || current.cover.get() != cover.get()
+                || source.get() == null
+                || current.source.get() != source.get()) return false;
+            return selected.moveCoverViaCable(player.getUniqueID(), cable, cover.get(), target, swap);
+        }
+    }
+
     private static final class PairJoin extends Join {
 
         final Node first, last, feed;
@@ -584,6 +616,16 @@ public final class ConfigurationTool extends ServerInteractionItem {
                         tile,
                         selected.sensorReplacement(actor, pos, face),
                         now)) return true;
+                    CarriedJoin join = previewCarriedJoin(player, stack, selected, tile, pos, face);
+                    if (join != null) {
+                        session.join = join;
+                        session.confirmUntil = now + CONFIRM_TICKS;
+                        return tell(
+                            player,
+                            "gtie.tool.move_via_cable",
+                            coordinates(join.swap.candidate.pos),
+                            faceName(face));
+                    }
                     return rejectedLink(player, stack, tile, pos, face, selected);
             }
         }
@@ -1266,6 +1308,26 @@ public final class ConfigurationTool extends ServerInteractionItem {
         return wire != null && wire.binding() == null
             && wire.ownedBy(player.getUniqueID())
             && cable.matches(wire.node()) ? wire : null;
+    }
+
+    private static CarriedJoin previewCarriedJoin(EntityPlayer player, ItemStack stack,
+        MTEIndustrialController selected, TileEntity tile, Pos site, ForgeDirection face) {
+        World world = player.worldObj;
+        UUID actor = player.getUniqueID();
+        Node sensor = GtTelemetryAdapter.sensorFacingCable(world, actor, site, face);
+        if (sensor == null || !(tile instanceof BaseMetaTileEntity)
+            || !GtTelemetryAdapter.clearOfCopies((BaseMetaTileEntity) tile, sensor.id, face)
+            || !editable(player, world, site, face.ordinal(), stack)) return null;
+        Pos pos = adjacent(site, face);
+        DataCableTile wire = DataCableTile.loadedAt(world, pos.x, pos.y, pos.z);
+        if (wire == null) return null;
+        Replacement swap = selected.cableForCarriedCover(actor, wire, sensor);
+        if (swap == null || !canEditWire(player, stack, swap.candidate)
+            || !accessibleJoin(player, stack, selected, pos, swap.side, swap.feed)) return null;
+        Pos feed = swap.feed.pos;
+        MonitoringCover cover = GtTelemetryAdapter.looseCover(world, actor, sensor);
+        TileEntity source = world.getTileEntity(feed.x, feed.y, feed.z);
+        return cover == null || source == null ? null : new CarriedJoin(sensor, tile, wire, cover, source, swap);
     }
 
     private static PairJoin previewPair(EntityPlayer player, ItemStack stack, MTEIndustrialController selected,

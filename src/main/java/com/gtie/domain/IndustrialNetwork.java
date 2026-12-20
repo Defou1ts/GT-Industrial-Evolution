@@ -395,6 +395,13 @@ public final class IndustrialNetwork {
         if (candidate == null || candidate.kind != Kind.SENSOR) return null;
         Node old = nodes.get(candidate.id);
         if (old == null) return previewReplacement(actor, machineOwner, candidate, true);
+        Face side = carriedFace(actor, machineOwner, candidate, old);
+        if (side == null) return null;
+        Node feed = reachableConductor(candidate, side);
+        return feed == null ? null : new Replacement(old, candidate, feed, side);
+    }
+
+    private Face carriedFace(UUID actor, UUID machineOwner, Node candidate, Node old) {
         if (old.kind != Kind.SENSOR || old.faces != candidate.faces
             || old.pos.equals(candidate.pos)
             || candidate.pos.dimension != controller.pos.dimension
@@ -403,8 +410,33 @@ public final class IndustrialNetwork {
         Face side = Face.values()[Integer.numberOfTrailingZeros(candidate.faces)];
         if (offlineMember(actor, old.pos, side) != old || !positions.available(candidate)
             || !registry.freeSensorFace(this, candidate.pos, side)) return null;
-        Node feed = reachableConductor(candidate, side);
-        return feed == null ? null : new Replacement(old, candidate, feed, side);
+        return side;
+    }
+
+    /** The new wire replaces the cover's sole reservation and is itself the cover's only contact. */
+    public Replacement cableForCarriedCover(UUID actor, UUID placedBy, UUID machineOwner, Node cable, Node sensor) {
+        if (cable == null || cable.kind != Kind.CABLE || sensor == null || sensor.kind != Kind.SENSOR) return null;
+        Replacement swap = replacementForPlacedBlock(actor, placedBy, cable);
+        if (swap == null || !swap.previous.id.equals(sensor.id)
+            || carriedFace(actor, machineOwner, sensor, swap.previous) == null
+            || portToNewCable(sensor, cable) == null
+            || !singleInput(cable, swap.side)) return null;
+        return swap;
+    }
+
+    /** Revalidate both positions and the upstream path before making either change. Reuse the sensor slot. */
+    public boolean moveCoverViaCable(UUID actor, UUID placedBy, UUID machineOwner, Node cable, Node sensor,
+        Replacement expected) {
+        if (expected == null || !expected.candidate.matches(cable)) return false;
+        Replacement current = cableForCarriedCover(actor, placedBy, machineOwner, cable, sensor);
+        if (current == null || current.side != expected.side || !expected.replaces(current.previous, current.feed))
+            return false;
+        unbind(actor, current.previous.id);
+        insert(cable);
+        insert(sensor);
+        setLoaded(cable.id, true);
+        setLoaded(sensor.id, true);
+        return true;
     }
 
     private Replacement previewReplacement(UUID actor, UUID placedBy, Node candidate, boolean allowBlockChange) {

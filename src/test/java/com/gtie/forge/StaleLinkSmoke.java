@@ -185,6 +185,7 @@ final class StaleLinkSmoke {
         else if (step == 181) checkSeparateController();
         else if (step <= 196) movePastEndpoint(step - 182, Kind.CABLE);
         else if (step <= 211) movePastEndpoint(step - 197, Kind.TERMINAL);
+        else if (step <= 226) moveViaCable(step - 212);
         else replaceController();
         return false;
     }
@@ -1079,6 +1080,94 @@ final class StaleLinkSmoke {
                 "saved carried sensor and separately bound block");
             check(waiting.unbind(actor, network) && world.setBlockToAir(site.x, site.y, site.z), "clear extra block");
             System.out.println("GTIE PASS: moved DOWN then bound " + kind + " separately, 6 saved nodes, 8176 EU");
+        }
+    }
+
+    private void moveViaCable(int step) throws IOException {
+        UUID actor = network.owner();
+        Pos root = network.controllerPosition();
+        Pos site = new Pos(root.dimension, root.x, root.y, root.z + 1);
+        Pos target = new Pos(root.dimension, root.x, root.y, root.z + 2);
+        if (step == 0) {
+            click(root, false, "selected");
+            // recoverBareMachine left this owned Macerator in place with its original charge.
+            bareHost = (BaseMetaTileEntity) GtTelemetryAdapter.ownedMachine(world, target, actor);
+            check(bareHost != null && !bareHost.hasCoverAtSide(ForgeDirection.NORTH), "vacant NORTH");
+            return;
+        }
+        if (step == 1) {
+            north = installCover(bareHost, ForgeDirection.NORTH);
+            missing = new Node(north.id, Kind.SENSOR, site, north.faces);
+            network.bind(actor, missing);
+            reservedSlots = SlotRecoverySmoke.fillEndpoints(network);
+            placeWaitingBlock(site, Kind.CABLE);
+            return;
+        }
+        NetworkTile waiting = NetworkTile.loadedAt(world, site.x, site.y, site.z, Kind.CABLE);
+        check(waiting != null && waiting.ownedBy(actor), "owned feed");
+        Node wire = waiting.node();
+        if (step == 5) {
+            network.unbind(actor, missing.id);
+            missing = new Node(missing.id, missing.kind, missing.pos, missing.faces);
+            network.bind(actor, missing);
+        }
+        if (step == 9) {
+            NBTTagCompound original = new NBTTagCompound();
+            waiting.writeToNBT(original);
+            check(world.setBlockToAir(site.x, site.y, site.z), "replace feed");
+            placeWaitingBlock(site, Kind.CABLE);
+            waiting = NetworkTile.loadedAt(world, site.x, site.y, site.z, Kind.CABLE);
+            waiting.readFromNBT(original);
+        }
+        if (step < 14) {
+            List<Node> full = step == 11 ? SlotRecoverySmoke.fillCables(network) : null;
+            if (full != null) check(network.topologyReady(), "full cable graph");
+            denyNorth = step == 7;
+            boolean confirm = step % 2 == 1;
+            click(
+                target,
+                confirm,
+                confirm ? (step == 13 ? "joined" : "join_cancelled") : "move_via_cable",
+                ForgeDirection.UP,
+                1,
+                step == 3 ? 0.875F : 0.125F);
+            denyNorth = false;
+            if (full != null) for (Node slot : full) network.unbind(actor, slot.id);
+        }
+        check(
+            network.freeSlots(actor).sensors == 0 && bareHost.getStoredEU() == 128 && wire.matches(waiting.node()),
+            "retain both identities, sensor capacity and machine energy");
+        if (step < 13) check(
+            network.node(missing.id) == missing && waiting.binding() == null
+                && network.node(wire.id) == null
+                && GtTelemetryAdapter.looseCover(world, actor, north) != null,
+            "no partial move on preview or failed confirmation");
+        if (step == 14) {
+            NetworkSavedData data = saveAndRead();
+            IndustrialNetwork copy = data.registry()
+                .find(actor, north);
+            check(
+                copy != null && data.registry()
+                    .find(actor, missing) == null
+                    && wire.matches(copy.node(wire.id))
+                    && copy.sensorCount() == 32
+                    && copy.boundNodes()
+                        .stream()
+                        .filter(node -> node.kind == Kind.CABLE)
+                        .count() == 3
+                    && network.freeSlots(actor).cables == 253
+                    && network.connected(north.id)
+                    && waiting.connected()
+                    && terminal.connected(),
+                "save both links at sensor capacity");
+            check(
+                adapter.unbindSensor(network, target, ForgeDirection.NORTH) && waiting.unbind(actor, network)
+                    && bareHost.detachCover(ForgeDirection.NORTH) != null
+                    && bareHost.getStoredEU() == 128
+                    && world.setBlockToAir(site.x, site.y, site.z),
+                "clear joint move");
+            for (Node slot : reservedSlots) network.unbind(actor, slot.id);
+            System.out.println("GTIE PASS: moved NORTH via new cable, 32 sensors, 253 free cables, 8176 EU");
         }
     }
 

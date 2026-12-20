@@ -35,7 +35,8 @@ final class SlotRecoverySmoke {
         int count = network.freeSlots(actor).cables;
         List<Node> added = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            Node node = new Node(UUID.randomUUID(), Kind.CABLE, new Pos(p.dimension, p.x + i, p.y + 40, p.z), 63);
+            // Leave the controller's column to fillEndpoints when testing both limits together.
+            Node node = new Node(UUID.randomUUID(), Kind.CABLE, new Pos(p.dimension, p.x + i + 1, p.y + 40, p.z), 63);
             network.bind(actor, node);
             added.add(node);
         }

@@ -2038,6 +2038,96 @@ public final class IndustrialNetworkTest {
             "Replace only the selected face and keep the other live reservation");
     }
 
+    private static void carriedCable() {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
+        NetworkRegistry registry = new NetworkRegistry(() -> {});
+        Node controller = node(Kind.CONTROLLER, 0, 64, 0, 63);
+        IndustrialNetwork n = registry.activate(owner, controller);
+        IndustrialNetwork foreign = registry.activate(other, node(Kind.CONTROLLER, 8, 64, 0, 63));
+        Node old = node(Kind.SENSOR, 1, 64, 0, Face.WEST.mask());
+        Node cable = node(Kind.CABLE, 1, 64, 0, 63);
+        Node moved = new Node(old.id, Kind.SENSOR, new Pos(0, 2, 64, 0), old.faces);
+        n.bind(owner, old);
+        for (int i = 1; i < IndustrialNetwork.MACHINE_LIMIT; i++)
+            n.bind(owner, node(Kind.SENSOR, i, 80, 0, Face.DOWN.mask()));
+        n.beginTopologyTick(1);
+        check(
+            n.bindSensor(owner, owner, moved) == BindResult.REJECTED
+                && n.replacementForInstalledCover(owner, owner, moved) == null
+                && n.cableForCarriedCover(other, owner, owner, cable, moved) == null
+                && n.cableForCarriedCover(owner, other, owner, cable, moved) == null
+                && n.cableForCarriedCover(owner, owner, other, cable, moved) == null,
+            "Neither an implicit move nor a foreign cable or host");
+        for (Node wrong : new Node[] { old, node(Kind.SENSOR, 2, 64, 0, old.faces),
+            new Node(old.id, Kind.SENSOR, new Pos(1, 2, 64, 0), old.faces),
+            new Node(old.id, Kind.SENSOR, new Pos(0, 3, 64, 0), old.faces),
+            new Node(old.id, Kind.SENSOR, moved.pos, Face.EAST.mask()) })
+            check(n.cableForCarriedCover(owner, owner, owner, cable, wrong) == null, "Wrong cover, face or contact");
+        Node duplicate = new Node(controller.id, Kind.CABLE, old.pos, 63);
+        Replacement offer = n.cableForCarriedCover(owner, owner, owner, cable, moved);
+        check(
+            offer != null && offer.feed == controller
+                && offer.replaces(old, controller)
+                && n.cableForCarriedCover(owner, owner, owner, duplicate, moved) == null
+                && !n.moveCoverViaCable(owner, owner, owner, node(Kind.CABLE, 1, 64, 0, 63), moved, offer),
+            "Preview fixes the feed, offline reservation and new UUID");
+        for (Node conflict : new Node[] { node(Kind.SENSOR, 1, 64, 0, Face.DOWN.mask()),
+            node(Kind.SENSOR, 2, 64, 0, old.faces) }) {
+            foreign.bind(other, conflict);
+            check(!n.moveCoverViaCable(owner, owner, owner, cable, moved, offer), "Conflict on either site");
+            foreign.unbind(other, conflict.id);
+        }
+        n.setLoaded(old.id, true);
+        n.beginTopologyTick(2);
+        check(!n.moveCoverViaCable(owner, owner, owner, cable, moved, offer), "Old cover returned");
+        n.setLoaded(old.id, false);
+        Node extra = node(Kind.CABLE, 1, 65, 0, 63);
+        Node bridge = node(Kind.CABLE, 0, 65, 0, 63);
+        n.bind(owner, bridge);
+        n.bind(owner, extra);
+        n.setLoaded(bridge.id, true);
+        n.setLoaded(extra.id, true);
+        n.beginTopologyTick(3);
+        check(!n.moveCoverViaCable(owner, owner, owner, cable, moved, offer), "Two live inputs");
+        n.unbind(owner, extra.id);
+        n.unbind(owner, bridge.id);
+        Node last = null;
+        for (int i = 0; i < IndustrialNetwork.CABLE_LIMIT; i++) {
+            last = node(Kind.CABLE, i, 85, 0, 63);
+            n.bind(owner, last);
+        }
+        n.beginTopologyTick(4);
+        check(
+            !n.moveCoverViaCable(owner, owner, owner, cable, moved, offer) && n.sensor(old.id) == old
+                && !registry.available(moved)
+                && n.node(cable.id) == null,
+            "No partial edit at the cable limit");
+        n.unbind(owner, last.id);
+        n.unbind(owner, old.id);
+        n.bind(owner, new Node(old.id, old.kind, old.pos, old.faces));
+        n.beginTopologyTick(5);
+        check(
+            !n.moveCoverViaCable(owner, owner, owner, cable, moved, offer),
+            "Rebound reservation invalidates preview");
+        Replacement fresh = n.cableForCarriedCover(owner, owner, owner, cable, moved);
+        check(
+            !n.moveCoverViaCable(owner, other, owner, cable, moved, fresh)
+                && !n.moveCoverViaCable(owner, owner, other, cable, moved, fresh)
+                && n.moveCoverViaCable(owner, owner, owner, cable, moved, fresh)
+                && !n.moveCoverViaCable(owner, owner, owner, cable, moved, fresh),
+            "Owner confirms once with the last cable slot");
+        n.beginTopologyTick(6);
+        check(
+            n.connected(moved.id) && n.connected(cable.id)
+                && n.sensor(old.id) == moved
+                && registry.find(owner, old) == null
+                && registry.find(owner, moved) == n
+                && registry.find(owner, cable) == n
+                && !n.hasRoom(Kind.SENSOR)
+                && !n.hasRoom(Kind.CABLE),
+            "Preserve both identities and reuse the occupied sensor slot");
+    }
+
     private static void movedCover() {
         UUID owner = UUID.randomUUID(), other = UUID.randomUUID();
         NetworkRegistry registry = new NetworkRegistry(() -> {});
@@ -4326,6 +4416,7 @@ public final class IndustrialNetworkTest {
         recoveryBudgets();
         registryReservations();
         offlineReplacement();
+        carriedCable();
         movedCover();
         machineOnFormerBlock();
         missingSlotRecovery();

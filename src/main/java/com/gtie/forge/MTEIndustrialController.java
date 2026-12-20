@@ -306,6 +306,23 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return endpoint.replacement(actor, network);
     }
 
+    Replacement cableForCarriedCover(UUID actor, DataCableTile cable, Node sensor) {
+        if (!canConfigure(actor) || cable.getWorldObj() != getBaseMetaTileEntity().getWorld()
+            || GtTelemetryAdapter.looseCover(cable.getWorldObj(), actor, sensor) == null) return null;
+        return network.cableForCarriedCover(actor, actor, actor, cable.looseBlock(actor), sensor);
+    }
+
+    boolean moveCoverViaCable(UUID actor, DataCableTile cable, MonitoringCover cover, Node sensor,
+        Replacement expected) {
+        if (!canConfigure(actor) || cable.getWorldObj() != getBaseMetaTileEntity().getWorld()
+            || cover == null
+            || GtTelemetryAdapter.looseCover(cable.getWorldObj(), actor, sensor) != cover
+            || !network.moveCoverViaCable(actor, actor, actor, cable.looseBlock(actor), sensor, expected)) return false;
+        cable.attach(network);
+        cover.attach(network, sensor);
+        return true;
+    }
+
     boolean replaceEndpoint(UUID actor, NetworkTile endpoint, Replacement expected) {
         return canConfigure(actor) && endpoint.getWorldObj() == getBaseMetaTileEntity().getWorld()
             && endpoint.replace(actor, network, expected);
