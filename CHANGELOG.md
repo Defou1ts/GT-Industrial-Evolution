@@ -1,5 +1,7 @@
 # Changelog
 ## 0.1.0-prealpha.4 (experimental branch)
+- DATA-001b and NET-004a let you [move a Monitoring Cover link](docs/forge-integration.md#repairing-an-offline-link) after another machine of yours takes the old spot. Confirm at the new host to reuse the sensor slot, even at the 32-sensor limit. The old face must be vacant.
+- NET-002b and DATA-001b let you [start a blocked MK I](docs/forge-integration.md#starting-a-blocked-mk-i) and reconnect the carried cover in one confirmation. The cover stays on the selected network. The new controller starts its own network.
 - DATA-001b and NET-004a let you [start a new MK I](docs/forge-integration.md#starting-a-blocked-mk-i) where a removed machine left one offline Monitoring Cover link. Confirm the vacant face with the Configuration Tool, even from an exposed edge. Other covers stay installed.
 - DATA-001b and NET-004a [protect a packed GT machine](docs/forge-integration.md#placing-equipment-in-survival) in Survival. If the network registry cannot be read, a machine carrying a Monitoring Cover stays in your inventory with its cover data intact.
 - DATA-001b and NET-003b let you [start a blocked MK I](docs/forge-integration.md#starting-a-blocked-mk-i) in place. Select the original controller and confirm removal of the missing cable or terminal link. The new MK I keeps its own identity and starts a separate network.
