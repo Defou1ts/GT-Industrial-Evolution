@@ -13,12 +13,15 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.Constants;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -47,6 +50,7 @@ import cpw.mods.fml.common.registry.GameRegistry;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -134,6 +138,20 @@ public final class GtieMod {
         return status == EditStatus.UNREADABLE ? "gtie.harvest.unreadable" : "gtie.harvest.unsaved";
     }
 
+    // GT packs the installed covers into the machine drop. Inspect only CoverRegistry's stack IDs,
+    // without constructing covers or unpacking their data before GT actually places the machine.
+    static boolean packedMonitor(NBTTagCompound tag, int monitorId) {
+        if (tag == null || !tag.hasKey(GTValues.NBT.COVERS)) return false;
+        NBTTagList covers = tag.getTagList(GTValues.NBT.COVERS, Constants.NBT.TAG_COMPOUND);
+        // More entries than physical faces cannot be a normal drop. Fail closed on an unreadable world.
+        if (covers.tagCount() > ForgeDirection.VALID_DIRECTIONS.length) return true;
+        for (int i = 0; i < covers.tagCount(); i++) {
+            if (covers.getCompoundTagAt(i)
+                .getInteger("id") == monitorId) return true;
+        }
+        return false;
+    }
+
     // Survival harvest is locked while the registry is unreadable. Avoid trapping a new block there.
     // ItemInWorldManager checks useItem before ItemBlock placement, independently of block activation.
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -146,7 +164,8 @@ public final class GtieMod {
         Item item = stack.getItem();
         if (item != Item.getItemFromBlock(dataCable) && item != Item.getItemFromBlock(terminal)
             && !(item == Item.getItemFromBlock(GregTechAPI.sBlockMachines)
-                && stack.getItemDamage() == MTEIndustrialController.ID))
+                && (stack.getItemDamage() == MTEIndustrialController.ID
+                    || packedMonitor(stack.getTagCompound(), GTUtility.itemToInt(monitoringCover, 0)))))
             return;
         if (NetworkSavedData.editStatus(event.world, player.getUniqueID()) != EditStatus.UNREADABLE) return;
         event.useItem = Result.DENY;

@@ -14,6 +14,8 @@ import java.util.Locale;
 import java.util.Properties;
 import java.util.UUID;
 
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.junit.Test;
@@ -27,6 +29,33 @@ import gregtech.api.GregTechAPI;
 import gregtech.api.enums.MetaTileEntityIDs;
 
 public final class ControllerRegistrationTest {
+
+    @Test
+    public void packedMonitorInspectsAllFacesWithoutChangingTheMachineDrop() {
+        int monitor = 12345;
+        NBTTagCompound machine = new NBTTagCompound();
+        machine.setInteger("id", monitor);
+        assertFalse(GtieMod.packedMonitor(null, monitor));
+        assertFalse(GtieMod.packedMonitor(machine, monitor));
+        NBTTagList covers = new NBTTagList();
+        machine.setTag("gt.covers", covers);
+        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) {
+            NBTTagCompound cover = new NBTTagCompound();
+            cover.setByte("s", (byte) face.ordinal());
+            cover.setInteger("id", monitor + (1 << 16));
+            covers.appendTag(cover);
+        }
+        assertFalse(GtieMod.packedMonitor(machine, monitor));
+        NBTTagCompound last = covers.getCompoundTagAt(5);
+        last.setInteger("id", monitor);
+        last.setString("d", "preserve payload");
+        NBTTagCompound before = (NBTTagCompound) machine.copy();
+        assertTrue(GtieMod.packedMonitor(machine, monitor));
+        assertEquals(before, machine);
+        last.setInteger("id", monitor + 1);
+        covers.appendTag(new NBTTagCompound());
+        assertTrue(GtieMod.packedMonitor(machine, monitor));
+    }
 
     @Test
     public void idAvoidsReservedRangesAndKnownMachines() {
