@@ -94,7 +94,12 @@ final class SplitRouteSmoke {
 
     private Selection order(BufferRoute route) {
         Row row = route.preview().rows.get(0);
-        return new Selection(row, 2, row.branch, 3);
+        return new Selection(
+            row,
+            2,
+            route.preview()
+                .sameSource(row),
+            3);
     }
 
     private void checkDenied() {
@@ -149,7 +154,8 @@ final class SplitRouteSmoke {
             require(
                 copy != null && copy.target.equals(new Pos(origin.dimension, origin.x - 1, origin.y, origin.z))
                     && copy.branch.equals(new Pos(origin.dimension, origin.x, origin.y, origin.z + 1))
-                    && copy.rows.get(0).branch.same(page.rows.get(0).branch),
+                    && copy.sameSource(copy.rows.get(0))
+                        .same(page.sameSource(page.rows.get(0))),
                 "addresses");
             buf.clear();
             buf.writeLong(7)

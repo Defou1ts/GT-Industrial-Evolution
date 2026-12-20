@@ -157,6 +157,7 @@ public final class ControllerRegistrationTest {
             "gtie.split.title",
             "gtie.split.inlet",
             "gtie.split.equal",
+            "gtie.split.max",
             "gtie.split.confirm",
             "gtie.split.invalid",
             "gtie.split.done",

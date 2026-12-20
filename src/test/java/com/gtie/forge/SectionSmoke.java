@@ -40,6 +40,7 @@ final class SectionSmoke {
     private final SingleMachineSmoke single;
     private final BufferRouteSmoke route, paired;
     private final SplitRouteSmoke fork;
+    private final AssignedRouteSmoke assigned;
     private final MTEBasicMachine[] split = new MTEBasicMachine[2];
     private final TileEntityChest sharedIn, sharedOut;
     private final ToolSmoke.Tester splitOwner;
@@ -100,6 +101,7 @@ final class SectionSmoke {
         route = new BufferRouteSmoke(world, x, y + 18, z, false);
         paired = new BufferRouteSmoke(world, x, y + 24, z, true);
         fork = new SplitRouteSmoke(world, x, y + 30, z);
+        assigned = new AssignedRouteSmoke(world, x, y + 36, z);
         single = new SingleMachineSmoke(world, x, y + 12, z);
         player = new ToolSmoke.Tester(world, "M1b");
         player.setPosition(x + .5, y, z - 1.5);
@@ -206,6 +208,7 @@ final class SectionSmoke {
         route.tick(ticks);
         paired.tick(ticks);
         fork.tick(ticks);
+        assigned.tick(ticks);
         if (ticks == 120) startShared();
         if (ticks == 130) single.start();
         if (ticks > 130) single.tick();
@@ -418,6 +421,7 @@ final class SectionSmoke {
         route.verify();
         paired.verify();
         fork.verify();
+        assigned.verify();
         System.out.println(
             "GTIE PASS: M1c 3/2 cycles, 3 plates and 8 wires, 6/4 left, 16128+12800 EU, bounded outlet, denial, stale, invalid and replay");
         return true;

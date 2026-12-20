@@ -2,6 +2,8 @@ package com.gtie.forge;
 
 import static gregtech.api.enums.MetaTileEntityIDs.CHEST_BUFFER_HV;
 
+import java.util.List;
+
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
@@ -126,21 +128,22 @@ final class BufferRoute {
         if (!valid(owner)) return null;
         if (page != null) return page;
         BufferOffer offer = new BufferOffer(primary.pos, emptyInlet(), branch == null ? null : branch.pos);
-        for (int slot : outlet.getAccessibleSlotsFromSide(primary.side)) {
-            if (slot < 0 || slot >= BufferOffer.SLOTS) continue;
-            Row row = quote(slot, primary);
-            if (row == null) continue;
-            if (branch != null) {
-                if (row.stack.stackSize < 2 || !accessible(slot, branch)) continue;
-                Row other = quote(slot, branch);
-                if (other == null) continue;
-                row = new Row(slot, row.to, row.stack, row.stored, other);
-            }
-            offer.rows.add(row);
-        }
+        offers(primary, offer.rows);
         if (offer.rows.isEmpty()) return null;
+        if (branch != null) {
+            offers(branch, offer.branchRows);
+            if (offer.suggested() == null) return null;
+        }
         page = offer;
         return offer;
+    }
+
+    private void offers(Inlet port, List<Row> rows) {
+        for (int slot : outlet.getAccessibleSlotsFromSide(port.side)) {
+            if (slot < 0 || slot >= BufferOffer.SLOTS) continue;
+            Row row = quote(slot, port);
+            if (row != null) rows.add(row);
+        }
     }
 
     boolean confirm(Selection selected) {
@@ -152,8 +155,9 @@ final class BufferRoute {
         if (first == null) return false;
         if (branch != null) {
             Change other = credit(branch, selected.second, selected.extra, selected.second.to);
-            // Both credits draw from exactly one physical stack.
-            return other != null && transfer(debit(selected.row, selected.total()), first, other);
+            if (other == null) return false;
+            if (selected.shared()) return transfer(debit(selected.row, selected.total()), first, other);
+            return transfer(debit(selected.row, selected.count), debit(selected.second, selected.extra), first, other);
         }
         Change sourceChange = debit(selected.row, selected.count);
         if (selected.second == null) return transfer(sourceChange, first);

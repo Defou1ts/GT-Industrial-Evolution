@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 import net.minecraft.client.resources.I18n;
@@ -9,6 +10,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.value.StringValue;
+import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -26,36 +28,35 @@ final class BufferSplitView {
     private static final Pattern NUMBER = Pattern.compile("[0-9]{1,2}");
     private final BufferOffer page;
     private final TextFieldWidget[] amounts = new TextFieldWidget[2];
-    private int index;
+    private final int[] index = new int[2];
 
     private BufferSplitView(BufferOffer page) {
         this.page = page;
+        Selection initial = page.suggested();
+        index[0] = page.rows.indexOf(initial.row);
+        index[1] = page.branchRows.indexOf(initial.second);
         for (int i = 0; i < amounts.length; i++) {
             amounts[i] = new TextFieldWidget().setMaxLength(2)
                 .setPattern(Pattern.compile("[0-9]*"))
-                .value(new StringValue(Integer.toString(equalShare())));
+                .value(new StringValue(Integer.toString(i == 0 ? initial.count : initial.extra)));
         }
     }
 
-    private Row source() {
-        return page.rows.get(index);
+    private List<Row> options(int i) {
+        return i == 0 ? page.rows : page.branchRows;
     }
 
     private Row destination(int i) {
-        return i == 0 ? source() : source().branch;
+        return options(i).get(index[i]);
     }
 
-    private int equalShare() {
-        Row row = source();
-        return Math.min(row.stack.stackSize / 2, Math.min(row.limit(), row.branch.limit()));
-    }
-
-    private boolean balance() {
-        String value = Integer.toString(equalShare());
-        for (TextFieldWidget field : amounts) {
-            field.getStringValue()
+    private boolean resetAmounts() {
+        Selection suggested = BufferOffer.quantities(destination(0), destination(1));
+        for (int i = 0; i < amounts.length; i++) {
+            String value = Integer.toString(i == 0 ? suggested.count : suggested.extra);
+            amounts[i].getStringValue()
                 .setStringValue(value);
-            field.setText(value);
+            amounts[i].setText(value);
         }
         return true;
     }
@@ -67,78 +68,80 @@ final class BufferSplitView {
     }
 
     private Selection choice() {
-        return new Selection(source(), count(0), source().branch, count(1));
+        return new Selection(destination(0), count(0), destination(1), count(1));
     }
 
-    private String remaining() {
+    private String remaining(int i) {
         Selection order = choice();
-        Row row = source();
-        return page.accepts(order)
-            ? I18n.format("gtie.route.from", row.from + 1, row.stack.stackSize, row.stack.stackSize - order.total())
-            : I18n.format("gtie.split.invalid");
+        if (!page.accepts(order)) return I18n.format("gtie.split.invalid");
+        Row row = destination(i);
+        int debit = order.shared() ? order.total() : count(i);
+        return I18n.format("gtie.route.from", row.from + 1, row.stack.stackSize, row.stack.stackSize - debit);
     }
 
     private void inlet(ModularPanel panel, int i, Pos pos, int y) {
         panel.child(
-            new Rectangle().color(0xff0c1c25)
-                .asWidget()
+            new Widget<>().background(new Rectangle().color(0xff0c1c25))
                 .pos(6, y)
-                .size(296, 42));
-        panel.child(TerminalView.label(IKey.lang("gtie.split.inlet", pos.x, pos.y, pos.z), 11, y + 6, 282, 0xff9debab));
+                .size(296, 74));
+        panel.child(TerminalView.label(IKey.lang("gtie.split.inlet", pos.x, pos.y, pos.z), 11, y + 8, 172, 0xff9debab));
+        if (options(i).size() > 1) panel.child(
+            new ButtonWidget<>().pos(185, y + 4)
+                .size(112, 17)
+                .overlay(IKey.dynamic(() -> I18n.format("gtie.route.next", index[i] + 1, options(i).size())))
+                .onMousePressed(button -> {
+                    if (button != 0) return false;
+                    index[i] = (index[i] + 1) % options(i).size();
+                    return resetAmounts();
+                }));
+        panel.child(
+            TerminalView.label(
+                IKey.dynamic(
+                    () -> EnumChatFormatting.getTextWithoutFormattingCodes(destination(i).stack.getDisplayName())
+                        .replace('\n', ' ')
+                        .replace('\r', ' ')),
+                11,
+                y + 25,
+                282,
+                0xfff7c978));
+        panel.child(TerminalView.label(IKey.dynamic(() -> remaining(i)), 11, y + 40, 282, 0xffe1edf3));
         panel.child(TerminalView.label(IKey.dynamic(() -> {
             Row row = destination(i);
             int next = page.accepts(choice()) ? row.stored + count(i) : row.stored;
             return I18n.format("gtie.route.to", row.to + 1, row.stored, next);
-        }), 11, y + 24, 143, 0xffe1edf3));
-        panel.child(TerminalView.label(IKey.lang("gtie.route.amount"), 164, y + 24, 49, 0xffe1edf3));
+        }), 11, y + 57, 143, 0xffe1edf3));
+        panel.child(TerminalView.label(IKey.lang("gtie.route.amount"), 164, y + 57, 49, 0xffe1edf3));
         panel.child(
-            amounts[i].pos(217, y + 20)
+            amounts[i].pos(217, y + 53)
                 .size(30, 17));
-        panel.child(
-            TerminalView.label(
-                IKey.dynamic(() -> "/ " + Math.min(destination(i).limit(), source().stack.stackSize - 1)),
-                252,
-                y + 24,
-                44,
-                0xff71e6fa));
+        panel.child(TerminalView.label(IKey.dynamic(() -> {
+            Row row = destination(i);
+            int reserve = choice().shared() ? 1 : 0;
+            return "/ " + Math.min(row.limit(), row.stack.stackSize - reserve);
+        }), 252, y + 57, 44, 0xff71e6fa));
     }
 
     static void populate(ModularPanel panel, BufferOffer page, BufferRouteUI.Sync sync) {
         BufferSplitView view = new BufferSplitView(page);
         panel.child(ButtonWidget.panelCloseButton());
         panel.child(TerminalView.label(IKey.lang("gtie.split.title"), 9, 9, 275, INK));
+        view.inlet(panel, 0, page.target, 23);
+        view.inlet(panel, 1, page.branch, 102);
         panel.child(
-            TerminalView.label(
-                IKey.dynamic(
-                    () -> EnumChatFormatting.getTextWithoutFormattingCodes(view.source().stack.getDisplayName())
-                        .replace('\n', ' ')
-                        .replace('\r', ' ')),
-                10,
-                28,
-                286,
-                INK));
-        panel.child(TerminalView.label(IKey.dynamic(view::remaining), 10, 46, 176, INK));
-        if (page.rows.size() > 1) panel.child(
-            new ButtonWidget<>().pos(185, 42)
-                .size(115, 17)
-                .overlay(IKey.dynamic(() -> I18n.format("gtie.route.next", view.index + 1, page.rows.size())))
-                .onMousePressed(button -> {
-                    if (button != 0) return false;
-                    view.index = (view.index + 1) % page.rows.size();
-                    return view.balance();
-                }));
-        view.inlet(panel, 0, page.target, 65);
-        view.inlet(panel, 1, page.branch, 113);
-        panel.child(
-            new ButtonWidget<>().pos(8, 170)
+            new ButtonWidget<>().pos(8, 183)
                 .size(91, 21)
-                .overlay(IKey.lang("gtie.split.equal"))
-                .onMousePressed(button -> button == 0 && view.balance()));
+                .overlay(
+                    IKey.dynamic(
+                        () -> I18n.format(
+                            view.choice()
+                                .shared() ? "gtie.split.equal" : "gtie.split.max")))
+                .onMousePressed(button -> button == 0 && view.resetAmounts()));
         panel.child(
-            new ButtonWidget<>().pos(105, 170)
+            new ButtonWidget<>().pos(105, 183)
                 .size(195, 21)
                 .overlay(IKey.dynamic(() -> {
                     Selection order = view.choice();
+                    if (order.total() > BufferOffer.BATCH) return I18n.format("gtie.route.over");
                     return page.accepts(order) ? I18n.format("gtie.split.confirm", order.count, order.extra)
                         : I18n.format("gtie.route.invalid");
                 }))
