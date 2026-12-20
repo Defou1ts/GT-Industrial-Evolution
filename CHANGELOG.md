@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1a adds a [shared HV buffer](docs/forge-integration.md#d00-experimental-hv-fabrication-pair). Use the Configuration Tool on a single chest between an HV Bender and an HV Wiremill. Collect the last batch and load both machines in one confirmed exchange. Each machine runs its own GT recipe on its own power.
 - F1 adds [local fluid batches](docs/forge-integration.md#d00-experimental-fluid-batches) to the Configuration Tool. Review the water or other fluid needed by an MV Chemical Bath. Confirm a complete lot or explicitly allow a smaller lot for one recipe. Insufficient fluid leaves the chest untouched by default.
 - P1 lets the Configuration Tool [preview and install MV Bender patterns](docs/forge-integration.md#d00-experimental-bending-patterns) in a selected ME Interface. Review three samples, energy costs and duplicate outputs. Confirm once to pay one real blank per ready recipe. No orders start.
 - E1 adds a [local MV energy measurement](docs/forge-integration.md#d00-experimental-mv-line-meter). Sneak-right-click one GT cable with the Configuration Tool to compare generation, recipe costs, storage and losses over the same 20 ticks. A broken or unsupported connection cancels the reading.

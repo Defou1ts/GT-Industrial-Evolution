@@ -99,6 +99,19 @@ Use the [Configuration Tool](#content-001a) for one local Chemical Bath recipe. 
 
 The server checks the active window, tool, owner, edit access, loaded tiles, ports, available capacity and exact item and fluid stacks again. A changed quote requires reopening. The one-shot transfer moves the measured fluid into the bath's separate physical input tank before loading its single item input. GT retains both while unpowered and charges its normal recipe costs when processing resumes. All three blocks reside in one chunk. This path uses native inventories with no GTIE escrow file, concurrent ME debit, automatic retry or background refill.
 
+## D00 experimental HV fabrication pair
+
+M1a uses the two physical GregTech machines as F01 and F02, each with one lane, its own power input, selector and native output inventory. This is a manually operated local experiment for D02, outside the MV release. A single chest between the machines is the shared buffer. No external item pipe, conveyor, ME interface, controller or recurring order is needed.
+
+1. In one chunk, place your **HV Bending Machine**, a **single vanilla chest** and your **HV Wiremill** in a straight horizontal row. Point both output sides inward. Keep the main faces on other sides, allow input on the output sides and turn off automatic item output. Leave the chest accessible. Supply GT power separately.
+2. Start with both machines enabled, idle and empty. Set circuit 1 in each. Put two steel ingots in chest slot 1 and two single copper wires in slot 2. Leave slots 3 and 4 free. The input counts must be whole recipe multiples. Either input can be empty.
+3. Right-click the chest with the [Configuration Tool](#content-001a) without sneaking or selecting a controller. Check each input, projected output, selector, EU/t and time per cycle. The return line shows goods already in the machine. Confirm once to exchange the displayed stacks. Closing cancels.
+4. Let GT finish. Reopen and confirm to move two steel plates to slot 3 and eight fine copper wires to slot 4. To repeat, stage the next inputs in 1 and 2 **before** reopening. The same confirmation collects the last products and supplies the new material. If a slot fills, clear it and review again.
+
+The server checks owner, edit and port access, distances, tile references, stack identities, selectors and capacity again at confirmation. A blocked lane stops the exchange. No material is created from a forecast. Future room in the chest is checked at review and submission but is not locked against other writers. Finished goods remain in native GT inventories until collected. Only plain dry recipes with one consumable, a reusable selector and a single guaranteed output are eligible. Reject recipes with other products, chances, special conditions or NBT instead of discarding anything. No new save format, background polling or forced loads.
+
+This first pair uses a chest and complete HV machines in place of the eventual custom section hardware. The full Fabrication core, section structure, configurable routes, transfer budgets and module upgrades in #15 remain open.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
