@@ -46,6 +46,7 @@ public final class ControllerSmoke {
     private KitDeploymentSmoke deployment;
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
+    private Runnable checkDrive;
     private CoverSmoke cover;
     private PowerSmoke power;
     private QuestSmoke quests;
@@ -106,6 +107,8 @@ public final class ControllerSmoke {
                     .toFile());
         }
         owner = player.getUniqueID();
+        if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2"))
+            MeStockSmoke.place(world, x, y + 38, z);
         if (!restore) {
             ItemStack stack = prototype.getStackForm(1);
             require(world.isAirBlock(x, y, z), "empty test position");
@@ -171,7 +174,10 @@ public final class ControllerSmoke {
             return;
         }
         if (recovery != null) {
-            if (recovery.tick()) pass();
+            if (recovery.tick()) {
+                if (checkDrive != null) checkDrive.run();
+                pass();
+            }
             return;
         }
         if ("kit-deploy".equals(mode)) {
@@ -309,6 +315,8 @@ public final class ControllerSmoke {
         }
         if ("save".equals(mode) && questWorld == null) {
             StockSmoke.exercise(world, root.pos);
+            if (cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2"))
+                checkDrive = MeStockSmoke.exercise(world, root.pos);
             recovery = new StaleLinkSmoke(world, tile, registry.find(owner, root), cover);
             return;
         }

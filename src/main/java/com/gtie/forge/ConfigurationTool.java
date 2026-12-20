@@ -16,7 +16,6 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
@@ -343,9 +342,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean diagnostic = player.isSneaking() && machine != null && (!sensor || clicked == face);
         Session previous = sessions.get(player);
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
-        boolean stock = player.isSneaking() && tile != null
-            && tile.getClass() == TileEntityChest.class
-            && world.getBlock(pos.x, pos.y, pos.z) == Blocks.chest;
+        boolean stock = player.isSneaking() && StockUI.supported(tile);
         if (!stock && ordinary && (previous == null || previous.selection == null)) return false;
         if ((!stock || previous != null && previous.selection != null)
             && handleSaveFault(player, stack, pos, side, diagnostic ? machine : null)) return true;
@@ -398,15 +395,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
                 return missingLink(player, stack, previous, pos, clicked, face, tile, true);
             previous.release = null;
         }
-        // A chest may have replaced the block awaiting confirmation. Let the original action reject it first.
+        // A stock source may have replaced the block awaiting confirmation. Let the original action reject it first.
         if (stock) {
             long tick = world.getTotalWorldTime();
             if (previous != null && tick < previous.nextUse) return true;
-            // Leave network selection behind when entering a local view.
+            // Leave network selection behind when entering the stock view.
             Session local = new Session();
             local.nextUse = tick + INTERVAL;
             sessions.put(player, local);
-            StockUI.INSTANCE.open((EntityPlayerMP) player, pos, (TileEntityChest) tile, side);
+            StockUI.INSTANCE.open((EntityPlayerMP) player, pos, tile, side);
             return true;
         }
         if (ordinary)

@@ -11,6 +11,7 @@ import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.world.World;
 
@@ -25,19 +26,56 @@ import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.cleanroommc.modularui.widgets.slot.PlayerSlotGroup;
 import com.gtie.domain.IndustrialNetwork.Pos;
 
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Local, read-only inventory scope. Only the server's validated tool click creates an Opening. */
+/** One read-only inventory scope per window. Only the server's validated tool click creates an Opening. */
 final class StockUI implements UIFactory<GuiData> {
 
     static final StockUI INSTANCE = new StockUI();
 
-    static final class Opening extends GuiData {
+    static boolean supported(TileEntity tile) {
+        return tile != null && tile.getWorldObj() != null
+            && (tile.getClass() == TileEntityChest.class && tile.getWorldObj()
+                .getBlock(tile.xCoord, tile.yCoord, tile.zCoord) == Blocks.chest
+                || Loader.isModLoaded("appliedenergistics2") && MeStock.drive(tile));
+    }
+
+    interface Source {
+
+        boolean accessible(EntityPlayer player);
+
+        Snapshot read(StockTargets targets);
+    }
+
+    static final class Snapshot {
+
+        final StockPlan[] rows;
+        final boolean freeCpu;
+
+        Snapshot(StockPlan[] rows, boolean freeCpu) {
+            this.rows = rows;
+            this.freeCpu = freeCpu;
+        }
+    }
+
+    private static class Display extends GuiData {
+
+        final boolean me;
+
+        Display(EntityPlayer player, boolean me) {
+            super(player);
+            this.me = me;
+        }
+    }
+
+    static final class Opening extends Display {
 
         final Pos pos;
         private final World world;
-        private final TileEntityChest chest;
+        private final TileEntity tile;
+        private final Source source;
         private final int side;
         private final int toolSlot;
         private final ItemStack[] samples = new ItemStack[9];
@@ -46,11 +84,12 @@ final class StockUI implements UIFactory<GuiData> {
             .getMostSignificantBits();
         private boolean closed;
 
-        Opening(EntityPlayerMP player, Pos pos, TileEntityChest chest, int side) {
-            super(player);
+        Opening(EntityPlayerMP player, Pos pos, TileEntity tile, int side) {
+            super(player, tile.getClass() != TileEntityChest.class);
             this.world = player.worldObj;
             this.pos = pos;
-            this.chest = chest;
+            this.tile = tile;
+            this.source = me && supported(tile) ? MeStock.bind(tile) : null;
             this.side = side;
             this.toolSlot = player.inventory.currentItem;
             this.targets = StockTargets.read(player);
@@ -65,31 +104,38 @@ final class StockUI implements UIFactory<GuiData> {
             EntityPlayer p = getPlayer();
             ItemStack tool = p.getHeldItem();
             int x = pos.x, y = pos.y, z = pos.z;
-            // Vanilla checks obstructions and the four neighboring blocks. Never load a missing neighbor.
             if (targets != null && p.worldObj == world
                 && p.dimension == pos.dimension
                 && p.isEntityAlive()
+                && p.getDistanceSq(x + .5, y + .5, z + .5) <= 64
                 && p.inventory.currentItem == toolSlot
                 && tool != null
                 && tool.getItem() == GtieMod.configurationTool
                 && tool.stackSize == 1
-                && !chest.isInvalid()
-                && chest.getWorldObj() == world
-                && chest.xCoord == x
-                && chest.yCoord == y
-                && chest.zCoord == z
-                && world.blockExists(x - 1, y, z)
-                && world.blockExists(x + 1, y, z)
+                && !tile.isInvalid()
+                && tile.getWorldObj() == world
+                && tile.xCoord == x
+                && tile.yCoord == y
+                && tile.zCoord == z
+                && ServerInteractionItem.editable(p, world, pos, side, tool)
+                && world.getTileEntity(x, y, z) == tile
+                && accessible(p)) return true;
+            closed = true;
+            ServerInteractionItem
+                .tell(p, targets == null ? "gtie.stock.unreadable" : me ? "gtie.stock.denied" : "gtie.stock.unknown");
+            return false;
+        }
+
+        private boolean accessible(EntityPlayer player) {
+            if (me) return source != null && source.accessible(player);
+            // Vanilla checks obstructions and the four neighboring blocks. Never load a missing neighbor.
+            int x = pos.x, y = pos.y, z = pos.z;
+            return world.blockExists(x - 1, y, z) && world.blockExists(x + 1, y, z)
                 && world.blockExists(x, y, z - 1)
                 && world.blockExists(x, y, z + 1)
-                && ServerInteractionItem.editable(p, world, pos, side, tool)
                 && world.getBlock(x, y, z) == Blocks.chest
-                && world.getTileEntity(x, y, z) == chest
-                && chest.isUseableByPlayer(p)
-                && Blocks.chest.func_149951_m(world, x, y, z) == chest) return true;
-            closed = true;
-            ServerInteractionItem.tell(p, targets == null ? "gtie.stock.unreadable" : "gtie.stock.unknown");
-            return false;
+                && ((TileEntityChest) tile).isUseableByPlayer(player)
+                && Blocks.chest.func_149951_m(world, x, y, z) == tile;
         }
 
         boolean edit(long expected, int slot, int goal) {
@@ -108,18 +154,28 @@ final class StockUI implements UIFactory<GuiData> {
         }
 
         void write(PacketBuffer out) {
+            if (!valid()) return;
+            Snapshot snapshot = me ? source.read(targets) : null;
+            if (me && snapshot == null) return;
             out.writeLong(revision);
             out.writeInt(pos.x);
             out.writeInt(pos.y);
             out.writeInt(pos.z);
             out.writeByte(targets.rows.size());
+            if (me) out.writeBoolean(snapshot.freeCpu);
+            int index = 0;
             for (StockTargets.Target row : targets.rows) {
-                // Use local names on the client. Never transmit the contents of a chest or the sample's NBT.
+                // Use local names on the client. Never transmit the entire inventory or the sample's NBT.
                 out.writeInt(Item.getIdFromItem(row.sample.getItem()));
                 out.writeInt(row.sample.getItemDamage());
                 out.writeBoolean(row.sample.hasTagCompound());
                 out.writeInt(row.goal);
-                out.writeInt(row.held(chest));
+                if (me) {
+                    StockPlan plan = snapshot.rows[index++];
+                    out.writeLong(plan.held);
+                    out.writeLong(plan.incoming);
+                    out.writeLong(plan.batch);
+                } else out.writeInt(row.held((TileEntityChest) tile));
                 int matching = 0;
                 for (int i = 0; i < samples.length; i++) {
                     if (StockTargets.matches(row.sample, getPlayer().inventory.mainInventory[i])) matching |= 1 << i;
@@ -133,8 +189,8 @@ final class StockUI implements UIFactory<GuiData> {
     // address an inventory slot for resync. A stock window deliberately has no such slots.
     private final Map<EntityPlayerMP, Opening> pendingWindows = new HashMap<>();
 
-    void open(EntityPlayerMP player, Pos pos, TileEntityChest chest, int side) {
-        Opening opening = new Opening(player, pos, chest, side);
+    void open(EntityPlayerMP player, Pos pos, TileEntity tile, int side) {
+        Opening opening = new Opening(player, pos, tile, side);
         if (player.openContainer == player.inventoryContainer && opening.valid()) pendingWindows.put(player, opening);
     }
 
@@ -162,17 +218,20 @@ final class StockUI implements UIFactory<GuiData> {
     }
 
     @Override
-    public void writeGuiData(GuiData data, PacketBuffer buffer) {}
+    public void writeGuiData(GuiData data, PacketBuffer buffer) {
+        buffer.writeBoolean(((Display) data).me);
+    }
 
     @Override
     public GuiData readGuiData(EntityPlayer player, PacketBuffer buffer) {
-        return new GuiData(player);
+        return new Display(player, buffer != null && buffer.readableBytes() == 1 && buffer.readBoolean());
     }
 
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
-        ModularPanel panel = ModularPanel.defaultPanel("gtie_stock", 306, 174);
-        Sync sync = new Sync(data instanceof Opening ? (Opening) data : null);
+        boolean me = ((Display) data).me;
+        ModularPanel panel = ModularPanel.defaultPanel("gtie_stock", 306, me ? 216 : 174);
+        Sync sync = new Sync(data instanceof Opening ? (Opening) data : null, me);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         manager.syncValue("stock", 0, sync);
         if (data.isClient()) StockView.populate(panel, sync);
@@ -193,7 +252,10 @@ final class StockUI implements UIFactory<GuiData> {
         private long next;
         private volatile StockView.Page page;
 
-        Sync(Opening opening) {
+        final boolean me;
+
+        Sync(Opening opening, boolean me) {
+            this.me = me;
             this.opening = opening;
             allowC2S();
         }
@@ -223,7 +285,7 @@ final class StockUI implements UIFactory<GuiData> {
                 || getSyncManager().getPlayer() != opening.getPlayer()
                 || opening.getPlayer().openContainer != getSyncManager().getContainer()
                 || !opening.valid()) return;
-            next = now + 5;
+            next = now + (me ? 10 : 5);
             Edit edit = pending.getAndSet(null);
             if (edit != null && !opening.edit(edit.revision, edit.slot, edit.goal))
                 ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.rejected");
@@ -233,7 +295,7 @@ final class StockUI implements UIFactory<GuiData> {
         @Override
         @SideOnly(Side.CLIENT)
         public void readOnClient(int id, PacketBuffer buffer) {
-            page = id == UPDATE ? StockView.Page.read(buffer) : null;
+            page = id == UPDATE ? StockView.Page.read(buffer, me) : null;
         }
 
         @SideOnly(Side.CLIENT)

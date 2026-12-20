@@ -30,33 +30,59 @@ final class StockView {
 
         final long revision;
         final int x, y, z;
-        final String[][] cells = new String[StockTargets.LIMIT][4];
+        final String[][] cells;
+        final boolean freeCpu;
+        final int rows;
         private final long received = System.nanoTime();
 
-        private Page(PacketBuffer in) {
+        private Page(PacketBuffer in, boolean me) {
+            cells = new String[StockTargets.LIMIT][me ? 5 : 4];
             revision = in.readLong();
             x = in.readInt();
             y = in.readInt();
             z = in.readInt();
+            rows = in.readUnsignedByte();
+            freeCpu = me && in.readBoolean();
         }
 
-        static Page read(PacketBuffer in) {
-            if (in.readableBytes() < 21) return null;
-            Page page = new Page(in);
-            int rows = in.readUnsignedByte();
-            if (rows > StockTargets.LIMIT || in.readableBytes() != rows * 19) return null;
+        static Page read(PacketBuffer in, boolean me) {
+            if (in.readableBytes() < (me ? 22 : 21)) return null;
+            Page page = new Page(in, me);
+            int rows = page.rows;
+            if (rows > StockTargets.LIMIT || in.readableBytes() != rows * (me ? 39 : 19)) return null;
             for (int i = 0; i < rows; i++) {
                 Item item = Item.getItemById(in.readInt());
                 int damage = in.readInt();
                 boolean tagged = in.readBoolean();
-                int goal = in.readInt(), held = in.readInt(), mask = in.readUnsignedShort();
-                if (item == null || goal < 1 || goal > StockTargets.MAX_GOAL || held < 0 || mask > 511) return null;
+                int goal = in.readInt();
+                StockPlan plan = me ? new StockPlan(in.readLong(), in.readLong(), in.readLong())
+                    : new StockPlan(in.readInt(), 0, 0);
+                int mask = in.readUnsignedShort();
+                if (item == null || goal < 1
+                    || goal > StockTargets.MAX_GOAL
+                    || plan.held < (me ? -1 : 0)
+                    || plan.incoming < -1
+                    || plan.batch < -1
+                    || mask > 511) return null;
                 String slot = mask == 0 ? "" : "[" + (Integer.numberOfTrailingZeros(mask) + 1) + "] ";
                 String name = slot + name(new ItemStack(item, 1, damage)) + (tagged ? " *" : "");
-                page.cells[i] = new String[] { name, String.valueOf(held), String.valueOf(goal),
-                    String.valueOf(Math.max(0, goal - held)) };
+                String[] row = page.cells[i];
+                row[0] = name;
+                row[1] = amount(plan.held);
+                row[2] = String.valueOf(goal);
+                row[3] = amount(plan.shortage(goal));
+                if (me) {
+                    String batch = plan.batch <= 0
+                        ? I18n.format(plan.batch == 0 ? "gtie.stock.no_pattern" : "gtie.stock.no_batch")
+                        : I18n.format("gtie.stock.batch", plan.batch, amount(plan.rounded(goal)));
+                    row[4] = I18n.format("gtie.stock.delivery", amount(plan.incoming), batch);
+                }
             }
             return page;
+        }
+
+        private static String amount(long value) {
+            return value < 0 ? "?" : Long.toString(value);
         }
 
         boolean fresh() {
@@ -78,18 +104,20 @@ final class StockView {
 
     private static String scope(Sync sync) {
         Page page = sync.visible();
-        return page == null ? I18n.format("gtie.stock.unknown")
-            : I18n.format("gtie.stock.scope", page.x, page.y, page.z);
+        return page == null ? I18n.format(sync.me ? "gtie.stock.denied" : "gtie.stock.unknown")
+            : I18n.format(sync.me ? "gtie.stock.me" : "gtie.stock.scope", page.x, page.y, page.z);
     }
 
     static void populate(ModularPanel panel, Sync sync) {
+        int extra = sync.me ? 42 : 0;
+        int stride = sync.me ? 33 : 19;
         panel.child(ButtonWidget.panelCloseButton());
         panel.child(TerminalView.label(IKey.dynamic(() -> scope(sync)), 8, 6, 274, INK));
         panel.child(
             new Rectangle().color(0xff10212b)
                 .asWidget()
                 .pos(5, 19)
-                .size(296, 74));
+                .size(296, 74 + extra));
         String[] keys = { "sample", "held", "goal", "gap" };
         int[] x = { 9, 142, 188, 233 };
         int[] widths = { 130, 43, 42, 45 };
@@ -101,7 +129,7 @@ final class StockView {
                 TextWidget<?> cell = TerminalView.label(
                     IKey.dynamic(() -> value(sync, r, c)),
                     x[c],
-                    38 + 19 * r,
+                    38 + stride * r,
                     widths[c],
                     c == 3 ? 0xffffce78 : TEXT);
                 panel.child(cell);
@@ -109,14 +137,16 @@ final class StockView {
         }
         for (int i = 0; i < StockTargets.LIMIT; i++) {
             int row = i;
+            if (sync.me) panel
+                .child(TerminalView.label(IKey.dynamic(() -> value(sync, row, 4)), 9, 51 + stride * row, 269, CYAN));
             panel.child(
-                new ButtonWidget<>().pos(280, 34 + 19 * i)
+                new ButtonWidget<>().pos(280, 34 + stride * i)
                     .size(17, 17)
                     .overlay(IKey.str("x"))
                     .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.stock.remove")))
                     .onMousePressed(button -> button == 0 && !value(sync, row, 0).isEmpty() && sync.request(row, 0)));
         }
-        panel.child(TerminalView.label(IKey.lang("gtie.stock.help"), 8, 97, 290, INK));
+        panel.child(TerminalView.label(IKey.lang("gtie.stock.help"), 8, 97 + extra, 290, INK));
         TextFieldWidget goal = new TextFieldWidget().setMaxLength(6)
             .setPattern(Pattern.compile("[0-9]*"));
         goal.hintText(I18n.format("gtie.stock.goal"));
@@ -124,7 +154,7 @@ final class StockView {
         for (int i = 0; i < 9; i++) {
             int slot = i;
             panel.child(
-                new ButtonWidget<>().pos(8 + 20 * i, 111)
+                new ButtonWidget<>().pos(8 + 20 * i, 111 + extra)
                     .size(19, 18)
                     .overlay(IKey.dynamic(() -> (selected[0] == slot ? "§a" : "") + (slot + 1)))
                     .tooltipDynamic(t -> t.addLine(IKey.str(sample(slot))))
@@ -136,10 +166,10 @@ final class StockView {
                     }));
         }
         panel.child(
-            goal.pos(191, 111)
+            goal.pos(191, 111 + extra)
                 .size(49, 18));
         panel.child(
-            new ButtonWidget<>().pos(243, 111)
+            new ButtonWidget<>().pos(243, 111 + extra)
                 .size(55, 18)
                 .overlay(IKey.lang("gtie.stock.save"))
                 .onMousePressed(button -> {
@@ -156,10 +186,21 @@ final class StockView {
                     () -> selected[0] < 0 ? I18n.format("gtie.stock.choose")
                         : "[" + (selected[0] + 1) + "] " + sample(selected[0])),
                 8,
-                134,
+                134 + extra,
                 290,
                 INK));
-        panel.child(TerminalView.label(IKey.lang("gtie.stock.local"), 8, 154, 290, INK));
+        panel.child(
+            TerminalView.label(
+                sync.me ? IKey.dynamic(() -> cpu(sync)) : IKey.lang("gtie.stock.local"),
+                8,
+                154 + extra,
+                290,
+                INK));
+    }
+
+    private static String cpu(Sync sync) {
+        Page page = sync.visible();
+        return page == null ? "" : I18n.format(page.freeCpu ? "gtie.stock.cpu_free" : "gtie.stock.cpu_busy");
     }
 
     private static String sample(int slot) {

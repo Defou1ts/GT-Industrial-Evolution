@@ -129,9 +129,17 @@ public final class ControllerRegistrationTest {
     }
 
     @Test
-    public void localStockIsLocalized() throws Exception {
+    public void stockIsLocalized() throws Exception {
         assertLocalized(
             "item.gtie.configuration_tool.guide.6",
+            "gtie.stock.me",
+            "gtie.stock.delivery",
+            "gtie.stock.batch",
+            "gtie.stock.no_pattern",
+            "gtie.stock.no_batch",
+            "gtie.stock.cpu_free",
+            "gtie.stock.cpu_busy",
+            "gtie.stock.denied",
             "gtie.stock.scope",
             "gtie.stock.sample",
             "gtie.stock.held",
