@@ -150,6 +150,7 @@ public final class ControllerRegistrationTest {
             "gtie.pair.unavailable",
             "gtie.pair.swap",
             "gtie.pair.setup",
+            "gtie.pair.shared",
             "gtie.pair.section",
             "gtie.pair.cycles",
             "gtie.pair.max",

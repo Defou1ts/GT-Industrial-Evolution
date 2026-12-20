@@ -200,6 +200,7 @@ public final class AssetTest {
                     || key.equals("gtie.diagnostic.energy_stall")
                     || key.equals("gtie.terminal.help.precharge")
                     || key.equals("gtie.bath.confirm")
+                    || key.equals("gtie.pair.shared")
                     || key.equals("gtie.pair.cost")
                     || key.equals("gtie.pair.return")
                     || key.equals("gtie.pair.confirm")

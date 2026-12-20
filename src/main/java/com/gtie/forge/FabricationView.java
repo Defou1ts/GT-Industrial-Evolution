@@ -61,6 +61,10 @@ final class FabricationView {
                 .matches() ? Integer.parseInt(text) : 0;
         }
 
+        private int limit(int lane) {
+            return route.maximum(lane, fields[1 - lane] == null ? 1 : count(1 - lane));
+        }
+
         FabricationPlan order() {
             if (!route.section()) return route;
             int a = count(0), b = count(1);
@@ -95,19 +99,18 @@ final class FabricationView {
             panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, 0xff9debab));
             fields[lane] = new TextFieldWidget().setMaxLength(2)
                 .setPattern(Pattern.compile("[0-9]*"))
-                .value(new StringValue(Integer.toString(route.lanes[lane].cycles)));
+                .value(new StringValue(Integer.toString(route.shared() ? 1 : route.lanes[lane].cycles)));
             panel.child(
                 fields[lane].pos(50, y)
                     .size(25, 17));
-            panel.child(
-                TerminalView.label(IKey.dynamic(() -> "/ " + route.lanes[lane].cycles), 78, y + 4, 25, 0xffe1edf3));
+            panel.child(TerminalView.label(IKey.dynamic(() -> "/ " + limit(lane)), 78, y + 4, 25, 0xffe1edf3));
             panel.child(
                 new ButtonWidget<>().pos(104, y)
                     .size(24, 17)
                     .overlay(IKey.str("§01/2"))
                     .onMousePressed(button -> {
-                        if (button != 0 || route.lanes[lane].cycles < 2) return false;
-                        set(lane, route.lanes[lane].cycles / 2);
+                        if (button != 0 || limit(lane) < 2) return false;
+                        set(lane, limit(lane) / 2);
                         return true;
                     }));
             panel.child(
@@ -115,8 +118,8 @@ final class FabricationView {
                     .size(28, 17)
                     .overlay(IKey.lang("gtie.pair.max"))
                     .onMousePressed(button -> {
-                        if (button != 0) return false;
-                        set(lane, route.lanes[lane].cycles);
+                        if (button != 0 || limit(lane) < 1) return false;
+                        set(lane, limit(lane));
                         return true;
                     }));
             panel.child(TerminalView.label(IKey.dynamic(() -> balance(lane)), 162, y + 4, 135, 0xff9debab));
@@ -128,7 +131,12 @@ final class FabricationView {
         if (plan == null) return;
         panel.child(
             TerminalView.label(
-                IKey.lang(plan.section() ? "gtie.pair.section" : "gtie.pair.title", plan.pos.x, plan.pos.y, plan.pos.z),
+                plan.shared() ? IKey.lang("gtie.pair.shared", plan.slot(0) + 1, plan.remaining(0, false).stackSize)
+                    : IKey.lang(
+                        plan.section() ? "gtie.pair.section" : "gtie.pair.title",
+                        plan.pos.x,
+                        plan.pos.y,
+                        plan.pos.z),
                 9,
                 8,
                 275,

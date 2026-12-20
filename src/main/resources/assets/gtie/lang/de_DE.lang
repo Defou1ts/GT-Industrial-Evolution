@@ -52,6 +52,7 @@ gtie.bath.result=Bad mit %s von %s Stück und %s mB befüllt.
 item.gtie.configuration_tool.guide.11=Rechtsklick auf Truhe zwischen HV-Biegemaschine und HV-Drahtmühle.
 gtie.pair.unavailable=Beide HV-Ausgänge zur Einzeltruhe richten. Automatik aus. Besitz, Leerlauf, Schaltungen, Eingänge 1/2 und Platz in 3/4 prüfen.
 gtie.pair.setup=Erste zwei Stapel, Schaltungen, Besitz und Leerlauf prüfen. Beide automatischen Ausgänge zum gemeinsamen HV-Truhenpuffer richten. Platz schaffen und Pufferausgang nach unten richten.
+gtie.pair.shared=HV   /   Fach %s   ·   %s Stück für beide Maschinen
 gtie.pair.section=HV-Sektion   /   %s  %s  %s   →   HV-Puffer
 gtie.pair.cycles=Zyklen
 gtie.pair.max=§0Max

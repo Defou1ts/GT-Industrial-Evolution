@@ -63,7 +63,7 @@ final class FabricationPlan {
         }
     }
 
-    private static final int SECTION = 130, TWO_ROUTES = 131;
+    private static final int SECTION = 130, TWO_ROUTES = 131, SHARED = 132;
     final Pos pos;
     final Lane[] lanes = new Lane[2];
 
@@ -73,6 +73,32 @@ final class FabricationPlan {
 
     boolean section() {
         return available[0] != 0;
+    }
+
+    boolean shared() {
+        return section() && slots[0] == slots[1];
+    }
+
+    // A shared quote contains two independent ceilings. Only selected lots can spend the combined stock.
+    int maximum(int lane, int otherCycles) {
+        if (!shared()) return lanes[lane].cycles;
+        Lane own = lanes[lane], other = lanes[1 - lane];
+        return sharedLimit(
+            available[lane],
+            own.cycles,
+            own.feed.stackSize / own.cycles,
+            Math.max(1, otherCycles),
+            other.feed.stackSize / other.cycles);
+    }
+
+    static int sharedLimit(int available, int maximum, int perCycle, int otherCycles, int otherCost) {
+        if (available < 1 || available > 64
+            || maximum < 1
+            || perCycle < 1
+            || otherCycles < 1
+            || otherCost < 1
+            || otherCycles > available / otherCost) return 0;
+        return Math.min(maximum, (available - otherCycles * otherCost) / perCycle);
     }
 
     void source(int lane, int slot, int count) {
@@ -88,7 +114,7 @@ final class FabricationPlan {
         ItemStack feed = lanes[lane].feed;
         if (feed == null) return null;
         int amount = section() ? available[lane] : feed.stackSize;
-        if (forward) amount -= feed.stackSize;
+        if (forward) amount -= shared() ? inputs() : feed.stackSize;
         if (amount == 0) return null;
         ItemStack stack = feed.copy();
         stack.stackSize = amount;
@@ -117,6 +143,11 @@ final class FabricationPlan {
 
     // Only the two cycle counts come from the client. Source, costs and amounts belong to the server quote.
     FabricationPlan select(int bend, int wire) {
+        if (!section() || bend > maximum(0, wire) || wire > maximum(1, bend)) return null;
+        return limits(bend, wire);
+    }
+
+    FabricationPlan limits(int bend, int wire) {
         if (!section()) return null;
         FabricationPlan order = new FabricationPlan(pos);
         for (int i = 0; i < 2; i++) {
@@ -167,8 +198,8 @@ final class FabricationPlan {
         buf.writeInt(pos.x)
             .writeInt(pos.y)
             .writeInt(pos.z);
-        // Straight pairs start with a selector (1..24). The two section tags cannot be legacy selectors.
-        if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
+        // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
+        if (section()) buf.writeByte(shared() ? SHARED : alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
     }
@@ -194,10 +225,12 @@ final class FabricationPlan {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
-            boolean section = tag == SECTION || tag == TWO_ROUTES;
+            boolean section = tag == SECTION || tag == TWO_ROUTES || tag == SHARED;
             if (section) buf.readByte();
             FabricationPlan plan = readRows(buf, pos, section);
-            if (plan == null) return null;
+            if (plan == null || plan.shared() != (tag == SHARED)) return null;
+            if (plan.shared() && (!ItemStack.areItemStacksEqual(plan.remaining(0, false), plan.remaining(1, false))
+                || plan.maximum(0, 1) < 1)) return null;
             if (tag == TWO_ROUTES) {
                 FabricationPlan other = readRows(buf, pos, true);
                 if (other == null || other.slot(0) != plan.slot(1)
@@ -243,7 +276,6 @@ final class FabricationPlan {
                     || count > Math.min(64, lane.feed.getMaxStackSize())) return null;
                 plan.source(i, index, count);
             }
-            if (plan.slot(0) == plan.slot(1)) return null;
         }
         return plan.inputs() + plan.returns() == 0 ? null : plan;
     }

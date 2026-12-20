@@ -225,7 +225,7 @@ final class FabricationPair {
                 return direct;
             }
         }
-        return null;
+        return first < 0 ? null : route(first, first);
     }
 
     private FabricationPlan route(int bend, int wire) {
@@ -237,6 +237,7 @@ final class FabricationPair {
             plan.lanes[i] = row;
             if (section()) plan.source(i, source, buffer.getStackInSlot(source).stackSize);
         }
+        if (plan.shared() && plan.maximum(0, 1) == 0) return null;
         if (section()) return outlet.fit(plan, ports);
         return plan.inputs() + plan.returns() > 0 ? plan : null;
     }
@@ -283,7 +284,7 @@ final class FabricationPair {
                 buffer.setInventorySlotContents(i + 2, forward ? row.collected() : ItemStack.copyItemStack(row.stored));
             }
             if (row.feed != null) {
-                buffer.setInventorySlotContents(plan.slot(i), plan.remaining(i, forward));
+                if (i == 0 || !plan.shared()) buffer.setInventorySlotContents(plan.slot(i), plan.remaining(i, forward));
                 hosts[i].setInventorySlotContents(machine.getInputSlot(), forward ? row.feed.copy() : null);
             }
         }

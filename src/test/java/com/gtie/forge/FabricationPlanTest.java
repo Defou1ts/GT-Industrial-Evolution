@@ -48,6 +48,15 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void singleStockReservesWholeOtherCycles() {
+        assertEquals(7, FabricationPlan.sharedLimit(10, 10, 1, 3, 1));
+        assertEquals(2, FabricationPlan.sharedLimit(10, 10, 3, 2, 2));
+        assertEquals(1, FabricationPlan.sharedLimit(10, 1, 1, 1, 1));
+        assertEquals(0, FabricationPlan.sharedLimit(1, 1, 1, 1, 1));
+        assertEquals(0, FabricationPlan.sharedLimit(10, 10, 1, Integer.MAX_VALUE, 2));
+    }
+
+    @Test
     public void rejectTruncatedOrEmptyPair() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

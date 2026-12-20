@@ -57,6 +57,6 @@ final class FabricationOutlet {
                 if (bend == plan.lanes[0].cycles && wire == plan.lanes[1].cycles) return plan;
             }
         }
-        return plan.select(bend, wire);
+        return plan.limits(bend, wire);
     }
 }

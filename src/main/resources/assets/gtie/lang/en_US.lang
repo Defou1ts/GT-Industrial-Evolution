@@ -52,6 +52,7 @@ gtie.bath.result=Loaded %s of %s items and %s mB into the bath.
 item.gtie.configuration_tool.guide.11=Use on a chest between an HV Bender and HV Wiremill.
 gtie.pair.unavailable=Point both HV outputs at the single chest. Turn off auto-output. Check ownership, idle machines, selectors, inputs 1/2 and room in 3/4.
 gtie.pair.setup=Check the first two stacks, selectors, ownership and idle HV machines. Enable both auto-outputs towards the shared HV chest buffer. Leave room and point its output down.
+gtie.pair.shared=HV   /   One stack in slot %s   ·   %s items for both machines
 gtie.pair.section=HV section   /   %s  %s  %s   →   HV buffer
 gtie.pair.cycles=Cycles
 gtie.pair.max=§0Max

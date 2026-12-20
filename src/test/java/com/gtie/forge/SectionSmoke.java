@@ -37,6 +37,10 @@ final class SectionSmoke {
     private int ticks;
     private boolean overlap;
     private int exactStart;
+    private final MTEBasicMachine[] split = new MTEBasicMachine[2];
+    private final TileEntityChest sharedIn, sharedOut;
+    private final ToolSmoke.Tester splitOwner;
+    private final Pos sharedPos;
 
     static BaseMetaTileEntity buffer(WorldServer world, EntityPlayerMP player, int x, int y, int z) {
         ItemStack item = ItemList.Automation_ChestBuffer_HV.get(1);
@@ -86,6 +90,15 @@ final class SectionSmoke {
         player = new ToolSmoke.Tester(world, "M1b");
         player.setPosition(x + .5, y, z - 1.5);
         outlet = install(world, player, x, y, z, machines);
+        sharedPos = new Pos(world.provider.dimensionId, x, y + 6, z);
+        splitOwner = new ToolSmoke.Tester(world, "M1d");
+        splitOwner.setPosition(x + .5, y + 6, z - 1.5);
+        install(world, splitOwner, x, y + 6, z, split);
+        IInventory mixed = (IInventory) world.getTileEntity(x, y + 7, z);
+        for (int i = 0; i < 2; i++)
+            mixed.setInventorySlotContents(i, GTUtility.copyAmount(5, FabricationSmoke.input(0)));
+        sharedIn = (TileEntityChest) world.getTileEntity(x, y + 6, z);
+        sharedOut = (TileEntityChest) world.getTileEntity(x - 1, y + 5, z + 1);
         inlet = (TileEntityChest) world.getTileEntity(x, y, z);
         collectors[0] = (IInventory) world.getTileEntity(x - 1, y - 1, z + 1);
         for (int i = 0; i < 2; i++) {
@@ -176,6 +189,7 @@ final class SectionSmoke {
 
     boolean tick() {
         if (++ticks < 60) return false;
+        if (ticks == 120) startShared();
         if (exactStart > 0) return verifyExact();
         if (ticks == 60) {
             start();
@@ -216,6 +230,78 @@ final class SectionSmoke {
                 + (ticks - 60));
         startExact();
         return false;
+    }
+
+    private FabricationPair shared() {
+        return FabricationPair.bind(splitOwner, sharedPos, sharedIn);
+    }
+
+    private void startShared() {
+        require(sharedIn.getStackInSlot(0).stackSize == 10 && count(sharedIn, null) == 10, "hopper merged steel");
+        FabricationPair pair = shared();
+        FabricationPlan plan = pair.preview();
+        require(
+            plan != null && plan.shared() && plan.alternate == null && plan.maximum(1, 3) == 7,
+            "one physical source");
+        require(
+            plan.select(8, 3) == null && plan.select(2, 9) == null
+                && plan.select(4, 6)
+                    .remaining(0, true) == null,
+            "combined cap");
+        FabricationPlan chosen;
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            plan.write(buf);
+            FabricationPlan page = FabricationPlan.read(buf, splitOwner.dimension);
+            require(plan.same(page), "shared page");
+            buf.clear();
+            buf.writeLong(7)
+                .writeByte(6)
+                .writeByte(5);
+            require(plan.request(1, 7, buf) == null, "overdraw packet");
+            buf.clear();
+            buf.writeLong(7)
+                .writeByte(3)
+                .writeByte(2);
+            chosen = plan.request(1, 7, buf);
+            require(
+                chosen.same(page.select(3, 2)) && chosen.remaining(0, true).stackSize == 5
+                    && chosen.remaining(1, true).stackSize == 5,
+                "shared preview");
+        } finally {
+            buf.release();
+        }
+        FabricationPair stale = shared();
+        sharedIn.setInventorySlotContents(0, GTUtility.copyAmount(9, FabricationSmoke.input(0)));
+        require(!stale.confirm(chosen) && count(sharedIn, null) == 9, "changed shared count");
+        sharedIn.setInventorySlotContents(0, GTUtility.copyAmount(1, FabricationSmoke.input(0)));
+        require(shared().preview() == null, "one ingot cannot feed both");
+        sharedIn.setInventorySlotContents(0, GTUtility.copyAmount(10, FabricationSmoke.input(0)));
+        require(!shared().confirm(plan) && count(sharedIn, null) == 10, "ceilings are not an order");
+        require(pair.confirm(chosen) && !pair.confirm(chosen) && count(sharedIn, null) == 5, "one debit");
+        for (int i = 0; i < 2; i++) {
+            require(split[i].getStackInSlot(split[i].getInputSlot()).stackSize == (i == 0 ? 3 : 2), "split load");
+            require(((BaseMetaTileEntity) split[i].getBaseMetaTileEntity()).setStoredEU(CHARGE), "split power");
+        }
+    }
+
+    private void verifyShared() {
+        ItemStack wire = gregtech.api.util.GTOreDictUnificator
+            .get(gregtech.api.enums.OrePrefixes.wireGt01, gregtech.api.enums.Materials.Steel, 4);
+        require(
+            count(sharedIn, null) == 5 && count(sharedIn, FabricationSmoke.input(0)) == 5
+                && count(sharedOut, FabricationSmoke.output(0)) == 3
+                && count(sharedOut, wire) == 4
+                && count(sharedOut, null) == 7,
+            "split delivered once");
+        for (int i = 0; i < 2; i++) require(
+            split[i].mMaxProgresstime == 0 && split[i].getStackInSlot(split[i].getInputSlot()) == null
+                && split[i].getStackInSlot(split[i].getOutputSlot()) == null
+                && CHARGE - split[i].getBaseMetaTileEntity()
+                    .getStoredEU() == (i == 0 ? 16128 : 3200),
+            "split energy");
+        System.out.println(
+            "GTIE PASS: M1d 10 steel, 3 plates, 4 steel wires, 5 left, 16128+3200 EU, merged hopper, stale and overdraw rejected");
     }
 
     private void startExact() {
@@ -308,6 +394,7 @@ final class SectionSmoke {
                     && machines[i].mMaxProgresstime == 0,
                 "exact EU and no refill");
         }
+        verifyShared();
         System.out.println(
             "GTIE PASS: M1c 3/2 cycles, 3 plates and 8 wires, 6/4 left, 16128+12800 EU, bounded outlet, denial, stale, invalid and replay");
         return true;
