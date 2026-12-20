@@ -80,6 +80,7 @@ public final class GtieMod {
             StockUI.INSTANCE.finishTick();
             SurveyUI.INSTANCE.finishTick();
             PatternUI.INSTANCE.finishTick();
+            BathUI.INSTANCE.finishTick();
             MvLineMeter.finishTick();
         }
     }
@@ -246,6 +247,7 @@ public final class GtieMod {
         StockUI.INSTANCE.clear();
         SurveyUI.INSTANCE.clear();
         PatternUI.INSTANCE.clear();
+        BathUI.INSTANCE.clear();
         MvLineMeter.clear();
     }
 
@@ -308,6 +310,7 @@ public final class GtieMod {
         GuiManager.registerFactory(StockUI.INSTANCE);
         GuiManager.registerFactory(SurveyUI.INSTANCE);
         GuiManager.registerFactory(PatternUI.INSTANCE);
+        GuiManager.registerFactory(BathUI.INSTANCE);
         MinecraftForge.EVENT_BUS.register(SurveyUI.INSTANCE);
         MonitoringCover.register(new ItemStack(monitoringCover));
         ApiaryServiceCover.register(new ItemStack(apiaryService));

@@ -361,7 +361,13 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Session previous = sessions.get(player);
         boolean ordinary = root == null && !endpoint && !diagnostic && !sensor;
         boolean stock = player.isSneaking() && StockUI.supported(tile);
-        if (!stock && ordinary && (previous == null || previous.selection == null)) return false;
+        if (!stock && ordinary && (previous == null || previous.selection == null)) {
+            if (!player.isSneaking() && BathBatch.supported(tile)) {
+                BathUI.INSTANCE.open((EntityPlayerMP) player, pos, tile);
+                return true;
+            }
+            return false;
+        }
         if ((!stock || previous != null && previous.selection != null)
             && handleSaveFault(player, stack, pos, side, diagnostic ? machine : null)) return true;
         if (previous != null && previous.recovery != null && previous.recovery.saved.kind != Kind.CONTROLLER) {

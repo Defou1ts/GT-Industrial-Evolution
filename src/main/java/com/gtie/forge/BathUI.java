@@ -1,0 +1,186 @@
+package com.gtie.forge;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
+
+import com.cleanroommc.modularui.api.UIFactory;
+import com.cleanroommc.modularui.factory.GuiData;
+import com.cleanroommc.modularui.factory.GuiManager;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.ModularScreen;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.SyncHandler;
+import com.cleanroommc.modularui.widgets.slot.PlayerSlotGroup;
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+final class BathUI implements UIFactory<GuiData> {
+
+    static final BathUI INSTANCE = new BathUI();
+    private final Map<EntityPlayerMP, BathBatch> pending = new HashMap<>();
+
+    static final class Display extends GuiData {
+
+        final BathBatch batch;
+        final BathQuote quote;
+        final long revision;
+
+        Display(EntityPlayer player, BathBatch batch, BathQuote quote, long revision) {
+            super(player);
+            this.batch = batch;
+            this.quote = quote;
+            this.revision = revision;
+        }
+    }
+
+    void open(EntityPlayerMP player, Pos base, TileEntity tile) {
+        pending.remove(player);
+        BathBatch batch = BathBatch.bind(player, base, tile);
+        if (batch == null) ServerInteractionItem.tell(player, "gtie.bath.setup");
+        else pending.put(player, batch);
+    }
+
+    void finishTick() {
+        if (pending.isEmpty()) return;
+        pending.forEach((player, batch) -> {
+            if (player.isDead || player.openContainer != player.inventoryContainer) return;
+            BathQuote quote;
+            try {
+                quote = batch.preview();
+            } catch (RuntimeException unavailable) {
+                quote = null;
+            }
+            if (quote == null) ServerInteractionItem.tell(player, "gtie.bath.setup");
+            else GuiManager.open(
+                this,
+                new Display(
+                    player,
+                    batch,
+                    quote,
+                    UUID.randomUUID()
+                        .getLeastSignificantBits()),
+                player);
+        });
+        pending.clear();
+    }
+
+    void clear() {
+        pending.clear();
+    }
+
+    @Override
+    public String getFactoryName() {
+        return "gtie:fluid_batch";
+    }
+
+    @Override
+    public boolean canInteractWith(EntityPlayer player, GuiData data) {
+        if (!(data instanceof Display) || data.getPlayer() != player) return false;
+        Display view = (Display) data;
+        return view.quote != null && (data.isClient() || view.batch != null && view.batch.valid(player));
+    }
+
+    @Override
+    public void writeGuiData(GuiData data, PacketBuffer buf) {
+        Display view = (Display) data;
+        if (view.batch != null && canInteractWith(view.getPlayer(), data)) {
+            buf.writeLong(view.revision);
+            view.quote.write(buf);
+        }
+    }
+
+    @Override
+    public GuiData readGuiData(EntityPlayer player, PacketBuffer buf) {
+        if (!player.worldObj.isRemote || buf == null || buf.readableBytes() < 8)
+            return new Display(player, null, null, 0);
+        long revision = buf.readLong();
+        return new Display(player, null, BathQuote.read(buf, player.dimension), revision);
+    }
+
+    @Override
+    public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
+        Display view = (Display) data;
+        ModularPanel panel = ModularPanel.defaultPanel("gtie_fluid_batch", 306, 164);
+        manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
+        Sync sync = new Sync(view);
+        manager.syncValue("dispatch", 0, sync);
+        if (data.isClient()) BathView.populate(panel, view.quote, sync);
+        return panel;
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public ModularScreen createScreen(GuiData data, ModularPanel panel) {
+        return new ModularScreen(GtieMod.ID, panel);
+    }
+
+    /** The exception belongs to one exact recipe review. Neither arming nor closing it moves resources. */
+    static final class Sync extends SyncHandler<Sync> {
+
+        private static final int FULL = 1, ALLOW_PARTIAL = 2, PARTIAL = 3;
+        private final AtomicInteger action = new AtomicInteger();
+        private final Display display;
+        private boolean processed;
+
+        Sync(Display display) {
+            this.display = display;
+            allowC2S();
+        }
+
+        boolean request(int id) {
+            BathQuote quote = display.quote;
+            if (quote == null) return false;
+            if (id == FULL && quote.dispatch(false) > 0) return action.compareAndSet(0, FULL);
+            if (!quote.canSplit()) return false;
+            if (id == ALLOW_PARTIAL) return action.compareAndSet(0, ALLOW_PARTIAL);
+            return id == PARTIAL && action.compareAndSet(ALLOW_PARTIAL, PARTIAL);
+        }
+
+        @Override
+        public void readOnServer(int id, PacketBuffer buf) {
+            if (display.batch != null && buf.readableBytes() == 8 && buf.readLong() == display.revision) request(id);
+        }
+
+        @Override
+        public void detectAndSendChanges(boolean init) {
+            int current = action.get();
+            EntityPlayer player = display.getPlayer();
+            if (processed || (current != FULL && current != PARTIAL)
+                || player != getSyncManager().getPlayer()
+                || player.openContainer != getSyncManager().getContainer()) return;
+            processed = true;
+            int count = INSTANCE.canInteractWith(player, display)
+                ? display.batch.confirm(display.quote, current == PARTIAL)
+                : 0;
+            if (count == 0) ServerInteractionItem.tell(player, "gtie.bath.stale");
+            else ServerInteractionItem
+                .tell(player, "gtie.bath.result", count, display.quote.input.stackSize, count * display.quote.perItem);
+        }
+
+        boolean partial() {
+            return action.get() == ALLOW_PARTIAL || action.get() == PARTIAL;
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean send(boolean allow) {
+            int id = allow ? ALLOW_PARTIAL : partial() ? PARTIAL : FULL;
+            if (!request(id)) return false;
+            syncToServer(id, buf -> buf.writeLong(display.revision));
+            return true;
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public void readOnClient(int id, PacketBuffer buf) {}
+    }
+}

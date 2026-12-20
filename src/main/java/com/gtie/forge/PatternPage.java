@@ -86,14 +86,14 @@ final class PatternPage {
         }
     }
 
-    private static void writeStack(PacketBuffer buf, ItemStack stack) {
+    static void writeStack(PacketBuffer buf, ItemStack stack) {
         if (stack == null) buf.writeByte(0);
         else buf.writeByte(stack.stackSize)
             .writeInt(Item.getIdFromItem(stack.getItem()))
             .writeShort(stack.getItemDamage());
     }
 
-    private static ItemStack readStack(PacketBuffer buf) {
+    static ItemStack readStack(PacketBuffer buf) {
         int size = buf.readUnsignedByte();
         if (size == 0) return null;
         Item item = Item.getItemById(buf.readInt());
