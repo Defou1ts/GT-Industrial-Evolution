@@ -40,7 +40,9 @@ import com.gtie.forge.NetworkSavedData.EditStatus;
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTECable;
 import gregtech.api.util.GTUtility;
 
 /** Selection stays on the logical server. Item NBT never identifies or authorizes a network. */
@@ -337,6 +339,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
         float hitZ) {
         if (SurveyUI.INSTANCE.select((EntityPlayerMP) player, pos)) return true;
         TileEntity tile = world.getTileEntity(pos.x, pos.y, pos.z);
+        if (player.isSneaking() && tile instanceof BaseMetaPipeEntity
+            && ((BaseMetaPipeEntity) tile).getMetaTileEntity() instanceof MTECable)
+            return MvLineMeter.start((EntityPlayerMP) player, pos, (BaseMetaPipeEntity) tile);
         MTEIndustrialController root = controller(tile);
         boolean endpoint = tile instanceof NetworkTile;
         IGregTechTileEntity machine = tile instanceof IGregTechTileEntity ? (IGregTechTileEntity) tile : null;

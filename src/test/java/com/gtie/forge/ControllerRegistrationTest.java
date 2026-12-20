@@ -132,6 +132,12 @@ public final class ControllerRegistrationTest {
     public void surveyIsLocalized() throws Exception {
         assertLocalized(
             "item.gtie.configuration_tool.guide.7",
+            "item.gtie.configuration_tool.guide.8",
+            "gtie.meter.start",
+            "gtie.meter.unknown",
+            "gtie.meter.flow",
+            "gtie.meter.storage",
+            "gtie.meter.deficit",
             "gtie.survey.first",
             "gtie.survey.second",
             "gtie.survey.off",

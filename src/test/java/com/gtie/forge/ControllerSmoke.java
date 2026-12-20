@@ -46,6 +46,7 @@ public final class ControllerSmoke {
     private KitDeploymentSmoke deployment;
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
+    private LineMeterSmoke meter;
     private Runnable checkDrive;
     private java.util.function.BooleanSupplier orders, apiary;
     private CoverSmoke cover;
@@ -115,6 +116,7 @@ public final class ControllerSmoke {
         }
         if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("Forestry"))
             apiary = new ApiarySmoke(world, x, y + 50, z);
+        if ("save".equals(mode) && questWorld == null) meter = new LineMeterSmoke(world, x, y + 58, z);
         if (!restore) {
             ItemStack stack = prototype.getStackForm(1);
             require(world.isAirBlock(x, y, z), "empty test position");
@@ -168,6 +170,11 @@ public final class ControllerSmoke {
         if (event.phase == TickEvent.Phase.END && tool != null) tool.beforePolling();
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void meterTick(TickEvent.ServerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && meter != null && meter.tick()) meter = null;
+    }
+
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent event) throws IOException {
         if (event.phase != TickEvent.Phase.END) return;
@@ -183,6 +190,7 @@ public final class ControllerSmoke {
             if (apiary != null && apiary.getAsBoolean()) apiary = null;
             if (orders != null && orders.getAsBoolean()) orders = null;
             if (recovery.tick()) {
+                require(meter == null, "E1 meter timeout");
                 require(orders == null, "ME order calculation timeout");
                 require(apiary == null, "apiary timeout");
                 if (checkDrive != null) checkDrive.run();

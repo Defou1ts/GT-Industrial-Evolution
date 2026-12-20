@@ -79,6 +79,7 @@ public final class GtieMod {
             TELEMETRY.finishTick();
             StockUI.INSTANCE.finishTick();
             SurveyUI.INSTANCE.finishTick();
+            MvLineMeter.finishTick();
         }
     }
 
@@ -243,6 +244,7 @@ public final class GtieMod {
         TELEMETRY.clear();
         StockUI.INSTANCE.clear();
         SurveyUI.INSTANCE.clear();
+        MvLineMeter.clear();
     }
 
     @Mod.EventHandler

@@ -105,6 +105,7 @@ public final class AssetTest {
                 int arguments = 0;
                 if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
                     || key.equals("gtie.stock.scope")
+                    || key.equals("gtie.meter.flow")
                     || key.equals("gtie.stock.me")
                     || key.equals("gtie.terminal.free_slots")
                     || key.equals("gtie.tool.sensor_reading")
@@ -167,6 +168,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.wall_terminal")
                     || key.equals("gtie.tool.edge_repair")
                     || key.equals("gtie.tool.repair_device")
+                    || key.equals("gtie.meter.deficit")
                     || key.equals("gtie.tool.terminal_cable")
                     || key.equals("gtie.tool.terminal_gap")
                     || key.equals("gtie.tool.cable_first")
@@ -180,6 +182,7 @@ public final class AssetTest {
                     || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.diagnostic.energy_stall")
                     || key.equals("gtie.terminal.help.precharge")
+                    || key.equals("gtie.meter.storage")
                     || key.equals("gtie.stock.batch")
                     || key.equals("gtie.stock.delivery")
                     || key.equals("gtie.power.flow")

@@ -4075,6 +4075,14 @@ public final class ToolSmoke {
         private IChatComponent message;
         private int closeHints;
         private Object[] args;
+        private Object[] meterFlow, meterStorage;
+        int meterReports;
+
+        boolean matchesMeter(long generated, long used, long deficit, long battery, long reserve, long loss) {
+            return java.util.Arrays.equals(meterFlow, new Object[] { generated, used, loss })
+                && java.util.Arrays.equals(meterStorage, new Object[] { battery, reserve })
+                && java.util.Arrays.equals(args, new Object[] { deficit });
+        }
 
         String lastMessage() {
             return last;
@@ -4103,6 +4111,11 @@ public final class ToolSmoke {
                 last = ((ChatComponentTranslation) message).getKey();
                 if (last.startsWith("gtie.terminal.closed_")) closeHints++;
                 args = ((ChatComponentTranslation) message).getFormatArgs();
+                if (last.equals("gtie.meter.storage")) meterStorage = args;
+                if (last.equals("gtie.meter.flow")) {
+                    meterFlow = args;
+                    meterReports++;
+                }
                 if (last.equals("gtie.tool.repair_device")) repair = args[0];
                 if (last.equals("gtie.tool.restore_pair")) repairPair = args;
                 if (last.equals("gtie.tool.replace_from_device")) replacement = args[0];

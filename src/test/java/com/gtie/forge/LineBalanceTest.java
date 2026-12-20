@@ -1,0 +1,76 @@
+package com.gtie.forge;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public final class LineBalanceTest {
+
+    @Test
+    public void twoLoadsAndTwoSourcesOverOneWindow() {
+        LineBalance line = new LineBalance();
+        LineBalance.Tick tick = new LineBalance.Tick();
+        assertTrue(tick.generator(130, -10));
+        assertTrue(tick.buffer(130));
+        assertTrue(tick.load(126, 30, 96));
+        assertTrue(tick.load(126, 6, 120));
+        for (int i = 0; i < 20; i++) {
+            assertFalse(line.complete());
+            assertTrue(line.accept(tick, 2, 2));
+        }
+        assertTrue(line.complete());
+        assertFalse(line.accept(tick, 2, 2));
+        assertEquals(2400, line.generation);
+        assertEquals(4320, line.consumption);
+        assertEquals(2600, line.battery);
+        assertEquals(-520, line.reserve);
+        assertEquals(160, line.loss);
+        assertEquals(2080, line.deficit());
+        assertEquals(line.consumption + line.loss, line.generation + line.battery + line.reserve);
+    }
+
+    @Test
+    public void idleChargingIsNotRecipeUseAndAnUnexplainedFlowIsUnknown() {
+        LineBalance line = new LineBalance();
+        LineBalance.Tick tick = new LineBalance.Tick();
+        assertFalse(tick.generator(128, 0));
+        assertFalse(tick.generator(130, -131));
+        assertFalse(tick.buffer(-130));
+        assertTrue(tick.generator(130, 70));
+        assertFalse(line.accept(tick, 2, 1));
+        assertFalse(tick.load(126, 0, 0));
+        assertTrue(tick.load(126, 126, 0));
+        assertFalse(line.accept(tick, 1, 1));
+        assertFalse(line.accept(tick, 2, 0));
+        assertTrue(line.accept(tick, 2, 1));
+        assertEquals(0, line.consumption);
+        assertEquals(0, line.deficit());
+        assertEquals(-196, line.reserve);
+        assertEquals(200, line.generation);
+    }
+
+    @Test
+    public void bothSidesOfHostTickAcrossRingWrap() {
+        GtEnergyCounter counter = new GtEnergyCounter();
+        long[] in = { 999, 0, 0, 0, 126 }, out = { 111, 0, 0, 0, 130 };
+        assertTrue(counter.advance(90, 4, in, out));
+        in[4] += 126;
+        in[0] = 252;
+        out[0] = 0;
+        assertTrue(counter.advance(91, 0, in, out));
+        assertEquals(378, counter.input);
+        assertEquals(0, counter.output);
+        out[0] = 130;
+        out[1] = 130;
+        assertTrue(counter.advance(92, 1, in, out));
+        assertEquals(0, counter.input);
+        assertEquals(260, counter.output);
+        assertFalse(counter.advance(94, 2, in, out));
+        assertFalse(counter.advance(93, 3, in, out));
+        assertFalse(counter.advance(93, 2, in, new long[4]));
+        out[1] = 0;
+        assertFalse(counter.advance(93, 2, in, out));
+    }
+}
