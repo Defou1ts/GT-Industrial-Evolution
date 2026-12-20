@@ -177,6 +177,10 @@ final class FabricationPair {
             pos.z - ports[0].offsetZ - ports[1].offsetZ) && outlet.ready(player);
     }
 
+    boolean outputsTo(TileEntity tile) {
+        return outlet != null && outlet.host == tile;
+    }
+
     boolean section() {
         return outlet != null;
     }

@@ -1,0 +1,193 @@
+package com.gtie.forge;
+
+import static com.gtie.forge.SectionSmoke.count;
+
+import java.util.UUID;
+
+import net.minecraft.inventory.IInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.WorldServer;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.BufferOffer.Selection;
+
+import gregtech.api.enums.Materials;
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.util.GTOreDictUnificator;
+import gregtech.api.util.GTUtility;
+import io.netty.buffer.Unpooled;
+
+/** Two working sections, no collector below the intermediate buffer. */
+final class BufferRouteSmoke {
+
+    private static final int CHARGE = 32768;
+    private final ToolSmoke.Tester owner;
+    private final Pos outPos;
+    private final BaseMetaTileEntity out, end;
+    private final IInventory inlet, collector;
+    private final MTEBasicMachine[] first = new MTEBasicMachine[2], next = new MTEBasicMachine[2];
+    private int wireCost;
+    private boolean sent;
+
+    BufferRouteSmoke(WorldServer world, int x, int y, int z) {
+        owner = new ToolSmoke.Tester(world, "M1f");
+        owner.setPosition(x - .5, y + 1, z + 1.5);
+        outPos = new Pos(owner.dimension, x - 1, y, z + 1);
+        out = SectionSmoke.emptySquare(world, owner, x, y, z, first, false);
+        end = SectionSmoke.emptySquare(world, owner, x - 2, y, z + 1, next, true);
+        inlet = (IInventory) world.getTileEntity(x - 2, y, z + 1);
+        collector = (IInventory) world.getTileEntity(x - 3, y - 1, z + 2);
+        IInventory hopper = (IInventory) world.getTileEntity(x, y + 1, z);
+        hopper.setInventorySlotContents(0, FabricationSmoke.input(0));
+        hopper.setInventorySlotContents(1, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 3));
+        hopper.markDirty();
+    }
+
+    private BufferRoute route() {
+        BufferRoute route = BufferRoute.bind(owner, outPos, out);
+        require(route != null && route.valid(owner), "adjacent squares");
+        return route;
+    }
+
+    private FabricationPair pair(TileEntity tile) {
+        return FabricationPair.bind(owner, new Pos(owner.dimension, tile.xCoord, tile.yCoord, tile.zCoord), tile);
+    }
+
+    void tick(int tick) {
+        if (tick == 80) {
+            FabricationPair start = pair(owner.worldObj.getTileEntity(outPos.x + 1, outPos.y, outPos.z - 1));
+            FabricationPlan plan = start.preview()
+                .select(2, 3);
+            require(
+                plan != null && plan.lanes[1].forecast.isItemEqual(FabricationSmoke.input(1))
+                    && plan.lanes[1].forecast.stackSize == 6
+                    && start.confirm(plan),
+                "make wire and plates");
+            wireCost = plan.lanes[1].ticks * plan.lanes[1].rate * 3;
+            for (MTEBasicMachine machine : first)
+                require(((BaseMetaTileEntity) machine.getBaseMetaTileEntity()).setStoredEU(CHARGE), "supply");
+        }
+        if (sent || count(out, null) != 8) return;
+        sent = true;
+        require(
+            count(out, FabricationSmoke.input(1)) == 6 && count(out, FabricationSmoke.output(0)) == 2,
+            "real source");
+        checkTransfer();
+        require(
+            count(inlet, null) == 2 && count(out, null) == 6 && next[1].getStackInSlot(next[1].getInputSlot()) == null,
+            "delivery only");
+        BaseMetaTileEntity wiremill = (BaseMetaTileEntity) next[1].getBaseMetaTileEntity();
+        FabricationPair finish = pair(wiremill);
+        require(
+            finish.confirm(
+                finish.preview()
+                    .select(0, 2))
+                && wiremill.setStoredEU(CHARGE),
+            "second explicit load");
+    }
+
+    private static Selection wires(BufferRoute route) {
+        for (BufferOffer.Row row : route.preview().rows)
+            if (row.stack.isItemEqual(FabricationSmoke.input(1))) return new Selection(row, 2);
+        throw new AssertionError("missing wire choice");
+    }
+
+    private void checkTransfer() {
+        BufferRoute route = route();
+        BufferOffer page = route.preview();
+        require(page.rows.size() == 2 && page.target.x == outPos.x - 1, "two materials and exact destination");
+        Selection selected = wires(route);
+        int slot = selected.row.from;
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            BufferOffer read = BufferOffer.read(packet, owner.dimension);
+            require(
+                read != null && page.target.equals(read.target)
+                    && read.rows.size() == 2
+                    && read.rows.get(0)
+                        .same(page.rows.get(0))
+                    && read.rows.get(1)
+                        .same(page.rows.get(1)),
+                "page");
+            packet.clear();
+            packet.writeLong(42)
+                .writeByte(page.rows.indexOf(selected.row))
+                .writeByte(2);
+            require(page.request(1, 42, packet).row == selected.row, "server row only");
+            packet.setIndex(0, 10);
+            require(page.request(1, 41, packet) == null, "expired window");
+            packet.setIndex(0, 10);
+            packet.setByte(9, 7);
+            require(page.request(1, 42, packet) == null, "overdraw");
+        } finally {
+            packet.release();
+        }
+
+        BufferRoute denied = route();
+        Selection request = wires(denied);
+        end.setOwnerUuid(UUID.randomUUID());
+        require(!denied.confirm(request), "revoked participant");
+        end.setOwnerUuid(owner.getUniqueID());
+
+        BufferRoute stale = route();
+        request = wires(stale);
+        ItemStack original = out.getStackInSlot(slot)
+            .copy();
+        ItemStack tagged = original.copy();
+        tagged.setTagCompound(new NBTTagCompound());
+        out.setInventorySlotContents(slot, tagged);
+        require(
+            !stale.confirm(request) && count(inlet, null) == 0
+                && out.getStackInSlot(slot)
+                    .hasTagCompound(),
+            "changed tags");
+        out.setInventorySlotContents(slot, original);
+        BufferRoute blocked = route();
+        request = wires(blocked);
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(63, original));
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(64, FabricationSmoke.input(0)));
+        require(!blocked.confirm(request) && count(inlet, null) == 127 && count(out, null) == 8, "lost room");
+        BufferRoute tight = route();
+        Selection partial = wires(tight);
+        require(partial.row.limit() == 1 && !tight.confirm(partial), "no silent truncation");
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(64, original));
+        require(route().preview() == null, "both active stacks full");
+        inlet.setInventorySlotContents(0, null);
+        inlet.setInventorySlotContents(1, null);
+        require(route.confirm(selected) && !route.confirm(selected), "one approval");
+    }
+
+    void verify() {
+        require(
+            sent && count(inlet, null) == 0
+                && count(out, FabricationSmoke.input(1)) == 4
+                && count(out, FabricationSmoke.output(0)) == 2
+                && count(out, null) == 6
+                && count(end, null) == 0
+                && count(collector, null) == 8
+                && count(collector, FabricationSmoke.output(1)) == 8,
+            "no extra transfers");
+        require(
+            CHARGE - first[0].getBaseMetaTileEntity()
+                .getStoredEU() == 10752 && CHARGE
+                    - first[1].getBaseMetaTileEntity()
+                        .getStoredEU()
+                    == wireCost
+                && CHARGE - next[1].getBaseMetaTileEntity()
+                    .getStoredEU() == 12800,
+            "unchanged GT costs");
+        System.out.println(
+            "GTIE PASS: M1f 3 ingots to 6 wires, moved 2 to 8 fine wires, retained 4 and 2 plates, EU 10752+" + wireCost
+                + "+12800, stale, full, revoked and replay");
+    }
+
+    private static void require(boolean ok, String why) {
+        if (!ok) throw new AssertionError("GTIE M1f " + why);
+    }
+}

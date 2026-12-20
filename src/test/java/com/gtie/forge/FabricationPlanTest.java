@@ -9,9 +9,32 @@ import net.minecraft.network.PacketBuffer;
 
 import org.junit.Test;
 
+import com.gtie.domain.IndustrialNetwork.Pos;
+
 import io.netty.buffer.Unpooled;
 
 public final class FabricationPlanTest {
+
+    @Test
+    public void bufferRoutesRejectExtraBytesAndUnquotedSlots() {
+        BufferOffer empty = new BufferOffer(new Pos(0, 0, 64, 0));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int n = 0; n <= 12; n++) {
+                buf.clear();
+                buf.writeZero(n);
+                assertNull(empty.request(1, 0, buf));
+            }
+            for (int n : new int[] { 0, 1, 27, 28, 255 }) {
+                buf.clear();
+                buf.writeZero(12)
+                    .writeByte(n);
+                assertNull(BufferOffer.read(buf, 0));
+            }
+        } finally {
+            buf.release();
+        }
+    }
 
     @Test
     public void onlyWholeCyclesWithRealOutputSpace() {
