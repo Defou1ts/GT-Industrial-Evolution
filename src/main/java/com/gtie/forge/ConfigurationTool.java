@@ -327,8 +327,15 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     @Override
+    public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
+        if (!world.isRemote && SurveyUI.INSTANCE.toggle(player, world, stack)) sessions.remove(player);
+        return stack;
+    }
+
+    @Override
     boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side, float hitX, float hitY,
         float hitZ) {
+        if (SurveyUI.INSTANCE.select((EntityPlayerMP) player, pos)) return true;
         TileEntity tile = world.getTileEntity(pos.x, pos.y, pos.z);
         MTEIndustrialController root = controller(tile);
         boolean endpoint = tile instanceof NetworkTile;
@@ -1015,7 +1022,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
     }
 
     // A remote hint has no authorized click face to reuse.
-    private static boolean editableOnAllSides(EntityPlayer player, ItemStack stack, Pos target) {
+    static boolean editableOnAllSides(EntityPlayer player, ItemStack stack, Pos target) {
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if (!editable(player, player.worldObj, target, side.ordinal(), stack)) return false;
         }

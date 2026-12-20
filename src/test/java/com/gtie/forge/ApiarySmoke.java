@@ -82,6 +82,7 @@ final class ApiarySmoke implements BooleanSupplier {
                 assembler.setInventorySlotContents(input.stackSize == 0 ? machine.getCircuitSlot() : next++, input);
         }
         require(ticks < 270, "assembly timed out");
+        if (ticks == 144) SurveySmoke.exercise(world, player, assembler);
         if (machine.mMaxProgresstime > 0) require(machine.mMaxProgresstime == 200 && machine.mEUt == 120, "recipe");
         ItemStack output = assembler.getStackInSlot(machine.getOutputSlot());
         if (output == null) {

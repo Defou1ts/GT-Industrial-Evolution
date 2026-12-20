@@ -129,6 +129,28 @@ public final class ControllerRegistrationTest {
     }
 
     @Test
+    public void surveyIsLocalized() throws Exception {
+        assertLocalized(
+            "item.gtie.configuration_tool.guide.7",
+            "gtie.survey.first",
+            "gtie.survey.second",
+            "gtie.survey.off",
+            "gtie.survey.denied",
+            "gtie.survey.failed",
+            "gtie.survey.title",
+            "gtie.survey.visible",
+            "gtie.survey.active",
+            "gtie.survey.idle",
+            "gtie.survey.network",
+            "gtie.survey.block",
+            "gtie.survey.unsupported",
+            "gtie.survey.private",
+            "gtie.survey.unknown",
+            "gtie.survey.turn",
+            "gtie.survey.layers");
+    }
+
+    @Test
     public void stockIsLocalized() throws Exception {
         assertLocalized(
             "item.gtie.configuration_tool.guide.6",
