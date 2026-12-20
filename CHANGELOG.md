@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1j lets you [collect two materials from neighboring HV buffers](docs/forge-integration.md#collecting-two-materials-from-two-hv-buffers) in one inlet. Use the edge of the lid to preview and approve both deliveries. Use the center for a separate processing order.
 - M1i lets you [route different products to two HV sections](docs/forge-integration.md#sending-different-materials-to-two-hv-sections) with one approval. Each inlet shows the material, quantity and resulting balances. The preview prefers existing stacks. Both deliveries must still fit when you approve.
 - M1h lets you [split one stack between two HV sections](docs/forge-integration.md#splitting-one-stack-between-two-hv-sections). Review the inlet coordinates and quantities, then approve both deliveries together. A blocked branch stops the whole transfer. Each machine still waits for its own order.
 - M1g lets you [send two different materials together](docs/forge-integration.md#sending-two-materials-together) from an HV buffer. Review both quantities and approve up to 64 items in total. If either row fails its checks, both stay put. Processing still requires a separate order.

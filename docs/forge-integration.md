@@ -205,6 +205,24 @@ M1i uses the [same three squares](#splitting-one-stack-between-two-hv-sections) 
 
 Both quantities must be positive and total at most 64. Choose two different materials or the same physical slot for an equal or custom split. The two-inlet preview changed, so use matching client and server builds. A changed source or destination balance, insufficient space or revoked access stops both deliveries. GTIE keeps no extra stock and does not repeat the order.
 
+### Collecting two materials from two HV buffers
+
+M1j supplies one production line from two others. Use the [LV Configuration Tool and HV section parts](#d00-experimental-hv-section). Build three squares at one height in one chunk. The top row faces north. A and B supply C.
+
+| West | | | East |
+| --- | --- | --- | --- |
+| Inlet A | Wiremill A | | |
+| Bender A | Buffer A | | |
+| Bender C | Inlet C | Buffer B | Wiremill B |
+| Buffer C | Wiremill C | Bender B | Inlet B |
+
+1. Use single vanilla chests as inlets. Leave the lid of C visible. Use your own HV Benders, Wiremills and Chest Buffers. Point each machine's item output at its own buffer and enable automatic item output. Keep the main face away from both ports. Point buffer outputs down, leave air below A and B and put a collector below C. Allow side extraction towards inlet C. Power the machines through GT. Set Bender C to circuit 2 and all other selectors to 1.
+2. Put two steel ingots in A and three copper ingots in B. Use the tool to approve Bender A and Wiremill B individually. Wait for two steel plates and six single copper wires in their respective buffers.
+3. With no controller selected, right-click a straight edge of the **top** of inlet C with the tool, without sneaking. Avoid the corners. Verify the two source addresses, stacks and balances. Select the stacks before editing amounts. Set two plates and three wires, then approve once. Closing cancels. Three wires stay in B.
+4. Right-click the **center** of the lid and approve the two machine loads together. Collect one double steel plate and twelve fine copper wires below C.
+
+Each source must have C as its only neighboring receiving section. Choose different plain materials, at least one of each and at most 64 items in total. Both must fit among the first two active stacks of C. The preview prefers existing stacks. If either balance, permission or port fails revalidation, neither delivery proceeds. There is no scheduled transfer or automatic order. Use matching client and server builds for this preview.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.

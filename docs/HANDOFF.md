@@ -1304,17 +1304,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [813b4dc](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/813b4dc2cfee5d2d4ceb30628b09630726f7323a) lets the player [send plates and wire to different sections](forge-integration.md#sending-different-materials-to-two-hv-sections) in one confirmed transfer. Each inlet has its own choice and quantity. A failed check on either side stops both deliveries. Matching builds required for the two-inlet preview. No new saved fields or automatic orders. M1 and #15 remain open.
 - [Full GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1i-separate-materials-for-two-inlets), 20:39–20:42 UTC. Fake owner and supplied resources. Two plates went west, three wires south and three wires stayed behind. Separate orders delivered one double plate and twelve fine wires. Stale stock, capacity, revoked access and replay checks passed. Only the client view changed in the subsequent build.
 - RU dev Survival, 20:44–20:53 UTC. A confirmed plate and wire survived restart. From matched saves, manual vs GTIE took 9 vs 3 actions to receipt and 15 vs 7 through both accepted loads. Both produced one double plate and twelve fine wires for 40,704 test EU. Restore checks matched 483 server and 74 client files.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 58 JUnit tests and both JAR inspections. All 155 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 58 JUnit tests and both JAR inspections. All 155 source and dependency hashes matched. All six checks passed on 7249164, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50678644111) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50678648116).
+
+## D00 M1j · Two HV buffers into one inlet · 20 December 2026 UTC
+
+- [85942c5](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/85942c5a3dfc10eb2750fc6ba9a0ea57181c4958) lets the player [collect two different materials](forge-integration.md#collecting-two-materials-from-two-hv-buffers) by right-clicking a straight edge of the inlet lid. Both transfers require one approval. The center opens a separate processing order. Matching client and server builds required. No new save fields or automatic orders. M1 and #15 remain open.
+- [Full GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1j-two-buffers-into-one-inlet), 21:45–21:48 UTC. Fake owner, supplied ingots and EU. Two plates and three wires arrived together, three wires stayed in B. Revoked access, stale stock, capacity and replay checks passed. Both GT machines delivered to one collector.
+- RU integrated dev Survival, 21:48–21:57 UTC. Cancel preserved stock. Manual vs GTIE took 9 vs 3 actions to receipt and 13 vs 5 through both accepted loads on matched copies. Both produced one double plate and twelve fine wires for 40,704 test EU. Restored archives matched 496 server and 74 client files.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 58 JUnit tests and both JAR inspections. All 156 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1i · 813b4dc, 20:53 UTC on 20 Dec.** [Cold dev copies](qa.md#d00-m1i-separate-materials-for-two-inlets) kept 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
+- **M1j · 85942c5, 21:57 UTC on 20 Dec.** [Cold dev copies](qa.md#d00-m1j-two-buffers-into-one-inlet) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
 - **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and a matched ME repeat remain open.
 - **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev service error `AuthenticationUnavailableException`. No retry. Check disk space before full client launch.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1j (#15). Bring two different ingredients from two adjacent producer buffers to a single receiving section in one approved transfer. Require space and permission for both and a separate processing order.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1k (#15). Let the owner reuse a fixed pair of recipes and cycle counts on the same physical section. Revalidate the actual inputs, selectors, output space and permissions before each explicit approval. Never repeat a load automatically.
 
 **QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
 
