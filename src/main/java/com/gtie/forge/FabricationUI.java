@@ -36,9 +36,16 @@ final class FabricationUI implements UIFactory<GuiData> {
         final FabricationPair source;
         final FabricationPlan page;
         final long revision;
+        final FabricationPreset preset;
 
         Display(EntityPlayer actor, FabricationPair source, FabricationPlan page, long revision) {
+            this(actor, source, page, revision, source == null ? FabricationPreset.EMPTY : source.preset(page));
+        }
+
+        Display(EntityPlayer actor, FabricationPair source, FabricationPlan page, long revision,
+            FabricationPreset preset) {
             super(actor);
+            this.preset = preset;
             this.source = source;
             this.page = page;
             this.revision = revision;
@@ -101,6 +108,7 @@ final class FabricationUI implements UIFactory<GuiData> {
         Display display = (Display) data;
         if (display.source != null && canInteractWith(display.getPlayer(), display)) {
             buffer.writeLong(display.revision);
+            display.preset.write(buffer);
             display.page.write(buffer);
         }
     }
@@ -110,18 +118,22 @@ final class FabricationUI implements UIFactory<GuiData> {
         if (!player.worldObj.isRemote || buffer == null || buffer.readableBytes() < 8)
             return new Display(player, null, null, 0);
         long revision = buffer.readLong();
-        return new Display(player, null, FabricationPlan.read(buffer, player.dimension), revision);
+        FabricationPreset preset = FabricationPreset.read(buffer);
+        FabricationPlan page = FabricationPlan.read(buffer, player.dimension);
+        if (preset == null || !preset.validFor(page)) return new Display(player, null, null, 0);
+        return new Display(player, null, page, revision, preset);
     }
 
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
-        ModularPanel panel = ModularPanel
-            .defaultPanel("gtie_fabrication", 308, display.page != null && display.page.single >= 0 ? 125 : 190);
+        FabricationPlan page = display.page;
+        int height = page == null ? 190 : page.single >= 0 ? 125 : page.section() ? 213 : 190;
+        ModularPanel panel = ModularPanel.defaultPanel("gtie_fabrication", 308, height);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("exchange", 0, sync);
-        if (data.isClient()) FabricationView.populate(panel, display.page, sync);
+        if (data.isClient()) FabricationView.populate(panel, display.page, display.preset, sync);
         return panel;
     }
 
@@ -131,11 +143,29 @@ final class FabricationUI implements UIFactory<GuiData> {
         return new ModularScreen(GtieMod.ID, panel);
     }
 
+    static final class Command {
+
+        final FabricationPlan order;
+        final boolean saveOnly;
+
+        private Command(FabricationPlan order, boolean saveOnly) {
+            this.order = order;
+            this.saveOnly = saveOnly;
+        }
+
+        static Command read(FabricationPlan page, int id, long revision, PacketBuffer buf) {
+            boolean save = id == 3 || id == 4;
+            if (save && (!page.section() || page.single >= 0)) return null;
+            FabricationPlan order = page.request(save ? id - 2 : id, revision, buf);
+            return order == null ? null : new Command(order, save);
+        }
+    }
+
     static final class Sync extends SyncHandler<Sync> {
 
         private final Display display;
         private final AtomicBoolean submitted = new AtomicBoolean();
-        private final AtomicReference<FabricationPlan> chosen = new AtomicReference<>();
+        private final AtomicReference<Command> chosen = new AtomicReference<>();
         private boolean processed;
 
         Sync(Display display) {
@@ -146,29 +176,32 @@ final class FabricationUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || display.page == null || chosen.get() != null) return;
-            FabricationPlan choice = display.page.request(id, display.revision, buffer);
+            Command choice = Command.read(display.page, id, display.revision, buffer);
             if (choice != null) chosen.compareAndSet(null, choice);
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
             EntityPlayer player = display.getPlayer();
-            FabricationPlan choice = chosen.get();
+            Command choice = chosen.get();
             if (choice == null || processed
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
-            if (!INSTANCE.canInteractWith(player, display) || !display.source.confirm(choice))
+            FabricationPlan order = choice.order;
+            if (!INSTANCE.canInteractWith(player, display) || !display.source.submit(order, choice.saveOnly))
                 ServerInteractionItem.tell(player, "gtie.pair.stale");
-            else if (choice.section()) ServerInteractionItem.tell(player, "gtie.pair.loaded", choice.inputs());
-            else ServerInteractionItem.tell(player, "gtie.pair.result", choice.returns(), choice.inputs());
+            else if (choice.saveOnly)
+                ServerInteractionItem.tell(player, "gtie.preset.saved", order.lanes[0].cycles, order.lanes[1].cycles);
+            else if (order.section()) ServerInteractionItem.tell(player, "gtie.pair.loaded", order.inputs());
+            else ServerInteractionItem.tell(player, "gtie.pair.result", order.returns(), order.inputs());
             // source.valid() expires after one attempt. Vanilla closes the container on its next tick.
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm(boolean alternate, FabricationPlan order) {
+        boolean submit(boolean alternate, FabricationPlan order, boolean saveOnly) {
             if (!submitted.compareAndSet(false, true)) return false;
-            syncToServer(alternate ? 2 : 1, buf -> {
+            syncToServer((alternate ? 2 : 1) + (saveOnly ? 2 : 0), buf -> {
                 buf.writeLong(display.revision);
                 if (order.section()) {
                     for (int i = 0; i < 2; i++) {

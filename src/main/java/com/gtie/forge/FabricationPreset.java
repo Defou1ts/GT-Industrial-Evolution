@@ -1,0 +1,168 @@
+package com.gtie.forge;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.FabricationPlan.Lane;
+
+/** One personal recipe pair. Saved quantities describe a request, never inventory or a pending job. */
+final class FabricationPreset {
+
+    static final String KEY = "gtieFabrication";
+    static final FabricationPreset EMPTY = new FabricationPreset(0, 0, 0);
+    static final FabricationPreset BLOCKED = new FabricationPreset(1, 0, 0);
+    static final FabricationPreset INVALID = new FabricationPreset(2, 0, 0);
+    private static final int DIRECT = 3, REVERSE = 4;
+
+    private final int mode;
+    final int bend, wire;
+
+    private FabricationPreset(int mode, int bend, int wire) {
+        this.mode = mode;
+        this.bend = bend;
+        this.wire = wire;
+    }
+
+    FabricationPlan route(FabricationPlan page) {
+        if (page == null || !page.section() || page.single >= 0) return null;
+        return mode == DIRECT ? page : mode == REVERSE ? page.alternate : null;
+    }
+
+    // Send only a choice among the current server offers. Neither item data nor coordinates come back.
+    void write(PacketBuffer buf) {
+        buf.writeByte(mode);
+        if (mode >= DIRECT) buf.writeByte(bend)
+            .writeByte(wire);
+    }
+
+    static FabricationPreset read(PacketBuffer buf) {
+        if (!buf.isReadable()) return null;
+        int mode = buf.readUnsignedByte();
+        if (mode == 0) return EMPTY;
+        if (mode == 1) return BLOCKED;
+        if (mode == 2) return INVALID;
+        if (mode > REVERSE || buf.readableBytes() < 2) return null;
+        int bend = buf.readUnsignedByte(), wire = buf.readUnsignedByte();
+        if (bend < 1 || bend > 64 || wire < 1 || wire > 64) return null;
+        return new FabricationPreset(mode, bend, wire);
+    }
+
+    boolean validFor(FabricationPlan page) {
+        if (page == null) return false;
+        if (mode < DIRECT) return this == EMPTY || page.section() && page.single < 0;
+        FabricationPlan route = route(page);
+        return route != null && route.select(bend, wire) != null;
+    }
+
+    private static NBTTagCompound stack(ItemStack item) {
+        NBTTagCompound data = StockTargets.encode(item);
+        data.setInteger("count", item.stackSize);
+        return data;
+    }
+
+    private static ItemStack decode(NBTTagCompound data) {
+        if (data.hasKey("tag") || !data.hasKey("item", 8) || !data.hasKey("count", 3)) return null;
+        ItemStack item = StockTargets.decode(data);
+        if (item == null) return null;
+        item.stackSize = data.getInteger("count");
+        return BendingRecipe.plain(item) && data.equals(stack(item)) ? item : null;
+    }
+
+    private static NBTTagCompound encode(EntityPlayer player, FabricationPlan order, ForgeDirection[] ports) {
+        NBTTagCompound data = new NBTTagCompound();
+        data.setInteger("version", 1);
+        data.setString(
+            "owner",
+            player.getUniqueID()
+                .toString());
+        data.setInteger("dim", order.pos.dimension);
+        data.setInteger("x", order.pos.x);
+        data.setInteger("y", order.pos.y);
+        data.setInteger("z", order.pos.z);
+        for (int i = 0; i < 2; i++) {
+            NBTTagCompound row = new NBTTagCompound();
+            Lane lane = order.lanes[i];
+            row.setInteger("port", ports[i].ordinal());
+            row.setInteger("selector", lane.selector);
+            row.setInteger("cycles", lane.cycles);
+            row.setInteger("rate", lane.rate);
+            row.setInteger("ticks", lane.ticks);
+            row.setTag("feed", stack(lane.feed));
+            row.setTag("product", stack(lane.forecast));
+            data.setTag("lane" + i, row);
+        }
+        return data;
+    }
+
+    // Missing mods, malformed rows and unknown versions are read-only. Do not erase them on replacement.
+    private static boolean valid(EntityPlayer player, NBTTagCompound data) {
+        if (data.getInteger("version") != 1 || !player.getUniqueID()
+            .toString()
+            .equals(data.getString("owner"))) return false;
+        Pos pos = new Pos(data.getInteger("dim"), data.getInteger("x"), data.getInteger("y"), data.getInteger("z"));
+        FabricationPlan saved = new FabricationPlan(pos);
+        ForgeDirection[] ports = new ForgeDirection[2];
+        for (int i = 0; i < 2; i++) {
+            NBTTagCompound row = data.getCompoundTag("lane" + i);
+            ItemStack feed = decode(row.getCompoundTag("feed")), product = decode(row.getCompoundTag("product"));
+            int side = row.getInteger("port");
+            if (side < 0 || side >= ForgeDirection.VALID_DIRECTIONS.length) return false;
+            ports[i] = ForgeDirection.getOrientation(side);
+            int selector = row.getInteger("selector"), cycles = row.getInteger("cycles");
+            int rate = row.getInteger("rate"), ticks = row.getInteger("ticks");
+            if (feed == null || product == null
+                || !FabricationPlan.wholeCycles(feed.stackSize, product.stackSize, cycles)
+                || ports[i] == ForgeDirection.UNKNOWN
+                || ports[i].offsetY != 0
+                || selector < 1
+                || selector > 24
+                || rate < 1
+                || rate > 512
+                || ticks < 1) return false;
+            saved.lanes[i] = new Lane(selector, feed, product, rate, ticks, null, null, cycles);
+        }
+        return ports[0] != ports[1] && ports[0] != ports[1].getOpposite() && data.equals(encode(player, saved, ports));
+    }
+
+    static FabricationPreset offer(EntityPlayer player, FabricationPlan page, ForgeDirection[] ports) {
+        if (page == null || !page.section() || page.single >= 0) return EMPTY;
+        NBTTagCompound root = player.getEntityData();
+        String key = EntityPlayer.PERSISTED_NBT_TAG;
+        if (root.hasKey(key) && !root.hasKey(key, 10)) return INVALID;
+        NBTTagCompound personal = root.getCompoundTag(key);
+        if (!personal.hasKey(KEY)) return EMPTY;
+        NBTTagCompound data = personal.getCompoundTag(KEY);
+        try {
+            if (!valid(player, data)) return INVALID;
+        } catch (RuntimeException unavailable) {
+            return INVALID;
+        }
+        int bend = data.getCompoundTag("lane0")
+            .getInteger("cycles");
+        int wire = data.getCompoundTag("lane1")
+            .getInteger("cycles");
+        // Recompute each assignment with today's stock. Slot numbers and spare balances are deliberately not saved.
+        for (FabricationPlan route : new FabricationPlan[] { page, page.alternate }) {
+            if (route == null) continue;
+            FabricationPlan candidate = route.select(bend, wire);
+            if (candidate != null && data.equals(encode(player, candidate, ports)))
+                return new FabricationPreset(route == page ? DIRECT : REVERSE, bend, wire);
+        }
+        return BLOCKED;
+    }
+
+    static boolean save(EntityPlayer player, FabricationPlan order, ForgeDirection[] ports) {
+        if (!order.section() || order.single >= 0 || offer(player, order, ports) == INVALID) return false;
+        NBTTagCompound saved = encode(player, order, ports);
+        if (!valid(player, saved)) return false;
+        NBTTagCompound root = player.getEntityData();
+        NBTTagCompound personal = root.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        personal.setTag(KEY, saved);
+        root.setTag(EntityPlayer.PERSISTED_NBT_TAG, personal);
+        return true;
+    }
+}

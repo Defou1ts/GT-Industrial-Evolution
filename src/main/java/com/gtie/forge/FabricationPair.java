@@ -297,8 +297,16 @@ final class FabricationPair {
         return plan.inputs() + plan.returns() > 0 ? plan : null;
     }
 
+    FabricationPreset preset(FabricationPlan page) {
+        return FabricationPreset.offer(owner, page, ports);
+    }
+
     boolean confirm(FabricationPlan shown) {
-        if (spent) return false;
+        return submit(shown, false);
+    }
+
+    boolean submit(FabricationPlan shown, boolean saveOnly) {
+        if (spent || shown == null) return false;
         try {
             FabricationPlan current = preview();
             if (current == null
@@ -312,6 +320,7 @@ final class FabricationPair {
                         return false;
                 }
             }
+            if (saveOnly) return FabricationPreset.save(owner, shown, ports);
             buffer.markDirty();
             for (int i = 0; i < 2; i++) if (shown.includes(i)) hosts[i].markDirty();
             boolean complete = false;

@@ -210,6 +210,8 @@ public final class AssetTest {
                     || key.equals("gtie.diagnostic.energy_stall")
                     || key.equals("gtie.terminal.help.precharge")
                     || key.equals("gtie.bath.confirm")
+                    || key.equals("gtie.preset.apply")
+                    || key.equals("gtie.preset.saved")
                     || key.equals("gtie.pair.shared")
                     || key.equals("gtie.split.confirm")
                     || key.equals("gtie.split.done")

@@ -159,6 +159,7 @@ final class SectionSmoke {
         } finally {
             packet.release();
         }
+        PresetSmoke.saveAlternate(player, first, inlet);
         FabricationPair denied = pair();
         outlet.setOwnerUuid(UUID.randomUUID());
         require(!denied.confirm(plan), "revoked outlet");
@@ -296,6 +297,9 @@ final class SectionSmoke {
         } finally {
             buf.release();
         }
+        require(shared().submit(chosen, true) && count(sharedIn, null) == 10, "save shared without debit");
+        FabricationPreset preset = pair.preset(plan);
+        require(preset.route(plan) == plan && chosen.same(plan.select(preset.bend, preset.wire)), "shared preset");
         FabricationPair stale = shared();
         sharedIn.setInventorySlotContents(0, GTUtility.copyAmount(9, FabricationSmoke.input(0)));
         require(!stale.confirm(chosen) && count(sharedIn, null) == 9, "changed shared count");
@@ -373,6 +377,7 @@ final class SectionSmoke {
             packet.release();
         }
 
+        order = PresetSmoke.repeat(player, plan, inlet, order);
         FabricationPair changed = pair();
         inlet.setInventorySlotContents(1, GTUtility.copyAmount(5, FabricationSmoke.input(1)));
         require(!changed.confirm(order), "changed spare even though requested amount still fits");
@@ -384,6 +389,7 @@ final class SectionSmoke {
         FabricationPlan small = tight.preview();
         require(order.same(small), "only three plates and eight wires fit");
         outlet.setInventorySlotContents(26, GTUtility.copyAmount(57, FabricationSmoke.output(1)));
+        require(pair().preset(pair().preview()) == FabricationPreset.BLOCKED, "preset cannot shrink");
         require(!tight.confirm(small) && count(inlet, null) == 15, "lost room for one wire, reject whole order");
         for (int i = 0; i < 27; i++) outlet.setInventorySlotContents(i, null);
         FabricationPair revoked = pair();
@@ -426,6 +432,8 @@ final class SectionSmoke {
         fork.verify();
         assigned.verify();
         gathered.verify();
+        System.out.println(
+            "GTIE PASS: M1k stored, reversed, replaced and recalled 3+2, no save debit, denied, malformed, limited and replay");
         System.out.println(
             "GTIE PASS: M1c 3/2 cycles, 3 plates and 8 wires, 6/4 left, 16128+12800 EU, bounded outlet, denial, stale, invalid and replay");
         return true;

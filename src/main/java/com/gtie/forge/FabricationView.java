@@ -43,11 +43,12 @@ final class FabricationView {
             route = order = plan;
         }
 
-        void swap(FabricationPlan next) {
+        void choose(FabricationPlan next, int bendCount, int wireCount) {
             route = next;
-            bend = wire = 0;
+            bend = wire = -1;
             order = null;
-            for (int i = 0; i < 2; i++) if (route.includes(i)) set(i, route.lanes[i].cycles);
+            if (route.includes(0)) set(0, bendCount);
+            if (route.includes(1)) set(1, wireCount);
         }
 
         private void set(int lane, int count) {
@@ -129,7 +130,43 @@ final class FabricationView {
         }
     }
 
-    static void populate(ModularPanel panel, FabricationPlan plan, FabricationUI.Sync sync) {
+    private static void presets(ModularPanel panel, FabricationPlan plan, FabricationPreset preset, Editor editor,
+        FabricationUI.Sync sync) {
+        if (preset == FabricationPreset.INVALID) {
+            panel.child(TerminalView.label(IKey.lang("gtie.preset.invalid"), 9, 190, 290, INK));
+            return;
+        }
+        panel.child(
+            new ButtonWidget<>().pos(8, 186)
+                .size(143, 19)
+                .overlay(IKey.lang(preset == FabricationPreset.EMPTY ? "gtie.preset.save" : "gtie.preset.replace"))
+                .onMousePressed(button -> {
+                    FabricationPlan order = editor.order();
+                    return button == 0 && order != null && sync.submit(editor.route != plan, order, true);
+                }));
+        FabricationPlan route = preset.route(plan);
+        if (route == null) {
+            panel.child(
+                TerminalView.label(
+                    IKey.lang(preset == FabricationPreset.EMPTY ? "gtie.preset.empty" : "gtie.preset.blocked"),
+                    158,
+                    191,
+                    141,
+                    INK));
+            return;
+        }
+        panel.child(
+            new ButtonWidget<>().pos(157, 186)
+                .size(143, 19)
+                .overlay(IKey.lang("gtie.preset.apply", preset.bend, preset.wire))
+                .onMousePressed(button -> {
+                    if (button != 0) return false;
+                    editor.choose(route, preset.bend, preset.wire);
+                    return true;
+                }));
+    }
+
+    static void populate(ModularPanel panel, FabricationPlan plan, FabricationPreset preset, FabricationUI.Sync sync) {
         panel.child(ButtonWidget.panelCloseButton());
         if (plan == null) return;
         boolean single = plan.single >= 0;
@@ -153,7 +190,8 @@ final class FabricationView {
                 .overlay(IKey.lang(single ? "gtie.pair.source" : "gtie.pair.swap"))
                 .onMousePressed(button -> {
                     if (button != 0) return false;
-                    editor.swap(editor.route == plan ? plan.alternate : plan);
+                    FabricationPlan next = editor.route == plan ? plan.alternate : plan;
+                    editor.choose(next, next.lanes[0].cycles, next.lanes[1].cycles);
                     return true;
                 }));
         for (int i = 0; i < 2; i++) {
@@ -198,7 +236,8 @@ final class FabricationView {
                 }) : IKey.lang("gtie.pair.confirm", plan.returns(), plan.inputs()))
                 .onMousePressed(button -> {
                     FabricationPlan order = editor.order();
-                    return button == 0 && order != null && sync.confirm(editor.route != plan, order);
+                    return button == 0 && order != null && sync.submit(editor.route != plan, order, false);
                 }));
+        if (plan.section() && !single) presets(panel, plan, preset, editor, sync);
     }
 }

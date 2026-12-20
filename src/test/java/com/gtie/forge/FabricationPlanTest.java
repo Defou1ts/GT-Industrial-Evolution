@@ -124,6 +124,38 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void presetHintsRejectUnknownModesTruncationAndUnboundedCycles() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int[] bytes : new int[][] { {}, { 5 }, { 255 }, { 3 }, { 4, 1 }, { 3, 0, 2 }, { 3, 65, 1 },
+                { 4, 3, 255 } }) {
+                buf.clear();
+                for (int value : bytes) buf.writeByte(value);
+                assertNull(FabricationPreset.read(buf));
+            }
+            FabricationPlan straight = new FabricationPlan(new Pos(0, 1, 64, 1));
+            buf.clear();
+            buf.writeByte(3)
+                .writeByte(1)
+                .writeByte(64);
+            assertFalse(
+                FabricationPreset.read(buf)
+                    .validFor(straight));
+            for (int id : new int[] { 3, 4, 5 }) {
+                buf.clear();
+                buf.writeLong(42);
+                assertNull(FabricationUI.Command.read(straight, id, 42, buf));
+                buf.clear();
+                buf.writeLong(42)
+                    .writeByte(1);
+                assertNull(FabricationUI.Command.read(new FabricationPlan(straight.pos, 1), id, 42, buf));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void rejectTruncatedOrEmptyPair() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
