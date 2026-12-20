@@ -35,6 +35,7 @@ final class FabricationPair {
     private final FabricationOutlet outlet;
     private final long opened;
     private final int slot;
+    final int single;
     private boolean spent;
 
     private static BaseMetaTileEntity neighbor(World world, Pos pos, int dx, int dz, int id) {
@@ -52,10 +53,38 @@ final class FabricationPair {
 
     static FabricationPair bind(EntityPlayer player, Pos pos, TileEntity tile) {
         World world = player.worldObj;
-        if (tile == null || tile.getClass() != TileEntityChest.class
-            || world.isRemote
+        if (tile == null || world.isRemote
             || pos.dimension != player.dimension
-            || !world.blockExists(pos.x, pos.y, pos.z)) return null;
+            || !world.blockExists(pos.x, pos.y, pos.z)
+            || world.getTileEntity(pos.x, pos.y, pos.z) != tile) return null;
+        if (tile.getClass() == TileEntityChest.class) return fromChest(player, pos, (TileEntityChest) tile, -1);
+        if (!(tile instanceof BaseMetaTileEntity)) return null;
+        int id = ((BaseMetaTileEntity) tile).getMetaTileID();
+        int single = id == BENDING_MACHINE_HV.ID ? 0 : id == WIREMILL_HV.ID ? 1 : -1;
+        if (single < 0) return null;
+
+        // A direct tool click selects the native host, never a client-supplied machine index.
+        FabricationPair match = null;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            if (side.offsetY != 0) continue;
+            int x = pos.x + side.offsetX, z = pos.z + side.offsetZ;
+            if ((x >> 4) != (pos.x >> 4) || (z >> 4) != (pos.z >> 4) || !world.blockExists(x, pos.y, z)) continue;
+            TileEntity inlet = world.getTileEntity(x, pos.y, z);
+            if (inlet == null || inlet.getClass() != TileEntityChest.class) continue;
+            FabricationPair candidate = fromChest(
+                player,
+                new Pos(pos.dimension, x, pos.y, z),
+                (TileEntityChest) inlet,
+                single);
+            if (candidate == null || !candidate.section() || candidate.hosts[single] != tile) continue;
+            if (match != null) return null;
+            match = candidate;
+        }
+        return match;
+    }
+
+    private static FabricationPair fromChest(EntityPlayer player, Pos pos, TileEntityChest chest, int single) {
+        World world = player.worldObj;
         FabricationPair found = null;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if (side.offsetY != 0) continue;
@@ -77,14 +106,15 @@ final class FabricationPair {
                     outlet = new FabricationOutlet(corner);
                 }
                 if (found != null) return null;
-                found = new FabricationPair(player, pos, (TileEntityChest) tile, bend, wire, side, other, outlet);
+                found = new FabricationPair(player, pos, chest, bend, wire, side, other, outlet, single);
             }
         }
         return found;
     }
 
     private FabricationPair(EntityPlayer player, Pos pos, TileEntityChest buffer, BaseMetaTileEntity bend,
-        BaseMetaTileEntity wire, ForgeDirection side, ForgeDirection other, FabricationOutlet outlet) {
+        BaseMetaTileEntity wire, ForgeDirection side, ForgeDirection other, FabricationOutlet outlet, int single) {
+        this.single = single;
         this.outlet = outlet;
         this.owner = player;
         this.world = player.worldObj;
@@ -211,6 +241,7 @@ final class FabricationPair {
     FabricationPlan preview() {
         if (!valid(owner)) return null;
         if (!section()) return route(0, 1);
+        if (single >= 0) return singlePreview();
         int first = -1;
         for (int slot = 0; slot < buffer.getSizeInventory(); slot++) {
             if (buffer.getStackInSlot(slot) == null) continue;
@@ -226,6 +257,26 @@ final class FabricationPair {
             }
         }
         return first < 0 ? null : route(first, first);
+    }
+
+    private FabricationPlan singlePreview() {
+        FabricationPlan first = null;
+        int seen = 0;
+        for (int source = 0; source < buffer.getSizeInventory() && seen < 2; source++) {
+            ItemStack stack = buffer.getStackInSlot(source);
+            if (stack == null) continue;
+            seen++;
+            Lane row = lane(single, source);
+            if (row == null || !row.fits()) continue;
+            FabricationPlan plan = new FabricationPlan(pos, single);
+            plan.lanes[single] = row;
+            plan.source(single, source, stack.stackSize);
+            FabricationPlan quoted = outlet.fit(plan, ports);
+            if (quoted == null) continue;
+            if (first == null) first = quoted;
+            else first.alternate = quoted;
+        }
+        return first;
     }
 
     private FabricationPlan route(int bend, int wire) {
@@ -251,13 +302,14 @@ final class FabricationPair {
                 return false;
             if (section()) {
                 for (int i = 0; i < 2; i++) {
+                    if (!shown.includes(i)) continue;
                     if (!hosts[i]
                         .canInsertItem(machines[i].getInputSlot(), shown.lanes[i].feed.copy(), ports[i].ordinal()))
                         return false;
                 }
             }
             buffer.markDirty();
-            for (BaseMetaTileEntity host : hosts) host.markDirty();
+            for (int i = 0; i < 2; i++) if (shown.includes(i)) hosts[i].markDirty();
             boolean complete = false;
             try {
                 move(shown, true);
@@ -277,6 +329,7 @@ final class FabricationPair {
     // Never synthesize a forecast. Only goods physically in the output slot go back to storage.
     private void move(FabricationPlan plan, boolean forward) {
         for (int i = 0; i < 2; i++) {
+            if (!plan.includes(i)) continue;
             Lane row = plan.lanes[i];
             MTEBasicMachineWithRecipe machine = machines[i];
             if (row.finished != null) {
@@ -292,6 +345,7 @@ final class FabricationPair {
 
     private boolean matches(FabricationPlan plan) {
         for (int i = 0; i < 2; i++) {
+            if (!plan.includes(i)) continue;
             Lane row = plan.lanes[i];
             MTEBasicMachineWithRecipe machine = machines[i];
             if (!ItemStack.areItemStacksEqual(buffer.getStackInSlot(plan.slot(i)), plan.remaining(i, true))

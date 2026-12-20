@@ -37,6 +37,7 @@ final class SectionSmoke {
     private int ticks;
     private boolean overlap;
     private int exactStart;
+    private final SingleMachineSmoke single;
     private final MTEBasicMachine[] split = new MTEBasicMachine[2];
     private final TileEntityChest sharedIn, sharedOut;
     private final ToolSmoke.Tester splitOwner;
@@ -87,6 +88,7 @@ final class SectionSmoke {
         x = (x & ~15) + 7;
         z = (z & ~15) + 7;
         pos = new Pos(world.provider.dimensionId, x, y, z);
+        single = new SingleMachineSmoke(world, x, y + 12, z);
         player = new ToolSmoke.Tester(world, "M1b");
         player.setPosition(x + .5, y, z - 1.5);
         outlet = install(world, player, x, y, z, machines);
@@ -190,6 +192,8 @@ final class SectionSmoke {
     boolean tick() {
         if (++ticks < 60) return false;
         if (ticks == 120) startShared();
+        if (ticks == 130) single.start();
+        if (ticks > 130) single.tick();
         if (exactStart > 0) return verifyExact();
         if (ticks == 60) {
             start();
@@ -395,6 +399,7 @@ final class SectionSmoke {
                 "exact EU and no refill");
         }
         verifyShared();
+        single.verify();
         System.out.println(
             "GTIE PASS: M1c 3/2 cycles, 3 plates and 8 wires, 6/4 left, 16128+12800 EU, bounded outlet, denial, stale, invalid and replay");
         return true;

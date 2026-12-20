@@ -64,7 +64,11 @@ final class FabricationPlan {
     }
 
     private static final int SECTION = 130, TWO_ROUTES = 131, SHARED = 132;
+    private static final int SINGLE = 133, SINGLE_CHOICE = 134;
+    private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
+
     final Pos pos;
+    final int single;
     final Lane[] lanes = new Lane[2];
 
     FabricationPlan alternate;
@@ -72,11 +76,15 @@ final class FabricationPlan {
     private final int[] available = new int[2];
 
     boolean section() {
-        return available[0] != 0;
+        return single >= 0 || available[0] != 0;
+    }
+
+    boolean includes(int lane) {
+        return single < 0 || single == lane;
     }
 
     boolean shared() {
-        return section() && slots[0] == slots[1];
+        return single < 0 && section() && slots[0] == slots[1];
     }
 
     // A shared quote contains two independent ceilings. Only selected lots can spend the combined stock.
@@ -122,7 +130,14 @@ final class FabricationPlan {
     }
 
     FabricationPlan(Pos pos) {
+        this(pos, -1);
+    }
+
+    FabricationPlan(Pos pos, int single) {
+        if (single < -1 || single > 1) throw new IllegalArgumentException();
         this.pos = pos;
+        this.single = single;
+        if (single >= 0) lanes[1 - single] = UNUSED;
     }
 
     int inputs() {
@@ -134,14 +149,15 @@ final class FabricationPlan {
     }
 
     boolean same(FabricationPlan other) {
-        return other != null && pos.equals(other.pos)
+        return other != null && single == other.single
+            && pos.equals(other.pos)
             && java.util.Arrays.equals(slots, other.slots)
             && java.util.Arrays.equals(available, other.available)
             && lanes[0].same(other.lanes[0])
             && lanes[1].same(other.lanes[1]);
     }
 
-    // Only the two cycle counts come from the client. Source, costs and amounts belong to the server quote.
+    // Only the requested cycle counts come from the client. Source, costs and amounts belong to the server quote.
     FabricationPlan select(int bend, int wire) {
         if (!section() || bend > maximum(0, wire) || wire > maximum(1, bend)) return null;
         return limits(bend, wire);
@@ -149,8 +165,12 @@ final class FabricationPlan {
 
     FabricationPlan limits(int bend, int wire) {
         if (!section()) return null;
-        FabricationPlan order = new FabricationPlan(pos);
+        FabricationPlan order = new FabricationPlan(pos, single);
         for (int i = 0; i < 2; i++) {
+            if (!includes(i)) {
+                if ((i == 0 ? bend : wire) != 0) return null;
+                continue;
+            }
             order.lanes[i] = lanes[i].withCycles(i == 0 ? bend : wire);
             if (order.lanes[i] == null) return null;
             order.source(i, slots[i], available[i]);
@@ -166,8 +186,10 @@ final class FabricationPlan {
 
     FabricationPlan request(int id, long revision, PacketBuffer buf) {
         FabricationPlan route = id == 1 ? this : id == 2 ? alternate : null;
-        if (route == null || buf.readableBytes() != (section() ? 10 : 8) || buf.readLong() != revision) return null;
-        return section() ? route.select(buf.readUnsignedByte(), buf.readUnsignedByte()) : route;
+        int size = single >= 0 ? 9 : section() ? 10 : 8;
+        if (route == null || buf.readableBytes() != size || buf.readLong() != revision) return null;
+        if (!section()) return route;
+        return route.select(includes(0) ? buf.readUnsignedByte() : 0, includes(1) ? buf.readUnsignedByte() : 0);
     }
 
     static boolean wholeCycles(int inputs, int outputs, int cycles) {
@@ -199,13 +221,17 @@ final class FabricationPlan {
             .writeInt(pos.y)
             .writeInt(pos.z);
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
-        if (section()) buf.writeByte(shared() ? SHARED : alternate == null ? SECTION : TWO_ROUTES);
+        if (single >= 0) buf.writeByte(alternate == null ? SINGLE : SINGLE_CHOICE)
+            .writeByte(single);
+        else if (section()) buf.writeByte(shared() ? SHARED : alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
     }
 
     private void writeRows(PacketBuffer buf) {
-        for (Lane lane : lanes) {
+        for (int i = 0; i < 2; i++) {
+            if (!includes(i)) continue;
+            Lane lane = lanes[i];
             buf.writeByte(lane.selector)
                 .writeInt(lane.rate)
                 .writeInt(lane.ticks);
@@ -216,8 +242,10 @@ final class FabricationPlan {
             PatternPage.writeStack(buf, lane.stored);
         }
         if (section()) {
-            for (int i = 0; i < 2; i++) buf.writeByte(slots[i])
-                .writeByte(available[i]);
+            for (int i = 0; i < 2; i++) {
+                if (includes(i)) buf.writeByte(slots[i])
+                    .writeByte(available[i]);
+            }
         }
     }
 
@@ -225,14 +253,22 @@ final class FabricationPlan {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
-            boolean section = tag == SECTION || tag == TWO_ROUTES || tag == SHARED;
+            boolean one = tag == SINGLE || tag == SINGLE_CHOICE;
+            boolean section = one || tag == SECTION || tag == TWO_ROUTES || tag == SHARED;
             if (section) buf.readByte();
-            FabricationPlan plan = readRows(buf, pos, section);
+            int single = one ? buf.readUnsignedByte() : -1;
+            if (single > 1) return null;
+            FabricationPlan plan = readRows(buf, pos, section, single);
             if (plan == null || plan.shared() != (tag == SHARED)) return null;
             if (plan.shared() && (!ItemStack.areItemStacksEqual(plan.remaining(0, false), plan.remaining(1, false))
                 || plan.maximum(0, 1) < 1)) return null;
-            if (tag == TWO_ROUTES) {
-                FabricationPlan other = readRows(buf, pos, true);
+            if (tag == SINGLE_CHOICE) {
+                FabricationPlan other = readRows(buf, pos, true, single);
+                if (other == null || other.slot(single) <= plan.slot(single)
+                    || other.lanes[single].selector != plan.lanes[single].selector) return null;
+                plan.alternate = other;
+            } else if (tag == TWO_ROUTES) {
+                FabricationPlan other = readRows(buf, pos, true, -1);
                 if (other == null || other.slot(0) != plan.slot(1)
                     || other.slot(1) != plan.slot(0)
                     || !ItemStack.areItemStacksEqual(other.remaining(0, false), plan.remaining(1, false))
@@ -245,9 +281,10 @@ final class FabricationPlan {
         }
     }
 
-    private static FabricationPlan readRows(PacketBuffer buf, Pos pos, boolean section) {
-        FabricationPlan plan = new FabricationPlan(pos);
+    private static FabricationPlan readRows(PacketBuffer buf, Pos pos, boolean section, int single) {
+        FabricationPlan plan = new FabricationPlan(pos, single);
         for (int i = 0; i < 2; i++) {
+            if (!plan.includes(i)) continue;
             int selector = buf.readUnsignedByte(), rate = buf.readInt(), ticks = buf.readInt();
             int cycles = section ? buf.readUnsignedByte() : 0;
             ItemStack feed = PatternPage.readStack(buf), forecast = PatternPage.readStack(buf);
@@ -267,6 +304,7 @@ final class FabricationPlan {
         }
         if (section) {
             for (int i = 0; i < 2; i++) {
+                if (!plan.includes(i)) continue;
                 Lane lane = plan.lanes[i];
                 int index = buf.readUnsignedByte(), count = buf.readUnsignedByte();
                 if (lane.feed == null || lane.stored != null

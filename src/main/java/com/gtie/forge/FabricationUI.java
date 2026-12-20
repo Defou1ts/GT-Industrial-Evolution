@@ -63,8 +63,10 @@ final class FabricationUI implements UIFactory<GuiData> {
             } catch (RuntimeException unavailable) {
                 page = null;
             }
-            if (page == null)
-                ServerInteractionItem.tell(player, offer.section() ? "gtie.pair.setup" : "gtie.pair.unavailable");
+            if (page == null) ServerInteractionItem.tell(
+                player,
+                offer.single >= 0 ? "gtie.pair.single.setup"
+                    : offer.section() ? "gtie.pair.setup" : "gtie.pair.unavailable");
             else GuiManager.open(
                 this,
                 new Display(
@@ -114,7 +116,8 @@ final class FabricationUI implements UIFactory<GuiData> {
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
-        ModularPanel panel = ModularPanel.defaultPanel("gtie_fabrication", 308, 190);
+        ModularPanel panel = ModularPanel
+            .defaultPanel("gtie_fabrication", 308, display.page != null && display.page.single >= 0 ? 125 : 190);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("exchange", 0, sync);
@@ -167,8 +170,11 @@ final class FabricationUI implements UIFactory<GuiData> {
             if (!submitted.compareAndSet(false, true)) return false;
             syncToServer(alternate ? 2 : 1, buf -> {
                 buf.writeLong(display.revision);
-                if (order.section()) buf.writeByte(order.lanes[0].cycles)
-                    .writeByte(order.lanes[1].cycles);
+                if (order.section()) {
+                    for (int i = 0; i < 2; i++) {
+                        if (order.includes(i)) buf.writeByte(order.lanes[i].cycles);
+                    }
+                }
             });
             return true;
         }

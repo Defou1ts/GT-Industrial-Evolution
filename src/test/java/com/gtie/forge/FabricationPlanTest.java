@@ -57,6 +57,24 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void directMachinePagesRequireARealLaneAndItsRow() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int tag : new int[] { 133, 134 }) {
+                for (int lane : new int[] { 0, 1, 2, 255 }) {
+                    buf.clear();
+                    buf.writeZero(12)
+                        .writeByte(tag)
+                        .writeByte(lane);
+                    assertNull(FabricationPlan.read(buf, 0));
+                }
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void rejectTruncatedOrEmptyPair() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

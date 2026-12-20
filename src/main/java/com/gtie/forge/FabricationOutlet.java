@@ -34,6 +34,7 @@ final class FabricationOutlet {
     FabricationPlan fit(FabricationPlan plan, ForgeDirection[] ports) {
         int[][] space = new int[2][host.getSizeInventory()];
         for (int i = 0; i < 2; i++) {
+            if (!plan.includes(i)) continue;
             FabricationPlan.Lane lane = plan.lanes[i];
             ItemStack stack = lane.forecast;
             int perCycle = stack.stackSize / lane.cycles;
@@ -46,6 +47,11 @@ final class FabricationOutlet {
                     - (stored == null ? 0 : stored.stackSize);
                 space[i][slot] = Math.min(lane.cycles, room / perCycle);
             }
+        }
+        if (plan.single >= 0) {
+            int limit = 0;
+            for (int count : space[plan.single]) limit = Math.max(limit, count);
+            return plan.select(plan.single == 0 ? limit : 0, plan.single == 1 ? limit : 0);
         }
         int bend = 0, wire = 0;
         for (int a = 0; a < space[0].length; a++) {

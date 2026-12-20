@@ -108,6 +108,7 @@ public final class AssetTest {
                     || key.equals("gtie.bath.title")
                     || key.equals("gtie.bath.balance")
                     || key.equals("gtie.bath.result")
+                    || key.equals("gtie.pair.single")
                     || key.equals("gtie.pair.section")
                     || key.equals("gtie.pair.balance")
                     || key.equals("gtie.pair.title")

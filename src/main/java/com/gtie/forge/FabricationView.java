@@ -47,7 +47,7 @@ final class FabricationView {
             route = next;
             bend = wire = 0;
             order = null;
-            for (int i = 0; i < 2; i++) set(i, route.lanes[i].cycles);
+            for (int i = 0; i < 2; i++) if (route.includes(i)) set(i, route.lanes[i].cycles);
         }
 
         private void set(int lane, int count) {
@@ -58,6 +58,7 @@ final class FabricationView {
         }
 
         private int count(int lane) {
+            if (!route.includes(lane)) return 0;
             String text = fields[lane].getText();
             return DIGITS.matcher(text)
                 .matches() ? Integer.parseInt(text) : 0;
@@ -131,11 +132,13 @@ final class FabricationView {
     static void populate(ModularPanel panel, FabricationPlan plan, FabricationUI.Sync sync) {
         panel.child(ButtonWidget.panelCloseButton());
         if (plan == null) return;
+        boolean single = plan.single >= 0;
+        int buttons = single ? 97 : 162;
         panel.child(
             TerminalView.label(
                 plan.shared() ? IKey.lang("gtie.pair.shared", plan.slot(0) + 1, plan.remaining(0, false).stackSize)
                     : IKey.lang(
-                        plan.section() ? "gtie.pair.section" : "gtie.pair.title",
+                        single ? "gtie.pair.single" : plan.section() ? "gtie.pair.section" : "gtie.pair.title",
                         plan.pos.x,
                         plan.pos.y,
                         plan.pos.z),
@@ -145,18 +148,19 @@ final class FabricationView {
                 INK));
         Editor editor = new Editor(plan);
         if (plan.alternate != null) panel.child(
-            new ButtonWidget<>().pos(8, 162)
+            new ButtonWidget<>().pos(8, buttons)
                 .size(98, 19)
-                .overlay(IKey.lang("gtie.pair.swap"))
+                .overlay(IKey.lang(single ? "gtie.pair.source" : "gtie.pair.swap"))
                 .onMousePressed(button -> {
                     if (button != 0) return false;
                     editor.swap(editor.route == plan ? plan.alternate : plan);
                     return true;
                 }));
         for (int i = 0; i < 2; i++) {
+            if (!plan.includes(i)) continue;
             int index = i;
             Lane lane = plan.lanes[i];
-            int y = 23 + i * 65;
+            int y = single ? 23 : 23 + i * 65;
             // ModularUI draws widget backgrounds before this rectangle. Leave the input strip clear.
             panel.child(
                 new Rectangle().color(0xff0c1c25)
@@ -185,7 +189,7 @@ final class FabricationView {
                     .label(IKey.lang("gtie.pair.return", i + 3, stack(lane.finished)), 11, y + 43, 285, 0xff9debab));
         }
         panel.child(
-            new ButtonWidget<>().pos(plan.alternate == null ? 8 : 110, 162)
+            new ButtonWidget<>().pos(plan.alternate == null ? 8 : 110, buttons)
                 .size(plan.alternate == null ? 292 : 190, 19)
                 .overlay(plan.section() ? IKey.dynamic(() -> {
                     FabricationPlan order = editor.order();
