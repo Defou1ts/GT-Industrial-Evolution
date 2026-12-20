@@ -1,9 +1,11 @@
 package com.gtie.domain;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -133,12 +135,33 @@ public final class NetworkRegistry {
         return false;
     }
 
+    private boolean newController(Node replacement) {
+        return replacement != null && replacement.kind == Kind.CONTROLLER
+            && replacement.faces == 63
+            && valid(replacement.id)
+            && !members.containsKey(replacement.id);
+    }
+
     private Node reservationForController(Node replacement) {
-        if (replacement == null || replacement.kind != Kind.CONTROLLER
-            || replacement.faces != 63
-            || !valid(replacement.id)
-            || members.containsKey(replacement.id)) return null;
-        return positions.reservation(replacement);
+        return newController(replacement) ? positions.reservation(replacement) : null;
+    }
+
+    /** Only a carried sensor identifies one exact link at a shared site. Snapshot all six faces for confirmation. */
+    public List<Node> blockingSensors(UUID actor, Node replacement, Node moving) {
+        if (!newController(replacement) || moving == null
+            || moving.kind != Kind.SENSOR
+            || !moving.pos.equals(replacement.pos)) return Collections.emptyList();
+        IndustrialNetwork network = find(actor, moving);
+        if (network == null || network.node(moving.id) != moving) return Collections.emptyList();
+        List<Node> links = new ArrayList<>(6);
+        for (Face face : Face.values()) {
+            Node reserved = positions.at(moving.pos, face);
+            if (reserved == null) continue;
+            if (reserved.kind != Kind.SENSOR || network.offlineMember(actor, moving.pos, face) != reserved)
+                return Collections.emptyList();
+            links.add(reserved);
+        }
+        return Collections.unmodifiableList(links);
     }
 
     /** A new MK I requires the whole site. Multiple sensor reservations are ambiguous even across networks. */

@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -74,6 +75,11 @@ public final class NetworkSavedData extends WorldSavedData {
     static Node blockingLink(World world, UUID actor, Node replacement) {
         NetworkRegistry registry = existing(world);
         return registry == null ? null : registry.blockingLink(actor, replacement);
+    }
+
+    static List<Node> blockingSensors(World world, UUID actor, Node replacement, Node moving) {
+        NetworkRegistry registry = existing(world);
+        return registry == null ? Collections.emptyList() : registry.blockingSensors(actor, replacement, moving);
     }
 
     static NetworkRegistry.Route routeFor(World world, UUID actor, Node candidate, Node cable, Supplier<Node> upstream,

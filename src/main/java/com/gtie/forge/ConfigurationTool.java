@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -768,14 +767,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
         final int metadata;
         final WeakReference<BaseMetaTileEntity> formerHost;
         final WeakReference<IMetaTileEntity> formerMachine;
-        final UUID blockedId;
+        final MTEIndustrialController.CoverMove move;
 
         PendingReplacement(Replacement plan, TileEntity host, Block origin, int metadata, BaseMetaTileEntity former,
-            UUID blockedId) {
+            MTEIndustrialController.CoverMove move) {
             this.plan = plan;
             this.host = new WeakReference<>(host);
             this.origin = origin;
-            this.blockedId = blockedId;
+            this.move = move;
             this.metadata = metadata;
             formerHost = former == null ? null : new WeakReference<>(former);
             formerMachine = former == null ? null : new WeakReference<>(former.getMetaTileEntity());
@@ -784,7 +783,7 @@ public final class ConfigurationTool extends ServerInteractionItem {
         boolean sameOrigin(PendingReplacement current) {
             if (current == null || origin != current.origin
                 || metadata != current.metadata
-                || !Objects.equals(blockedId, current.blockedId)) return false;
+                || (move == null ? current.move != null : !move.matches(current.move))) return false;
             if (formerHost == null || current.formerHost == null) return formerHost == current.formerHost;
             BaseMetaTileEntity previous = formerHost.get();
             return previous != null && previous == current.formerHost.get()
@@ -822,16 +821,14 @@ public final class ConfigurationTool extends ServerInteractionItem {
         if (former != null) {
             if (!(former instanceof BaseMetaTileEntity)) return null;
             MTEIndustrialController blocked = controller(former);
-            UUID blockedId = null;
+            MTEIndustrialController.CoverMove move = null;
             if (blocked != null) {
-                // Reuse the startup checks but leave the reservation intact until the sensor actually moves.
-                MTEIndustrialController.Recovery recovery = blocked.offerRecovery(actor, face.ordinal(), selected);
-                if (recovery == null || recovery.saved != old) return null;
-                blockedId = recovery.replacement;
+                move = blocked.offerCoverMove(actor, old, selected);
+                if (move == null) return null;
             } else if (selected.missingMember(actor, from, face, former) != old) return null;
             BaseMetaTileEntity machine = (BaseMetaTileEntity) former;
             if (!GtTelemetryAdapter.clearOfCopies(machine, old.id, ForgeDirection.UNKNOWN)) return null;
-            return new PendingReplacement(offer, tile, block, meta, machine, blockedId);
+            return new PendingReplacement(offer, tile, block, meta, machine, move);
         }
         Node reserved = block == Blocks.air ? selected.missingMember(actor, from, face, null)
             : selected.filledSite(actor, from, face, block, meta);
@@ -847,8 +844,9 @@ public final class ConfigurationTool extends ServerInteractionItem {
         Node old = offer.movedFrom();
         if (old != null) {
             String key = pending.origin == Blocks.air ? "gtie.tool.move_cover" : "gtie.tool.move_wall_cover";
-            if (pending.formerHost != null)
-                key = pending.blockedId == null ? "gtie.tool.move_machine_cover" : "gtie.tool.move_controller_cover";
+            if (pending.move != null)
+                key = pending.move.lastLink() ? "gtie.tool.move_controller_cover" : "gtie.tool.move_controller_partial";
+            else if (pending.formerHost != null) key = "gtie.tool.move_machine_cover";
             return tell(player, key, coordinates(old.pos), faceName(MTEIndustrialController.coverSide(old)));
         }
         if (offer.changesKind() && offer.previousKind() == Kind.SENSOR) return tell(

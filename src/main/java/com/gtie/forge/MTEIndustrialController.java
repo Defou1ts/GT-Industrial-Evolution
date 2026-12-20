@@ -4,6 +4,7 @@ import static com.gtie.domain.ControllerPower.CAPACITY;
 import static com.gtie.domain.ControllerPower.COST;
 
 import java.lang.ref.WeakReference;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -603,7 +604,7 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
     static final class Recovery {
 
         private final WeakReference<MTEIndustrialController> machine;
-        final UUID replacement;
+        private final UUID replacement;
         final Node saved;
         private final int side;
 
@@ -630,13 +631,53 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return root(tile);
     }
 
-    private Node blockingLink(UUID actor, Node candidate, MTEIndustrialController original) {
+    private boolean canStartAfterMove(UUID actor, MTEIndustrialController original) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
-        if (original == null || !original.canConfigure(actor)
-            || !tile.isAllowedToWork()
-            || original.getBaseMetaTileEntity()
-                .getWorld() != tile.getWorld())
-            return null;
+        return original != null && original.canConfigure(actor)
+            && tile.isAllowedToWork()
+            && original.getBaseMetaTileEntity()
+                .getWorld() == tile.getWorld();
+    }
+
+    static final class CoverMove {
+
+        private final UUID replacement;
+        private final List<Node> links;
+
+        private CoverMove(UUID replacement, List<Node> links) {
+            this.replacement = replacement;
+            this.links = links;
+        }
+
+        boolean lastLink() {
+            return links.size() == 1;
+        }
+
+        boolean matches(CoverMove current) {
+            if (current == null || !replacement.equals(current.replacement) || links.size() != current.links.size())
+                return false;
+            // Even an unbind and rebind with the same UUID invalidates the original offer.
+            for (int i = 0; i < links.size(); i++) if (links.get(i) != current.links.get(i)) return false;
+            return true;
+        }
+    }
+
+    CoverMove offerCoverMove(UUID actor, Node moving, MTEIndustrialController original) {
+        Node candidate = unregisteredRoot(actor);
+        if (candidate == null || !canStartAfterMove(actor, original)) return null;
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
+        World world = tile.getWorld();
+        List<Node> links = NetworkSavedData.blockingSensors(world, actor, candidate, moving);
+        if (links.isEmpty() || !original.serves(NetworkSavedData.declared(world, actor, moving))) return null;
+        for (Node link : links) {
+            if (tile.getCoverAtSide(coverSide(link)) != CoverRegistry.NO_COVER) return null;
+        }
+        return new CoverMove(candidate.id, links);
+    }
+
+    private Node blockingLink(UUID actor, Node candidate, MTEIndustrialController original) {
+        if (!canStartAfterMove(actor, original)) return null;
+        IGregTechTileEntity tile = getBaseMetaTileEntity();
         Node link = NetworkSavedData.blockingLink(tile.getWorld(), actor, candidate);
         if (link == null || !original.serves(NetworkSavedData.declared(tile.getWorld(), actor, link))) return null;
         // An MK I can carry diagnostic covers. Never discard the declaration of an occupied face.

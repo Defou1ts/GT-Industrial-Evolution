@@ -181,7 +181,7 @@ final class StaleLinkSmoke {
         else if (step == 143) checkSeparateController();
         else if (step <= 157) recoverBlockedController(step - 144, Kind.SENSOR);
         else if (step == 158) checkSeparateController();
-        else if (step <= 172) moveFromController(step - 159);
+        else if (step <= 180) moveFromController(step - 159);
         else {
             checkSeparateController();
             replaceController();
@@ -896,7 +896,7 @@ final class StaleLinkSmoke {
             "MK I over a missing link");
     }
 
-    private void moveFromController(int step) {
+    private void moveFromController(int step) throws IOException {
         Pos root = network.controllerPosition();
         Pos site = new Pos(root.dimension, root.x + 3, root.y, root.z + 2);
         UUID actor = network.owner();
@@ -917,6 +917,10 @@ final class StaleLinkSmoke {
             other = installCover(placed, ForgeDirection.SOUTH);
         }
         if (step < 2) return;
+        if (step >= 12 && step <= 19) {
+            moveFirstOfTwo(step - 12, placed);
+            return;
+        }
         MTEIndustrialController blocked = (MTEIndustrialController) placed.getMetaTileEntity();
         NBTTagCompound original = new NBTTagCompound();
         if (step == 3) placed.disableWorking();
@@ -934,7 +938,7 @@ final class StaleLinkSmoke {
         click(
             sensor.pos,
             confirm,
-            confirm ? (step == 13 ? "replaced" : "replacement_cancelled") : "move_controller_cover",
+            confirm ? (step == 21 ? "replaced" : "replacement_cancelled") : "move_controller_cover",
             ForgeDirection.SOUTH,
             0.125F,
             1);
@@ -948,10 +952,59 @@ final class StaleLinkSmoke {
                 && network.freeSlots(actor).sensors == 31
                 && terminal.connected(),
             "no early EU or extra slots");
-        if (step == 13) check(
+        if (step == 21) check(
             sensor.matches(network.sensor(sensor.id)) && network.connected(sensor.id)
                 && adapter.verified(network, network.sensor(sensor.id)) == cover.macerator(),
             "DOWN recovered before startup");
+    }
+
+    private void moveFirstOfTwo(int step, BaseMetaTileEntity placed) throws IOException {
+        Pos root = network.controllerPosition();
+        Pos target = new Pos(root.dimension, root.x, root.y, root.z + 1);
+        UUID actor = network.owner();
+        if (step == 0) {
+            placeBareMachine(target);
+            return;
+        }
+        if (step == 1) {
+            north = installCover(bareHost, ForgeDirection.NORTH);
+            network.bind(actor, new Node(north.id, Kind.SENSOR, missing.pos, north.faces));
+        }
+        if (step == 3) {
+            network.unbind(actor, missing.id);
+            missing = new Node(missing.id, missing.kind, missing.pos, missing.faces);
+            network.bind(actor, missing);
+        }
+        if (step == 2 || step == 4) click(target, false, "move_controller_partial", ForgeDirection.UP, 1, 0.125F);
+        if (step == 3 || step == 5)
+            click(target, true, step == 3 ? "replacement_cancelled" : "replaced", ForgeDirection.UP, 1, 0.125F);
+        check(
+            placed.getInputAmperage() == 0 && bareHost.getStoredEU() == 128
+                && network.node(missing.id) == missing
+                && network.freeSlots(actor).sensors == 30
+                && terminal.connected()
+                && other.matches(adapter.sensorAt(missing.pos, ForgeDirection.SOUTH)),
+            "partial move preserves both slots, unrelated cover and energy");
+        if (step < 5) check(
+            network.offlineMember(actor, missing.pos, Face.NORTH) == network.node(north.id)
+                && network.node(north.id) != null,
+            "no partial edits on changed sibling");
+        if (step == 7) {
+            NetworkSavedData savedData = saveAndRead();
+            IndustrialNetwork copy = savedData.registry()
+                .find(actor, north);
+            check(
+                copy != null && missing.matches(copy.node(missing.id))
+                    && network.connected(north.id)
+                    && savedData.registry()
+                        .find(actor, new Node(replacementId, Kind.CONTROLLER, missing.pos, 63)) == null,
+                "NORTH and pending DOWN saved before startup");
+            check(
+                adapter.unbindSensor(network, target, ForgeDirection.NORTH)
+                    && world.setBlockToAir(target.x, target.y, target.z),
+                "clear extra test machine");
+            System.out.println("GTIE PASS: moved NORTH, DOWN still reserved, 30 free sensors, MK I locked");
+        }
     }
 
     private void recoverBlockedController(int step, Kind previous) {
@@ -1014,7 +1067,8 @@ final class StaleLinkSmoke {
         ItemStack item = new ItemStack(GtieMod.monitoringCover);
         CoverRegistry.getCoverPlacer(item)
             .placeCover(player, item, host, side);
-        Node installed = adapter.sensorAt(missing.pos, side);
+        Node installed = adapter
+            .sensorAt(new Pos(world.provider.dimensionId, host.xCoord, host.yCoord, host.zCoord), side);
         check(installed != null, "real diagnostic cover installed");
         return installed;
     }

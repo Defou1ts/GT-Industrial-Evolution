@@ -2200,6 +2200,7 @@ public final class IndustrialNetworkTest {
             NetworkRegistry registry = new NetworkRegistry(() -> edits[0]++);
             IndustrialNetwork original = registry.activate(owner, node(Kind.CONTROLLER, 0, 64, 0, 63));
             IndustrialNetwork foreign = registry.activate(other, node(Kind.CONTROLLER, 2, 64, 0, 63));
+            IndustrialNetwork separate = registry.activate(owner, node(Kind.CONTROLLER, 3, 64, 0, 63));
             Node cover = node(Kind.SENSOR, 1, 64, 0, face.mask());
             Node placed = node(Kind.CONTROLLER, 1, 64, 0, 63);
             Node second = node(
@@ -2224,12 +2225,40 @@ public final class IndustrialNetworkTest {
             check(
                 !original.releaseOfflineMember(owner, face.opposite(), cover) && edits[0] == before,
                 "Inspecting and targeting a different face leave the slot alone");
-            for (IndustrialNetwork conflict : new IndustrialNetwork[] { original, foreign }) {
+            for (IndustrialNetwork conflict : new IndustrialNetwork[] { original, separate, foreign }) {
                 conflict.bind(conflict.owner(), second);
                 check(
                     registry.blockingLink(owner, placed) == null && registry.blockingLink(other, placed) == null
                         && registry.activate(owner, placed) == null,
                     "No choice between two reservations");
+                check(
+                    registry.blockingSensors(owner, placed, cover)
+                        .size() == (conflict == original ? 2 : 0) && registry.blockingSensors(other, placed, second)
+                            .isEmpty(),
+                    "Only same-network offline links can move from a shared site");
+                if (conflict == original) {
+                    check(
+                        registry.blockingSensors(owner, placed, second)
+                            .contains(cover)
+                            && registry
+                                .blockingSensors(owner, placed, new Node(cover.id, cover.kind, cover.pos, cover.faces))
+                                .isEmpty()
+                            && registry
+                                .blockingSensors(owner, placed, new Node(cover.id, cover.kind, cover.pos, second.faces))
+                                .isEmpty()
+                            && registry
+                                .blockingSensors(owner, new Node(cover.id, Kind.CONTROLLER, placed.pos, 63), second)
+                                .isEmpty()
+                            && registry.blockingSensors(owner, node(Kind.CONTROLLER, 4, 64, 0, 63), second)
+                                .isEmpty(),
+                        "Require the exact old link, site, face and unused controller ID");
+                    original.setLoaded(second.id, true);
+                    check(
+                        registry.blockingSensors(owner, placed, cover)
+                            .isEmpty(),
+                        "No live sibling at the old site");
+                    original.setLoaded(second.id, false);
+                }
                 conflict.unbind(conflict.owner(), second.id);
             }
             check(
