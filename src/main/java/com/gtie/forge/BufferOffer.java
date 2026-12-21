@@ -11,7 +11,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
+    private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
     static final int BATCH = 64;
     // A second list names either another inlet or, with firstSource present, the other buffer.
@@ -19,6 +19,19 @@ final class BufferOffer {
     final boolean emptyInlet;
     // Only a single occupied inlet slot (or an empty chest) can feed both machines from one stack.
     boolean singleStack;
+    Selection preset;
+
+    boolean suggestPreset(Row row, int bend, int wire) {
+        if (preset != null || !rows.contains(row) || !shareable(row)) return false;
+        FabricationPlan.Lane first = row.recipes[0].lanes[0].withCycles(bend);
+        FabricationPlan.Lane second = row.recipes[1].lanes[1].withCycles(wire);
+        if (first == null || second == null) return false;
+        // Presets store whole batches. Recover the actual yields, never the original unrounded goals.
+        Selection quote = Selection.shared(row, first.forecast.stackSize, second.forecast.stackSize);
+        if (quote.count < 0 || !quote.fits(row.recipes[0], row.recipes[1])) return false;
+        preset = quote;
+        return true;
+    }
 
     boolean shareable(Row row) {
         return singleStack && branch == null
@@ -263,6 +276,11 @@ final class BufferOffer {
     }
 
     Selection request(int id, long revision, PacketBuffer packet) {
+        // Only the server's quoted preset can be approved, once, for this revision.
+        if (id == 9)
+            return preset != null && packet.readableBytes() == 8 && packet.readLong() == revision && accepts(preset)
+                ? preset
+                : null;
         // Two distinct rows, opposite machines. Both quantities come from the server's original quote.
         if (id == 7) {
             if (branch != null || packet.readableBytes() != 13 || packet.readLong() != revision) return null;
@@ -316,7 +334,7 @@ final class BufferOffer {
             .writeInt(target.z)
             .writeBoolean(emptyInlet);
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
-        if (hasRecipes()) packet.writeByte(singleStack ? WITH_SHARED : WITH_OUTLETS);
+        if (hasRecipes()) packet.writeByte(preset != null ? WITH_PRESET : singleStack ? WITH_SHARED : WITH_OUTLETS);
         if (gathering()) packet.writeByte(254)
             .writeInt(firstSource.x)
             .writeInt(firstSource.y)
@@ -337,6 +355,9 @@ final class BufferOffer {
                 }
             }
         }
+        if (preset != null) packet.writeByte(rows.indexOf(preset.row))
+            .writeByte(preset.cycles(0))
+            .writeByte(preset.cycles(1));
     }
 
     private static void writeRows(PacketBuffer packet, List<Row> options) {
@@ -408,10 +429,17 @@ final class BufferOffer {
                 length = packet.readUnsignedByte();
             }
             BufferOffer page = new BufferOffer(target, empty, branch, first);
-            if ((length == WITH_RECIPES || length == WITH_OUTLETS || length == WITH_SHARED) && branch == null) {
-                page.singleStack = length == WITH_SHARED;
+            if ((length == WITH_RECIPES || length == WITH_OUTLETS || length == WITH_SHARED || length == WITH_PRESET)
+                && branch == null) {
+                page.singleStack = length == WITH_SHARED || length == WITH_PRESET;
                 if (!readRows(packet, packet.readUnsignedByte(), page.rows)
                     || !page.readRecipes(packet, length != WITH_RECIPES)) return null;
+                if (length == WITH_PRESET) {
+                    int index = packet.readUnsignedByte();
+                    if (index >= page.rows.size() || !page
+                        .suggestPreset(page.rows.get(index), packet.readUnsignedByte(), packet.readUnsignedByte()))
+                        return null;
+                }
             } else if (!readRows(packet, length, page.rows)) return null;
             if (branch != null) {
                 if (!readRows(packet, packet.readUnsignedByte(), page.branchRows)) return null;

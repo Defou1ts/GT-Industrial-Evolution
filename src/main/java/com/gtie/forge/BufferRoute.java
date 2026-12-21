@@ -170,6 +170,16 @@ final class BufferRoute {
         if (offer.branch == null) offer.singleStack = occupiedSlots() <= 1;
         if (offer.branch == null) for (Row row : offer.rows) {
             for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
+            if (offer.preset == null && offer.shareable(row)) {
+                // Reuse both quoted ceilings. The inlet may still have too little stock to open the saved batch.
+                FabricationPlan available = new FabricationPlan(offer.target);
+                for (int i = 0; i < 2; i++) {
+                    available.lanes[i] = row.recipes[i].lanes[i];
+                    available.source(i, row.to, row.stored + row.limit());
+                }
+                FabricationPreset saved = primary.section.preset(available);
+                if (saved.route(available) == available) offer.suggestPreset(row, saved.bend, saved.wire);
+            }
         }
         page = offer;
         return offer;
@@ -228,6 +238,11 @@ final class BufferRoute {
         FabricationPlan pair = primary.section.sharedDelivery(row.to, amount(row.stack, row.stored + order.count));
         FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
         if (load == null) return false;
+        if (order == page.preset) {
+            FabricationPreset current = primary.section.preset(load);
+            if (current.route(load) != load || current.bend != order.cycles(0) || current.wire != order.cycles(1))
+                return false;
+        }
         for (int i = 0; i < 2; i++) {
             if (!load.lanes[i].same(row.recipes[i].lanes[i].withCycles(order.cycles(i)))) return false;
         }

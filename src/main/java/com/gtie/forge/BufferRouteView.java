@@ -24,7 +24,7 @@ final class BufferRouteView {
     private final BufferOffer page;
     private final TextFieldWidget field;
     private final BufferRouteView first;
-    private boolean paired, sharing;
+    private boolean paired, sharing, usingPreset;
     private int index;
     private int machine = -1;
     private final TextFieldWidget goal = goalField(), pairGoal = goalField();
@@ -43,8 +43,12 @@ final class BufferRouteView {
             .value(new StringValue(Integer.toString(row().limit())));
     }
 
+    private boolean presetMode() {
+        return first == null ? usingPreset : first.usingPreset;
+    }
+
     private Row row() {
-        return page.rows.get(index);
+        return presetMode() ? page.preset.row : page.rows.get(index);
     }
 
     private int nextRow() {
@@ -75,6 +79,7 @@ final class BufferRouteView {
     }
 
     private int wanted() {
+        if (presetMode()) return first == null ? page.preset.wanted : page.preset.otherWanted;
         String value = (joint() ? pairGoal : goal).getText();
         return NUMBER.matcher(value)
             .matches() ? Integer.parseInt(value) : 0;
@@ -109,6 +114,7 @@ final class BufferRouteView {
     }
 
     private BufferOffer.Selection selection(BufferRouteView other) {
+        if (usingPreset) return page.preset;
         if (sharing) return BufferOffer.Selection.shared(row(), wanted(), other.wanted());
         if (joint()) return BufferOffer.Selection.supply(row(), machine, wanted(), other.row(), other.wanted());
         if (planning()) return BufferOffer.Selection.supply(row(), machine, wanted());
@@ -126,6 +132,7 @@ final class BufferRouteView {
         if (planning() && order.total() == 0) return I18n.format("gtie.supply.enough");
         if (order.total() > BufferOffer.BATCH) return I18n.format("gtie.route.over");
         if (!page.accepts(order)) return I18n.format("gtie.route.invalid");
+        if (usingPreset) return I18n.format("gtie.supply.preset.confirm", order.count);
         if (order.joint()) return I18n.format("gtie.supply.both", order.count, order.extra);
         return I18n.format(paired && !sharing ? "gtie.route.both" : "gtie.route.confirm", order.total());
     }
@@ -247,6 +254,16 @@ final class BufferRouteView {
     }
 
     private void supplyPair(ModularPanel panel, BufferRouteView other) {
+        if (page.preset != null) panel.child(
+            new ButtonWidget<>().pos(8, 158)
+                .size(292, 18)
+                .setEnabledIf(w -> !paired && !planning())
+                .overlay(IKey.lang("gtie.supply.preset", page.preset.cycles(0), page.preset.cycles(1)))
+                .onMousePressed(button -> {
+                    if (button != 0 || paired || planning()) return false;
+                    paired = sharing = usingPreset = true;
+                    return assign(0, other);
+                }));
         panel.child(
             new ButtonWidget<>().pos(8, 136)
                 .size(292, 21)
@@ -280,7 +297,7 @@ final class BufferRouteView {
                 .overlay(IKey.lang("gtie.supply.back"))
                 .onMousePressed(button -> {
                     if (button != 0 || !joint()) return false;
-                    if (sharing) paired = sharing = false;
+                    if (sharing) paired = sharing = usingPreset = false;
                     machine = other.machine = -1;
                     return true;
                 }));
@@ -336,7 +353,10 @@ final class BufferRouteView {
         panel.child(
             pairGoal.pos(188, y + 43)
                 .size(34, 17)
-                .setEnabledIf(w -> joint()));
+                .setEnabledIf(w -> joint() && !presetMode()));
+        panel.child(
+            TerminalView.label(IKey.dynamic(() -> Integer.toString(wanted())), 188, y + 47, 34, INK)
+                .setEnabledIf(w -> joint() && presetMode()));
         panel.child(
             TerminalView.label(IKey.dynamic(() -> maximum(other)), 224, y + 47, 22, INK)
                 .setEnabledIf(w -> joint()));

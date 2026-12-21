@@ -32,8 +32,10 @@ public final class FabricationPlanTest {
                 assertNull(empty.request(7, 0, buf));
                 buf.readerIndex(0);
                 assertNull(empty.request(8, 0, buf));
+                buf.readerIndex(0);
+                assertNull(empty.request(9, 0, buf));
             }
-            for (int n : new int[] { 0, 1, 27, 28, 251, 252, 253, 255 }) {
+            for (int n : new int[] { 0, 1, 27, 28, 250, 251, 252, 253, 255 }) {
                 buf.clear();
                 buf.writeZero(13)
                     .writeByte(n);

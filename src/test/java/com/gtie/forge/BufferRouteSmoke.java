@@ -4,6 +4,7 @@ import static com.gtie.forge.SectionSmoke.count;
 
 import java.util.UUID;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
@@ -338,10 +339,147 @@ final class BufferRouteSmoke {
                 && load.lanes[1].forecast.stackSize == 12
                 && load.lanes[1].forecast.isItemEqual(FabricationSmoke.output(1)),
             "shared load available");
+        checkPresetSupply(row);
         System.out.println(
             "GTIE PASS: M1o 2+3 shared, 4+12 forecast, denied, stale, malformed, competing and replay rejected");
         inlet.setInventorySlotContents(0, null);
         out.setInventorySlotContents(row.from, row.stack.copy());
+    }
+
+    private void checkPresetPacket(BufferOffer page) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int endIndex = packet.writerIndex();
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                copy != null && copy.preset != null
+                    && copy.preset.row.same(page.preset.row)
+                    && copy.preset.count == 3
+                    && copy.preset.wanted == 4
+                    && copy.preset.otherWanted == 12,
+                "preset quote");
+            for (int i = endIndex - 3; i < endIndex; i++) {
+                byte original = packet.getByte(i);
+                packet.setByte(i, i == endIndex - 3 ? 255 : 0);
+                packet.readerIndex(0);
+                require(BufferOffer.read(packet, owner.dimension) == null, "invalid preset index or cycles");
+                packet.setByte(i, original);
+            }
+            packet.setIndex(0, endIndex - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "partial preset");
+            packet.clear();
+            packet.writeLong(42);
+            require(page.request(9, 41, packet) == null, "expired preset");
+            packet.readerIndex(0);
+            require(page.request(9, 42, packet) == page.preset, "server-owned choice");
+            packet.readerIndex(0);
+            packet.writeByte(1);
+            require(page.request(9, 42, packet) == null, "no extra quantities");
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void checkPresetSupply(BufferOffer.Row row) {
+        FabricationPair setup = pair((TileEntity) inlet);
+        require(
+            setup.submit(
+                setup.preview()
+                    .select(1, 2),
+                true),
+            "save smaller batch");
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound smaller = personal.getCompoundTag(FabricationPreset.KEY);
+        setup = pair((TileEntity) inlet);
+        require(
+            setup.submit(
+                setup.preview()
+                    .select(2, 3),
+                true),
+            "save actual shared batch");
+        NBTTagCompound original = personal.getCompoundTag(FabricationPreset.KEY);
+        BufferOffer covered = route().preview();
+        require(
+            covered.preset != null && covered.preset.count == 0 && !covered.accepts(covered.preset),
+            "no transfer for a full batch");
+
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, row.stack));
+        out.setInventorySlotContents(row.from, GTUtility.copyAmount(1, row.stack));
+        require(route().preview().preset == null, "insufficient supply");
+        out.setInventorySlotContents(row.from, row.stack.copy());
+        BufferRoute transfer = route();
+        BufferOffer page = transfer.preview();
+        Selection repeat = page.preset;
+        require(
+            repeat != null && repeat.row.same(row)
+                && repeat.count == 3
+                && repeat.cycles(0) == 2
+                && repeat.cycles(1) == 3
+                && page.accepts(repeat),
+            "find shared copper batch");
+        checkPresetPacket(page);
+
+        NBTTagCompound moved = (NBTTagCompound) original.copy();
+        moved.setInteger("x", moved.getInteger("x") + 1);
+        NBTTagCompound foreign = (NBTTagCompound) original.copy();
+        foreign.setString(
+            "owner",
+            UUID.randomUUID()
+                .toString());
+        for (NBTTagCompound changed : new NBTTagCompound[] { moved, foreign, smaller }) {
+            BufferRoute stale = route();
+            Selection choice = stale.preview().preset;
+            personal.setTag(FabricationPreset.KEY, changed);
+            require(choice != null && !stale.confirm(choice), "preset changed before transfer");
+            Selection fresh = route().preview().preset;
+            require(changed == smaller ? fresh != null && fresh.count == 1 : fresh == null, "only current preset");
+            personal.setTag(FabricationPreset.KEY, original);
+        }
+        BufferRoute stale = route();
+        Selection choice = stale.preview().preset;
+        owner.capabilities.allowEdit = false;
+        require(!stale.confirm(choice), "preset rights revoked");
+        owner.capabilities.allowEdit = true;
+        stale = route();
+        choice = stale.preview().preset;
+        next[0].setInventorySlotContents(next[0].getCircuitSlot(), GTUtility.getIntegratedCircuit(2));
+        require(!stale.confirm(choice) && route().preview().preset == null, "preset circuit changed");
+        next[0].setInventorySlotContents(next[0].getCircuitSlot(), GTUtility.getIntegratedCircuit(1));
+        stale = route();
+        choice = stale.preview().preset;
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, row.stack));
+        require(!stale.confirm(choice) && count(inlet, null) == 1, "preset stock changed");
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, row.stack));
+        stale = route();
+        choice = stale.preview().preset;
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        require(!stale.confirm(choice) && route().preview().preset == null, "preset output conflict");
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, null);
+        require(
+            count(out, null) == 8 && count(inlet, null) == 2 && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+            "denials leave inventories and receipt untouched");
+        require(
+            transfer.confirm(repeat) && !transfer.confirm(repeat)
+                && count(inlet, row.stack) == 5
+                && count(out, row.stack) == 3
+                && count(out, null) == 5,
+            "preset debit once");
+        FabricationPlan review = opening(FabricationUI.INSTANCE.takeTransfer(owner));
+        require(
+            review != null && review.target(0) == 4
+                && review.target(1) == 12
+                && review.initialCycles(0) == 2
+                && review.initialCycles(1) == 3,
+            "review before loading");
+        for (MTEBasicMachine machine : next) require(
+            machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
+                .getStoredEU() == 0,
+            "no preset autoload");
+        personal.removeTag(FabricationPreset.KEY);
+        System.out.println(
+            "GTIE PASS: M1q preset 2+3 moves 3 once, review 4+12, stale, denied, replaced, malformed and conflict rejected");
     }
 
     private void checkDemand() {

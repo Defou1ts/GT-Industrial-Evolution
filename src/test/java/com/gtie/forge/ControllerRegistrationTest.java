@@ -152,6 +152,8 @@ public final class ControllerRegistrationTest {
             "gtie.gather.title",
             "gtie.gather.source",
             "gtie.gather.done",
+            "gtie.supply.preset",
+            "gtie.supply.preset.confirm",
             "gtie.supply.shared",
             "gtie.supply.shared.inputs",
             "gtie.supply.shared.done",

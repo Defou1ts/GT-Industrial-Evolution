@@ -170,6 +170,10 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         boolean confirm(BufferOffer.Selection choice) {
             if (!submitted.compareAndSet(false, true)) return false;
             int id;
+            if (choice == display.page.preset) {
+                syncToServer(9, buf -> buf.writeLong(display.revision));
+                return true;
+            }
             if (choice.joint()) {
                 syncToServer(
                     7,
