@@ -87,6 +87,7 @@ final class BufferRouteSmoke {
             checkPair();
             return;
         }
+        checkSharedDemand();
         checkDemand();
         checkTransfer();
         require(
@@ -106,6 +107,133 @@ final class BufferRouteSmoke {
         for (BufferOffer.Row row : route.preview().rows)
             if (row.stack.isItemEqual(FabricationSmoke.input(1))) return new Selection(row, 2);
         throw new AssertionError("missing wire choice");
+    }
+
+    private static Selection sharedOrder(BufferRoute route) {
+        return Selection.shared(wires(route).row, 3, 10);
+    }
+
+    private void checkSharedDemand() {
+        BufferRoute empty = route();
+        require(
+            empty.preview()
+                .accepts(sharedOrder(empty)) && sharedOrder(empty).count == 5,
+            "empty shared inlet");
+        ItemStack held = GTUtility.copyAmount(2, FabricationSmoke.input(1));
+        inlet.setInventorySlotContents(0, held.copy());
+        BufferRoute transfer = route();
+        BufferOffer.Row row = wires(transfer).row;
+        BufferOffer page = transfer.preview();
+        require(
+            row.combined(2, 4) == 0 && row.combined(7, 17) == -1 && row.combined(3, 10) == 3,
+            "round each product then count the stock once");
+        Selection plan;
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int index = page.rows.indexOf(row);
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(copy != null && copy.accepts(Selection.shared(copy.rows.get(index), 3, 10)), "shared quote");
+            packet.setByte(13, 252);
+            packet.readerIndex(0);
+            BufferOffer older = BufferOffer.read(packet, owner.dimension);
+            require(
+                older != null && !older.accepts(Selection.shared(older.rows.get(index), 3, 10)),
+                "no shared offer in legacy page");
+            packet.clear();
+            packet.writeLong(42)
+                .writeByte(index)
+                .writeByte(3)
+                .writeByte(10);
+            require(page.request(8, 41, packet) == null, "expired shared quote");
+            packet.setIndex(0, 10);
+            require(page.request(8, 42, packet) == null, "truncated shared order");
+            packet.setIndex(0, 11);
+            packet.writeByte(3);
+            require(page.request(8, 42, packet) == null, "client supplied debit");
+            for (int[] edit : new int[][] { { 255, 3, 10 }, { index, 0, 10 }, { index, 3, 0 }, { index, 2, 4 },
+                { index, 7, 17 }, { index, 255, 1 } }) {
+                packet.setIndex(0, 8);
+                packet.writeByte(edit[0])
+                    .writeByte(edit[1])
+                    .writeByte(edit[2]);
+                require(page.request(8, 42, packet) == null, "invalid shared order");
+            }
+            packet.setIndex(0, 8);
+            packet.writeByte(index)
+                .writeByte(3)
+                .writeByte(10);
+            plan = page.request(8, 42, packet);
+            require(
+                plan != null && plan.shared() && plan.count == 3 && plan.cycles(0) == 2 && plan.cycles(1) == 3,
+                "one server debit for two goals");
+        } finally {
+            packet.release();
+        }
+
+        BufferRoute stale = route();
+        Selection order = sharedOrder(stale);
+        owner.capabilities.allowEdit = false;
+        require(!stale.confirm(order), "shared access revoked");
+        owner.capabilities.allowEdit = true;
+        stale = route();
+        order = sharedOrder(stale);
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, held));
+        require(!stale.confirm(order) && count(inlet, null) == 1, "shared count changed");
+        inlet.setInventorySlotContents(0, held.copy());
+        stale = route();
+        order = sharedOrder(stale);
+        out.setInventorySlotContents(row.from, GTUtility.copyAmount(5, held));
+        require(!stale.confirm(order) && count(out, null) == 7, "shared debit changed");
+        out.setInventorySlotContents(row.from, row.stack.copy());
+        stale = route();
+        order = sharedOrder(stale);
+        inlet.setInventorySlotContents(12, new ItemStack(Blocks.stone));
+        BufferRoute mixed = route();
+        require(
+            !stale.confirm(order) && !mixed.preview()
+                .accepts(sharedOrder(mixed)),
+            "mixed inlet cannot split a lot");
+        inlet.setInventorySlotContents(12, null);
+        for (MTEBasicMachine machine : next) {
+            stale = route();
+            order = sharedOrder(stale);
+            machine.setInventorySlotContents(machine.getCircuitSlot(), GTUtility.getIntegratedCircuit(2));
+            require(!stale.confirm(order), "shared selector changed");
+            machine.setInventorySlotContents(machine.getCircuitSlot(), GTUtility.getIntegratedCircuit(1));
+        }
+        stale = route();
+        order = sharedOrder(stale);
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        BufferRoute tight = route();
+        require(
+            !stale.confirm(order) && !tight.preview()
+                .accepts(sharedOrder(tight)) && count(inlet, null) == 2 && count(out, null) == 8,
+            "competing shared outputs");
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, null);
+
+        require(
+            transfer.confirm(plan) && !transfer.confirm(plan) && count(inlet, held) == 5 && count(out, held) == 3,
+            "single shared top-up");
+        for (MTEBasicMachine machine : next) require(
+            machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
+                .getStoredEU() == 0,
+            "no implicit load");
+        FabricationPlan load = pair((TileEntity) inlet).preview()
+            .select(2, 3);
+        require(
+            load != null && load.shared()
+                && load.inputs() == 5
+                && load.lanes[0].forecast.stackSize == 4
+                && load.lanes[0].forecast
+                    .isItemEqual(GTOreDictUnificator.get(OrePrefixes.springSmall, Materials.Copper, 1))
+                && load.lanes[1].forecast.stackSize == 12
+                && load.lanes[1].forecast.isItemEqual(FabricationSmoke.output(1)),
+            "shared load available");
+        System.out.println(
+            "GTIE PASS: M1o 2+3 shared, 4+12 forecast, denied, stale, malformed, competing and replay rejected");
+        inlet.setInventorySlotContents(0, null);
+        out.setInventorySlotContents(row.from, row.stack.copy());
     }
 
     private void checkDemand() {

@@ -157,6 +157,8 @@ final class BufferRouteUI implements UIFactory<GuiData> {
             processed = true;
             if (!INSTANCE.canInteractWith(player, display) || !display.route.confirm(selection))
                 ServerInteractionItem.tell(player, "gtie.route.stale");
+            else if (selection.shared()) ServerInteractionItem
+                .tell(player, "gtie.supply.shared.done", selection.count, selection.cycles(0), selection.cycles(1));
             else if (display.page.gathering())
                 ServerInteractionItem.tell(player, "gtie.gather.done", selection.count, selection.extra);
             else if (display.page.branch != null)
@@ -181,11 +183,11 @@ final class BufferRouteUI implements UIFactory<GuiData> {
             }
             if (choice.machine >= 0) {
                 syncToServer(
-                    6,
+                    choice.shared() ? 8 : 6,
                     buf -> buf.writeLong(display.revision)
                         .writeByte(display.page.rows.indexOf(choice.row))
-                        .writeByte(choice.machine)
-                        .writeByte(choice.wanted));
+                        .writeByte(choice.shared() ? choice.wanted : choice.machine)
+                        .writeByte(choice.shared() ? choice.otherWanted : choice.wanted));
                 return true;
             }
             if (display.page.gathering()) id = 5;

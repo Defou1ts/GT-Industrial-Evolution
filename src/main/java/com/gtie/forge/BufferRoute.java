@@ -143,10 +143,15 @@ final class BufferRoute {
         return empty < 0 ? null : new Row(slot, empty, item, 0);
     }
 
-    private boolean emptyInlet() {
+    private int occupiedSlots() {
         TileEntityChest inlet = primary.chest;
-        for (int i = 0; i < inlet.getSizeInventory(); i++) if (inlet.getStackInSlot(i) != null) return false;
-        return true;
+        int count = 0;
+        for (int i = 0; i < inlet.getSizeInventory(); i++) if (inlet.getStackInSlot(i) != null) count++;
+        return count;
+    }
+
+    private boolean emptyInlet() {
+        return occupiedSlots() == 0;
     }
 
     BufferOffer preview() {
@@ -162,6 +167,7 @@ final class BufferRoute {
             else partner.offers(partner.primary, offer.branchRows);
             if (offer.suggested() == null) return null;
         }
+        if (offer.branch == null) offer.singleStack = occupiedSlots() <= 1;
         if (offer.branch == null) for (Row row : offer.rows) {
             for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
         }
@@ -192,6 +198,7 @@ final class BufferRoute {
         boolean allowed = valid(owner);
         spent = true;
         if (!allowed || page == null || selected == null || !page.accepts(selected)) return false;
+        if (selected.shared()) return supplyShared(selected);
         if (selected.joint()) return supplyBoth(selected);
         Change first = credit(primary, selected.row, selected.count, selected.row.to);
         if (first == null) return false;
@@ -210,6 +217,21 @@ final class BufferRoute {
         Change second = other
             .credit(other.primary, selected.second, selected.extra, page.secondSlot(selected.row, selected.second));
         return second != null && transfer(sourceChange, other.debit(selected.second, selected.extra), first, second);
+    }
+
+    private boolean supplyShared(Selection order) {
+        Row row = order.row;
+        if (occupiedSlots() != (row.stored == 0 ? 0 : 1)) return false;
+        FabricationPlan bend = delivery(row, 0), wire = delivery(row, 1);
+        if (!row.recipes[0].same(bend) || !row.recipes[1].same(wire) || !order.fits(bend, wire)) return false;
+        // Verify the real two-machine offer at the post-transfer quantity before touching either inventory.
+        FabricationPlan pair = primary.section.sharedDelivery(row.to, amount(row.stack, row.stored + order.count));
+        FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
+        if (load == null) return false;
+        for (int i = 0; i < 2; i++) {
+            if (!load.lanes[i].same(row.recipes[i].lanes[i].withCycles(order.cycles(i)))) return false;
+        }
+        return topUp(row, order.count, row.to);
     }
 
     private boolean supplyBoth(Selection order) {

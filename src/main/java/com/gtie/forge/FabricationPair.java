@@ -297,14 +297,23 @@ final class FabricationPair {
         return first;
     }
 
+    FabricationPlan sharedDelivery(int slot, ItemStack supply) {
+        return section() && BendingRecipe.plain(supply) ? route(slot, slot, supply) : null;
+    }
+
     private FabricationPlan route(int bend, int wire) {
+        return route(bend, wire, null);
+    }
+
+    private FabricationPlan route(int bend, int wire, ItemStack sharedSupply) {
         FabricationPlan plan = new FabricationPlan(pos);
         for (int i = 0; i < 2; i++) {
             int source = i == 0 ? bend : wire;
-            Lane row = lane(i, source);
+            ItemStack input = sharedSupply == null ? buffer.getStackInSlot(source) : sharedSupply;
+            Lane row = lane(i, input);
             if (row == null || !row.fits()) return null;
             plan.lanes[i] = row;
-            if (section()) plan.source(i, source, buffer.getStackInSlot(source).stackSize);
+            if (section()) plan.source(i, source, input.stackSize);
         }
         if (plan.shared() && plan.maximum(0, 1) == 0) return null;
         if (section()) return outlet.fit(plan, ports);

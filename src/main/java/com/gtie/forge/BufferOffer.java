@@ -11,12 +11,21 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int WITH_OUTLETS = 252, WITH_RECIPES = 253;
+    private static final int WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
     static final int BATCH = 64;
     // A second list names either another inlet or, with firstSource present, the other buffer.
     final Pos target, branch, firstSource;
     final boolean emptyInlet;
+    // Only a single occupied inlet slot (or an empty chest) can feed both machines from one stack.
+    boolean singleStack;
+
+    boolean shareable(Row row) {
+        return singleStack && branch == null
+            && (emptyInlet ? row.stored == 0 && row.to == 0 : row.stored > 0)
+            && row.combined(1, 1) >= 0;
+    }
+
     final List<Row> rows = new ArrayList<>();
     final List<Row> branchRows = new ArrayList<>();
 
@@ -58,11 +67,20 @@ final class BufferOffer {
         }
 
         int shortfall(int machine, int wanted) {
+            int needed = required(machine, wanted);
+            return needed < 0 ? -1 : Math.max(0, needed - stored);
+        }
+
+        int combined(int bend, int wire) {
+            return sharedShortfall(required(0, bend), required(1, wire), stored, limit());
+        }
+
+        int required(int machine, int wanted) {
             if (machine < 0 || machine >= recipes.length || recipes[machine] == null) return -1;
             FabricationPlan.Lane lane = recipes[machine].lanes[machine];
             int cycles = lane.cyclesFor(wanted);
             if (cycles == 0) return -1;
-            return Math.max(0, cycles * (lane.feed.stackSize / lane.cycles) - stored);
+            return cycles * (lane.feed.stackSize / lane.cycles);
         }
 
         Row(int from, int to, ItemStack stack, int stored) {
@@ -84,6 +102,18 @@ final class BufferOffer {
         }
     }
 
+    static int sharedShortfall(int bend, int wire, int held, int limit) {
+        if (bend < 1 || bend > BATCH
+            || wire < 1
+            || wire > BATCH - bend
+            || held < 0
+            || held >= BATCH
+            || limit < 1
+            || limit > BATCH - held) return -1;
+        int missing = Math.max(0, bend + wire - held);
+        return missing > limit ? -1 : missing;
+    }
+
     static final class Selection {
 
         final Row row;
@@ -92,6 +122,18 @@ final class BufferOffer {
         final Row second;
         final int extra;
         final int machine, wanted, otherWanted;
+
+        static Selection shared(Row row, int bend, int wire) {
+            return new Selection(row, row.combined(bend, wire), null, 0, 0, bend, wire);
+        }
+
+        boolean shared() {
+            return second == null && otherWanted != 0;
+        }
+
+        int cycles(int lane) {
+            return row.recipes[lane].lanes[lane].cyclesFor(lane == 0 ? wanted : otherWanted);
+        }
 
         boolean joint() {
             return machine >= 0 && second != null;
@@ -205,6 +247,9 @@ final class BufferOffer {
     boolean accepts(Selection choice) {
         if (choice.joint()) return acceptsJoint(choice);
         if (!rows.contains(choice.row) || choice.count <= 0 || choice.count > choice.row.limit()) return false;
+        if (choice.shared())
+            return shareable(choice.row) && choice.count == choice.row.combined(choice.wanted, choice.otherWanted)
+                && choice.fits(choice.row.recipes[0], choice.row.recipes[1]);
         if (choice.machine != -1 || choice.wanted != 0) return branch == null && choice.second == null
             && choice.count == choice.row.shortfall(choice.machine, choice.wanted);
         if (choice.second == null) return branch == null && choice.extra == 0;
@@ -228,12 +273,14 @@ final class BufferOffer {
             Selection order = Selection.supply(rows.get(first), machine, wanted, rows.get(second), otherWanted);
             return accepts(order) ? order : null;
         }
-        // ID 6 names only a quoted machine and an output target. The server derives the transfer amount.
-        if (id == 6) {
+        // Single debit. ID 6 names a machine and goal, ID 8 names two goals in Bender/Wiremill order.
+        if (id == 6 || id == 8) {
             if (branch != null || packet.readableBytes() != 11 || packet.readLong() != revision) return null;
             int row = packet.readUnsignedByte();
             if (row >= rows.size()) return null;
-            Selection fill = Selection.supply(rows.get(row), packet.readUnsignedByte(), packet.readUnsignedByte());
+            int first = packet.readUnsignedByte(), goal = packet.readUnsignedByte();
+            Selection fill = id == 6 ? Selection.supply(rows.get(row), first, goal)
+                : Selection.shared(rows.get(row), first, goal);
             return accepts(fill) ? fill : null;
         }
         // IDs 1/2 target one inlet. ID 3 splits a stack. ID 4 assigns different materials to separate inlets.
@@ -269,7 +316,7 @@ final class BufferOffer {
             .writeInt(target.z)
             .writeBoolean(emptyInlet);
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
-        if (hasRecipes()) packet.writeByte(WITH_OUTLETS);
+        if (hasRecipes()) packet.writeByte(singleStack ? WITH_SHARED : WITH_OUTLETS);
         if (gathering()) packet.writeByte(254)
             .writeInt(firstSource.x)
             .writeInt(firstSource.y)
@@ -361,9 +408,10 @@ final class BufferOffer {
                 length = packet.readUnsignedByte();
             }
             BufferOffer page = new BufferOffer(target, empty, branch, first);
-            if ((length == WITH_RECIPES || length == WITH_OUTLETS) && branch == null) {
+            if ((length == WITH_RECIPES || length == WITH_OUTLETS || length == WITH_SHARED) && branch == null) {
+                page.singleStack = length == WITH_SHARED;
                 if (!readRows(packet, packet.readUnsignedByte(), page.rows)
-                    || !page.readRecipes(packet, length == WITH_OUTLETS)) return null;
+                    || !page.readRecipes(packet, length != WITH_RECIPES)) return null;
             } else if (!readRows(packet, length, page.rows)) return null;
             if (branch != null) {
                 if (!readRows(packet, packet.readUnsignedByte(), page.branchRows)) return null;

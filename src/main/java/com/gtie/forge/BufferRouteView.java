@@ -24,7 +24,7 @@ final class BufferRouteView {
     private final BufferOffer page;
     private final TextFieldWidget field;
     private final BufferRouteView first;
-    private boolean paired;
+    private boolean paired, sharing;
     private int index;
     private int machine = -1;
     private final TextFieldWidget goal = goalField(), pairGoal = goalField();
@@ -97,17 +97,19 @@ final class BufferRouteView {
         return true;
     }
 
-    private String balance(boolean source) {
+    private String balance(boolean source, BufferRouteView other) {
+        int moved = sharing ? Math.max(0, row().combined(wanted(), other.wanted())) : count();
         Row row = row();
         int current = source ? row.stack.stackSize : row.stored;
         return I18n.format(
             source ? "gtie.route.from" : "gtie.route.to",
             (source ? row.from : first == null ? row.to : page.secondSlot(first.row(), row)) + 1,
             current,
-            current + (source ? -count() : count()));
+            current + (source ? -moved : moved));
     }
 
     private BufferOffer.Selection selection(BufferRouteView other) {
+        if (sharing) return BufferOffer.Selection.shared(row(), wanted(), other.wanted());
         if (joint()) return BufferOffer.Selection.supply(row(), machine, wanted(), other.row(), other.wanted());
         if (planning()) return BufferOffer.Selection.supply(row(), machine, wanted());
         return paired ? new BufferOffer.Selection(row(), count(), other.row(), other.count())
@@ -116,7 +118,7 @@ final class BufferRouteView {
 
     private String caption(BufferRouteView other) {
         BufferOffer.Selection order = selection(other);
-        if (order.joint()) {
+        if (joint()) {
             if (order.count < 0 || order.extra < 0) return I18n.format("gtie.route.invalid");
             if (!order.fits(row().recipes[machine], other.row().recipes[other.machine]))
                 return I18n.format("gtie.supply.room");
@@ -125,7 +127,7 @@ final class BufferRouteView {
         if (order.total() > BufferOffer.BATCH) return I18n.format("gtie.route.over");
         if (!page.accepts(order)) return I18n.format("gtie.route.invalid");
         if (order.joint()) return I18n.format("gtie.supply.both", order.count, order.extra);
-        return I18n.format(paired ? "gtie.route.both" : "gtie.route.confirm", order.total());
+        return I18n.format(paired && !sharing ? "gtie.route.both" : "gtie.route.confirm", order.total());
     }
 
     static void populate(ModularPanel panel, BufferOffer page, BufferRouteUI.Sync sync) {
@@ -135,13 +137,15 @@ final class BufferRouteView {
         panel.child(
             TerminalView
                 .label(IKey.lang("gtie.route.title", page.target.x, page.target.y, page.target.z), 8, 10, 277, INK));
-        main.line(panel, 22);
+        main.line(panel, 22, other);
         boolean multiple = page.rows.size() > 1;
         boolean recipes = page.hasRecipes();
-        if (recipes) main.supply(panel);
+        if (multiple || recipes) other.line(panel, 100, main);
+        if (recipes) {
+            main.supply(panel);
+            main.supplyPair(panel, other);
+        }
         if (multiple) {
-            other.line(panel, 100);
-            if (recipes) main.supplyPair(panel, other);
             panel.child(
                 new ButtonWidget<>().pos(8, 106)
                     .size(recipes ? 144 : 292, 22)
@@ -155,7 +159,7 @@ final class BufferRouteView {
                     }));
             panel.child(
                 TerminalView.label(IKey.lang("gtie.route.cap"), 12, 142, 284, INK)
-                    .setEnabledIf(w -> !main.paired && !main.planning()));
+                    .setEnabledIf(w -> !main.paired && !main.planning() && !page.shareable(main.row())));
             panel.child(
                 new ButtonWidget<>().pos(8, 179)
                     .size(96, 21)
@@ -221,7 +225,12 @@ final class BufferRouteView {
             : I18n.format("gtie.supply.plan", cycles, made, made - wanted());
     }
 
+    private boolean sharing() {
+        return first == null ? sharing : first.sharing;
+    }
+
     private boolean assignment(int lane, BufferRouteView other) {
+        if (sharing() && lane != (first == null ? 0 : 1)) return false;
         return row().recipes[lane] != null && other.row().recipes[1 - lane] != null;
     }
 
@@ -229,7 +238,32 @@ final class BufferRouteView {
         return assignment(lane, other) && choose(lane) && other.choose(1 - lane);
     }
 
+    private String sharedInputs(BufferRouteView other) {
+        if (!sharing) return "";
+        int bend = row().required(0, wanted()), wire = row().required(1, other.wanted());
+        if (bend < 0 || wire < 0)
+            return EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format("gtie.supply.shared"));
+        return I18n.format("gtie.supply.shared.inputs", bend, wire, bend + wire);
+    }
+
     private void supplyPair(ModularPanel panel, BufferRouteView other) {
+        panel.child(
+            new ButtonWidget<>().pos(8, 136)
+                .size(292, 21)
+                .setEnabledIf(w -> !paired && !planning() && page.shareable(row()))
+                .overlay(IKey.lang("gtie.supply.shared"))
+                .onMousePressed(button -> {
+                    if (button != 0 || paired || planning() || !page.shareable(row())) return false;
+                    other.index = index;
+                    paired = sharing = true;
+                    return assign(0, other);
+                }));
+        panel.child(
+            TerminalView.label(IKey.dynamic(() -> sharedInputs(other)), 11, 107, 285, 0xffe1edf3)
+                .setEnabledIf(w -> sharing));
+        panel.child(
+            TerminalView.label(IKey.lang("gtie.supply.hint"), 11, 125, 285, 0xff9debab)
+                .setEnabledIf(w -> sharing));
         panel.child(
             new ButtonWidget<>().pos(185, 70)
                 .size(115, 17)
@@ -246,6 +280,7 @@ final class BufferRouteView {
                 .overlay(IKey.lang("gtie.supply.back"))
                 .onMousePressed(button -> {
                     if (button != 0 || !joint()) return false;
+                    if (sharing) paired = sharing = false;
                     machine = other.machine = -1;
                     return true;
                 }));
@@ -267,6 +302,24 @@ final class BufferRouteView {
         return cycles == 0 ? "" : (long) lane.rate * lane.ticks * cycles + " EU";
     }
 
+    private String maximum(BufferRouteView other) {
+        if (!joint()) return "";
+        FabricationPlan.Lane lane = recipe();
+        if (!sharing()) return "/ " + lane.forecast.stackSize;
+        FabricationPlan.Lane opposite = other.recipe();
+        int reserved = Math.max(1, opposite.cyclesFor(other.wanted()));
+        int max = FabricationPlan.sharedLimit(
+            row().stored + row().limit(),
+            lane.cycles,
+            lane.feed.stackSize / lane.cycles,
+            reserved,
+            opposite.feed.stackSize / opposite.cycles);
+        FabricationPlan own = row().recipes[machine], partner = row().recipes[other.machine];
+        if (own.outputSlot == partner.outputSlot && reserved > partner.spareCycles)
+            max = Math.min(max, own.spareCycles);
+        return "/ " + max * (lane.forecast.stackSize / lane.cycles);
+    }
+
     private void pairLine(ModularPanel panel, int y, BufferRouteView other) {
         panel.child(
             TerminalView.label(IKey.dynamic(this::energy), 246, y + 47, 52, INK)
@@ -285,8 +338,7 @@ final class BufferRouteView {
                 .size(34, 17)
                 .setEnabledIf(w -> joint()));
         panel.child(
-            TerminalView
-                .label(IKey.dynamic(() -> joint() ? "/ " + recipe().forecast.stackSize : ""), 224, y + 47, 22, INK)
+            TerminalView.label(IKey.dynamic(() -> maximum(other)), 224, y + 47, 22, INK)
                 .setEnabledIf(w -> joint()));
         panel.child(
             TerminalView.label(IKey.dynamic(() -> joint() ? product() : ""), 11, y + 63, 175, INK)
@@ -350,7 +402,11 @@ final class BufferRouteView {
                 }));
     }
 
-    private void line(ModularPanel panel, int y) {
+    private boolean showStock() {
+        return visible() && (first == null || !first.sharing);
+    }
+
+    private void line(ModularPanel panel, int y, BufferRouteView other) {
         panel.child(
             new Rectangle().color(0xff0c1c25)
                 .asWidget()
@@ -368,13 +424,13 @@ final class BufferRouteView {
                     y + 7,
                     285,
                     0xffe1edf3)
-                .setEnabledIf(w -> visible()));
+                .setEnabledIf(w -> showStock()));
         panel.child(
-            TerminalView.label(IKey.dynamic(() -> balance(true)), 11, y + 25, 139, 0xff71e6fa)
-                .setEnabledIf(w -> visible()));
+            TerminalView.label(IKey.dynamic(() -> balance(true, other)), 11, y + 25, 139, 0xff71e6fa)
+                .setEnabledIf(w -> showStock()));
         panel.child(
-            TerminalView.label(IKey.dynamic(() -> balance(false)), 157, y + 25, 140, 0xff9debab)
-                .setEnabledIf(w -> visible()));
+            TerminalView.label(IKey.dynamic(() -> balance(false, other)), 157, y + 25, 140, 0xff9debab)
+                .setEnabledIf(w -> showStock()));
         int controls = y + 48;
         panel.child(
             TerminalView.label(IKey.lang("gtie.route.amount"), 10, controls + 4, 45, INK)

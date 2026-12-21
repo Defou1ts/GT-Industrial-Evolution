@@ -30,8 +30,10 @@ public final class FabricationPlanTest {
                 assertNull(empty.request(6, 0, buf));
                 buf.readerIndex(0);
                 assertNull(empty.request(7, 0, buf));
+                buf.readerIndex(0);
+                assertNull(empty.request(8, 0, buf));
             }
-            for (int n : new int[] { 0, 1, 27, 28, 252, 253, 255 }) {
+            for (int n : new int[] { 0, 1, 27, 28, 251, 252, 253, 255 }) {
                 buf.clear();
                 buf.writeZero(13)
                     .writeByte(n);
@@ -49,7 +51,7 @@ public final class FabricationPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             for (int size = 0; size <= 13; size++) {
-                for (int id = 1; id <= 7; id++) {
+                for (int id = 1; id <= 8; id++) {
                     buf.clear();
                     buf.writeZero(size);
                     assertNull(split.request(id, 0, buf));
@@ -64,6 +66,20 @@ public final class FabricationPlanTest {
         } finally {
             buf.release();
         }
+    }
+
+    @Test
+    public void sharedStockIsDeductedOnceAfterRoundingBothRecipes() {
+        int bend = FabricationPlan.cyclesForOutput(3, 16, 8);
+        int wire = FabricationPlan.cyclesForOutput(10, 32, 8);
+        assertEquals(3, BufferOffer.sharedShortfall(bend, wire, 2, 6));
+        assertEquals(0, BufferOffer.sharedShortfall(bend, wire, 5, 6));
+        assertEquals(-1, BufferOffer.sharedShortfall(bend, wire, 2, 2));
+        assertEquals(64, BufferOffer.sharedShortfall(32, 32, 0, 64));
+        assertEquals(-1, BufferOffer.sharedShortfall(32, 33, 0, 64));
+        assertEquals(-1, BufferOffer.sharedShortfall(0, 2, 0, 4));
+        assertEquals(-1, BufferOffer.sharedShortfall(2, -1, 0, 4));
+        assertEquals(-1, BufferOffer.sharedShortfall(Integer.MAX_VALUE, 1, 0, 4));
     }
 
     @Test
