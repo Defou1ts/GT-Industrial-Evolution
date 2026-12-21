@@ -144,7 +144,9 @@ final class FabricationView {
 
         void controls(ParentWidget<?> panel, int lane, int y) {
             panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, TEXT));
-            fields[lane] = quantity(lane, false, Integer.toString(order.initialCycles(lane)));
+            // A reviewed selection has exact cycles but no display targets. Only a fresh quote uses defaults.
+            int cycles = order == route ? route.initialCycles(lane) : order.lanes[lane].cycles;
+            fields[lane] = quantity(lane, false, Integer.toString(cycles));
             int target = route.target(lane);
             targets[lane] = quantity(lane, true, target == 0 ? "" : Integer.toString(target));
             panel.child(
