@@ -238,6 +238,17 @@ Use [the same three HV squares](#collecting-two-materials-from-two-hv-buffers). 
 
 The server checks both sources and the destination together. Changed permissions, quantities or recipes can cancel the whole transfer. A removed or replaced preset cannot authorize its previous batch. The next load proposal is single-use. Neither stage runs in the background. Use matching builds. The save format is unchanged.
 
+### Combining two lots at a shared HV inlet
+
+Use the [three HV squares](#collecting-two-materials-from-two-hv-buffers). Put **two single copper wires in each** of buffers A (north) and B (east). Clear other materials from both buffers. With the LV Configuration Tool unlinked, right-click a straight top edge of inlet C. When no ordinary pair of different materials is available, the planner can combine two matching stacks for one slot. It chooses the largest compatible pair by transferable quantity. Check the direction and debit for each buffer. Hover for coordinates.
+
+- **M1z · The second ingredient is already in C.** Set Bender C to 2 and Wiremill C to 1. Leave two steel plates in C. Ask for one double steel plate and ten fine copper wires. The planner rounds the latter to twelve. To repeat this batch, first [save the pair](#reusing-a-pair-of-hv-recipes) with two plates and three wires available at C, one bending cycle and three drawing cycles. Saving replaces your personal preset. On a later run with only the plates in C the edge opens the saved review.
+- **M1aa · Both machines use the same material.** Set both selectors at C to 1. Start with only two single copper wires in C. Request three small copper springs and ten fine wires. The Bender will make four springs and the Wiremill twelve fine wires. They need five single wires together. The two in C count once.
+
+In both examples, review and approve **three** wires. A supplies two, B supplies one and keeps one. The transfer uses the first source shown before drawing on the second. One stack in C must fit the total, up to 64. Closing here leaves the items in C and the machines idle. With the tool in the same slot, right-click the center of C within 600 server ticks. Review the cycles, input and EU. Edit or approve the load separately. Collect the two products below buffer C.
+
+A changed balance, permission or recipe can invalidate the proposal. Reopen it to check current amounts. No automatic order runs. Use matching builds for these previews. No save conversion is required.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

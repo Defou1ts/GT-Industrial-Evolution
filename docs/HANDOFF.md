@@ -1400,16 +1400,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1x and M1y · 21 December 2026 UTC
 
 - [M1x](qa.md#d00-m1x-and-m1y-supply-from-two-buffers) (447d802) plans both products across two HV buffers. M1y (c123cf3) recalls the saved pair at the same inlet. [RU comparison](images/m1xy.mp4). The matched repeat fell from 11 to 3 actions after opening, including two approvals. The manual goal comparison is unmeasured. Match client and server for tags 245–246 and command 11. No new save fields.
-- JDK 25 passed the Gradle 9.3.1 build, Spotless, Checkstyle, 71 tests and both JAR inspections on c123cf3. Domain and quest inputs unchanged. Push and PR CI pending for the new head.
+- JDK 25 passed the Gradle 9.3.1 build, Spotless, Checkstyle, 71 tests and both JAR inspections on c123cf3. Domain and quest inputs unchanged. On 09efb75 all three push checks and the PR domain and quest checks passed. [PR Forge](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50806100606) stopped on an internal Spotless initializer error. No rerun requested.
+
+## M1z and M1aa · 21 December 2026 UTC
+
+- [M1z and M1aa](qa.md#d00-m1z-and-m1aa-combined-supply) complete under #15. 3ae150e combines two wire lots with plates already in C. 76d1c75 supplies both HV machines from one shared material. [RU demo](images/m1z-m1aa.mp4). The M1z repeat from the world with the tool held took 6 → 4 actions including 3 → 2 approvals. M1aa has no paired measurement. Use matching builds for tags 244 and 243. Save format unchanged.
+- UX-03 shared review 9c9b051 supports M1aa. 70def80 fixed the locale test and passed the normal M1z client. Its compact Edit check exposed a reset to one cycle. 399fb26 fixed that regression and passed compact Edit, the full dedicated smoke and Gradle 9.3.1 on JDK 25 with Spotless, Checkstyle, 72 tests and both JAR inspections. Domain and quest inputs unchanged. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **Partial.** [M1x and M1y](qa.md#d00-m1x-and-m1y-supply-from-two-buffers) verified on c123cf3. Reduced RU Survival produced one double plate and 12 fine wires for 40,704 EU using staged inputs. Isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated passed both source orders, denied writes and replay with a fake owner at 12:58 UTC. Restored 74 client and 512 server files. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e remain separate evidence.
-- **High risk.** [Owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) still lacks an authorized Java Edition profile in isolated Prism 12.0.0. Earlier dev login reported `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, physical MV setup, readings, power recovery, BQ sync, reconnect, restart, populated update with rollback and connected TPS remain open together.
+- **Partial.** [Last checks](qa.md#d00-m1z-and-m1aa-combined-supply) at 14:03 UTC. Isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated on 399fb26 passed 88 checks with a fake owner. Reduced RU Survival produced one double plate and twelve fine wires on 70def80 and four springs and twelve fine wires on 399fb26 with staged supplies. Restored 494 server and 74 client files. Prior [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e stand separately.
+- **High risk.** [Owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism 12.0.0 still lacks an authorized Java Edition profile. Earlier dev login reported `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, physical MV setup, readings, power recovery, BQ sync, reconnect, restart, populated update with rollback and connected TPS remain open together.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1z (#15). Let two buffers jointly cover one material when neither stack alone suffices and the other ingredient is already at the [shared inlet](forge-integration.md#planning-a-batch-from-two-buffers). Verify one balanced credit, two bounded debits, no partial transfer on a stale source and separate load approval. Follow [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 open.
+Check push and PR CI for the latest head. Resume [S4](development-roadmap-2.0.md) when an authorized profile, full backed-up copy and sourced inputs and power are available. Otherwise take M1ab (#15). Allow a [shared HV batch](forge-integration.md#combining-two-lots-at-a-shared-hv-inlet) when one buffer also holds a different usable material. Today that pair takes priority. Keep it selectable, leave the unrelated stack intact and revalidate both selected sources before transfer. Keep distinct approvals for transfer and loading. Preserve [Industrial SCADA](ui-design-system-1.0.md), QA-001b and open issues #2–#9.
 
 ## Batched QA queue
 

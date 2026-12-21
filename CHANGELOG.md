@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1z and M1aa [combine the same material from two HV buffers](docs/forge-integration.md#combining-two-lots-at-a-shared-hv-inlet). Use an ingredient already in the chest or share one stack between both machines. Check the split, edit the cycles and see the combined remainder and EU before separately approving the load. Match client and server builds.
 - M1x and M1y let you [supply one HV batch from two buffers](docs/forge-integration.md#planning-a-batch-from-two-buffers). Enter finished quantities or reuse your saved pair at the inlet. Review what each buffer will supply after chest stock and recipe rounding. Approve the transfer and machine loading separately. Use matching client and server builds.
 - M1w lets you [plan both HV products when one ingredient is only in the receiving chest](docs/forge-integration.md#planning-with-one-ingredient-only-in-the-chest). Enter the two goals without a preset, review rounded output and move just the missing material. Loading still needs a second approval.
 - M1v [selects the supplied material on the requested HV machine](docs/forge-integration.md#supplying-a-downstream-output-target). Check the proposed stack and output even when an earlier slot also fits a recipe. Loading still needs approval.
