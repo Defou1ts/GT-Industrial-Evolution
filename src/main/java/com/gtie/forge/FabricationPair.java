@@ -40,6 +40,7 @@ final class FabricationPair {
     final int single;
     private boolean spent;
     Transfer transfer;
+    private FabricationPlan suppliedPair;
 
     // A short-lived receipt for one actual top-up. Keep only a quote and weak session references.
     static final class Transfer {
@@ -70,22 +71,27 @@ final class FabricationPair {
         }
 
         private void suggest(FabricationPair section, FabricationPlan page) {
-            if (page != null && page.shared()
-                && section.outlet != null
-                && current(section.world.getTotalWorldTime() - tick)
-                && section.owner == owner.get()
-                && section.slot == slot
-                && section.buffer == inlet.get()
-                && section.outlet.host == outlet.get()
-                && section.machines[0] == bend.get()
-                && section.machines[1] == wire.get()
-                && page.permits(load)) page.suggest(bendTarget, wireTarget);
+            if (page == null || section.outlet == null
+                || !current(section.world.getTotalWorldTime() - tick)
+                || section.owner != owner.get()
+                || section.slot != slot
+                || section.buffer != inlet.get()
+                || section.outlet.host != outlet.get()
+                || section.machines[0] != bend.get()
+                || section.machines[1] != wire.get()) return;
+            if (load.shared()) {
+                if (page.permits(load)) page.suggest(bendTarget, wireTarget);
+            } else if (section.preset(page)
+                .matches(page, load)) {
+                    section.suppliedPair = load;
+                }
         }
     }
 
     FabricationPlan openingPreview() {
         Transfer previous = transfer;
         transfer = null;
+        suppliedPair = null;
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
         return page;
@@ -388,7 +394,8 @@ final class FabricationPair {
     }
 
     FabricationPreset preset(FabricationPlan page) {
-        return FabricationPreset.offer(owner, page, ports);
+        FabricationPreset preset = FabricationPreset.offer(owner, page, ports);
+        return suppliedPair != null && preset.matches(page, suppliedPair) ? preset.transferred() : preset;
     }
 
     boolean confirm(FabricationPlan shown) {
@@ -402,6 +409,8 @@ final class FabricationPair {
             if (current == null
                 || !current.permits(shown) && (current.alternate == null || !current.alternate.permits(shown)))
                 return false;
+            // A transferred pair is still only a proposal. Check the personal preset again before loading it.
+            if (!saveOnly && shown.same(suppliedPair) && !preset(current).fromTransfer()) return false;
             if (section()) {
                 for (int i = 0; i < 2; i++) {
                     if (!shown.includes(i)) continue;

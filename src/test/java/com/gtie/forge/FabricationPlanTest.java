@@ -202,6 +202,32 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void pairedTransferFlagOnlyAppliesToCompleteQuotedRoutes() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int mode = 128; mode <= 255; mode++) {
+                buf.clear();
+                buf.writeByte(mode)
+                    .writeByte(1)
+                    .writeByte(3);
+                FabricationPreset preset = FabricationPreset.read(buf);
+                if (mode != 131 && mode != 132) {
+                    assertNull(preset);
+                    continue;
+                }
+                assertTrue(preset.fromTransfer());
+                assertEquals(1, preset.bend);
+                assertEquals(3, preset.wire);
+                assertFalse(preset.validFor(new FabricationPlan(new Pos(0, 1, 64, 1))));
+                buf.setIndex(0, 2);
+                assertNull(FabricationPreset.read(buf));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void presetHintsRejectUnknownModesTruncationAndUnboundedCycles() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

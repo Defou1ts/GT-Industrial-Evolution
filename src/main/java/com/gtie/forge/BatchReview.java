@@ -1,0 +1,105 @@
+package com.gtie.forge;
+
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+import static com.gtie.forge.Scada.*;
+
+import net.minecraft.client.resources.I18n;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumChatFormatting;
+
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.Widget;
+import com.gtie.forge.FabricationPlan.Lane;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** Read-only loading review for the pair just supplied. Editing and loading are separate actions. */
+@SideOnly(Side.CLIENT)
+final class BatchReview extends ParentWidget<BatchReview> {
+
+    private final FabricationPlan order;
+    boolean open = true;
+
+    BatchReview(FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
+        this.order = order;
+        size(308, 213);
+        setEnabledIf(w -> open);
+        child(button(() -> tr("edit"), () -> open, () -> false, () -> {
+            open = false;
+            return true;
+        }).pos(198, 4)
+            .size(82, 18));
+        child(
+            button(() -> tr("load", order.inputs()), () -> open, () -> true, () -> sync.submit(alternate, order, false))
+                .pos(8, 184)
+                .size(292, 21));
+        for (int i = 0; i < 2; i++) {
+            Lane lane = order.lanes[i];
+            child(
+                new Widget<>().pos(8, 29 + 61 * i)
+                    .size(292, 58)
+                    .tooltipDynamic(t -> {
+                        t.addLine(IKey.str(name(lane.feed)));
+                        t.addLine(IKey.str(name(lane.forecast)));
+                        t.addLine(IKey.lang("gtie.pair.cost", lane.rate, lane.ticks));
+                    }));
+        }
+    }
+
+    private static String tr(String key, Object... args) {
+        return I18n.format("gtie.batch." + key, args);
+    }
+
+    private static String name(ItemStack item) {
+        return EnumChatFormatting.getTextWithoutFormattingCodes(item.getDisplayName())
+            .replace('\n', ' ')
+            .replace('\r', ' ');
+    }
+
+    private static long energy(Lane lane) {
+        return (long) lane.cycles * lane.rate * lane.ticks;
+    }
+
+    @Override
+    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        drawRect(0, 0, 308, 213, CANVAS);
+        text(tr("title"), 8, 9, TEXT);
+        drawRect(8, 25, 292, 1, RULE);
+        line(0);
+        line(1);
+        text(tr("source", order.pos.x, order.pos.y, order.pos.z), 8, 155, MUTED);
+        text(tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles), 8, 169, TEXT);
+        alignRight((energy(order.lanes[0]) + energy(order.lanes[1])) + " EU", 298, 169, TEXT);
+    }
+
+    private void line(int i) {
+        int y = 29 + i * 61;
+        Lane lane = order.lanes[i];
+        int available = order.remaining(i, false).stackSize;
+        int used = lane.feed.stackSize;
+        text(I18n.format(i == 0 ? "gtie.pair.bend" : "gtie.pair.wire", lane.selector), 9, y + 3, MUTED);
+        alignRight(tr("used"), 191, y + 3, MUTED);
+        String amounts = used + " / " + available;
+        text(fit(name(lane.feed), 177 - Scada.width(amounts)), 9, y + 16, TEXT);
+        alignRight(amounts, 191, y + 16, TEXT);
+        drawRect(9, y + 28, 182, 4, RULE);
+        drawRect(9, y + 28, 182 * used / available, 4, ACTION);
+        String result = "× " + lane.forecast.stackSize;
+        text(fit(name(lane.forecast), 177 - Scada.width(result)), 9, y + 40, INCOMING);
+        alignRight(result, 191, y + 40, INCOMING);
+        drawRect(199, y, 101, 54, SURFACE);
+        text(tr("left", order.slot(i) + 1), 204, y + 5, MUTED);
+        alignRight(tr("remaining", available - used), 295, y + 19, GOOD);
+        String cost = Long.toString(energy(lane));
+        if (Scada.width(cost + " EU") <= 91) alignRight(cost + " EU", 295, y + 36, TEXT);
+        else {
+            text("EU", 204, y + 31, MUTED);
+            alignRight(cost, 295, y + 42, TEXT);
+        }
+        drawRect(8, y + 56, 292, 1, RULE);
+    }
+}

@@ -173,7 +173,8 @@ final class BufferRoute {
                 for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
             }
             offer.findPreset(primary.section.presetInputs(), this::covered);
-            if (offer.preset != null && offer.preset.joint() && !pairedPreset(offer, offer.preset)) offer.preset = null;
+            if (offer.preset != null && offer.preset.joint() && pairedPreset(offer, offer.preset) == null)
+                offer.preset = null;
         }
         page = offer;
         return offer;
@@ -270,7 +271,7 @@ final class BufferRoute {
     }
 
     // Simulate both inlet stacks together. Surplus on a covered row can affect the actual outlet assignment.
-    private boolean pairedPreset(BufferOffer offer, Selection order) {
+    private FabricationPlan pairedPreset(BufferOffer offer, Selection order) {
         Row a = order.row, b = order.second;
         FabricationPlan pair = primary.section.pairedDelivery(
             a.to,
@@ -278,7 +279,7 @@ final class BufferRoute {
             amount(a.stack, a.stored + order.count),
             amount(b.stack, b.stored + order.extra));
         FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
-        return load != null && currentPreset(load, order);
+        return load != null && currentPreset(load, order) ? load : null;
     }
 
     private boolean supplyBoth(Selection order) {
@@ -287,7 +288,21 @@ final class BufferRoute {
         int i = order.machine;
         FabricationPlan first = delivery(a, i), second = delivery(b, 1 - i);
         if (!a.recipes[i].same(first) || !b.recipes[1 - i].same(second) || !order.fits(first, second)) return false;
-        if (order == page.preset && !pairedPreset(page, order)) return false;
+        if (order != page.preset) return moveBoth(order);
+        FabricationPlan load = pairedPreset(page, order);
+        if (load == null) return false;
+        FabricationPair.Transfer receipt = new FabricationPair.Transfer(
+            primary.section,
+            load,
+            order.wanted,
+            order.otherWanted);
+        if (!moveBoth(order)) return false;
+        FabricationUI.INSTANCE.remember(owner, receipt);
+        return true;
+    }
+
+    private boolean moveBoth(Selection order) {
+        Row a = order.row, b = order.second;
         // Recheck both materials even if only one needs a top-up. Never write the covered row.
         if (order.count == 0) return unchanged(primary, a) && topUp(b, order.extra, page.secondSlot(a, b));
         if (order.extra == 0) return unchanged(primary, b) && topUp(a, order.count, a.to);

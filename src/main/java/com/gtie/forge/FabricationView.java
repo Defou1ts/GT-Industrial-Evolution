@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import static com.gtie.forge.Scada.*;
+
 import java.util.regex.Pattern;
 
 import net.minecraft.client.resources.I18n;
@@ -10,6 +12,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.value.StringValue;
+import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.forge.FabricationPlan.Lane;
@@ -20,7 +23,9 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class FabricationView {
 
-    private static final int INK = 0xff192936;
+    private static String caption(String key, Object... args) {
+        return EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format(key, args));
+    }
 
     private FabricationView() {}
 
@@ -40,8 +45,9 @@ final class FabricationView {
         private FabricationPlan route, order;
         private int bend = -1, wire = -1;
 
-        Editor(FabricationPlan plan) {
-            route = order = plan;
+        Editor(FabricationPlan plan, FabricationPlan initial) {
+            route = plan;
+            order = initial;
         }
 
         void choose(FabricationPlan next, int bendCount, int wireCount) {
@@ -136,58 +142,49 @@ final class FabricationView {
             return I18n.format("gtie.pair.surplus", current.lanes[lane].forecast.stackSize - number(targets[lane]));
         }
 
-        void controls(ModularPanel panel, int lane, int y) {
-            panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, INK));
-            fields[lane] = quantity(lane, false, Integer.toString(route.initialCycles(lane)));
+        void controls(ParentWidget<?> panel, int lane, int y) {
+            panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, TEXT));
+            fields[lane] = quantity(lane, false, Integer.toString(order.initialCycles(lane)));
             int target = route.target(lane);
             targets[lane] = quantity(lane, true, target == 0 ? "" : Integer.toString(target));
             panel.child(
                 fields[lane].pos(50, y)
                     .size(25, 17));
-            panel.child(TerminalView.label(IKey.dynamic(() -> "/ " + limit(lane)), 78, y + 4, 25, INK));
-            panel.child(
-                new ButtonWidget<>().pos(104, y)
-                    .size(24, 17)
-                    .overlay(IKey.str("§01/2"))
-                    .onMousePressed(button -> {
-                        if (button != 0 || limit(lane) < 2) return false;
-                        set(lane, limit(lane) / 2);
-                        return true;
-                    }));
-            panel.child(
-                new ButtonWidget<>().pos(130, y)
-                    .size(28, 17)
-                    .overlay(IKey.lang("gtie.pair.max"))
-                    .onMousePressed(button -> {
-                        if (button != 0 || limit(lane) < 1) return false;
-                        set(lane, limit(lane));
-                        return true;
-                    }));
-            panel.child(TerminalView.label(IKey.lang("gtie.pair.wanted"), 165, y + 4, 62, INK));
+            panel.child(TerminalView.label(IKey.dynamic(() -> "/ " + limit(lane)), 78, y + 4, 25, TEXT));
+            panel.child(button(() -> "1/2", () -> limit(lane) >= 2, () -> false, () -> {
+                set(lane, limit(lane) / 2);
+                return true;
+            }).pos(104, y)
+                .size(24, 17));
+            panel.child(button(() -> caption("gtie.pair.max"), () -> limit(lane) >= 1, () -> false, () -> {
+                set(lane, limit(lane));
+                return true;
+            }).pos(130, y)
+                .size(28, 17));
+            panel.child(TerminalView.label(IKey.lang("gtie.pair.wanted"), 165, y + 4, 62, TEXT));
             panel.child(
                 targets[lane].pos(229, y)
                     .size(31, 17));
             panel.child(TerminalView.label(IKey.dynamic(() -> {
                 Lane row = route.lanes[lane];
                 return "/ " + limit(lane) * (row.forecast.stackSize / row.cycles);
-            }), 264, y + 4, 33, INK));
+            }), 264, y + 4, 33, TEXT));
         }
     }
 
-    private static void presets(ModularPanel panel, FabricationPlan plan, FabricationPreset preset, Editor editor,
+    private static void presets(ParentWidget<?> panel, FabricationPlan plan, FabricationPreset preset, Editor editor,
         FabricationUI.Sync sync) {
         if (preset == FabricationPreset.INVALID) {
-            panel.child(TerminalView.label(IKey.lang("gtie.preset.invalid"), 9, 190, 290, INK));
+            panel.child(TerminalView.label(IKey.lang("gtie.preset.invalid"), 9, 190, 290, TEXT));
             return;
         }
         panel.child(
-            new ButtonWidget<>().pos(8, 186)
-                .size(143, 19)
-                .overlay(IKey.lang(preset == FabricationPreset.EMPTY ? "gtie.preset.save" : "gtie.preset.replace"))
-                .onMousePressed(button -> {
-                    FabricationPlan order = editor.order();
-                    return button == 0 && order != null && sync.submit(editor.route != plan, order, true);
-                }));
+            button(
+                () -> caption(preset == FabricationPreset.EMPTY ? "gtie.preset.save" : "gtie.preset.replace"),
+                () -> editor.order() != null,
+                () -> false,
+                () -> sync.submit(editor.route != plan, editor.order(), true)).pos(8, 186)
+                    .size(143, 19));
         FabricationPlan route = preset.route(plan);
         if (route == null) {
             panel.child(
@@ -196,24 +193,38 @@ final class FabricationView {
                     158,
                     191,
                     141,
-                    INK));
+                    TEXT));
             return;
         }
-        panel.child(
-            new ButtonWidget<>().pos(157, 186)
-                .size(143, 19)
-                .overlay(IKey.lang("gtie.preset.apply", preset.bend, preset.wire))
-                .onMousePressed(button -> {
-                    if (button != 0) return false;
-                    editor.choose(route, preset.bend, preset.wire);
-                    return true;
-                }));
+        panel
+            .child(button(() -> caption("gtie.preset.apply", preset.bend, preset.wire), () -> true, () -> false, () -> {
+                editor.choose(route, preset.bend, preset.wire);
+                return true;
+            }).pos(157, 186)
+                .size(143, 19));
     }
 
-    static void populate(ModularPanel panel, FabricationPlan plan, FabricationPreset preset, FabricationUI.Sync sync) {
-        panel.child(ButtonWidget.panelCloseButton());
-        if (plan == null) return;
+    static void populate(ModularPanel root, FabricationPlan plan, FabricationPreset preset, FabricationUI.Sync sync) {
+        if (plan == null) {
+            root.child(ButtonWidget.panelCloseButton());
+            return;
+        }
+        root.background(new Rectangle().color(CANVAS));
         boolean single = plan.single >= 0;
+        ParentWidget<?> panel = root;
+        Editor editor;
+        if (preset.fromTransfer()) {
+            FabricationPlan route = preset.route(plan);
+            FabricationPlan order = route.select(preset.bend, preset.wire);
+            BatchReview review = new BatchReview(order, route != plan, sync);
+            root.child(review.pos(0, 0));
+            panel = new ParentWidget<>().pos(0, 0)
+                .size(308, 213)
+                .setEnabledIf(w -> !review.open);
+            root.child(panel);
+            editor = new Editor(route, order);
+        } else editor = new Editor(plan, plan);
+        root.child(ButtonWidget.panelCloseButton());
         int buttons = single ? 97 : 162;
         panel.child(
             TerminalView.label(
@@ -230,18 +241,14 @@ final class FabricationView {
                 9,
                 8,
                 275,
-                INK));
-        Editor editor = new Editor(plan);
+                TEXT));
         if (plan.alternate != null) panel.child(
-            new ButtonWidget<>().pos(8, buttons)
-                .size(98, 19)
-                .overlay(IKey.lang(single ? "gtie.pair.source" : "gtie.pair.swap"))
-                .onMousePressed(button -> {
-                    if (button != 0) return false;
-                    FabricationPlan next = editor.route == plan ? plan.alternate : plan;
-                    editor.choose(next, next.lanes[0].cycles, next.lanes[1].cycles);
-                    return true;
-                }));
+            button(() -> caption(single ? "gtie.pair.source" : "gtie.pair.swap"), () -> true, () -> false, () -> {
+                FabricationPlan next = editor.route == plan ? plan.alternate : plan;
+                editor.choose(next, next.lanes[0].cycles, next.lanes[1].cycles);
+                return true;
+            }).pos(8, buttons)
+                .size(98, 19));
         for (int i = 0; i < 2; i++) {
             if (!plan.includes(i)) continue;
             int index = i;
@@ -249,7 +256,7 @@ final class FabricationView {
             int y = single ? 23 : 23 + i * 65;
             // ModularUI draws widget backgrounds before this rectangle. Leave the input strip clear.
             panel.child(
-                new Rectangle().color(0xff0c1c25)
+                new Rectangle().color(SURFACE)
                     .asWidget()
                     .pos(6, y)
                     .size(296, plan.section() ? 39 : 62));
@@ -259,38 +266,29 @@ final class FabricationView {
                     11,
                     y + 5,
                     155,
-                    0xff71e7ef));
+                    INCOMING));
             if (lane.feed != null) panel.child(TerminalView.label(IKey.dynamic(() -> {
                 Lane current = editor.route.lanes[index];
                 return I18n.format("gtie.pair.cost", current.rate, current.ticks);
-            }), 166, y + 5, 130, 0xff71e7ef));
+            }), 166, y + 5, 130, INCOMING));
             int itemsY = y + (plan.section() ? 16 : 24);
-            panel
-                .child(TerminalView.label(IKey.dynamic(() -> editor.amount(index, true)), 11, itemsY, 128, 0xffe1edf3));
-            panel.child(TerminalView.label(IKey.str("→"), 145, itemsY, 12, 0xffe1edf3));
-            panel.child(
-                TerminalView.label(IKey.dynamic(() -> editor.amount(index, false)), 160, itemsY, 137, 0xffe1edf3));
+            panel.child(TerminalView.label(IKey.dynamic(() -> editor.amount(index, true)), 11, itemsY, 128, TEXT));
+            panel.child(TerminalView.label(IKey.str("→"), 145, itemsY, 12, TEXT));
+            panel.child(TerminalView.label(IKey.dynamic(() -> editor.amount(index, false)), 160, itemsY, 137, TEXT));
             if (plan.section()) {
-                panel.child(TerminalView.label(IKey.dynamic(() -> editor.balance(index)), 11, y + 28, 151, 0xff9debab));
-                panel
-                    .child(TerminalView.label(IKey.dynamic(() -> editor.surplus(index)), 166, y + 28, 131, 0xffffd071));
+                panel.child(TerminalView.label(IKey.dynamic(() -> editor.balance(index)), 11, y + 28, 151, GOOD));
+                panel.child(TerminalView.label(IKey.dynamic(() -> editor.surplus(index)), 166, y + 28, 131, WARN));
                 editor.controls(panel, index, y + 42);
             } else panel.child(
-                TerminalView
-                    .label(IKey.lang("gtie.pair.return", i + 3, stack(lane.finished)), 11, y + 43, 285, 0xff9debab));
+                TerminalView.label(IKey.lang("gtie.pair.return", i + 3, stack(lane.finished)), 11, y + 43, 285, GOOD));
         }
-        panel.child(
-            new ButtonWidget<>().pos(plan.alternate == null ? 8 : 110, buttons)
-                .size(plan.alternate == null ? 292 : 190, 19)
-                .overlay(plan.section() ? IKey.dynamic(() -> {
-                    FabricationPlan order = editor.order();
-                    return order == null ? I18n.format("gtie.pair.invalid")
-                        : I18n.format("gtie.pair.feed", order.inputs());
-                }) : IKey.lang("gtie.pair.confirm", plan.returns(), plan.inputs()))
-                .onMousePressed(button -> {
-                    FabricationPlan order = editor.order();
-                    return button == 0 && order != null && sync.submit(editor.route != plan, order, false);
-                }));
+        panel.child(button(() -> {
+            if (!plan.section()) return caption("gtie.pair.confirm", plan.returns(), plan.inputs());
+            FabricationPlan order = editor.order();
+            return order == null ? caption("gtie.pair.invalid") : caption("gtie.pair.feed", order.inputs());
+        }, () -> editor.order() != null, () -> true, () -> sync.submit(editor.route != plan, editor.order(), false))
+            .pos(plan.alternate == null ? 8 : 110, buttons)
+            .size(plan.alternate == null ? 292 : 190, 19));
         if (plan.section() && !single) presets(panel, plan, preset, editor, sync);
     }
 }

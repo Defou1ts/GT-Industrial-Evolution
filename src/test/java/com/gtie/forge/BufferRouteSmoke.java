@@ -115,9 +115,7 @@ final class BufferRouteSmoke {
     }
 
     private FabricationPlan opening(FabricationPair.Transfer transfer) {
-        FabricationPair pair = pair((TileEntity) inlet);
-        pair.transfer = transfer;
-        return pair.openingPreview();
+        return receiving(transfer).openingPreview();
     }
 
     private void checkTransferPreview(ItemStack wire) {
@@ -911,6 +909,7 @@ final class BufferRouteSmoke {
                 && count(inlet, plates) == 2
                 && count(inlet, wires) == 3,
             "one paired debit");
+        checkSuppliedLoad(0);
         FabricationPlan load = pair((TileEntity) inlet).preview();
         require(load != null && load.select(1, 3) != null && count(inlet, null) == 5, "paired load waits for approval");
         for (MTEBasicMachine machine : next) require(
@@ -994,6 +993,7 @@ final class BufferRouteSmoke {
                 && count(inlet, plates) == 3
                 && count(inlet, wires) == 3,
             "wire debit once, original plate stack untouched");
+        checkSuppliedLoad(1);
 
         // Reverse the missing source. A full inlet slot has no normal top-up row.
         out.setInventorySlotContents(plateSlot, GTUtility.copyAmount(2, plates));
@@ -1013,6 +1013,9 @@ final class BufferRouteSmoke {
         require(
             pending.confirm(order) && count(out, null) == 0 && count(inlet, wires) == 64 && count(inlet, plates) == 2,
             "only plates moved");
+        checkSuppliedLoad(61);
+        System.out.println(
+            "GTIE PASS: M1t exact 1+3 after paired supply, 0/1/61 spare, stale and revoked approvals rejected");
         for (MTEBasicMachine machine : next) require(
             machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
                 .getStoredEU() == 0,
@@ -1023,6 +1026,77 @@ final class BufferRouteSmoke {
         inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, plates));
         System.out.println(
             "GTIE PASS: M1s inlet stock 0+2 and 2+0, stale, access, replay, malformed and outlet conflict rejected");
+    }
+
+    private FabricationPair receiving(FabricationPair.Transfer transfer) {
+        FabricationPair pair = pair((TileEntity) inlet);
+        pair.transfer = transfer;
+        return pair;
+    }
+
+    private void checkSuppliedLoad(int surplus) {
+        FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+        require(receipt != null && FabricationUI.INSTANCE.takeTransfer(owner) == null, "one paired receipt");
+        FabricationPair section = receiving(receipt);
+        FabricationPlan page = section.openingPreview();
+        FabricationPreset saved = section.preset(page);
+        require(saved.fromTransfer() && saved.bend == 1 && saved.wire == 3, "repeat exact paired cycles");
+        FabricationPlan load = saved.route(page)
+            .select(saved.bend, saved.wire);
+        require(load.inputs() == 5 && count(inlet, null) == 5 + surplus, "leave excess stock");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            saved.write(packet);
+            page.write(packet);
+            FabricationPreset hint = FabricationPreset.read(packet);
+            FabricationPlan copy = FabricationPlan.read(packet, owner.dimension);
+            require(hint.fromTransfer() && hint.validFor(copy) && hint.matches(copy, load), "exact load review");
+            packet.clear();
+            packet.writeLong(74)
+                .writeByte(1)
+                .writeByte(3);
+            int route = saved.route(page) == page ? 1 : 2;
+            FabricationUI.Command request = FabricationUI.Command.read(page, route, 74, packet);
+            require(request != null && !request.saveOnly && request.order.same(load), "separate paired approval");
+            packet.readerIndex(0);
+            packet.writeByte(1);
+            require(FabricationUI.Command.read(page, route, 74, packet) == null, "no client receipt bit");
+        } finally {
+            packet.release();
+        }
+        require(
+            !section.preset(section.openingPreview())
+                .fromTransfer(),
+            "closing consumes the receipt");
+        if (surplus != 61) return;
+        section = receiving(receipt);
+        require(
+            section.preset(section.openingPreview())
+                .fromTransfer(),
+            "full stack can supply three cycles");
+        ItemStack wires = inlet.getStackInSlot(0);
+        wires.stackSize--;
+        FabricationPair fresh = receiving(receipt);
+        require(
+            !fresh.preset(fresh.openingPreview())
+                .fromTransfer() && !section.confirm(load),
+            "changed wire stock");
+        wires.stackSize++;
+        require(!section.confirm(load), "no retry after stale approval");
+        section = receiving(receipt);
+        section.openingPreview();
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound original = personal.getCompoundTag(FabricationPreset.KEY);
+        personal.removeTag(FabricationPreset.KEY);
+        require(!section.confirm(load), "preset withdrawn before load");
+        personal.setTag(FabricationPreset.KEY, original);
+        section = receiving(receipt);
+        section.openingPreview();
+        owner.capabilities.allowEdit = false;
+        require(!section.confirm(load), "access revoked before load");
+        owner.capabilities.allowEdit = true;
+        require(count(inlet, null) == 66 && inlet.getStackInSlot(0) == wires, "denied loads leave stock in place");
     }
 
     private void inletPacket(BufferOffer page) {

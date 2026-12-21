@@ -16,7 +16,7 @@ final class FabricationPreset {
     static final FabricationPreset EMPTY = new FabricationPreset(0, 0, 0);
     static final FabricationPreset BLOCKED = new FabricationPreset(1, 0, 0);
     static final FabricationPreset INVALID = new FabricationPreset(2, 0, 0);
-    private static final int DIRECT = 3, REVERSE = 4;
+    private static final int DIRECT = 3, REVERSE = 4, TRANSFERRED = 128;
 
     private final int mode;
     final int bend, wire;
@@ -29,7 +29,22 @@ final class FabricationPreset {
 
     FabricationPlan route(FabricationPlan page) {
         if (page == null || !page.section() || page.single >= 0) return null;
-        return mode == DIRECT ? page : mode == REVERSE ? page.alternate : null;
+        int direction = mode & ~TRANSFERRED;
+        return direction == DIRECT ? page : direction == REVERSE ? page.alternate : null;
+    }
+
+    boolean matches(FabricationPlan page, FabricationPlan load) {
+        FabricationPlan route = route(page);
+        return route != null && load.same(route.select(bend, wire));
+    }
+
+    // Server-to-client display hint only. The stored NBT and client commands never carry this bit.
+    FabricationPreset transferred() {
+        return new FabricationPreset(mode | TRANSFERRED, bend, wire);
+    }
+
+    boolean fromTransfer() {
+        return (mode & TRANSFERRED) != 0;
     }
 
     // Send only a choice among the current server offers. Neither item data nor coordinates come back.
@@ -45,7 +60,8 @@ final class FabricationPreset {
         if (mode == 0) return EMPTY;
         if (mode == 1) return BLOCKED;
         if (mode == 2) return INVALID;
-        if (mode > REVERSE || buf.readableBytes() < 2) return null;
+        int direction = mode & ~TRANSFERRED;
+        if (direction < DIRECT || direction > REVERSE || buf.readableBytes() < 2) return null;
         int bend = buf.readUnsignedByte(), wire = buf.readUnsignedByte();
         if (bend < 1 || bend > 64 || wire < 1 || wire > 64) return null;
         return new FabricationPreset(mode, bend, wire);
@@ -55,7 +71,7 @@ final class FabricationPreset {
         if (page == null) return false;
         if (mode < DIRECT) return this == EMPTY || page.section() && page.single < 0;
         FabricationPlan route = route(page);
-        return route != null && route.select(bend, wire) != null;
+        return route != null && (!fromTransfer() || !route.shared()) && route.select(bend, wire) != null;
     }
 
     private static NBTTagCompound stack(ItemStack item) {
