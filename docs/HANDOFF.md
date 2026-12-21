@@ -1,6 +1,6 @@
 # Codex handoff — 2026-12-21
 
-Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 1.0 first. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
+Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 2.0 first. Retain the 1.0 release criteria. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
 ## Verified baseline
 - DEV-001b persisted upstream Spotless and removed the CI rewrite. Clean 3cae6ea passed all three push and PR workflows, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49106955340) after a Maven Central 429 retry and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/49106959373). Verify newer SHAs separately. Use JDK 25, Gradle 9.3.1, GTNHGradle 2.0.20, writable Gradle and Maven caches and JDK 21 for `bash test.sh`.
@@ -1367,19 +1367,22 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [978e50d](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/978e50df7ad9cb7f833b1f88fa6c6b922d4f90a5) [finds both materials for the downstream pair](forge-integration.md#supplying-a-preset-with-two-different-materials) and transfers only their shortfalls on approval. Loading still needs separate approval. Both stacks must be selectable at source. Match client and server builds. Save format unchanged. M1 and #15 remain open.
 - [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1r-paired-supply-from-a-preset), 05:40–05:43 UTC. With a fake owner and supplied resources, reversed rows moved 1 + 2 once. Surplus stayed in place. Stale quotes, denial, competing outputs, malformed packets and replay failed safely. Five IDs matched their chunks.
 - RU integrated dev Survival, 05:43–05:53 UTC. Three identical starts produced one double plate and twelve fine wires for 40,704 supplied EU each. Manual transfer took 8 actions, target entry 14 and preset transfer 6, each including two approvals. Verified 500 server and 74 client files after extraction.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 63 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 63 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI passed on 780809d.
+
+## D00 UX-01 · Stock review · 21 December 2026 UTC
+
+- [77aedd8](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/77aedd8d9772eab94750d8cc47a9010f7a5b8ebb) completes [UX-01](qa.md#ux-01-stock-review-and-delivery). Before approving, see the actual item total, exclusions and remedies. Single chest and ME share three personal targets. Editing cannot submit. No format or server change. D04 #17 and S4 remain open.
+- RU integrated dev Survival, scale 2, 854 and 640 pixels wide. Matching 74-file starts at 58b8204 and 77aedd8 took two actions each including one confirmation. One AE2 order delivered 12 plates in 12 MV cycles. Replay failed safely. Cleared and re-entered the three goals. Samples, chest contents and 12 BQ completions survived. Items and power were supplied.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 68 JUnit tests and both JAR inspections. 161 source and dependency hashes matched. Push and PR CI passed on 780809d and 58b8204. New HEAD pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1r · 978e50d, 05:53 UTC.** [Updated dev copies](qa.md#d00-m1r-paired-supply-from-a-preset) retained the preset, 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 common JARs matched.
-- **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and matched ME repeats remain open.
-- **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev error `AuthenticationUnavailableException`. No retry. Check free space before full client launch.
+- **UX-01 / partial S4 · 77aedd8, 07:54 UTC.** [Chest and ME delivery](qa.md#ux-01-stock-review-and-delivery) verified on dev copies. Full dedicated startup passed earlier with GTNL 0.2.7 and 219 matching common JARs. [Owner checklist](qa.md#qa-001b-owner-assessment-for-21-december-2026) remains open.
+- **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev error `AuthenticationUnavailableException`. No retry. Full client, sourced crafts, live power and links, BQ sync, reconnect, recovery, backup update and connected TPS still need the owner scenario.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1s (#15). Let a preset use a material already supplied in full at the inlet even when the source holds none of it. Recheck that physical stack, transfer only the other material and keep loading separate. Compare against manual supply for the same two products.
-
-**QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural inputs and power on a backed-up full test copy. Otherwise take M1s (#15). When the inlet already covers one material and the source holds none, recheck that stack, transfer only the second shortfall and approve machine loading separately. Compare with manual supply. Carry [Industrial SCADA](ui-design-system-1.0.md) to TerminalView then FabricationView. Keep QA-001b and #2–#9 separate with all release gates.
 
 ## Batched QA queue
 
