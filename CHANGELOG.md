@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1ah lets you [split one raw stack between both shortages](docs/forge-integration.md#splitting-one-raw-stack-for-a-saved-pair) of a saved HV pair. Review the two stock counts, whole cycles, surplus and combined debit before confirming. Editing keeps both targets. Match client and server builds.
 - M1ag lets you [load one raw stack at the HV inlet](docs/forge-integration.md#producing-from-one-stack-at-the-hv-inlet). The review counts the other ingredient from the saved pair and proposes only the missing cycles. Manual splitting remains available when both machines can run. Match client and server builds.
 - M1af lets you [load only the producer for the missing ingredient](docs/forge-integration.md#producing-just-one-missing-ingredient) at the HV inlet. Check stock in both locations, the idle machine and the exact batch before confirming. This version needs both inputs. Match client and server builds.
 - M1ae lets you [plan upstream production from a saved HV pair](docs/forge-integration.md#producing-the-missing-ingredients-of-a-saved-hv-pair). Review stock, shortages, whole cycles, surplus, ingots and EU before loading the two machines. Confirm transfer and processing separately. Match client and server builds. The load message now covers buffers without a collector.

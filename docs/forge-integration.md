@@ -311,6 +311,17 @@ M1ag uses the [same two sections and personal preset](#producing-the-missing-ing
 
 The reverse also works. With enough wire, one plate missing and just one steel ingot, the review offers one Bender cycle. When the stack can run both machines, the secondary button opens the manual split editor. You can always use the tool directly on a machine for an independent load. A changed quote requires fresh review. Use matching builds.
 
+### Splitting one raw stack for a saved pair
+
+M1ah handles two missing ingredients that come from the **same material**. Use the [two powered HV sections A and C](#producing-the-missing-ingredients-of-a-saved-hv-pair) and the LV Configuration Tool with no controller selected. Keep one route from buffer A to inlet C. Set the Bender and Wiremill selectors to 1 and 1 at A, 2 and 1 at C.
+
+1. Put two copper plates and three single copper wires in C. Open its inlet and [save a personal preset](#reusing-a-pair-of-hv-recipes) for one bending cycle and three drawing cycles. Finish the batch and let the machines empty. The preset stays at C.
+2. For a repeat with no plates or wire left at either location, put six copper ingots in **one stack** in inlet A. Right-click the center of its lid with the tool.
+3. Check the two stock rows. The Bender needs two ingots for two plates. The Wiremill needs two ingots for four wires, one more than required. The footer gives the destination, remaining ingots and total EU. To change the split, choose **Edit**. The editor starts with the two shortages and the rounded cycle counts.
+4. Approve the load once. Two ingots stay in A. Wait for GT to output to buffer A. Review the transfer and the load at C separately. Closing the review or opening the editor starts nothing.
+
+Already have a plate at C and a wire in buffer A? Put two ingots in A. One goes to each machine. With three ingots and no finished stock, the four-ingot proposal is unavailable. You can still choose a smaller manual batch. When a proposal goes stale, reopen the inlet. This is a local check of buffer A and inlet C. It excludes work in progress and other inventories. Use matching builds.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.
