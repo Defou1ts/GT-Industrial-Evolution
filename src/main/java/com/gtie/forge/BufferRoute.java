@@ -82,6 +82,69 @@ final class BufferRoute {
         return new BufferRoute(player, first.source, first.outlet, first.primary, null, second);
     }
 
+    // Count only this outlet and the selected receiving chest. Other branches, inventories and
+    // unfinished jobs are not stock. Refuse ambiguous inputs instead of assuming an empty inlet.
+    private SupplyPlan demand(FabricationPlan route, FabricationPlan saved) {
+        if (route == null || route.shared() || route.single >= 0) return null;
+        SupplyPlan result = new SupplyPlan(primary.pos);
+        for (int i = 0; i < 2; i++) {
+            ItemStack item = route.lanes[i].forecast;
+            if (item.isItemEqual(saved.lanes[0].feed)) result.required[i] = saved.lanes[0].feed.stackSize;
+            else if (item.isItemEqual(saved.lanes[1].feed)) result.required[i] = saved.lanes[1].feed.stackSize;
+            else return null;
+        }
+        if (route.lanes[0].forecast.isItemEqual(route.lanes[1].forecast)) return null;
+        for (int slot = 0; slot < primary.chest.getSizeInventory(); slot++) {
+            ItemStack stack = primary.chest.getStackInSlot(slot);
+            if (stack == null) continue;
+            int i = stack.isItemEqual(route.lanes[0].forecast) ? 0 : 1;
+            if (!BendingRecipe.plain(stack) || result.held[i] != 0 || !stack.isItemEqual(route.lanes[i].forecast))
+                return null;
+            result.held[i] = stack.stackSize;
+        }
+        for (int slot = 0; slot < BufferOffer.SLOTS; slot++) {
+            ItemStack stack = outlet.getStackInSlot(slot);
+            if (!BendingRecipe.plain(stack)) continue;
+            int i = stack.isItemEqual(route.lanes[0].forecast) ? 0 : 1;
+            if (!stack.isItemEqual(route.lanes[i].forecast)) continue;
+            if (!accessible(slot, primary) || !outlet.canExtractItem(slot, stack.copy(), primary.side)) return null;
+            result.buffered[i] += stack.stackSize;
+        }
+        return result;
+    }
+
+    private FabricationPlan receiver() {
+        if (branch != null || !valid(owner)) return null;
+        FabricationPlan saved = primary.section.presetInputs();
+        if (saved == null) return null;
+        // Verify the saved recipe, cost, output space and selectors on the actual downstream pair.
+        FabricationPlan preview = primary.section.pairedDelivery(0, 1, saved.lanes[0].feed, saved.lanes[1].feed);
+        if (preview == null) return null;
+        FabricationPlan load = preview.select(saved.lanes[0].cycles, saved.lanes[1].cycles);
+        return load != null && saved.lanes[0].same(load.lanes[0]) && saved.lanes[1].same(load.lanes[1]) ? saved : null;
+    }
+
+    private FabricationPlan downstream;
+    private SupplyPlan quoted;
+
+    boolean propose(FabricationPlan page) {
+        downstream = receiver();
+        if (downstream == null) return false;
+        for (FabricationPlan route : new FabricationPlan[] { page, page.alternate }) {
+            SupplyPlan offer = demand(route, downstream);
+            if (offer != null && offer.offer(route)) {
+                quoted = offer;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean current(FabricationPlan order) {
+        FabricationPlan saved = receiver();
+        return quoted != null && downstream.same(saved) && quoted.same(demand(order, saved));
+    }
+
     private Pos address() {
         return new Pos(primary.pos.dimension, outlet.xCoord, outlet.yCoord, outlet.zCoord);
     }

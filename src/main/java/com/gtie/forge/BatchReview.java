@@ -14,12 +14,13 @@ import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.FabricationPlan.Lane;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Read-only loading review for the machine or pair just supplied. Editing and loading are separate actions. */
+/** Read-only loading review for transfers and upstream production. Editing and loading are separate actions. */
 @SideOnly(Side.CLIENT)
 final class BatchReview extends ParentWidget<BatchReview> {
 
@@ -86,11 +87,15 @@ final class BatchReview extends ParentWidget<BatchReview> {
                 order.lanes[0].feed.stackSize,
                 order.lanes[1].feed.stackSize,
                 order.remaining(0, false).stackSize)
-            : tr("title");
+            : tr(route.supply == null ? "title" : "supply");
         text(fit(heading, 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) if (order.includes(i)) line(i);
         String source = tr("source", order.pos.x, order.pos.y, order.pos.z);
+        if (route.supply != null) {
+            Pos dest = route.supply.destination;
+            source = tr("destination", dest.x, dest.y, dest.z);
+        }
         if (order.shared()) {
             // Each lane consumes part of one physical stack. Report its remainder exactly once.
             String rest = tr("remaining", order.remaining(0, false).stackSize - order.inputs());
@@ -108,9 +113,34 @@ final class BatchReview extends ParentWidget<BatchReview> {
         return order.single >= 0 ? 29 : 29 + lane * ROW_HEIGHT;
     }
 
+    private void supplyLine(int i, int y, Lane lane, SupplyPlan supply) {
+        int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
+        int missing = supply.missing(i), made = lane.forecast.stackSize;
+        String amounts = stock + " / " + need;
+        text(fit(name(lane.forecast), 177 - Scada.width(amounts)), 9, y + 3, TEXT);
+        alignRight(amounts, 191, y + 3, TEXT);
+        drawRect(9, y + 15, 182, 4, RULE);
+        drawRect(9, y + 15, 182 * stock / need, 4, ACTION);
+        text(tr("stock", supply.buffered[i], supply.held[i]), 9, y + 24, MUTED);
+        text(tr("short", missing), 9, y + 40, WARN);
+        alignRight(tr("make", made) + (made > missing ? " (+" + (made - missing) + ")" : ""), 191, y + 40, INCOMING);
+        drawRect(199, y, 101, 54, SURFACE);
+        String used = "× " + lane.feed.stackSize;
+        text(fit(name(lane.feed), 87 - Scada.width(used)), 204, y + 5, TEXT);
+        alignRight(used, 295, y + 5, TEXT);
+        text(tr("runs", lane.cycles), 204, y + 20, MUTED);
+        String cost = Long.toString(energy(lane));
+        alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + 36, TEXT);
+        drawRect(8, y + 56, 292, 1, RULE);
+    }
+
     private void line(int i) {
         int y = rowY(i);
         Lane lane = order.lanes[i];
+        if (route.supply != null) {
+            supplyLine(i, y, lane, route.supply);
+            return;
+        }
         int available = order.remaining(i, false).stackSize;
         int used = lane.feed.stackSize;
         text(I18n.format(i == 0 ? "gtie.pair.bend" : "gtie.pair.wire", lane.selector), 9, y + 3, MUTED);

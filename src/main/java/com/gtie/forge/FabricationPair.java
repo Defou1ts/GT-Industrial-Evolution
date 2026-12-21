@@ -41,6 +41,8 @@ final class FabricationPair {
     private boolean spent;
     Transfer transfer;
     private FabricationPlan suppliedPair;
+    private BufferRoute supplyRoute;
+    private FabricationPlan proposedLoad;
 
     // A short-lived receipt for one actual top-up. Keep only a quote and weak session references.
     static final class Transfer {
@@ -102,6 +104,24 @@ final class FabricationPair {
         suppliedPair = null;
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
+        supplyRoute = null;
+        proposedLoad = null;
+        if (page != null && section()
+            && single < 0
+            && !page.shared()
+            && suppliedPair == null
+            && page.goalRoute() == null
+            && preset(page) == FabricationPreset.BLOCKED) {
+            BaseMetaTileEntity host = outlet.host;
+            BufferRoute candidate = BufferRoute
+                .bind(owner, new Pos(pos.dimension, host.xCoord, host.yCoord, host.zCoord), host);
+            if (candidate != null && candidate.propose(page)) {
+                FabricationPlan route = page.goalRoute();
+                proposedLoad = route
+                    .select(route.lanes[0].cyclesFor(route.target(0)), route.lanes[1].cyclesFor(route.target(1)));
+                supplyRoute = candidate;
+            }
+        }
         return page;
     }
 
@@ -415,6 +435,8 @@ final class FabricationPair {
         try {
             FabricationPlan current = preview();
             if (current == null || current.matchingRoute(shown) == null) return false;
+            // A downstream shortage is a suggestion only. An exact repeat must still be needed at approval.
+            if (!saveOnly && shown.same(proposedLoad) && !supplyRoute.current(shown)) return false;
             // A transferred pair is still only a proposal. Check the personal preset again before loading it.
             if (!saveOnly && shown.same(suppliedPair) && !preset(current).fromTransfer()) return false;
             if (section()) {

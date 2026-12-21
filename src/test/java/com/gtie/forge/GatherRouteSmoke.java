@@ -1126,6 +1126,142 @@ final class GatherRouteSmoke {
             "GTIE PASS: M1ab mixed buffers, two materials, held and shared, ordinary, stale, denied, packet and replay");
     }
 
+    // The real north producer has already emptied its machines. Reverse the ingot slots and
+    // leave its output one plate short. No ticks elapse between a load and restoring this fixture.
+    private void checkProduction() {
+        Pos pos = new Pos(origin.dimension, origin.x - 1, origin.y, origin.z - 2);
+        TileEntityChest chest = (TileEntityChest) owner.worldObj.getTileEntity(pos.x, pos.y, pos.z);
+        BaseMetaTileEntity draw = (BaseMetaTileEntity) owner.worldObj.getTileEntity(origin.x, pos.y, pos.z);
+        MTEBasicMachine a = (MTEBasicMachine) plateMachine.getMetaTileEntity(),
+            b = (MTEBasicMachine) draw.getMetaTileEntity();
+        MTEBasicMachine receiver = (MTEBasicMachine) bender.getMetaTileEntity();
+        ItemStack circuit = receiver.getStackInSlot(receiver.getCircuitSlot());
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        ItemStack steel = FabricationSmoke.input(0),
+            copper = GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 4);
+        long energy = plateMachine.getStoredEU() + draw.getStoredEU();
+        NBTTagCompound root = owner.getEntityData()
+            .getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);
+        NBTTagCompound original = (NBTTagCompound) root.copy();
+        require(
+            count(chest, null) == 0 && a.getStackInSlot(a.getInputSlot()) == null
+                && b.getStackInSlot(b.getInputSlot()) == null,
+            "empty producer");
+        try {
+            root.removeTag(FabricationPreset.KEY);
+            inlet.setInventorySlotContents(0, plates.copy());
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, wires));
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            require(
+                pair.submit(
+                    pair.preview()
+                        .select(1, 3),
+                    true),
+                "downstream demand");
+            NBTTagCompound preset = (NBTTagCompound) root.getCompoundTag(FabricationPreset.KEY)
+                .copy();
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+            chest.setInventorySlotContents(0, copper.copy());
+            chest.setInventorySlotContents(1, steel.copy());
+            east.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            for (int test = 0; test < 7; test++) {
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                FabricationPlan route = page == null ? null : page.goalRoute();
+                require(
+                    route != null && route.supply != null
+                        && route.supply.destination.equals(origin)
+                        && route.target(0) == 1
+                        && route.target(1) == 3,
+                    "producer shortage " + test);
+                FabricationPlan order = route.select(1, 2);
+                require(
+                    order != null && order.inputs() == 3 && order.lanes[1].forecast.stackSize == 4,
+                    "whole upstream cycles");
+                if (test == 0) checkProductionPacket(page, route);
+                if (test == 0) north.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+                if (test == 1) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 2) root.removeTag(FabricationPreset.KEY);
+                if (test == 3) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 4)
+                    receiver.setInventorySlotContents(receiver.getCircuitSlot(), GTUtility.getIntegratedCircuit(1));
+                if (test == 5) chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
+                try {
+                    require(source.confirm(order) == (test == 6) && !source.confirm(order), "recheck demand " + test);
+                } finally {
+                    bender.setOwnerUuid(owner.getUniqueID());
+                    receiver.setInventorySlotContents(receiver.getCircuitSlot(), circuit);
+                    root.setTag(FabricationPreset.KEY, preset.copy());
+                    north.setInventorySlotContents(1, null);
+                    inlet.setInventorySlotContents(0, null);
+                }
+                require(
+                    count(chest, steel) == (test == 6 ? 1 : 2)
+                        && count(chest, copper) == (test == 6 ? 2 : test == 5 ? 3 : 4)
+                        && count(north, plates) == 1
+                        && count(inlet, null) == 0
+                        && plateMachine.getStoredEU() + draw.getStoredEU() == energy,
+                    "upstream balance");
+                if (test == 5) chest.setInventorySlotContents(0, copper.copy());
+            }
+            require(
+                ItemStack.areItemStacksEqual(a.getStackInSlot(a.getInputSlot()), GTUtility.copyAmount(1, steel))
+                    && ItemStack
+                        .areItemStacksEqual(b.getStackInSlot(b.getInputSlot()), GTUtility.copyAmount(2, copper)),
+                "physical load");
+        } finally {
+            a.setInventorySlotContents(a.getInputSlot(), null);
+            b.setInventorySlotContents(b.getInputSlot(), null);
+            owner.getEntityData()
+                .setTag(EntityPlayerMP.PERSISTED_NBT_TAG, original);
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            chest.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(1, null);
+        }
+        require(intact(), "producer fixture restored");
+        System.out
+            .println("GTIE PASS: M1ae downstream preset, stock, 1+2 cycles, changed recipe, rights, packet and replay");
+    }
+
+    private void checkProductionPacket(FabricationPlan page, FabricationPlan route) {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int end = buf.writerIndex();
+            FabricationPlan decoded = FabricationPlan.read(buf, owner.dimension);
+            require(
+                decoded != null && decoded.goalRoute() != null && route.supply.same(decoded.goalRoute().supply),
+                "production display");
+            buf.setIndex(0, end - 1);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "missing inlet stock");
+            buf.setIndex(0, end);
+            buf.writeByte(0);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "trailing demand");
+            buf.setIndex(0, end);
+            buf.setByte(end - 1, 255);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "impossible stock");
+            buf.clear();
+            buf.writeLong(7)
+                .writeByte(1)
+                .writeByte(2);
+            int id = page == route ? 1 : 2;
+            require(FabricationUI.Command.read(page, id, 8, buf) == null, "stale production revision");
+            buf.readerIndex(0);
+            FabricationUI.Command command = FabricationUI.Command.read(page, id, 7, buf);
+            require(
+                command != null && !command.saveOnly && command.order.same(route.select(1, 2)),
+                "quoted order only");
+        } finally {
+            buf.release();
+        }
+    }
+
     private void send() {
         BufferRoute route = open();
         BufferOffer page = route.preview();
@@ -1186,6 +1322,7 @@ final class GatherRouteSmoke {
         checkMixed();
         checkLocalLots();
         checkLocalPair();
+        checkProduction();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3
