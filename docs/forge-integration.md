@@ -220,10 +220,23 @@ M1j supplies one production line from two others. Use the [LV Configuration Tool
 
 1. Use single vanilla chests as inlets. Leave the lid of C visible. Use your own HV Benders, Wiremills and Chest Buffers. Point each machine's item output at its own buffer and enable automatic item output. Keep the main face away from both ports. Point buffer outputs down, leave air below A and B and put a collector below C. Allow side extraction towards inlet C. Power the machines through GT. Set Bender C to circuit 2 and all other selectors to 1.
 2. Put two steel ingots in A and three copper ingots in B. Use the tool to approve Bender A and Wiremill B individually. Wait for two steel plates and six single copper wires in their respective buffers.
-3. With no controller selected, right-click a straight edge of the **top** of inlet C with the tool, without sneaking. Avoid the corners. Verify the two source addresses, stacks and balances. Select the stacks before editing amounts. Set two plates and three wires, then approve once. Closing cancels. Three wires stay in B.
+3. With no controller selected, right-click a straight edge of the **top** of inlet C with the tool, without sneaking. Avoid the corners. Choose **Manual transfer** if the output planner or a saved pair opens. Verify the two source addresses, stacks and balances. Select the stacks before editing amounts. Set two plates and three wires, then approve once. Closing cancels. Three wires stay in B.
 4. Right-click the **center** of the lid and approve the two machine loads together. Collect one double steel plate and twelve fine copper wires below C.
 
-Each source must have C as its only neighboring receiving section. Choose different plain materials, at least one of each and at most 64 items in total. Both must fit among the first two active stacks of C. The preview prefers existing stacks. If either balance, permission or port fails revalidation, neither delivery proceeds. There is no scheduled transfer or automatic order. Use matching client and server builds for this preview.
+Each source must have C as its only neighboring receiving section. For manual transfer choose different plain materials, at least one of each and at most 64 items in total. Both must fit among the first two active stacks of C. The preview prefers existing stacks. If either balance, permission or port fails revalidation, neither delivery proceeds. There is no scheduled transfer or automatic order. Use matching client and server builds for this preview.
+
+### Planning a batch from two buffers
+
+Use [the same three HV squares](#collecting-two-materials-from-two-hv-buffers). For this example leave one steel plate and one single copper wire in inlet C. Stock buffer A to the north with four steel plates and buffer B to the east with six single copper wires.
+
+1. With no controller selected, right-click a straight top edge of C using the Configuration Tool. M1x opens the planner for a single compatible pair. If there are multiple stacks, select one in each buffer and choose **By output**. Hover over a row to check its source coordinates. Switch machines if both assignments work.
+2. Request **1 double steel plate** and **10 fine copper wires**. The Bender needs two plates. Three Wiremill cycles use three single wires and make twelve fine wires. Check the two surplus wires before choosing **Review transfer**. You can still edit without moving items.
+3. Approve **Transfer 3**. Only one plate and two wires move. A keeps three plates and B keeps four wires. A fully supplied row costs zero. When both are covered, open the inlet directly.
+4. With the tool in the same hotbar slot, right-click the center of C within 600 server ticks. Verify one bending cycle and three drawing cycles, then approve **Load 5 items into both machines**. Closing the window leaves the materials in C.
+
+**Repeating a saved batch.** For M1y, first [save a personal pair](#reusing-a-pair-of-hv-recipes) at C with two plates and three single wires available. Use one bending cycle and three drawing cycles. Saving leaves the inputs untouched. On later runs with the same recipes and both buffers supplying the pair, the edge opens the saved transfer review directly. Check the two shortfalls, approve the transfer, open the center and approve the load. The preset stores cycles, so it quotes twelve fine wires. Choose **Manual transfer** for a different order.
+
+The server checks both sources and the destination together. Changed permissions, quantities or recipes can cancel the whole transfer. A removed or replaced preset cannot authorize its previous batch. The next load proposal is single-use. Neither stage runs in the background. Use matching builds. The save format is unchanged.
 
 ### Reusing a pair of HV recipes
 

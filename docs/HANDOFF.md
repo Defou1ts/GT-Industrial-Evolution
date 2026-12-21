@@ -1395,16 +1395,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1w · 21 December 2026 UTC
 
 - [M1w](qa.md#d00-m1w-manual-order-with-inlet-stock) under #15 plans both products without a preset when one ingredient is only at the inlet. The matched order took 5 actions with known quantities or 12 with both goals, including two approvals each. [RU demo](images/gtie-m1w.mp4). Offer tag 247 and command 10 require matching builds. No save change.
-- Prior fdd2c8d passed all six push and PR checks. 4418f8f passed the JDK 25 build, 71 tests and both game probes. 988ef5b fixes label widths. New push and PR CI pending.
+- Prior fdd2c8d passed all six push and PR checks. 4418f8f passed the JDK 25 build, 71 tests and both game probes. 988ef5b fixes label widths. On f4fff7a domain and quest checks passed on push and PR. Both Forge jobs timed out fetching the Thaumcraft 4.2.3.5 POM from gregtech.overminddl1.com. The POM and dev JAR later returned HTTP 200 and matched the local cache. No rerun requested.
+
+## M1x and M1y · 21 December 2026 UTC
+
+- [M1x](qa.md#d00-m1x-and-m1y-supply-from-two-buffers) (447d802) plans both products across two HV buffers. M1y (c123cf3) recalls the saved pair at the same inlet. [RU comparison](images/m1xy.mp4). The matched repeat fell from 11 to 3 actions after opening, including two approvals. The manual goal comparison is unmeasured. Match client and server for tags 245–246 and command 11. No new save fields.
+- JDK 25 passed the Gradle 9.3.1 build, Spotless, Checkstyle, 71 tests and both JAR inspections on c123cf3. Domain and quest inputs unchanged. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **Partial.** [M1w](qa.md#d00-m1w-manual-order-with-inlet-stock) on 4418f8f produced 1 double plate and 12 fine wires in RU integrated Survival with staged supplies. Isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated passed both transfer directions with a fake owner at 11:54 UTC. Restored 74 client and 501 server files. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e remain separate evidence.
+- **Partial.** [M1x and M1y](qa.md#d00-m1x-and-m1y-supply-from-two-buffers) verified on c123cf3. Reduced RU Survival produced one double plate and 12 fine wires for 40,704 EU using staged inputs. Isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated passed both source orders, denied writes and replay with a fake owner at 12:58 UTC. Restored 74 client and 512 server files. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e remain separate evidence.
 - **High risk.** [Owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) still lacks an authorized Java Edition profile in isolated Prism 12.0.0. Earlier dev login reported `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, physical MV setup, readings, power recovery, BQ sync, reconnect, restart, populated update with rollback and connected TPS remain open together.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1x (#15). Plan the two output targets at the [shared inlet of two upstream buffers](forge-integration.md#collecting-two-materials-from-two-hv-buffers). Quote both shortfalls, approve one transfer and review the resulting cycles before a separate load. Follow [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 open.
+[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1z (#15). Let two buffers jointly cover one material when neither stack alone suffices and the other ingredient is already at the [shared inlet](forge-integration.md#planning-a-batch-from-two-buffers). Verify one balanced credit, two bounded debits, no partial transfer on a stale source and separate load approval. Follow [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 open.
 
 ## Batched QA queue
 
