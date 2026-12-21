@@ -1,6 +1,9 @@
 package com.gtie.forge;
 
-import java.util.Locale;
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+import static com.gtie.forge.Scada.*;
+
+import java.util.List;
 import java.util.regex.Pattern;
 
 import net.minecraft.client.Minecraft;
@@ -10,55 +13,58 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.EnumChatFormatting;
 
+import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widget.sizer.Unit;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
-import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.forge.StockReview.Row;
+import com.gtie.forge.StockUI.Line;
 import com.gtie.forge.StockUI.Sync;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
 @SideOnly(Side.CLIENT)
-final class StockView {
+final class StockView extends Widget<StockView> {
 
-    private static final int INK = 0xff192936, TEXT = 0xffdae8ed, CYAN = 0xff75deed;
+    private static final int COMPACT = 306, WIDE = 404, HEIGHT = 220, STRIDE = 38;
     private static final Pattern NUMBER = Pattern.compile("[0-9]{1,6}");
 
     static final class Page {
 
         final long revision;
         final int x, y, z;
-        final String[][] cells;
-        final boolean freeCpu;
-        final int rows;
-        int ready;
-        private boolean canPlan, calculating;
-
-        boolean enabled(boolean confirm) {
-            return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
-        }
-
+        final StockReview review;
+        final ItemStack[] icons;
+        final String[] names;
+        final int[] masks;
         private final long received = System.nanoTime();
 
         private Page(PacketBuffer in, boolean me) {
-            cells = new String[StockTargets.LIMIT][me ? 5 : 4];
             revision = in.readLong();
             x = in.readInt();
             y = in.readInt();
             z = in.readInt();
-            rows = in.readUnsignedByte();
-            freeCpu = me && in.readBoolean();
+            int count = in.readUnsignedByte();
+            review = new StockReview(count, me && in.readBoolean());
+            names = new String[count];
+            icons = new ItemStack[count];
+            masks = new int[count];
         }
 
         static Page read(PacketBuffer in, boolean me) {
             if (in.readableBytes() < (me ? 22 : 21)) return null;
             Page page = new Page(in, me);
-            int rows = page.rows;
-            if (rows > StockTargets.LIMIT || in.readableBytes() != rows * (me ? 40 : 19)) return null;
-            for (int i = 0; i < rows; i++) {
+            int count = page.names.length;
+            if (count > StockTargets.LIMIT || in.readableBytes() != count * (me ? 40 : 19)) return null;
+            for (int i = 0; i < count; i++) {
                 Item item = Item.getItemById(in.readInt());
                 int damage = in.readInt();
                 boolean tagged = in.readBoolean();
@@ -66,43 +72,23 @@ final class StockView {
                 StockPlan plan = me ? new StockPlan(in.readLong(), in.readLong(), in.readLong())
                     : new StockPlan(in.readInt(), 0, 0);
                 int state = me ? in.readUnsignedByte() : 0;
-                if (state >= StockUI.Line.values().length) return null;
-                StockUI.Line line = StockUI.Line.values()[state];
                 int mask = in.readUnsignedShort();
-                if (item == null || goal < 1
+                if (state >= Line.values().length || item == null
+                    || goal < 1
                     || goal > StockTargets.MAX_GOAL
                     || plan.held < (me ? -1 : 0)
                     || plan.incoming < -1
                     || plan.batch < -1
                     || mask > 511) return null;
+                if (!page.review.add(i, new Row(plan, goal, Line.values()[state]))) return null;
+                page.masks[i] = mask;
+                // The wire format deliberately omits NBT. Do not invent an icon for a tagged variant.
+                ItemStack stack = new ItemStack(item, 1, damage);
+                if (!tagged) page.icons[i] = stack;
                 String slot = mask == 0 ? "" : "[" + (Integer.numberOfTrailingZeros(mask) + 1) + "] ";
-                String name = slot + name(new ItemStack(item, 1, damage)) + (tagged ? " *" : "");
-                String[] row = page.cells[i];
-                row[0] = name;
-                row[1] = amount(plan.held);
-                row[2] = String.valueOf(goal);
-                row[3] = amount(plan.shortage(goal));
-                if (me) {
-                    String batch = plan.batch <= 0
-                        ? I18n.format(plan.batch == 0 ? "gtie.stock.no_pattern" : "gtie.stock.no_batch")
-                        : I18n.format("gtie.stock.batch", plan.batch, amount(plan.rounded(goal)));
-                    row[4] = I18n.format("gtie.stock.delivery", amount(plan.incoming), batch);
-                    if (line != StockUI.Line.NONE) row[4] += "  /  " + I18n.format(
-                        "gtie.stock.state." + line.name()
-                            .toLowerCase(Locale.ROOT));
-                    if (line == StockUI.Line.READY) {
-                        if (!page.freeCpu || plan.rounded(goal) <= 0) return null;
-                        page.ready++;
-                    }
-                    page.canPlan |= line.canPlan();
-                    page.calculating |= line == StockUI.Line.CALCULATING;
-                }
+                page.names[i] = slot + name(stack) + (tagged ? " *" : "");
             }
-            return page.calculating && page.ready > 0 ? null : page;
-        }
-
-        private static String amount(long value) {
-            return value < 0 ? "?" : Long.toString(value);
+            return page;
         }
 
         boolean fresh() {
@@ -117,129 +103,398 @@ final class StockView {
                 .replace('\r', ' ');
     }
 
-    private static String value(Sync sync, int row, int col) {
-        Page page = sync.visible();
-        return page == null || page.cells[row][col] == null ? "" : page.cells[row][col];
+    private static String tr(String key, Object... args) {
+        return I18n.format("gtie.stock." + key, args);
     }
 
-    private static String scope(Sync sync) {
-        Page page = sync.visible();
-        return page == null ? I18n.format(sync.me ? "gtie.stock.denied" : "gtie.stock.unknown")
-            : I18n.format(sync.me ? "gtie.stock.me" : "gtie.stock.scope", page.x, page.y, page.z);
+    private static String amount(long value) {
+        return value < 0 ? "?" : Long.toString(value);
+    }
+
+    private enum Step {
+        LIST,
+        EDIT,
+        REVIEW
+    }
+
+    private final Sync sync;
+    private final TextFieldWidget goal = new TextFieldWidget().setMaxLength(6)
+        .setPattern(Pattern.compile("[0-9]*"));
+    private Step step;
+    private int selected = -1, detail = -1;
+    private Page drawn, waiting;
+
+    private StockView(Sync sync) {
+        this.sync = sync;
+        step = sync.me ? Step.LIST : Step.EDIT;
     }
 
     static void populate(ModularPanel panel, Sync sync) {
-        int extra = sync.me ? 42 : 0;
-        int stride = sync.me ? 33 : 19;
-        panel.child(ButtonWidget.panelCloseButton());
-        panel.child(TerminalView.label(IKey.dynamic(() -> scope(sync)), 8, 6, 274, INK));
+        StockView view = new StockView(sync);
+        panel.width(
+            () -> panel.getScreen()
+                .getScreenArea()
+                .w() >= WIDE + 8 ? WIDE : COMPACT,
+            Unit.Measure.PIXEL)
+            .height(HEIGHT)
+            // Keep the hotbar controls above NEI's bottom buttons at 320 × 240.
+            .topRel(0.5f, -6, 0.5f)
+            .background(new Rectangle().color(CANVAS));
         panel.child(
-            new Rectangle().color(0xff10212b)
-                .asWidget()
-                .pos(5, 19)
-                .size(296, 74 + extra));
-        String[] keys = { "sample", "held", "goal", "gap" };
-        int[] x = { 9, 142, 188, 233 };
-        int[] widths = { 130, 43, 42, 45 };
-        for (int col = 0; col < keys.length; col++) {
-            int c = col;
-            panel.child(TerminalView.label(IKey.lang("gtie.stock." + keys[c]), x[c], 22, widths[c], CYAN));
-            for (int i = 0; i < StockTargets.LIMIT; i++) {
-                int r = i;
-                TextWidget<?> cell = TerminalView.label(
-                    IKey.dynamic(() -> value(sync, r, c)),
-                    x[c],
-                    38 + stride * r,
-                    widths[c],
-                    c == 3 ? 0xffffce78 : TEXT);
-                panel.child(cell);
-            }
+            view.pos(0, 0)
+                .widthRel(1)
+                .height(HEIGHT));
+        panel.child(ButtonWidget.panelCloseButton());
+        view.controls(panel);
+    }
+
+    private boolean editing() {
+        return detail < 0 && step == Step.EDIT;
+    }
+
+    private boolean wide() {
+        return getArea().w() >= WIDE;
+    }
+
+    private boolean editingRow(int i) {
+        return editing() && drawn != null && i < drawn.names.length;
+    }
+
+    private boolean current() {
+        Page live = sync.visible();
+        return drawn != null && live != null && drawn.revision == live.revision && waiting == null;
+    }
+
+    private boolean change(Step next) {
+        if (goal.isFocused()) getContext().removeFocus();
+        detail = -1;
+        selected = -1;
+        goal.getStringValue()
+            .setStringValue("");
+        goal.setText("");
+        step = next;
+        return true;
+    }
+
+    private ItemStack sample() {
+        return selected < 0 ? null : Minecraft.getMinecraft().thePlayer.inventory.mainInventory[selected];
+    }
+
+    private String editHint() {
+        ItemStack stack = sample();
+        if (selected < 0) return "help";
+        if (stack == null || stack.getItem() == GtieMod.configurationTool) return "pick";
+        if (drawn != null && drawn.names.length == StockTargets.LIMIT) {
+            boolean matches = false;
+            for (int mask : drawn.masks) matches |= (mask & 1 << selected) != 0;
+            if (!matches) return "full";
         }
+        if (!NUMBER.matcher(goal.getText())
+            .matches() || Integer.parseInt(goal.getText()) == 0) return "enter";
+        return "save_hint";
+    }
+
+    private boolean edit(int slot, int units) {
+        if (!current() || !sync.request(drawn, slot, units)) return false;
+        waiting = drawn;
+        return change(Step.EDIT);
+    }
+
+    private boolean review() {
+        if (!current()) return false;
+        if (drawn.review.enabled(false)) {
+            if (!sync.order(drawn, false)) return false;
+            waiting = drawn;
+        }
+        return change(Step.REVIEW);
+    }
+
+    private boolean confirm() {
+        if (step != Step.REVIEW || detail >= 0 || !current() || !drawn.review.enabled(true) || !sync.order(drawn, true))
+            return false;
+        waiting = drawn;
+        return change(Step.LIST);
+    }
+
+    private void controls(ModularPanel panel) {
         for (int i = 0; i < StockTargets.LIMIT; i++) {
-            int row = i;
-            if (sync.me) panel
-                .child(TerminalView.label(IKey.dynamic(() -> value(sync, row, 4)), 9, 51 + stride * row, 269, CYAN));
+            int row = i, y = 34 + STRIDE * row;
             panel.child(
-                new ButtonWidget<>().pos(280, 34 + stride * i)
-                    .size(17, 17)
-                    .overlay(IKey.str("x"))
-                    .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.stock.remove")))
-                    .onMousePressed(button -> button == 0 && !value(sync, row, 0).isEmpty() && sync.request(row, 0)));
+                new ButtonWidget<>().pos(6, y)
+                    .height(36)
+                    .width(() -> getArea().w() - (wide() && sync.me ? 165 : 38), Unit.Measure.PIXEL)
+                    .background(IDrawable.NONE)
+                    .hoverBackground((context, x, y1, w, h, theme) -> drawRect(x, y1, 2, h, ACTION))
+                    .setEnabledIf(w -> detail < 0 && drawn != null && row < drawn.names.length)
+                    .tooltipDynamic(t -> {
+                        if (drawn != null && row < drawn.names.length
+                            && Scada.width(drawn.names[row]) > nameWidth(row)) {
+                            t.addLine(IKey.str(drawn.names[row]));
+                        }
+                    })
+                    .tooltipAutoUpdate(true)
+                    .onMousePressed(key -> {
+                        if (key != 0 || !current() || row >= drawn.names.length) return false;
+                        if (goal.isFocused()) getContext().removeFocus();
+                        detail = row;
+                        return true;
+                    }));
+            panel.child(
+                button(() -> "×", this::current, () -> false, () -> edit(row, 0)).right(8)
+                    .top(y + 8)
+                    .size(20, 20)
+                    .setEnabledIf(w -> editingRow(row))
+                    .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.stock.remove"))));
         }
-        panel.child(TerminalView.label(IKey.lang("gtie.stock.help"), 8, 97 + extra, 290, INK));
-        TextFieldWidget goal = new TextFieldWidget().setMaxLength(6)
-            .setPattern(Pattern.compile("[0-9]*"));
-        goal.hintText(I18n.format("gtie.stock.goal"));
-        int[] selected = { -1 };
         for (int i = 0; i < 9; i++) {
             int slot = i;
             panel.child(
-                new ButtonWidget<>().pos(8 + 20 * i, 111 + extra)
-                    .size(19, 18)
-                    .overlay(IKey.dynamic(() -> (selected[0] == slot ? "§a" : "") + (slot + 1)))
-                    .tooltipDynamic(t -> t.addLine(IKey.str(sample(slot))))
-                    .tooltipAutoUpdate(true)
-                    .onMousePressed(button -> {
-                        if (button != 0) return false;
-                        selected[0] = slot;
+                button(
+                    () -> (selected == slot ? "[" + (slot + 1) + "]" : String.valueOf(slot + 1)),
+                    this::current,
+                    () -> false,
+                    () -> {
+                        selected = slot;
                         return true;
-                    }));
+                    }).pos(7 + 20 * i, 194)
+                        .size(19, 19)
+                        .setEnabledIf(w -> editing())
+                        .tooltipDynamic(
+                            t -> t.addLine(
+                                IKey.str(name(Minecraft.getMinecraft().thePlayer.inventory.mainInventory[slot]))))
+                        .tooltipAutoUpdate(true));
         }
+        goal.hintText(tr("goal"))
+            .hintColor(MUTED)
+            .setTextColor(TEXT);
+        goal.background((context, x, y, w, h, theme) -> {
+            drawRect(x, y, w, h, goal.isFocused() ? ACTION : MUTED);
+            drawRect(x + 1, y + 1, w - 2, h - 2, CANVAS);
+        });
         panel.child(
-            goal.pos(191, 111 + extra)
-                .size(49, 18));
+            goal.pos(189, 194)
+                .size(48, 19)
+                .setEnabledIf(w -> editing()));
         panel.child(
-            new ButtonWidget<>().pos(243, 111 + extra)
-                .size(55, 18)
-                .overlay(IKey.lang("gtie.stock.save"))
-                .onMousePressed(button -> {
-                    String text = goal.getText();
-                    return button == 0 && selected[0] >= 0
-                        && NUMBER.matcher(text)
-                            .matches()
-                        && Integer.parseInt(text) > 0
-                        && sync.request(selected[0], Integer.parseInt(text));
-                }));
+            button(
+                () -> tr("save"),
+                () -> current() && editHint().equals("save_hint"),
+                () -> true,
+                () -> edit(selected, Integer.parseInt(goal.getText()))).pos(240, 194)
+                    .widthRelOffset(1, -247)
+                    .height(19)
+                    .setEnabledIf(w -> editing()));
+        panel.child(button(() -> tr("back"), () -> true, () -> false, () -> {
+            if (detail < 0) return change(Step.LIST);
+            detail = -1;
+            return true;
+        }).pos(7, 194)
+            .size(88, 19)
+            .setEnabledIf(w -> detail >= 0 || step == Step.REVIEW));
+        if (!sync.me) return;
         panel.child(
-            TerminalView.label(
-                IKey.dynamic(
-                    () -> selected[0] < 0 ? I18n.format("gtie.stock.choose")
-                        : "[" + (selected[0] + 1) + "] " + sample(selected[0])),
-                8,
-                134 + extra,
-                290,
-                INK));
+            button(() -> tr("back"), () -> true, () -> false, () -> change(Step.LIST)).right(7)
+                .top(152)
+                .size(70, 18)
+                .setEnabledIf(w -> editing()));
         panel.child(
-            TerminalView.label(
-                sync.me ? IKey.dynamic(() -> cpu(sync)) : IKey.lang("gtie.stock.local"),
-                8,
-                154 + extra,
-                sync.me ? 94 : 290,
-                INK));
+            button(
+                () -> tr("edit"),
+                this::current,
+                () -> drawn != null && drawn.names.length == 0,
+                () -> change(Step.EDIT)).pos(7, 194)
+                    .size(112, 19)
+                    .setEnabledIf(w -> step == Step.LIST && detail < 0));
+        panel.child(
+            button(
+                this::reviewLabel,
+                () -> current() && drawn.names.length > 0,
+                () -> drawn != null && (drawn.review.enabled(false) || drawn.review.enabled(true)),
+                this::review).right(7)
+                    .top(194)
+                    .size(164, 19)
+                    .setEnabledIf(w -> step == Step.LIST && detail < 0));
+        // Deliberately different hit boxes: a second click on review cannot approve an order.
+        panel.child(
+            button(this::confirmLabel, () -> current() && drawn.review.enabled(true), () -> true, this::confirm)
+                .right(7)
+                .top(151)
+                .size(164, 20)
+                .setEnabledIf(w -> step == Step.REVIEW && detail < 0));
+    }
+
+    private String confirmLabel() {
+        if (drawn == null) return tr("offline");
+        if (waiting != null) return tr("refresh");
+        if (!drawn.review.enabled(true)) return tr(drawn.review.calculating ? "state.calculating" : "no_ready");
+        return tr("confirm", drawn.review.total());
+    }
+
+    private String reviewLabel() {
+        if (drawn == null || drawn.names.length == 0) return tr("order");
+        StockReview review = drawn.review;
+        String label = tr(review.enabled(false) ? "plan" : "order");
+        return review.total() > 0 ? label + "  ·  " + review.total() : label;
+    }
+
+    private int rowEnd() {
+        if (step == Step.EDIT) return getArea().w() - 32;
+        return getArea().w() - (wide() && sync.me ? 159 : 8);
+    }
+
+    @Override
+    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        drawn = sync.visible();
+        if (waiting != null && (drawn == null || drawn.revision != waiting.revision || !waiting.fresh()))
+            waiting = null;
+        int w = getArea().w();
+        String source = tr(sync.me ? "drive" : "chest");
+        String status = tr(drawn == null ? "offline" : "online");
+        if (drawn != null) source += "   " + drawn.x + "  " + drawn.y + "  " + drawn.z;
+        text(fit(source, w - 46 - Scada.width(status)), 8, 8, TEXT);
+        alignRight(status, w - 28, 8, drawn == null ? BLOCKED : GOOD);
+        drawRect(7, 21, w - 14, 1, RULE);
+        if (drawn == null) {
+            text(tr("unread"), 10, 43, WARN);
+            wrapped(tr(sync.me ? "denied" : "unknown"), 10, 61, w - 20, MUTED);
+            return;
+        }
+        if (detail >= drawn.names.length) detail = -1;
+        if (detail >= 0) {
+            details(w);
+            return;
+        }
+        StockReview review = drawn.review;
+        if (review.rows.length == 0) {
+            text(tr("empty"), 11, 46, TEXT);
+            wrapped(tr("start"), 11, 65, w - 22, MUTED);
+            text(tr("limit"), 11, 112, ACTION);
+        } else {
+            text(tr(step == Step.REVIEW && !wide() ? "order" : "sample"), 9, 25, MUTED);
+            alignRight(tr("held") + " / " + tr("goal"), rowEnd() - 4, 25, MUTED);
+            for (int i = 0; i < review.rows.length; i++) row(context, i);
+            if (wide() && sync.me && !editing()) summary(w);
+        }
+        drawRect(7, 148, w - 14, 1, RULE);
+        if (editing()) {
+            String picked = selected < 0 ? tr("choose") : "[" + (selected + 1) + "] " + name(sample());
+            text(fit(picked, w - (sync.me ? 90 : 16)), 8, 157, TEXT);
+            wrapped(tr(editHint()), 8, 175, w - 16, MUTED);
+        } else if (review.rows.length > 0) {
+            boolean quoted = review.ready > 0;
+            String total = tr(quoted ? "ready" : "estimate") + "  " + review.total();
+            text(total, 8, 156, quoted ? GOOD : TEXT);
+            if (step == Step.LIST)
+                alignRight(tr(review.freeCpu ? "cpu_free" : "cpu_busy"), w - 8, 156, review.freeCpu ? MUTED : WARN);
+            String hint = step == Step.REVIEW && review.enabled(false) ? "replan" : review.advice();
+            wrapped(tr(waiting == null ? hint : "refresh"), 8, 173, w - 16, MUTED);
+            if (step == Step.REVIEW)
+                alignRight(tr(review.freeCpu ? "cpu_free" : "cpu_busy"), w - 8, 199, review.freeCpu ? MUTED : WARN);
+        }
+    }
+
+    private static void wrapped(String message, int x, int y, int w, int color) {
+        List<String> lines = font().listFormattedStringToWidth(message, w);
+        for (String line : lines) {
+            text(line, x, y, color);
+            y += 10;
+        }
+    }
+
+    private String count(int index) {
+        Row row = drawn.review.rows[index];
+        return amount(row.plan.held) + " / " + row.goal;
+    }
+
+    private int nameWidth(int index) {
+        return rowEnd() - 4 - 32 - 6 - Scada.width(count(index));
+    }
+
+    private void row(ModularGuiContext context, int index) {
+        Row row = drawn.review.rows[index];
+        int y = 34 + STRIDE * index, end = rowEnd() - 4;
+        int start = 32;
+        if (drawn.icons[index] != null) {
+            GuiDraw.drawItem(drawn.icons[index], 10, y + 8, 16, 16, context.getCurrentDrawingZ());
+        } else text("*", 14, y + 12, MUTED);
+        alignRight(count(index), end, y + 3, TEXT);
+        text(fit(drawn.names[index], nameWidth(index)), start, y + 3, TEXT);
+        int width = end - start;
+        int held = row.heldWidth(width), covered = row.coveredWidth(width);
+        if (held >= 0) {
+            drawRect(start, y + 15, width, 4, RULE);
+            if (held > 0) drawRect(start, y + 15, held, 4, ACTION);
+            for (int pos = held; pos < covered; pos += 5)
+                drawRect(start + pos, y + 15, Math.min(3, covered - pos), 4, INCOMING);
+        }
+        String shortage = tr("gap") + " " + amount(row.missing);
+        int color = row.missing < 0 ? BLOCKED : row.missing > 0 ? WARN : GOOD;
+        if (step == Step.REVIEW && !wide()) {
+            String item = result(row);
+            alignRight(item, end, y + 23, tint(row));
+            text(fit(remedy(row), width - Scada.width(item) - 6), start, y + 23, MUTED);
+        } else {
+            alignRight(shortage, end, y + 23, color);
+            if (sync.me) {
+                String incoming = tr("inbound") + " " + amount(row.plan.incoming);
+                String state = tr(row.status());
+                if (Scada.width(incoming + "   " + state + "   " + shortage) <= width) incoming += "   " + state;
+                text(incoming, start, y + 23, row.plan.incoming < 0 ? BLOCKED : INCOMING);
+            } else text(tr("chest_only"), start, y + 23, MUTED);
+        }
+        drawRect(8, y + 36, end - 8, 1, RULE);
+    }
+
+    private static String remedy(Row row) {
+        return row.remedy()
+            .equals("batch") ? tr("batch", row.plan.batch, amount(row.rounded)) : tr(row.remedy());
+    }
+
+    private String result(Row row) {
+        long units = row.units(drawn.review.ready > 0);
+        return units > 0 ? "+" + units : tr(row.status());
+    }
+
+    private static int tint(Row row) {
+        if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
+        if (row.line == Line.CHECK) return BLOCKED;
+        if (row.missing == 0) return GOOD;
+        return row.units(false) > 0 || row.line == Line.READY ? ACTION : BLOCKED;
+    }
+
+    private void summary(int w) {
+        int x = w - 149, end = w - 12;
+        drawRect(x - 5, 24, end - x + 10, 122, SURFACE);
+        text(tr("order"), x, 28, MUTED);
+        alignRight("Σ " + drawn.review.total(), end, 28, ACTION);
+        for (int i = 0; i < drawn.names.length; i++) {
+            Row row = drawn.review.rows[i];
+            int y = 44 + 34 * i;
+            String result = result(row);
+            text(fit(drawn.names[i], end - x - Scada.width(result) - 5), x, y, TEXT);
+            alignRight(result, end, y, tint(row));
+            wrapped(remedy(row), x, y + 11, end - x, MUTED);
+        }
+    }
+
+    private void details(int w) {
+        Row row = drawn.review.rows[detail];
+        wrapped(drawn.names[detail], 9, 30, w - 18, TEXT);
+        metric("held", row.plan.held, 70, w);
+        metric("goal", row.goal, 83, w);
+        metric("gap", row.missing, 96, w);
         if (sync.me) {
-            panel.child(orderButton(sync, false, 106, 77));
-            panel.child(orderButton(sync, true, 186, 112));
-        }
+            metric("inbound", row.plan.incoming, 109, w);
+            metric("lot", row.plan.batch, 122, w);
+            metric("rounded", row.rounded, 135, w);
+            text(tr(row.status()), 9, 151, tint(row));
+            wrapped(remedy(row), 9, 165, w - 18, MUTED);
+        } else wrapped(tr("local"), 9, 126, w - 18, MUTED);
+        alignRight(tr("choose"), w - 9, 199, MUTED);
     }
 
-    private static ButtonWidget<?> orderButton(Sync sync, boolean confirm, int x, int width) {
-        return new ButtonWidget<>().pos(x, 191)
-            .size(width, 18)
-            .overlay(IKey.dynamic(() -> {
-                Page page = sync.visible();
-                String color = page != null && page.enabled(confirm) ? "§0" : "§8";
-                return color + (confirm ? I18n.format("gtie.stock.confirm", page == null ? 0 : page.ready)
-                    : I18n.format("gtie.stock.plan"));
-            }))
-            .onMousePressed(button -> button == 0 && sync.order(confirm));
-    }
-
-    private static String cpu(Sync sync) {
-        Page page = sync.visible();
-        return page == null ? "" : I18n.format(page.freeCpu ? "gtie.stock.cpu_free" : "gtie.stock.cpu_busy");
-    }
-
-    private static String sample(int slot) {
-        return name(Minecraft.getMinecraft().thePlayer.inventory.mainInventory[slot]);
+    private static void metric(String key, long value, int y, int w) {
+        text(tr(key), 9, y, MUTED);
+        alignRight(amount(value), w - 9, y, TEXT);
     }
 }

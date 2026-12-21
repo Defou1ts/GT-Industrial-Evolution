@@ -350,17 +350,20 @@ final class StockUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        boolean order(boolean confirm) {
+        boolean order(StockView.Page shown, boolean confirm) {
             StockView.Page current = visible();
-            if (!me || current == null || !isValid() || !current.enabled(confirm)) return false;
+            if (!me || current == null
+                || !isValid()
+                || current.revision != shown.revision
+                || !current.review.enabled(confirm)) return false;
             syncToServer(confirm ? CONFIRM : PLAN, buf -> buf.writeLong(current.revision));
             return true;
         }
 
         @SideOnly(Side.CLIENT)
-        boolean request(int slot, int goal) {
+        boolean request(StockView.Page shown, int slot, int goal) {
             StockView.Page current = visible();
-            if (current == null || !isValid()) return false;
+            if (current == null || current.revision != shown.revision || !isValid()) return false;
             syncToServer(EDIT, buf -> {
                 buf.writeLong(current.revision);
                 buf.writeByte(slot);

@@ -1,0 +1,105 @@
+package com.gtie.forge;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import com.gtie.forge.StockReview.Row;
+import com.gtie.forge.StockUI.Line;
+
+public class StockReviewTest {
+
+    private static Row plates(Line line, int batch) {
+        return new Row(new StockPlan(80, 16, batch), 128, line);
+    }
+
+    @Test
+    public void onlyReadyRowsContributeToConfirmation() {
+        StockReview page = new StockReview(3, true);
+        Row plate = plates(Line.READY, 1);
+        assertTrue(page.add(0, plate));
+        assertTrue(page.add(1, new Row(new StockPlan(24, 0, 1), 64, Line.READY)));
+        Row circuit = new Row(new StockPlan(12, 0, 0), 16, Line.NONE);
+        assertTrue(page.add(2, circuit));
+        assertEquals(72, page.total());
+        assertEquals(2, page.ready);
+        assertTrue(page.enabled(true));
+        assertFalse(page.enabled(false));
+        assertEquals(32, plate.missing);
+        assertEquals(4, circuit.missing);
+        assertEquals("add_pattern", circuit.remedy());
+        assertEquals(80, plate.heldWidth(128));
+        assertEquals(96, plate.coveredWidth(128));
+    }
+
+    @Test
+    public void forecastsAndRoundingDoNotAuthorizeSubmission() {
+        StockReview forecast = new StockReview(1, true);
+        assertTrue(forecast.add(0, plates(Line.AVAILABLE, 6)));
+        assertEquals(36, forecast.total());
+        assertTrue(forecast.enabled(false));
+        assertFalse(forecast.enabled(true));
+        StockReview mixed = new StockReview(2, true);
+        assertTrue(mixed.add(0, plates(Line.READY, 6)));
+        assertTrue(mixed.add(1, plates(Line.NO_CPU, 6)));
+        assertEquals(36, mixed.total());
+        assertEquals("wait_cpu", mixed.rows[1].remedy());
+        assertFalse(mixed.add(1, plates(Line.CALCULATING, 6)));
+        assertFalse(new StockReview(1, false).add(0, plates(Line.READY, 6)));
+        assertFalse(new StockReview(1, true).add(0, plates(Line.READY, 0)));
+    }
+
+    @Test
+    public void unavailableAndInFlightAreNotEmptyOrDelivered() {
+        Row unknown = new Row(new StockPlan(-1, 0, 1), 128, Line.NONE);
+        assertEquals(-1, unknown.heldWidth(200));
+        assertEquals(-1, unknown.coveredWidth(200));
+        assertEquals("unread", unknown.status());
+        Row huge = new Row(new StockPlan(Long.MAX_VALUE, Long.MAX_VALUE, 1), 999999, Line.NONE);
+        assertEquals(200, huge.heldWidth(200));
+        assertEquals(200, huge.coveredWidth(200));
+        Row inbound = new Row(new StockPlan(80, Long.MAX_VALUE, 1), 128, Line.TRACKED);
+        assertEquals(80, inbound.heldWidth(128));
+        assertEquals(128, inbound.coveredWidth(128));
+        assertEquals("state.tracked", inbound.status());
+        assertEquals("wait_job", inbound.remedy());
+        for (Line state : new Line[] { Line.CHANGED, Line.TRACKED, Line.CALCULATING, Line.MISSING, Line.CHECK,
+            Line.NO_CPU, Line.REJECTED }) {
+            StockReview page = new StockReview(1, false);
+            assertTrue(page.add(0, plates(state, 1)));
+            assertEquals(0, page.total());
+            assertFalse(page.enabled(true));
+            assertFalse(page.enabled(false));
+        }
+    }
+
+    @Test
+    public void emptyAndChangedListsCannotSpendAnOldQuote() {
+        StockReview empty = new StockReview(0, true);
+        assertEquals(0, empty.total());
+        assertFalse(empty.enabled(true));
+        assertFalse(empty.enabled(false));
+        StockReview changed = new StockReview(1, true);
+        assertTrue(changed.add(0, plates(Line.CHANGED, 1)));
+        assertTrue(changed.enabled(false));
+        assertFalse(changed.enabled(true));
+        assertEquals("retry_job", changed.advice());
+        Row withdrawn = new Row(new StockPlan(116, 0, 0), 128, Line.FILLED);
+        assertEquals("no_pattern", withdrawn.status());
+        assertEquals("add_pattern", withdrawn.remedy());
+    }
+
+    @Test
+    public void totalCountsItemsEvenAtTheThreeTargetLimit() {
+        StockReview page = new StockReview(3, true);
+        for (int i = 0; i < 3; i++) assertTrue(page.add(i, new Row(new StockPlan(0, 0, 1), 999999, Line.READY)));
+        assertEquals(2999997, page.total());
+        assertTrue(page.enabled(true));
+        Row tooMuch = new Row(new StockPlan(0, 0, 2), 999999, Line.CHECK);
+        assertEquals(1000000, tooMuch.rounded);
+        assertFalse(tooMuch.eligible());
+        assertEquals(0, tooMuch.units(true));
+    }
+}

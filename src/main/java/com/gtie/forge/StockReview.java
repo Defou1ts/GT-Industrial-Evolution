@@ -1,0 +1,132 @@
+package com.gtie.forge;
+
+import com.gtie.forge.StockUI.Line;
+
+/** Client projection of one server snapshot. A forecast is never a ready order. */
+final class StockReview {
+
+    static final class Row {
+
+        final StockPlan plan;
+        final int goal;
+        final Line line;
+        final long missing, rounded;
+
+        Row(StockPlan plan, int goal, Line line) {
+            this.plan = plan;
+            this.goal = goal;
+            this.line = line;
+            missing = plan.shortage(goal);
+            rounded = plan.rounded(goal);
+        }
+
+        boolean eligible() {
+            return rounded > 0 && rounded <= StockTargets.MAX_GOAL;
+        }
+
+        long units(boolean quoted) {
+            if (!eligible()) return 0;
+            if (quoted) return line == Line.READY ? rounded : 0;
+            return line == Line.AVAILABLE ? rounded : 0;
+        }
+
+        int heldWidth(int width) {
+            return plan.held < 0 ? -1 : (int) (Math.min(goal, plan.held) * width / goal);
+        }
+
+        int coveredWidth(int width) {
+            return missing < 0 ? -1 : (int) ((goal - missing) * width / goal);
+        }
+
+        String status() {
+            switch (line) {
+                case TRACKED:
+                    return "state.tracked";
+                case CHECK:
+                    return "state.check";
+                case MISSING:
+                    return "state.missing";
+                case REJECTED:
+                    return "state.rejected";
+                case CALCULATING:
+                    return "state.calculating";
+                case CHANGED:
+                    return "state.changed";
+                case NO_CPU:
+                    return "state.no_cpu";
+                case READY:
+                    return "state.ready";
+                default:
+                    if (missing < 0) return "unread";
+                    if (missing == 0) return plan.held >= goal ? "state.filled" : "inbound";
+                    if (plan.batch == 0) return "no_pattern";
+                    return eligible() ? "state.available" : "no_batch";
+            }
+        }
+
+        String remedy() {
+            switch (line) {
+                case CHECK:
+                    return "check_job";
+                case TRACKED:
+                    return "wait_job";
+                case MISSING:
+                    return "check_inputs";
+                case REJECTED:
+                case CHANGED:
+                    return "retry_job";
+                case NO_CPU:
+                    return "wait_cpu";
+                case CALCULATING:
+                    return "wait_plan";
+                default:
+                    if (missing < 0) return "check_me";
+                    if (missing == 0) return plan.held < goal ? "wait_job" : "covered";
+                    if (plan.batch == 0) return "add_pattern";
+                    return eligible() ? "batch" : "check_batch";
+            }
+        }
+    }
+
+    final Row[] rows;
+    final boolean freeCpu;
+    int ready;
+    private boolean canPlan;
+    boolean calculating;
+
+    StockReview(int count, boolean freeCpu) {
+        this.rows = new Row[count];
+        this.freeCpu = freeCpu;
+    }
+
+    boolean add(int index, Row row) {
+        rows[index] = row;
+        if (row.line == Line.READY) {
+            if (!freeCpu || !row.eligible()) return false;
+            ready++;
+        }
+        canPlan |= row.line.canPlan() && row.eligible();
+        calculating |= row.line == Line.CALCULATING;
+        return !calculating || ready == 0;
+    }
+
+    boolean enabled(boolean confirm) {
+        return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
+    }
+
+    long total() {
+        long total = 0;
+        for (Row row : rows) total += row.units(ready > 0);
+        return total;
+    }
+
+    String advice() {
+        if (calculating) return "wait_plan";
+        if (ready > 0) return "review_ready";
+        for (Row row : rows) if (row.line == Line.TRACKED) return "wait_job";
+        if (total() > 0 && freeCpu) return "preview";
+        for (Row row : rows) if (!row.remedy()
+            .equals("covered")) return row.remedy();
+        return "covered";
+    }
+}
