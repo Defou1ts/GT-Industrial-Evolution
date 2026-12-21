@@ -299,10 +299,11 @@ final class TerminalView {
                     .textAlign(Alignment.CenterRight));
         }
         panel.child(label(IKey.dynamic(() -> message(sync)), 10, 120, 290, TEXT).textAlign(Alignment.Center));
-        panel.child(label(IKey.dynamic(() -> page(sync.display())), 36, 218, 151, TEXT).textAlign(Alignment.Center));
+        // At 320 x 240, NEI places two buttons over the first 39 pixels of the footer.
+        panel.child(label(IKey.dynamic(() -> page(sync.display())), 66, 218, 138, TEXT).textAlign(Alignment.Center));
         panel.child(
-            secondary().pos(6, 215)
-                .size(26, 16)
+            secondary().pos(44, 215)
+                .size(20, 16)
                 .overlay(
                     IKey.str("<")
                         .color(Scada.TEXT))
@@ -325,15 +326,15 @@ final class TerminalView {
             power.open = true;
             return true;
         })
-            .pos(191, 215)
-            .size(83, 16)
+            .pos(208, 215)
+            .size(66, 16)
             .setEnabledIf(w -> !power.open));
         panel.child(Scada.button(() -> I18n.format("gtie.supply_mv.back"), () -> true, () -> true, () -> {
             power.open = false;
             return true;
         })
-            .pos(10, 212)
-            .size(290, 18)
+            .pos(44, 212)
+            .size(222, 18)
             .setEnabledIf(w -> power.open));
         panel.child(ButtonWidget.panelCloseButton());
     }
