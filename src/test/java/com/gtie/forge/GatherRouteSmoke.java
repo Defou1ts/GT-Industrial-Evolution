@@ -148,6 +148,131 @@ final class GatherRouteSmoke {
         require(intact(), "no partial debit");
     }
 
+    private Selection goals(BufferRoute route, int machine) {
+        BufferOffer offer = route.preview();
+        return Selection
+            .supply(offer.rows.get(0), machine, machine == 0 ? 1 : 10, offer.branchRows.get(0), machine == 0 ? 10 : 1);
+    }
+
+    private Selection requestGoals(BufferOffer page) {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int size = buf.writerIndex();
+            BufferOffer copy = BufferOffer.read(buf, owner.dimension);
+            require(
+                size < 16384 && copy != null && copy.gatherMachine(copy.rows.get(0), copy.branchRows.get(0)) == 0,
+                "two source recipe tables");
+            buf.setIndex(0, size - 1);
+            require(BufferOffer.read(buf, owner.dimension) == null, "truncated second quote");
+            buf.setIndex(0, size);
+            buf.writeByte(1);
+            require(BufferOffer.read(buf, owner.dimension) == null, "trailing recipe");
+            buf.clear();
+            buf.writeLong(43)
+                .writeByte(0)
+                .writeByte(0)
+                .writeByte(1)
+                .writeByte(0)
+                .writeByte(10);
+            require(
+                page.request(7, 43, buf) == null && page.request(11, 42, buf) == null,
+                "wrong command or stale revision");
+            buf.setIndex(0, 12);
+            require(page.request(11, 43, buf) == null, "missing second target");
+            buf.setIndex(0, 13);
+            buf.writeByte(9);
+            require(page.request(11, 43, buf) == null, "no injected debit");
+            for (int[] edit : new int[][] { { 8, 1 }, { 9, 2 }, { 10, 0 }, { 10, 2 }, { 11, 1 }, { 12, 29 } }) {
+                buf.setIndex(0, 13);
+                int original = buf.getUnsignedByte(edit[0]);
+                buf.setByte(edit[0], edit[1]);
+                require(page.request(11, 43, buf) == null, "bad source, machine or quantity");
+                buf.setByte(edit[0], original);
+            }
+            buf.setIndex(0, 13);
+            return page.request(11, 43, buf);
+        } finally {
+            buf.release();
+        }
+    }
+
+    private void checkGoals() {
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        try {
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+            BufferRoute route = open();
+            Selection order = requestGoals(route.preview());
+            require(order != null && order.count == 1 && order.extra == 2, "two shortfalls");
+            BufferRoute denied = open();
+            Selection proposal = goals(denied, 0);
+            east.setOwnerUuid(UUID.randomUUID());
+            try {
+                require(!denied.confirm(proposal), "lost second source rights");
+            } finally {
+                east.setOwnerUuid(owner.getUniqueID());
+            }
+            for (BaseMetaTileEntity source : new BaseMetaTileEntity[] { north, east }) {
+                BufferRoute stale = open();
+                proposal = goals(stale, 0);
+                ItemStack stack = source.getStackInSlot(0);
+                stack.stackSize--;
+                require(!stale.confirm(proposal), "changed source cancels both");
+                stack.stackSize++;
+            }
+            require(
+                count(north, null) == 2 && count(east, null) == 6 && count(inlet, null) == 2,
+                "failed approval kept all balances");
+            require(
+                route.confirm(order) && !route.confirm(order)
+                    && count(north, plates) == 1
+                    && count(east, wires) == 4
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 3,
+                "one collection from equal slot indices");
+            FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+            receiver.transfer = FabricationUI.INSTANCE.takeTransfer(owner);
+            FabricationPlan plan = receiver.openingPreview()
+                .goalRoute();
+            require(
+                plan != null && plan.target(0) == 1
+                    && plan.target(1) == 10
+                    && plan.select(1, 3)
+                        .inputs() == 5
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "both goals carried once");
+            BufferRoute enough = open();
+            require(!enough.confirm(goals(enough, 0)), "no repeat when both supplied");
+            // Exchange the producers. The wire is now fully supplied and stays untouched.
+            north.setInventorySlotContents(0, wires.copy());
+            east.setInventorySlotContents(0, plates.copy());
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            BufferRoute reverse = open();
+            proposal = goals(reverse, 1);
+            require(
+                proposal.count == 0 && proposal.extra == 1
+                    && reverse.confirm(proposal)
+                    && count(north, wires) == 6
+                    && count(east, plates) == 1
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 3,
+                "reverse with one covered");
+            require(FabricationUI.INSTANCE.takeTransfer(owner) != null, "reverse proposal");
+            require(bender.getStoredEU() == 0 && mill.getStoredEU() == 0, "no implicit load");
+        } finally {
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+        }
+        require(intact(), "fixture restored");
+        System.out.println("GTIE PASS: M1x two sources, 1+2, reverse, covered, stale, denied, malformed and replay");
+    }
+
     private void send() {
         BufferRoute route = open();
         BufferOffer page = route.preview();
@@ -201,6 +326,7 @@ final class GatherRouteSmoke {
         if (sent || !intact()) return;
         sent = true;
         checkDenied();
+        checkGoals();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3

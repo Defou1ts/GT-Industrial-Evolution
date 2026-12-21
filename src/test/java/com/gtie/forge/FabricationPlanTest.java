@@ -36,6 +36,8 @@ public final class FabricationPlanTest {
                 assertNull(empty.request(9, 0, buf));
                 buf.readerIndex(0);
                 assertNull(empty.request(10, 0, buf));
+                buf.readerIndex(0);
+                assertNull(empty.request(11, 0, buf));
             }
             for (int n : new int[] { 0, 1, 27, 28, 249, 250, 251, 252, 253, 255 }) {
                 buf.clear();
@@ -75,7 +77,7 @@ public final class FabricationPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             for (int size = 0; size <= 13; size++) {
-                for (int id = 1; id <= 10; id++) {
+                for (int id = 1; id <= 11; id++) {
                     buf.clear();
                     buf.writeZero(size);
                     assertNull(split.request(id, 0, buf));

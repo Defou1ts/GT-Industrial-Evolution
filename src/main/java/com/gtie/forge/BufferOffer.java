@@ -12,6 +12,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
+    private static final int GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
@@ -133,6 +134,21 @@ final class BufferOffer {
 
     boolean gathering() {
         return firstSource != null;
+    }
+
+    // Rows from the two physical buffers may have the same slot number.
+    boolean canGather(Row first, Row second, int machine) {
+        return gathering() && machine >= 0
+            && machine < 2
+            && rows.contains(first)
+            && branchRows.contains(second)
+            && secondSlot(first, second) >= 0
+            && first.recipes[machine] != null
+            && second.recipes[1 - machine] != null;
+    }
+
+    int gatherMachine(Row first, Row second) {
+        return canGather(first, second, 0) ? 0 : canGather(first, second, 1) ? 1 : -1;
     }
 
     boolean splitsStack(Selection selection) {
@@ -332,12 +348,13 @@ final class BufferOffer {
     }
 
     private boolean fitsJoint(Selection order) {
-        if (branch != null || order.machine > 1
+        if (gathering()) {
+            if (!canGather(order.row, order.second, order.machine)) return false;
+        } else if (branch != null || order.machine > 1
             || !order.row.inletOnly() && !rows.contains(order.row)
             || !order.second.inletOnly() && !rows.contains(order.second)
-            || secondSlot(order.row, order.second) < 0
-            || order.count < 0
-            || order.extra < 0
+            || secondSlot(order.row, order.second) < 0) return false;
+        if (order.count < 0 || order.extra < 0
             || order.total() > BATCH
             || order.count > order.row.limit()
             || order.extra > order.second.limit()) return false;
@@ -388,13 +405,15 @@ final class BufferOffer {
             return accepts(order) ? order : null;
         }
         // Two distinct rows, opposite machines. Both quantities come from the server's original quote.
-        if (id == 7) {
-            if (branch != null || packet.readableBytes() != 13 || packet.readLong() != revision) return null;
+        if (id == 7 || id == 11) {
+            if ((id == 7 ? branch != null : !gathering()) || packet.readableBytes() != 13
+                || packet.readLong() != revision) return null;
+            List<Row> partners = id == 7 ? rows : branchRows;
             int first = packet.readUnsignedByte(), machine = packet.readUnsignedByte(),
                 wanted = packet.readUnsignedByte();
             int second = packet.readUnsignedByte(), otherWanted = packet.readUnsignedByte();
-            if (machine > 1 || first >= rows.size() || second >= rows.size()) return null;
-            Selection order = Selection.supply(rows.get(first), machine, wanted, rows.get(second), otherWanted);
+            if (machine > 1 || first >= rows.size() || second >= partners.size()) return null;
+            Selection order = Selection.supply(rows.get(first), machine, wanted, partners.get(second), otherWanted);
             return accepts(order) ? order : null;
         }
         // Single debit. ID 6 names a machine and goal, ID 8 names two goals in Bender/Wiremill order.
@@ -430,7 +449,11 @@ final class BufferOffer {
     }
 
     boolean hasRecipes() {
-        if (branch == null) for (Row row : rows) if (row.firstMachine() >= 0) return true;
+        return branch == null && hasRecipes(rows);
+    }
+
+    private static boolean hasRecipes(List<Row> options) {
+        for (Row row : options) if (row.firstMachine() >= 0) return true;
         return false;
     }
 
@@ -456,18 +479,13 @@ final class BufferOffer {
             .writeInt(branch.z);
         writeRows(packet, rows);
         if (branch != null) writeRows(packet, branchRows);
-        if (hasRecipes()) for (Row row : rows) {
-            for (FabricationPlan recipe : row.recipes) {
-                packet.writeBoolean(recipe != null);
-                if (recipe != null) writeRecipe(packet, recipe);
-            }
+        if (gathering() && hasRecipes(rows) && hasRecipes(branchRows)) {
+            packet.writeByte(GATHER_RECIPES);
+            for (Row row : rows) writeRecipes(packet, row);
+            for (Row row : branchRows) writeRecipes(packet, row);
         }
-        if (held != null) {
-            for (FabricationPlan recipe : held.recipes) {
-                packet.writeBoolean(recipe != null);
-                if (recipe != null) writeRecipe(packet, recipe);
-            }
-        }
+        if (hasRecipes()) for (Row row : rows) writeRecipes(packet, row);
+        if (held != null) writeRecipes(packet, held);
         if (preset != null) {
             if (usesInletStock()) {
                 int held = preset.row.inletOnly() ? 0 : 1;
@@ -480,6 +498,13 @@ final class BufferOffer {
             }
             packet.writeByte(preset.cycles(0))
                 .writeByte(preset.cycles(1));
+        }
+    }
+
+    private static void writeRecipes(PacketBuffer packet, Row row) {
+        for (FabricationPlan recipe : row.recipes) {
+            packet.writeBoolean(recipe != null);
+            if (recipe != null) writeRecipe(packet, recipe);
         }
     }
 
@@ -514,8 +539,8 @@ final class BufferOffer {
         return true;
     }
 
-    private boolean readRecipes(PacketBuffer packet, boolean outlets) {
-        for (Row row : rows) {
+    private boolean readRecipes(PacketBuffer packet, List<Row> options, boolean outlets) {
+        for (Row row : options) {
             for (int i = 0; i < 2; i++) {
                 int flag = packet.readUnsignedByte();
                 if (flag == 0) continue;
@@ -527,7 +552,7 @@ final class BufferOffer {
                 row.recipes[i] = plan;
             }
         }
-        return hasRecipes();
+        return hasRecipes(options);
     }
 
     private FabricationPlan readRecipe(PacketBuffer packet, int lane, boolean outlets) {
@@ -606,7 +631,7 @@ final class BufferOffer {
                 || length == WITH_PAIRED_PRESET) && branch == null) {
                 page.singleStack = length == WITH_SHARED || length == WITH_PRESET;
                 if (!readRows(packet, packet.readUnsignedByte(), page.rows)
-                    || !page.readRecipes(packet, length != WITH_RECIPES)) return null;
+                    || !page.readRecipes(packet, page.rows, length != WITH_RECIPES)) return null;
                 if (withHeld && !page.readHeld(packet)) return null;
                 if (length == WITH_INLET_PRESET) {
                     if (!page.readInletPreset(packet)) return null;
@@ -632,6 +657,10 @@ final class BufferOffer {
                     if (same != null && !ItemStack.areItemStacksEqual(row.stack, same.stack)) return null;
                 }
                 if (page.suggested() == null) return null;
+                if (page.gathering() && packet.isReadable()) {
+                    if (packet.readUnsignedByte() != GATHER_RECIPES || !page.readRecipes(packet, page.rows, true)
+                        || !page.readRecipes(packet, page.branchRows, true)) return null;
+                }
             }
             return packet.isReadable() ? null : page;
         } catch (IndexOutOfBoundsException | IllegalArgumentException malformed) {

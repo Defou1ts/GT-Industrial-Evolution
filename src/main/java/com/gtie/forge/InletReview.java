@@ -15,13 +15,14 @@ import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.BufferOffer.Row;
 import com.gtie.forge.BufferOffer.Selection;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Two output targets with just one transferable material. The other stack belongs to the inlet. */
+/** Two output targets with a covered ingredient or two separate source buffers. */
 @SideOnly(Side.CLIENT)
 final class InletReview extends ParentWidget<InletReview> {
 
@@ -35,11 +36,13 @@ final class InletReview extends ParentWidget<InletReview> {
     InletReview(BufferOffer page, BufferRouteUI.Sync sync) {
         this.page = page;
         if (page.usesInletStock()) showPreset();
+        else if (page.gathering() && page.rows.size() == 1 && page.branchRows.size() == 1)
+            begin(page.rows.get(0), page.branchRows.get(0));
         size(308, 209);
         setEnabledIf(w -> open);
         child(
             button(
-                () -> editing ? plain("gtie.supply.back")
+                () -> editing ? (page.gathering() ? tr("manual") : plain("gtie.supply.back"))
                     : order == page.preset ? tr("manual") : plain("gtie.batch.edit"),
                 () -> open,
                 () -> false,
@@ -59,11 +62,11 @@ final class InletReview extends ParentWidget<InletReview> {
         child(
             button(
                 () -> plain("gtie.pair.swap"),
-                () -> open && editing,
+                () -> open && editing && canSwap(),
                 () -> false,
-                () -> assign(order.row, 1 - order.machine)).pos(8, 180)
+                () -> assign(order.row, order.second, 1 - order.machine)).pos(8, 180)
                     .size(96, 20)
-                    .setEnabledIf(w -> editing && page.canUseHeld(order.row, 1 - order.machine)));
+                    .setEnabledIf(w -> editing && canSwap()));
         child(
             button(
                 () -> ready() ? tr("move") + " " + order.total() : tr("covered"),
@@ -79,6 +82,10 @@ final class InletReview extends ParentWidget<InletReview> {
                     .size(186, 56)
                     .tooltipDynamic(t -> {
                         Row row = row(lane);
+                        if (page.gathering()) {
+                            Pos pos = origin(row);
+                            t.addLine(IKey.lang("gtie.gather.source", pos.x, pos.y, pos.z));
+                        }
                         t.addLine(IKey.str(name(row.stack)));
                         t.addLine(IKey.str(name(row.recipes[lane].lanes[lane].forecast)));
                     }));
@@ -100,23 +107,43 @@ final class InletReview extends ParentWidget<InletReview> {
     }
 
     boolean begin(Row source) {
-        return assign(source, page.withHeld(source));
+        return assign(source, page.held(), page.withHeld(source));
     }
 
-    private boolean assign(Row source, int machine) {
-        if (!page.canUseHeld(source, machine)) return false;
-        for (TextFieldWidget field : goals) {
+    boolean begin(Row first, Row second) {
+        return assign(first, second, page.gatherMachine(first, second));
+    }
+
+    private boolean canSwap() {
+        return page.gathering() ? page.canGather(order.row, order.second, 1 - order.machine)
+            : page.canUseHeld(order.row, 1 - order.machine);
+    }
+
+    private boolean assign(Row source, Row second, int machine) {
+        if (machine < 0) return false;
+        if (order != null) for (TextFieldWidget field : goals) {
             field.getStringValue()
                 .setStringValue("");
             field.setText("");
         }
-        order = Selection.supply(source, machine, 0, page.held(), 0);
+        order = Selection.supply(source, machine, 0, second, 0);
         editing = open = true;
         return true;
     }
 
     private Row row(int lane) {
         return order.machine == lane ? order.row : order.second;
+    }
+
+    private Pos origin(Row source) {
+        return source == order.row ? page.firstSource : page.branch;
+    }
+
+    private String sourceLabel(Row row) {
+        if (!page.gathering()) return row.inletOnly() ? tr("chest") : tr("total");
+        Pos pos = origin(row);
+        if (pos.x != page.target.x) return tr(pos.x < page.target.x ? "west" : "east");
+        return tr(pos.z < page.target.z ? "north" : "south");
     }
 
     private int goal(int lane) {
@@ -142,7 +169,17 @@ final class InletReview extends ParentWidget<InletReview> {
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         drawRect(0, 0, 308, 209, CANVAS);
-        text(fit(I18n.format("gtie.route.title", page.target.x, page.target.y, page.target.z), 270), 8, 8, TEXT);
+        text(
+            fit(
+                I18n.format(
+                    page.gathering() ? "gtie.gather.title" : "gtie.route.title",
+                    page.target.x,
+                    page.target.y,
+                    page.target.z),
+                270),
+            8,
+            8,
+            TEXT);
         drawRect(8, 21, 292, 1, RULE);
         if (editing) order = Selection
             .supply(order.row, order.machine, goal(order.machine), order.second, goal(1 - order.machine));
@@ -151,11 +188,11 @@ final class InletReview extends ParentWidget<InletReview> {
         if (editing) {
             String hint = ready ? tr("load")
                 : order.count < 0 || order.extra < 0 ? tr("enter") : order.total() == 0 ? tr("enough") : tr("room");
-            int x = page.canUseHeld(order.row, 1 - order.machine) ? 110 : 8;
+            int x = canSwap() ? 110 : 8;
             text(fit(hint, 300 - x), x, 185, ready ? MUTED : WARN);
             return;
         }
-        text(tr("total"), 110, 154, MUTED);
+        text(page.gathering() ? tr("combined") : tr("total"), 110, 154, MUTED);
         alignRight("+" + order.total(), 298, 154, ready ? ACTION : GOOD);
         text("HV", 8, 182, MUTED);
         text(order.cycles(0) + " + " + order.cycles(1) + " " + tr("cycles"), 8, 193, TEXT);
@@ -181,12 +218,16 @@ final class InletReview extends ParentWidget<InletReview> {
         alignRight(product, 192, y + 40, TEXT);
         drawRect(199, y, 101, 54, SURFACE);
         if (editing) {
-            text(row.inletOnly() ? tr("chest") : tr("total"), 204, y + 5, MUTED);
+            text(sourceLabel(row), 204, y + 5, MUTED);
             alignRight(move < 0 ? "—" : "+" + move, 295, y + 5, move > 0 ? ACTION : TEXT);
             text(plain("gtie.pair.wanted"), 207, y + 21, TEXT);
             text("/ " + recipe.forecast.stackSize, 250, y + 39, MUTED);
         } else {
-            text(move == 0 ? tr("covered") : tr("move"), 204, y + 6, move == 0 ? GOOD : WARN);
+            text(
+                page.gathering() ? sourceLabel(row) : move == 0 ? tr("covered") : tr("move"),
+                204,
+                y + 6,
+                move == 0 ? GOOD : WARN);
             alignRight("+" + move, 295, y + 20, move == 0 ? GOOD : ACTION);
             text(
                 move == 0 ? tr("keep")

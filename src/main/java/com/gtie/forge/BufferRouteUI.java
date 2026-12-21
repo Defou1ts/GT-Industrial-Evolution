@@ -186,12 +186,14 @@ final class BufferRouteUI implements UIFactory<GuiData> {
             }
             if (choice.joint()) {
                 syncToServer(
-                    7,
+                    display.page.gathering() ? 11 : 7,
                     buf -> buf.writeLong(display.revision)
                         .writeByte(display.page.rows.indexOf(choice.row))
                         .writeByte(choice.machine)
                         .writeByte(choice.wanted)
-                        .writeByte(display.page.rows.indexOf(choice.second))
+                        .writeByte(
+                            (display.page.gathering() ? display.page.branchRows : display.page.rows)
+                                .indexOf(choice.second))
                         .writeByte(choice.otherWanted));
                 return true;
             }

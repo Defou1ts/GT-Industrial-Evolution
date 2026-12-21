@@ -167,11 +167,11 @@ final class BufferRoute {
             else partner.offers(partner.primary, offer.branchRows);
             if (offer.suggested() == null) return null;
         }
+        // Both buffers supply the same physical machines. Quote each row once, never the cross product.
+        if (partner != null || offer.branch == null) quoteRecipes(offer.rows);
+        if (partner != null) quoteRecipes(offer.branchRows);
         if (offer.branch == null) {
             offer.singleStack = occupiedSlots() <= 1;
-            for (Row row : offer.rows) {
-                for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
-            }
             if (!offer.emptyInlet && offer.hasRecipes()) offerInletStock(offer);
             offer.findPreset(primary.section.presetInputs(), this::covered);
             if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
@@ -179,6 +179,12 @@ final class BufferRoute {
         }
         page = offer;
         return offer;
+    }
+
+    private void quoteRecipes(List<Row> rows) {
+        for (Row row : rows) {
+            for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
+        }
     }
 
     private void offers(Inlet port, List<Row> rows) {
@@ -251,13 +257,8 @@ final class BufferRoute {
             if (page.splitsStack(selected)) return transfer(debit(selected.row, selected.total()), first, other);
             return transfer(debit(selected.row, selected.count), debit(selected.second, selected.extra), first, other);
         }
-        Change sourceChange = debit(selected.row, selected.count);
-        if (selected.second == null) return transfer(sourceChange, first);
-        if (page.emptyInlet != emptyInlet()) return false;
-        BufferRoute other = partner == null ? this : partner;
-        Change second = other
-            .credit(other.primary, selected.second, selected.extra, page.secondSlot(selected.row, selected.second));
-        return second != null && transfer(sourceChange, other.debit(selected.second, selected.extra), first, second);
+        if (selected.second == null) return transfer(debit(selected.row, selected.count), first);
+        return page.emptyInlet == emptyInlet() && moveBoth(selected, first);
     }
 
     private boolean supplySingle(Selection order) {
@@ -340,19 +341,21 @@ final class BufferRoute {
             order.target(0),
             order.target(1),
             order == page.preset);
-        if (!moveBoth(order)) return false;
+        Change firstCredit = order.count == 0 ? null : credit(primary, a, order.count, a.to);
+        if (!moveBoth(order, firstCredit)) return false;
         FabricationUI.INSTANCE.remember(owner, receipt);
         return true;
     }
 
-    private boolean moveBoth(Selection order) {
+    private boolean moveBoth(Selection order, Change one) {
         Row a = order.row, b = order.second;
+        BufferRoute other = partner == null ? this : partner;
         // Recheck both materials even if only one needs a top-up. Never write the covered row.
-        if (order.count == 0) return unchanged(primary, a) && topUp(b, order.extra, page.secondSlot(a, b));
-        if (order.extra == 0) return unchanged(primary, b) && topUp(a, order.count, a.to);
-        Change one = credit(primary, a, order.count, a.to);
-        Change two = credit(primary, b, order.extra, page.secondSlot(a, b));
-        return one != null && two != null && transfer(debit(a, order.count), debit(b, order.extra), one, two);
+        if (order.count == 0) return unchanged(primary, a) && other.topUp(b, order.extra, page.secondSlot(a, b));
+        if (one == null) return false;
+        if (order.extra == 0) return other.unchanged(other.primary, b) && transfer(debit(a, order.count), one);
+        Change two = other.credit(other.primary, b, order.extra, page.secondSlot(a, b));
+        return two != null && transfer(debit(a, order.count), other.debit(b, order.extra), one, two);
     }
 
     private boolean topUp(Row row, int count, int targetSlot) {

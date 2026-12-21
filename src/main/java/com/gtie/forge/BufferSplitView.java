@@ -10,6 +10,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.value.StringValue;
+import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
@@ -24,7 +25,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class BufferSplitView {
 
-    private static final int INK = 0xff192936;
+    private static final int INK = Scada.TEXT;
     private static final Pattern NUMBER = Pattern.compile("[0-9]{1,2}");
     private final BufferOffer page;
     private final TextFieldWidget[] amounts = new TextFieldWidget[2];
@@ -79,7 +80,7 @@ final class BufferSplitView {
         return I18n.format("gtie.route.from", row.from + 1, row.stack.stackSize, row.stack.stackSize - debit);
     }
 
-    private void inlet(ModularPanel panel, int i, Pos pos, int y) {
+    private void inlet(ParentWidget<?> panel, int i, Pos pos, int y) {
         panel.child(
             new Widget<>().background(new Rectangle().color(0xff0c1c25))
                 .pos(6, y)
@@ -128,38 +129,79 @@ final class BufferSplitView {
         }), 252, y + 57, 44, 0xff71e6fa));
     }
 
-    static void populate(ModularPanel panel, BufferOffer page, BufferRouteUI.Sync sync) {
+    private boolean plannable() {
+        return page.gatherMachine(destination(0), destination(1)) >= 0;
+    }
+
+    private String caption() {
+        Selection order = choice();
+        String key = order.total() > BufferOffer.BATCH ? "gtie.route.over"
+            : page.accepts(order) ? "gtie.split.confirm" : "gtie.route.invalid";
+        return EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format(key, order.count, order.extra));
+    }
+
+    static void populate(ModularPanel root, BufferOffer page, BufferRouteUI.Sync sync) {
         BufferSplitView view = new BufferSplitView(page);
-        panel.child(ButtonWidget.panelCloseButton());
+        root.background(new Rectangle().color(Scada.CANVAS));
+        ParentWidget<?> panel = root;
+        InletReview review = page.gathering() ? new InletReview(page, sync) : null;
+        if (review != null) {
+            root.child(review.pos(0, 0));
+            panel = new ParentWidget<>().pos(0, 0)
+                .size(308, 212)
+                .setEnabledIf(w -> !review.open);
+            root.child(panel);
+            panel.child(
+                Scada
+                    .button(
+                        () -> EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format("gtie.supply.open")),
+                        () -> view.plannable() && !review.open,
+                        () -> false,
+                        () -> review.begin(view.destination(0), view.destination(1)))
+                    .pos(8, 183)
+                    .size(91, 21)
+                    .setEnabledIf(w -> view.plannable()));
+        }
+        root.child(ButtonWidget.panelCloseButton());
         panel.child(
             TerminalView.label(
                 page.gathering() ? IKey.lang("gtie.gather.title", page.target.x, page.target.y, page.target.z)
                     : IKey.lang("gtie.split.title"),
                 9,
                 9,
-                275,
+                page.gathering() ? 228 : 275,
                 INK));
         view.inlet(panel, 0, page.gathering() ? page.firstSource : page.target, 23);
         view.inlet(panel, 1, page.branch, 102);
         panel.child(
-            new ButtonWidget<>().pos(8, 183)
+            Scada
+                .button(
+                    () -> EnumChatFormatting.getTextWithoutFormattingCodes(
+                        I18n.format(page.splitsStack(view.choice()) ? "gtie.split.equal" : "gtie.split.max")),
+                    () -> true,
+                    () -> false,
+                    view::resetAmounts)
+                .pos(8, 183)
                 .size(91, 21)
-                .overlay(
-                    IKey.dynamic(
-                        () -> I18n.format(page.splitsStack(view.choice()) ? "gtie.split.equal" : "gtie.split.max")))
-                .onMousePressed(button -> button == 0 && view.resetAmounts()));
+                .setEnabledIf(w -> !view.plannable()));
+        if (review != null) panel.child(
+            Scada
+                .button(
+                    () -> EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format("gtie.pair.max")),
+                    () -> true,
+                    () -> false,
+                    view::resetAmounts)
+                .pos(242, 3)
+                .size(38, 17)
+                .setEnabledIf(w -> view.plannable()));
         panel.child(
-            new ButtonWidget<>().pos(105, 183)
-                .size(195, 21)
-                .overlay(IKey.dynamic(() -> {
-                    Selection order = view.choice();
-                    if (order.total() > BufferOffer.BATCH) return I18n.format("gtie.route.over");
-                    return page.accepts(order) ? I18n.format("gtie.split.confirm", order.count, order.extra)
-                        : I18n.format("gtie.route.invalid");
-                }))
-                .onMousePressed(button -> {
-                    Selection order = view.choice();
-                    return button == 0 && page.accepts(order) && sync.confirm(order);
-                }));
+            Scada
+                .button(
+                    view::caption,
+                    () -> (review == null || !review.open) && page.accepts(view.choice()),
+                    () -> true,
+                    () -> sync.confirm(view.choice()))
+                .pos(105, 183)
+                .size(195, 21));
     }
 }
