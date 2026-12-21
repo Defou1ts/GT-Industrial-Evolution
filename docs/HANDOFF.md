@@ -1332,17 +1332,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [c6697a9](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/c6697a9688d6d0368b90669cb4269875dbb24418) lets the player [move just the missing input](forge-integration.md#supplying-a-downstream-output-target) from one HV buffer into one adjacent inlet. The server rechecks the quote. Loading still needs separate approval. Use matching builds for the new window protocol. No save format change. M1 and #15 remain open.
 - [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1m-downstream-material-shortfall), 00:47–00:51 UTC. Fake owner and test resources. One wire held plus two transferred, with no machine load. Changed stock, selector, full outlet, revoked edits and replay rejected. Five IDs matched on disk.
 - RU integrated dev Survival, 00:54–01:03 UTC after correcting the driver's machine choice. Ten requested, twelve fine wires delivered for 19,200 supplied EU. Manual half took 7 actions against 12 by output, both including two approvals. Extracted backups matched 489 dedicated and 74 integrated files.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 60 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 60 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. All six checks passed on 8d390f0, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50705068645) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50705073093).
+
+## D00 M1n · Supply two downstream targets · 21 December 2026 UTC
+
+- [3981a01](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/3981a018abbdcaac1989c8453e86d3071871e0d6) lets the player [supply two output targets together](forge-integration.md#supplying-two-downstream-output-targets). Check both shortfalls and distinct outlet space before a single transfer approval. Loading remains separate. Use matching builds for the new window protocol. Save format unchanged. M1 and #15 remain open.
+- [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1n-paired-downstream-targets), 01:43–01:47 UTC. Fake owner and supplied resources. Transferred 1 + 2 once. Shared slot conflict, changed recipe or stock, denied edits and replay blocked. Covered input stayed untouched. Five IDs matched on disk.
+- RU integrated dev Survival, 01:47–01:57 UTC. A double plate and twelve fine wires cost 40,704 test EU. Matched repeats took 8 manual actions and 14 by output including two approvals each. Extracted archives matched 497 server and 74 client files.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 61 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1m · c6697a9, 01:03 UTC.** [Updated dev copies](qa.md#d00-m1m-downstream-material-shortfall) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
+- **M1n · 3981a01, 01:57 UTC.** [Updated dev copies](qa.md#d00-m1n-paired-downstream-targets) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
 - **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and a matched ME repeat remain open.
 - **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev service error `AuthenticationUnavailableException`. No retry. Recheck space before full client launch.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1n (#15). Supply a pair of downstream output targets from one HV buffer. Check both shortfalls and combined outlet space together, reject a stale pair without partial transfer and keep loading separate.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1o (#15). Supply two downstream products from a single shared material. Sum the two recipes' whole-cycle inputs, subtract the inlet stock once and move only the combined shortfall after approval. Keep loading separate.
 
 **QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
 

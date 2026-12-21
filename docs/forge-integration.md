@@ -255,6 +255,17 @@ M1m lets you enter the number of **new finished items** you want from the next H
 
 This option requires one source buffer, one destination and an idle compatible machine with output space. Keep the material together in one of the first two occupied inlet slots. If the same input appears in additional stacks, consolidate them first. A covered target needs no transfer. A target beyond the displayed maximum cannot send a partial batch. Manual transfers remain available independently. No recurring job is created.
 
+### Supplying two downstream output targets
+
+M1n plans two products together before moving any material. Use the [two adjacent HV squares](#passing-a-batch-to-the-next-section) and the [LV Configuration Tool](#content-001a) in normal mode with no controller selected. Set Bender 2 to selector **2** for double plates and Wiremill 2 to **1** for fine wire. Both machines must be idle and able to discharge into separate slots in buffer 2.
+
+1. Keep two steel plates and four single copper wires in buffer 1. Put one plate and one wire in inlet 2. Keep each material in one plain stack.
+2. Right-click buffer 1. Select the plates, choose **Add second material**, select the wire and choose **By output**. Check both products and selectors. A machine button with an arrow switches the assignments and clears the targets.
+3. Enter **1** double steel plate and **10** fine copper wires. Check the predicted inputs, EU, whole cycles, outputs and surplus. The Bender needs two plates and the Wiremill needs three wires. With one of each already held, approve a single transfer of **1 + 2**. Closing cancels both. If one need is already met, that row stays untouched.
+4. Right-click the center of inlet 2, verify one bending cycle and three drawing cycles, then approve the load separately. Collect one double steel plate and twelve fine copper wires under buffer 2. Check the loads again if stock has changed.
+
+Both rows must come from the same source buffer and fit the same adjacent inlet. The 64-item limit applies to the combined transfer. Both materials must be selectable at source, even if one shortfall is zero. If both are covered, proceed directly to the inlet. A changed recipe, lost access, stale stock or insufficient shared space blocks the entire transfer. The tool makes no reservation and places no automatic order. Use matching client and server builds.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
