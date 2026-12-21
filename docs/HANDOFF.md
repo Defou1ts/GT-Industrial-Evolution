@@ -1420,16 +1420,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ad · 21 December 2026 UTC
 
 - [M1ad](qa.md#d00-m1ad-two-ingredients-from-one-buffer) complete under #15. 8b67d92 supplies both ingredients from partial stacks in one HV buffer to an empty inlet. [RU comparison](images/m1ad.mp4). The matched repeat took 7 → 3 actions from the open buffer, including 3 → 2 approvals. Match builds for nested tag 240 under tag 241. Save format unchanged.
-- Both 8b67d92 and fd5fbec passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 73 tests and both JAR inspections. Client checks used 8b67d92. Test-only fix fd5fbec captured the replay before approval after the first dedicated fixture dereferenced a spent offer. Domain and quest inputs unchanged. Push and PR CI pending for the new head.
+- Both 8b67d92 and fd5fbec passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 73 tests and both JAR inspections. Client checks used 8b67d92. Test-only fix fd5fbec captured the replay before approval after the first dedicated fixture dereferenced a spent offer. Domain and quest inputs unchanged. All six push and PR checks passed on e7d25cf.
+
+## M1ae · 21 December 2026 UTC
+
+- [M1ae](qa.md#d00-m1ae-upstream-production-for-a-saved-hv-pair) complete under #15 on 21e75e2. Review missing ingredients of the next saved HV pair at the producing inlet. [RU demo](images/m1ae.mp4). Open window to accepted upstream loads took 3 → 1 actions with one approval each. Transfer and processing remain separate. Match builds for display tags 141–143. Saves unchanged.
+- Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 73 tests, both JAR inspections, two client sizes and the full dedicated checks passed. Locale-only 9914688 then passed AssetTest and JAR inspection. Domain and quest inputs unchanged. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 UTC
 
-- **Partial.** [Last checks](qa.md#d00-m1ad-two-ingredients-from-one-buffer) at 17:03 UTC on fd5fbec. GTNH 2.9.0 with GTNL 0.2.7 dedicated passed 91 checks with a fake owner. Separate reduced RU Survival clients made one double plate and twelve fine wires for 40,704 EU with supplied inputs and power. Verified restores of 497 server and 74 client files. Earlier [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e stand.
-- **High risk.** [Owner criteria](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism 12.0.0 has no authorized Java Edition profile. Earlier login reported `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, physical MV setup, readings, power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open together.
+- **Partial.** [Last game checks](qa.md#d00-m1ae-upstream-production-for-a-saved-hv-pair) at 17:52 UTC on 21e75e2. GTNH 2.9.0 with GTNL 0.2.7 dedicated passed 92 checks with a fake owner. Separate reduced RU clients with staged stock and EU matched the upstream order at 8,576 EU. Restored 488 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **High risk.** [Owner criteria](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism 12.0.0 still lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, physical MV setup, readings and recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open together.
 
 ## Next
 
-Check the latest push and PR CI. Resume [S4](development-roadmap-2.0.md) when the authorized profile, complete backed-up copy and sourced inputs and power are available. Otherwise take M1ae under #15. Use the downstream saved pair and actual stock to propose the upstream production needed to supply it. Show missing plates and wires, the corresponding ingots and whole cycles from the installed recipes. Keep upstream loading, transfer and downstream loading separately approved. Preserve [Industrial SCADA](ui-design-system-1.0.md), QA-001b and open issues #2–#9.
+Check the latest push and PR CI. Resume [S4](development-roadmap-2.0.md) when the authorized profile, complete backed-up copy and sourced inputs and power are available. Otherwise take M1af under #15. When stock covers one ingredient of a downstream preset, offer to load only the producer for the missing ingredient from inlet A. Show the covered stock and idle machine. Check both stocks again before approval. Preserve manual controls, separate transfer and downstream approval, [Industrial SCADA](ui-design-system-1.0.md), QA-001b and open issues #2–#9.
 
 ## Batched QA queue
 

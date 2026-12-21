@@ -277,6 +277,18 @@ Without a matching preset, choose **Combine lots** when a single pair of materia
 
 The two ingredients must fit the empty inlet in two stacks with at most 64 items in total. GTIE checks the original slots and both recipes again. If the inlet fills, a quoted stack changes or access is lost, reopen the proposal. No partial delivery or automatic load is scheduled. Match client and server builds.
 
+### Producing the missing ingredients of a saved HV pair
+
+M1ae can plan a batch **before** transferring any items. Use [two adjacent HV sections](#collecting-two-materials-from-two-hv-buffers), A and C only. Keep the air below buffer A clear. It must have a single receiving section, with side extraction towards inlet C. Leave both inlets accessible. Give each machine GT power and enable automatic item output into its own buffer. The Configuration Tool must have no controller selected.
+
+1. Set both selectors at A to 1. At C set the Bender to 2 and the Wiremill to 1. With two steel plates and three single copper wires in C, [save one bending and three drawing cycles](#reusing-a-pair-of-hv-recipes). Finish that batch and leave C empty. This is the only preset needed.
+2. For the repeat, leave **one steel plate** in buffer A. Put two steel ingots and four copper ingots in the first two occupied slots of inlet A.
+3. Without sneaking, right-click the center of the lid of **inlet A** with the LV Configuration Tool. Check the receiving coordinates. The review counts the matching items at buffer A and inlet C. It needs one more plate and three wires. One bending cycle takes one steel ingot. Two drawing cycles take two copper ingots and make four wires, one extra.
+4. Confirm loading three ingots. Wait for the two GT machines. The buffer should now hold two plates and four single wires. The remaining ingots stay in A. **Edit** opens the ordinary load editor with the proposed counts. Replacing the personal preset there would replace the request at C.
+5. Use the tool on buffer A to review and approve the transfer. Within 600 server ticks, right-click the center of the lid of C with the tool in the same hotbar slot and approve processing. The extra wire stays in A. Each step needs a separate decision.
+
+The proposal is scoped to one producer, its own output buffer and the adjacent receiving inlet. The server checks the installed GT recipes, the player's access to both sections, available output space and complete cycles. Both distinct ingredients must still be short and the pair must be feasible from the loaded ingots. Other cases keep the ordinary editor. Orders in progress and other producers are outside the count. If stock, permissions or the preset change, reopen the proposal. Use matching client and server builds.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

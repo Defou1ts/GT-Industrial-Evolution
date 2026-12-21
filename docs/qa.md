@@ -1322,7 +1322,7 @@ First assessment at the start of 21 December in the test environment (UTC+07, st
 | Backup and update | M1h updated a verified 74-file populated dev copy. Earlier server upgrades restored staged data (69c8999). Still need a backed-up, populated, authenticated test copy with matching pre/post balances and a verified rollback. |
 | TPS and conservation | M1h checked exact items and EU with supplied inputs. No player-connected TPS sample. Measure under sustained owner load and check inventories and logs on the same run. |
 
-**21 December update.** [M1ad](#d00-m1ad-two-ingredients-from-one-buffer) on 8b67d92 (client) and fd5fbec (dedicated) reconfirmed dedicated startup, tier 2 MK I registration, fake-owner checks and staged production in separate reduced clients. The isolated launcher still lacks an authorized Java Edition profile. All criteria in the table retain their status. S4 requires a valid session, the complete client and a backed-up test copy with legitimately obtained materials and power. Resume login checks when the prerequisites change.
+**21 December update.** [M1ae](#d00-m1ae-upstream-production-for-a-saved-hv-pair) on 21e75e2 reconfirmed dedicated startup, tier 2 MK I registration, fake-owner checks and staged production in separate reduced clients. The isolated launcher still lacks an authorized Java Edition profile. All criteria in the table retain their status. S4 requires a valid session, the complete client and a backed-up test copy with legitimately obtained materials and power. Resume login checks when the prerequisites change.
 
 Resume with an authorized session on an isolated full pack copy. Recheck versions and free space before starting. Preserve the original world and client. Continue to defer multiple players, teams, third-party claims and historical worlds until public qualification or an earlier owner request.
 
@@ -1827,3 +1827,32 @@ The online-mode loopback server ran GTNH 2.9.0 with GTNL 0.2.7, GTNLLib 1.1.6 an
 **Stopped worlds at 17:03 UTC.** Server exit 0 with 91 GTIE pass markers. Five registered nodes matched the world including MK I at 8,176 EU. All 7,806 quest files matched their pack hashes. Restored 497 server and 74 client files to separate copies and verified every hash. The three client saves preserved 34 nodes on six networks, 12 quest records, 21 inventory stacks, three stock targets and the original preset after fixture cleanup. Verified exact buffer slots, collector stacks, charge and idle machines on disk. No local drops. Source and JAR hashes matched and all game processes stopped.
 
 The server logged 44 errors. Baseline, updated and compact clients logged 918, 918, 918 errors respectively, including GT-ERR-01. No fatal entries or errors attributed to GTIE, BetterQuesting or GTNL. [QA-001b](#qa-001b-owner-assessment-for-21-december-2026) and S4 still need an authorized session on a backed-up full copy with sourced materials and power.
+
+## D00 M1ae upstream production for a saved HV pair
+
+**Criterion for #15.** Derive both missing ingredients from the saved receiving pair, actual stock and installed recipes. Show the required ingots and whole cycles. An explicit approval may load only the upstream machines. Revalidate the quoted demand and prevent replay. [Survival setup](forge-integration.md#producing-the-missing-ingredients-of-a-saved-hv-pair).
+
+**Matched repeat, 21 December 2026 UTC.** A scripted RU Survival player used real GT machines and ModularUI controls on separate reduced integrated clients (71 mods, GUI scale 2, 854 × 480). Both started from the same verified 74-file backup. Setup supplied items, 32,768 EU per upstream machine and a personal 1 + 3 cycle preset at C for a double steel plate and twelve fine copper wires. The two input stacks at A held two steel and four copper ingots. Buffer A held one steel plate and two unrelated sticks. C and the east buffer were empty.
+
+| Identical start through acceptance at A | [Before](images/m1ae-before.png) · e7d25cf | [After](images/m1ae-after.png) · 21e75e2 |
+| --- | ---: | ---: |
+| Open inlet A window | 3 | 1 |
+| World with Configuration Tool held | 4 | 2 |
+| World with pickaxe held | 5 | 3 |
+| Approvals included in each count | 1 | 1 |
+
+The previous editor defaulted to 2 + 4 cycles. Press half for each machine, then [approve the adjusted load](images/m1ae-manual.png). The new review already proposes 1 + 2 cycles, with one surplus wire. Approve once. The driver counted hotbar selection where applicable, right-click and each intentional GUI action. Setup, aiming, screenshots, observation, a separate replay probe and machine wait are excluded. The comparison ends at acceptance of the two upstream jobs. Later transfer and processing at C require separate approvals and were outside this measurement. No new AE2 comparison.
+
+**Production.** Bender recipe 384 EU/t × 14 ticks, Wiremill recipe 64 EU/t × 25 ticks per cycle. Both repeats used 5,376 + 3,200 = 8,576 EU with no refill. Each left one steel and two copper ingots in A, two plates and four single wires in its buffer. The two sticks, the empty inlet C, both downstream charges and the prior six double plates and 72 fine wires in the collector were unchanged.
+
+**Compact copy.** On a separate 640 × 480 client the same preset found one plate at C and one single wire in the buffer at A. [The review](images/m1ae-compact.png) proposed one ingot and one cycle per lane. [Edit](images/m1ae-edit.png) kept the calculated cycles. Approval made a plate and two wires for 6,976 EU. No separate before/after measurement for this case. The two new sizes each passed 384 Minecraft font checks in RU, EN and DE, including Unicode on and off, long names, maximum coordinates and large energy values. Visual review was RU only. [36-second RU comparison](images/m1ae.mp4) uses annotated client screenshots.
+
+**Build and protocol.** 21e75e2 passed offline Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 73 JUnit tests without skips and production and dev JAR inspections. Tags 141–143 carry display-only stock and destination hints. Use matching builds. The server still receives only an existing route choice, revision and cycle counts. A saved downstream request must match the installed recipes and both sections must still be accessible. No new save fields, background orders or free resources.
+
+**Dedicated, 21 December UTC.** Full GTNH 2.9.0 with GTNL 0.2.7, GTNLLib 1.1.6 and BetterQuestingAPI 1.1.3 on loopback with online mode enabled. A fake owner used the reverse ingot order. The test checked the offer round trip, missing and trailing bytes, impossible stock, stale revision, stock changes in each inventory, preset removal, access loss and changed selector. A valid load moved exactly one steel and two copper ingots once. A replay moved nothing. The test restored its inventory in the same tick. Production ran separately in the clients.
+
+**Stopped at 17:52 UTC.** Exit 0 and 92 GTIE pass markers. All five registered nodes matched the saved chunks, including the tier 2 MK I at 8,176 EU. All 7,806 pack quest files matched. Restored and verified 488 server and 74 client files in separate copies. Three stopped client worlds retained 34 nodes on six networks, 12 quest records, 21 player inventory stacks, three stock targets and the original preset after fixture cleanup. Checked remaining ingots, finished products, idle machines, no loose items at the site and exact EU on disk.
+
+The server logged 44 error entries. All three clients logged 918 each. GT-ERR-01 and the background AE2 CSV export exception also occurred on the baseline. No fatal entries or errors attributed to GTIE, BetterQuesting or GTNL. The load message assumed a collector under every buffer, including A. The wording now covers both outputs. Locale-only commit 9914688 passed all four AssetTest cases and reobfJar. Comparing packaged GTIE classes and resources to 21e75e2 showed changes only in the three language files and version metadata. The post-load message was not rerun in game.
+
+[QA-001b](#qa-001b-owner-assessment-for-21-december-2026) and S4 still need the authorized full session, a populated backed-up copy, sourced ingredients and power.
