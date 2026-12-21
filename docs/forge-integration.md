@@ -264,6 +264,19 @@ For manual quantities, choose **Combine lots**. For example, set both circuits t
 
 The combined option appears when pooling matching plain stacks increases the transferable quantity. It uses accessible slots in order and respects the receiving stack limit and the 64-item batch cap. If a selected stack, required input, recipe or permission changes, reopen the proposal. Use matching builds. There is no automatic load or save conversion.
 
+### Supplying an empty inlet from two split ingredients
+
+M1ad handles a whole pair when the plates, the wires or both are split across slots. Use [the same two HV sections](#combining-partial-stacks-in-one-hv-buffer) with A feeding C and the LV Configuration Tool in normal mode. Set the receiving Bender to 2 and the Wiremill to 1.
+
+1. For repeated orders, [save one bending and three drawing cycles](#reusing-a-pair-of-hv-recipes) at C with two steel plates and three single copper wires. Finish that batch and leave C empty.
+2. In buffer A put one steel plate in each of slots 1 and 3 and two single copper wires in each of slots 2 and 4. Other items can stay in the buffer.
+3. Right-click **buffer A** with the tool. Check the quantities beside both products. Both plates, two wires from slot 2 and one from slot 4 will move. Press **Transfer 5**. One wire stays in the buffer. Neither machine starts yet.
+4. Right-click the **center of the lid of C** within 600 server ticks with the tool in the same slot. Check the 1 + 3 cycles and approve loading separately. Collect one double steel plate and twelve fine copper wires below buffer C.
+
+Without a matching preset, choose **Combine lots** when a single pair of materials fits. Enter one double plate and ten fine wires. The Wiremill rounds up to twelve fine wires. Check the debits before approving the transfer. For more than two stacks of an ingredient, use **Stack** on its row to see the other slots. **Single stacks** returns to individual transfers.
+
+The two ingredients must fit the empty inlet in two stacks with at most 64 items in total. GTIE checks the original slots and both recipes again. If the inlet fills, a quoted stack changes or access is lost, reopen the proposal. No partial delivery or automatic load is scheduled. Match client and server builds.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1ad lets you [fill an empty HV inlet from two split ingredients](docs/forge-integration.md#supplying-an-empty-inlet-from-two-split-ingredients). Check which stacks supply each machine and transfer both materials together. A changed source cancels the whole transfer. Loading still needs separate approval. Match client and server builds.
 - M1ac lets you [supply an HV batch from partial stacks in one buffer](docs/forge-integration.md#combining-partial-stacks-in-one-hv-buffer). Review the debit and remainder for each slot, transfer the shortfall once and approve loading separately. Works with a saved pair or manual goals. Match client and server builds.
 - M1ab lets you [combine matching stacks in mixed HV buffers](docs/forge-integration.md#combining-two-lots-at-a-shared-hv-inlet). Choose a common ingredient or take two different ones without clearing the buffers first. Review the split before transferring. Loading needs a separate approval. Match client and server builds.
 - M1z and M1aa [combine the same material from two HV buffers](docs/forge-integration.md#combining-two-lots-at-a-shared-hv-inlet). Use an ingredient already in the chest or share one stack between both machines. Check the split, edit the cycles and see the combined remainder and EU before separately approving the load. Match client and server builds.
