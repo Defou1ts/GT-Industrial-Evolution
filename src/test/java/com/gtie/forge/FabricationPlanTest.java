@@ -276,13 +276,32 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void aSingleProducerRequiresExactlyOneShortage() {
+        SupplyPlan stock = new SupplyPlan(new Pos(0, 2, 64, 1));
+        stock.required[0] = 2;
+        stock.required[1] = 3;
+        assertFalse(stock.oneMachine());
+        stock.held[0] = 1;
+        stock.buffered[0] = 1;
+        assertTrue(stock.oneMachine());
+        assertEquals(0, stock.missing(0));
+        assertEquals(3, stock.missing(1));
+        stock.buffered[1] = 320;
+        assertFalse(stock.oneMachine());
+        assertEquals(0, stock.missing(1));
+        stock.buffered[0] = 0;
+        assertTrue(stock.oneMachine());
+        assertEquals(1, stock.missing(0));
+    }
+
+    @Test
     public void manualGoalsRejectIncompleteQuotes() {
         FabricationPlan page = new FabricationPlan(new Pos(0, 0, 64, 0));
         assertFalse(page.suggestPair(1, 10));
         assertNull(page.goalRoute());
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
-            for (int tag = 136; tag <= 143; tag++) {
+            for (int tag = 136; tag <= 146; tag++) {
                 buf.clear();
                 buf.writeZero(12)
                     .writeByte(tag)

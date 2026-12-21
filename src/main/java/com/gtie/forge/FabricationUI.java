@@ -159,6 +159,9 @@ final class FabricationUI implements UIFactory<GuiData> {
         return new ModularScreen(GtieMod.ID, panel);
     }
 
+    // A single producer at a paired inlet is entirely determined by the server's quotation.
+    private static final int CONFIRM_TOP_UP = 5;
+
     static final class Command {
 
         final FabricationPlan order;
@@ -170,6 +173,13 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         static Command read(FabricationPlan page, int id, long revision, PacketBuffer buf) {
+            if (id == CONFIRM_TOP_UP) {
+                if (buf.readableBytes() != 8 || buf.readLong() != revision) return null;
+                FabricationPlan route = page.goalRoute();
+                if (route == null || route.supply == null || !route.supply.oneMachine()) return null;
+                FabricationPlan order = route.supply.order(route);
+                return order == null ? null : new Command(order, false);
+            }
             boolean save = id == 3 || id == 4;
             if (save && (!page.section() || page.single >= 0)) return null;
             FabricationPlan order = page.request(save ? id - 2 : id, revision, buf);
@@ -217,6 +227,11 @@ final class FabricationUI implements UIFactory<GuiData> {
         @SideOnly(Side.CLIENT)
         boolean submit(boolean alternate, FabricationPlan order, boolean saveOnly) {
             if (!submitted.compareAndSet(false, true)) return false;
+            if (order.single >= 0 && display.page.single < 0) {
+                if (saveOnly) return false;
+                syncToServer(CONFIRM_TOP_UP, buf -> buf.writeLong(display.revision));
+                return true;
+            }
             syncToServer((alternate ? 2 : 1) + (saveOnly ? 2 : 0), buf -> {
                 buf.writeLong(display.revision);
                 if (order.section()) {

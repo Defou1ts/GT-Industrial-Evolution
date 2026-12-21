@@ -193,6 +193,8 @@ public final class AssetTest {
                     || key.equals("gtie.tool.repair_device")
                     || key.equals("gtie.bath.allow")
                     || key.equals("gtie.bath.allowed")
+                    || key.equals("gtie.batch.onlyPress")
+                    || key.equals("gtie.batch.onlyMill")
                     || key.equals("gtie.batch.load")
                     || key.equals("gtie.batch.short")
                     || key.equals("gtie.batch.make")

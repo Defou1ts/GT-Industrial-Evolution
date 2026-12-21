@@ -30,31 +30,40 @@ final class BatchReview extends ParentWidget<BatchReview> {
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
         this.route = route;
         this.order = order;
-        boolean single = order.single >= 0;
+        boolean single = route.single >= 0;
+        boolean topUp = !single && order.single >= 0;
         int height = single ? PAIR_HEIGHT - ROW_HEIGHT : PAIR_HEIGHT;
         size(308, height);
         setEnabledIf(w -> open);
-        child(button(() -> tr("edit"), () -> open, () -> false, () -> {
+        child(button(() -> tr(topUp ? "manualPair" : "edit"), () -> open, () -> false, () -> {
             open = false;
             return true;
         }).pos(198, 4)
             .size(82, 18));
         child(
             button(
-                () -> single
-                    ? EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format("gtie.pair.feed", order.inputs()))
-                    : tr("load", order.inputs()),
+                () -> topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
+                    : single
+                        ? EnumChatFormatting
+                            .getTextWithoutFormattingCodes(I18n.format("gtie.pair.feed", order.inputs()))
+                        : tr("load", order.inputs()),
                 () -> open,
                 () -> true,
                 () -> sync.submit(alternate, order, false)).pos(8, height - 29)
                     .size(292, 21));
         for (int i = 0; i < 2; i++) {
-            if (!order.includes(i)) continue;
-            Lane lane = order.lanes[i];
+            if (!route.includes(i)) continue;
+            boolean idle = !order.includes(i);
+            Lane lane = idle ? route.lanes[i] : order.lanes[i];
             child(
                 new Widget<>().pos(8, rowY(i))
                     .size(292, 58)
                     .tooltipDynamic(t -> {
+                        if (idle) {
+                            t.addLine(IKey.str(name(lane.forecast)));
+                            t.addLine(IKey.str(tr("idle")));
+                            return;
+                        }
                         t.addLine(IKey.str(name(lane.feed)));
                         t.addLine(IKey.str(name(lane.forecast)));
                         t.addLine(IKey.lang("gtie.pair.cost", lane.rate, lane.ticks));
@@ -78,7 +87,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-        int lane = order.single;
+        int lane = route.single;
         int offset = lane < 0 ? 0 : ROW_HEIGHT;
         drawRect(0, 0, 308, PAIR_HEIGHT - offset, CANVAS);
         String heading = order.shared()
@@ -90,7 +99,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
             : tr(route.supply == null ? "title" : "supply");
         text(fit(heading, 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
-        for (int i = 0; i < 2; i++) if (order.includes(i)) line(i);
+        for (int i = 0; i < 2; i++) if (route.includes(i)) line(i);
         String source = tr("source", order.pos.x, order.pos.y, order.pos.z);
         if (route.supply != null) {
             Pos dest = route.supply.destination;
@@ -110,28 +119,37 @@ final class BatchReview extends ParentWidget<BatchReview> {
     }
 
     private int rowY(int lane) {
-        return order.single >= 0 ? 29 : 29 + lane * ROW_HEIGHT;
+        return route.single >= 0 ? 29 : 29 + lane * ROW_HEIGHT;
     }
 
     private void supplyLine(int i, int y, Lane lane, SupplyPlan supply) {
         int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
-        int missing = supply.missing(i), made = lane.forecast.stackSize;
+        int missing = supply.missing(i);
+        ItemStack product = route.lanes[i].forecast;
         String amounts = stock + " / " + need;
-        text(fit(name(lane.forecast), 177 - Scada.width(amounts)), 9, y + 3, TEXT);
+        text(fit(name(product), 177 - Scada.width(amounts)), 9, y + 3, TEXT);
         alignRight(amounts, 191, y + 3, TEXT);
         drawRect(9, y + 15, 182, 4, RULE);
-        drawRect(9, y + 15, 182 * stock / need, 4, ACTION);
+        drawRect(9, y + 15, 182 * Math.min(stock, need) / need, 4, ACTION);
         text(tr("stock", supply.buffered[i], supply.held[i]), 9, y + 24, MUTED);
+        drawRect(199, y, 101, 54, SURFACE);
+        drawRect(8, y + 56, 292, 1, RULE);
+        if (missing == 0) {
+            text(tr("enough"), 9, y + 40, GOOD);
+            text(tr(i == 0 ? "press" : "mill"), 204, y + 5, TEXT);
+            text(tr("idle"), 204, y + 20, MUTED);
+            alignRight("0 EU", 295, y + 36, MUTED);
+            return;
+        }
+        int made = lane.forecast.stackSize;
         text(tr("short", missing), 9, y + 40, WARN);
         alignRight(tr("make", made) + (made > missing ? " (+" + (made - missing) + ")" : ""), 191, y + 40, INCOMING);
-        drawRect(199, y, 101, 54, SURFACE);
         String used = "× " + lane.feed.stackSize;
         text(fit(name(lane.feed), 87 - Scada.width(used)), 204, y + 5, TEXT);
         alignRight(used, 295, y + 5, TEXT);
         text(tr("runs", lane.cycles), 204, y + 20, MUTED);
         String cost = Long.toString(energy(lane));
         alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + 36, TEXT);
-        drawRect(8, y + 56, 292, 1, RULE);
     }
 
     private void line(int i) {

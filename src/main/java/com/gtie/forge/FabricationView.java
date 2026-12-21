@@ -220,13 +220,18 @@ final class FabricationView {
         if (preset.fromTransfer() || goals != null) {
             FabricationPlan route = goals != null ? goals : preset.route(plan);
             FabricationPlan order = goals == null ? route.select(preset.bend, preset.wire)
-                : route.select(route.lanes[0].cyclesFor(route.target(0)), route.lanes[1].cyclesFor(route.target(1)));
+                : route.supply != null ? route.supply.order(route)
+                    : route
+                        .select(route.lanes[0].cyclesFor(route.target(0)), route.lanes[1].cyclesFor(route.target(1)));
             BatchReview review = new BatchReview(route, order, route != plan, sync);
             root.child(review.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT)
                 .setEnabledIf(w -> !review.open);
             root.child(panel);
+            // The separate manual editor still controls both machines. Start the covered lane at one cycle.
+            if (!single && order.single >= 0)
+                order = route.select(Math.max(1, order.lanes[0].cycles), Math.max(1, order.lanes[1].cycles));
             editor = new Editor(route, order);
         } else editor = new Editor(plan, plan);
         root.child(ButtonWidget.panelCloseButton());

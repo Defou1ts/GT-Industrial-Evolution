@@ -72,6 +72,7 @@ final class FabricationPlan {
     private static final int PAIR_GOALS = 136, DIRECT_GOALS = 137, REVERSE_GOALS = 138;
     private static final int SINGLE_GOAL = 139, SINGLE_CHOICE_GOAL = 140;
     private static final int SUPPLY = 141, DIRECT_SUPPLY = 142, REVERSE_SUPPLY = 143;
+    private static final int TOP_UP = 144, DIRECT_TOP_UP = 145, REVERSE_TOP_UP = 146;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -142,11 +143,12 @@ final class FabricationPlan {
     FabricationPlan goalRoute() {
         if (shared()) return null;
         int lane = single < 0 ? 0 : single;
-        if (target(lane) != 0) return this;
-        return alternate != null && alternate.target(lane) != 0 ? alternate : null;
+        if (supply != null || target(lane) != 0) return this;
+        return alternate != null && (alternate.supply != null || alternate.target(lane) != 0) ? alternate : null;
     }
 
     int target(int lane) {
+        if (supply != null) return supply.missing(lane);
         return lane == 0 ? bendTarget : wireTarget;
     }
 
@@ -307,9 +309,11 @@ final class FabricationPlan {
             buf.writeByte(tag)
                 .writeByte(single);
         } else if (shared()) buf.writeByte(bendTarget == 0 ? SHARED : SHARED_TARGETS);
-        else if (goals != null && goals.supply != null)
-            buf.writeByte(alternate == null ? SUPPLY : goals == this ? DIRECT_SUPPLY : REVERSE_SUPPLY);
-        else if (goals != null)
+        else if (goals != null && goals.supply != null) {
+            if (goals.supply.oneMachine())
+                buf.writeByte(alternate == null ? TOP_UP : goals == this ? DIRECT_TOP_UP : REVERSE_TOP_UP);
+            else buf.writeByte(alternate == null ? SUPPLY : goals == this ? DIRECT_SUPPLY : REVERSE_SUPPLY);
+        } else if (goals != null)
             buf.writeByte(alternate == null ? PAIR_GOALS : goals == this ? DIRECT_GOALS : REVERSE_GOALS);
         else if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
@@ -350,11 +354,14 @@ final class FabricationPlan {
             boolean singleGoal = tag == SINGLE_GOAL || tag == SINGLE_CHOICE_GOAL;
             boolean one = tag == SINGLE || tag == SINGLE_CHOICE || singleGoal;
             boolean shared = tag == SHARED || tag == SHARED_TARGETS;
-            boolean routes = tag == TWO_ROUTES || tag == DIRECT_GOALS
+            boolean topUp = tag == TOP_UP || tag == DIRECT_TOP_UP || tag == REVERSE_TOP_UP;
+            boolean routes = tag == DIRECT_TOP_UP || tag == REVERSE_TOP_UP
+                || tag == TWO_ROUTES
+                || tag == DIRECT_GOALS
                 || tag == REVERSE_GOALS
                 || tag == DIRECT_SUPPLY
                 || tag == REVERSE_SUPPLY;
-            boolean section = one || tag == SECTION || tag == SUPPLY || tag == PAIR_GOALS || routes || shared;
+            boolean section = topUp || one || tag == SECTION || tag == SUPPLY || tag == PAIR_GOALS || routes || shared;
             if (section) buf.readByte();
             int single = one ? buf.readUnsignedByte() : -1;
             if (single > 1) return null;
@@ -381,8 +388,9 @@ final class FabricationPlan {
                 FabricationPlan route = plan.slot(single) == slot ? plan : plan.alternate;
                 if (route == null || route.slot(single) != slot || !route.suggestSingle(buf.readUnsignedByte()))
                     return null;
-            } else if (tag == SUPPLY || tag == DIRECT_SUPPLY || tag == REVERSE_SUPPLY) {
-                if (!SupplyPlan.read(buf, tag == REVERSE_SUPPLY ? plan.alternate : plan)) return null;
+            } else if (topUp || tag == SUPPLY || tag == DIRECT_SUPPLY || tag == REVERSE_SUPPLY) {
+                FabricationPlan route = tag == REVERSE_SUPPLY || tag == REVERSE_TOP_UP ? plan.alternate : plan;
+                if (!SupplyPlan.read(buf, route, topUp)) return null;
             } else if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
                 FabricationPlan route = tag == REVERSE_GOALS ? plan.alternate : plan;
                 if (!route.suggestPair(buf.readUnsignedByte(), buf.readUnsignedByte())) return null;

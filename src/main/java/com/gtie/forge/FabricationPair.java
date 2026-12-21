@@ -42,7 +42,7 @@ final class FabricationPair {
     Transfer transfer;
     private FabricationPlan suppliedPair;
     private BufferRoute supplyRoute;
-    private FabricationPlan proposedLoad;
+    private FabricationPlan proposedRoute, proposedLoad;
 
     // A short-lived receipt for one actual top-up. Keep only a quote and weak session references.
     static final class Transfer {
@@ -105,7 +105,7 @@ final class FabricationPair {
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
         supplyRoute = null;
-        proposedLoad = null;
+        proposedRoute = proposedLoad = null;
         if (page != null && section()
             && single < 0
             && !page.shared()
@@ -116,9 +116,8 @@ final class FabricationPair {
             BufferRoute candidate = BufferRoute
                 .bind(owner, new Pos(pos.dimension, host.xCoord, host.yCoord, host.zCoord), host);
             if (candidate != null && candidate.propose(page)) {
-                FabricationPlan route = page.goalRoute();
-                proposedLoad = route
-                    .select(route.lanes[0].cyclesFor(route.target(0)), route.lanes[1].cyclesFor(route.target(1)));
+                proposedRoute = page.goalRoute();
+                proposedLoad = proposedRoute.supply.order(proposedRoute);
                 supplyRoute = candidate;
             }
         }
@@ -434,9 +433,12 @@ final class FabricationPair {
         if (spent || shown == null) return false;
         try {
             FabricationPlan current = preview();
-            if (current == null || current.matchingRoute(shown) == null) return false;
-            // A downstream shortage is a suggestion only. An exact repeat must still be needed at approval.
-            if (!saveOnly && shown.same(proposedLoad) && !supplyRoute.current(shown)) return false;
+            if (current == null) return false;
+            // A paired inlet may run just one lane only for its exact, still valid supply proposal.
+            if (shown.single != single) {
+                if (saveOnly || !shown.same(proposedLoad) || current.matchingRoute(proposedRoute) == null) return false;
+            } else if (current.matchingRoute(shown) == null) return false;
+            if (!saveOnly && shown.same(proposedLoad) && !supplyRoute.current(proposedRoute)) return false;
             // A transferred pair is still only a proposal. Check the personal preset again before loading it.
             if (!saveOnly && shown.same(suppliedPair) && !preset(current).fromTransfer()) return false;
             if (section()) {

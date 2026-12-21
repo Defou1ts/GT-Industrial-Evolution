@@ -1169,6 +1169,7 @@ final class GatherRouteSmoke {
             chest.setInventorySlotContents(1, steel.copy());
             east.setInventorySlotContents(0, null);
             north.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            checkTopUp(pos, chest, a, b, wires);
             for (int test = 0; test < 7; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
                 FabricationPlan page = source.openingPreview();
@@ -1227,6 +1228,121 @@ final class GatherRouteSmoke {
         require(intact(), "producer fixture restored");
         System.out
             .println("GTIE PASS: M1ae downstream preset, stock, 1+2 cycles, changed recipe, rights, packet and replay");
+    }
+
+    private void checkTopUp(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack wires) {
+        ItemStack copper = chest.getStackInSlot(0)
+            .copy(),
+            steel = chest.getStackInSlot(1)
+                .copy();
+        ItemStack plate = north.getStackInSlot(0)
+            .copy();
+        inlet.setInventorySlotContents(0, plate.copy());
+        try {
+            for (int test = 0; test < 6; test++) {
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                FabricationPlan route = page.goalRoute();
+                require(
+                    route != null && route.supply != null
+                        && route.supply.oneMachine()
+                        && route.target(0) == 0
+                        && route.target(1) == 3,
+                    "wire only");
+                FabricationPlan order = route.supply.order(route);
+                require(
+                    order.single == 1 && order.inputs() == 2
+                        && order.lanes[1].forecast.stackSize == 4
+                        && route.select(0, 2) == null,
+                    "exact wire load only");
+                if (test == 0) checkTopUpPacket(page, order);
+                if (test == 0) inlet.setInventorySlotContents(0, null);
+                if (test == 1) north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+                if (test == 2) north.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+                if (test == 3) bender.setOwnerUuid(UUID.randomUUID());
+                try {
+                    require(
+                        source.submit(order, test == 4) == (test == 5) && !source.confirm(order),
+                        "stale, save or replay " + test);
+                } finally {
+                    bender.setOwnerUuid(owner.getUniqueID());
+                    north.setInventorySlotContents(0, plate.copy());
+                    north.setInventorySlotContents(1, null);
+                    inlet.setInventorySlotContents(0, plate.copy());
+                }
+                require(
+                    count(chest, steel) == 2 && count(chest, copper) == (test == 5 ? 2 : 4)
+                        && bend.getStackInSlot(bend.getInputSlot()) == null
+                        && ItemStack.areItemStacksEqual(
+                            draw.getStackInSlot(draw.getInputSlot()),
+                            test == 5 ? GTUtility.copyAmount(2, copper) : null),
+                    "wire debit " + test);
+            }
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, copper.copy());
+            for (int slot = 1; slot <= 5; slot++) north.setInventorySlotContents(slot, GTUtility.copyAmount(64, wires));
+            FabricationPlan covered = FabricationPair.bind(owner, pos, chest)
+                .openingPreview();
+            require(covered != null && covered.goalRoute() == null, "fully stocked keeps editor");
+            inlet.setInventorySlotContents(0, null);
+            FabricationPair source = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = source.openingPreview();
+            FabricationPlan route = page.goalRoute();
+            require(
+                route != null && route.supply.buffered[1] == 320 && route.target(0) == 1 && route.target(1) == 0,
+                "large covered wire stock");
+            FabricationPlan order = route.supply.order(route);
+            checkTopUpPacket(page, order);
+            require(
+                order.single == 0 && source.confirm(order)
+                    && !source.confirm(order)
+                    && count(chest, steel) == 1
+                    && count(chest, copper) == 4
+                    && ItemStack
+                        .areItemStacksEqual(bend.getStackInSlot(bend.getInputSlot()), GTUtility.copyAmount(1, steel))
+                    && draw.getStackInSlot(draw.getInputSlot()) == null
+                    && count(north, wires) == 320,
+                "steel only");
+        } finally {
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, copper);
+            chest.setInventorySlotContents(1, steel);
+            north.setInventorySlotContents(0, plate);
+            for (int slot = 1; slot <= 5; slot++) north.setInventorySlotContents(slot, null);
+            inlet.setInventorySlotContents(0, null);
+        }
+        System.out.println(
+            "GTIE PASS: M1af one producer each way, idle stock, 320 wires, changed stock, revoked, save, packet and replay");
+    }
+
+    private void checkTopUpPacket(FabricationPlan page, FabricationPlan expected) {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int end = buf.writerIndex();
+            FabricationPlan copy = FabricationPlan.read(buf, owner.dimension);
+            require(
+                copy != null && copy.goalRoute() != null && page.goalRoute().supply.same(copy.goalRoute().supply),
+                "one producer packet");
+            buf.setIndex(0, end - 1);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "short display");
+            buf.setIndex(0, end);
+            buf.setShort(end - 3, 65535);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "invalid covered stock");
+            buf.clear();
+            buf.writeLong(7)
+                .writeByte(1);
+            require(FabricationUI.Command.read(page, 5, 7, buf) == null, "no lane override");
+            buf.setIndex(0, 8);
+            require(FabricationUI.Command.read(page, 5, 8, buf) == null, "stale single approval");
+            buf.readerIndex(0);
+            FabricationUI.Command command = FabricationUI.Command.read(page, 5, 7, buf);
+            require(command != null && !command.saveOnly && expected.same(command.order), "server chose active lane");
+        } finally {
+            buf.release();
+        }
     }
 
     private void checkProductionPacket(FabricationPlan page, FabricationPlan route) {
