@@ -35,8 +35,11 @@ final class InletReview extends ParentWidget<InletReview> {
 
     InletReview(BufferOffer page, BufferRouteUI.Sync sync) {
         this.page = page;
-        if (page.usesInletStock() || page.gathering() && page.preset != null) showPreset();
-        else if (page.pool != null) begin(page.rows.get(0));
+        if (page.usesInletStock() || (page.gathering() || page.sharedPool()) && page.preset != null) showPreset();
+        else if (page.sharedPool()) {
+            order = Selection.shared(page.rows.get(0), 0, 0);
+            editing = open = true;
+        } else if (page.pool != null) begin(page.rows.get(0));
         else if (page.gathering() && page.rows.size() == 1 && page.branchRows.size() == 1)
             begin(page.rows.get(0), page.branchRows.get(0));
         size(308, 209);
@@ -122,7 +125,8 @@ final class InletReview extends ParentWidget<InletReview> {
     private void editPreset() {
         Selection saved = page.preset;
         int machine = saved.row.inletOnly() ? 1 : 0;
-        assign(page.rows.get(0), page.held(), machine);
+        if (page.sharedPool()) editing = true;
+        else assign(page.rows.get(0), page.held(), machine);
         for (int i = 0; i < 2; i++) {
             String value = Integer.toString(saved.target(i));
             goals[i].getStringValue()
@@ -157,7 +161,7 @@ final class InletReview extends ParentWidget<InletReview> {
     }
 
     private Row row(int lane) {
-        return order.machine == lane ? order.row : order.second;
+        return page.sharedPool() || order.machine == lane ? order.row : order.second;
     }
 
     private Pos origin(Row source) {
@@ -211,13 +215,21 @@ final class InletReview extends ParentWidget<InletReview> {
                     page.target.z);
         text(fit(heading, 270), 8, 8, TEXT);
         drawRect(8, 21, 292, 1, RULE);
-        if (editing) order = Selection
-            .supply(order.row, order.machine, goal(order.machine), order.second, goal(1 - order.machine));
+        if (editing) order = page.sharedPool() ? Selection.shared(order.row, goal(0), goal(1))
+            : Selection.supply(order.row, order.machine, goal(order.machine), order.second, goal(1 - order.machine));
         for (int i = 0; i < 2; i++) line(i, row(i), order.target(i), order.machine == i ? order.count : order.extra);
         boolean ready = ready();
         if (editing) {
             String hint = ready ? tr("load")
                 : order.count < 0 || order.extra < 0 ? tr("enter") : order.total() == 0 ? tr("enough") : tr("room");
+            if (page.sharedPool()) {
+                int stored = order.row.stored, available = stored + order.row.limit();
+                hint = order.wanted <= 0 || order.otherWanted <= 0 ? tr("enter")
+                    : order.count < 0 ? I18n.format("gtie.inlet.limit", available)
+                        : order.count == 0 ? tr("enough")
+                            : !ready ? tr("room")
+                                : I18n.format("gtie.inlet.sum", stored, stored + order.count, order.count);
+            }
             int x = canSwap() ? 110 : 8;
             text(fit(hint, 300 - x), x, 185, ready ? MUTED : WARN);
             return;
@@ -239,13 +251,20 @@ final class InletReview extends ParentWidget<InletReview> {
         int y = 24 + lane * 60;
         FabricationPlan.Lane recipe = row.recipes[lane].lanes[lane];
         int need = row.required(lane, wanted);
-        String amounts = row.stored + " / " + (need > 0 ? Integer.toString(need) : "—");
+        int held = row.stored;
+        if (page.sharedPool()) {
+            // Draw existing stock only once, allocating it in machine order.
+            int prior = lane == 0 ? 0 : Math.max(0, row.required(0, order.wanted));
+            held = Math.min(Math.max(0, held - prior), Math.max(0, need));
+            move = need < 0 ? -1 : need - held;
+        }
+        String amounts = held + " / " + (need > 0 ? Integer.toString(need) : "—");
         text(I18n.format(lane == 0 ? "gtie.pair.bend" : "gtie.pair.wire", recipe.selector), 9, y + 3, MUTED);
         alignRight(tr("held"), 192, y + 3, MUTED);
         text(fit(name(row.stack), 178 - Scada.width(amounts)), 9, y + 16, TEXT);
         alignRight(amounts, 192, y + 16, TEXT);
         drawRect(9, y + 28, 183, 4, RULE);
-        int fill = need > 0 ? Math.min(row.stored, need) * 183 / need : 0;
+        int fill = need > 0 ? Math.min(held, need) * 183 / need : 0;
         if (fill > 0) drawRect(9, y + 28, fill, 4, ACTION);
         int output = order.cycles(lane) * (recipe.forecast.stackSize / recipe.cycles);
         String product = output == 0 ? "—"
@@ -258,7 +277,12 @@ final class InletReview extends ParentWidget<InletReview> {
             alignRight(move < 0 ? "—" : "+" + move, 295, y + 5, move > 0 ? ACTION : TEXT);
             text(plain("gtie.pair.wanted"), 207, y + 21, TEXT);
             text("/ " + recipe.forecast.stackSize, 250, y + 39, MUTED);
+        } else if (page.sharedPool() && lane == 0) {
+            text(tr("common"), 204, y + 5, TEXT);
+            text(tr("held"), 204, y + 21, MUTED);
+            alignRight(row.stored + " / " + (row.stored + order.count), 295, y + 37, ACTION);
         } else if (page.pool != null && !row.inletOnly()) {
+            if (page.sharedPool()) move = order.count;
             int first = page.pool.firstDebit(move);
             lot(page.pool.first, page.pool.a, first, y + 3);
             drawRect(204, y + 26, 91, 1, RULE);

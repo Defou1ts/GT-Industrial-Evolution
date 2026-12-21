@@ -12,7 +12,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
+    private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
@@ -27,7 +27,7 @@ final class BufferOffer {
     // Never include this read-only credit in rows or branchRows.
     private Row held;
 
-    // Two physical lots supply one recipe row. The other ingredient must already be in the inlet.
+    // Two physical lots supply one recipe row. Both machines may consume it, or the inlet holds the other ingredient.
     static final class Pool {
 
         final Pos first, second;
@@ -47,9 +47,13 @@ final class BufferOffer {
 
     Pool pool;
 
+    boolean sharedPool() {
+        return pool != null && singleStack;
+    }
+
     // If there is no distinct pair to offer, use the largest matching lot on each side.
     BufferOffer pooled() {
-        if (!gathering() || emptyInlet) return null;
+        if (!gathering()) return null;
         Row a = null, b = null;
         for (Row left : rows) {
             for (Row right : branchRows) {
@@ -62,7 +66,7 @@ final class BufferOffer {
             }
         }
         if (a == null) return null;
-        BufferOffer result = new BufferOffer(target, false);
+        BufferOffer result = new BufferOffer(target, emptyInlet);
         result.pool = new Pool(firstSource, a, branch, b);
         ItemStack combined = a.stack.copy();
         combined.stackSize = Math
@@ -437,7 +441,9 @@ final class BufferOffer {
     }
 
     boolean accepts(Selection choice) {
-        if (pool != null && (!choice.joint() || choice.row.inletOnly() == choice.second.inletOnly())) return false;
+        if (sharedPool() && !choice.shared()) return false;
+        if (pool != null && !singleStack && (!choice.joint() || choice.row.inletOnly() == choice.second.inletOnly()))
+            return false;
         if (choice.joint()) {
             if (choice != preset && (choice.row.inletOnly() || choice.second.inletOnly())) {
                 if (choice.second != held || choice.row.inletOnly()
@@ -463,7 +469,7 @@ final class BufferOffer {
     }
 
     Selection request(int id, long revision, PacketBuffer packet) {
-        if (pool != null && id != 9 && id != 10) return null;
+        if (pool != null && id != 9 && id != (singleStack ? 8 : 10)) return null;
         // Only the server's quoted preset can be approved, once, for this revision.
         if (id == 9)
             return preset != null && packet.readableBytes() == 8 && packet.readLong() == revision && accepts(preset)
@@ -537,7 +543,7 @@ final class BufferOffer {
             .writeInt(target.z)
             .writeBoolean(emptyInlet);
         if (pool != null) {
-            packet.writeByte(POOLED);
+            packet.writeByte(singleStack ? SHARED_POOL : POOLED);
             for (Pos pos : new Pos[] { pool.first, pool.second }) {
                 packet.writeInt(pos.x)
                     .writeInt(pos.y)
@@ -546,8 +552,11 @@ final class BufferOffer {
             writeRows(packet, java.util.Collections.singletonList(pool.a));
             writeRows(packet, java.util.Collections.singletonList(pool.b));
             writeRecipes(packet, rows.get(0));
-            writeRecipes(packet, held);
-            packet.writeByte(preset == null ? 2 : preset.row.inletOnly() ? 1 : 0);
+            if (singleStack) packet.writeBoolean(preset != null);
+            else {
+                writeRecipes(packet, held);
+                packet.writeByte(preset == null ? 2 : preset.row.inletOnly() ? 1 : 0);
+            }
             if (preset != null) packet.writeByte(preset.cycles(0))
                 .writeByte(preset.cycles(1));
             return;
@@ -697,13 +706,24 @@ final class BufferOffer {
             && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) == 1;
     }
 
-    private BufferOffer readPool(PacketBuffer packet) {
-        if (emptyInlet || packet.readUnsignedByte() != 1
+    private BufferOffer readPool(PacketBuffer packet, boolean shared) {
+        if (emptyInlet && !shared || packet.readUnsignedByte() != 1
             || !readRows(packet, 1, rows)
             || packet.readUnsignedByte() != 1
             || !readRows(packet, 1, branchRows)) return null;
         BufferOffer page = pooled();
-        if (page == null || !page.readRecipes(packet, page.rows, true) || !page.readHeld(packet)) return null;
+        if (page == null || !page.readRecipes(packet, page.rows, true)) return null;
+        if (shared) {
+            page.singleStack = true;
+            Row row = page.rows.get(0);
+            int saved = packet.readUnsignedByte();
+            if (!page.shareable(row) || saved > 1
+                || saved == 1 && (!page.suggestPreset(row, packet.readUnsignedByte(), packet.readUnsignedByte())
+                    || !page.accepts(page.preset)))
+                return null;
+            return packet.isReadable() ? null : page;
+        }
+        if (!page.readHeld(packet)) return null;
         int supplied = packet.readUnsignedByte();
         if (supplied < 2) {
             Row source = page.rows.get(0);
@@ -722,13 +742,14 @@ final class BufferOffer {
             boolean empty = packet.readBoolean();
             int length = packet.readUnsignedByte();
             Pos branch = null, first = null;
-            if (length == POOLED || length == 254 || length == 255) {
+            if (length == SHARED_POOL || length == POOLED || length == 254 || length == 255) {
                 if (length != 255) first = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
                 branch = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
                 if (branch.equals(target) || branch.y != target.y) return null;
                 if (first != null && (first.equals(branch) || !adjacent(first, target) || !adjacent(branch, target)))
                     return null;
-                if (length == POOLED) return new BufferOffer(target, empty, branch, first).readPool(packet);
+                if (length == SHARED_POOL || length == POOLED)
+                    return new BufferOffer(target, empty, branch, first).readPool(packet, length == SHARED_POOL);
                 length = packet.readUnsignedByte();
             }
             BufferOffer page = new BufferOffer(target, empty, branch, first);

@@ -575,6 +575,134 @@ final class GatherRouteSmoke {
         return Selection.supply(page.rows.get(0), 1, 10, page.held(), 1);
     }
 
+    private Selection sharedRequest(BufferOffer page, boolean saved) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int size = packet.writerIndex();
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                copy != null && copy.sharedPool()
+                    && copy.pool.a.same(page.pool.a)
+                    && copy.pool.b.same(page.pool.b)
+                    && copy.held() == null
+                    && (copy.preset != null) == saved,
+                "shared pool round trip");
+            Selection shown = Selection.shared(copy.rows.get(0), 3, 10);
+            require(
+                copy.accepts(shown) && shown.count == 3 && shown.cycles(0) == 2 && shown.cycles(1) == 3,
+                "existing wire counted once");
+            packet.setIndex(0, size - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "short shared pool");
+            packet.setIndex(0, size);
+            packet.setByte(13, 244);
+            require(BufferOffer.read(packet, owner.dimension) == null, "no held credit in shared quote");
+            packet.clear();
+            packet.writeLong(93);
+            if (saved) {
+                require(
+                    copy.preset.shared() && copy.preset.count == 3
+                        && copy.preset.wanted == 4
+                        && copy.preset.otherWanted == 12,
+                    "shared preset yields");
+                return page.request(9, 93, packet);
+            }
+            packet.writeByte(0)
+                .writeByte(3)
+                .writeByte(10);
+            for (int id : new int[] { 1, 5, 6, 7, 9, 10, 11 }) {
+                packet.readerIndex(0);
+                require(page.request(id, 93, packet) == null, "shared operation only");
+            }
+            packet.readerIndex(0);
+            require(page.request(8, 94, packet) == null, "wrong revision");
+            packet.setByte(10, 20);
+            packet.readerIndex(0);
+            require(page.request(8, 93, packet) == null, "combined goals over stock");
+            packet.setByte(10, 10);
+            packet.readerIndex(0);
+            return page.request(8, 93, packet);
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void checkSharedPool() {
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);
+        NBTTagCompound original = (NBTTagCompound) personal.copy();
+        MTEBasicMachine machine = (MTEBasicMachine) bender.getMetaTileEntity();
+        int slot = machine.getCircuitSlot();
+        ItemStack selector = machine.getStackInSlot(slot)
+            .copy();
+        try {
+            personal.removeTag(FabricationPreset.KEY);
+            machine.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(1));
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            BufferRoute route = openPool();
+            Selection order = sharedRequest(route.preview(), false);
+            require(order != null && order.count == 3, "shared shortfall");
+            for (int test = 0; test < 3; test++) {
+                BufferRoute stale = openPool();
+                Selection choice = Selection.shared(stale.preview().rows.get(0), 3, 10);
+                if (test == 0) machine.setInventorySlotContents(slot, selector.copy());
+                if (test == 1) inlet.getStackInSlot(0).stackSize++;
+                if (test == 2) east.getStackInSlot(0).stackSize--;
+                require(!stale.confirm(choice), "changed shared quote");
+                machine.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(1));
+                if (test == 1) inlet.getStackInSlot(0).stackSize--;
+                if (test == 2) east.getStackInSlot(0).stackSize++;
+            }
+            require(
+                count(north, wires) == 2 && count(east, wires) == 2 && count(inlet, wires) == 2,
+                "unchanged shared balances");
+            require(
+                route.confirm(order) && !route.confirm(order)
+                    && count(north, null) == 0
+                    && count(east, wires) == 1
+                    && count(inlet, wires) == 5,
+                "one shared credit");
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            pair.transfer = FabricationUI.INSTANCE.takeTransfer(owner);
+            FabricationPlan goal = pair.openingPreview();
+            require(
+                goal.shared() && goal.target(0) == 3
+                    && goal.target(1) == 10
+                    && goal.select(2, 3)
+                        .inputs() == 5,
+                "shared goals carried");
+            require(pair.submit(goal.select(2, 3), true), "save shared pair");
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            BufferRoute saved = openPool();
+            require(
+                saved.confirm(sharedRequest(saved.preview(), true)) && count(north, null) == 0
+                    && count(east, wires) == 1
+                    && count(inlet, wires) == 5
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "pooled shared preset");
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            require(openPool().preview().preset == null, "no transfer for covered preset");
+        } finally {
+            machine.setInventorySlotContents(slot, selector);
+            owner.getEntityData()
+                .setTag(EntityPlayerMP.PERSISTED_NBT_TAG, original);
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            inlet.setInventorySlotContents(0, null);
+        }
+        require(intact(), "shared pool restored");
+        System.out.println(
+            "GTIE PASS: M1aa one stock for both lanes, 2 held + 3 delivered, preset, stale, packet and replay");
+    }
+
     private void send() {
         BufferRoute route = open();
         BufferOffer page = route.preview();
@@ -631,6 +759,7 @@ final class GatherRouteSmoke {
         checkGoals();
         checkPreset();
         checkPool();
+        checkSharedPool();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3

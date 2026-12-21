@@ -176,13 +176,17 @@ final class BufferRoute {
             quoteRecipes(offer.branchRows);
             offer.findGatherPreset(primary.section.presetInputs());
         } else if (offer.branch == null) {
-            offer.singleStack = offer.pool == null && occupiedSlots() <= 1;
+            offer.singleStack = occupiedSlots() <= 1;
             if (!offer.emptyInlet && offer.hasRecipes()) offerInletStock(offer);
-            if (offer.pool != null && offer.held() == null) return null;
+            if (offer.pool != null) {
+                offer.singleStack &= offer.held() == null;
+                if (offer.held() == null && !offer.shareable(offer.rows.get(0))) return null;
+            }
             offer.findPreset(primary.section.presetInputs(), this::covered);
         }
         if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
             offer.preset = null;
+        if (offer.pool != null && offer.preset != null && !offer.accepts(offer.preset)) offer.preset = null;
         page = offer;
         return offer;
     }
@@ -304,7 +308,7 @@ final class BufferRoute {
             order.wanted,
             order.otherWanted,
             order == page.preset);
-        if (!topUp(row, order.count, row.to)) return false;
+        if (page.pool != null ? !collectOneMaterial(order) : !topUp(row, order.count, row.to)) return false;
         FabricationUI.INSTANCE.remember(owner, receipt);
         return true;
     }
@@ -360,10 +364,12 @@ final class BufferRoute {
     // A combined quote is never a physical stack. Validate the two original slots, then credit the inlet once.
     private boolean collectOneMaterial(Selection order) {
         BufferOffer.Pool pool = page.pool;
-        Row held = order.row.inletOnly() ? order.row : order.second;
+        if (!order.shared()) {
+            Row held = order.row.inletOnly() ? order.row : order.second;
+            if (!unchanged(primary, held)) return false;
+        }
         int total = order.total(), left = pool.firstDebit(total), right = total - left;
-        if (partner == null || !unchanged(primary, held)
-            || !unchanged(primary, pool.a)
+        if (partner == null || !unchanged(primary, pool.a)
             || !partner.unchanged(partner.primary, pool.b)
             || left <= 0
             || right > pool.b.limit()
