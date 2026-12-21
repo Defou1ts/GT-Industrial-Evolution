@@ -192,6 +192,7 @@ final class BufferRoute {
         boolean allowed = valid(owner);
         spent = true;
         if (!allowed || page == null || selected == null || !page.accepts(selected)) return false;
+        if (selected.joint()) return supplyBoth(selected);
         Change first = credit(primary, selected.row, selected.count, selected.row.to);
         if (first == null) return false;
         if (selected.machine >= 0
@@ -211,8 +212,31 @@ final class BufferRoute {
         return second != null && transfer(sourceChange, other.debit(selected.second, selected.extra), first, second);
     }
 
+    private boolean supplyBoth(Selection order) {
+        if (page.emptyInlet != emptyInlet()) return false;
+        Row a = order.row, b = order.second;
+        int i = order.machine;
+        FabricationPlan first = delivery(a, i), second = delivery(b, 1 - i);
+        if (!a.recipes[i].same(first) || !b.recipes[1 - i].same(second) || !order.fits(first, second)) return false;
+        // Recheck both materials even if only one needs a top-up. Never write the covered row.
+        if (order.count == 0) return unchanged(primary, a) && topUp(b, order.extra, page.secondSlot(a, b));
+        if (order.extra == 0) return unchanged(primary, b) && topUp(a, order.count, a.to);
+        Change one = credit(primary, a, order.count, a.to);
+        Change two = credit(primary, b, order.extra, page.secondSlot(a, b));
+        return one != null && two != null && transfer(debit(a, order.count), debit(b, order.extra), one, two);
+    }
+
+    private boolean topUp(Row row, int count, int targetSlot) {
+        Change change = credit(primary, row, count, targetSlot);
+        return change != null && transfer(debit(row, count), change);
+    }
+
+    private boolean unchanged(Inlet port, Row row) {
+        return accessible(row.from, port) && row.same(quote(row.from, port));
+    }
+
     private Change credit(Inlet port, Row row, int count, int targetSlot) {
-        if (!accessible(row.from, port) || !row.same(quote(row.from, port))) return null;
+        if (!unchanged(port, row)) return null;
         ItemStack moved = amount(row.stack, count);
         if (!outlet.canExtractItem(row.from, moved, port.side) || !port.chest.isItemValidForSlot(targetSlot, moved))
             return null;

@@ -27,9 +27,13 @@ final class BufferRouteView {
     private boolean paired;
     private int index;
     private int machine = -1;
-    private final TextFieldWidget goal = new TextFieldWidget().setMaxLength(6)
-        .setPattern(Pattern.compile("[0-9]*"))
-        .value(new StringValue(""));
+    private final TextFieldWidget goal = goalField(), pairGoal = goalField();
+
+    private static TextFieldWidget goalField() {
+        return new TextFieldWidget().setMaxLength(6)
+            .setPattern(Pattern.compile("[0-9]*"))
+            .value(new StringValue(""));
+    }
 
     private BufferRouteView(BufferOffer page, BufferRouteView first) {
         this.first = first;
@@ -66,8 +70,12 @@ final class BufferRouteView {
         return machine >= 0;
     }
 
+    private boolean joint() {
+        return planning() && (paired || first != null);
+    }
+
     private int wanted() {
-        String value = goal.getText();
+        String value = (joint() ? pairGoal : goal).getText();
         return NUMBER.matcher(value)
             .matches() ? Integer.parseInt(value) : 0;
     }
@@ -100,6 +108,7 @@ final class BufferRouteView {
     }
 
     private BufferOffer.Selection selection(BufferRouteView other) {
+        if (joint()) return BufferOffer.Selection.supply(row(), machine, wanted(), other.row(), other.wanted());
         if (planning()) return BufferOffer.Selection.supply(row(), machine, wanted());
         return paired ? new BufferOffer.Selection(row(), count(), other.row(), other.count())
             : new BufferOffer.Selection(row(), count());
@@ -107,9 +116,15 @@ final class BufferRouteView {
 
     private String caption(BufferRouteView other) {
         BufferOffer.Selection order = selection(other);
-        if (planning() && order.count == 0) return I18n.format("gtie.supply.enough");
+        if (order.joint()) {
+            if (order.count < 0 || order.extra < 0) return I18n.format("gtie.route.invalid");
+            if (!order.fits(row().recipes[machine], other.row().recipes[other.machine]))
+                return I18n.format("gtie.supply.room");
+        }
+        if (planning() && order.total() == 0) return I18n.format("gtie.supply.enough");
         if (order.total() > BufferOffer.BATCH) return I18n.format("gtie.route.over");
         if (!page.accepts(order)) return I18n.format("gtie.route.invalid");
+        if (order.joint()) return I18n.format("gtie.supply.both", order.count, order.extra);
         return I18n.format(paired ? "gtie.route.both" : "gtie.route.confirm", order.total());
     }
 
@@ -126,6 +141,7 @@ final class BufferRouteView {
         if (recipes) main.supply(panel);
         if (multiple) {
             other.line(panel, 100);
+            if (recipes) main.supplyPair(panel, other);
             panel.child(
                 new ButtonWidget<>().pos(8, 106)
                     .size(recipes ? 144 : 292, 22)
@@ -143,7 +159,7 @@ final class BufferRouteView {
             panel.child(
                 new ButtonWidget<>().pos(8, 179)
                     .size(96, 21)
-                    .setEnabledIf(w -> main.paired)
+                    .setEnabledIf(w -> main.paired && !main.planning())
                     .overlay(IKey.lang("gtie.route.remove"))
                     .onMousePressed(button -> {
                         if (button != 0) return false;
@@ -173,9 +189,10 @@ final class BufferRouteView {
     private boolean choose(int lane) {
         if (lane < 0 || row().recipes[lane] == null) return false;
         machine = lane;
-        goal.getStringValue()
+        TextFieldWidget target = joint() ? pairGoal : goal;
+        target.getStringValue()
             .setStringValue("");
-        goal.setText("");
+        target.setText("");
         return true;
     }
 
@@ -183,10 +200,10 @@ final class BufferRouteView {
         return row().recipes[machine].lanes[machine];
     }
 
-    private String machineLabel() {
+    private String machineLabel(boolean alternative) {
         if (!planning()) return "";
         String name = I18n.format(machine == 0 ? "gtie.pair.bend" : "gtie.pair.wire", recipe().selector);
-        return "§0" + name + (row().recipes[1 - machine] == null ? "" : "  >");
+        return "§0" + name + (alternative ? "  >" : "");
     }
 
     private String forecast(boolean input) {
@@ -204,6 +221,87 @@ final class BufferRouteView {
             : I18n.format("gtie.supply.plan", cycles, made, made - wanted());
     }
 
+    private boolean assignment(int lane, BufferRouteView other) {
+        return row().recipes[lane] != null && other.row().recipes[1 - lane] != null;
+    }
+
+    private boolean assign(int lane, BufferRouteView other) {
+        return assignment(lane, other) && choose(lane) && other.choose(1 - lane);
+    }
+
+    private void supplyPair(ModularPanel panel, BufferRouteView other) {
+        panel.child(
+            new ButtonWidget<>().pos(185, 70)
+                .size(115, 17)
+                .setEnabledIf(w -> paired && !planning() && (assignment(0, other) || assignment(1, other)))
+                .overlay(IKey.lang("gtie.supply.open"))
+                .onMousePressed(
+                    button -> button == 0 && paired && !planning() && (assign(0, other) || assign(1, other))));
+        pairLine(panel, 22, other);
+        other.pairLine(panel, 100, this);
+        panel.child(
+            new ButtonWidget<>().pos(8, 179)
+                .size(96, 21)
+                .setEnabledIf(w -> joint())
+                .overlay(IKey.lang("gtie.supply.back"))
+                .onMousePressed(button -> {
+                    if (button != 0 || !joint()) return false;
+                    machine = other.machine = -1;
+                    return true;
+                }));
+    }
+
+    private String cycleSummary() {
+        if (!joint()) return "";
+        FabricationPlan.Lane lane = recipe();
+        int n = lane.cyclesFor(wanted());
+        if (n == 0) return "";
+        int made = lane.forecast.stackSize / lane.cycles * n;
+        return I18n.format("gtie.supply.cycles", n, made, made - wanted());
+    }
+
+    private String energy() {
+        if (!joint()) return "";
+        FabricationPlan.Lane lane = recipe();
+        int cycles = lane.cyclesFor(wanted());
+        return cycles == 0 ? "" : (long) lane.rate * lane.ticks * cycles + " EU";
+    }
+
+    private void pairLine(ModularPanel panel, int y, BufferRouteView other) {
+        panel.child(
+            TerminalView.label(IKey.dynamic(this::energy), 246, y + 47, 52, INK)
+                .setEnabledIf(w -> joint()));
+        panel.child(
+            new ButtonWidget<>().pos(8, y + 43)
+                .size(113, 17)
+                .setEnabledIf(w -> joint())
+                .overlay(IKey.dynamic(() -> joint() ? machineLabel(assignment(1 - machine, other)) : ""))
+                .onMousePressed(button -> button == 0 && joint() && assign(1 - machine, other)));
+        panel.child(
+            TerminalView.label(IKey.lang("gtie.pair.wanted"), 128, y + 47, 58, INK)
+                .setEnabledIf(w -> joint()));
+        panel.child(
+            pairGoal.pos(188, y + 43)
+                .size(34, 17)
+                .setEnabledIf(w -> joint()));
+        panel.child(
+            TerminalView
+                .label(IKey.dynamic(() -> joint() ? "/ " + recipe().forecast.stackSize : ""), 224, y + 47, 22, INK)
+                .setEnabledIf(w -> joint()));
+        panel.child(
+            TerminalView.label(IKey.dynamic(() -> joint() ? product() : ""), 11, y + 63, 175, INK)
+                .setEnabledIf(w -> joint()));
+        panel.child(
+            TerminalView.label(IKey.dynamic(this::cycleSummary), 188, y + 63, 112, INK)
+                .setEnabledIf(w -> joint()));
+    }
+
+    private String product() {
+        return EnumChatFormatting.getTextWithoutFormattingCodes(recipe().forecast.getDisplayName())
+            .replace('\n', ' ')
+            .replace('\r', ' ');
+    }
+
     private void supply(ModularPanel panel) {
         panel.child(
             new ButtonWidget<>().pos(156, 106)
@@ -214,47 +312,36 @@ final class BufferRouteView {
         panel.child(
             new ButtonWidget<>().pos(8, 70)
                 .size(125, 17)
-                .setEnabledIf(w -> planning())
-                .overlay(IKey.dynamic(this::machineLabel))
-                .onMousePressed(button -> button == 0 && planning() && choose(1 - machine)));
+                .setEnabledIf(w -> planning() && !paired)
+                .overlay(IKey.dynamic(() -> planning() ? machineLabel(row().recipes[1 - machine] != null) : ""))
+                .onMousePressed(button -> button == 0 && planning() && !paired && choose(1 - machine)));
         panel.child(
             TerminalView.label(IKey.lang("gtie.pair.wanted"), 148, 74, 65, INK)
-                .setEnabledIf(w -> planning()));
+                .setEnabledIf(w -> planning() && !paired));
         panel.child(
             goal.pos(215, 70)
                 .size(34, 17)
-                .setEnabledIf(w -> planning()));
+                .setEnabledIf(w -> planning() && !paired));
         panel.child(
             TerminalView
                 .label(IKey.dynamic(() -> planning() ? "/ " + recipe().forecast.stackSize : ""), 253, 74, 45, INK)
-                .setEnabledIf(w -> planning()));
+                .setEnabledIf(w -> planning() && !paired));
         panel.child(
-            TerminalView
-                .label(
-                    IKey.dynamic(
-                        () -> planning()
-                            ? EnumChatFormatting.getTextWithoutFormattingCodes(recipe().forecast.getDisplayName())
-                                .replace('\n', ' ')
-                                .replace('\r', ' ')
-                            : ""),
-                    11,
-                    97,
-                    285,
-                    INK)
-                .setEnabledIf(w -> planning()));
+            TerminalView.label(IKey.dynamic(() -> planning() ? product() : ""), 11, 97, 285, INK)
+                .setEnabledIf(w -> planning() && !paired));
         panel.child(
             TerminalView.label(IKey.dynamic(() -> forecast(false)), 11, 116, 285, INK)
-                .setEnabledIf(w -> planning()));
+                .setEnabledIf(w -> planning() && !paired));
         panel.child(
             TerminalView.label(IKey.dynamic(() -> forecast(true)), 11, 134, 285, INK)
-                .setEnabledIf(w -> planning()));
+                .setEnabledIf(w -> planning() && !paired));
         panel.child(
             TerminalView.label(IKey.lang("gtie.supply.hint"), 11, 154, 285, INK)
-                .setEnabledIf(w -> planning()));
+                .setEnabledIf(w -> planning() && !paired));
         panel.child(
             new ButtonWidget<>().pos(8, 179)
                 .size(96, 21)
-                .setEnabledIf(w -> planning())
+                .setEnabledIf(w -> planning() && !paired)
                 .overlay(IKey.lang("gtie.supply.back"))
                 .onMousePressed(button -> {
                     if (button != 0 || !planning()) return false;

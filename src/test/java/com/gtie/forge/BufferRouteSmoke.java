@@ -83,6 +83,7 @@ final class BufferRouteSmoke {
             count(out, FabricationSmoke.input(1)) == 6 && count(out, FabricationSmoke.output(0)) == 2,
             "real source");
         if (paired) {
+            checkJointDemand();
             checkPair();
             return;
         }
@@ -278,6 +279,136 @@ final class BufferRouteSmoke {
         BufferOffer.Row wire = wires(route).row;
         BufferOffer.Row steel = offer.rows.get(0) == wire ? offer.rows.get(1) : offer.rows.get(0);
         return new Selection(steel, 2, wire, 2);
+    }
+
+    private static Selection demand(BufferRoute route) {
+        Selection materials = both(route);
+        return Selection.supply(materials.row, 0, 1, materials.second, 10);
+    }
+
+    private void checkJointDemand() {
+        ItemStack plate = GTUtility.copyAmount(1, FabricationSmoke.output(0));
+        ItemStack wire = GTUtility.copyAmount(1, FabricationSmoke.input(1));
+        inlet.setInventorySlotContents(0, plate.copy());
+        inlet.setInventorySlotContents(1, wire.copy());
+        BufferRoute transfer = route();
+        BufferOffer page = transfer.preview();
+        Selection plan = demand(transfer);
+        require(plan.count == 1 && plan.extra == 2 && page.accepts(plan), "joint shortfalls");
+        int a = page.rows.indexOf(plan.row), b = page.rows.indexOf(plan.second);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            BufferOffer read = BufferOffer.read(packet, owner.dimension);
+            require(
+                read != null && read.accepts(Selection.supply(read.rows.get(b), 1, 10, read.rows.get(a), 1)),
+                "reverse assignment after sync");
+            int length = packet.writerIndex();
+            packet.setIndex(0, length - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "incomplete output data");
+            packet.clear();
+            packet.writeLong(42)
+                .writeByte(a)
+                .writeByte(0)
+                .writeByte(1)
+                .writeByte(b)
+                .writeByte(10);
+            require(page.request(7, 43, packet) == null, "pair expired");
+            packet.setIndex(0, 12);
+            require(page.request(7, 42, packet) == null, "missing second output");
+            packet.setIndex(0, 13);
+            packet.writeByte(2);
+            require(page.request(7, 42, packet) == null, "trailing quantity");
+            for (int[] edit : new int[][] { { 8, 255, a }, { 9, 2, 0 }, { 10, 0, 1 }, { 11, a, b }, { 12, 29, 10 } }) {
+                packet.setIndex(0, 13);
+                packet.setByte(edit[0], edit[1]);
+                require(page.request(7, 42, packet) == null, "bad joint request");
+                packet.setByte(edit[0], edit[2]);
+            }
+            packet.readerIndex(0);
+            plan = page.request(7, 42, packet);
+            require(plan != null && plan.joint() && plan.count == 1 && plan.extra == 2, "paired goals decoded");
+        } finally {
+            packet.release();
+        }
+
+        BufferRoute stale = route();
+        Selection order = demand(stale);
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(2, wire));
+        require(!stale.confirm(order) && count(inlet, null) == 3 && count(out, null) == 8, "wire inlet changed");
+        inlet.setInventorySlotContents(1, wire.copy());
+        stale = route();
+        order = demand(stale);
+        out.setInventorySlotContents(plan.second.from, GTUtility.copyAmount(5, wire));
+        require(!stale.confirm(order) && count(inlet, null) == 2 && count(out, null) == 7, "wire source changed");
+        out.setInventorySlotContents(plan.second.from, plan.second.stack.copy());
+        stale = route();
+        order = demand(stale);
+        int circuit = next[0].getCircuitSlot();
+        next[0].setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(1));
+        require(!stale.confirm(order), "joint recipe changed");
+        next[0].setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(2));
+        stale = route();
+        order = demand(stale);
+        owner.capabilities.allowEdit = false;
+        require(!stale.confirm(order), "joint authorization");
+        owner.capabilities.allowEdit = true;
+
+        stale = route();
+        order = demand(stale);
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        BufferRoute tight = route();
+        Selection competing = demand(tight);
+        require(
+            competing.count == 1 && competing.extra == 2
+                && !tight.preview()
+                    .accepts(competing)
+                && !stale.confirm(order)
+                && count(inlet, null) == 2
+                && count(out, null) == 8,
+            "one slot cannot serve both");
+        end.setInventorySlotContents(26, GTUtility.copyAmount(56, FabricationSmoke.output(1)));
+        tight = route();
+        competing = demand(tight);
+        require(
+            !tight.preview()
+                .accepts(competing) && tight.preview()
+                    .accepts(Selection.supply(competing.row, 0, 1, competing.second, 8)),
+            "spare slot accepts two wire cycles, not three");
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, null);
+
+        require(
+            transfer.confirm(plan) && !transfer.confirm(plan)
+                && count(out, plate) == 1
+                && count(out, wire) == 4
+                && count(inlet, plate) == 2
+                && count(inlet, wire) == 3,
+            "joint transfer once");
+        for (MTEBasicMachine machine : next) require(
+            machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
+                .getStoredEU() == 0,
+            "no automatic processing");
+        BufferRoute covered = route();
+        Selection none = demand(covered);
+        require(
+            !covered.preview()
+                .accepts(none) && none.total() == 0,
+            "both demands covered");
+        Selection more = Selection.supply(none.second, 1, 13, none.row, 1);
+        require(
+            more.count == 1 && more.extra == 0
+                && covered.confirm(more)
+                && count(out, plate) == 1
+                && count(out, wire) == 3
+                && count(inlet, plate) == 2
+                && count(inlet, wire) == 4,
+            "covered plate stays untouched");
+        System.out.println("GTIE PASS: M1n joint 1+2, competing slots, stale, denied, replay and covered input");
+        // Return the independent M1g fixture to its original balances.
+        out.setInventorySlotContents(plan.row.from, plan.row.stack.copy());
+        out.setInventorySlotContents(plan.second.from, plan.second.stack.copy());
+        inlet.setInventorySlotContents(0, null);
+        inlet.setInventorySlotContents(1, null);
     }
 
     private void checkPair() {

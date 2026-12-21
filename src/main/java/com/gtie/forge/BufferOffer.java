@@ -11,7 +11,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int WITH_RECIPES = 253;
+    private static final int WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
     static final int BATCH = 64;
     // A second list names either another inlet or, with firstSource present, the other buffer.
@@ -91,10 +91,36 @@ final class BufferOffer {
 
         final Row second;
         final int extra;
-        final int machine, wanted;
+        final int machine, wanted, otherWanted;
+
+        boolean joint() {
+            return machine >= 0 && second != null;
+        }
+
+        static Selection supply(Row row, int machine, int wanted, Row second, int otherWanted) {
+            return new Selection(
+                row,
+                row.shortfall(machine, wanted),
+                second,
+                second.shortfall(1 - machine, otherWanted),
+                machine,
+                wanted,
+                otherWanted);
+        }
+
+        boolean fits(FabricationPlan first, FabricationPlan other) {
+            return first != null && other != null
+                && FabricationPlan.separateOutputs(
+                    first.outputSlot,
+                    first.spareCycles,
+                    first.lanes[machine].cyclesFor(wanted),
+                    other.outputSlot,
+                    other.spareCycles,
+                    other.lanes[1 - machine].cyclesFor(otherWanted));
+        }
 
         static Selection supply(Row row, int machine, int wanted) {
-            return new Selection(row, row.shortfall(machine, wanted), null, 0, machine, wanted);
+            return new Selection(row, row.shortfall(machine, wanted), null, 0, machine, wanted, 0);
         }
 
         Selection(Row row, int count) {
@@ -102,10 +128,11 @@ final class BufferOffer {
         }
 
         Selection(Row row, int count, Row second, int extra) {
-            this(row, count, second, extra, -1, 0);
+            this(row, count, second, extra, -1, 0, 0);
         }
 
-        private Selection(Row row, int count, Row second, int extra, int machine, int wanted) {
+        private Selection(Row row, int count, Row second, int extra, int machine, int wanted, int otherWanted) {
+            this.otherWanted = otherWanted;
             this.machine = machine;
             this.wanted = wanted;
             this.row = row;
@@ -158,7 +185,25 @@ final class BufferOffer {
         return new Selection(a, first, b, Math.min(b.limit(), BATCH - first));
     }
 
+    private boolean acceptsJoint(Selection order) {
+        if (branch != null || order.machine > 1
+            || !rows.contains(order.row)
+            || !rows.contains(order.second)
+            || secondSlot(order.row, order.second) < 0
+            || order.count < 0
+            || order.extra < 0
+            || order.total() < 1
+            || order.total() > BATCH
+            || order.count > order.row.limit()
+            || order.extra > order.second.limit()) return false;
+        int other = 1 - order.machine;
+        return order.count == order.row.shortfall(order.machine, order.wanted)
+            && order.extra == order.second.shortfall(other, order.otherWanted)
+            && order.fits(order.row.recipes[order.machine], order.second.recipes[other]);
+    }
+
     boolean accepts(Selection choice) {
+        if (choice.joint()) return acceptsJoint(choice);
         if (!rows.contains(choice.row) || choice.count <= 0 || choice.count > choice.row.limit()) return false;
         if (choice.machine != -1 || choice.wanted != 0) return branch == null && choice.second == null
             && choice.count == choice.row.shortfall(choice.machine, choice.wanted);
@@ -173,6 +218,16 @@ final class BufferOffer {
     }
 
     Selection request(int id, long revision, PacketBuffer packet) {
+        // Two distinct rows, opposite machines. Both quantities come from the server's original quote.
+        if (id == 7) {
+            if (branch != null || packet.readableBytes() != 13 || packet.readLong() != revision) return null;
+            int first = packet.readUnsignedByte(), machine = packet.readUnsignedByte(),
+                wanted = packet.readUnsignedByte();
+            int second = packet.readUnsignedByte(), otherWanted = packet.readUnsignedByte();
+            if (machine > 1 || first >= rows.size() || second >= rows.size()) return null;
+            Selection order = Selection.supply(rows.get(first), machine, wanted, rows.get(second), otherWanted);
+            return accepts(order) ? order : null;
+        }
         // ID 6 names only a quoted machine and an output target. The server derives the transfer amount.
         if (id == 6) {
             if (branch != null || packet.readableBytes() != 11 || packet.readLong() != revision) return null;
@@ -214,7 +269,7 @@ final class BufferOffer {
             .writeInt(target.z)
             .writeBoolean(emptyInlet);
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
-        if (hasRecipes()) packet.writeByte(WITH_RECIPES);
+        if (hasRecipes()) packet.writeByte(WITH_OUTLETS);
         if (gathering()) packet.writeByte(254)
             .writeInt(firstSource.x)
             .writeInt(firstSource.y)
@@ -228,7 +283,11 @@ final class BufferOffer {
         if (hasRecipes()) for (Row row : rows) {
             for (FabricationPlan recipe : row.recipes) {
                 packet.writeBoolean(recipe != null);
-                if (recipe != null) recipe.writeRows(packet);
+                if (recipe != null) {
+                    recipe.writeRows(packet);
+                    packet.writeByte(recipe.outputSlot)
+                        .writeByte(recipe.spareCycles);
+                }
             }
         }
     }
@@ -258,7 +317,7 @@ final class BufferOffer {
         return true;
     }
 
-    private boolean readRecipes(PacketBuffer packet) {
+    private boolean readRecipes(PacketBuffer packet, boolean outlets) {
         for (Row row : rows) {
             for (int i = 0; i < 2; i++) {
                 int flag = packet.readUnsignedByte();
@@ -270,6 +329,11 @@ final class BufferOffer {
                     || !BendingRecipe.plain(plan.lanes[i].feed)
                     || !row.stack.isItemEqual(plan.lanes[i].feed)
                     || plan.remaining(i, false).stackSize != row.stored + row.limit()) return false;
+                if (outlets) {
+                    plan.outputSlot = packet.readUnsignedByte();
+                    plan.spareCycles = packet.readUnsignedByte();
+                    if (plan.outputSlot >= SLOTS || plan.spareCycles > plan.lanes[i].cycles) return false;
+                }
                 row.recipes[i] = plan;
             }
         }
@@ -297,8 +361,9 @@ final class BufferOffer {
                 length = packet.readUnsignedByte();
             }
             BufferOffer page = new BufferOffer(target, empty, branch, first);
-            if (length == WITH_RECIPES && branch == null) {
-                if (!readRows(packet, packet.readUnsignedByte(), page.rows) || !page.readRecipes(packet)) return null;
+            if ((length == WITH_RECIPES || length == WITH_OUTLETS) && branch == null) {
+                if (!readRows(packet, packet.readUnsignedByte(), page.rows)
+                    || !page.readRecipes(packet, length == WITH_OUTLETS)) return null;
             } else if (!readRows(packet, length, page.rows)) return null;
             if (branch != null) {
                 if (!readRows(packet, packet.readUnsignedByte(), page.branchRows)) return null;

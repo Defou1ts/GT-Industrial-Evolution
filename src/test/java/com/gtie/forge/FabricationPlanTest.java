@@ -28,8 +28,10 @@ public final class FabricationPlanTest {
                 assertNull(empty.request(2, 0, buf));
                 buf.readerIndex(0);
                 assertNull(empty.request(6, 0, buf));
+                buf.readerIndex(0);
+                assertNull(empty.request(7, 0, buf));
             }
-            for (int n : new int[] { 0, 1, 27, 28, 253, 255 }) {
+            for (int n : new int[] { 0, 1, 27, 28, 252, 253, 255 }) {
                 buf.clear();
                 buf.writeZero(13)
                     .writeByte(n);
@@ -47,7 +49,7 @@ public final class FabricationPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             for (int size = 0; size <= 13; size++) {
-                for (int id = 1; id <= 6; id++) {
+                for (int id = 1; id <= 7; id++) {
                     buf.clear();
                     buf.writeZero(size);
                     assertNull(split.request(id, 0, buf));
@@ -62,6 +64,20 @@ public final class FabricationPlanTest {
         } finally {
             buf.release();
         }
+    }
+
+    @Test
+    public void bothProductsNeedDistinctOutputSlotsAtTheSelectedCycleCounts() {
+        for (int a = 1; a <= 64; a++) {
+            for (int b = 1; b <= 64; b++) {
+                assertTrue(FabricationPlan.separateOutputs(0, 0, a, 1, 0, b));
+                assertFalse(FabricationPlan.separateOutputs(0, a - 1, a, 0, b - 1, b));
+                assertTrue(FabricationPlan.separateOutputs(0, a, a, 0, 0, b));
+                assertTrue(FabricationPlan.separateOutputs(0, 0, a, 0, b, b));
+            }
+        }
+        assertFalse(FabricationPlan.separateOutputs(-1, 0, 1, 0, 1, 1));
+        assertFalse(FabricationPlan.separateOutputs(1, 0, 0, 0, 0, 1));
     }
 
     @Test

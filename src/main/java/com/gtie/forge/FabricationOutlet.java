@@ -49,9 +49,20 @@ final class FabricationOutlet {
             }
         }
         if (plan.single >= 0) {
-            int limit = 0;
-            for (int count : space[plan.single]) limit = Math.max(limit, count);
-            return plan.select(plan.single == 0 ? limit : 0, plan.single == 1 ? limit : 0);
+            int limit = 0, slot = -1, spare = 0;
+            for (int i = 0; i < space[plan.single].length; i++) {
+                int count = space[plan.single][i];
+                if (count > limit) {
+                    spare = limit;
+                    limit = count;
+                    slot = i;
+                } else spare = Math.max(spare, count);
+            }
+            if (limit == 0) return null;
+            FabricationPlan result = plan.select(plan.single == 0 ? limit : 0, plan.single == 1 ? limit : 0);
+            result.outputSlot = slot;
+            result.spareCycles = spare;
+            return result;
         }
         int bend = 0, wire = 0;
         for (int a = 0; a < space[0].length; a++) {

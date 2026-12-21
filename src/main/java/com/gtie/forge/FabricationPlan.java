@@ -76,6 +76,18 @@ final class FabricationPlan {
     final Lane[] lanes = new Lane[2];
 
     FabricationPlan alternate;
+
+    // Admission data for a one-machine forecast. The second best slot matters only for a shared outlet.
+    int outputSlot = -1;
+    int spareCycles;
+
+    static boolean separateOutputs(int slot, int spare, int cycles, int otherSlot, int otherSpare, int otherCycles) {
+        return slot >= 0 && otherSlot >= 0
+            && cycles > 0
+            && otherCycles > 0
+            && (slot != otherSlot || cycles <= spare || otherCycles <= otherSpare);
+    }
+
     private final int[] slots = { 0, 1 };
     private final int[] available = new int[2];
 
