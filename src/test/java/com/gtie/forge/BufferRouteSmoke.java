@@ -778,11 +778,165 @@ final class BufferRouteSmoke {
                 && count(inlet, wire) == 4,
             "covered plate stays untouched");
         System.out.println("GTIE PASS: M1n joint 1+2, competing slots, stale, denied, replay and covered input");
+        checkPairedPreset(plan);
         // Return the independent M1g fixture to its original balances.
         out.setInventorySlotContents(plan.row.from, plan.row.stack.copy());
         out.setInventorySlotContents(plan.second.from, plan.second.stack.copy());
         inlet.setInventorySlotContents(0, null);
         inlet.setInventorySlotContents(1, null);
+    }
+
+    private void pairedPacket(BufferOffer page) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int size = packet.writerIndex();
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                copy != null && copy.preset != null
+                    && copy.preset.joint()
+                    && copy.preset.row.same(page.preset.row)
+                    && copy.preset.second.same(page.preset.second)
+                    && copy.preset.count == page.preset.count
+                    && copy.preset.extra == page.preset.extra
+                    && copy.preset.wanted == 1
+                    && copy.preset.otherWanted == 12
+                    && copy.singleStack == page.singleStack,
+                "two preset rows round trip");
+            for (int offset = 4; offset > 0; offset--) {
+                int index = size - offset;
+                int before = packet.getUnsignedByte(index);
+                packet.setByte(index, offset == 4 ? 255 : offset == 3 ? packet.getUnsignedByte(size - 4) : 0);
+                packet.readerIndex(0);
+                require(BufferOffer.read(packet, owner.dimension) == null, "unquoted, duplicate or zero preset row");
+                packet.setByte(index, before);
+            }
+            packet.setIndex(0, size - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "short preset pair");
+            packet.clear();
+            packet.writeLong(52);
+            require(page.request(9, 51, packet) == null, "expired pair");
+            packet.readerIndex(0);
+            require(page.request(9, 52, packet) == page.preset, "approve quoted pair");
+            packet.readerIndex(0);
+            packet.writeByte(1);
+            require(page.request(9, 52, packet) == null, "no extra material");
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void checkPairedPreset(Selection materials) {
+        FabricationPair setup = pair((TileEntity) inlet);
+        require(
+            setup.submit(
+                setup.preview()
+                    .select(1, 3),
+                true),
+            "save paired cycles");
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound original = personal.getCompoundTag(FabricationPreset.KEY);
+        BufferOffer covered = route().preview();
+        require(
+            covered.preset != null && covered.preset.total() == 0 && !covered.accepts(covered.preset),
+            "already supplied pair");
+
+        ItemStack plates = materials.row.stack, wires = materials.second.stack;
+        int a = materials.row.from, b = materials.second.from;
+        out.setInventorySlotContents(a, wires.copy());
+        out.setInventorySlotContents(b, plates.copy());
+        inlet.setInventorySlotContents(0, null);
+        inlet.setInventorySlotContents(1, null);
+        BufferOffer empty = route().preview();
+        require(
+            empty.preset != null && empty.preset.count == 2
+                && empty.preset.extra == 3
+                && empty.secondSlot(empty.preset.row, empty.preset.second) == 1,
+            "empty paired inlet");
+        pairedPacket(empty);
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+        pairedPacket(route().preview());
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, plates));
+        BufferRoute transfer = route();
+        BufferOffer page = transfer.preview();
+        Selection order = page.preset;
+        require(
+            order != null && order.joint()
+                && order.row.from == b
+                && order.row.to == 1
+                && order.second.from == a
+                && order.second.to == 0
+                && order.count == 1
+                && order.extra == 2
+                && order.cycles(0) == 1
+                && order.cycles(1) == 3,
+            "both inventories reversed");
+        pairedPacket(page);
+
+        BufferRoute stale = route();
+        Selection old = stale.preview().preset;
+        personal.removeTag(FabricationPreset.KEY);
+        require(!stale.confirm(old) && route().preview().preset == null, "preset removed");
+        personal.setTag(FabricationPreset.KEY, original);
+        stale = route();
+        old = stale.preview().preset;
+        owner.capabilities.allowEdit = false;
+        require(!stale.confirm(old), "paired preset revoked");
+        owner.capabilities.allowEdit = true;
+        stale = route();
+        old = stale.preview().preset;
+        int circuit = next[0].getCircuitSlot();
+        next[0].setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(1));
+        require(!stale.confirm(old) && route().preview().preset == null, "paired preset selector");
+        next[0].setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(2));
+        stale = route();
+        old = stale.preview().preset;
+        out.setInventorySlotContents(a, GTUtility.copyAmount(1, wires));
+        require(
+            !stale.confirm(old) && route().preview().preset == null && count(out, plates) == 2,
+            "short second source keeps first");
+        out.setInventorySlotContents(a, wires.copy());
+        stale = route();
+        old = stale.preview().preset;
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        require(!stale.confirm(old) && route().preview().preset == null, "paired preset needs separate outputs");
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, null);
+        require(
+            count(out, null) == 8 && count(inlet, null) == 2
+                && transfer.confirm(order)
+                && !transfer.confirm(order)
+                && count(out, plates) == 1
+                && count(out, wires) == 4
+                && count(inlet, plates) == 2
+                && count(inlet, wires) == 3,
+            "one paired debit");
+        FabricationPlan load = pair((TileEntity) inlet).preview();
+        require(load != null && load.select(1, 3) != null && count(inlet, null) == 5, "paired load waits for approval");
+        for (MTEBasicMachine machine : next) require(
+            machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
+                .getStoredEU() == 0,
+            "no implicit paired load");
+
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+        stale = route();
+        old = stale.preview().preset;
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, plates));
+        require(!stale.confirm(old) && count(out, wires) == 4, "covered row changed");
+        BufferRoute partial = route();
+        Selection topUp = partial.preview().preset;
+        require(
+            topUp != null && topUp.count == 0
+                && topUp.extra == 2
+                && partial.confirm(topUp)
+                && count(out, plates) == 1
+                && count(inlet, plates) == 3
+                && count(out, wires) == 2
+                && count(inlet, wires) == 3,
+            "covered surplus preserved");
+        personal.removeTag(FabricationPreset.KEY);
+        System.out.println(
+            "GTIE PASS: M1r paired preset 1+2, reversed slots, covered surplus, separate load, stale and replay rejected");
     }
 
     private void checkPair() {

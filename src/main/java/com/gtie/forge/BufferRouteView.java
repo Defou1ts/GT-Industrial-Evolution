@@ -48,7 +48,8 @@ final class BufferRouteView {
     }
 
     private Row row() {
-        return presetMode() ? page.preset.row : page.rows.get(index);
+        if (!presetMode()) return page.rows.get(index);
+        return first == null || page.preset.shared() ? page.preset.row : page.preset.second;
     }
 
     private int nextRow() {
@@ -132,6 +133,7 @@ final class BufferRouteView {
         if (planning() && order.total() == 0) return I18n.format("gtie.supply.enough");
         if (order.total() > BufferOffer.BATCH) return I18n.format("gtie.route.over");
         if (!page.accepts(order)) return I18n.format("gtie.route.invalid");
+        if (usingPreset && order.joint()) return I18n.format("gtie.supply.preset.both", order.count, order.extra);
         if (usingPreset) return I18n.format("gtie.supply.preset.confirm", order.count);
         if (order.joint()) return I18n.format("gtie.supply.both", order.count, order.extra);
         return I18n.format(paired && !sharing ? "gtie.route.both" : "gtie.route.confirm", order.total());
@@ -237,7 +239,7 @@ final class BufferRouteView {
     }
 
     private boolean assignment(int lane, BufferRouteView other) {
-        if (sharing() && lane != (first == null ? 0 : 1)) return false;
+        if ((sharing() || presetMode()) && lane != (first == null ? 0 : 1)) return false;
         return row().recipes[lane] != null && other.row().recipes[1 - lane] != null;
     }
 
@@ -261,7 +263,8 @@ final class BufferRouteView {
                 .overlay(IKey.lang("gtie.supply.preset", page.preset.cycles(0), page.preset.cycles(1)))
                 .onMousePressed(button -> {
                     if (button != 0 || paired || planning()) return false;
-                    paired = sharing = usingPreset = true;
+                    paired = usingPreset = true;
+                    sharing = page.preset.shared();
                     return assign(0, other);
                 }));
         panel.child(
@@ -297,7 +300,7 @@ final class BufferRouteView {
                 .overlay(IKey.lang("gtie.supply.back"))
                 .onMousePressed(button -> {
                     if (button != 0 || !joint()) return false;
-                    if (sharing) paired = sharing = usingPreset = false;
+                    if (sharing || usingPreset) paired = sharing = usingPreset = false;
                     machine = other.machine = -1;
                     return true;
                 }));

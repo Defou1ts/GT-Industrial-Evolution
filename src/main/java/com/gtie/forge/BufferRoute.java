@@ -167,19 +167,13 @@ final class BufferRoute {
             else partner.offers(partner.primary, offer.branchRows);
             if (offer.suggested() == null) return null;
         }
-        if (offer.branch == null) offer.singleStack = occupiedSlots() <= 1;
-        if (offer.branch == null) for (Row row : offer.rows) {
-            for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
-            if (offer.preset == null && offer.shareable(row)) {
-                // Reuse both quoted ceilings. The inlet may still have too little stock to open the saved batch.
-                FabricationPlan available = new FabricationPlan(offer.target);
-                for (int i = 0; i < 2; i++) {
-                    available.lanes[i] = row.recipes[i].lanes[i];
-                    available.source(i, row.to, row.stored + row.limit());
-                }
-                FabricationPreset saved = primary.section.preset(available);
-                if (saved.route(available) == available) offer.suggestPreset(row, saved.bend, saved.wire);
+        if (offer.branch == null) {
+            offer.singleStack = occupiedSlots() <= 1;
+            for (Row row : offer.rows) {
+                for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
             }
+            offer.findPreset(primary.section.presetInputs());
+            if (offer.preset != null && offer.preset.joint() && !pairedPreset(offer, offer.preset)) offer.preset = null;
         }
         page = offer;
         return offer;
@@ -237,12 +231,7 @@ final class BufferRoute {
         // Verify the real two-machine offer at the post-transfer quantity before touching either inventory.
         FabricationPlan pair = primary.section.sharedDelivery(row.to, amount(row.stack, row.stored + order.count));
         FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
-        if (load == null) return false;
-        if (order == page.preset) {
-            FabricationPreset current = primary.section.preset(load);
-            if (current.route(load) != load || current.bend != order.cycles(0) || current.wire != order.cycles(1))
-                return false;
-        }
+        if (load == null || order == page.preset && !currentPreset(load, order)) return false;
         for (int i = 0; i < 2; i++) {
             if (!load.lanes[i].same(row.recipes[i].lanes[i].withCycles(order.cycles(i)))) return false;
         }
@@ -256,12 +245,30 @@ final class BufferRoute {
         return true;
     }
 
+    private boolean currentPreset(FabricationPlan load, Selection order) {
+        FabricationPreset current = primary.section.preset(load);
+        return current.route(load) == load && current.bend == order.cycles(0) && current.wire == order.cycles(1);
+    }
+
+    // Simulate both inlet stacks together. Surplus on a covered row can affect the actual outlet assignment.
+    private boolean pairedPreset(BufferOffer offer, Selection order) {
+        Row a = order.row, b = order.second;
+        FabricationPlan pair = primary.section.pairedDelivery(
+            a.to,
+            offer.secondSlot(a, b),
+            amount(a.stack, a.stored + order.count),
+            amount(b.stack, b.stored + order.extra));
+        FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
+        return load != null && currentPreset(load, order);
+    }
+
     private boolean supplyBoth(Selection order) {
         if (page.emptyInlet != emptyInlet()) return false;
         Row a = order.row, b = order.second;
         int i = order.machine;
         FabricationPlan first = delivery(a, i), second = delivery(b, 1 - i);
         if (!a.recipes[i].same(first) || !b.recipes[1 - i].same(second) || !order.fits(first, second)) return false;
+        if (order == page.preset && !pairedPreset(page, order)) return false;
         // Recheck both materials even if only one needs a top-up. Never write the covered row.
         if (order.count == 0) return unchanged(primary, a) && topUp(b, order.extra, page.secondSlot(a, b));
         if (order.extra == 0) return unchanged(primary, b) && topUp(a, order.count, a.to);

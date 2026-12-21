@@ -11,6 +11,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
+    private static final int WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
     static final int BATCH = 64;
@@ -20,6 +21,38 @@ final class BufferOffer {
     // Only a single occupied inlet slot (or an empty chest) can feed both machines from one stack.
     boolean singleStack;
     Selection preset;
+
+    // Scan the bounded source list in machine order. Reuse the quoted recipes without trying every pair in GT.
+    void findPreset(FabricationPlan saved) {
+        if (saved == null || branch != null) return;
+        FabricationPlan.Lane bend = saved.lanes[0], wire = saved.lanes[1];
+        if (bend.feed.isItemEqual(wire.feed)) {
+            for (Row row : rows)
+                if (row.matches(0, bend) && row.matches(1, wire) && suggestPreset(row, bend.cycles, wire.cycles))
+                    return;
+            return;
+        }
+        Row first = null, second = null;
+        for (Row row : rows) {
+            if (first == null && row.matches(0, bend)) first = row;
+            if (second == null && row.matches(1, wire)) second = row;
+            if (first != null && second != null) {
+                suggestPair(first, second, bend.cycles, wire.cycles);
+                return;
+            }
+        }
+    }
+
+    private boolean suggestPair(Row first, Row second, int bend, int wire) {
+        if (preset != null || first.recipes[0] == null || second.recipes[1] == null) return false;
+        FabricationPlan.Lane a = first.recipes[0].lanes[0].withCycles(bend);
+        FabricationPlan.Lane b = second.recipes[1].lanes[1].withCycles(wire);
+        if (a == null || b == null) return false;
+        Selection quote = Selection.supply(first, 0, a.forecast.stackSize, second, b.forecast.stackSize);
+        if (!fitsJoint(quote)) return false;
+        preset = quote;
+        return true;
+    }
 
     boolean suggestPreset(Row row, int bend, int wire) {
         if (preset != null || !rows.contains(row) || !shareable(row)) return false;
@@ -74,6 +107,12 @@ final class BufferOffer {
         final int from, to, stored;
         final ItemStack stack;
         final FabricationPlan[] recipes = new FabricationPlan[2];
+
+        boolean matches(int machine, FabricationPlan.Lane saved) {
+            if (recipes[machine] == null || !stack.isItemEqual(saved.feed)) return false;
+            FabricationPlan.Lane candidate = recipes[machine].lanes[machine].withCycles(saved.cycles);
+            return candidate != null && candidate.same(saved);
+        }
 
         int firstMachine() {
             return recipes[0] != null ? 0 : recipes[1] != null ? 1 : -1;
@@ -145,7 +184,8 @@ final class BufferOffer {
         }
 
         int cycles(int lane) {
-            return row.recipes[lane].lanes[lane].cyclesFor(lane == 0 ? wanted : otherWanted);
+            Row source = joint() && lane != machine ? second : row;
+            return source.recipes[lane].lanes[lane].cyclesFor(lane == machine ? wanted : otherWanted);
         }
 
         boolean joint() {
@@ -240,14 +280,13 @@ final class BufferOffer {
         return new Selection(a, first, b, Math.min(b.limit(), BATCH - first));
     }
 
-    private boolean acceptsJoint(Selection order) {
+    private boolean fitsJoint(Selection order) {
         if (branch != null || order.machine > 1
             || !rows.contains(order.row)
             || !rows.contains(order.second)
             || secondSlot(order.row, order.second) < 0
             || order.count < 0
             || order.extra < 0
-            || order.total() < 1
             || order.total() > BATCH
             || order.count > order.row.limit()
             || order.extra > order.second.limit()) return false;
@@ -258,7 +297,7 @@ final class BufferOffer {
     }
 
     boolean accepts(Selection choice) {
-        if (choice.joint()) return acceptsJoint(choice);
+        if (choice.joint()) return choice.total() > 0 && fitsJoint(choice);
         if (!rows.contains(choice.row) || choice.count <= 0 || choice.count > choice.row.limit()) return false;
         if (choice.shared())
             return shareable(choice.row) && choice.count == choice.row.combined(choice.wanted, choice.otherWanted)
@@ -334,7 +373,10 @@ final class BufferOffer {
             .writeInt(target.z)
             .writeBoolean(emptyInlet);
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
-        if (hasRecipes()) packet.writeByte(preset != null ? WITH_PRESET : singleStack ? WITH_SHARED : WITH_OUTLETS);
+        if (hasRecipes()) {
+            if (preset == null) packet.writeByte(singleStack ? WITH_SHARED : WITH_OUTLETS);
+            else packet.writeByte(preset.joint() ? WITH_PAIRED_PRESET : WITH_PRESET);
+        }
         if (gathering()) packet.writeByte(254)
             .writeInt(firstSource.x)
             .writeInt(firstSource.y)
@@ -355,9 +397,12 @@ final class BufferOffer {
                 }
             }
         }
-        if (preset != null) packet.writeByte(rows.indexOf(preset.row))
-            .writeByte(preset.cycles(0))
-            .writeByte(preset.cycles(1));
+        if (preset != null) {
+            packet.writeByte(rows.indexOf(preset.row));
+            if (preset.joint()) packet.writeByte(rows.indexOf(preset.second));
+            packet.writeByte(preset.cycles(0))
+                .writeByte(preset.cycles(1));
+        }
     }
 
     private static void writeRows(PacketBuffer packet, List<Row> options) {
@@ -429,12 +474,22 @@ final class BufferOffer {
                 length = packet.readUnsignedByte();
             }
             BufferOffer page = new BufferOffer(target, empty, branch, first);
-            if ((length == WITH_RECIPES || length == WITH_OUTLETS || length == WITH_SHARED || length == WITH_PRESET)
-                && branch == null) {
+            if ((length == WITH_RECIPES || length == WITH_OUTLETS
+                || length == WITH_SHARED
+                || length == WITH_PRESET
+                || length == WITH_PAIRED_PRESET) && branch == null) {
                 page.singleStack = length == WITH_SHARED || length == WITH_PRESET;
                 if (!readRows(packet, packet.readUnsignedByte(), page.rows)
                     || !page.readRecipes(packet, length != WITH_RECIPES)) return null;
-                if (length == WITH_PRESET) {
+                if (length == WITH_PAIRED_PRESET) {
+                    int a = packet.readUnsignedByte(), b = packet.readUnsignedByte();
+                    if (a >= page.rows.size() || b >= page.rows.size()) return null;
+                    Row bend = page.rows.get(a), wire = page.rows.get(b);
+                    if (empty && (bend.to != 0 || wire.to != 0) || empty != (bend.stored == 0 && wire.stored == 0)
+                        || !page.suggestPair(bend, wire, packet.readUnsignedByte(), packet.readUnsignedByte()))
+                        return null;
+                    page.singleStack = bend.stored == 0 || wire.stored == 0;
+                } else if (length == WITH_PRESET) {
                     int index = packet.readUnsignedByte();
                     if (index >= page.rows.size() || !page
                         .suggestPreset(page.rows.get(index), packet.readUnsignedByte(), packet.readUnsignedByte()))

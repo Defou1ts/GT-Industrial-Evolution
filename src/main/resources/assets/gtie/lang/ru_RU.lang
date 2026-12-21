@@ -64,6 +64,7 @@ gtie.split.invalid=Проверьте выбор стопок и количес�
 gtie.split.done=В сундуки передано %s и %s шт. Загрузку станков подтвердите отдельно.
 gtie.supply.preset=§0По шаблону · %s + %s циклов
 gtie.supply.preset.confirm=§0По шаблону · передать %s шт.
+gtie.supply.preset.both=§0По шаблону · передать %s + %s шт.
 gtie.supply.shared=§0Два изделия из одного сырья
 gtie.supply.shared.inputs=На гибку %s · на волочение %s · всего %s
 gtie.supply.shared.done=Передано %s шт. Подтвердите циклы в сундуке — гибка ×%s, волочение ×%s.

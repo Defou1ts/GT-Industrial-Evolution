@@ -224,6 +224,7 @@ public final class AssetTest {
                     || key.equals("gtie.split.confirm")
                     || key.equals("gtie.split.done")
                     || key.equals("gtie.gather.done")
+                    || key.equals("gtie.supply.preset.both")
                     || key.equals("gtie.supply.preset")
                     || key.equals("gtie.supply.both")
                     || key.equals("gtie.route.next")

@@ -64,6 +64,7 @@ gtie.split.invalid=Stapel und Mengen prüfen
 gtie.split.done=%s und %s Stück geliefert. Maschinen getrennt bestätigen.
 gtie.supply.preset=§0Vorlage prüfen · %s + %s Zyklen
 gtie.supply.preset.confirm=§0Vorlage · %s Stück übertragen
+gtie.supply.preset.both=§0Vorlage · %s + %s übertragen
 gtie.supply.shared=§0Zwei Produkte aus einem Material
 gtie.supply.shared.inputs=Biegemaschine %s · Drahtmühle %s · insgesamt %s
 gtie.supply.shared.done=%s übertragen. Durchläufe an der Truhe bestätigen — Biegemaschine ×%s, Drahtmühle ×%s.

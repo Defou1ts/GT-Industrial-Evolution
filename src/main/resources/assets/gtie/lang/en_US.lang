@@ -64,6 +64,7 @@ gtie.split.invalid=Check the stacks and amounts
 gtie.split.done=Delivered %s and %s items. Approve each machine separately.
 gtie.supply.preset=§0Review preset · %s + %s cycles
 gtie.supply.preset.confirm=§0Preset · transfer %s items
+gtie.supply.preset.both=§0Preset · transfer %s + %s items
 gtie.supply.shared=§0Two products from one material
 gtie.supply.shared.inputs=Bender %s · wiremill %s · total input %s
 gtie.supply.shared.done=Moved %s. Confirm the cycles at the chest — Bender ×%s, Wiremill ×%s.

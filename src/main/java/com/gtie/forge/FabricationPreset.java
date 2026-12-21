@@ -99,10 +99,10 @@ final class FabricationPreset {
     }
 
     // Missing mods, malformed rows and unknown versions are read-only. Do not erase them on replacement.
-    private static boolean valid(EntityPlayer player, NBTTagCompound data) {
+    private static FabricationPlan decodePair(EntityPlayer player, NBTTagCompound data, ForgeDirection[] expected) {
         if (data.getInteger("version") != 1 || !player.getUniqueID()
             .toString()
-            .equals(data.getString("owner"))) return false;
+            .equals(data.getString("owner"))) return null;
         Pos pos = new Pos(data.getInteger("dim"), data.getInteger("x"), data.getInteger("y"), data.getInteger("z"));
         FabricationPlan saved = new FabricationPlan(pos);
         ForgeDirection[] ports = new ForgeDirection[2];
@@ -110,11 +110,12 @@ final class FabricationPreset {
             NBTTagCompound row = data.getCompoundTag("lane" + i);
             ItemStack feed = decode(row.getCompoundTag("feed")), product = decode(row.getCompoundTag("product"));
             int side = row.getInteger("port");
-            if (side < 0 || side >= ForgeDirection.VALID_DIRECTIONS.length) return false;
+            if (side < 0 || side >= ForgeDirection.VALID_DIRECTIONS.length) return null;
             ports[i] = ForgeDirection.getOrientation(side);
             int selector = row.getInteger("selector"), cycles = row.getInteger("cycles");
             int rate = row.getInteger("rate"), ticks = row.getInteger("ticks");
             if (feed == null || product == null
+                || expected != null && ports[i] != expected[i]
                 || !FabricationPlan.wholeCycles(feed.stackSize, product.stackSize, cycles)
                 || ports[i] == ForgeDirection.UNKNOWN
                 || ports[i].offsetY != 0
@@ -122,10 +123,25 @@ final class FabricationPreset {
                 || selector > 24
                 || rate < 1
                 || rate > 512
-                || ticks < 1) return false;
+                || ticks < 1) return null;
             saved.lanes[i] = new Lane(selector, feed, product, rate, ticks, null, null, cycles);
         }
-        return ports[0] != ports[1] && ports[0] != ports[1].getOpposite() && data.equals(encode(player, saved, ports));
+        return ports[0] != ports[1] && ports[0] != ports[1].getOpposite() && data.equals(encode(player, saved, ports))
+            ? saved
+            : null;
+    }
+
+    // Read the bound pair once per upstream window. A missing or invalid preset leaves manual routes available.
+    static FabricationPlan supply(EntityPlayer player, Pos inlet, ForgeDirection[] ports) {
+        NBTTagCompound personal = player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        if (!personal.hasKey(KEY, 10)) return null;
+        try {
+            FabricationPlan saved = decodePair(player, personal.getCompoundTag(KEY), ports);
+            return saved != null && inlet.equals(saved.pos) ? saved : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 
     static FabricationPreset offer(EntityPlayer player, FabricationPlan page, ForgeDirection[] ports) {
@@ -136,15 +152,14 @@ final class FabricationPreset {
         NBTTagCompound personal = root.getCompoundTag(key);
         if (!personal.hasKey(KEY)) return EMPTY;
         NBTTagCompound data = personal.getCompoundTag(KEY);
+        FabricationPlan saved;
         try {
-            if (!valid(player, data)) return INVALID;
+            saved = decodePair(player, data, null);
+            if (saved == null) return INVALID;
         } catch (RuntimeException unavailable) {
             return INVALID;
         }
-        int bend = data.getCompoundTag("lane0")
-            .getInteger("cycles");
-        int wire = data.getCompoundTag("lane1")
-            .getInteger("cycles");
+        int bend = saved.lanes[0].cycles, wire = saved.lanes[1].cycles;
         // Recompute each assignment with today's stock. Slot numbers and spare balances are deliberately not saved.
         for (FabricationPlan route : new FabricationPlan[] { page, page.alternate }) {
             if (route == null) continue;
@@ -158,7 +173,7 @@ final class FabricationPreset {
     static boolean save(EntityPlayer player, FabricationPlan order, ForgeDirection[] ports) {
         if (!order.section() || order.single >= 0 || offer(player, order, ports) == INVALID) return false;
         NBTTagCompound saved = encode(player, order, ports);
-        if (!valid(player, saved)) return false;
+        if (decodePair(player, saved, ports) == null) return false;
         NBTTagCompound root = player.getEntityData();
         NBTTagCompound personal = root.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
         personal.setTag(KEY, saved);

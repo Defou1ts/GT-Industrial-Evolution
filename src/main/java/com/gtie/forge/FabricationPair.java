@@ -351,18 +351,32 @@ final class FabricationPair {
     }
 
     FabricationPlan sharedDelivery(int slot, ItemStack supply) {
-        return section() && BendingRecipe.plain(supply) ? route(slot, slot, supply) : null;
+        return section() && BendingRecipe.plain(supply) ? route(slot, slot, supply, supply) : null;
+    }
+
+    FabricationPlan presetInputs() {
+        return section() ? FabricationPreset.supply(owner, pos, ports) : null;
+    }
+
+    FabricationPlan pairedDelivery(int bend, int wire, ItemStack bendInput, ItemStack wireInput) {
+        if (!section() || bend < 0
+            || wire < 0
+            || bend == wire
+            || !BendingRecipe.plain(bendInput)
+            || !BendingRecipe.plain(wireInput)
+            || bendInput.isItemEqual(wireInput)) return null;
+        return route(bend, wire, bendInput, wireInput);
     }
 
     private FabricationPlan route(int bend, int wire) {
-        return route(bend, wire, null);
+        return route(bend, wire, buffer.getStackInSlot(bend), buffer.getStackInSlot(wire));
     }
 
-    private FabricationPlan route(int bend, int wire, ItemStack sharedSupply) {
+    private FabricationPlan route(int bend, int wire, ItemStack bendInput, ItemStack wireInput) {
         FabricationPlan plan = new FabricationPlan(pos);
         for (int i = 0; i < 2; i++) {
             int source = i == 0 ? bend : wire;
-            ItemStack input = sharedSupply == null ? buffer.getStackInSlot(source) : sharedSupply;
+            ItemStack input = i == 0 ? bendInput : wireInput;
             Lane row = lane(i, input);
             if (row == null || !row.fits()) return null;
             plan.lanes[i] = row;
