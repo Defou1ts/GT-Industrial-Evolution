@@ -180,7 +180,13 @@ final class BufferRoute {
                 }
                 prepare(offer, saved);
             } else if (!distinct) return null;
-        } else prepare(offer, primary.section.presetInputs());
+        } else {
+            FabricationPlan saved = primary.section.presetInputs();
+            prepare(offer, saved);
+            for (BufferOffer option : offer.localLots(address())) {
+                if (prepare(option, saved)) offer.combinations.add(option);
+            }
+        }
         page = offer;
         return offer;
     }
@@ -378,24 +384,30 @@ final class BufferRoute {
         return true;
     }
 
-    // A combined quote is never a physical stack. Validate the two original slots, then credit the inlet once.
+    // Validate every physical slot before writing anything. Credit the inlet only once.
     private boolean collectOneMaterial(BufferOffer.Pool pool, Selection order) {
         if (!order.shared()) {
             Row held = order.row.inletOnly() ? order.row : order.second;
             if (!unchanged(primary, held)) return false;
         }
-        int total = order.total(), left = pool.firstDebit(total), right = total - left;
-        if (partner == null || !unchanged(primary, pool.a)
-            || !partner.unchanged(partner.primary, pool.b)
-            || left <= 0
-            || right > pool.b.limit()
-            || !outlet.canExtractItem(pool.a.from, amount(pool.a.stack, left), primary.side)
-            || right > 0
-                && !partner.outlet.canExtractItem(pool.b.from, amount(pool.b.stack, right), partner.primary.side)
-            || !primary.chest.isItemValidForSlot(pool.a.to, amount(pool.a.stack, total))) return false;
-        Change deposit = new Change(primary.chest, pool.a.to, amount(pool.a.stack, pool.a.stored + total));
-        Change first = debit(pool.a, left);
-        return right == 0 ? transfer(first, deposit) : transfer(first, partner.debit(pool.b, right), deposit);
+        if (pool.local() != (partner == null)) return false;
+        int total = order.total(), remaining = total;
+        if (total <= 0 || !primary.chest.isItemValidForSlot(pool.a.to, amount(pool.a.stack, total))) return false;
+        Change[] changes = new Change[pool.lots.size() + 1];
+        int used = 0, previous = -1;
+        for (Row row : pool.lots) {
+            BufferRoute route = pool.local() || row == pool.a ? this : partner;
+            if (pool.local() && row.from <= previous || !route.unchanged(route.primary, row)) return false;
+            previous = row.from;
+            int take = Math.min(remaining, row.limit());
+            if (take == 0) continue;
+            if (!route.outlet.canExtractItem(row.from, amount(row.stack, take), route.primary.side)) return false;
+            changes[used++] = route.debit(row, take);
+            remaining -= take;
+        }
+        if (remaining != 0) return false;
+        changes[used++] = new Change(primary.chest, pool.a.to, amount(pool.a.stack, pool.a.stored + total));
+        return transfer(java.util.Arrays.copyOf(changes, used));
     }
 
     private boolean moveBoth(Selection order, Change one) {

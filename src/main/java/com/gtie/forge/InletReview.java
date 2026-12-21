@@ -31,6 +31,7 @@ final class InletReview extends ParentWidget<InletReview> {
     private final TextFieldWidget[] goals = { BufferRouteView.goalField(), BufferRouteView.goalField() };
     private Selection order;
     private boolean editing;
+    private int lotIndex;
     boolean open;
 
     InletReview(BufferOffer page, BufferRouteUI.Sync sync) {
@@ -67,6 +68,7 @@ final class InletReview extends ParentWidget<InletReview> {
                     .size(96, 20));
         // Reviewing, changing lanes and sending must never share the same click position.
         child(button(() -> tr("review"), () -> editing && ready(), () -> true, () -> {
+            lotIndex = 0;
             editing = false;
             return true;
         }).pos(110, 149)
@@ -90,14 +92,33 @@ final class InletReview extends ParentWidget<InletReview> {
                     .setEnabledIf(w -> !editing));
         for (int i = 0; i < 2; i++) {
             final int lane = i;
+            if (page.pool != null && page.pool.lots.size() > 2) {
+                int count = page.pool.lots.size();
+                child(
+                    button(
+                        () -> EnumChatFormatting
+                            .getTextWithoutFormattingCodes(I18n.format("gtie.route.next", lotIndex + 1, count)),
+                        () -> true,
+                        () -> false,
+                        () -> {
+                            lotIndex = (lotIndex + 1) % count;
+                            return true;
+                        }).pos(204, 54 + i * 60)
+                            .size(91, 20)
+                            .setEnabledIf(w -> !editing && (page.sharedPool() ? lane == 1 : !row(lane).inletOnly())));
+            }
             child(
                 new Widget<>().pos(8, 24 + i * 60)
                     .size(186, 56)
                     .tooltipDynamic(t -> {
                         Row row = row(lane);
                         if (page.pool != null && !row.inletOnly()) {
-                            for (Pos pos : new Pos[] { page.pool.first, page.pool.second })
+                            Pos pos = page.pool.first;
+                            t.addLine(IKey.lang("gtie.gather.source", pos.x, pos.y, pos.z));
+                            if (!page.pool.local()) {
+                                pos = page.pool.second;
                                 t.addLine(IKey.lang("gtie.gather.source", pos.x, pos.y, pos.z));
+                            }
                         } else if (page.gathering()) {
                             Pos pos = origin(row);
                             t.addLine(IKey.lang("gtie.gather.source", pos.x, pos.y, pos.z));
@@ -202,7 +223,7 @@ final class InletReview extends ParentWidget<InletReview> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         drawRect(0, 0, 308, 209, CANVAS);
         String heading = page.pool != null
-            ? (order == page.preset ? tr("saved") + "   /   " : "") + tr("pool")
+            ? (order == page.preset ? tr("saved") + "   /   " : "") + tr(page.pool.local() ? "slots" : "pool")
                 + "   "
                 + I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z)
             : page.gathering() && order == page.preset
@@ -242,7 +263,7 @@ final class InletReview extends ParentWidget<InletReview> {
     }
 
     private void lot(Pos pos, Row lot, int debit, int y) {
-        text(direction(pos), 204, y, MUTED);
+        text(page.pool.local() ? I18n.format("gtie.batch.left", lot.from + 1) : direction(pos), 204, y, MUTED);
         alignRight("+" + debit, 295, y, debit > 0 ? ACTION : TEXT);
         text(tr("source") + " " + lot.stack.stackSize + " → " + (lot.stack.stackSize - debit), 204, y + 11, TEXT);
     }
@@ -283,10 +304,14 @@ final class InletReview extends ParentWidget<InletReview> {
             alignRight(row.stored + " / " + (row.stored + order.count), 295, y + 37, ACTION);
         } else if (page.pool != null && !row.inletOnly()) {
             if (page.sharedPool()) move = order.count;
-            int first = page.pool.firstDebit(move);
-            lot(page.pool.first, page.pool.a, first, y + 3);
-            drawRect(204, y + 26, 91, 1, RULE);
-            lot(page.pool.second, page.pool.b, move - first, y + 30);
+            if (page.pool.lots.size() > 2) {
+                lot(page.pool.first, page.pool.lots.get(lotIndex), page.pool.debit(lotIndex, move), y + 3);
+            } else {
+                int first = page.pool.firstDebit(move);
+                lot(page.pool.first, page.pool.a, first, y + 3);
+                drawRect(204, y + 26, 91, 1, RULE);
+                lot(page.pool.second, page.pool.b, move - first, y + 30);
+            }
         } else {
             text(
                 page.gathering() ? sourceLabel(row) : move == 0 ? tr("covered") : tr("move"),

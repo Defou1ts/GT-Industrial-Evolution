@@ -71,6 +71,28 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void localLotsRejectMissingRowsAndNestedSourceHeaders() {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int nested : new int[] { 0, 1, 241, 242, 243, 244, 254, 255 }) {
+                packet.clear();
+                packet.writeInt(4)
+                    .writeInt(64)
+                    .writeInt(4)
+                    .writeBoolean(false)
+                    .writeByte(241);
+                packet.writeInt(4)
+                    .writeInt(64)
+                    .writeInt(3)
+                    .writeByte(nested);
+                assertNull(BufferOffer.read(packet, 0));
+            }
+        } finally {
+            packet.release();
+        }
+    }
+
+    @Test
     public void poolingRequiresTwoDifferentAdjacentSourcesAndBothRows() {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {

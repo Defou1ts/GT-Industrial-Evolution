@@ -32,7 +32,6 @@ final class BufferSplitView {
     private final BufferOffer page;
     private final TextFieldWidget[] amounts = new TextFieldWidget[2];
     private final int[] index = new int[2];
-    private int combined = -1;
 
     private BufferSplitView(BufferOffer page) {
         this.page = page;
@@ -158,46 +157,57 @@ final class BufferSplitView {
     }
 
     // Switching views is local. Each editor keeps its goals and all views share the same one-shot Sync.
-    private ParentWidget<?> modes(ModularPanel root, BufferRouteUI.Sync sync) {
-        int count = page.combinations.size();
-        for (int i = 0; i < count; i++) {
-            int slot = i;
-            BufferOffer option = page.combinations.get(i);
-            if (page.preset == null && option.preset != null && combined < 0) combined = i;
+    static final class Modes {
+
+        private int combined = -1;
+
+        ParentWidget<?> attach(ModularPanel root, BufferOffer page, BufferRouteUI.Sync sync) {
+            if (page.combinations.isEmpty()) return root;
+            int count = page.combinations.size();
+            for (int i = 0; i < count; i++) {
+                int slot = i;
+                BufferOffer option = page.combinations.get(i);
+                if (page.preset == null && option.preset != null && combined < 0) combined = i;
+                root.child(
+                    new InletReview(option, sync).pos(0, 0)
+                        .setEnabledIf(w -> combined == slot));
+            }
+            ParentWidget<?> ordinary = new ParentWidget<>().pos(0, 0)
+                .size(308, 209)
+                .setEnabledIf(w -> combined < 0);
+            root.child(ordinary);
+            // Leave the bottom-left corner clear for both NEI controls at 320 x 240.
             root.child(
-                new InletReview(option, sync).pos(0, 0)
-                    .setEnabledIf(w -> combined == slot));
+                Scada.button(
+                    () -> I18n.format(page.gathering() ? "gtie.gather.distinct" : "gtie.gather.individual"),
+                    () -> combined >= 0,
+                    () -> false,
+                    () -> {
+                        combined = -1;
+                        return true;
+                    })
+                    .pos(44, 210)
+                    .size(108, 19));
+            root.child(
+                Scada.button(
+                    () -> I18n.format("gtie.gather.combine")
+                        + (combined >= 0 && count > 1 ? "  " + (combined + 1) + "/" + count + " >" : ""),
+                    () -> combined < 0 || count > 1,
+                    () -> false,
+                    () -> {
+                        combined = (combined + 1) % count;
+                        return true;
+                    })
+                    .pos(156, 210)
+                    .size(144, 19));
+            return ordinary;
         }
-        ParentWidget<?> ordinary = new ParentWidget<>().pos(0, 0)
-            .size(308, 209)
-            .setEnabledIf(w -> combined < 0);
-        root.child(ordinary);
-        // Leave the bottom-left corner clear for both NEI controls at 320 x 240.
-        root.child(Scada.button(() -> I18n.format("gtie.gather.distinct"), () -> combined >= 0, () -> false, () -> {
-            combined = -1;
-            return true;
-        })
-            .pos(44, 210)
-            .size(108, 19));
-        root.child(
-            Scada.button(
-                () -> I18n.format("gtie.gather.combine")
-                    + (combined >= 0 && count > 1 ? "  " + (combined + 1) + "/" + count + " >" : ""),
-                () -> combined < 0 || count > 1,
-                () -> false,
-                () -> {
-                    combined = (combined + 1) % count;
-                    return true;
-                })
-                .pos(156, 210)
-                .size(144, 19));
-        return ordinary;
     }
 
     static void populate(ModularPanel root, BufferOffer page, BufferRouteUI.Sync sync) {
         BufferSplitView view = new BufferSplitView(page);
         root.background(new Rectangle().color(Scada.CANVAS));
-        ParentWidget<?> ordinary = page.combinations.isEmpty() ? root : view.modes(root, sync);
+        ParentWidget<?> ordinary = new Modes().attach(root, page, sync);
         ParentWidget<?> panel = ordinary;
         InletReview review = page.gathering() ? new InletReview(page, sync) : null;
         if (review != null) {

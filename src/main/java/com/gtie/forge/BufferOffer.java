@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiFunction;
 
@@ -12,7 +13,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int MIXED = 242;
+    private static final int LOCAL_LOTS = 241, MIXED = 242;
     static final int COMBINE = 12;
     private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
@@ -29,17 +30,35 @@ final class BufferOffer {
     // Never include this read-only credit in rows or branchRows.
     private Row held;
 
-    // Two physical lots supply one recipe row. Both machines may consume it, or the inlet holds the other ingredient.
+    // One recipe row can draw on several slots in one buffer, or on one slot in each of two buffers.
     static final class Pool {
 
         final Pos first, second;
         final Row a, b;
 
-        private Pool(Pos first, Row a, Pos second, Row b) {
+        final List<Row> lots;
+
+        private Pool(Pos first, Pos second, List<Row> lots) {
             this.first = first;
-            this.a = a;
             this.second = second;
-            this.b = b;
+            this.lots = lots;
+            this.a = lots.get(0);
+            this.b = lots.get(1);
+        }
+
+        boolean local() {
+            return second == null;
+        }
+
+        int debit(int index, int total) {
+            for (int i = 0; i < index; i++) total -= lots.get(i)
+                .limit();
+            return Math.max(
+                0,
+                Math.min(
+                    total,
+                    lots.get(index)
+                        .limit()));
         }
 
         int firstDebit(int total) {
@@ -84,12 +103,45 @@ final class BufferOffer {
         return this;
     }
 
+    // Preserve physical slot order on both sides of the wire. The request never contains a slot list.
+    List<BufferOffer> localLots(Pos source) {
+        List<BufferOffer> options = new ArrayList<>();
+        if (branch != null || rows.size() < 2) return options;
+        boolean[] grouped = new boolean[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            if (grouped[i]) continue;
+            Row sample = rows.get(i);
+            List<Row> lots = new ArrayList<>();
+            int largest = 0;
+            for (int j = i; j < rows.size(); j++) {
+                Row row = rows.get(j);
+                if (row.to != sample.to || row.stored != sample.stored || !sample.stack.isItemEqual(row.stack))
+                    continue;
+                lots.add(row);
+                grouped[j] = true;
+                largest = Math.max(largest, row.limit());
+            }
+            if (lots.size() < 2) continue;
+            BufferOffer option = combine(new Pool(source, null, lots));
+            // No extra mode when an individual stack already fills all the available space.
+            if (option.rows.get(0)
+                .limit() > largest) options.add(option);
+        }
+        return options;
+    }
+
     private BufferOffer combine(Row a, Row b) {
+        return combine(new Pool(firstSource, branch, Arrays.asList(a, b)));
+    }
+
+    private BufferOffer combine(Pool pool) {
         BufferOffer result = new BufferOffer(target, emptyInlet);
-        result.pool = new Pool(firstSource, a, branch, b);
+        result.pool = pool;
+        Row a = pool.a;
         ItemStack combined = a.stack.copy();
-        combined.stackSize = Math
-            .min(combined.getMaxStackSize() - a.stored, Math.min(BATCH - a.stored, a.limit() + b.limit()));
+        int available = 0;
+        for (Row lot : pool.lots) available += lot.limit();
+        combined.stackSize = Math.min(Math.min(combined.getMaxStackSize(), BATCH) - a.stored, available);
         result.rows.add(new Row(a.from, a.to, combined, a.stored));
         return result;
     }
@@ -595,6 +647,14 @@ final class BufferOffer {
             writePoolRecipes(packet);
             return;
         }
+        boolean local = branch == null && !combinations.isEmpty();
+        if (local) {
+            Pos source = combinations.get(0).pool.first;
+            packet.writeByte(LOCAL_LOTS)
+                .writeInt(source.x)
+                .writeInt(source.y)
+                .writeInt(source.z);
+        }
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
         if (hasRecipes()) {
             if (held != null) packet.writeByte(WITH_HELD);
@@ -612,7 +672,7 @@ final class BufferOffer {
             .writeInt(branch.z);
         writeRows(packet, rows);
         if (branch != null) writeRows(packet, branchRows);
-        if (!combinations.isEmpty()) {
+        if (gathering() && !combinations.isEmpty()) {
             packet.writeByte(combinations.size());
             for (BufferOffer option : combinations) {
                 packet.writeByte(rows.indexOf(option.pool.a))
@@ -625,7 +685,7 @@ final class BufferOffer {
             packet.writeByte(preset == null ? GATHER_RECIPES : GATHER_PRESET);
             for (Row row : rows) writeRecipes(packet, row);
             for (Row row : branchRows) writeRecipes(packet, row);
-        } else if (!combinations.isEmpty()) packet.writeByte(0);
+        } else if (gathering() && !combinations.isEmpty()) packet.writeByte(0);
         if (hasRecipes()) for (Row row : rows) writeRecipes(packet, row);
         if (held != null) writeRecipes(packet, held);
         if (preset != null) {
@@ -644,6 +704,14 @@ final class BufferOffer {
             }
             packet.writeByte(preset.cycles(0))
                 .writeByte(preset.cycles(1));
+        }
+        if (local) {
+            packet.writeByte(combinations.size());
+            for (BufferOffer option : combinations) {
+                packet.writeByte(rows.indexOf(option.pool.a))
+                    .writeByte(option.sharedPool() ? SHARED_POOL : POOLED);
+                option.writePoolRecipes(packet);
+            }
         }
     }
 
@@ -771,6 +839,24 @@ final class BufferOffer {
         return readPoolRecipes(packet, page, shared) && !packet.isReadable() ? page : null;
     }
 
+    private boolean readLocal(PacketBuffer packet, Pos source) {
+        int count = packet.readUnsignedByte();
+        if (count < 1 || count > rows.size() / 2) return false;
+        List<BufferOffer> options = localLots(source);
+        int next = 0;
+        for (int i = 0; i < count; i++) {
+            int index = packet.readUnsignedByte(), kind = packet.readUnsignedByte();
+            if (index >= rows.size() || kind != SHARED_POOL && kind != POOLED) return false;
+            // A material without a viable recipe may have been omitted. Reject repeats and reordering.
+            while (next < options.size() && options.get(next).pool.a != rows.get(index)) next++;
+            if (next == options.size()) return false;
+            BufferOffer option = options.get(next++);
+            if (!readPoolRecipes(packet, option, kind == SHARED_POOL)) return false;
+            combinations.add(option);
+        }
+        return true;
+    }
+
     private boolean readCombinations(PacketBuffer packet) {
         int count = packet.readUnsignedByte();
         if (count == 0 || count > Math.min(rows.size(), branchRows.size())) return false;
@@ -819,6 +905,13 @@ final class BufferOffer {
             Pos target = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
             boolean empty = packet.readBoolean();
             int length = packet.readUnsignedByte();
+            Pos local = null;
+            if (length == LOCAL_LOTS) {
+                local = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
+                if (!adjacent(local, target)) return null;
+                length = packet.readUnsignedByte();
+                if (length > SLOTS && (length < WITH_HELD || length > WITH_RECIPES)) return null;
+            }
             Pos branch = null, first = null;
             boolean mixed = length == MIXED;
             if (mixed || length == SHARED_POOL || length == POOLED || length == 254 || length == 255) {
@@ -889,6 +982,7 @@ final class BufferOffer {
                     }
                 }
             }
+            if (local != null && !page.readLocal(packet, local)) return null;
             return packet.isReadable() ? null : page;
         } catch (IndexOutOfBoundsException | IllegalArgumentException malformed) {
             return null;

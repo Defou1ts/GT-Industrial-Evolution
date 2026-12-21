@@ -711,14 +711,25 @@ final class GatherRouteSmoke {
             BufferOffer copy = BufferOffer.read(packet, owner.dimension);
             require(
                 size < 16384 && copy != null
-                    && copy.gathering()
-                    && copy.suggested() != null
+                    && copy.gathering() == page.gathering()
+                    && (!copy.gathering() || copy.suggested() != null)
                     && copy.combinations.size() == page.combinations.size(),
                 "mixed quote");
             packet.setIndex(0, size - 1);
             require(BufferOffer.read(packet, owner.dimension) == null, "truncated mixed quote");
             packet.clear();
             BufferOffer option = copy.combinations.get(index);
+            if (!page.gathering()) {
+                BufferOffer.Pool pool = page.combinations.get(index).pool;
+                require(
+                    option.pool.local() && option.pool.first.equals(pool.first)
+                        && option.pool.lots.size() == pool.lots.size(),
+                    "local pool shape");
+                for (int i = 0; i < pool.lots.size(); i++) require(
+                    pool.lots.get(i)
+                        .same(option.pool.lots.get(i)),
+                    "local slot identity");
+            }
             Selection order = machine < 0 ? option.preset
                 : option.sharedPool() ? Selection.shared(option.rows.get(0), firstGoal, secondGoal)
                     : Selection.supply(option.rows.get(0), machine, firstGoal, option.held(), secondGoal);
@@ -744,6 +755,122 @@ final class GatherRouteSmoke {
         } finally {
             packet.release();
         }
+    }
+
+    private BufferRoute oneBuffer() {
+        BufferRoute route = BufferRoute.bind(owner, new Pos(owner.dimension, origin.x, origin.y, origin.z - 1), north);
+        require(
+            route != null && route.preview() != null
+                && route.preview().branch == null
+                && route.preview().combinations.size() == 1,
+            "one local group");
+        return route;
+    }
+
+    private void checkLocalLots() {
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);
+        NBTTagCompound original = (NBTTagCompound) personal.copy();
+        try {
+            personal.removeTag(FabricationPreset.KEY);
+            ItemStack two = GTUtility.copyAmount(2, wires);
+            east.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(0, two.copy());
+            north.setInventorySlotContents(1, plates.copy());
+            north.setInventorySlotContents(2, two.copy());
+            inlet.setInventorySlotContents(0, plates.copy());
+            ItemStack spare = north.getStackInSlot(1);
+            BufferRoute denied = oneBuffer();
+            Selection request = mixedRequest(denied.preview(), 0, 1, 10, 1);
+            north.setOwnerUuid(UUID.randomUUID());
+            try {
+                require(!denied.confirm(request), "local extraction revoked");
+            } finally {
+                north.setOwnerUuid(owner.getUniqueID());
+            }
+            for (int slot : new int[] { 0, 2 }) {
+                BufferRoute stale = oneBuffer();
+                Selection prior = mixedRequest(stale.preview(), 0, 1, 10, 1);
+                north.getStackInSlot(slot).stackSize--;
+                require(!stale.confirm(prior), "changed local slot");
+                north.getStackInSlot(slot).stackSize++;
+            }
+            BufferRoute changed = oneBuffer();
+            Selection initial = mixedRequest(changed.preview(), 0, 1, 10, 1);
+            inlet.getStackInSlot(0).stackSize--;
+            require(!changed.confirm(initial), "changed held plates");
+            inlet.getStackInSlot(0).stackSize++;
+            require(
+                count(inlet, null) == 2 && count(north, wires) == 4
+                    && north.getStackInSlot(1) == spare
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "rejected local orders are atomic");
+            BufferRoute route = oneBuffer();
+            Selection order = mixedRequest(route.preview(), 0, 1, 10, 1);
+            Selection direct = new Selection(route.preview().rows.get(0), 1);
+            require(
+                route.confirm(order) && !route.confirm(order)
+                    && !route.confirm(direct)
+                    && count(inlet, wires) == 3
+                    && count(inlet, plates) == 2
+                    && north.getStackInSlot(0) == null
+                    && north.getStackInSlot(1) == spare
+                    && north.getStackInSlot(2).stackSize == 1
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "local 2+1 once");
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            require(
+                pair.submit(
+                    pair.preview()
+                        .select(1, 3),
+                    true),
+                "save local pair");
+            inlet.setInventorySlotContents(1, null);
+            north.setInventorySlotContents(0, two.copy());
+            north.setInventorySlotContents(2, two.copy());
+            BufferRoute removed = oneBuffer();
+            Selection preset = mixedRequest(removed.preview(), 0, -1, 0, 0);
+            personal.removeTag(FabricationPreset.KEY);
+            require(
+                !removed.confirm(preset) && count(north, wires) == 4 && count(inlet, null) == 2,
+                "removed local preset");
+
+            // A change at the very end of the source must cancel the entire approval, even with earlier slots intact.
+            for (int i = 0; i < BufferOffer.SLOTS; i++)
+                if (i != 1) north.setInventorySlotContents(i, GTUtility.copyAmount(1, wires));
+            BufferRoute many = oneBuffer();
+            BufferOffer group = many.preview().combinations.get(0);
+            require(
+                group.pool.lots.size() == 26 && group.pool.debit(2, 3) == 1 && group.pool.debit(3, 3) == 0,
+                "paged debits");
+            Selection large = mixedRequest(many.preview(), 0, 1, 10, 1);
+            north.setInventorySlotContents(26, null);
+            require(!many.confirm(large) && count(inlet, null) == 2 && count(north, wires) == 25, "last slot stale");
+            BufferRoute normal = oneBuffer();
+            Selection alternate = mixedRequest(normal.preview(), 0, 1, 10, 1);
+            require(
+                normal.confirm(new Selection(normal.preview().rows.get(0), 1)) && !normal.confirm(alternate)
+                    && count(inlet, wires) == 1
+                    && count(north, wires) == 24
+                    && north.getStackInSlot(1) == spare
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "individual slot mode");
+        } finally {
+            owner.getEntityData()
+                .setTag(EntityPlayerMP.PERSISTED_NBT_TAG, original);
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            for (int i = 1; i < BufferOffer.SLOTS; i++) north.setInventorySlotContents(i, null);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+        }
+        require(intact(), "local fixture restored");
+        System.out.println(
+            "GTIE PASS: M1ac one buffer 2+1, 26 slots, unselected stack, stale, revoked, removed preset, packet, replay");
     }
 
     private void checkMixed() {
@@ -925,6 +1052,7 @@ final class GatherRouteSmoke {
         checkPool();
         checkSharedPool();
         checkMixed();
+        checkLocalLots();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3

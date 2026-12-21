@@ -150,15 +150,16 @@ final class BufferRouteView {
         }
         BufferRouteView main = new BufferRouteView(page, null);
         BufferRouteView other = new BufferRouteView(page, main);
-        ParentWidget<?> panel = root;
+        ParentWidget<?> ordinary = new BufferSplitView.Modes().attach(root, page, sync);
+        ParentWidget<?> panel = ordinary;
         root.background(new Rectangle().color(Scada.CANVAS));
         if (page.usesInletStock() || page.held() != null) {
             main.inletReview = new InletReview(page, sync);
-            root.child(main.inletReview.pos(0, 0));
+            ordinary.child(main.inletReview.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, 209)
                 .setEnabledIf(w -> !main.inletReview.open);
-            root.child(panel);
+            ordinary.child(panel);
         }
         root.child(ButtonWidget.panelCloseButton());
         panel.child(

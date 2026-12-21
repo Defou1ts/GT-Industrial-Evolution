@@ -161,7 +161,7 @@ final class BufferRouteUI implements UIFactory<GuiData> {
                 ServerInteractionItem.tell(player, "gtie.route.stale");
             else if (selection.shared()) ServerInteractionItem
                 .tell(player, "gtie.supply.shared.done", selection.count, selection.cycles(0), selection.cycles(1));
-            else if (quote.pool != null) {
+            else if (quote.pool != null && !quote.pool.local()) {
                 int first = quote.pool.firstDebit(selection.total());
                 ServerInteractionItem.tell(player, "gtie.gather.done", first, selection.total() - first);
             } else if (display.page.gathering())
