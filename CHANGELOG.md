@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1af lets you [load only the producer for the missing ingredient](docs/forge-integration.md#producing-just-one-missing-ingredient) at the HV inlet. Check stock in both locations, the idle machine and the exact batch before confirming. Both input materials are still required for this shortcut. Match client and server builds.
 - M1ae lets you [plan upstream production from a saved HV pair](docs/forge-integration.md#producing-the-missing-ingredients-of-a-saved-hv-pair). Review stock, shortages, whole cycles, surplus, ingots and EU before loading the two machines. Confirm transfer and processing separately. Match client and server builds. The load message now covers buffers without a collector.
 - M1ad lets you [fill an empty HV inlet from two split ingredients](docs/forge-integration.md#supplying-an-empty-inlet-from-two-split-ingredients). Check which stacks supply each machine and transfer both materials together. A changed source cancels the whole transfer. Loading still needs separate approval. Match client and server builds.
 - M1ac lets you [supply an HV batch from partial stacks in one buffer](docs/forge-integration.md#combining-partial-stacks-in-one-hv-buffer). Review the debit and remainder for each slot, transfer the shortfall once and approve loading separately. Works with a saved pair or manual goals. Match client and server builds.

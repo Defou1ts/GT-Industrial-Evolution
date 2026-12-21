@@ -289,6 +289,17 @@ M1ae can plan a batch **before** transferring any items. Use [two adjacent HV se
 
 The proposal is scoped to one producer, its own output buffer and the adjacent receiving inlet. The server checks the installed GT recipes, the player's access to both sections, available output space and complete cycles. Both distinct ingredients must still be short and the pair must be feasible from the loaded ingots. Other cases keep the ordinary editor. Orders in progress and other producers are outside the count. If stock, permissions or the preset change, reopen the proposal. Use matching client and server builds.
 
+### Producing just one missing ingredient
+
+M1af uses the [same two HV sections and saved pair](#producing-the-missing-ingredients-of-a-saved-hv-pair). Keep both machines ready at A, with both input stacks and room in the buffer. The tool checks the two recipes before it offers to skip a machine. No new item or additional preset is needed.
+
+1. At C save one bending cycle and three drawing cycles for two steel plates and three single copper wires. Finish that batch. Put **one plate in C and one in buffer A**. Leave both locations free of copper wires.
+2. Put two steel ingots and four copper ingots in the first two occupied slots of inlet A. With no controller selected, right-click the center of its lid with the LV Configuration Tool.
+3. Check the destination, the two plates already available and the idle Bender. The Wiremill needs two copper ingots to make four wires, one more than requested. Approve the Wiremill once. Both steel ingots stay in A. The secondary button opens the regular two-machine editor if you want to produce both materials instead.
+4. Transfer from buffer A and load at C separately. If either stock changes before the first approval, reopen the review. When the wires are already covered, the same tool can load only the Bender.
+
+Both GT machines must still form a valid pair for this inlet shortcut. If only one raw material is present, use the tool directly on the corresponding machine. With both goals covered, no more production is suggested. Matching builds are required.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

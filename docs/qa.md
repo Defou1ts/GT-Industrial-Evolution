@@ -1322,7 +1322,7 @@ First assessment at the start of 21 December in the test environment (UTC+07, st
 | Backup and update | M1h updated a verified 74-file populated dev copy. Earlier server upgrades restored staged data (69c8999). Still need a backed-up, populated, authenticated test copy with matching pre/post balances and a verified rollback. |
 | TPS and conservation | M1h checked exact items and EU with supplied inputs. No player-connected TPS sample. Measure under sustained owner load and check inventories and logs on the same run. |
 
-**21 December update.** [M1ae](#d00-m1ae-upstream-production-for-a-saved-hv-pair) on 21e75e2 reconfirmed dedicated startup, tier 2 MK I registration, fake-owner checks and staged production in separate reduced clients. The isolated launcher still lacks an authorized Java Edition profile. All criteria in the table retain their status. S4 requires a valid session, the complete client and a backed-up test copy with legitimately obtained materials and power. Resume login checks when the prerequisites change.
+**21 December update.** [M1af](#d00-m1af-one-producer-for-a-saved-hv-pair) on 1042fa9 reconfirmed dedicated startup, tier 2 MK I registration, fake-owner checks and staged production in separate reduced clients. The isolated launcher still lacks an authorized Java Edition profile. All criteria in the table retain their status. S4 requires a valid session, the complete client and a backed-up test copy with legitimately obtained materials and power. Resume login checks when the prerequisites change.
 
 Resume with an authorized session on an isolated full pack copy. Recheck versions and free space before starting. Preserve the original world and client. Continue to defer multiple players, teams, third-party claims and historical worlds until public qualification or an earlier owner request.
 
@@ -1856,3 +1856,29 @@ The previous editor defaulted to 2 + 4 cycles. Press half for each machine, then
 The server logged 44 error entries. All three clients logged 918 each. GT-ERR-01 and the background AE2 CSV export exception also occurred on the baseline. No fatal entries or errors attributed to GTIE, BetterQuesting or GTNL. The load message assumed a collector under every buffer, including A. The wording now covers both outputs. Locale-only commit 9914688 passed all four AssetTest cases and reobfJar. Comparing packaged GTIE classes and resources to 21e75e2 showed changes only in the three language files and version metadata. The post-load message was not rerun in game.
 
 [QA-001b](#qa-001b-owner-assessment-for-21-december-2026) and S4 still need the authorized full session, a populated backed-up copy, sourced ingredients and power.
+
+## D00 M1af one producer for a saved HV pair
+
+**Criterion under #15.** From the upstream inlet, read the receiving preset and the matching stock at the output buffer and receiving chest. If only one ingredient is missing, show the covered amount and the idle machine. One explicit approval may load only the required producer. Both recipes, stocks and permissions must still hold. Keep transfer and downstream processing separate. [Setup and controls](forge-integration.md#producing-just-one-missing-ingredient).
+
+**Matched repeat on 21 December 2026 UTC.** Scripted Survival on two separate reduced RU integrated clients (71 mods, 854 × 480, GUI scale 2) from the same 74-file backup. Test setup supplied two steel and four copper ingots at A and 32,768 EU per machine. A personal 1 + 3 cycle preset at C needed two steel plates and three single copper wires. C and buffer A each had one plate, with no wires in either inventory. Both measurements start in the same world view holding a pickaxe and stop at acceptance of the same two copper ingots in the Wiremill. The old path opens the machine directly. The new one opens the inlet. The comparison starts before either panel opens.
+
+| Repeat through job acceptance | [Direct Wiremill](images/m1af-before.png) · e576e39 | [Inlet A](images/m1af-after.png) · 1042fa9 |
+| --- | ---: | ---: |
+| World with pickaxe held | 5 | 3 |
+| World with tool already held | 4 | 2 |
+| Explicit confirmations included | 1 | 1 |
+
+Both paths select the tool and right-click once. The direct Wiremill initially offered steel. Switch to copper, halve four cycles and [approve the two-cycle load](images/m1af-manual.png). At inlet A the preset already selects copper and calculates both cycles. Confirm once. Counts exclude setup, aiming, screenshots, a rejected repeat click and machine time. Transfer and downstream loading still need separate approvals. No new AE2 comparison.
+
+**Real output.** Both repeats made four single copper wires for 2 × 25 ticks × 64 EU/t = 3,200 EU. Two steel and two copper ingots remained in A. The Bender retained all 32,768 EU and the Wiremill retained 29,568 EU. One plate remained in each location. Two unrelated sticks, downstream inventories and power were unchanged.
+
+**[Compact reverse case](images/m1af-compact.png).** At 640 × 480, two wires in the buffer plus two in C covered the request for three. One plate was already in C. Approval loaded one steel ingot and made one plate at 384 EU/t × 14 ticks = 5,376 EU. The Wiremill kept its full charge and all four copper ingots stayed in the chest. No paired measurement for this case. Each updated client passed 432 RU, DE and EN font checks including long names, large values and both Unicode modes. Visual review was RU only.
+
+**Server and protocol.** The paired preview still requires both installed recipes and both raw materials. Tags 144–146 use unsigned shorts for covered buffer counts. Command 5 carries only the eight-byte revision. The server derives one load from its own offer and rechecks both inventories, both routes and access. No changes to the save format. Use matching builds. Existing direct machine selection and the manual paired editor remain available.
+
+**Build and full dedicated smoke.** Offline Gradle 9.3.1 with JDK 25, Spotless, Checkstyle, 74 JUnit tests without skips, production and dev JAR inspections. On 1042fa9, GTNH 2.9.0 with GTNL 0.2.7, GTNLLib 1.1.6 and BetterQuestingAPI 1.1.3 ran on loopback in online mode. A fake owner checked both producers with reversed input stacks, 320 buffered wires, a fully covered request, malformed packets, stale revisions, changed stocks, lost rights, an invalid save and replay. The server test restored the fixture within the same tick. Production was verified separately in the clients.
+
+**Stopped at 18:57 UTC.** Exit 0, 93 GTIE pass markers. Five nodes matched their saved chunks including MK I at 8,176 EU. All 7,806 pack quest files matched. Verified restores of 485 server and 74 client files. Stopped client copies kept 34 nodes on six networks, 12 completed quest records, three targets, 21 inventory stacks and the previous preset. Checked idle machines, no loose items and exact balances on disk.
+
+The server logged 44 errors. The three client logs each contained the same 918 error messages, including an interleaved AE2 CSV export entry. No fatal entries or errors attributed to GTIE, BetterQuesting or GTNL. The known client GT-ERR-01 and AE2 CSV worker exception also occurred on the baseline. The manual paired editor from this new review was not exercised in the client. [QA-001b](#qa-001b-owner-assessment-for-21-december-2026) and S4 remain open.
