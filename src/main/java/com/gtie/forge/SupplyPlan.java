@@ -71,8 +71,11 @@ final class SupplyPlan {
                 || covered.stackSize != required[1 - active]
                 || route.single != active && !route.shared()
                 || route.shared() && route.lanes[0].forecast.isItemEqual(route.lanes[1].forecast)) return false;
-        } else if (route.single >= 0 || route.shared() || route.lanes[0].feed.isItemEqual(route.lanes[1].feed))
-            return false;
+        } else if (route.shared()) {
+            // Both shortages must fit the same physical stack. order() checks their combined debit.
+            if (missing(0) == 0 || missing(1) == 0
+                || !ItemStack.areItemStacksEqual(route.remaining(0, false), route.remaining(1, false))) return false;
+        } else if (route.single >= 0 || route.lanes[0].feed.isItemEqual(route.lanes[1].feed)) return false;
         if (product(route, 0).isItemEqual(product(route, 1))) return false;
         int transfer = 0;
         for (int i = 0; i < 2; i++) {

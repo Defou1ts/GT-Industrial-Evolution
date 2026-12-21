@@ -110,13 +110,17 @@ final class BatchReview extends ParentWidget<BatchReview> {
         if (order.shared()) {
             // Each lane consumes part of one physical stack. Report its remainder exactly once.
             String rest = tr("remaining", order.remaining(0, false).stackSize - order.inputs());
-            alignRight(rest, 298, 155, GOOD);
-            source = fit(source, 284 - Scada.width(rest));
+            // The stock rows already show cycles. Keep the entire receiving address on its own line.
+            if (route.splitSupply()) text(rest, 8, 169, GOOD);
+            else {
+                alignRight(rest, 298, 155, GOOD);
+                source = fit(source, 284 - Scada.width(rest));
+            }
         }
         text(source, 8, 155 - offset, MUTED);
         String cycles = lane < 0 ? tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles)
             : tr("single", order.slot(lane) + 1, order.lanes[lane].cycles);
-        text(cycles, 8, 169 - offset, TEXT);
+        if (!route.splitSupply()) text(cycles, 8, 169 - offset, TEXT);
         alignRight((energy(order.lanes[0]) + energy(order.lanes[1])) + " EU", 298, 169 - offset, TEXT);
     }
 

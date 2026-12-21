@@ -115,7 +115,7 @@ final class FabricationPair {
                 .bind(owner, new Pos(pos.dimension, host.xCoord, host.yCoord, host.zCoord), host);
             if (candidate == null) return page;
             if (page == null || page.shared()) {
-                FabricationPlan offered = singleSupply(candidate, page);
+                FabricationPlan offered = oneStackSupply(candidate, page);
                 if (offered == null) return page;
                 page = offered;
             } else if (!candidate.propose(page)) return page;
@@ -126,9 +126,9 @@ final class FabricationPair {
         return page;
     }
 
-    private FabricationPlan singleSupply(BufferRoute candidate, FabricationPlan page) {
+    private FabricationPlan oneStackSupply(BufferRoute candidate, FabricationPlan page) {
         // A shared page already proves there is just one stack. Keep its manual split available.
-        if (page != null) return page.shared() ? candidate.proposeSingle(page, page) : null;
+        if (page != null) return page.shared() ? candidate.proposeFromStack(page, page) : null;
         int source = -1;
         for (int i = 0; i < buffer.getSizeInventory(); i++) {
             if (buffer.getStackInSlot(i) == null) continue;
@@ -137,7 +137,7 @@ final class FabricationPair {
         }
         if (source < 0) return null;
         ItemStack input = buffer.getStackInSlot(source);
-        return candidate.proposeSingle(delivery(0, source, input), delivery(1, source, input));
+        return candidate.proposeFromStack(delivery(0, source, input), delivery(1, source, input));
     }
 
     private static BaseMetaTileEntity neighbor(World world, Pos pos, int dx, int dz, int id) {
@@ -449,9 +449,13 @@ final class FabricationPair {
         if (spent || shown == null) return false;
         try {
             FabricationPlan current = preview();
-            // A single-stack proposal can exist even when splitting the input is impossible.
-            if (shown.same(proposedLoad) && proposedRoute.supply.active >= 0) {
-                if (saveOnly || !valid(owner) || !proposedRoute.same(singleSupply(supplyRoute, current))) return false;
+            if (!saveOnly && proposedRoute != null && proposedRoute.splitSupply()) {
+                // Edits may change cycle counts. Revalidate both the original demand and the edited split.
+                if (current == null || !current.permits(shown)
+                    || !proposedRoute.same(oneStackSupply(supplyRoute, current))) return false;
+            } else if (shown.same(proposedLoad) && proposedRoute.supply.active >= 0) {
+                if (saveOnly || !valid(owner) || !proposedRoute.same(oneStackSupply(supplyRoute, current)))
+                    return false;
             } else {
                 if (current == null) return false;
                 if (shown.single != single) {

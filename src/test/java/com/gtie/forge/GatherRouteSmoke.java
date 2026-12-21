@@ -1169,6 +1169,7 @@ final class GatherRouteSmoke {
             chest.setInventorySlotContents(1, steel.copy());
             east.setInventorySlotContents(0, null);
             north.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            checkSharedSupply(pos, chest, a, b, wires, root);
             checkSingleInput(pos, chest, a, b, wires);
             checkTopUp(pos, chest, a, b, wires);
             for (int test = 0; test < 7; test++) {
@@ -1231,6 +1232,113 @@ final class GatherRouteSmoke {
             .println("GTIE PASS: M1ae downstream preset, stock, 1+2 cycles, changed recipe, rights, packet and replay");
     }
 
+    private void checkSharedSupply(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack wires, NBTTagCompound root) {
+        ItemStack oldCopper = chest.getStackInSlot(0)
+            .copy(),
+            steel = chest.getStackInSlot(1)
+                .copy();
+        ItemStack steelPlate = north.getStackInSlot(0)
+            .copy();
+        NBTTagCompound previous = (NBTTagCompound) root.getCompoundTag(FabricationPreset.KEY)
+            .copy();
+        ItemStack plates = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Copper, 2);
+        ItemStack copper = GTUtility.copyAmount(6, oldCopper);
+        try {
+            inlet.setInventorySlotContents(0, plates.copy());
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, wires));
+            FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+            require(
+                receiver.submit(
+                    receiver.preview()
+                        .select(1, 3),
+                    true),
+                "save copper demand");
+            NBTTagCompound saved = (NBTTagCompound) root.getCompoundTag(FabricationPreset.KEY)
+                .copy();
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(1, null);
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
+            FabricationPlan shortStack = FabricationPair.bind(owner, pos, chest)
+                .openingPreview();
+            require(
+                shortStack.shared() && shortStack.goalRoute() == null
+                    && shortStack.select(2, 2) == null
+                    && shortStack.select(1, 1) != null,
+                "no partial preset when both recipes compete for three ingots");
+            for (int test = 0; test <= 6; test++) {
+                chest.setInventorySlotContents(0, copper.copy());
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                require(
+                    page != null && page.splitSupply() && page.target(0) == 2 && page.target(1) == 3,
+                    "shared demand");
+                FabricationPlan order = page.supply.order(page);
+                require(
+                    order.shared() && order.inputs() == 4
+                        && order.remaining(0, true).stackSize == 2
+                        && order.lanes[0].forecast.stackSize == 2
+                        && order.lanes[1].forecast.stackSize == 4,
+                    "rounded split");
+                if (test == 0) {
+                    checkProductionPacket(page, page);
+                    chest.setInventorySlotContents(0, GTUtility.copyAmount(5, copper));
+                }
+                if (test == 1) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+                if (test == 2) root.removeTag(FabricationPreset.KEY);
+                if (test == 3) north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 4) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 5) {
+                    inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                    order = page.select(1, 2);
+                }
+                try {
+                    require(source.confirm(order) == (test == 6) && !source.confirm(order), "shared recheck " + test);
+                    ItemStack charged = test == 6 ? GTUtility.copyAmount(2, copper) : null;
+                    require(
+                        count(chest, null) == (test == 6 ? 2 : test == 0 ? 5 : 6)
+                            && ItemStack.areItemStacksEqual(bend.getStackInSlot(bend.getInputSlot()), charged)
+                            && ItemStack.areItemStacksEqual(draw.getStackInSlot(draw.getInputSlot()), charged)
+                            && count(north, null) == (test == 3 ? 1 : 0)
+                            && count(inlet, null) == (test == 1 || test == 5 ? 1 : 0),
+                        "one debit, no transfer " + test);
+                } finally {
+                    bender.setOwnerUuid(owner.getUniqueID());
+                    root.setTag(FabricationPreset.KEY, saved.copy());
+                    north.setInventorySlotContents(0, null);
+                    inlet.setInventorySlotContents(0, null);
+                }
+            }
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            FabricationPair exact = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = exact.openingPreview();
+            require(
+                page.splitSupply() && page.target(0) == 1
+                    && page.target(1) == 2
+                    && exact.confirm(page.supply.order(page))
+                    && count(chest, null) == 0
+                    && count(north, wires) == 1
+                    && count(inlet, plates) == 1,
+                "exact shared debit");
+        } finally {
+            root.setTag(FabricationPreset.KEY, previous);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, oldCopper);
+            chest.setInventorySlotContents(1, steel);
+            north.setInventorySlotContents(0, steelPlate);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+        }
+        System.out.println(
+            "GTIE PASS: M1ah shared input, 2+2 of 6, 1+1 of 2, shortage, stale edits, rights, packet and replay");
+    }
+
     private void checkSingleInput(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
         ItemStack wires) {
         ItemStack copper = chest.getStackInSlot(0)
@@ -1251,7 +1359,7 @@ final class GatherRouteSmoke {
             BufferRoute supply = BufferRoute
                 .bind(owner, new Pos(pos.dimension, north.xCoord, pos.y, north.zCoord), north);
             require(
-                supply.proposeSingle(ambiguous, ambiguous) == null && ambiguous.supply == null,
+                supply.proposeFromStack(ambiguous, ambiguous) == null && ambiguous.supply == null,
                 "ambiguous producer");
             for (int test = 0; test < 6; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
@@ -1490,6 +1598,20 @@ final class GatherRouteSmoke {
             require(
                 command != null && !command.saveOnly && command.order.same(route.select(1, 2)),
                 "quoted order only");
+            if (page.splitSupply()) {
+                buf.clear();
+                buf.writeLong(7)
+                    .writeByte(4)
+                    .writeByte(3);
+                require(FabricationUI.Command.read(page, 1, 7, buf) == null, "shared debit exceeds the only stack");
+                buf.clear();
+                page.write(buf);
+                // The final 14 bytes describe the destination and its two stock rows.
+                buf.setByte(end - 16, page.slot(0) + 1);
+                require(
+                    FabricationPlan.read(buf, owner.dimension) == null,
+                    "shared tag requires identical source slots");
+            }
         } finally {
             buf.release();
         }

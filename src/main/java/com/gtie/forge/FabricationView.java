@@ -215,8 +215,8 @@ final class FabricationView {
         boolean single = plan.single >= 0;
         ParentWidget<?> panel = root;
         Editor editor;
-        // Shared targets already passed the whole-stack check in FabricationPlan.suggest.
-        FabricationPlan goals = plan.shared() && plan.target(0) > 0 ? plan : plan.goalRoute();
+        boolean transferred = plan.shared() && plan.supply == null && plan.target(0) > 0;
+        FabricationPlan goals = transferred ? plan : plan.goalRoute();
         if (preset.fromTransfer() || goals != null) {
             FabricationPlan route = goals != null ? goals : preset.route(plan);
             FabricationPlan order = goals == null ? route.select(preset.bend, preset.wire)
@@ -244,7 +244,7 @@ final class FabricationView {
             TerminalView.label(
                 plan.shared()
                     ? IKey.lang(
-                        plan.target(0) > 0 ? "gtie.pair.transferred" : "gtie.pair.shared",
+                        transferred ? "gtie.pair.transferred" : "gtie.pair.shared",
                         plan.slot(0) + 1,
                         plan.remaining(0, false).stackSize)
                     : IKey.lang(

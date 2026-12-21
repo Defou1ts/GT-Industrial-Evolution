@@ -95,8 +95,7 @@ final class BufferRoute {
             result.required[active] = saved.lanes[match].feed.stackSize;
             result.required[1 - active] = result.covered.stackSize;
         } else {
-            if (route.shared() || route.single >= 0 || route.lanes[0].forecast.isItemEqual(route.lanes[1].forecast))
-                return null;
+            if (route.single >= 0 || route.lanes[0].forecast.isItemEqual(route.lanes[1].forecast)) return null;
             result = new SupplyPlan(primary.pos);
             for (int i = 0; i < 2; i++) {
                 ItemStack item = route.lanes[i].forecast;
@@ -152,7 +151,7 @@ final class BufferRoute {
     }
 
     // Independent lane quotes may both exist even when a single ingot cannot run both.
-    FabricationPlan proposeSingle(FabricationPlan bend, FabricationPlan wire) {
+    FabricationPlan proposeFromStack(FabricationPlan bend, FabricationPlan wire) {
         if (bend == null && wire == null
             || bend != null && wire != null && bend.lanes[0].forecast.isItemEqual(wire.lanes[1].forecast)) return null;
         FabricationPlan saved = receiver();
@@ -162,9 +161,10 @@ final class BufferRoute {
             if (!saved.same(downstream) || live == null || live.branch != null || live.primary.chest != primary.chest)
                 return null;
         }
-        for (int i = 0; i < 2; i++) {
-            FabricationPlan route = i == 0 ? bend : wire;
-            SupplyPlan offer = demand(route, saved, i);
+        // A shared preview can serve both demands (-1). Independent recipes can only top up one.
+        for (int active = bend == wire ? -1 : 0; active < 2; active++) {
+            FabricationPlan route = active == 1 ? wire : bend;
+            SupplyPlan offer = demand(route, saved, active);
             if (offer == null || !offer.offer(route)) continue;
             if (quoted != null) return offer.same(quoted) ? route : null;
             downstream = saved;

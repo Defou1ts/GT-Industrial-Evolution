@@ -74,6 +74,7 @@ final class FabricationPlan {
     private static final int SUPPLY = 141, DIRECT_SUPPLY = 142, REVERSE_SUPPLY = 143;
     private static final int TOP_UP = 144, DIRECT_TOP_UP = 145, REVERSE_TOP_UP = 146;
     private static final int SINGLE_TOP_UP = 147, SHARED_TOP_UP = 148;
+    private static final int SHARED_SUPPLY = 149;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -148,8 +149,12 @@ final class FabricationPlan {
         return alternate != null && (alternate.supply != null || alternate.target(lane) != 0) ? alternate : null;
     }
 
+    boolean splitSupply() {
+        return shared() && supply != null && supply.active < 0;
+    }
+
     int target(int lane) {
-        if (supply != null && !shared()) return supply.missing(lane);
+        if (supply != null && (!shared() || splitSupply())) return supply.missing(lane);
         return lane == 0 ? bendTarget : wireTarget;
     }
 
@@ -304,7 +309,8 @@ final class FabricationPlan {
             .writeInt(pos.z);
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
         FabricationPlan goals = goalRoute();
-        if (supply != null && supply.active >= 0) {
+        if (splitSupply()) buf.writeByte(SHARED_SUPPLY);
+        else if (supply != null && supply.active >= 0) {
             buf.writeByte(shared() ? SHARED_TOP_UP : SINGLE_TOP_UP)
                 .writeByte(supply.active);
         } else if (single >= 0) {
@@ -358,8 +364,9 @@ final class FabricationPlan {
             boolean singleGoal = tag == SINGLE_GOAL || tag == SINGLE_CHOICE_GOAL;
             boolean sole = tag == SINGLE_TOP_UP || tag == SHARED_TOP_UP;
             boolean one = tag == SINGLE_TOP_UP || tag == SINGLE || tag == SINGLE_CHOICE || singleGoal;
-            boolean shared = tag == SHARED_TOP_UP || tag == SHARED || tag == SHARED_TARGETS;
+            boolean shared = tag == SHARED_SUPPLY || tag == SHARED_TOP_UP || tag == SHARED || tag == SHARED_TARGETS;
             boolean topUp = sole || tag == TOP_UP || tag == DIRECT_TOP_UP || tag == REVERSE_TOP_UP;
+            boolean supply = tag == SHARED_SUPPLY || tag == SUPPLY || tag == DIRECT_SUPPLY || tag == REVERSE_SUPPLY;
             boolean routes = tag == DIRECT_TOP_UP || tag == REVERSE_TOP_UP
                 || tag == TWO_ROUTES
                 || tag == DIRECT_GOALS
@@ -395,7 +402,7 @@ final class FabricationPlan {
                 FabricationPlan route = plan.slot(single) == slot ? plan : plan.alternate;
                 if (route == null || route.slot(single) != slot || !route.suggestSingle(buf.readUnsignedByte()))
                     return null;
-            } else if (topUp || tag == SUPPLY || tag == DIRECT_SUPPLY || tag == REVERSE_SUPPLY) {
+            } else if (topUp || supply) {
                 FabricationPlan route = tag == REVERSE_SUPPLY || tag == REVERSE_TOP_UP ? plan.alternate : plan;
                 if (!SupplyPlan.read(buf, route, topUp, active)) return null;
             } else if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
