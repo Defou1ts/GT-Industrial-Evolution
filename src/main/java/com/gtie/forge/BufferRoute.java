@@ -172,6 +172,7 @@ final class BufferRoute {
             for (Row row : offer.rows) {
                 for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
             }
+            if (!offer.emptyInlet && offer.hasRecipes()) offerInletStock(offer);
             offer.findPreset(primary.section.presetInputs(), this::covered);
             if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
                 offer.preset = null;
@@ -185,6 +186,23 @@ final class BufferRoute {
             if (slot < 0 || slot >= BufferOffer.SLOTS) continue;
             Row row = quote(slot, port);
             if (row != null) rows.add(row);
+        }
+    }
+
+    // Use the same two occupied slots as the machine preview. A full stack can still supply a recipe.
+    private void offerInletStock(BufferOffer offer) {
+        int seen = 0;
+        for (int i = 0; i < primary.chest.getSizeInventory() && seen < 2; i++) {
+            ItemStack stack = primary.chest.getStackInSlot(i);
+            if (stack == null) continue;
+            seen++;
+            if (!BendingRecipe.plain(stack)) continue;
+            boolean supplied = false;
+            for (Row source : offer.rows) if (source.to == i) supplied = true;
+            if (supplied) continue;
+            Row stock = new Row(-1, i, stack, stack.stackSize);
+            for (int lane = 0; lane < 2; lane++) stock.recipes[lane] = delivery(stock, lane);
+            if (offer.offerHeld(stock)) return;
         }
     }
 

@@ -174,6 +174,16 @@ final class BufferRouteUI implements UIFactory<GuiData> {
                 syncToServer(9, buf -> buf.writeLong(display.revision));
                 return true;
             }
+            if (choice.joint() && choice.second.inletOnly()) {
+                syncToServer(
+                    10,
+                    buf -> buf.writeLong(display.revision)
+                        .writeByte(display.page.rows.indexOf(choice.row))
+                        .writeByte(choice.machine)
+                        .writeByte(choice.wanted)
+                        .writeByte(choice.otherWanted));
+                return true;
+            }
             if (choice.joint()) {
                 syncToServer(
                     7,

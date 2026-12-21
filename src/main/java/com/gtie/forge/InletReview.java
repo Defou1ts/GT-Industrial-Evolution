@@ -3,6 +3,8 @@ package com.gtie.forge;
 import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
 import static com.gtie.forge.Scada.*;
 
+import java.util.regex.Pattern;
+
 import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
@@ -12,51 +14,119 @@ import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.forge.BufferOffer.Row;
 import com.gtie.forge.BufferOffer.Selection;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** A saved pair with just one transferable material. The other stack belongs to the inlet. */
+/** Two output targets with just one transferable material. The other stack belongs to the inlet. */
 @SideOnly(Side.CLIENT)
 final class InletReview extends ParentWidget<InletReview> {
 
     private final BufferOffer page;
-    private final Selection order;
-    private final boolean ready;
-    boolean open = true;
+    private static final Pattern NUMBER = Pattern.compile("[0-9]{1,2}");
+    private final TextFieldWidget[] goals = { BufferRouteView.goalField(), BufferRouteView.goalField() };
+    private Selection order;
+    private boolean editing;
+    boolean open;
 
     InletReview(BufferOffer page, BufferRouteUI.Sync sync) {
         this.page = page;
-        order = page.preset;
-        ready = page.accepts(order);
+        if (page.usesInletStock()) showPreset();
         size(308, 209);
         setEnabledIf(w -> open);
-        // Switching to manual selection must not land on its approval button.
-        child(button(() -> tr("manual"), () -> true, () -> false, () -> {
-            open = false;
-            return true;
-        }).pos(8, 149)
-            .size(96, 20));
         child(
             button(
-                () -> ready ? tr("move") + " " + order.total() : tr("covered"),
-                () -> open && ready,
+                () -> editing ? plain("gtie.supply.back")
+                    : order == page.preset ? tr("manual") : plain("gtie.batch.edit"),
+                () -> open,
+                () -> false,
+                () -> {
+                    if (editing || order == page.preset) open = false;
+                    else editing = true;
+                    return true;
+                }).pos(8, 149)
+                    .size(96, 20));
+        // Reviewing, changing lanes and sending must never share the same click position.
+        child(button(() -> tr("review"), () -> editing && ready(), () -> true, () -> {
+            editing = false;
+            return true;
+        }).pos(110, 149)
+            .size(190, 20)
+            .setEnabledIf(w -> editing));
+        child(
+            button(
+                () -> plain("gtie.pair.swap"),
+                () -> open && editing,
+                () -> false,
+                () -> assign(order.row, 1 - order.machine)).pos(8, 180)
+                    .size(96, 20)
+                    .setEnabledIf(w -> editing && page.canUseHeld(order.row, 1 - order.machine)));
+        child(
+            button(
+                () -> ready() ? tr("move") + " " + order.total() : tr("covered"),
+                () -> !editing && ready(),
                 () -> true,
                 () -> sync.confirm(order)).pos(110, 179)
-                    .size(190, 21));
+                    .size(190, 21)
+                    .setEnabledIf(w -> !editing));
         for (int i = 0; i < 2; i++) {
-            Row row = i == 0 ? order.row : order.second;
-            ItemStack product = row.recipes[i].lanes[i].forecast;
+            final int lane = i;
             child(
                 new Widget<>().pos(8, 24 + i * 60)
-                    .size(292, 58)
+                    .size(186, 56)
                     .tooltipDynamic(t -> {
+                        Row row = row(lane);
                         t.addLine(IKey.str(name(row.stack)));
-                        t.addLine(IKey.str(name(product)));
+                        t.addLine(IKey.str(name(row.recipes[lane].lanes[lane].forecast)));
                     }));
+            child(
+                goals[i].pos(208, 59 + i * 60)
+                    .size(36, 17)
+                    .setEnabledIf(w -> editing));
         }
+    }
+
+    private static String plain(String key) {
+        return EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format(key));
+    }
+
+    void showPreset() {
+        order = page.preset;
+        editing = false;
+        open = true;
+    }
+
+    boolean begin(Row source) {
+        return assign(source, page.withHeld(source));
+    }
+
+    private boolean assign(Row source, int machine) {
+        if (!page.canUseHeld(source, machine)) return false;
+        for (TextFieldWidget field : goals) {
+            field.getStringValue()
+                .setStringValue("");
+            field.setText("");
+        }
+        order = Selection.supply(source, machine, 0, page.held(), 0);
+        editing = open = true;
+        return true;
+    }
+
+    private Row row(int lane) {
+        return order.machine == lane ? order.row : order.second;
+    }
+
+    private int goal(int lane) {
+        String input = goals[lane].getText();
+        return NUMBER.matcher(input)
+            .matches() ? Integer.parseInt(input) : 0;
+    }
+
+    private boolean ready() {
+        return open && page.accepts(order);
     }
 
     private static String tr(String key) {
@@ -74,8 +144,17 @@ final class InletReview extends ParentWidget<InletReview> {
         drawRect(0, 0, 308, 209, CANVAS);
         text(fit(I18n.format("gtie.route.title", page.target.x, page.target.y, page.target.z), 270), 8, 8, TEXT);
         drawRect(8, 21, 292, 1, RULE);
-        line(0, order.row, order.wanted, order.count);
-        line(1, order.second, order.otherWanted, order.extra);
+        if (editing) order = Selection
+            .supply(order.row, order.machine, goal(order.machine), order.second, goal(1 - order.machine));
+        for (int i = 0; i < 2; i++) line(i, row(i), order.target(i), order.machine == i ? order.count : order.extra);
+        boolean ready = ready();
+        if (editing) {
+            String hint = ready ? tr("load")
+                : order.count < 0 || order.extra < 0 ? tr("enter") : order.total() == 0 ? tr("enough") : tr("room");
+            int x = page.canUseHeld(order.row, 1 - order.machine) ? 110 : 8;
+            text(fit(hint, 300 - x), x, 185, ready ? MUTED : WARN);
+            return;
+        }
         text(tr("total"), 110, 154, MUTED);
         alignRight("+" + order.total(), 298, 154, ready ? ACTION : GOOD);
         text("HV", 8, 182, MUTED);
@@ -87,25 +166,35 @@ final class InletReview extends ParentWidget<InletReview> {
         int y = 24 + lane * 60;
         FabricationPlan.Lane recipe = row.recipes[lane].lanes[lane];
         int need = row.required(lane, wanted);
-        String amounts = row.stored + " / " + need;
+        String amounts = row.stored + " / " + (need > 0 ? Integer.toString(need) : "—");
         text(I18n.format(lane == 0 ? "gtie.pair.bend" : "gtie.pair.wire", recipe.selector), 9, y + 3, MUTED);
         alignRight(tr("held"), 192, y + 3, MUTED);
         text(fit(name(row.stack), 178 - Scada.width(amounts)), 9, y + 16, TEXT);
         alignRight(amounts, 192, y + 16, TEXT);
         drawRect(9, y + 28, 183, 4, RULE);
-        int fill = Math.min(row.stored, need) * 183 / need;
+        int fill = need > 0 ? Math.min(row.stored, need) * 183 / need : 0;
         if (fill > 0) drawRect(9, y + 28, fill, 4, ACTION);
-        String product = "× " + wanted;
+        int output = order.cycles(lane) * (recipe.forecast.stackSize / recipe.cycles);
+        String product = output == 0 ? "—"
+            : output == wanted ? "× " + wanted : wanted + " → " + output + " (+" + (output - wanted) + ")";
         text(fit(name(recipe.forecast), 178 - Scada.width(product)), 9, y + 40, TEXT);
         alignRight(product, 192, y + 40, TEXT);
         drawRect(199, y, 101, 54, SURFACE);
-        text(move == 0 ? tr("covered") : tr("move"), 204, y + 6, move == 0 ? GOOD : WARN);
-        alignRight("+" + move, 295, y + 20, move == 0 ? GOOD : ACTION);
-        text(
-            move == 0 ? tr("keep") : tr("source") + " " + row.stack.stackSize + " → " + (row.stack.stackSize - move),
-            204,
-            y + 36,
-            MUTED);
+        if (editing) {
+            text(row.inletOnly() ? tr("chest") : tr("total"), 204, y + 5, MUTED);
+            alignRight(move < 0 ? "—" : "+" + move, 295, y + 5, move > 0 ? ACTION : TEXT);
+            text(plain("gtie.pair.wanted"), 207, y + 21, TEXT);
+            text("/ " + recipe.forecast.stackSize, 250, y + 39, MUTED);
+        } else {
+            text(move == 0 ? tr("covered") : tr("move"), 204, y + 6, move == 0 ? GOOD : WARN);
+            alignRight("+" + move, 295, y + 20, move == 0 ? GOOD : ACTION);
+            text(
+                move == 0 ? tr("keep")
+                    : tr("source") + " " + row.stack.stackSize + " → " + (row.stack.stackSize - move),
+                204,
+                y + 36,
+                MUTED);
+        }
         drawRect(8, y + 56, 292, 1, RULE);
     }
 }

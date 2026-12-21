@@ -20,7 +20,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class BufferRouteView {
 
-    private static final int INK = 0xff192936;
+    private static final int INK = Scada.TEXT;
     private static final Pattern NUMBER = Pattern.compile("[0-9]{1,2}");
     private final BufferOffer page;
     private final TextFieldWidget field;
@@ -31,7 +31,7 @@ final class BufferRouteView {
     private int machine = -1;
     private final TextFieldWidget goal = goalField(), pairGoal = goalField();
 
-    private static TextFieldWidget goalField() {
+    static TextFieldWidget goalField() {
         return new TextFieldWidget().setMaxLength(6)
             .setPattern(Pattern.compile("[0-9]*"))
             .value(new StringValue(""));
@@ -145,7 +145,8 @@ final class BufferRouteView {
         BufferRouteView main = new BufferRouteView(page, null);
         BufferRouteView other = new BufferRouteView(page, main);
         ParentWidget<?> panel = root;
-        if (page.usesInletStock()) {
+        root.background(new Rectangle().color(Scada.CANVAS));
+        if (page.usesInletStock() || page.held() != null) {
             main.inletReview = new InletReview(page, sync);
             root.child(main.inletReview.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
@@ -179,7 +180,10 @@ final class BufferRouteView {
                     }));
             panel.child(
                 TerminalView.label(IKey.lang("gtie.route.cap"), 12, 142, 284, INK)
-                    .setEnabledIf(w -> !main.paired && !main.planning() && !page.shareable(main.row())));
+                    .setEnabledIf(
+                        w -> !main.paired && !main.planning()
+                            && !page.shareable(main.row())
+                            && page.withHeld(main.row()) < 0));
             panel.child(
                 new ButtonWidget<>().pos(8, 179)
                     .size(96, 21)
@@ -192,17 +196,23 @@ final class BufferRouteView {
                     }));
         }
         panel.child(
-            new ButtonWidget<>().pos(8, multiple || recipes ? 179 : 101)
+            main.approval(other, sync)
+                .pos(8, multiple || recipes ? 179 : 101)
                 .size(292, 21)
-                .setEnabledIf(w -> !main.paired && !main.planning())
-                .overlay(IKey.dynamic(() -> main.caption(other)))
-                .onMousePressed(button -> button == 0 && !main.paired && !main.planning() && main.submit(other, sync)));
+                .setEnabledIf(w -> !main.paired && !main.planning()));
         if (multiple || recipes) panel.child(
-            new ButtonWidget<>().pos(110, 179)
+            main.approval(other, sync)
+                .pos(110, 179)
                 .size(190, 21)
-                .setEnabledIf(w -> main.paired || main.planning())
-                .overlay(IKey.dynamic(() -> main.caption(other)))
-                .onMousePressed(button -> button == 0 && (main.paired || main.planning()) && main.submit(other, sync)));
+                .setEnabledIf(w -> main.paired || main.planning()));
+    }
+
+    private ButtonWidget<?> approval(BufferRouteView other, BufferRouteUI.Sync sync) {
+        return Scada.button(
+            () -> EnumChatFormatting.getTextWithoutFormattingCodes(caption(other)),
+            () -> (inletReview == null || !inletReview.open) && page.accepts(selection(other)),
+            () -> true,
+            () -> submit(other, sync));
     }
 
     private boolean submit(BufferRouteView other, BufferRouteUI.Sync sync) {
@@ -267,6 +277,16 @@ final class BufferRouteView {
     }
 
     private void supplyPair(ParentWidget<?> panel, BufferRouteView other) {
+        if (page.held() != null) panel.child(
+            Scada
+                .button(
+                    () -> I18n.format("gtie.inlet.plan"),
+                    () -> !inletReview.open,
+                    () -> false,
+                    () -> inletReview.begin(row()))
+                .pos(8, 136)
+                .size(292, 20)
+                .setEnabledIf(w -> !paired && !planning() && page.withHeld(row()) >= 0));
         if (page.preset != null) panel.child(
             new ButtonWidget<>().pos(8, 158)
                 .size(292, 18)
@@ -274,8 +294,8 @@ final class BufferRouteView {
                 .overlay(IKey.lang("gtie.supply.preset", page.preset.cycles(0), page.preset.cycles(1)))
                 .onMousePressed(button -> {
                     if (button != 0 || paired || planning()) return false;
-                    if (inletReview != null) {
-                        inletReview.open = true;
+                    if (page.usesInletStock()) {
+                        inletReview.showPreset();
                         return true;
                     }
                     paired = usingPreset = true;

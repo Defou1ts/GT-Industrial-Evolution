@@ -850,12 +850,150 @@ final class BufferRouteSmoke {
         checkManualGoals(13, 4);
         System.out.println("GTIE PASS: M1u manual 1+10 and reverse 13+1, rounded, stale, rights and replay");
         System.out.println("GTIE PASS: M1n joint 1+2, competing slots, stale, denied, replay and covered input");
+        checkManualInlet(plan);
         checkPairedPreset(plan);
         // Return the independent M1g fixture to its original balances.
         out.setInventorySlotContents(plan.row.from, plan.row.stack.copy());
         out.setInventorySlotContents(plan.second.from, plan.second.stack.copy());
         inlet.setInventorySlotContents(0, null);
         inlet.setInventorySlotContents(1, null);
+    }
+
+    private Selection inletRequest(BufferOffer page) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int length = packet.writerIndex();
+            BufferOffer read = BufferOffer.read(packet, owner.dimension);
+            require(
+                read != null && read.preset == null
+                    && read.rows.size() == 1
+                    && read.held()
+                        .same(page.held())
+                    && read.held()
+                        .limit() == 0
+                    && read.withHeld(read.rows.get(0)) == 1,
+                "manual inlet credit round trip");
+            packet.setIndex(0, length - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "truncated credit");
+            packet.setIndex(0, length);
+            packet.writeByte(1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "trailing credit");
+            packet.clear();
+            packet.writeLong(41)
+                .writeByte(0)
+                .writeByte(1)
+                .writeByte(10)
+                .writeByte(1);
+            require(page.request(10, 42, packet) == null, "revision mismatch");
+            packet.setIndex(0, 11);
+            require(page.request(10, 41, packet) == null, "missing target");
+            packet.setIndex(0, 12);
+            packet.writeByte(1);
+            require(page.request(10, 41, packet) == null, "injected transfer amount");
+            for (int[] edit : new int[][] { { 8, 1 }, { 9, 2 }, { 10, 0 }, { 10, 4 }, { 10, 21 }, { 11, 0 },
+                { 11, 3 } }) {
+                packet.setIndex(0, 12);
+                int value = packet.getUnsignedByte(edit[0]);
+                packet.setByte(edit[0], edit[1]);
+                require(page.request(10, 41, packet) == null, "unquoted goal, no shortfall or wrong source");
+                packet.setByte(edit[0], value);
+            }
+            packet.setIndex(0, 12);
+            return page.request(10, 41, packet);
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void checkManualInlet(Selection materials) {
+        int a = materials.row.from, b = materials.second.from;
+        ItemStack plates = materials.row.stack, wires = materials.second.stack;
+        ItemStack left = out.getStackInSlot(a), right = out.getStackInSlot(b);
+        ItemStack first = inlet.getStackInSlot(0), second = inlet.getStackInSlot(1);
+        try {
+            out.setInventorySlotContents(a, null);
+            out.setInventorySlotContents(b, GTUtility.copyAmount(4, wires));
+            ItemStack held = GTUtility.copyAmount(4, plates);
+            inlet.setInventorySlotContents(0, held);
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+            BufferRoute transfer = route();
+            BufferOffer page = transfer.preview();
+            Selection order = inletRequest(page);
+            require(
+                order != null && order.count == 2 && order.extra == 0 && !page.accepts(new Selection(page.held(), 1)),
+                "held stack cannot be moved");
+            BufferRoute stale = route();
+            BufferOffer old = stale.preview();
+            Selection request = Selection.supply(old.rows.get(0), 1, 10, old.held(), 1);
+            held.stackSize = 1;
+            require(
+                !stale.confirm(request) && route().preview()
+                    .held() == null,
+                "missing covered material");
+            held.stackSize = 4;
+            inlet.setInventorySlotContents(2, plates.copy());
+            require(
+                route().preview()
+                    .held() == null,
+                "ambiguous inlet credit");
+            inlet.setInventorySlotContents(2, null);
+            BufferRoute denied = route();
+            old = denied.preview();
+            request = Selection.supply(old.rows.get(0), 1, 10, old.held(), 1);
+            owner.capabilities.allowEdit = false;
+            try {
+                require(!denied.confirm(request), "revoked inlet access");
+            } finally {
+                owner.capabilities.allowEdit = true;
+            }
+            require(
+                count(out, wires) == 4 && count(inlet, wires) == 1
+                    && transfer.confirm(order)
+                    && !transfer.confirm(order)
+                    && count(out, wires) == 2
+                    && count(inlet, wires) == 3
+                    && inlet.getStackInSlot(0) == held
+                    && held.stackSize == 4,
+                "move only two wires once");
+            checkInletReceipt();
+            out.setInventorySlotContents(b, null);
+            out.setInventorySlotContents(a, GTUtility.copyAmount(2, plates));
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            held = GTUtility.copyAmount(64, wires);
+            inlet.setInventorySlotContents(1, held);
+            transfer = route();
+            page = transfer.preview();
+            require(page.held() != null && page.held().stored == 64, "full stack remains usable");
+            order = Selection.supply(page.rows.get(0), 0, 1, page.held(), 10);
+            require(
+                order.count == 1 && order.extra == 0
+                    && transfer.confirm(order)
+                    && count(out, plates) == 1
+                    && count(inlet, plates) == 2
+                    && inlet.getStackInSlot(1) == held
+                    && held.stackSize == 64,
+                "move only one plate");
+            checkInletReceipt();
+        } finally {
+            out.setInventorySlotContents(a, left);
+            out.setInventorySlotContents(b, right);
+            inlet.setInventorySlotContents(0, first);
+            inlet.setInventorySlotContents(1, second);
+        }
+        System.out.println("GTIE PASS: M1w manual inlet both ways, full stack, stale, denied, malformed and replay");
+    }
+
+    private void checkInletReceipt() {
+        FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+        require(receipt != null && FabricationUI.INSTANCE.takeTransfer(owner) == null, "one inlet receipt");
+        FabricationPlan proposal = opening(receipt).goalRoute();
+        require(
+            proposal != null && proposal.target(0) == 1
+                && proposal.target(1) == 10
+                && proposal.select(1, 3)
+                    .inputs() == 5,
+            "load remains a separate proposal");
     }
 
     private void checkManualGoals(int wires, int cycles) {

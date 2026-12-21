@@ -12,7 +12,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
+    private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
     static final int BATCH = 64;
@@ -22,6 +22,42 @@ final class BufferOffer {
     // Only a single occupied inlet slot (or an empty chest) can feed both machines from one stack.
     boolean singleStack;
     Selection preset;
+    // At most one of the first two occupied slots can be missing from the buffer when a transfer fits.
+    // Never include this read-only credit in rows or branchRows.
+    private Row held;
+
+    Row held() {
+        return held;
+    }
+
+    boolean offerHeld(Row stock) {
+        if (held != null || emptyInlet || branch != null || !stock.inletOnly()) return false;
+        for (Row source : rows) if (source.to == stock.to) return false;
+        for (Row source : rows) {
+            if (compatible(source, 0, stock) || compatible(source, 1, stock)) {
+                held = stock;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean compatible(Row source, int machine, Row stock) {
+        return stock != null && machine >= 0
+            && machine < 2
+            && stock.recipes[1 - machine] != null
+            && source.recipes[machine] != null
+            && source.recipes[machine].lanes[machine].feed.stackSize > source.stored
+            && secondSlot(source, stock) >= 0;
+    }
+
+    boolean canUseHeld(Row source, int machine) {
+        return compatible(source, machine, held);
+    }
+
+    int withHeld(Row source) {
+        return canUseHeld(source, 0) ? 0 : canUseHeld(source, 1) ? 1 : -1;
+    }
 
     // Scan the bounded source list in machine order. Reuse the quoted recipes without trying every pair in GT.
     void findPreset(FabricationPlan saved, BiFunction<Integer, FabricationPlan.Lane, Row> inlet) {
@@ -147,7 +183,7 @@ final class BufferOffer {
             this.stored = stored;
         }
 
-        // A stack already in the inlet can cover a preset lane. It is never a selectable source.
+        // A stack already in the inlet can cover one lane. It is never a selectable source.
         boolean inletOnly() {
             return from == -1;
         }
@@ -313,7 +349,11 @@ final class BufferOffer {
 
     boolean accepts(Selection choice) {
         if (choice.joint()) {
-            if ((choice.row.inletOnly() || choice.second.inletOnly()) && choice != preset) return false;
+            if (choice != preset && (choice.row.inletOnly() || choice.second.inletOnly())) {
+                if (choice.second != held || choice.row.inletOnly()
+                    || choice.extra != 0
+                    || !canUseHeld(choice.row, choice.machine)) return false;
+            }
             return choice.total() > 0 && fitsJoint(choice);
         }
         if (!rows.contains(choice.row) || choice.count <= 0 || choice.count > choice.row.limit()) return false;
@@ -338,6 +378,15 @@ final class BufferOffer {
             return preset != null && packet.readableBytes() == 8 && packet.readLong() == revision && accepts(preset)
                 ? preset
                 : null;
+        // The receiving slot and both stack sizes come only from the original server offer.
+        if (id == 10) {
+            if (held == null || packet.readableBytes() != 12 || packet.readLong() != revision) return null;
+            int source = packet.readUnsignedByte(), machine = packet.readUnsignedByte();
+            if (source >= rows.size() || !canUseHeld(rows.get(source), machine)) return null;
+            Selection order = Selection
+                .supply(rows.get(source), machine, packet.readUnsignedByte(), held, packet.readUnsignedByte());
+            return accepts(order) ? order : null;
+        }
         // Two distinct rows, opposite machines. Both quantities come from the server's original quote.
         if (id == 7) {
             if (branch != null || packet.readableBytes() != 13 || packet.readLong() != revision) return null;
@@ -392,6 +441,7 @@ final class BufferOffer {
             .writeBoolean(emptyInlet);
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
         if (hasRecipes()) {
+            if (held != null) packet.writeByte(WITH_HELD);
             if (preset == null) packet.writeByte(singleStack ? WITH_SHARED : WITH_OUTLETS);
             else if (usesInletStock()) packet.writeByte(WITH_INLET_PRESET);
             else packet.writeByte(preset.joint() ? WITH_PAIRED_PRESET : WITH_PRESET);
@@ -408,6 +458,12 @@ final class BufferOffer {
         if (branch != null) writeRows(packet, branchRows);
         if (hasRecipes()) for (Row row : rows) {
             for (FabricationPlan recipe : row.recipes) {
+                packet.writeBoolean(recipe != null);
+                if (recipe != null) writeRecipe(packet, recipe);
+            }
+        }
+        if (held != null) {
+            for (FabricationPlan recipe : held.recipes) {
                 packet.writeBoolean(recipe != null);
                 if (recipe != null) writeRecipe(packet, recipe);
             }
@@ -486,6 +542,22 @@ final class BufferOffer {
         return plan;
     }
 
+    private boolean readHeld(PacketBuffer packet) {
+        Row stock = null;
+        for (int lane = 0; lane < 2; lane++) {
+            int flag = packet.readUnsignedByte();
+            if (flag == 0) continue;
+            if (flag != 1) return false;
+            FabricationPlan plan = readRecipe(packet, lane, true);
+            if (plan == null) return false;
+            ItemStack stack = plan.remaining(lane, false);
+            if (stock == null) stock = new Row(-1, plan.slot(lane), stack, stack.stackSize);
+            else if (stock.to != plan.slot(lane) || !ItemStack.areItemStacksEqual(stock.stack, stack)) return false;
+            stock.recipes[lane] = plan;
+        }
+        return stock != null && offerHeld(stock);
+    }
+
     private boolean readInletPreset(PacketBuffer packet) {
         int source = packet.readUnsignedByte(), lane = packet.readUnsignedByte();
         if (emptyInlet || source >= rows.size() || lane > 1) return false;
@@ -521,6 +593,12 @@ final class BufferOffer {
                 length = packet.readUnsignedByte();
             }
             BufferOffer page = new BufferOffer(target, empty, branch, first);
+            boolean withHeld = length == WITH_HELD;
+            if (withHeld) {
+                if (empty || branch != null) return null;
+                length = packet.readUnsignedByte();
+                if (length < WITH_INLET_PRESET || length > WITH_OUTLETS) return null;
+            }
             if ((length == WITH_RECIPES || length == WITH_OUTLETS
                 || length == WITH_SHARED
                 || length == WITH_PRESET
@@ -529,6 +607,7 @@ final class BufferOffer {
                 page.singleStack = length == WITH_SHARED || length == WITH_PRESET;
                 if (!readRows(packet, packet.readUnsignedByte(), page.rows)
                     || !page.readRecipes(packet, length != WITH_RECIPES)) return null;
+                if (withHeld && !page.readHeld(packet)) return null;
                 if (length == WITH_INLET_PRESET) {
                     if (!page.readInletPreset(packet)) return null;
                 } else if (length == WITH_PAIRED_PRESET) {
