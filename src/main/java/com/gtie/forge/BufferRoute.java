@@ -165,16 +165,20 @@ final class BufferRoute {
         if (offer.branch != null) {
             if (partner == null) offers(branch, offer.branchRows);
             else partner.offers(partner.primary, offer.branchRows);
-            if (offer.suggested() == null) return null;
+            if (offer.suggested() == null) {
+                offer = offer.pooled();
+                if (offer == null) return null;
+            }
         }
         // Both buffers supply the same physical machines. Quote each row once, never the cross product.
         if (partner != null || offer.branch == null) quoteRecipes(offer.rows);
-        if (partner != null) {
+        if (offer.gathering()) {
             quoteRecipes(offer.branchRows);
             offer.findGatherPreset(primary.section.presetInputs());
         } else if (offer.branch == null) {
-            offer.singleStack = occupiedSlots() <= 1;
+            offer.singleStack = offer.pool == null && occupiedSlots() <= 1;
             if (!offer.emptyInlet && offer.hasRecipes()) offerInletStock(offer);
+            if (offer.pool != null && offer.held() == null) return null;
             offer.findPreset(primary.section.presetInputs(), this::covered);
         }
         if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
@@ -343,10 +347,33 @@ final class BufferRoute {
             order.target(0),
             order.target(1),
             order == page.preset);
-        Change firstCredit = order.count == 0 ? null : credit(primary, a, order.count, a.to);
-        if (!moveBoth(order, firstCredit)) return false;
+        if (page.pool != null) {
+            if (!collectOneMaterial(order)) return false;
+        } else {
+            Change firstCredit = order.count == 0 ? null : credit(primary, a, order.count, a.to);
+            if (!moveBoth(order, firstCredit)) return false;
+        }
         FabricationUI.INSTANCE.remember(owner, receipt);
         return true;
+    }
+
+    // A combined quote is never a physical stack. Validate the two original slots, then credit the inlet once.
+    private boolean collectOneMaterial(Selection order) {
+        BufferOffer.Pool pool = page.pool;
+        Row held = order.row.inletOnly() ? order.row : order.second;
+        int total = order.total(), left = pool.firstDebit(total), right = total - left;
+        if (partner == null || !unchanged(primary, held)
+            || !unchanged(primary, pool.a)
+            || !partner.unchanged(partner.primary, pool.b)
+            || left <= 0
+            || right > pool.b.limit()
+            || !outlet.canExtractItem(pool.a.from, amount(pool.a.stack, left), primary.side)
+            || right > 0
+                && !partner.outlet.canExtractItem(pool.b.from, amount(pool.b.stack, right), partner.primary.side)
+            || !primary.chest.isItemValidForSlot(pool.a.to, amount(pool.a.stack, total))) return false;
+        Change deposit = new Change(primary.chest, pool.a.to, amount(pool.a.stack, pool.a.stored + total));
+        Change first = debit(pool.a, left);
+        return right == 0 ? transfer(first, deposit) : transfer(first, partner.debit(pool.b, right), deposit);
     }
 
     private boolean moveBoth(Selection order, Change one) {

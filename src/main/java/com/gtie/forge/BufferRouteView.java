@@ -142,6 +142,12 @@ final class BufferRouteView {
     }
 
     static void populate(ModularPanel root, BufferOffer page, BufferRouteUI.Sync sync) {
+        if (page.pool != null) {
+            root.background(new Rectangle().color(Scada.CANVAS));
+            root.child(new InletReview(page, sync).pos(0, 0));
+            root.child(ButtonWidget.panelCloseButton());
+            return;
+        }
         BufferRouteView main = new BufferRouteView(page, null);
         BufferRouteView other = new BufferRouteView(page, main);
         ParentWidget<?> panel = root;

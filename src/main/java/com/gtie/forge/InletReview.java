@@ -36,11 +36,21 @@ final class InletReview extends ParentWidget<InletReview> {
     InletReview(BufferOffer page, BufferRouteUI.Sync sync) {
         this.page = page;
         if (page.usesInletStock() || page.gathering() && page.preset != null) showPreset();
+        else if (page.pool != null) begin(page.rows.get(0));
         else if (page.gathering() && page.rows.size() == 1 && page.branchRows.size() == 1)
             begin(page.rows.get(0), page.branchRows.get(0));
         size(308, 209);
         setEnabledIf(w -> open);
-        child(
+        if (page.pool != null) {
+            child(button(() -> editing ? tr("saved") : plain("gtie.batch.edit"), () -> open, () -> false, () -> {
+                if (editing) showPreset();
+                else if (order == page.preset) editPreset();
+                else editing = true;
+                return true;
+            }).pos(8, 149)
+                .size(96, 20)
+                .setEnabledIf(w -> !editing || page.preset != null));
+        } else child(
             button(
                 () -> editing ? (page.gathering() ? tr("manual") : plain("gtie.supply.back"))
                     : order == page.preset ? tr("manual") : plain("gtie.batch.edit"),
@@ -82,7 +92,10 @@ final class InletReview extends ParentWidget<InletReview> {
                     .size(186, 56)
                     .tooltipDynamic(t -> {
                         Row row = row(lane);
-                        if (page.gathering()) {
+                        if (page.pool != null && !row.inletOnly()) {
+                            for (Pos pos : new Pos[] { page.pool.first, page.pool.second })
+                                t.addLine(IKey.lang("gtie.gather.source", pos.x, pos.y, pos.z));
+                        } else if (page.gathering()) {
                             Pos pos = origin(row);
                             t.addLine(IKey.lang("gtie.gather.source", pos.x, pos.y, pos.z));
                         }
@@ -104,6 +117,18 @@ final class InletReview extends ParentWidget<InletReview> {
         order = page.preset;
         editing = false;
         open = true;
+    }
+
+    private void editPreset() {
+        Selection saved = page.preset;
+        int machine = saved.row.inletOnly() ? 1 : 0;
+        assign(page.rows.get(0), page.held(), machine);
+        for (int i = 0; i < 2; i++) {
+            String value = Integer.toString(saved.target(i));
+            goals[i].getStringValue()
+                .setStringValue(value);
+            goals[i].setText(value);
+        }
     }
 
     boolean begin(Row source) {
@@ -141,7 +166,10 @@ final class InletReview extends ParentWidget<InletReview> {
 
     private String sourceLabel(Row row) {
         if (!page.gathering()) return row.inletOnly() ? tr("chest") : tr("total");
-        Pos pos = origin(row);
+        return direction(origin(row));
+    }
+
+    private String direction(Pos pos) {
         if (pos.x != page.target.x) return tr(pos.x < page.target.x ? "west" : "east");
         return tr(pos.z < page.target.z ? "north" : "south");
     }
@@ -169,13 +197,18 @@ final class InletReview extends ParentWidget<InletReview> {
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         drawRect(0, 0, 308, 209, CANVAS);
-        String heading = page.gathering() && order == page.preset
-            ? tr("saved") + "   /   " + I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z)
-            : I18n.format(
-                page.gathering() ? "gtie.gather.title" : "gtie.route.title",
-                page.target.x,
-                page.target.y,
-                page.target.z);
+        String heading = page.pool != null
+            ? (order == page.preset ? tr("saved") + "   /   " : "") + tr("pool")
+                + "   "
+                + I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z)
+            : page.gathering() && order == page.preset
+                ? tr("saved") + "   /   "
+                    + I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z)
+                : I18n.format(
+                    page.gathering() ? "gtie.gather.title" : "gtie.route.title",
+                    page.target.x,
+                    page.target.y,
+                    page.target.z);
         text(fit(heading, 270), 8, 8, TEXT);
         drawRect(8, 21, 292, 1, RULE);
         if (editing) order = Selection
@@ -189,11 +222,17 @@ final class InletReview extends ParentWidget<InletReview> {
             text(fit(hint, 300 - x), x, 185, ready ? MUTED : WARN);
             return;
         }
-        text(page.gathering() ? tr("combined") : tr("total"), 110, 154, MUTED);
+        text(page.gathering() || page.pool != null ? tr("combined") : tr("total"), 110, 154, MUTED);
         alignRight("+" + order.total(), 298, 154, ready ? ACTION : GOOD);
         text("HV", 8, 182, MUTED);
         text(order.cycles(0) + " + " + order.cycles(1) + " " + tr("cycles"), 8, 193, TEXT);
         text(tr("load"), 110, 166, MUTED);
+    }
+
+    private void lot(Pos pos, Row lot, int debit, int y) {
+        text(direction(pos), 204, y, MUTED);
+        alignRight("+" + debit, 295, y, debit > 0 ? ACTION : TEXT);
+        text(tr("source") + " " + lot.stack.stackSize + " → " + (lot.stack.stackSize - debit), 204, y + 11, TEXT);
     }
 
     private void line(int lane, Row row, int wanted, int move) {
@@ -219,6 +258,11 @@ final class InletReview extends ParentWidget<InletReview> {
             alignRight(move < 0 ? "—" : "+" + move, 295, y + 5, move > 0 ? ACTION : TEXT);
             text(plain("gtie.pair.wanted"), 207, y + 21, TEXT);
             text("/ " + recipe.forecast.stackSize, 250, y + 39, MUTED);
+        } else if (page.pool != null && !row.inletOnly()) {
+            int first = page.pool.firstDebit(move);
+            lot(page.pool.first, page.pool.a, first, y + 3);
+            drawRect(204, y + 26, 91, 1, RULE);
+            lot(page.pool.second, page.pool.b, move - first, y + 30);
         } else {
             text(
                 page.gathering() ? sourceLabel(row) : move == 0 ? tr("covered") : tr("move"),

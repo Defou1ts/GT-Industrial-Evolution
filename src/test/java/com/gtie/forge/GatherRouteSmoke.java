@@ -394,6 +394,187 @@ final class GatherRouteSmoke {
             .println("GTIE PASS: M1y saved pair 1+3, both orders, removed before collect/load, packet and replay");
     }
 
+    private Selection pooledRequest(BufferOffer page, boolean saved) {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int size = buf.writerIndex();
+            BufferOffer copy = BufferOffer.read(buf, owner.dimension);
+            require(
+                copy != null && copy.pool != null
+                    && copy.pool.first.equals(page.pool.first)
+                    && copy.pool.second.equals(page.pool.second)
+                    && copy.pool.a.same(page.pool.a)
+                    && copy.pool.b.same(page.pool.b)
+                    && copy.held()
+                        .same(page.held())
+                    && (copy.preset != null) == saved,
+                "joint source quote");
+            // Target and flag, two addresses, two physical rows, recipes and assignment.
+            int second = 14 + 2 * 12 + 11;
+            for (int index : new int[] { 13, second, second + 2, second + 3, second + 4, size - 1 }) {
+                int old = buf.getUnsignedByte(index);
+                buf.setByte(index, index == second + 4 || index == size - 1 && saved ? 0 : 255);
+                buf.readerIndex(0);
+                require(BufferOffer.read(buf, owner.dimension) == null, "bad pooled packet " + index);
+                buf.setByte(index, old);
+            }
+            buf.setIndex(0, size - 1);
+            require(BufferOffer.read(buf, owner.dimension) == null, "truncated pool");
+            buf.clear();
+            buf.writeLong(85);
+            if (saved) {
+                require(
+                    copy.preset.cycles(0) == 1 && copy.preset.cycles(1) == 3 && copy.preset.total() == 3,
+                    "saved aggregate");
+                return page.request(9, 85, buf);
+            }
+            buf.writeByte(0)
+                .writeByte(1)
+                .writeByte(10)
+                .writeByte(1);
+            for (int id : new int[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 11 }) {
+                buf.readerIndex(0);
+                require(page.request(id, 85, buf) == null, "no direct debit from logical quote");
+            }
+            buf.readerIndex(0);
+            require(page.request(10, 84, buf) == null, "stale revision");
+            for (int i = 8; i < 12; i++) {
+                int old = buf.getUnsignedByte(i);
+                buf.setByte(i, 255);
+                buf.readerIndex(0);
+                require(page.request(10, 85, buf) == null, "invalid pooled request");
+                buf.setByte(i, old);
+            }
+            buf.readerIndex(0);
+            return page.request(10, 85, buf);
+        } finally {
+            buf.release();
+        }
+    }
+
+    private void checkPool() {
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);
+        NBTTagCompound original = (NBTTagCompound) personal.copy();
+        try {
+            personal.removeTag(FabricationPreset.KEY);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(0, plates.copy());
+            BufferRoute route = openPool();
+            Selection request = pooledRequest(route.preview(), false);
+            require(request != null && request.total() == 3 && request.cycles(1) == 3, "two + one round to twelve");
+            for (IInventory inv : new IInventory[] { north, east, inlet }) {
+                BufferRoute stale = openPool();
+                Selection choice = manualPool(stale);
+                ItemStack stack = inv.getStackInSlot(0);
+                stack.stackSize--;
+                require(!stale.confirm(choice), "changed physical stock");
+                stack.stackSize++;
+            }
+            BufferRoute denied = openPool();
+            Selection choice = manualPool(denied);
+            east.setOwnerUuid(UUID.randomUUID());
+            try {
+                require(!denied.confirm(choice), "revoked second owner");
+            } finally {
+                east.setOwnerUuid(owner.getUniqueID());
+            }
+            require(
+                count(north, wires) == 2 && count(east, wires) == 2
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 0
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "no partial pooled transfer");
+            require(
+                route.confirm(request) && !route.confirm(request)
+                    && count(north, null) == 0
+                    && count(east, wires) == 1
+                    && count(inlet, wires) == 3
+                    && count(inlet, plates) == 2,
+                "single pooled deposit");
+            FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+            receiver.transfer = FabricationUI.INSTANCE.takeTransfer(owner);
+            FabricationPlan plan = receiver.openingPreview()
+                .goalRoute();
+            require(
+                plan != null && plan.target(0) == 1
+                    && plan.target(1) == 10
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "rounded goals survive pooled supply");
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            require(
+                pair.submit(
+                    pair.preview()
+                        .select(1, 3),
+                    true),
+                "save pooled pair");
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(1, null);
+            BufferRoute saved = openPool();
+            Selection order = pooledRequest(saved.preview(), true);
+            require(
+                order != null && saved.confirm(order)
+                    && count(inlet, wires) == 3
+                    && count(north, null) == 0
+                    && count(east, wires) == 1
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "saved pair from both lots");
+            personal.removeTag(FabricationPreset.KEY);
+            // Existing stock reduces the total once. The second lot is checked but never rewritten.
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+            BufferRoute partial = openPool();
+            ItemStack untouched = east.getStackInSlot(0);
+            require(
+                partial.confirm(manualPool(partial)) && count(north, null) == 0
+                    && east.getStackInSlot(0) == untouched
+                    && count(inlet, wires) == 3
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "subtract inlet once");
+            // Reverse the lanes. A single plate cannot run the Bender at setting 2.
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            east.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            inlet.setInventorySlotContents(0, null);
+            BufferRoute reverse = openPool();
+            BufferOffer page = reverse.preview();
+            require(
+                reverse.confirm(Selection.supply(page.rows.get(0), 0, 1, page.held(), 10)) && count(north, null) == 0
+                    && count(east, null) == 0
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 3
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "one plate per source");
+        } finally {
+            owner.getEntityData()
+                .setTag(EntityPlayerMP.PERSISTED_NBT_TAG, original);
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+        }
+        require(intact(), "pool fixture restored");
+        System.out
+            .println("GTIE PASS: M1z combined 2+1, preset, partial, reverse 1+1, stale, denied, packet and replay");
+    }
+
+    private BufferRoute openPool() {
+        BufferRoute route = BufferRoute.gather(owner, origin, inlet);
+        require(route != null && route.preview() != null && route.preview().pool != null, "pooled source page");
+        return route;
+    }
+
+    private Selection manualPool(BufferRoute route) {
+        BufferOffer page = route.preview();
+        return Selection.supply(page.rows.get(0), 1, 10, page.held(), 1);
+    }
+
     private void send() {
         BufferRoute route = open();
         BufferOffer page = route.preview();
@@ -449,6 +630,7 @@ final class GatherRouteSmoke {
         checkDenied();
         checkGoals();
         checkPreset();
+        checkPool();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3
