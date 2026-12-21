@@ -119,6 +119,7 @@ gtie.pair.shared=HV   /   One stack in slot %s   ·   %s items for both machines
 gtie.batch.title=After transfer · HV
 gtie.batch.edit=Edit
 gtie.batch.used=Use / held
+gtie.batch.goal=Goal %s → %s
 gtie.batch.left=Slot %s
 gtie.batch.remaining=%s left
 gtie.batch.source=Chest   %s  %s  %s

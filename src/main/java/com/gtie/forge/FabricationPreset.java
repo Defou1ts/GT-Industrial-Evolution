@@ -68,7 +68,7 @@ final class FabricationPreset {
     }
 
     boolean validFor(FabricationPlan page) {
-        if (page == null) return false;
+        if (page == null || fromTransfer() && page.pairedGoals() != null) return false;
         if (mode < DIRECT) return this == EMPTY || page.section() && page.single < 0;
         FabricationPlan route = route(page);
         return route != null && (!fromTransfer() || !route.shared()) && route.select(bend, wire) != null;

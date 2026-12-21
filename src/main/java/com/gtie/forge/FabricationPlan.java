@@ -69,6 +69,7 @@ final class FabricationPlan {
 
     private static final int SECTION = 130, TWO_ROUTES = 131, SHARED = 132;
     private static final int SINGLE = 133, SINGLE_CHOICE = 134, SHARED_TARGETS = 135;
+    private static final int PAIR_GOALS = 136, DIRECT_GOALS = 137, REVERSE_GOALS = 138;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -113,6 +114,23 @@ final class FabricationPlan {
         bendTarget = bend;
         wireTarget = wire;
         return true;
+    }
+
+    // A distinct input per machine may leave unused stock on either side.
+    boolean suggestPair(int bend, int wire) {
+        if (!section() || single >= 0
+            || shared()
+            || lanes[0].feed.isItemEqual(lanes[1].feed)
+            || select(lanes[0].cyclesFor(bend), lanes[1].cyclesFor(wire)) == null) return false;
+        bendTarget = bend;
+        wireTarget = wire;
+        return true;
+    }
+
+    FabricationPlan pairedGoals() {
+        if (shared()) return null;
+        if (bendTarget != 0) return this;
+        return alternate != null && alternate.bendTarget != 0 ? alternate : null;
     }
 
     int target(int lane) {
@@ -264,14 +282,18 @@ final class FabricationPlan {
             .writeInt(pos.y)
             .writeInt(pos.z);
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
+        FabricationPlan goals = pairedGoals();
         if (single >= 0) buf.writeByte(alternate == null ? SINGLE : SINGLE_CHOICE)
             .writeByte(single);
         else if (shared()) buf.writeByte(bendTarget == 0 ? SHARED : SHARED_TARGETS);
+        else if (goals != null)
+            buf.writeByte(alternate == null ? PAIR_GOALS : goals == this ? DIRECT_GOALS : REVERSE_GOALS);
         else if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
-        if (bendTarget != 0) buf.writeByte(bendTarget)
-            .writeByte(wireTarget);
+        FabricationPlan source = goals == null ? this : goals;
+        if (source.bendTarget != 0) buf.writeByte(source.bendTarget)
+            .writeByte(source.wireTarget);
     }
 
     void writeRows(PacketBuffer buf) {
@@ -301,7 +323,8 @@ final class FabricationPlan {
             int tag = buf.getUnsignedByte(buf.readerIndex());
             boolean one = tag == SINGLE || tag == SINGLE_CHOICE;
             boolean shared = tag == SHARED || tag == SHARED_TARGETS;
-            boolean section = one || tag == SECTION || tag == TWO_ROUTES || shared;
+            boolean routes = tag == TWO_ROUTES || tag == DIRECT_GOALS || tag == REVERSE_GOALS;
+            boolean section = one || tag == SECTION || tag == PAIR_GOALS || routes || shared;
             if (section) buf.readByte();
             int single = one ? buf.readUnsignedByte() : -1;
             if (single > 1) return null;
@@ -315,13 +338,17 @@ final class FabricationPlan {
                 if (other == null || other.slot(single) <= plan.slot(single)
                     || other.lanes[single].selector != plan.lanes[single].selector) return null;
                 plan.alternate = other;
-            } else if (tag == TWO_ROUTES) {
+            } else if (routes) {
                 FabricationPlan other = readRows(buf, pos, true, -1);
                 if (other == null || other.slot(0) != plan.slot(1)
                     || other.slot(1) != plan.slot(0)
                     || !ItemStack.areItemStacksEqual(other.remaining(0, false), plan.remaining(1, false))
                     || !ItemStack.areItemStacksEqual(other.remaining(1, false), plan.remaining(0, false))) return null;
                 plan.alternate = other;
+            }
+            if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
+                FabricationPlan route = tag == REVERSE_GOALS ? plan.alternate : plan;
+                if (!route.suggestPair(buf.readUnsignedByte(), buf.readUnsignedByte())) return null;
             }
             return buf.isReadable() ? null : plan;
         } catch (IndexOutOfBoundsException | IllegalArgumentException malformed) {

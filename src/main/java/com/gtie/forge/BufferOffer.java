@@ -194,9 +194,13 @@ final class BufferOffer {
             return second == null && otherWanted != 0;
         }
 
+        int target(int lane) {
+            return lane == machine ? wanted : otherWanted;
+        }
+
         int cycles(int lane) {
             Row source = joint() && lane != machine ? second : row;
-            return source.recipes[lane].lanes[lane].cyclesFor(lane == machine ? wanted : otherWanted);
+            return source.recipes[lane].lanes[lane].cyclesFor(target(lane));
         }
 
         boolean joint() {

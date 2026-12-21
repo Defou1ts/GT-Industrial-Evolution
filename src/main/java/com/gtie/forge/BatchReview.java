@@ -21,10 +21,11 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class BatchReview extends ParentWidget<BatchReview> {
 
-    private final FabricationPlan order;
+    private final FabricationPlan route, order;
     boolean open = true;
 
-    BatchReview(FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
+    BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
+        this.route = route;
         this.order = order;
         size(308, 213);
         setEnabledIf(w -> open);
@@ -88,11 +89,15 @@ final class BatchReview extends ParentWidget<BatchReview> {
         alignRight(amounts, 191, y + 16, TEXT);
         drawRect(9, y + 28, 182, 4, RULE);
         drawRect(9, y + 28, 182 * used / available, 4, ACTION);
-        String result = "× " + lane.forecast.stackSize;
+        int goal = route.target(i);
+        int made = lane.forecast.stackSize;
+        String result = "× " + made;
+        if (goal > 0 && made > goal) result += " (+" + (made - goal) + ")";
         text(fit(name(lane.forecast), 177 - Scada.width(result)), 9, y + 40, INCOMING);
         alignRight(result, 191, y + 40, INCOMING);
         drawRect(199, y, 101, 54, SURFACE);
-        text(tr("left", order.slot(i) + 1), 204, y + 5, MUTED);
+        if (goal > 0) text(tr("goal", goal, made), 204, y + 5, made > goal ? WARN : INCOMING);
+        else text(tr("left", order.slot(i) + 1), 204, y + 5, MUTED);
         alignRight(tr("remaining", available - used), 295, y + 19, GOOD);
         String cost = Long.toString(energy(lane));
         if (Scada.width(cost + " EU") <= 91) alignRight(cost + " EU", 295, y + 36, TEXT);

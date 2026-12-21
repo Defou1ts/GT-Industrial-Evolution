@@ -202,6 +202,26 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void manualGoalsRejectIncompleteQuotes() {
+        FabricationPlan page = new FabricationPlan(new Pos(0, 0, 64, 0));
+        assertFalse(page.suggestPair(1, 10));
+        assertNull(page.pairedGoals());
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int tag = 136; tag <= 138; tag++) {
+                buf.clear();
+                buf.writeZero(12)
+                    .writeByte(tag)
+                    .writeByte(1)
+                    .writeByte(10);
+                assertNull(FabricationPlan.read(buf, 0));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void pairedTransferFlagOnlyAppliesToCompleteQuotedRoutes() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

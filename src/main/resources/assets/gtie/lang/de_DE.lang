@@ -119,6 +119,7 @@ gtie.pair.shared=HV   /   Fach %s   ·   %s Stück für beide Maschinen
 gtie.batch.title=Nach Übergabe · HV
 gtie.batch.edit=Bearbeiten
 gtie.batch.used=Laden / da
+gtie.batch.goal=Ziel %s → %s
 gtie.batch.left=Fach %s
 gtie.batch.remaining=Rest %s
 gtie.batch.source=Truhe   %s  %s  %s

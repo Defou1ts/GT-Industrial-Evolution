@@ -53,7 +53,10 @@ final class FabricationPair {
         private final long tick;
         private final FabricationPlan load;
 
-        Transfer(FabricationPair section, FabricationPlan load, int bendTarget, int wireTarget) {
+        private final boolean fromPreset;
+
+        Transfer(FabricationPair section, FabricationPlan load, int bendTarget, int wireTarget, boolean fromPreset) {
+            this.fromPreset = fromPreset;
             this.load = load;
             this.bendTarget = bendTarget;
             this.wireTarget = wireTarget;
@@ -81,10 +84,14 @@ final class FabricationPair {
                 || section.machines[1] != wire.get()) return;
             if (load.shared()) {
                 if (page.permits(load)) page.suggest(bendTarget, wireTarget);
-            } else if (section.preset(page)
-                .matches(page, load)) {
-                    section.suppliedPair = load;
-                }
+            } else if (fromPreset) {
+                if (section.preset(page)
+                    .matches(page, load)) section.suppliedPair = load;
+            } else {
+                if (page.permits(load)) page.suggestPair(bendTarget, wireTarget);
+                else if (page.alternate != null && page.alternate.permits(load))
+                    page.alternate.suggestPair(bendTarget, wireTarget);
+            }
         }
     }
 

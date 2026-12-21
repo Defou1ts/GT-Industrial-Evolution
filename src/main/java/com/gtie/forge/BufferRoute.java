@@ -173,7 +173,7 @@ final class BufferRoute {
                 for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
             }
             offer.findPreset(primary.section.presetInputs(), this::covered);
-            if (offer.preset != null && offer.preset.joint() && pairedPreset(offer, offer.preset) == null)
+            if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
                 offer.preset = null;
         }
         page = offer;
@@ -259,7 +259,8 @@ final class BufferRoute {
             primary.section,
             load,
             order.wanted,
-            order.otherWanted);
+            order.otherWanted,
+            order == page.preset);
         if (!topUp(row, order.count, row.to)) return false;
         FabricationUI.INSTANCE.remember(owner, receipt);
         return true;
@@ -271,15 +272,22 @@ final class BufferRoute {
     }
 
     // Simulate both inlet stacks together. Surplus on a covered row can affect the actual outlet assignment.
-    private FabricationPlan pairedPreset(BufferOffer offer, Selection order) {
+    private FabricationPlan pairedLoad(BufferOffer offer, Selection order) {
         Row a = order.row, b = order.second;
-        FabricationPlan pair = primary.section.pairedDelivery(
-            a.to,
-            offer.secondSlot(a, b),
-            amount(a.stack, a.stored + order.count),
-            amount(b.stack, b.stored + order.extra));
+        int second = offer.secondSlot(a, b);
+        ItemStack firstInput = amount(a.stack, a.stored + order.count);
+        ItemStack secondInput = amount(b.stack, b.stored + order.extra);
+        // Source order determines the physical slots, while a load always lists the Bender first.
+        FabricationPlan pair = order.machine == 0
+            ? primary.section.pairedDelivery(a.to, second, firstInput, secondInput)
+            : primary.section.pairedDelivery(second, a.to, secondInput, firstInput);
         FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
-        return load != null && currentPreset(load, order) ? load : null;
+        if (load == null || order == offer.preset && !currentPreset(load, order)) return null;
+        for (int lane = 0; lane < 2; lane++) {
+            Row source = lane == order.machine ? a : b;
+            if (!source.matches(lane, load.lanes[lane])) return null;
+        }
+        return load;
     }
 
     private boolean supplyBoth(Selection order) {
@@ -288,14 +296,14 @@ final class BufferRoute {
         int i = order.machine;
         FabricationPlan first = delivery(a, i), second = delivery(b, 1 - i);
         if (!a.recipes[i].same(first) || !b.recipes[1 - i].same(second) || !order.fits(first, second)) return false;
-        if (order != page.preset) return moveBoth(order);
-        FabricationPlan load = pairedPreset(page, order);
+        FabricationPlan load = pairedLoad(page, order);
         if (load == null) return false;
         FabricationPair.Transfer receipt = new FabricationPair.Transfer(
             primary.section,
             load,
-            order.wanted,
-            order.otherWanted);
+            order.target(0),
+            order.target(1),
+            order == page.preset);
         if (!moveBoth(order)) return false;
         FabricationUI.INSTANCE.remember(owner, receipt);
         return true;

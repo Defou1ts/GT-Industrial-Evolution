@@ -213,10 +213,12 @@ final class FabricationView {
         boolean single = plan.single >= 0;
         ParentWidget<?> panel = root;
         Editor editor;
-        if (preset.fromTransfer()) {
-            FabricationPlan route = preset.route(plan);
-            FabricationPlan order = route.select(preset.bend, preset.wire);
-            BatchReview review = new BatchReview(order, route != plan, sync);
+        FabricationPlan goals = plan.pairedGoals();
+        if (preset.fromTransfer() || goals != null) {
+            FabricationPlan route = goals != null ? goals : preset.route(plan);
+            FabricationPlan order = goals == null ? route.select(preset.bend, preset.wire)
+                : route.select(route.lanes[0].cyclesFor(route.target(0)), route.lanes[1].cyclesFor(route.target(1)));
+            BatchReview review = new BatchReview(route, order, route != plan, sync);
             root.child(review.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, 213)

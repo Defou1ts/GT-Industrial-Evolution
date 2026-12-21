@@ -756,6 +756,7 @@ final class BufferRouteSmoke {
                 && count(inlet, plate) == 2
                 && count(inlet, wire) == 3,
             "joint transfer once");
+        checkManualGoals(10, 3);
         for (MTEBasicMachine machine : next) require(
             machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
                 .getStoredEU() == 0,
@@ -775,6 +776,8 @@ final class BufferRouteSmoke {
                 && count(inlet, plate) == 2
                 && count(inlet, wire) == 4,
             "covered plate stays untouched");
+        checkManualGoals(13, 4);
+        System.out.println("GTIE PASS: M1u manual 1+10 and reverse 13+1, rounded, stale, rights and replay");
         System.out.println("GTIE PASS: M1n joint 1+2, competing slots, stale, denied, replay and covered input");
         checkPairedPreset(plan);
         // Return the independent M1g fixture to its original balances.
@@ -782,6 +785,73 @@ final class BufferRouteSmoke {
         out.setInventorySlotContents(plan.second.from, plan.second.stack.copy());
         inlet.setInventorySlotContents(0, null);
         inlet.setInventorySlotContents(1, null);
+    }
+
+    private void checkManualGoals(int wires, int cycles) {
+        FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+        require(receipt != null && FabricationUI.INSTANCE.takeTransfer(owner) == null, "one manual proposal");
+        FabricationPair section = receiving(receipt);
+        FabricationPlan page = section.openingPreview();
+        FabricationPlan route = page.pairedGoals();
+        require(
+            route != null && !section.preset(page)
+                .fromTransfer(),
+            "independent from saved recipes");
+        FabricationPlan order = route.select(1, cycles);
+        require(order.inputs() == 2 + cycles && order.lanes[1].forecast.stackSize == 4 * cycles, "rounded loads");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int size = packet.writerIndex();
+            FabricationPlan copy = FabricationPlan.read(packet, owner.dimension);
+            FabricationPlan selected = copy.pairedGoals();
+            require(
+                selected.target(0) == 1 && selected.target(1) == wires
+                    && selected.select(1, cycles)
+                        .same(order),
+                "targets in machine order");
+            packet.setIndex(0, size - 1);
+            require(FabricationPlan.read(packet, owner.dimension) == null, "truncated goals");
+            packet.setIndex(0, size);
+            packet.setByte(size - 1, 0);
+            require(FabricationPlan.read(packet, owner.dimension) == null, "empty second goal");
+            packet.setIndex(0, size);
+            packet.setByte(size - 1, 4 * cycles + 1);
+            require(FabricationPlan.read(packet, owner.dimension) == null, "over budget");
+            packet.clear();
+            packet.writeLong(77)
+                .writeByte(1)
+                .writeByte(cycles);
+            int id = route == page ? 1 : 2;
+            FabricationUI.Command command = FabricationUI.Command.read(page, id, 77, packet);
+            require(
+                command != null && !command.saveOnly
+                    && command.order.same(order)
+                    && command.order.pairedGoals() == null,
+                "only cycles approved");
+            packet.readerIndex(0);
+            packet.writeByte(wires);
+            require(FabricationUI.Command.read(page, id, 77, packet) == null, "no untrusted quantities");
+        } finally {
+            packet.release();
+        }
+        ItemStack feed = inlet.getStackInSlot(0);
+        feed.stackSize++;
+        require(opening(receipt).pairedGoals() == null && !section.confirm(order), "changed covered input");
+        feed.stackSize--;
+        require(!section.confirm(order), "no stale replay");
+        section = receiving(receipt);
+        require(
+            section.openingPreview()
+                .pairedGoals() != null,
+            "matching copy");
+        owner.capabilities.allowEdit = false;
+        try {
+            require(!section.confirm(order), "revoked access");
+        } finally {
+            owner.capabilities.allowEdit = true;
+        }
+        require(count(inlet, null) == 2 + cycles && !section.confirm(order), "denial preserved inputs");
     }
 
     private void pairedPacket(BufferOffer page) {

@@ -119,6 +119,7 @@ gtie.pair.shared=HV   /   Общая ячейка %s   ·   %s шт. на оба
 gtie.batch.title=После переноса · HV
 gtie.batch.edit=Изменить
 gtie.batch.used=Взять / есть
+gtie.batch.goal=Цель %s → %s
 gtie.batch.left=Ячейка %s
 gtie.batch.remaining=Остаток %s
 gtie.batch.source=Сундук   %s  %s  %s
