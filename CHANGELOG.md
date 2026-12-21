@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1o lets you [supply two HV products from one material](docs/forge-integration.md#supplying-two-products-from-one-material). Set both output targets and approve one top-up after crediting the inlet stock once. Confirm machine loading separately.
 - M1n lets you [supply two HV output targets together](docs/forge-integration.md#supplying-two-downstream-output-targets). Review both shortfalls and approve one transfer. Each product needs its own output space. Machine loading remains separate.
 - M1m lets you [supply the next HV machine by output target](docs/forge-integration.md#supplying-a-downstream-output-target). The buffer subtracts material already in the inlet. Approve the shortfall and the machine load separately.
 - M1l lets you [order finished quantities](docs/forge-integration.md#ordering-by-finished-quantity) from the HV square. Review whole cycles, surplus, materials and EU before approving the batch.

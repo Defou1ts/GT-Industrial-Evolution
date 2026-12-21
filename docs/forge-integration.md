@@ -266,6 +266,17 @@ M1n plans two products together before moving any material. Use the [two adjacen
 
 Both rows must come from the same source buffer and fit the same adjacent inlet. The 64-item limit applies to the combined transfer. Both materials must be selectable at source, even if one shortfall is zero. If both are covered, proceed directly to the inlet. A changed recipe, lost access, stale stock or insufficient shared space blocks the entire transfer. The tool makes no reservation and places no automatic order. Use matching client and server builds.
 
+### Supplying two products from one material
+
+M1o lets both machines draw from one stack. Use the [two adjacent HV squares](#passing-a-batch-to-the-next-section), with an empty space below buffer 1 and a collector under buffer 2. Supply GT power, set both downstream selectors to **1** and enable automatic item output into buffer 2. Leave room there for two products.
+
+1. Keep six single copper wires in a plain stack in buffer 1. Leave two more as the only stack in inlet 2. An empty inlet also works with enough wire at source.
+2. With the [Configuration Tool](#content-001a) in normal mode and no controller selected, right-click buffer 1. Select the wire and choose **Two products from one material**. Enter **3** small copper springs and **10** fine copper wires.
+3. Check the whole cycles and surplus. Two bending cycles need two wires and three drawing cycles need three. The total is five. Two are already in the chest. Approve the transfer of **three**. Closing before approval leaves the wire in place.
+4. Right-click the center of the inlet lid. Set **2** Bender cycles and **3** Wiremill cycles. With five wires, choose half on the Bender first and maximum on the Wiremill second. Check both rows and approve loading separately. Collect four springs and twelve fine wires.
+
+Keep client and server builds matched. The tool checks the shared supply and both output slots again at transfer. If the chest already covers both goals, proceed directly to loading. Another occupied inlet slot prevents sharing. The tool makes no reservation and starts no processing on transfer.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
