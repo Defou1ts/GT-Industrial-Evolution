@@ -151,6 +151,13 @@ final class BufferSplitView {
                 .size(308, 212)
                 .setEnabledIf(w -> !review.open);
             root.child(panel);
+            if (page.preset != null)
+                panel.child(Scada.button(() -> I18n.format("gtie.inlet.saved"), () -> !review.open, () -> false, () -> {
+                    review.showPreset();
+                    return true;
+                })
+                    .pos(174, 3)
+                    .size(64, 17));
             panel.child(
                 Scada
                     .button(
@@ -165,11 +172,14 @@ final class BufferSplitView {
         root.child(ButtonWidget.panelCloseButton());
         panel.child(
             TerminalView.label(
-                page.gathering() ? IKey.lang("gtie.gather.title", page.target.x, page.target.y, page.target.z)
-                    : IKey.lang("gtie.split.title"),
+                page.gathering() ? IKey.lang(
+                    page.preset == null ? "gtie.gather.title" : "gtie.batch.source",
+                    page.target.x,
+                    page.target.y,
+                    page.target.z) : IKey.lang("gtie.split.title"),
                 9,
                 9,
-                page.gathering() ? 228 : 275,
+                page.gathering() ? page.preset == null ? 228 : 162 : 275,
                 INK));
         view.inlet(panel, 0, page.gathering() ? page.firstSource : page.target, 23);
         view.inlet(panel, 1, page.branch, 102);

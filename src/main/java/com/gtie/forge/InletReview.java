@@ -35,7 +35,7 @@ final class InletReview extends ParentWidget<InletReview> {
 
     InletReview(BufferOffer page, BufferRouteUI.Sync sync) {
         this.page = page;
-        if (page.usesInletStock()) showPreset();
+        if (page.usesInletStock() || page.gathering() && page.preset != null) showPreset();
         else if (page.gathering() && page.rows.size() == 1 && page.branchRows.size() == 1)
             begin(page.rows.get(0), page.branchRows.get(0));
         size(308, 209);
@@ -169,17 +169,14 @@ final class InletReview extends ParentWidget<InletReview> {
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         drawRect(0, 0, 308, 209, CANVAS);
-        text(
-            fit(
-                I18n.format(
-                    page.gathering() ? "gtie.gather.title" : "gtie.route.title",
-                    page.target.x,
-                    page.target.y,
-                    page.target.z),
-                270),
-            8,
-            8,
-            TEXT);
+        String heading = page.gathering() && order == page.preset
+            ? tr("saved") + "   /   " + I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z)
+            : I18n.format(
+                page.gathering() ? "gtie.gather.title" : "gtie.route.title",
+                page.target.x,
+                page.target.y,
+                page.target.z);
+        text(fit(heading, 270), 8, 8, TEXT);
         drawRect(8, 21, 292, 1, RULE);
         if (editing) order = Selection
             .supply(order.row, order.machine, goal(order.machine), order.second, goal(1 - order.machine));

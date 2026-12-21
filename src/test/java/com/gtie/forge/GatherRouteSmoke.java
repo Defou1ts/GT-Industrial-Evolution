@@ -11,6 +11,7 @@ import java.util.UUID;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
@@ -273,6 +274,126 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1x two sources, 1+2, reverse, covered, stale, denied, malformed and replay");
     }
 
+    private void checkPresetPacket(BufferOffer page) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int size = packet.writerIndex();
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                copy != null && copy.preset != null
+                    && copy.preset.machine == page.preset.machine
+                    && copy.preset.count == page.preset.count
+                    && copy.preset.extra == page.preset.extra
+                    && copy.preset.cycles(0) == 1
+                    && copy.preset.cycles(1) == 3,
+                "saved sources round trip");
+            for (int offset = 5; offset > 0; offset--) {
+                int index = size - offset;
+                int before = packet.getUnsignedByte(index);
+                packet.setByte(index, offset > 2 ? 255 : 0);
+                packet.readerIndex(0);
+                require(BufferOffer.read(packet, owner.dimension) == null, "invalid saved source, machine or cycles");
+                packet.setByte(index, before);
+            }
+            packet.setIndex(0, size - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "short saved collection");
+            packet.clear();
+            packet.writeLong(43);
+            require(page.request(9, 42, packet) == null, "expired collection");
+            packet.readerIndex(0);
+            require(page.request(9, 43, packet) == page.preset, "approve server proposal");
+            packet.readerIndex(0);
+            packet.writeByte(1);
+            require(page.request(9, 43, packet) == null, "no client quantity");
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void checkPreset() {
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        NBTTagCompound root = owner.getEntityData();
+        NBTTagCompound original = (NBTTagCompound) root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG)
+            .copy();
+        try {
+            inlet.setInventorySlotContents(0, plates.copy());
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, wires));
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            require(
+                pair.submit(
+                    pair.preview()
+                        .select(1, 3),
+                    true),
+                "save pair");
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+            NBTTagCompound personal = root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);
+            NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
+            BufferRoute route = open();
+            Selection order = route.preview().preset;
+            require(
+                order != null && order.machine == 0 && order.count == 1 && order.extra == 2,
+                "two saved shortfalls");
+            checkPresetPacket(route.preview());
+            BufferRoute stale = open();
+            Selection outdated = stale.preview().preset;
+            personal.removeTag(FabricationPreset.KEY);
+            require(
+                outdated != null && !stale.confirm(outdated)
+                    && open().preview().preset == null
+                    && count(north, plates) == 2
+                    && count(east, wires) == 6
+                    && count(inlet, null) == 2,
+                "removed pair cancels both");
+            personal.setTag(FabricationPreset.KEY, saved);
+            require(
+                route.confirm(order) && !route.confirm(order)
+                    && count(north, plates) == 1
+                    && count(east, wires) == 4
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 3,
+                "one preset collection");
+            FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+            receiver.transfer = FabricationUI.INSTANCE.takeTransfer(owner);
+            FabricationPlan plan = receiver.openingPreview();
+            require(
+                receiver.preset(plan)
+                    .fromTransfer() && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "single-use proposal");
+            personal.removeTag(FabricationPreset.KEY);
+            require(!receiver.confirm(plan.select(1, 3)) && count(inlet, null) == 5, "removed pair stops load");
+            personal.setTag(FabricationPreset.KEY, saved);
+            north.setInventorySlotContents(0, wires.copy());
+            east.setInventorySlotContents(0, plates.copy());
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+            BufferRoute reverse = open();
+            order = reverse.preview().preset;
+            require(order != null && order.machine == 1 && order.count == 2 && order.extra == 1, "reversed preset");
+            checkPresetPacket(reverse.preview());
+            require(
+                reverse.confirm(order) && count(north, wires) == 4
+                    && count(east, plates) == 1
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 3
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "saved cycles stay with machines");
+        } finally {
+            root.setTag(EntityPlayerMP.PERSISTED_NBT_TAG, original);
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+        }
+        require(intact(), "saved fixture restored");
+        System.out
+            .println("GTIE PASS: M1y saved pair 1+3, both orders, removed before collect/load, packet and replay");
+    }
+
     private void send() {
         BufferRoute route = open();
         BufferOffer page = route.preview();
@@ -327,6 +448,7 @@ final class GatherRouteSmoke {
         sent = true;
         checkDenied();
         checkGoals();
+        checkPreset();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3

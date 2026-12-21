@@ -12,7 +12,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int GATHER_RECIPES = 246;
+    private static final int GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
@@ -149,6 +149,34 @@ final class BufferOffer {
 
     int gatherMachine(Row first, Row second) {
         return canGather(first, second, 0) ? 0 : canGather(first, second, 1) ? 1 : -1;
+    }
+
+    // Look up the two ingredients in producer order. A saved goal always belongs to its machine.
+    void findGatherPreset(FabricationPlan saved) {
+        if (!gathering() || saved == null || saved.lanes[0].feed.isItemEqual(saved.lanes[1].feed)) return;
+        for (int machine = 0; machine < 2; machine++) {
+            Row first = matching(rows, machine, saved.lanes[machine]);
+            if (first == null) continue;
+            Row second = matching(branchRows, 1 - machine, saved.lanes[1 - machine]);
+            if (second != null && suggestGather(first, second, machine, saved.lanes[0].cycles, saved.lanes[1].cycles))
+                return;
+        }
+    }
+
+    private static Row matching(List<Row> choices, int lane, FabricationPlan.Lane saved) {
+        for (Row row : choices) if (row.matches(lane, saved)) return row;
+        return null;
+    }
+
+    private boolean suggestGather(Row first, Row second, int machine, int bend, int wire) {
+        if (!canGather(first, second, machine)) return false;
+        FabricationPlan.Lane a = first.recipes[machine].lanes[machine].withCycles(machine == 0 ? bend : wire);
+        FabricationPlan.Lane b = second.recipes[1 - machine].lanes[1 - machine].withCycles(machine == 0 ? wire : bend);
+        if (a == null || b == null) return false;
+        Selection choice = Selection.supply(first, machine, a.forecast.stackSize, second, b.forecast.stackSize);
+        if (!accepts(choice)) return false;
+        preset = choice;
+        return true;
     }
 
     boolean splitsStack(Selection selection) {
@@ -480,14 +508,18 @@ final class BufferOffer {
         writeRows(packet, rows);
         if (branch != null) writeRows(packet, branchRows);
         if (gathering() && hasRecipes(rows) && hasRecipes(branchRows)) {
-            packet.writeByte(GATHER_RECIPES);
+            packet.writeByte(preset == null ? GATHER_RECIPES : GATHER_PRESET);
             for (Row row : rows) writeRecipes(packet, row);
             for (Row row : branchRows) writeRecipes(packet, row);
         }
         if (hasRecipes()) for (Row row : rows) writeRecipes(packet, row);
         if (held != null) writeRecipes(packet, held);
         if (preset != null) {
-            if (usesInletStock()) {
+            if (gathering()) {
+                packet.writeByte(rows.indexOf(preset.row))
+                    .writeByte(branchRows.indexOf(preset.second))
+                    .writeByte(preset.machine);
+            } else if (usesInletStock()) {
                 int held = preset.row.inletOnly() ? 0 : 1;
                 packet.writeByte(rows.indexOf(held == 0 ? preset.second : preset.row))
                     .writeByte(held);
@@ -658,8 +690,20 @@ final class BufferOffer {
                 }
                 if (page.suggested() == null) return null;
                 if (page.gathering() && packet.isReadable()) {
-                    if (packet.readUnsignedByte() != GATHER_RECIPES || !page.readRecipes(packet, page.rows, true)
+                    int kind = packet.readUnsignedByte();
+                    if (kind != GATHER_RECIPES && kind != GATHER_PRESET || !page.readRecipes(packet, page.rows, true)
                         || !page.readRecipes(packet, page.branchRows, true)) return null;
+                    if (kind == GATHER_PRESET) {
+                        int a = packet.readUnsignedByte(), b = packet.readUnsignedByte();
+                        if (a >= page.rows.size() || b >= page.branchRows.size()
+                            || !page.suggestGather(
+                                page.rows.get(a),
+                                page.branchRows.get(b),
+                                packet.readUnsignedByte(),
+                                packet.readUnsignedByte(),
+                                packet.readUnsignedByte()))
+                            return null;
+                    }
                 }
             }
             return packet.isReadable() ? null : page;

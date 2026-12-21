@@ -169,14 +169,16 @@ final class BufferRoute {
         }
         // Both buffers supply the same physical machines. Quote each row once, never the cross product.
         if (partner != null || offer.branch == null) quoteRecipes(offer.rows);
-        if (partner != null) quoteRecipes(offer.branchRows);
-        if (offer.branch == null) {
+        if (partner != null) {
+            quoteRecipes(offer.branchRows);
+            offer.findGatherPreset(primary.section.presetInputs());
+        } else if (offer.branch == null) {
             offer.singleStack = occupiedSlots() <= 1;
             if (!offer.emptyInlet && offer.hasRecipes()) offerInletStock(offer);
             offer.findPreset(primary.section.presetInputs(), this::covered);
-            if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
-                offer.preset = null;
         }
+        if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
+            offer.preset = null;
         page = offer;
         return offer;
     }

@@ -62,6 +62,7 @@ gtie.split.equal=§0Gleich teilen
 gtie.split.confirm=§0%s + %s Stück senden
 gtie.split.invalid=Stapel und Mengen prüfen
 gtie.split.done=%s und %s Stück geliefert. Maschinen getrennt bestätigen.
+gtie.inlet.saved=Vorlage
 gtie.inlet.north=Von Norden
 gtie.inlet.south=Von Süden
 gtie.inlet.west=Von Westen
