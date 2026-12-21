@@ -331,9 +331,28 @@ M1ai uses only A and C in the [HV layout](#collecting-two-materials-from-two-hv-
 3. Choose **Review load**. The shortfalls are two plates and three wires. Two bending cycles and two drawing cycles use four ingots. Expect one extra wire and two unused ingots. Choose **Edit** to change the targets or approve the load once.
 4. Wait for GT to output the two plates and four wires. Across the two locations there are now three plates and five wires. To move the products or start the next section, review and confirm those steps separately.
 
-A covered target leaves its machine idle. If both targets are met, loading is disabled. To order exact cycles, swap inputs or save a recipe pair, choose **By cycles**. The totals apply to the current window only. Closing discards them. No materials are reserved. A changed count or lost access requires a fresh review.
+A covered target leaves its machine idle. If both targets are met, loading is disabled. When both machines can run together, choose **By cycles** to set exact cycles, swap inputs or save a recipe pair. Closing discards unconfirmed edits. You can [reuse the last confirmed targets](#repeating-the-last-two-stock-targets) during this session. No materials are reserved. A changed count or lost access requires a fresh review.
 
-The planner uses the opening assignment and two different products. Both machines must be ready, with enough space to quote at least one cycle each. Use one unambiguous receiving section. Keep its inlet empty or use one plain stack per matching product. Other items there, inaccessible matching stock or multiple receiving branches leave the ordinary controls available. Work in progress, other buffers and ME stock are excluded.
+The planner uses the opening assignment and two different products. Both machines must be ready, with enough space to quote at least one cycle each. Use one unambiguous receiving section. Keep its inlet empty or use one plain stack per matching product. Other items there, inaccessible matching stock or multiple receiving branches prevent a stock review. Ordinary controls remain available for a feasible pair. Work in progress, other buffers and ME stock are excluded.
+
+### Repeating the last two stock targets
+
+M1aj recalls one pair of totals per player for the current session. It uses the [same A and C sections](#setting-two-stock-totals-without-a-saved-batch). Start with **ten** copper ingots at A, one plate in C and one single copper wire in buffer A. Keep both machines ready and the personal preset empty.
+
+1. Open A with the LV Configuration Tool. Set three plates and four wires, review and approve once. Wait for two new plates and four wires. Six ingots remain.
+2. Take those two plates and four wires out of buffer A. Reopen A. **Last targets** shows the original goals against current stock. Check that the two machines need four ingots in total and approve the new load once.
+3. Alternatively, take only two wires after the first run. Three plates and three wires remain across both locations. The review now needs only one ingot for two wires. **Edit** brings back both numbers for correction.
+
+If both goals are met or the material cannot cover the full shortfall, the targets stay editable and approval is disabled. Both machines must still be able to quote their individual recipes. A fresh session, a replaced chest or machine, or a different recipe cannot reuse the suggestion. A new confirmed pair replaces the previous one. Saving a personal recipe pair clears the suggestion. Unconfirmed edits have no effect. Transfer and downstream production remain separate decisions.
+
+### Using the last ingot for one product
+
+M1ak can quote the Bender and Wiremill separately when they share a single stack that cannot pay for both. Neither machine starts on opening. Use the same layout without a saved pair. Put **five** copper ingots in A. Place the first order for three plates and four wires as above. One ingot remains.
+
+- Take two wires. With three plates and three wires in stock, reopen A. Review one Wiremill cycle and approve it. The last ingot makes two wires for 1,600 EU. The Bender stays idle.
+- Alternatively, take one plate and two wires. Both products are now short. Add another ingot and reopen A to meet both goals, or lower the wire target to three and review again. Confirming the revised order spends the last ingot and 5,760 EU on one plate.
+
+Both machines must accept the shared input individually and produce different items. Only one shortage can be filled, in full. The cycle split and preset controls return when a joint load is possible. Changing the stock after opening invalidates the quote.
 
 ### Reusing a pair of HV recipes
 
