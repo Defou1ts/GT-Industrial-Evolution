@@ -1346,17 +1346,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [d36a742](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/d36a7424e4bcd415c5687d63f753ed47174b9e08) lets the player [supply two products from one stack](forge-integration.md#supplying-two-products-from-one-material). One transfer approval moves the combined shortfall. Loading remains separate. Match client and server builds. Save format unchanged. M1 and #15 remain open.
 - [Full GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1o-shared-input-targets), 02:45–02:49 UTC. Fake owner and test resources. Two held plus three transferred once. Malformed, stale, unauthorized and competing orders and replay failed. Five node IDs matched their chunks.
 - RU integrated dev Survival, 02:49–02:58 UTC. Four small copper springs and twelve fine copper wires cost 25,600 test EU. Matched repeats took 9 manual actions or 16 by target, each with two approvals. Verified 479 server and 74 client files after backup extraction.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 62 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 62 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Five of six checks passed on d0b5b65. The [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50717933205) passed. [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50717929555) timed out twice at gregtech.overminddl1.com resolving the Thaumcraft 4.2.3.5 POM. The pinned POM and dev JAR matched the local cache.
+
+## D00 M1p · Review a transferred batch · 21 December 2026 UTC
+
+- [c4e4b54](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/c4e4b548a7e8de18c2e2375a90b3208b2ae9739d) [carries both targets into one editable inlet preview](forge-integration.md#loading-a-transferred-batch). The next tool action consumes the suggestion. Loading still needs a separate approval. Use matching client and server builds. Save format unchanged. M1 and #15 remain open.
+- [Full GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1p-transferred-batch-preview), 03:43–03:47 UTC. Fake owner and supplied resources. Verified one offer, rejected stale stock, changed selector, session, access and malformed packets. Five node IDs matched their chunks.
+- RU integrated dev Survival, 03:47–03:56 UTC. Canceling preserved five wires and both charges. Two plus three cycles made four springs and twelve fine wires for 25,600 test EU. Actions by target fell from 16 to 14. Manual took 9. Each count includes two approvals. Verified 514 server and 74 client files after extraction.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 63 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1o · d36a742, 02:58 UTC.** [Updated dev copies](qa.md#d00-m1o-shared-input-targets) preserved 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 common JARs matched.
-- **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal with test inputs in RU dev Survival. Natural sourcing and matched ME repeats remain open.
+- **M1p · c4e4b54, 03:56 UTC.** [Updated dev copies](qa.md#d00-m1p-transferred-batch-preview) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 common JARs matched.
+- **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and matched ME repeats remain open.
 - **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev error `AuthenticationUnavailableException`. No retry. Check free space before full client launch.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1p (#15). Carry both cycle counts from an approved shared transfer into one matching inlet preview. Discard stale suggestions on changed inputs, recipes, access or location. Keep explicit load approval and avoid persistence. Compare against the M1o repeat.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1q (#15). Use the existing personal recipe preset at the upstream buffer to calculate the shared downstream shortfall without re-entering either target. Recheck the bound section, recipes, stock and outlet. Keep separate transfer and load approvals. Compare the same repeat against M1p and manual operation.
 
 **QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
 

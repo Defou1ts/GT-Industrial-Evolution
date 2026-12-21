@@ -273,9 +273,19 @@ M1o lets both machines draw from one stack. Use the [two adjacent HV squares](#p
 1. Keep six single copper wires in a plain stack in buffer 1. Leave two more as the only stack in inlet 2. An empty inlet also works with enough wire at source.
 2. With the [Configuration Tool](#content-001a) in normal mode and no controller selected, right-click buffer 1. Select the wire and choose **Two products from one material**. Enter **3** small copper springs and **10** fine copper wires.
 3. Check the whole cycles and surplus. Two bending cycles need two wires and three drawing cycles need three. The total is five. Two are already in the chest. Approve the transfer of **three**. Closing before approval leaves the wire in place.
-4. Right-click the center of the inlet lid. Set **2** Bender cycles and **3** Wiremill cycles. With five wires, choose half on the Bender first and maximum on the Wiremill second. Check both rows and approve loading separately. Collect four springs and twelve fine wires.
+4. Right-click the center of the inlet lid. Check the [suggested load](#loading-a-transferred-batch) of **2** Bender cycles and **3** Wiremill cycles. For manual entry with five wires, choose half on the Bender first and maximum on the Wiremill second. Check both rows and approve loading separately. Collect four springs and twelve fine wires.
 
 Keep client and server builds matched. The tool checks the shared supply and both output slots again at transfer. If the chest already covers both goals, proceed directly to loading. Another occupied inlet slot prevents sharing. The tool makes no reservation and starts no processing on transfer.
+
+### Loading a transferred batch
+
+M1p carries both targets from an approved [shared input transfer](#supplying-two-products-from-one-material) into one editable load preview. With the same Configuration Tool slot, right-click the center of the receiving chest lid as your next tool action within 600 ticks (30 seconds at 20 TPS).
+
+- Look for **After transfer** and check the inlet slot and quantity. For three small springs and ten fine wires the preview starts at **2 + 3 cycles**. It shows four and twelve products with surpluses of one and two.
+- Change an output goal to recalculate its cycle count. Changing a cycle count directly clears that lane's output goal. The existing personal preset is independent.
+- Approve the load separately to put five wires into the two machines, or close the screen to leave them in the chest. Reopening starts with ordinary defaults. Closing never reverses the already approved transfer.
+
+The suggestion belongs to one player session. A different tool destination, changed input stack, mismatched recipe, lost access or insufficient output space prevents reuse. If the suggestion is unavailable, check the current contents and plan manually. There is no stored order, reservation or automatic start. Use matching client and server builds.
 
 ## NET-002a
 
