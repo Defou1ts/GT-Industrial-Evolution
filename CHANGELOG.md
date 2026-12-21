@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1t carries [both saved cycle counts into the HV inlet review](docs/forge-integration.md#loading-a-supplied-pair). Check how much each machine will use and leave behind. Edit the quantities or approve the load separately.
 - M1s [supplies the missing material in a saved HV pair](docs/forge-integration.md#topping-up-one-material-from-a-saved-pair) even if the other ingredient exists only at the inlet. Check the two balances, approve one top-up and load the machines separately.
 - UX-01 separates [stock editing and ME order review](docs/forge-integration.md#d00-experimental-me-orders). Inspect held and incoming items, the exact shortfall, rounded quantities and how to unblock excluded rows before ordering. Single chests still work without a network.
 - M1r lets an upstream HV buffer [find both materials for a saved batch](docs/forge-integration.md#supplying-a-preset-with-two-different-materials). Review both shortfalls, approve one transfer and confirm the machine loads separately.
@@ -33,6 +34,7 @@
 - S1a and S1b add [local stock checks](docs/forge-integration.md#d00-experimental-local-stock) to the Configuration Tool. Sneak-right-click a single chest. Choose a hotbar sample and save its target. See the actual count and shortage for up to three items together, even without a controller. Targets survive a restart. The tool leaves items in place and sends no orders.
 
 ## 0.1.0-prealpha.4 (experimental branch)
+- UX-02 adds a [Power view](docs/forge-integration.md#measuring-mk-i-power) to the Industrial Terminal. See how many ticks the MK I missed, the EU needed to resume and what to check. Returning to sensors preserves the current search.
 - DATA-001b and NET-002b let you [clear a missing cover link on a specific face](docs/forge-integration.md#starting-a-blocked-mk-i) when several links block a new MK I. Each confirmation frees one sensor slot. Power stays locked until the last link is gone.
 - DATA-001b and NET-003b let you [reconnect a carried Monitoring Cover through a new Data Cable](docs/forge-integration.md#repairing-an-offline-link) on the cover's former site. Confirm on the cover to connect both at once, even with all 32 sensor slots occupied.
 - DATA-001b and NET-003b let you [keep a moved cover connected](docs/forge-integration.md#repairing-an-offline-link) when you already placed a Data Cable or Industrial Terminal on the old site. Recover the sensor first, then connect the new block separately.

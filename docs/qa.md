@@ -1305,7 +1305,9 @@ Each Wiremill then received 32,768 test EU. Both paths produced twelve fine wire
 
 ## QA-001b owner assessment for 21 December 2026
 
-First assessment at the start of 21 December in the test environment (UTC+07, still 20 December UTC). **The owner's MV run remains unverified.** The isolated full server ran with GTNL. The reduced client and the full server used separate test worlds. No authenticated player joined that server. The table separates earlier evidence from the current M1h run at [5e020cc](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5e020cc1594aab8ab603d4a625d828eaaf2c760e). For private acceptance the full dedicated start passed. All steps below that require the owner are unrun, including full client startup. The missing session is an environment blocker. No new MV gameplay failure was reproduced.
+**21 December UTC update.** [M1t](#d00-m1t-saved-load-after-transfer) reconfirmed the full dedicated start and exact staged consumption. [UX-02](#ux-02-terminal-power-view) checked an existing controller through a reduced integrated client. Neither changed the status of the owner gates below. The isolated launcher still has no authorized profile. No sign-in retry.
+
+First assessment at the start of 21 December in the test environment (UTC+07, still 20 December UTC). **The owner's MV run remains unverified.** The isolated full server ran with GTNL. The reduced client and the full server used separate test worlds. No authenticated player joined that server. The table records earlier evidence through the M1h run at [5e020cc](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/5e020cc1594aab8ab603d4a625d828eaaf2c760e). For private acceptance the full dedicated start passed. All steps below that require the owner are unrun, including full client startup. The missing session is an environment blocker. No new MV gameplay failure was reproduced.
 
 | Owner criterion | Evidence and remaining step |
 | --- | --- |
@@ -1607,3 +1609,38 @@ From the open buffer, the same order took four actions before and three after. B
 **Outcome.** In all three integrated runs, the transfer left two wires upstream, both machines idle and both energy balances unchanged. After separate approval the Bender spent 21,504 EU and the Wiremill spent 19,200 EU without a refill. The collector gained one double steel plate and twelve fine copper wires. All three stopped saves retained the same personal preset, 21 inventory stacks, twelve quest completions and 34 nodes across six networks. No loose items. All 74 files of the new backup matched after extraction. Each client logged 918 error entries including the known GT-ERR-01, with no fatal or GTIE, GTNL or BetterQuesting error.
 
 **Owner acceptance.** Last integrated run ended at 08:57 UTC. These are instrumented tests with supplied stock and power. The [21 December assessment](#qa-001b-owner-assessment-for-21-december-2026) still applies. Full dedicated startup passed again. No authorized owner connected. S4 still requires a full pack run with sourced materials and power.
+
+## D00 M1t saved load after transfer
+
+21 December 2026 UTC · #15 · [Controls and setup](forge-integration.md#loading-a-supplied-pair)
+
+**Criterion.** With four steel plates and one wire at the inlet, top up two wires and offer exactly one bending cycle and three drawing cycles. Keep two surplus plates. Require separate explicit load approval and reject a revoked or stale proposal.
+
+The server remembers a successful preset delivery for one tool use within 600 ticks. The owner, hotbar slot, chest, both machines, outlet, recipe pair and saved counts must still match. The existing server-to-client preset direction byte uses bit 7 to start on the review. The client sends the existing load command. The server still validates the live offer, access and output room. There is no new saved state. Use matching builds.
+
+**Dedicated.** [987677e](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/987677e75e4a01d4d916f9b3adfd557083c66916) ran on isolated GTNH 2.9.0 + GTNL 0.2.7, GT5 5.09.54.265, 09:45–09:49 UTC. The registered MK I was 29300, tier 2. With supplied materials and a fake owner, BufferRouteSmoke checked paired delivery and one covered ingredient, 0, 1 and 61 spare items, changed stock, revoked approval, missing rights and replay. The server stopped normally. All 500 backup files matched on extraction, including five network members and 8,176 EU at the controller. There were 81 GTIE pass markers, 44 error entries from other mods and no fatal entry. This server run predates the German width fix and the terminal view.
+
+**Matched order.** Both 854 × 480 integrated RU Survival clients used copies of the same 74-file backup. The saved pair, selectors 2 and 1, four single copper wires upstream, four plates and one wire downstream and 32,768 EU per machine were staged. The driver started in the world with a pickaxe selected and used the real tool, chest and ModularUI handlers. Both paths selected the tool, opened buffer 1, approved two wires, opened inlet 2 and approved five inputs. Only the older client also had to reapply the saved pair. The setup, processing wait and rejected replay are outside the count.
+
+| Version | Actions from world | From open buffer | Approvals included |
+| --- | ---: | ---: | ---: |
+| [a60dd5b, choose 1 + 3 again](images/m1t-before.png) | 6 | 4 | 2 |
+| [afbdbfd, review 1 + 3](images/m1t-review.png) | 5 | 3 | 2 |
+
+The transfer left two wires in buffer 1 and both machines idle with no energy change. After separate approval the inlet retained two plates. The Bender consumed 21,504 EU and the Wiremill 19,200 EU without a refill. The collector gained one double steel plate and twelve fine copper wires. The automatic test driver supplied the materials and energy.
+
+The [compact review](images/m1t-compact.png) also opened the [editor](images/m1t-edit.png), raised the Bender count to two cycles and restored one without moving stock. These operations are outside the matched count. After stopping, all three copies retained 21 inventory stacks, the same preset, 34 members across six networks and twelve quest completions. The checked area had no loose items. All 74 files in the new dev backup matched after extraction.
+
+## UX-02 terminal power view
+
+21 December 2026 UTC · [afbdbfd](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/afbdbfd58b50dfb60a644dfc647b8f4dc1e78115) · #6 · [Reading the meter](forge-integration.md#measuring-mk-i-power)
+
+**Criterion.** Starting from the eight sensors, show the number of missed MK I ticks, the next debit shortfall and a remedy together. Keep unknown data distinct from zero. Return to the same query with no inventory access.
+
+In the reduced RU integrated client an empty-hand interaction opened the [sensor list](images/ux02-sensors.png). The [new view](images/ux02-power.png) reported 6/8,192 EU, zero reserve ticks, 0/20 paid, 20 missed, 0 EU received and spent, 10 EU missing for the next 16 EU debit. The view advised checking the MV cable and supply. Artificially aging the client feed beyond five seconds [hid the numbers](images/ux02-interrupted.png). Fresh server telemetry restored the reading. Back returned to all eight sensors. No change to charging, wire format, persistence or server access. No matched manual action comparison for this view.
+
+The [earlier view](images/ux02-before.png) was captured on 987677e after the M1t measurement. That separate probe then stopped on a cable split. Compared with its source, two physical data cables were absent from the saved copy and the player's health had fallen from 20 to 12. The terminal revoked access. The cause of the damage was not established. The replacement runs used clean copies and temporarily selected Peaceful for the terminal check only, after HV production.
+
+**Layout and regression.** RU Survival used GUI scale 2 at 854 × 480 and 640 × 480 on afbdbfd. NEI covered the previous page arrow and part of the return button on the smaller screen. [67ae34e](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/67ae34e2648c8ddbb2dc61110258e84c3ffc755a) moved the footer controls clear. The [compact list](images/ux02-compact.png) and [compact meter](images/ux02-compact-power.png) passed on the same starting copy at 10:10 UTC. Both game paths and the stopped save passed again. Only the footer changed after the 854 × 480 test. Each updated client run checked 150 fabrication and 162 terminal text widths with the game font, RU, DE and EN, Unicode on and off, including long labels and large numbers. The earlier German wiremill heading exceeded its budget by five pixels. No overruns remained in those checks. Only RU was visually inspected.
+
+**Build and logs.** JDK 21 passed 1,347 domain and 13 milestone assertions. JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 69 JUnit tests without skips, and both production JAR inspections. The final local build included the dirty suffix while documentation was being edited. All 164 source and dependency hashes matched 67ae34e. The 71-mod dev clients logged 917–918 errors each, including the known GT-ERR-01, with no fatal entry or error attributed to GTIE, GTNL or BetterQuesting in the successful runs. The isolated game processes stopped. [Owner gates](#qa-001b-owner-assessment-for-21-december-2026) and S4 remain open.

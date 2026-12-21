@@ -313,7 +313,7 @@ M1r matches the two recipes in [your personal preset](#reusing-a-pair-of-hv-reci
 
 1. Right-click buffer 1 with the tool. Choose **Review preset · 1 + 3 cycles**. The screen finds the two stacks in either order. Check the receiving chest coordinates, the predicted balances and the products.
 2. Approve **1 + 2** to move one steel plate and two single wires together. A covered row shows zero and stays untouched. If both quantities are zero, go straight to the inlet. Closing before approval moves nothing.
-3. Right-click inlet 2. Check the assignment and cycle counts. With excess stock, use **Apply 1 + 3 cycles** to select the exact saved batch. Approve loading separately. Collect the double plate and twelve fine wires under buffer 2.
+3. Right-click inlet 2. Check the assignment and cycle counts. The [inlet review](#loading-a-supplied-pair) selects the saved cycles even with excess stock. If the shortcut has expired, use **Apply 1 + 3 cycles**. Approve loading separately. Collect the double plate and twelve fine wires under buffer 2.
 
 Manual [two-output planning](#supplying-two-downstream-output-targets) still requires selectable source rows for both materials. Use the saved preset below when one ingredient is already present only at the inlet. Keep each input together in a plain stack. The combined transfer is capped at 64. A changed quote cancels both debits. If the preset is unavailable, check the selectors, available stock and output room. Manual transfers remain available.
 
@@ -323,9 +323,19 @@ M1s uses the same [two HV squares and saved pair](#supplying-a-preset-with-two-d
 
 1. Right-click buffer 1 with the LV Configuration Tool. The preset review opens when a complete ingredient is available only at the inlet. Check the chest coordinates and the two product counts. The Bender has 2/2 plates. The Wiremill has 1/3 wires. The only transfer is two wires, leaving two in the buffer.
 2. Press **Transfer 2**. The covered stack stays where it is. **Manual transfer** returns to ordinary stack selection. Closing the preview moves nothing. If stocks or the preset changed, reopen the buffer to review them again.
-3. Right-click inlet 2. Check the Bender and Wiremill cycle counts. With surplus stock, apply the saved **1 + 3** if needed. Approve the load separately. Collect one double steel plate and twelve fine copper wires under buffer 2.
+3. Right-click inlet 2. Check the Bender and Wiremill cycle counts. The [inlet review](#loading-a-supplied-pair) keeps the saved **1 + 3** even with surplus stock. Approve the load separately. Collect one double steel plate and twelve fine copper wires under buffer 2.
 
 The same rule applies with the machines reversed. Keep the covered material together in one plain stack among the first two occupied slots, including a full stack. A split supply, a missing ingredient, a wrong selector or blocked output can prevent the offer. If both materials are already sufficient, go directly to the inlet. Match client and server builds.
+
+### Loading a supplied pair
+
+M1t keeps the quantities from a confirmed preset transfer for the next tool use. Use the [same saved pair](#supplying-a-preset-with-two-different-materials) with **four** steel plates and one single copper wire at inlet 2. Buffer 1 contains four single copper wires.
+
+1. Approve two wires at buffer 1. Both machines are still empty.
+2. Keep the same tool slot. Within 600 world ticks, right-click the center of the receiving chest lid. The [review](images/m1t-review.png) shows two of four plates and all three wires. Check the expected double plate, twelve fine wires and 40,704 EU. **Edit** opens the full planner with the proposed counts. Closing leaves everything in the chest.
+3. Approve loading five items. Two plates remain in the chest and two wires in buffer 1. Collect both products below buffer 2 after processing.
+
+The shortcut lasts for one use in the same session. If the section, stock or preset no longer matches, check the current plan and reapply the saved counts as needed. A failed load does not undo the earlier transfer. This shortcut applies to approved preset deliveries with two different materials. A manual two-output order still needs its own review. Use matching builds.
 
 ## NET-002a
 
@@ -352,6 +362,10 @@ GT5 can deliver energy before the first controller tick. During a failed write t
 A normal unsaved edit does not pause startup. The failed-write state lasts only for the current server session. The recovery message confirms the previous changes. New declarations still need a subsequent save. See the [power and restart check](qa.md#first-mv-packet-after-a-failed-save).
 
 ### Measuring MK I power
+
+On a [connected terminal](#gui-001k-and-net-003f--connecting-a-terminal), right-click with an empty hand and choose **Power**. The [power view](images/ux02-power.png) separates the current reserve from the last 20 measured ticks. At 6 EU the controller needs another 10 EU to pay for one tick. Check the MV supply and energy cable. If the controller is switched off, enable it first. A full window of 20 paid ticks can still leave too little charge for the next tick.
+
+The view shows received EU, spent EU and their difference for this MK I alone. A missing sample leaves the window totals blank. Interrupted telemetry hides the balances until a fresh update arrives. **Back to sensors** returns to the same search. This view only reads the existing terminal feed.
 
 Hover over the MK I charge in the terminal or sneak-right-click your MK I with the Configuration Tool. After 20 consecutive intervals the owner sees the EU received and spent during the last 20 controller ticks. A running MK I that received 0 EU and spent 320 EU is using its reserve. Check the supply before the network stops. A nearly full buffer can also pause intake until a full packet fits.
 

@@ -1378,17 +1378,23 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## D00 M1s · Supply one missing ingredient · 21 December 2026 UTC
 
 - [fe2fd8b](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/fe2fd8b05a4ba7026916e5c7e0ef7a3ba1adcd4e) completes [M1s](qa.md#d00-m1s-single-material-top-up) under #15. A saved HV pair can now [use the plates already at the inlet](forge-integration.md#topping-up-one-material-from-a-saved-pair) and request only two wires. Recheck both stacks before transfer. Load separately. Match client and server for the new preview. No save format change.
-- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 68 JUnit tests and both JAR inspections. All 162 source and dependency hashes matched. Push and PR CI pending for the new head.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 68 JUnit tests and both JAR inspections. All 162 source and dependency hashes matched. All six a60dd5b checks passed, including the Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50765143171) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50765149937) builds.
 - RU integrated Survival on matched dev copies at 854 × 480 took six actions on 7f1dab1 and five on fe2fd8b, including two approvals each. Also passed at 640 × 480. One double steel plate and twelve fine wires cost 40,704 EU from staged inputs. All three saves retained 34 nodes and twelve BQ completions. Full dedicated smoke with a fake owner covered both directions, changed stock, rights, replay and blocked outputs. Restored all 495 backup files.
+
+## M1t and UX-02 · 21 December 2026 UTC
+
+- [M1t](qa.md#d00-m1t-saved-load-after-transfer) under #15 carries a confirmed paired delivery into the next inlet review. The same order dropped from six actions on a60dd5b to five on afbdbfd, with two explicit approvals in both. Two spare plates stayed put. GT spent 40,704 EU on one double plate and twelve fine wires. Match both builds for the new preview bit. No save change.
+- [UX-02](qa.md#ux-02-terminal-power-view) under #6 shows MK I missed ticks and the EU needed for the next tick. At 6 EU the reduced client reported 20 missed and 10 EU short. Expired readings disappeared. Returning restored eight rows.
+- JDK 21 passed 1,347 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 69 JUnit tests and both JAR inspections on afbdbfd and 67ae34e. All 164 final source and dependency hashes matched. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **Partial · fe2fd8b.** GTNH 2.9.0 + GTNL 0.2.7 dedicated startup and server checks passed at 08:51 UTC. Reduced client M1s passed at 08:57 UTC. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) at 77aedd8 used supplied resources. [MV owner checklist](qa.md#qa-001b-owner-assessment-for-21-december-2026) remains open.
+- **Partial.** GTNH 2.9.0 + GTNL 0.2.7 dedicated passed M1t at 09:49 UTC on 987677e with a fake owner. Restored 500 server files. RU integrated Survival passed on afbdbfd with staged resources. Restored 74 dev files. [Compact controls](images/ux02-compact.png) cleared NEI on 67ae34e at 10:10 UTC. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) at 77aedd8 used supplied resources. [MV owner checklist](qa.md#qa-001b-owner-assessment-for-21-december-2026) remains open.
 - **High risk.** No authorized Java Edition profile in isolated Prism 12.0.0. Earlier dev login reported `AuthenticationUnavailableException`. No retry. Full client, owner login, natural crafts, physical power and links, readings and recovery, BQ sync, reconnect, restart, populated update with rollback and connected TPS remain unverified together.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1t (#15). Carry both approved cycle counts into the next inlet review even with surplus plates. Revalidate the pair and require separate loading approval. Compare against manual preset selection. Apply [Industrial SCADA](ui-design-system-1.0.md) to TerminalView and FabricationView as changed. Keep QA-001b and #2–#9 separate with all release gates.
+[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1u (#15). Carry [two manually requested outputs](forge-integration.md#supplying-two-downstream-output-targets) from buffer to inlet without requiring a saved pair. Show requested and rounded quantities, preserve surplus and require separate load approval. Use [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 separate with all release gates.
 
 ## Batched QA queue
 
