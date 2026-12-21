@@ -9,6 +9,8 @@
 
 ## Interface quality · 21 December 2026
 
+**D00.UI owner choice: B · Industrial SCADA.** Follow the [UI Design System 1.0 and Stock Manager reference](docs/ui-design-system-1.0.md) in all new and changed screens. Use the existing three-target limit in UX-01.
+
 Owner priority after critical fixes, before optional HANDOFF work: **UX-01 StockView**. Implement in the actual game. Make source (local or ME), short items and the next valid action obvious at a glance. Show aligned item names/icons where accurate, held, incoming (ME only), target and shortage. Keep unknown distinct from zero. Give first-use instructions for an empty list. Separate editing from review and explicit order confirmation. Show ready versus blocked lines, explain disabled actions inline with a remedy (e.g. busy crafting CPUs), and acknowledge submission without implying delivery. Keep server validation and safeguards. Preserve S4 verification when available. Once done, resume D00 and apply the same conventions to TerminalView and FabricationView next, then remaining screens as changed.
 
 - Modern industrial SCADA within GregTech: calm dark panels, clear hierarchy, consistent spacing, readable contrast, one emphasized primary action per state. Reserve warning colors for problems. Pair colors with text or icons. Avoid unexplained codes, dense text walls, tiny hit areas and essential hover-only instructions.
