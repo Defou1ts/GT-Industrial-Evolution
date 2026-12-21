@@ -175,7 +175,7 @@ final class FabricationView {
     }
 
     private static void presets(ParentWidget<?> panel, FabricationPlan plan, FabricationPreset preset, Editor editor,
-        FabricationUI.Sync sync) {
+        FabricationUI.Sync sync, SupplyTargetsView totals) {
         if (preset == FabricationPreset.INVALID) {
             panel.child(TerminalView.label(IKey.lang("gtie.preset.invalid"), 9, 190, 290, TEXT));
             return;
@@ -187,6 +187,14 @@ final class FabricationView {
                 () -> false,
                 () -> sync.submit(editor.route != plan, editor.order(), true)).pos(8, 186)
                     .size(143, 19));
+        if (totals != null) {
+            panel.child(button(() -> caption("gtie.batch.totals"), () -> true, () -> false, () -> {
+                totals.manual = false;
+                return true;
+            }).pos(157, 186)
+                .size(143, 19));
+            return;
+        }
         FabricationPlan route = preset.route(plan);
         if (route == null) {
             panel.child(
@@ -214,6 +222,14 @@ final class FabricationView {
         root.background(new Rectangle().color(CANVAS));
         boolean single = plan.single >= 0;
         ParentWidget<?> panel = root;
+        SupplyTargetsView totals = plan.stock == null ? null : new SupplyTargetsView(plan, sync);
+        if (totals != null) {
+            root.child(totals.pos(0, 0));
+            panel = new ParentWidget<>().pos(0, 0)
+                .size(308, FabricationUI.PAIR_HEIGHT)
+                .setEnabledIf(w -> totals.manual);
+            root.child(panel);
+        }
         Editor editor;
         boolean transferred = plan.shared() && plan.supply == null && plan.target(0) > 0;
         FabricationPlan goals = transferred ? plan : plan.goalRoute();
@@ -303,6 +319,6 @@ final class FabricationView {
         }, () -> editor.order() != null, () -> true, () -> sync.submit(editor.route != plan, editor.order(), false))
             .pos(plan.alternate == null ? 8 : 110, buttons)
             .size(plan.alternate == null ? 292 : 190, 19));
-        if (plan.section() && !single) presets(panel, plan, preset, editor, sync);
+        if (plan.section() && !single) presets(panel, plan, preset, editor, sync, totals);
     }
 }

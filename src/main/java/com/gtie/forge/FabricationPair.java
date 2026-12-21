@@ -42,7 +42,7 @@ final class FabricationPair {
     Transfer transfer;
     private FabricationPlan suppliedPair;
     private BufferRoute supplyRoute;
-    private FabricationPlan proposedRoute, proposedLoad;
+    private FabricationPlan proposedRoute, proposedLoad, stockPage;
 
     // A short-lived receipt for one actual top-up. Keep only a quote and weak session references.
     static final class Transfer {
@@ -105,15 +105,25 @@ final class FabricationPair {
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
         supplyRoute = null;
-        proposedRoute = proposedLoad = null;
+        proposedRoute = proposedLoad = stockPage = null;
+        FabricationPreset request = page == null ? null : preset(page);
         if (section() && single < 0
             && suppliedPair == null
             && (page == null ? valid(owner)
-                : page.goalRoute() == null && page.target(0) == 0 && preset(page) == FabricationPreset.BLOCKED)) {
+                : page.goalRoute() == null && page.target(0) == 0
+                    && (request == FabricationPreset.BLOCKED || request == FabricationPreset.EMPTY))) {
             BaseMetaTileEntity host = outlet.host;
             BufferRoute candidate = BufferRoute
                 .bind(owner, new Pos(pos.dimension, host.xCoord, host.yCoord, host.zCoord), host);
             if (candidate == null) return page;
+            if (request == FabricationPreset.EMPTY) {
+                page.stock = candidate.stock(page);
+                if (page.stock != null) {
+                    stockPage = page;
+                    supplyRoute = candidate;
+                }
+                return page;
+            }
             if (page == null || page.shared()) {
                 FabricationPlan offered = oneStackSupply(candidate, page);
                 if (offered == null) return page;
@@ -449,7 +459,14 @@ final class FabricationPair {
         if (spent || shown == null) return false;
         try {
             FabricationPlan current = preview();
-            if (!saveOnly && proposedRoute != null && proposedRoute.splitSupply()) {
+            if (shown.stock != null) {
+                if (saveOnly || stockPage == null
+                    || !stockPage.same(current)
+                    || preset(current) != FabricationPreset.EMPTY
+                    || !supplyRoute.unchangedStock(stockPage)) return false;
+                int[] targets = shown.stock.required;
+                if (!shown.same(stockPage.stock.topUp(current, targets[0], targets[1]))) return false;
+            } else if (!saveOnly && proposedRoute != null && proposedRoute.splitSupply()) {
                 // Edits may change cycle counts. Revalidate both the original demand and the edited split.
                 if (current == null || !current.permits(shown)
                     || !proposedRoute.same(oneStackSupply(supplyRoute, current))) return false;

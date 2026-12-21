@@ -89,6 +89,42 @@ final class SupplyPlan {
         return true;
     }
 
+    // Totals describe stock across both locations. There is no transfer in this transaction.
+    FabricationPlan topUp(FabricationPlan route, int bend, int wire) {
+        if (bend < 1 || bend > 64 || wire < 1 || wire > 64) return null;
+        SupplyPlan target = new SupplyPlan(destination);
+        target.required[0] = bend;
+        target.required[1] = wire;
+        for (int i = 0; i < 2; i++) {
+            target.held[i] = held[i];
+            target.buffered[i] = buffered[i];
+        }
+        if (target.missing(0) == 0 && target.missing(1) == 0) return null;
+        FabricationPlan load = target.order(route);
+        if (load != null) load.stock = target;
+        return load;
+    }
+
+    void writeStock(PacketBuffer buf) {
+        buf.writeInt(destination.x)
+            .writeInt(destination.z);
+        for (int i = 0; i < 2; i++) buf.writeShort(buffered[i])
+            .writeByte(held[i]);
+    }
+
+    static SupplyPlan readStock(PacketBuffer buf, FabricationPlan route) {
+        Pos dest = destination(buf, route.pos);
+        if (dest == null || !route.distinctProducts()) return null;
+        SupplyPlan result = new SupplyPlan(dest);
+        for (int i = 0; i < 2; i++) {
+            int limit = Math.min(64, route.lanes[i].forecast.getMaxStackSize());
+            result.buffered[i] = buf.readUnsignedShort();
+            result.held[i] = buf.readUnsignedByte();
+            if (result.buffered[i] > BufferOffer.SLOTS * limit || result.held[i] > limit) return null;
+        }
+        return result;
+    }
+
     void write(PacketBuffer buf) {
         if (active >= 0) PatternPage.writeStack(buf, covered);
         buf.writeInt(destination.x)
@@ -102,14 +138,18 @@ final class SupplyPlan {
         }
     }
 
+    private static Pos destination(PacketBuffer buf, Pos start) {
+        int x = buf.readInt(), z = buf.readInt();
+        if ((x >> 4) != (start.x >> 4) || (z >> 4) != (start.z >> 4)) return null;
+        int distance = Math.abs(start.x - x) + Math.abs(start.z - z);
+        return distance == 1 || distance == 3 ? new Pos(start.dimension, x, start.y, z) : null;
+    }
+
     static boolean read(PacketBuffer buf, FabricationPlan route, boolean one, int active) {
         ItemStack covered = active >= 0 ? PatternPage.readStack(buf) : null;
-        Pos start = route.pos;
-        int x = buf.readInt(), z = buf.readInt();
-        if ((x >> 4) != (start.x >> 4) || (z >> 4) != (start.z >> 4)) return false;
-        int distance = Math.abs(start.x - x) + Math.abs(start.z - z);
-        if (distance != 1 && distance != 3) return false;
-        SupplyPlan result = new SupplyPlan(new Pos(start.dimension, x, start.y, z), active, covered);
+        Pos dest = destination(buf, route.pos);
+        if (dest == null) return false;
+        SupplyPlan result = new SupplyPlan(dest, active, covered);
         for (int i = 0; i < 2; i++) {
             result.required[i] = buf.readUnsignedByte();
             result.buffered[i] = one ? buf.readUnsignedShort() : buf.readUnsignedByte();

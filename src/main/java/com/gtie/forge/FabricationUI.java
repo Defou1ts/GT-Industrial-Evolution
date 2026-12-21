@@ -160,7 +160,7 @@ final class FabricationUI implements UIFactory<GuiData> {
     }
 
     // A single producer at a paired inlet is entirely determined by the server's quotation.
-    private static final int CONFIRM_TOP_UP = 5;
+    private static final int CONFIRM_TOP_UP = 5, CONFIRM_TOTALS = 6;
 
     static final class Command {
 
@@ -173,6 +173,11 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         static Command read(FabricationPlan page, int id, long revision, PacketBuffer buf) {
+            if (id == CONFIRM_TOTALS) {
+                if (page.stock == null || buf.readableBytes() != 10 || buf.readLong() != revision) return null;
+                FabricationPlan order = page.stock.topUp(page, buf.readUnsignedByte(), buf.readUnsignedByte());
+                return order == null ? null : new Command(order, false);
+            }
             if (id == CONFIRM_TOP_UP) {
                 if (buf.readableBytes() != 8 || buf.readLong() != revision) return null;
                 FabricationPlan route = page.goalRoute();
@@ -228,6 +233,15 @@ final class FabricationUI implements UIFactory<GuiData> {
         @SideOnly(Side.CLIENT)
         boolean submit(boolean alternate, FabricationPlan order, boolean saveOnly) {
             if (!submitted.compareAndSet(false, true)) return false;
+            if (order.stock != null) {
+                if (saveOnly) return false;
+                syncToServer(
+                    CONFIRM_TOTALS,
+                    buf -> buf.writeLong(display.revision)
+                        .writeByte(order.stock.required[0])
+                        .writeByte(order.stock.required[1]));
+                return true;
+            }
             if (order.single >= 0 && (display.page.single < 0 || display.page.supply != null)) {
                 if (saveOnly) return false;
                 syncToServer(CONFIRM_TOP_UP, buf -> buf.writeLong(display.revision));

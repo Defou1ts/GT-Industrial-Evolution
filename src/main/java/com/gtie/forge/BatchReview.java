@@ -77,13 +77,13 @@ final class BatchReview extends ParentWidget<BatchReview> {
         return I18n.format("gtie.batch." + key, args);
     }
 
-    private static String name(ItemStack item) {
+    static String name(ItemStack item) {
         return EnumChatFormatting.getTextWithoutFormattingCodes(item.getDisplayName())
             .replace('\n', ' ')
             .replace('\r', ' ');
     }
 
-    private static long energy(Lane lane) {
+    static long energy(Lane lane) {
         return (long) lane.cycles * lane.rate * lane.ticks;
     }
 
@@ -128,7 +128,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
         return route.single >= 0 && route.supply == null ? 29 : 29 + lane * ROW_HEIGHT;
     }
 
-    private void supplyLine(int i, int y, Lane lane, SupplyPlan supply) {
+    static void supplyLine(FabricationPlan route, int i, int y, Lane lane, SupplyPlan supply) {
         int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
         int missing = supply.missing(i);
         ItemStack product = supply.product(route, i);
@@ -162,7 +162,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
         int y = rowY(i);
         Lane lane = order.lanes[i];
         if (route.supply != null) {
-            supplyLine(i, y, lane, route.supply);
+            supplyLine(route, i, y, lane, route.supply);
             return;
         }
         int available = order.remaining(i, false).stackSize;

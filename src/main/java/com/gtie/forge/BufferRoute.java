@@ -104,6 +104,23 @@ final class BufferRoute {
                 else return null;
             }
         }
+        return measure(route, result);
+    }
+
+    // A totals request does not reserve a recipe at the next section or require a saved batch.
+    SupplyPlan stock(FabricationPlan route) {
+        if (branch != null || !valid(owner) || !route.distinctProducts()) return null;
+        return measure(route, new SupplyPlan(primary.pos));
+    }
+
+    boolean unchangedStock(FabricationPlan route) {
+        BufferRoute live = bind(owner, address(), outlet);
+        return live != null && live.primary.chest == primary.chest
+            && valid(owner)
+            && route.stock.same(live.stock(route));
+    }
+
+    private SupplyPlan measure(FabricationPlan route, SupplyPlan result) {
         for (int slot = 0; slot < primary.chest.getSizeInventory(); slot++) {
             ItemStack stack = primary.chest.getStackInSlot(slot);
             if (stack == null) continue;

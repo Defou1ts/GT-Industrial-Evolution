@@ -1169,6 +1169,7 @@ final class GatherRouteSmoke {
             chest.setInventorySlotContents(1, steel.copy());
             east.setInventorySlotContents(0, null);
             north.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            checkTotals(pos, chest, a, b, wires, root);
             checkSharedSupply(pos, chest, a, b, wires, root);
             checkSingleInput(pos, chest, a, b, wires);
             checkTopUp(pos, chest, a, b, wires);
@@ -1230,6 +1231,114 @@ final class GatherRouteSmoke {
         require(intact(), "producer fixture restored");
         System.out
             .println("GTIE PASS: M1ae downstream preset, stock, 1+2 cycles, changed recipe, rights, packet and replay");
+    }
+
+    private void checkTotals(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack wires, NBTTagCompound root) {
+        ItemStack oldCopper = chest.getStackInSlot(0), steel = chest.getStackInSlot(1),
+            oldPlate = north.getStackInSlot(0);
+        ItemStack plate = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Copper, 1);
+        NBTTagCompound preset = (NBTTagCompound) root.getCompoundTag(FabricationPreset.KEY)
+            .copy();
+        try {
+            root.removeTag(FabricationPreset.KEY);
+            // Two different inputs still quote their own real recipes.
+            chest.setInventorySlotContents(0, steel.copy());
+            chest.setInventorySlotContents(1, oldCopper.copy());
+            FabricationPlan two = FabricationPair.bind(owner, pos, chest)
+                .openingPreview();
+            require(
+                two.stock != null && two.stock.buffered[0] == 1
+                    && two.stock.topUp(two, 2, 3)
+                        .inputs() == 3,
+                "two feeds without a preset");
+            chest.setInventorySlotContents(1, null);
+            for (int test = 0; test < 8; test++) {
+                chest.setInventorySlotContents(0, GTUtility.copyAmount(6, oldCopper));
+                inlet.setInventorySlotContents(0, plate.copy());
+                north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                require(
+                    page.shared() && page.stock != null && page.stock.buffered[1] == 1 && page.stock.held[0] == 1,
+                    "local stock");
+                if (test == 0) checkTotalsPacket(page);
+                boolean only = test == 7;
+                FabricationPlan load = page.stock.topUp(page, only ? 1 : 3, only ? 3 : 4);
+                require(
+                    load.inputs() == (only ? 1 : 4) && load.lanes[1].forecast.stackSize == (only ? 2 : 4),
+                    "round the actual shortage");
+                if (test == 0) inlet.setInventorySlotContents(0, null);
+                if (test == 1) north.setInventorySlotContents(0, null);
+                if (test == 2) chest.setInventorySlotContents(0, GTUtility.copyAmount(5, oldCopper));
+                if (test == 3) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 4) root.setTag(FabricationPreset.KEY, preset.copy());
+                if (test == 5) load.stock.required[0] = 4;
+                boolean accept = test >= 6;
+                try {
+                    require(source.confirm(load) == accept && !source.confirm(load), "totals recheck " + test);
+                    ItemStack bent = accept && !only ? GTUtility.copyAmount(2, oldCopper) : null;
+                    ItemStack drawn = accept ? GTUtility.copyAmount(only ? 1 : 2, oldCopper) : null;
+                    require(
+                        count(chest, null) == (accept ? only ? 5 : 2 : test == 2 ? 5 : 6)
+                            && ItemStack.areItemStacksEqual(bend.getStackInSlot(bend.getInputSlot()), bent)
+                            && ItemStack.areItemStacksEqual(draw.getStackInSlot(draw.getInputSlot()), drawn)
+                            && count(north, wires) == (test == 1 ? 0 : 1)
+                            && count(inlet, plate) == (test == 0 ? 0 : 1)
+                            && root.hasKey(FabricationPreset.KEY) == (test == 4),
+                        "single debit and unchanged receiver " + test);
+                } finally {
+                    bender.setOwnerUuid(owner.getUniqueID());
+                    root.removeTag(FabricationPreset.KEY);
+                    bend.setInventorySlotContents(bend.getInputSlot(), null);
+                    draw.setInventorySlotContents(draw.getInputSlot(), null);
+                }
+            }
+        } finally {
+            root.setTag(FabricationPreset.KEY, preset);
+            chest.setInventorySlotContents(0, oldCopper);
+            chest.setInventorySlotContents(1, steel);
+            inlet.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(0, oldPlate);
+        }
+        System.out.println("GTIE PASS: M1ai totals 3/4 and 1/3, two feeds, stale, denied, preset, packet and replay");
+    }
+
+    private void checkTotalsPacket(FabricationPlan page) {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int end = buf.writerIndex();
+            FabricationPlan decoded = FabricationPlan.read(buf, owner.dimension);
+            require(decoded != null && page.stock.same(decoded.stock), "stock totals display");
+            buf.setIndex(0, end - 1);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "truncated totals");
+            buf.setIndex(0, end);
+            buf.setShort(end - 3, 1729);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "oversized buffer");
+            for (int[] pair : new int[][] { { 0, 4 }, { 3, 65 }, { 1, 1 }, { 6, 5 }, { 255, 4 } }) {
+                buf.clear();
+                buf.writeLong(17)
+                    .writeByte(pair[0])
+                    .writeByte(pair[1]);
+                require(FabricationUI.Command.read(page, 6, 17, buf) == null, "bad totals");
+            }
+            buf.clear();
+            buf.writeLong(17)
+                .writeByte(3)
+                .writeByte(4);
+            require(FabricationUI.Command.read(page, 6, 18, buf) == null, "stale totals revision");
+            buf.readerIndex(0);
+            FabricationUI.Command cmd = FabricationUI.Command.read(page, 6, 17, buf);
+            require(
+                cmd != null && !cmd.saveOnly && cmd.order.same(page.select(2, 2)) && cmd.order.stock.required[0] == 3,
+                "only quantities");
+            buf.readerIndex(0);
+            buf.writeByte(0);
+            require(FabricationUI.Command.read(page, 6, 17, buf) == null, "extra totals data");
+        } finally {
+            buf.release();
+        }
     }
 
     private void checkSharedSupply(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
