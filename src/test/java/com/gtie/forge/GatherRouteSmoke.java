@@ -1297,6 +1297,7 @@ final class GatherRouteSmoke {
                 }
             }
             checkRepeat(pos, chest, steel, wires, root, preset);
+            checkOneIngot(pos, chest, plate, wires, bend, draw);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
             chest.setInventorySlotContents(0, oldCopper);
@@ -1305,6 +1306,65 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(0, oldPlate);
         }
         System.out.println("GTIE PASS: M1ai totals 3/4 and 1/3, two feeds, stale, denied, preset, packet and replay");
+    }
+
+    private void checkOneIngot(Pos pos, TileEntityChest chest, ItemStack plate, ItemStack wires, MTEBasicMachine bend,
+        MTEBasicMachine draw) {
+        ItemStack ingot = GTUtility.copyAmount(1, chest.getStackInSlot(0));
+        inlet.setInventorySlotContents(0, plate.copy());
+        north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int test = 0; test < 4; test++) {
+                chest.setInventorySlotContents(0, ingot.copy());
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                require(source.preview() == null, "ordinary pair still needs two ingots");
+                FabricationPlan page = source.openingPreview();
+                require(
+                    page.oneAtATime() && page.stock != null && page.select(1, 1) == null,
+                    "only one cycle affordable");
+                buf.clear();
+                page.write(buf);
+                FabricationPlan decoded = FabricationPlan.read(buf, owner.dimension);
+                require(
+                    decoded != null && decoded.oneAtATime()
+                        && decoded.stock.topUp(decoded, 2, 2) == null
+                        && decoded.stock.topUp(decoded, 1, 4) == null,
+                    "no partial load");
+                for (int id : new int[] { 1, 3, 6 }) {
+                    buf.clear();
+                    buf.writeLong(12)
+                        .writeByte(2)
+                        .writeByte(2);
+                    require(FabricationUI.Command.read(page, id, 12, buf) == null, "no split or preset");
+                }
+                boolean wire = test % 2 != 0;
+                buf.clear();
+                buf.writeLong(12)
+                    .writeByte(wire ? 1 : 2)
+                    .writeByte(wire ? 3 : 1);
+                FabricationPlan order = FabricationUI.Command.read(page, 6, 12, buf).order;
+                require(order.single == (wire ? 1 : 0) && order.inputs() == 1, "last ingot");
+                if (test == 0) chest.setInventorySlotContents(0, GTUtility.copyAmount(2, ingot));
+                if (test == 1) inlet.setInventorySlotContents(0, null);
+                boolean ok = test >= 2;
+                require(source.confirm(order) == ok && !source.confirm(order), "stale or repeated last ingot");
+                require(
+                    count(chest, ingot) == (ok ? 0 : test == 0 ? 2 : 1)
+                        && ItemStack
+                            .areItemStacksEqual(bend.getStackInSlot(bend.getInputSlot()), ok && !wire ? ingot : null)
+                        && ItemStack
+                            .areItemStacksEqual(draw.getStackInSlot(draw.getInputSlot()), ok && wire ? ingot : null),
+                    "only chosen machine received one");
+                inlet.setInventorySlotContents(0, plate.copy());
+                bend.setInventorySlotContents(bend.getInputSlot(), null);
+                draw.setInventorySlotContents(draw.getInputSlot(), null);
+            }
+        } finally {
+            buf.release();
+            FabricationPair.clearTotals();
+        }
+        System.out.println("GTIE PASS: M1ak last ingot, both machines separately, blocked split, stale and replay");
     }
 
     private void checkRepeatPacket(FabricationPlan page) {

@@ -136,6 +136,7 @@ gtie.pair.unavailable=Направьте выходы HV к одиночному
 gtie.pair.setup=Проверьте первые две стопки, схемы, права и простой станков HV. Включите автовыгрузку обоих в общий буфер HV. Освободите место и направьте выход буфера вниз.
 gtie.pair.transferred=После переноса  ·  ячейка %s  ·  %s шт. на оба станка
 gtie.pair.shared=HV   /   Общая ячейка %s   ·   %s шт. на оба станка
+gtie.batch.needBoth=Для двух станков добавьте сырьё.
 gtie.batch.previousTotals=Прошлые цели
 gtie.batch.totals=Цели запаса
 gtie.batch.totalTarget=Нужно всего

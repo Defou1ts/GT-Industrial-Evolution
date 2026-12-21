@@ -55,7 +55,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
                         t.addLine(IKey.lang("gtie.pair.cost", page.lanes[index].rate, page.lanes[index].ticks));
                     }));
         }
-        child(button(() -> tr("cyclesMode"), () -> review == null, () -> false, () -> {
+        if (!page.oneAtATime()) child(button(() -> tr("cyclesMode"), () -> review == null, () -> false, () -> {
             manual = true;
             return true;
         }).pos(8, 184)
@@ -149,6 +149,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
             editRow(1, 29 + FabricationUI.ROW_HEIGHT, wire);
             String hint = bend == 0 || wire == 0 ? "enterTotals"
                 : draft != null ? "checkTotals" : bend <= held(0) && wire <= held(1) ? "fullTotals" : "reduceTotals";
+            if (page.oneAtATime() && bend > held(0) && wire > held(1)) hint = "needBoth";
             text(tr(hint), 8, 169, draft != null ? GOOD : WARN);
             return;
         }

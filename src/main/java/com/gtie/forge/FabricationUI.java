@@ -179,6 +179,7 @@ final class FabricationUI implements UIFactory<GuiData> {
                 FabricationPlan order = page.stock.topUp(page, buf.readUnsignedByte(), buf.readUnsignedByte());
                 return order == null ? null : new Command(order, false);
             }
+            if (page.oneAtATime()) return null;
             if (id == CONFIRM_TOP_UP) {
                 if (buf.readableBytes() != 8 || buf.readLong() != revision) return null;
                 FabricationPlan route = page.goalRoute();

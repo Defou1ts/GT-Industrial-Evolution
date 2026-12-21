@@ -225,6 +225,10 @@ final class FabricationView {
         SupplyTargetsView totals = plan.stock == null ? null : new SupplyTargetsView(plan, sync);
         if (totals != null) {
             root.child(totals.pos(0, 0));
+            if (plan.oneAtATime()) {
+                root.child(ButtonWidget.panelCloseButton());
+                return;
+            }
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, FabricationUI.PAIR_HEIGHT)
                 .setEnabledIf(w -> totals.manual);

@@ -160,8 +160,16 @@ final class FabricationPair {
             BufferRoute candidate = BufferRoute
                 .bind(owner, new Pos(pos.dimension, host.xCoord, host.yCoord, host.zCoord), host);
             if (candidate == null) return page;
+            if (page == null) {
+                FabricationPlan choice = independentChoices();
+                if (choice != null && preset(choice) == FabricationPreset.EMPTY) {
+                    page = choice;
+                    request = FabricationPreset.EMPTY;
+                }
+            }
             if (request == FabricationPreset.EMPTY) {
                 page.stock = candidate.stock(page);
+                if (page.stock == null && page.oneAtATime()) return null;
                 if (page.stock != null) {
                     stockPage = page;
                     supplyRoute = candidate;
@@ -185,15 +193,35 @@ final class FabricationPair {
     private FabricationPlan oneStackSupply(BufferRoute candidate, FabricationPlan page) {
         // A shared page already proves there is just one stack. Keep its manual split available.
         if (page != null) return page.shared() ? candidate.proposeFromStack(page, page) : null;
-        int source = -1;
-        for (int i = 0; i < buffer.getSizeInventory(); i++) {
-            if (buffer.getStackInSlot(i) == null) continue;
-            if (source >= 0) return null;
-            source = i;
-        }
+        int source = soleInput();
         if (source < 0) return null;
         ItemStack input = buffer.getStackInSlot(source);
         return candidate.proposeFromStack(delivery(0, source, input), delivery(1, source, input));
+    }
+
+    private int soleInput() {
+        int source = -1;
+        for (int i = 0; i < buffer.getSizeInventory(); i++) {
+            if (buffer.getStackInSlot(i) == null) continue;
+            if (source >= 0) return -1;
+            source = i;
+        }
+        return source;
+    }
+
+    // Keep per-machine quotes separate. Only a stock order with one covered lane may spend this lot.
+    private FabricationPlan independentChoices() {
+        int source = soleInput();
+        if (source < 0) return null;
+        ItemStack input = buffer.getStackInSlot(source);
+        FabricationPlan choices = new FabricationPlan(pos);
+        for (int i = 0; i < 2; i++) {
+            FabricationPlan quote = delivery(i, source, input);
+            if (quote == null) return null;
+            choices.lanes[i] = quote.lanes[i];
+            choices.source(i, source, input.stackSize);
+        }
+        return choices.oneAtATime() && choices.distinctProducts() ? choices : null;
     }
 
     private static BaseMetaTileEntity neighbor(World world, Pos pos, int dx, int dz, int id) {
@@ -504,7 +532,11 @@ final class FabricationPair {
     boolean submit(FabricationPlan shown, boolean saveOnly) {
         if (spent || shown == null) return false;
         try {
-            FabricationPlan current = preview();
+            FabricationPlan current;
+            if (shown.stock != null && stockPage != null && stockPage.oneAtATime()) {
+                if (!valid(owner) || shown.single < 0) return false;
+                current = independentChoices();
+            } else current = preview();
             if (shown.stock != null) {
                 if (saveOnly || stockPage == null
                     || !stockPage.same(current)

@@ -118,6 +118,11 @@ final class FabricationPlan {
         return single < 0 && section() && slots[0] == slots[1];
     }
 
+    // Either machine could use this stack, but the two minimum cycles cannot run together.
+    boolean oneAtATime() {
+        return shared() && maximum(0, 1) == 0;
+    }
+
     // Display-only goals. Selected orders and persisted presets never inherit this suggestion.
     private int bendTarget, wireTarget;
 
@@ -403,7 +408,7 @@ final class FabricationPlan {
             FabricationPlan plan = readRows(buf, pos, section, single);
             if (plan == null || plan.shared() != shared) return null;
             if (plan.shared() && (!ItemStack.areItemStacksEqual(plan.remaining(0, false), plan.remaining(1, false))
-                || plan.maximum(0, 1) < 1)) return null;
+                || !totals && plan.oneAtATime())) return null;
             if (tag == SHARED_TARGETS && !plan.suggest(buf.readUnsignedByte(), buf.readUnsignedByte())) return null;
             if (tag == SINGLE_CHOICE || tag == SINGLE_CHOICE_GOAL) {
                 FabricationPlan other = readRows(buf, pos, true, single);

@@ -136,6 +136,7 @@ gtie.pair.unavailable=Beide HV-Ausgänge zur Einzeltruhe richten. Automatik aus.
 gtie.pair.setup=Erste zwei Stapel, Schaltungen, Besitz und Leerlauf prüfen. Beide automatischen Ausgänge zum gemeinsamen HV-Truhenpuffer richten. Platz schaffen und Pufferausgang nach unten richten.
 gtie.pair.transferred=Nach Übergabe  ·  Fach %s  ·  %s Stück für beide Maschinen
 gtie.pair.shared=HV   /   Fach %s   ·   %s Stück für beide Maschinen
+gtie.batch.needBoth=Für beide Maschinen Material nachlegen.
 gtie.batch.previousTotals=Letzte Ziele
 gtie.batch.totals=Zielbestand
 gtie.batch.totalTarget=Zielbestand
