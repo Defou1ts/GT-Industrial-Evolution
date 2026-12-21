@@ -268,7 +268,18 @@ M1n plans two products together before moving any material. Use the [two adjacen
 
 With **four** plates and one wire in inlet 2, only two wires need to move. The [M1u review](images/m1u-pair.png) keeps both targets even without a saved preset. It proposes using **two of four** plates and all three wires for 40,704 EU. **Edit** opens the planner at the original targets of 1 and 10. No preset is created by either approval.
 
-Both rows must come from the same source buffer and fit the same adjacent inlet. The 64-item limit applies to the combined transfer. Both materials must be selectable at source, even if one shortfall is zero. If both are covered, proceed directly to the inlet. A changed recipe, lost access, stale stock or insufficient shared space blocks the entire transfer. The tool makes no reservation and places no automatic order. Use matching client and server builds.
+Use one source buffer and one adjacent inlet. The 64-item limit applies to the combined transfer. If both ingredients are already covered, proceed directly to the inlet. A changed recipe, lost access, stale stock or insufficient shared space blocks the transfer. The tool makes no reservation and places no automatic order. Use matching client and server builds.
+
+### Planning with one ingredient only in the chest
+
+M1w adds a manual route for the [same two squares](#passing-a-batch-to-the-next-section). No saved pair is needed. For example, leave **four single copper wires** in buffer 1 and **four steel plates and one single copper wire** in inlet 2. Leave the selectors at **2** for the Bender and **1** for the Wiremill.
+
+1. Right-click buffer 1 with the unbound Configuration Tool. Choose [Plan both outputs with chest stock](images/m1w-source.png). If a saved pair opens first, choose **Manual transfer**.
+2. Enter [1 double plate and 10 fine wires](images/m1w-goals.png). Check the maximum beside each field. The chest covers both plates. One of three wires is already there. Three cycles yield twelve fine wires, two more than requested.
+3. Choose [Review transfer](images/m1w-transfer.png). **Edit** retains both targets. Approve **Transfer 2** to move two wires. The four plates stay in the chest. Closing either screen before approval moves nothing.
+4. Within 600 world ticks use the same tool slot on the center of the inlet lid. Check [one bending cycle and three drawing cycles](images/m1w-load.png). Approve loading five inputs separately. Two plates remain in the chest and two wires in buffer 1. Collect the products below buffer 2.
+
+The reverse route also works with all the wire in the chest. Keep the two ingredients in the first two occupied slots, each in one unmodified stack. A full stack can supply its own lane. If the button is missing, check the selectors, available inputs, idle machines and discharge slots. A duplicate ingredient stack can block the quote. The [manual quantity transfer](images/m1w-before.png) remains quicker for a known split.
 
 ### Supplying two products from one material
 
@@ -317,7 +328,7 @@ M1r matches the two recipes in [your personal preset](#reusing-a-pair-of-hv-reci
 2. Approve **1 + 2** to move one steel plate and two single wires together. A covered row shows zero and stays untouched. If both quantities are zero, go straight to the inlet. Closing before approval moves nothing.
 3. Right-click inlet 2. Check the assignment and cycle counts. The [inlet review](#loading-a-supplied-pair) selects the saved cycles even with excess stock. If the shortcut has expired, use **Apply 1 + 3 cycles**. Approve loading separately. Collect the double plate and twelve fine wires under buffer 2.
 
-Manual [two-output planning](#supplying-two-downstream-output-targets) still requires selectable source rows for both materials. Use the saved preset below when one ingredient is already present only at the inlet. Keep each input together in a plain stack. The combined transfer is capped at 64. A changed quote cancels both debits. If the preset is unavailable, check the selectors, available stock and output room. Manual transfers remain available.
+When the chest already covers one ingredient, either [enter both targets manually](#planning-with-one-ingredient-only-in-the-chest) or use the saved pair below. Keep each input together in a plain stack. The combined transfer is capped at 64. A changed quote cancels both debits. If the preset is unavailable, check the selectors, available stock and output room. Manual transfers remain available.
 
 ### Topping up one material from a saved pair
 

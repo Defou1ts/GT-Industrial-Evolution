@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1w lets you [plan both HV products when one ingredient is only in the receiving chest](docs/forge-integration.md#planning-with-one-ingredient-only-in-the-chest). Enter the two goals without a preset, review rounded output and move just the missing material. Loading still needs a second approval.
 - M1v [selects the supplied material on the requested HV machine](docs/forge-integration.md#supplying-a-downstream-output-target). Check the proposed stack and output even when an earlier slot also fits a recipe. Loading still needs approval.
 - M1u [carries two manually entered output goals into the receiving chest](docs/forge-integration.md#supplying-two-downstream-output-targets). Review the rounded quantities, leftover material and EU together without saving a preset.
 

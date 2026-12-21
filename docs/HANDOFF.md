@@ -1392,14 +1392,19 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [Two output targets](qa.md#d00-m1u-and-m1v-manual-load-reviews) under #15. M1u (0aa48f5) carried the manually entered 1 and 10 into the inlet review without a preset. The same accepted batch took 13 → 12 actions from the buffer. Two plates stayed behind. M1v (6c453c1) offered copper from slot 2 at the Wiremill, leaving six steel ingots in slot 1. Actions fell from 10 to 9. Both paths retained two approvals. [RU comparison](images/m1uv-review.mp4).
 - Matching builds required for preview tags 136–140. No new save fields. Both JDK 25 builds passed Spotless, Checkstyle, 70 JUnit tests and two JAR inspections each. Domain code unchanged. Push and PR CI pending for the new head.
 
+## M1w · 21 December 2026 UTC
+
+- [M1w](qa.md#d00-m1w-manual-order-with-inlet-stock) under #15 plans both products without a preset when one ingredient is only at the inlet. The matched order took 5 actions with known quantities or 12 with both goals, including two approvals each. [RU demo](images/gtie-m1w.mp4). Offer tag 247 and command 10 require matching builds. No save change.
+- Prior fdd2c8d passed all six push and PR checks. 4418f8f passed the JDK 25 build, 71 tests and both game probes. 988ef5b fixes label widths. New push and PR CI pending.
+
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **Partial.** 6c453c1 passed [M1u and M1v](qa.md#d00-m1u-and-m1v-manual-load-reviews) in RU integrated Survival with staged items and EU, then on isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated at 11:05 UTC with a fake owner. Restored 74 client and 508 server files. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) at 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) at 67ae34e remain separate evidence.
-- **High risk.** [Owner acceptance](qa.md#qa-001b-owner-assessment-for-21-december-2026) remains open. Isolated Prism 12.0.0 has no authorized Java Edition profile. Earlier dev authentication reported `AuthenticationUnavailableException`. No retry. The full client, login, sourced crafts, physical MV setup and readings, power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain unverified together.
+- **Partial.** [M1w](qa.md#d00-m1w-manual-order-with-inlet-stock) on 4418f8f produced 1 double plate and 12 fine wires in RU integrated Survival with staged supplies. Isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated passed both transfer directions with a fake owner at 11:54 UTC. Restored 74 client and 501 server files. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e remain separate evidence.
+- **High risk.** [Owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) still lacks an authorized Java Edition profile in isolated Prism 12.0.0. Earlier dev login reported `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, physical MV setup, readings, power recovery, BQ sync, reconnect, restart, populated update with rollback and connected TPS remain open together.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1w (#15). Let a manual [two-output order](forge-integration.md#supplying-two-downstream-output-targets) use a fully stocked second ingredient found only at the receiving chest, without a saved pair. Transfer only the shortfall and preserve separate load approval. Follow [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 open.
+[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1x (#15). Plan the two output targets at the [shared inlet of two upstream buffers](forge-integration.md#collecting-two-materials-from-two-hv-buffers). Quote both shortfalls, approve one transfer and review the resulting cycles before a separate load. Follow [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 open.
 
 ## Batched QA queue
 
