@@ -1360,17 +1360,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [b817d7a](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/b817d7a448412bb5cf2830f2b777e35344bfb16a) [finds the shared input at the upstream buffer](forge-integration.md#supplying-a-shared-batch-from-a-preset) and offers just the missing quantity. Transfer and loading need separate approvals. Match client and server builds. No persistent format change. M1 and #15 remain open.
 - [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1q-shared-batch-from-a-preset), 04:38–04:41 UTC. A fake owner moved three wires onto two once. Changed preset, stock, access, selector, conflicting outputs, malformed packets and replay failed safely. Five node IDs matched the chunks.
 - RU integrated dev Survival, 04:41–04:52 UTC. Saved 2 + 3 cycles without loading. Three identical starts produced four springs and twelve fine wires for 25,600 supplied EU each. Manual transfer took 8 actions, target entry 14 and preset transfer 6, each including two approvals. Restored 498 server and 74 client files by hash.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 63 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. After a Thaumcraft download timeout on the Forge push job, a targeted retry completed all six checks on 89a9df2, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50731200875) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50731206760).
+
+## D00 M1r · Two materials from one preset · 21 December 2026 UTC
+
+- [978e50d](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/978e50df7ad9cb7f833b1f88fa6c6b922d4f90a5) [finds both materials for the downstream pair](forge-integration.md#supplying-a-preset-with-two-different-materials) and transfers only their shortfalls on approval. Loading still needs separate approval. Both stacks must be selectable at source. Match client and server builds. Save format unchanged. M1 and #15 remain open.
+- [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1r-paired-supply-from-a-preset), 05:40–05:43 UTC. With a fake owner and supplied resources, reversed rows moved 1 + 2 once. Surplus stayed in place. Stale quotes, denial, competing outputs, malformed packets and replay failed safely. Five IDs matched their chunks.
+- RU integrated dev Survival, 05:43–05:53 UTC. Three identical starts produced one double plate and twelve fine wires for 40,704 supplied EU each. Manual transfer took 8 actions, target entry 14 and preset transfer 6, each including two approvals. Verified 500 server and 74 client files after extraction.
 - JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 63 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1q · b817d7a, 04:52 UTC.** [Updated dev copies](qa.md#d00-m1q-shared-batch-from-a-preset) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 common JARs matched.
+- **M1r · 978e50d, 05:53 UTC.** [Updated dev copies](qa.md#d00-m1r-paired-supply-from-a-preset) retained the preset, 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 common JARs matched.
 - **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and matched ME repeats remain open.
 - **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev error `AuthenticationUnavailableException`. No retry. Check free space before full client launch.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1r (#15). Find two different materials for the downstream preset in one upstream HV buffer. Credit both existing stacks, protect the covered row and check both outputs before the transfer. Keep loading separate. Compare the same repeat with M1n and manual transfer.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1s (#15). Let a preset use a material already supplied in full at the inlet even when the source holds none of it. Recheck that physical stack, transfer only the other material and keep loading separate. Compare against manual supply for the same two products.
 
 **QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
 

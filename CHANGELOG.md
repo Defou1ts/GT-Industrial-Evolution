@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1r lets an upstream HV buffer [find both materials for a saved batch](docs/forge-integration.md#supplying-a-preset-with-two-different-materials). Review both shortfalls, approve one transfer and confirm the machine loads separately.
 - M1q lets the upstream HV buffer [find the shared material for your saved batch](docs/forge-integration.md#supplying-a-shared-batch-from-a-preset). Review the shortfall, approve the transfer and confirm loading at the inlet.
 - M1p [fills the next inlet preview](docs/forge-integration.md#loading-a-transferred-batch) with both product targets and cycle counts after a shared HV transfer. Review the surplus, edit either lane or close without loading. Machine loading still needs approval.
 - M1o lets you [supply two HV products from one material](docs/forge-integration.md#supplying-two-products-from-one-material). Set both output targets and approve one top-up after crediting the inlet stock once. Confirm machine loading separately.

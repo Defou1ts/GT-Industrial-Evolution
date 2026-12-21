@@ -301,6 +301,20 @@ M1q lets buffer 1 find the material for [a personal preset](#reusing-a-pair-of-h
 
 The shortcut requires a single source buffer and a single receiving inlet. Only an empty inlet or one occupied by a single matching stack qualifies. If the saved recipes, section, stock or output room no longer match, check the setup or plan manually. **Back** returns to the original material selection.
 
+### Supplying a preset with two different materials
+
+M1r matches the two recipes in [your personal preset](#reusing-a-pair-of-hv-recipes) to separate stacks in one source buffer. It checks what the next inlet still needs for each machine. Use the [two adjacent HV squares](#passing-a-batch-to-the-next-section) in one chunk. Set Bender 2 to selector **2** and Wiremill 2 to **1**. Supply GT power, enable automatic output and leave room for both products in buffer 2. Keep both builds matched.
+
+**One-time setup.** Place two steel plates and three single copper wires in inlet 2, one stack each. With the [Configuration Tool](#content-001a) in normal mode and no controller selected, right-click the center of the lid. Check **1** bending cycle for a double steel plate and **3** drawing cycles for twelve fine copper wires. Save the pair. Replacing an existing preset overwrites your one personal choice. Saving leaves the stacks and machine charges untouched.
+
+**Repeat with one plate and one wire in inlet 2.**
+
+1. Right-click buffer 1 with the tool. Choose **Review preset · 1 + 3 cycles**. The screen finds the two stacks in either order. Check the receiving chest coordinates, the predicted balances and the products.
+2. Approve **1 + 2** to move one steel plate and two single wires together. A covered row shows zero and stays untouched. If both quantities are zero, go straight to the inlet. Closing before approval moves nothing.
+3. Right-click inlet 2. Check the assignment and cycle counts. With excess stock, use **Apply 1 + 3 cycles** to select the exact saved batch. Approve loading separately. Collect the double plate and twelve fine wires under buffer 2.
+
+As with [two output targets](#supplying-two-downstream-output-targets), both inputs need selectable source rows, even when one is already covered. Keep each input together in a plain stack. The combined transfer is capped at 64. A changed quote cancels both debits. If the preset is unavailable, check the selectors, available stock and output room. Manual transfers remain available.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
