@@ -7,6 +7,14 @@
 - [Handoff](docs/HANDOFF.md): dated baseline and first task.
 - [Forge integration](docs/forge-integration.md), [QA](docs/qa.md), CHANGELOG.md and current GitHub issues/PR. Older docs are historical where they conflict.
 
+## Interface quality · 21 December 2026
+
+Owner priority after critical fixes, before optional HANDOFF work: **UX-01 StockView**. Implement in the actual game. Make source (local or ME), short items and the next valid action obvious at a glance. Show aligned item names/icons where accurate, held, incoming (ME only), target and shortage. Keep unknown distinct from zero. Give first-use instructions for an empty list. Separate editing from review and explicit order confirmation. Show ready versus blocked lines, explain disabled actions inline with a remedy (e.g. busy crafting CPUs), and acknowledge submission without implying delivery. Keep server validation and safeguards. Preserve S4 verification when available. Once done, resume D00 and apply the same conventions to TerminalView and FabricationView next, then remaining screens as changed.
+
+- Modern industrial SCADA within GregTech: calm dark panels, clear hierarchy, consistent spacing, readable contrast, one emphasized primary action per state. Reserve warning colors for problems. Pair colors with text or icons. Avoid unexplained codes, dense text walls, tiny hit areas and essential hover-only instructions.
+- Fit actual Minecraft GUI scales. Use font metrics, readable numbers and units, paging or detail views for overflow. Keep full names accessible. Check long RU/DE/EN strings, large values, empty, busy, offline and error states. Preserve existing controls and inventory access. Share styling where useful without a framework rewrite.
+- Verify the changed workflow in the client when available at compact and normal GUI sizes. Include a representative before/after capture in the report when possible, without private data. Otherwise give exact layout checks and mark visual verification pending. No owner testing. Count demonstrable interaction improvements once, never a repaint alone. Avoid standalone polish loops.
+
 ## Engineering contract
 GTNH 2.9.0 / Minecraft 1.7.10 / modid gtie. Preserve original recipes, progression and endgame; GTIE is an independent expansion. AE2 is the sole interplanetary logistics system. Seven wonders and all later systems belong to approved later milestones, not the MV MVP. The three D00 early experiments are authorized separately from the MV release. Verify provisional numbers and APIs against pinned upstream sources. Use safe reversible technical defaults and document decisions.
 
