@@ -4,6 +4,7 @@ import static com.gtie.forge.SectionSmoke.count;
 
 import java.util.UUID;
 
+import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -85,6 +86,7 @@ final class BufferRouteSmoke {
             checkPair();
             return;
         }
+        checkDemand();
         checkTransfer();
         require(
             count(inlet, null) == 2 && count(out, null) == 6 && next[1].getStackInSlot(next[1].getInputSlot()) == null,
@@ -103,6 +105,106 @@ final class BufferRouteSmoke {
         for (BufferOffer.Row row : route.preview().rows)
             if (row.stack.isItemEqual(FabricationSmoke.input(1))) return new Selection(row, 2);
         throw new AssertionError("missing wire choice");
+    }
+
+    private void checkDemand() {
+        ItemStack unit = GTUtility.copyAmount(1, FabricationSmoke.input(1));
+        inlet.setInventorySlotContents(0, unit.copy());
+        BufferRoute transfer = route();
+        BufferOffer.Row row = wires(transfer).row;
+        BufferOffer page = transfer.preview();
+        require(
+            row.shortfall(1, 10) == 2 && row.shortfall(1, 4) == 0 && row.shortfall(1, 29) == -1,
+            "three whole cycles less the inlet stock");
+        Selection order;
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            int index = page.rows.indexOf(row);
+            require(
+                copy != null && copy.rows.get(index)
+                    .shortfall(1, 10) == 2 && copy.rows.get(index).recipes[1].same(row.recipes[1]),
+                "downstream quote");
+            packet.setIndex(0, packet.writerIndex() - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "incomplete quote");
+            packet.clear();
+            packet.writeLong(42)
+                .writeByte(index)
+                .writeByte(1)
+                .writeByte(10);
+            require(page.request(6, 41, packet) == null, "stale window");
+            packet.setIndex(0, 10);
+            require(page.request(6, 42, packet) == null, "missing goal");
+            packet.setIndex(0, 11);
+            packet.writeByte(2);
+            require(page.request(6, 42, packet) == null, "client supplied quantity");
+            packet.setIndex(0, 11);
+            packet.setByte(9, 2);
+            require(page.request(6, 42, packet) == null, "unknown machine");
+            packet.setByte(9, 1);
+            for (int target : new int[] { 0, 4, 29, 255 }) {
+                packet.readerIndex(0);
+                packet.setByte(10, target);
+                require(page.request(6, 42, packet) == null, "covered or impossible");
+            }
+            packet.readerIndex(0);
+            packet.setByte(10, 10);
+            order = page.request(6, 42, packet);
+            require(order != null && order.count == 2 && order.row == row, "server shortfall");
+        } finally {
+            packet.release();
+        }
+
+        BufferRoute stale = route();
+        Selection attempt = Selection.supply(wires(stale).row, 1, 10);
+        out.setInventorySlotContents(row.from, GTUtility.copyAmount(5, unit));
+        require(!stale.confirm(attempt) && count(out, null) == 7 && count(inlet, null) == 1, "source changed");
+        out.setInventorySlotContents(row.from, row.stack.copy());
+        stale = route();
+        attempt = Selection.supply(wires(stale).row, 1, 10);
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, unit));
+        require(!stale.confirm(attempt) && count(inlet, null) == 2, "inlet changed");
+        inlet.setInventorySlotContents(0, unit.copy());
+        stale = route();
+        attempt = Selection.supply(wires(stale).row, 1, 10);
+        inlet.setInventorySlotContents(12, unit.copy());
+        require(!stale.confirm(attempt) && wires(route()).row.firstMachine() < 0, "split stock");
+        inlet.setInventorySlotContents(12, null);
+
+        stale = route();
+        attempt = Selection.supply(wires(stale).row, 1, 10);
+        int slot = next[1].getCircuitSlot();
+        ItemStack selector = next[1].getStackInSlot(slot)
+            .copy();
+        next[1].setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(2));
+        require(!stale.confirm(attempt), "different selector");
+        next[1].setInventorySlotContents(slot, selector);
+        stale = route();
+        attempt = Selection.supply(wires(stale).row, 1, 10);
+        owner.capabilities.allowEdit = false;
+        require(!stale.confirm(attempt), "edit revoked");
+        owner.capabilities.allowEdit = true;
+        stale = route();
+        attempt = Selection.supply(wires(stale).row, 1, 10);
+        for (int i = 0; i < 27; i++) end.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        require(!stale.confirm(attempt) && count(out, null) == 8 && count(inlet, null) == 1, "outlet filled");
+        for (int i = 0; i < 27; i++) end.setInventorySlotContents(i, null);
+
+        BaseMetaTileEntity host = (BaseMetaTileEntity) next[1].getBaseMetaTileEntity();
+        long before = host.getStoredEU();
+        require(
+            transfer.confirm(order) && !transfer.confirm(order)
+                && count(out, unit) == 4
+                && count(inlet, unit) == 3
+                && next[1].getStackInSlot(next[1].getInputSlot()) == null
+                && host.getStoredEU() == before,
+            "one transfer without loading or EU");
+        System.out
+            .println("GTIE PASS: M1m 10 to 12, one held plus two transferred once, stale, denied and full rejected");
+        // Restore the independent manual-transfer fixture.
+        inlet.setInventorySlotContents(0, null);
+        out.setInventorySlotContents(row.from, row.stack.copy());
     }
 
     private void checkTransfer() {

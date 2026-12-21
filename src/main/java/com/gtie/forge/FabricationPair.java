@@ -185,7 +185,22 @@ final class FabricationPair {
         return outlet != null;
     }
 
+    // Simulate a single-machine load after topping up one inlet slot. Never stage a stack in the world.
+    FabricationPlan delivery(int i, int targetSlot, ItemStack supply) {
+        if (!section() || !BendingRecipe.plain(supply)) return null;
+        Lane row = lane(i, supply);
+        if (row == null || !row.fits()) return null;
+        FabricationPlan plan = new FabricationPlan(pos, i);
+        plan.lanes[i] = row;
+        plan.source(i, targetSlot, supply.stackSize);
+        return outlet.fit(plan, ports);
+    }
+
     private Lane lane(int i, int source) {
+        return lane(i, buffer.getStackInSlot(source));
+    }
+
+    private Lane lane(int i, ItemStack feed) {
         BaseMetaTileEntity host = hosts[i];
         MTEBasicMachineWithRecipe machine = machines[i];
         RecipeMap<?> map = i == 0 ? benderRecipes : wiremillRecipes;
@@ -213,7 +228,6 @@ final class FabricationPair {
         if (stored != null && !BendingRecipe.plain(stored)) return null;
         if (finished != null && (!BendingRecipe.plain(finished)
             || !host.canExtractItem(machine.getOutputSlot(), finished.copy(), port.ordinal()))) return null;
-        ItemStack feed = buffer.getStackInSlot(source);
         if (feed == null) return new Lane(selector, null, null, 0, 0, finished, stored, 0);
         PatternPage.Row row = BendingRecipe.preview(host, port, feed, selector, map, 512);
         if (row.state != PatternPage.State.READY) return null;

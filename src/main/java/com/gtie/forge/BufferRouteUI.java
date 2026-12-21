@@ -110,7 +110,9 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         ModularPanel panel = ModularPanel.defaultPanel(
             "gtie_buffer_route",
             308,
-            display.page == null ? 131 : display.page.branch != null ? 212 : display.page.rows.size() > 1 ? 209 : 131);
+            display.page == null ? 131
+                : display.page.branch != null ? 212
+                    : display.page.rows.size() > 1 || display.page.hasRecipes() ? 209 : 131);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("transfer", 0, sync);
@@ -166,6 +168,15 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         boolean confirm(BufferOffer.Selection choice) {
             if (!submitted.compareAndSet(false, true)) return false;
             int id;
+            if (choice.machine >= 0) {
+                syncToServer(
+                    6,
+                    buf -> buf.writeLong(display.revision)
+                        .writeByte(display.page.rows.indexOf(choice.row))
+                        .writeByte(choice.machine)
+                        .writeByte(choice.wanted));
+                return true;
+            }
             if (display.page.gathering()) id = 5;
             else if (display.page.branch != null) id = display.page.splitsStack(choice) ? 3 : 4;
             else id = choice.second == null ? 1 : 2;

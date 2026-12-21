@@ -11,6 +11,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
+    private static final int WITH_RECIPES = 253;
     static final int SLOTS = 27;
     static final int BATCH = 64;
     // A second list names either another inlet or, with firstSource present, the other buffer.
@@ -50,6 +51,19 @@ final class BufferOffer {
 
         final int from, to, stored;
         final ItemStack stack;
+        final FabricationPlan[] recipes = new FabricationPlan[2];
+
+        int firstMachine() {
+            return recipes[0] != null ? 0 : recipes[1] != null ? 1 : -1;
+        }
+
+        int shortfall(int machine, int wanted) {
+            if (machine < 0 || machine >= recipes.length || recipes[machine] == null) return -1;
+            FabricationPlan.Lane lane = recipes[machine].lanes[machine];
+            int cycles = lane.cyclesFor(wanted);
+            if (cycles == 0) return -1;
+            return Math.max(0, cycles * (lane.feed.stackSize / lane.cycles) - stored);
+        }
 
         Row(int from, int to, ItemStack stack, int stored) {
             this.from = from;
@@ -77,12 +91,23 @@ final class BufferOffer {
 
         final Row second;
         final int extra;
+        final int machine, wanted;
+
+        static Selection supply(Row row, int machine, int wanted) {
+            return new Selection(row, row.shortfall(machine, wanted), null, 0, machine, wanted);
+        }
 
         Selection(Row row, int count) {
             this(row, count, null, 0);
         }
 
         Selection(Row row, int count, Row second, int extra) {
+            this(row, count, second, extra, -1, 0);
+        }
+
+        private Selection(Row row, int count, Row second, int extra, int machine, int wanted) {
+            this.machine = machine;
+            this.wanted = wanted;
             this.row = row;
             this.count = count;
             this.second = second;
@@ -135,6 +160,8 @@ final class BufferOffer {
 
     boolean accepts(Selection choice) {
         if (!rows.contains(choice.row) || choice.count <= 0 || choice.count > choice.row.limit()) return false;
+        if (choice.machine != -1 || choice.wanted != 0) return branch == null && choice.second == null
+            && choice.count == choice.row.shortfall(choice.machine, choice.wanted);
         if (choice.second == null) return branch == null && choice.extra == 0;
         if (choice.extra <= 0 || choice.extra > choice.second.limit() || choice.total() > BATCH) return false;
         if (branch == null) return rows.contains(choice.second) && secondSlot(choice.row, choice.second) >= 0;
@@ -146,6 +173,14 @@ final class BufferOffer {
     }
 
     Selection request(int id, long revision, PacketBuffer packet) {
+        // ID 6 names only a quoted machine and an output target. The server derives the transfer amount.
+        if (id == 6) {
+            if (branch != null || packet.readableBytes() != 11 || packet.readLong() != revision) return null;
+            int row = packet.readUnsignedByte();
+            if (row >= rows.size()) return null;
+            Selection fill = Selection.supply(rows.get(row), packet.readUnsignedByte(), packet.readUnsignedByte());
+            return accepts(fill) ? fill : null;
+        }
         // IDs 1/2 target one inlet. ID 3 splits a stack. ID 4 assigns different materials to separate inlets.
         // ID 5 collects one stack per buffer. Never interpret a split or a single debit as a collection.
         if (gathering()) {
@@ -168,12 +203,18 @@ final class BufferOffer {
         return accepts(choice) ? choice : null;
     }
 
+    boolean hasRecipes() {
+        if (branch == null) for (Row row : rows) if (row.firstMachine() >= 0) return true;
+        return false;
+    }
+
     void write(PacketBuffer packet) {
         packet.writeInt(target.x)
             .writeInt(target.y)
             .writeInt(target.z)
             .writeBoolean(emptyInlet);
-        // Single-inlet pages retain their encoding. Two inlets can expose different slots on different faces.
+        // The optional recipe table is exclusive to a single source and a single receiving inlet.
+        if (hasRecipes()) packet.writeByte(WITH_RECIPES);
         if (gathering()) packet.writeByte(254)
             .writeInt(firstSource.x)
             .writeInt(firstSource.y)
@@ -184,6 +225,12 @@ final class BufferOffer {
             .writeInt(branch.z);
         writeRows(packet, rows);
         if (branch != null) writeRows(packet, branchRows);
+        if (hasRecipes()) for (Row row : rows) {
+            for (FabricationPlan recipe : row.recipes) {
+                packet.writeBoolean(recipe != null);
+                if (recipe != null) recipe.writeRows(packet);
+            }
+        }
     }
 
     private static void writeRows(PacketBuffer packet, List<Row> options) {
@@ -211,6 +258,24 @@ final class BufferOffer {
         return true;
     }
 
+    private boolean readRecipes(PacketBuffer packet) {
+        for (Row row : rows) {
+            for (int i = 0; i < 2; i++) {
+                int flag = packet.readUnsignedByte();
+                if (flag == 0) continue;
+                if (flag != 1) return false;
+                FabricationPlan plan = FabricationPlan.readRows(packet, target, true, i);
+                if (plan == null || plan.slot(i) != row.to
+                    || !BendingRecipe.plain(plan.lanes[i].forecast)
+                    || !BendingRecipe.plain(plan.lanes[i].feed)
+                    || !row.stack.isItemEqual(plan.lanes[i].feed)
+                    || plan.remaining(i, false).stackSize != row.stored + row.limit()) return false;
+                row.recipes[i] = plan;
+            }
+        }
+        return hasRecipes();
+    }
+
     private static boolean adjacent(Pos a, Pos b) {
         return a.y == b.y && (a.x >> 4) == (b.x >> 4)
             && (a.z >> 4) == (b.z >> 4)
@@ -232,7 +297,9 @@ final class BufferOffer {
                 length = packet.readUnsignedByte();
             }
             BufferOffer page = new BufferOffer(target, empty, branch, first);
-            if (!readRows(packet, length, page.rows)) return null;
+            if (length == WITH_RECIPES && branch == null) {
+                if (!readRows(packet, packet.readUnsignedByte(), page.rows) || !page.readRecipes(packet)) return null;
+            } else if (!readRows(packet, length, page.rows)) return null;
             if (branch != null) {
                 if (!readRows(packet, packet.readUnsignedByte(), page.branchRows)) return null;
                 if (!page.gathering()) for (Row row : page.rows) {

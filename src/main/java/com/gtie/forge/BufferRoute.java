@@ -162,6 +162,9 @@ final class BufferRoute {
             else partner.offers(partner.primary, offer.branchRows);
             if (offer.suggested() == null) return null;
         }
+        if (offer.branch == null) for (Row row : offer.rows) {
+            for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
+        }
         page = offer;
         return offer;
     }
@@ -174,6 +177,16 @@ final class BufferRoute {
         }
     }
 
+    private FabricationPlan delivery(Row row, int machine) {
+        // Native machines take one physical stack. Never ignore a second supply of the same material.
+        for (int i = 0; i < primary.chest.getSizeInventory(); i++) {
+            if (i == row.to) continue;
+            ItemStack other = primary.chest.getStackInSlot(i);
+            if (other != null && row.stack.isItemEqual(other)) return null;
+        }
+        return primary.section.delivery(machine, row.to, amount(row.stack, row.stored + row.limit()));
+    }
+
     boolean confirm(Selection selected) {
         if (spent) return false;
         boolean allowed = valid(owner);
@@ -181,6 +194,8 @@ final class BufferRoute {
         if (!allowed || page == null || selected == null || !page.accepts(selected)) return false;
         Change first = credit(primary, selected.row, selected.count, selected.row.to);
         if (first == null) return false;
+        if (selected.machine >= 0
+            && !selected.row.recipes[selected.machine].same(delivery(selected.row, selected.machine))) return false;
         if (branch != null) {
             Change other = credit(branch, selected.second, selected.extra, selected.second.to);
             if (other == null) return false;

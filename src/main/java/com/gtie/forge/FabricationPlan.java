@@ -238,7 +238,7 @@ final class FabricationPlan {
         if (alternate != null) alternate.writeRows(buf);
     }
 
-    private void writeRows(PacketBuffer buf) {
+    void writeRows(PacketBuffer buf) {
         for (int i = 0; i < 2; i++) {
             if (!includes(i)) continue;
             Lane lane = lanes[i];
@@ -291,7 +291,7 @@ final class FabricationPlan {
         }
     }
 
-    private static FabricationPlan readRows(PacketBuffer buf, Pos pos, boolean section, int single) {
+    static FabricationPlan readRows(PacketBuffer buf, Pos pos, boolean section, int single) {
         FabricationPlan plan = new FabricationPlan(pos, single);
         for (int i = 0; i < 2; i++) {
             if (!plan.includes(i)) continue;

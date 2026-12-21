@@ -112,6 +112,8 @@ public final class AssetTest {
                     || key.equals("gtie.gather.source")
                     || key.equals("gtie.gather.title")
                     || key.equals("gtie.split.inlet")
+                    || key.equals("gtie.supply.plan")
+                    || key.equals("gtie.supply.feed")
                     || key.equals("gtie.route.title")
                     || key.equals("gtie.route.from")
                     || key.equals("gtie.route.to")
