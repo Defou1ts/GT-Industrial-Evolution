@@ -4286,6 +4286,23 @@ public final class IndustrialNetworkTest {
             meter.record(tick, next + 16, next);
         }
         ControllerPower steady = meter.attach(ControllerPower.read(true, true, 2350), 42);
+        check(
+            running.paidTicks() == -1 && ControllerPower.UNAVAILABLE.nextShortfall() == -1
+                && ControllerPower.disabled(6)
+                    .nextShortfall() == -1,
+            "No invented history or disabled debit");
+        ControllerPower stopped = ControllerPower.read(true, false, 6)
+            .withFlow(0, 0);
+        check(stopped.paidTicks() == 0 && stopped.nextShortfall() == 10, "Six EU do not cover the next tick");
+        check(
+            drained.paidTicks() == 20 && drained.nextShortfall() == 16
+                && ready.paidTicks() == 19
+                && ready.nextShortfall() == 0
+                && resumed.paidTicks() == 19
+                && resumed.nextShortfall() == 0
+                && steady.paidTicks() == 20
+                && steady.nextShortfall() == 0,
+            "Separate past paid ticks from present reserve across a stop and restart");
         check(steady.receivedEU == 2560 && steady.spentEU == 320, "Exactly twenty MV packets");
         byte[] bytes = new TerminalProtocol(17, 0, first, steady, root, full).encode();
         TerminalProtocol page = TerminalProtocol.decode(bytes);

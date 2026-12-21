@@ -17,7 +17,8 @@ public final class ControllerPower {
     public final Status status;
     public final long stored;
     public final int receivedEU, spentEU;
-    static final int WINDOW = 20, MAX_INPUT = 128;
+    public static final int WINDOW = 20;
+    static final int MAX_INPUT = 128;
 
     private ControllerPower(Status status, long stored) {
         this(status, stored, -1, -1);
@@ -84,6 +85,16 @@ public final class ControllerPower {
             ControllerPower measured = power.withFlow(received, Integer.bitCount(payments));
             return measured == null ? power : measured;
         }
+    }
+
+    /** Whole debits in the last complete measurement window. Unknown is distinct from a stopped controller. */
+    public int paidTicks() {
+        return hasFlow() ? (int) (spentEU / COST) : -1;
+    }
+
+    /** A running controller may have paid its last tick already. Disabled controllers have no pending debit. */
+    public long nextShortfall() {
+        return status == Status.UNAVAILABLE || status == Status.DISABLED ? -1 : Math.max(0, COST - stored);
     }
 
     /** Future full debits without further input. The current paid tick has already been deducted. */

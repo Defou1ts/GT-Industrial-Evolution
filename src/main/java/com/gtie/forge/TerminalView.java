@@ -18,11 +18,13 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.util.EnumChatFormatting;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
@@ -45,7 +47,7 @@ import gregtech.api.enums.TierEU;
 @SideOnly(Side.CLIENT)
 final class TerminalView {
 
-    private static final int INK = 0xff192936, TEXT = 0xffdae8ed, CYAN = 0xff75deed;
+    private static final int TEXT = Scada.TEXT, CYAN = Scada.INCOMING;
 
     // Group both split filters in the UI without renumbering wire selectors or changing the No reading shortcut.
     private static final List<Filter> FILTERS = Arrays.asList(
@@ -69,7 +71,7 @@ final class TerminalView {
 
     private TerminalView() {}
 
-    private static boolean currentWindow(PageSync sync) {
+    static boolean currentWindow(PageSync sync) {
         EntityClientPlayerMP player = Minecraft.getMinecraft().thePlayer;
         return sync.isValid() && player != null
             && player.openContainer == sync.getSyncManager()
@@ -208,23 +210,31 @@ final class TerminalView {
             power.stored);
     }
 
+    private static ButtonWidget<?> secondary() {
+        return new ButtonWidget<>().background(new Rectangle().color(Scada.RULE))
+            .hoverBackground(new Rectangle().color(Scada.SURFACE));
+    }
+
     static void populate(ModularPanel panel, PageSync sync) {
-        panel.child(ButtonWidget.panelCloseButton());
-        panel.child(label(IKey.lang("tile.gtie.industrial_terminal.name"), 8, 5, 144, INK));
+        panel.background(new Rectangle().color(Scada.CANVAS));
+        TerminalPowerView power = new TerminalPowerView(sync);
+        panel.child(label(IKey.lang("tile.gtie.industrial_terminal.name"), 8, 5, 144, TEXT));
         Search search = new Search(sync);
         panel.child(
             new ControllerCell(sync, search).pos(156, 5)
                 .size(132, 10)
-                .color(INK)
+                .color(TEXT)
                 .shadow(false)
                 .textAlign(Alignment.CenterRight));
         panel.child(
             search.pos(6, 17)
                 .size(136, 16));
         panel.child(
-            new ButtonWidget<>().pos(145, 17)
+            secondary().pos(145, 17)
                 .size(92, 16)
-                .overlay(IKey.dynamic(() -> filter(sync)))
+                .overlay(
+                    IKey.dynamic(() -> filter(sync))
+                        .color(Scada.TEXT))
                 .tooltipDynamic(t -> {
                     Filter selected = sync.feed.query().filter;
                     if (selected == Filter.EMPTY_BUFFER) t.addLine(IKey.lang("gtie.terminal.empty_buffer_help"));
@@ -236,15 +246,19 @@ final class TerminalView {
                 .tooltipAutoUpdate(true)
                 .onMousePressed(button -> cycle(sync, button, false)));
         panel.child(
-            new ButtonWidget<>().pos(239, 17)
+            secondary().pos(239, 17)
                 .size(38, 16)
-                .overlay(IKey.dynamic(() -> faceFilter(sync)))
+                .overlay(
+                    IKey.dynamic(() -> faceFilter(sync))
+                        .color(Scada.TEXT))
                 .tooltipDynamic(t -> t.addLine(IKey.lang("gtie.terminal.face_help")))
                 .onMousePressed(button -> cycle(sync, button, true)));
         panel.child(
-            new ButtonWidget<>().pos(279, 17)
+            secondary().pos(279, 17)
                 .size(25, 16)
-                .overlay(IKey.str("x"))
+                .overlay(
+                    IKey.str("x")
+                        .color(Scada.TEXT))
                 .tooltipDynamic(t -> {
                     t.addLine(IKey.lang("gtie.terminal.reset"));
                     if (sync.feed.canReturn(PageSync.now())) t.addLine(IKey.lang("gtie.terminal.back"));
@@ -252,7 +266,7 @@ final class TerminalView {
                 .tooltipAutoUpdate(true)
                 .onMousePressed(search::reset));
         panel.child(
-            new Rectangle().color(0xff10212b)
+            new Rectangle().color(Scada.CANVAS)
                 .asWidget()
                 .pos(5, 36)
                 .size(300, 176));
@@ -263,7 +277,7 @@ final class TerminalView {
             final int slot = i;
             int y = 50 + i * 10;
             if (i % 2 == 0) panel.child(
-                new Rectangle().color(0xff1c3440)
+                new Rectangle().color(Scada.SURFACE)
                     .asWidget()
                     .pos(6, y)
                     .size(298, 10));
@@ -285,17 +299,43 @@ final class TerminalView {
                     .textAlign(Alignment.CenterRight));
         }
         panel.child(label(IKey.dynamic(() -> message(sync)), 10, 120, 290, TEXT).textAlign(Alignment.Center));
-        panel.child(label(IKey.dynamic(() -> page(sync.display())), 36, 218, 238, INK).textAlign(Alignment.Center));
+        panel.child(label(IKey.dynamic(() -> page(sync.display())), 36, 218, 151, TEXT).textAlign(Alignment.Center));
         panel.child(
-            new ButtonWidget<>().pos(6, 215)
+            secondary().pos(6, 215)
                 .size(26, 16)
-                .overlay(IKey.str("<"))
+                .overlay(
+                    IKey.str("<")
+                        .color(Scada.TEXT))
                 .onMousePressed(button -> button == 0 && sync.feed.turn(-1, PageSync.now())));
         panel.child(
-            new ButtonWidget<>().pos(278, 215)
+            secondary().pos(278, 215)
                 .size(26, 16)
-                .overlay(IKey.str(">"))
+                .overlay(
+                    IKey.str(">")
+                        .color(Scada.TEXT))
                 .onMousePressed(button -> button == 0 && sync.feed.turn(1, PageSync.now())));
+        // Keep the original sensor cells, search and navigation in place across the two views.
+        for (IWidget child : panel.getChildren()) {
+            if (child instanceof Widget<?>) ((Widget<?>) child).setEnabledIf(w -> !power.open);
+        }
+        panel.child(power.pos(0, 0));
+        panel.child(Scada.button(() -> I18n.format("gtie.supply_mv.open"), () -> true, () -> true, () -> {
+            if (search.isFocused()) search.getContext()
+                .removeFocus();
+            power.open = true;
+            return true;
+        })
+            .pos(191, 215)
+            .size(83, 16)
+            .setEnabledIf(w -> !power.open));
+        panel.child(Scada.button(() -> I18n.format("gtie.supply_mv.back"), () -> true, () -> true, () -> {
+            power.open = false;
+            return true;
+        })
+            .pos(10, 212)
+            .size(290, 18)
+            .setEnabledIf(w -> power.open));
+        panel.child(ButtonWidget.panelCloseButton());
     }
 
     // Long negative coordinates and translated headings must never wrap into the next sensor row.
@@ -696,7 +736,7 @@ final class TerminalView {
 
     private static int color(Row row) {
         if (row == null || row.state == State.IDLE && !row.energyStall && row.recipeCheckEU == 0) return TEXT;
-        return row.state == State.ACTIVE ? 0xff85ebb1 : 0xffffc172;
+        return row.state == State.ACTIVE ? Scada.GOOD : Scada.WARN;
     }
 
     private static String energy(Row row) {
