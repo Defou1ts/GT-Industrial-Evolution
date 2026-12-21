@@ -213,7 +213,8 @@ final class FabricationView {
         boolean single = plan.single >= 0;
         ParentWidget<?> panel = root;
         Editor editor;
-        FabricationPlan goals = plan.goalRoute();
+        // Shared targets already passed the whole-stack check in FabricationPlan.suggest.
+        FabricationPlan goals = plan.shared() && plan.target(0) > 0 ? plan : plan.goalRoute();
         if (preset.fromTransfer() || goals != null) {
             FabricationPlan route = goals != null ? goals : preset.route(plan);
             FabricationPlan order = goals == null ? route.select(preset.bend, preset.wire)

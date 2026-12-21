@@ -80,10 +80,24 @@ final class BatchReview extends ParentWidget<BatchReview> {
         int lane = order.single;
         int offset = lane < 0 ? 0 : ROW_HEIGHT;
         drawRect(0, 0, 308, PAIR_HEIGHT - offset, CANVAS);
-        text(tr("title"), 8, 9, TEXT);
+        String heading = order.shared()
+            ? tr(
+                "shared",
+                order.lanes[0].feed.stackSize,
+                order.lanes[1].feed.stackSize,
+                order.remaining(0, false).stackSize)
+            : tr("title");
+        text(fit(heading, 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) if (order.includes(i)) line(i);
-        text(tr("source", order.pos.x, order.pos.y, order.pos.z), 8, 155 - offset, MUTED);
+        String source = tr("source", order.pos.x, order.pos.y, order.pos.z);
+        if (order.shared()) {
+            // Each lane consumes part of one physical stack. Report its remainder exactly once.
+            String rest = tr("remaining", order.remaining(0, false).stackSize - order.inputs());
+            alignRight(rest, 298, 155, GOOD);
+            source = fit(source, 284 - Scada.width(rest));
+        }
+        text(source, 8, 155 - offset, MUTED);
         String cycles = lane < 0 ? tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles)
             : tr("single", order.slot(lane) + 1, order.lanes[lane].cycles);
         text(cycles, 8, 169 - offset, TEXT);
@@ -115,7 +129,8 @@ final class BatchReview extends ParentWidget<BatchReview> {
         drawRect(199, y, 101, 54, SURFACE);
         if (goal > 0) text(tr("goal", goal, made), 204, y + 5, made > goal ? WARN : INCOMING);
         else text(tr("left", order.slot(i) + 1), 204, y + 5, MUTED);
-        alignRight(tr("remaining", available - used), 295, y + 19, GOOD);
+        if (order.shared()) alignRight(tr("left", order.slot(i) + 1), 295, y + 19, MUTED);
+        else alignRight(tr("remaining", available - used), 295, y + 19, GOOD);
         String cost = Long.toString(energy(lane));
         if (Scada.width(cost + " EU") <= 91) alignRight(cost + " EU", 295, y + 36, TEXT);
         else {
