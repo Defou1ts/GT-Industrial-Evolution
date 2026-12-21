@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1m lets you [supply the next HV machine by output target](docs/forge-integration.md#supplying-a-downstream-output-target). The buffer subtracts material already in the inlet. Approve the shortfall and the machine load separately.
 - M1l lets you [order finished quantities](docs/forge-integration.md#ordering-by-finished-quantity) from the HV square. Review whole cycles, surplus, materials and EU before approving the batch.
 - M1k lets you [save and reuse a pair of HV recipes](docs/forge-integration.md#reusing-a-pair-of-hv-recipes) with separate cycle counts. The tool matches both ingredients to the current inlet stacks. Review the result and explicitly approve each load.
 - M1j lets you [collect two materials from neighboring HV buffers](docs/forge-integration.md#collecting-two-materials-from-two-hv-buffers) in one inlet. Use the edge of the lid to preview and approve both deliveries. Use the center for a separate processing order.

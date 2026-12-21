@@ -244,6 +244,17 @@ M1l adds a **Need, pcs** field for each machine in the [HV square](#d00-experime
 
 The same calculation works with one shared input stack and in the single-machine window. If either request exceeds the physical limits, reduce the request or supply more room and material, then reopen. A batch is never shortened to fit. Editing cycles or choosing half or maximum clears that row's target. Changing the assignment or applying a preset clears both targets. A saved preset records the resulting whole cycles. No target is monitored in the background.
 
+### Supplying a downstream output target
+
+M1m lets you enter the number of **new finished items** you want from the next HV square. The tool works out which intermediate items to move. It counts matching raw material in the receiving chest. Goods already made and stored elsewhere do not reduce this production target.
+
+1. Build the [two adjacent HV squares](#passing-a-batch-to-the-next-section) in one chunk. Use selector 1 on Wiremill 2. Put one single copper wire in inlet 2 and leave at least two more in buffer 1.
+2. With no controller selected, right-click an uncovered face of buffer 1 with the [Configuration Tool](#content-001a). Select the single copper wire and choose **By output**. With both selectors on 1, copper wire initially shows the Bender and small springs. Press the machine button to select Wiremill 2 and check for fine copper wire. Switching clears the target.
+3. Enter **10** fine copper wires. Three cycles produce **12**, including two extra, for 19,200 EU. Of the three single wires needed, one is already in the inlet. Approve the transfer of **two**. Closing before approval moves nothing.
+4. Right-click Wiremill 2. Check the input and three cycles, then approve the load separately. Collect the twelve new wires below buffer 2. The first approval reserves neither space nor power. Check the load again if another source has supplied the chest.
+
+This option requires one source buffer, one destination and an idle compatible machine with output space. Keep the material together in one of the first two occupied inlet slots. If the same input appears in additional stacks, consolidate them first. A covered target needs no transfer. A target beyond the displayed maximum cannot send a partial batch. Manual transfers remain available independently. No recurring job is created.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.

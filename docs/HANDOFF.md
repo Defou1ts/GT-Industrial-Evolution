@@ -1,4 +1,4 @@
-# Codex handoff — 2026-12-20
+# Codex handoff — 2026-12-21
 
 Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 1.0 first. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
@@ -1325,17 +1325,24 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 - [2d503d7](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/2d503d7a75f2002a4d9da3781d777c14efece6e9) lets the player [request minimum finished quantities](forge-integration.md#ordering-by-finished-quantity) in the HV square. The preview shows whole cycles and surplus before explicit approval. Over-limit orders cannot load or replace a preset. Packet and save formats are unchanged. M1 and #15 remain open.
 - [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1l-orders-by-finished-quantity), 23:36–23:39 UTC. Fake owners and supplied resources. Ten fine wires quoted twelve. Space for eight blocked the whole transfer. Shared stock, stale state, revoked access, delivery and replay checks passed. Five network IDs matched on disk.
 - RU integrated dev Survival, 23:39–23:46 UTC. Cancel preserved 17 inputs. Two matched repeats each took eight actions including one approval, producing three plates and twelve fine wires for 35,328 EU. No action saving. The original 3 + 2 preset survived. Restored archives matched 476 server and 74 client files.
+- JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 60 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. All six checks passed on 8d41e78, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50696794526) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50696801442).
+
+## D00 M1m · Supply by downstream output target · 21 December 2026 UTC
+
+- [c6697a9](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/c6697a9688d6d0368b90669cb4269875dbb24418) lets the player [move just the missing input](forge-integration.md#supplying-a-downstream-output-target) from one HV buffer into one adjacent inlet. The server rechecks the quote. Loading still needs separate approval. Use matching builds for the new window protocol. No save format change. M1 and #15 remain open.
+- [GTNH 2.9.0 + GTNL 0.2.7 dedicated](qa.md#d00-m1m-downstream-material-shortfall), 00:47–00:51 UTC. Fake owner and test resources. One wire held plus two transferred, with no machine load. Changed stock, selector, full outlet, revoked edits and replay rejected. Five IDs matched on disk.
+- RU integrated dev Survival, 00:54–01:03 UTC after correcting the driver's machine choice. Ten requested, twelve fine wires delivered for 19,200 supplied EU. Manual half took 7 actions against 12 by output, both including two approvals. Extracted backups matched 489 dedicated and 74 integrated files.
 - JDK 21 passed 1,344 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 60 JUnit tests and both JAR inspections. All 158 source and dependency hashes matched. Push and PR CI pending.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **M1l · 2d503d7, 23:46 UTC on 20 Dec.** [Updated dev copies](qa.md#d00-m1l-orders-by-finished-quantity) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
+- **M1m · c6697a9, 01:03 UTC.** [Updated dev copies](qa.md#d00-m1m-downstream-material-shortfall) retained 34 nodes and 12 BQ completions. Full dedicated startup passed. All 219 shared JARs matched.
 - **S4 partial · 62d9304, 08:58 UTC on 20 Dec.** Twelve plates delivered after withdrawal in RU dev Survival with test inputs. Natural sourcing and a matched ME repeat remain open.
-- **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev service error `AuthenticationUnavailableException`. No retry. Check disk space before full client launch.
+- **High risk · owner entry blocked.** No authorized Java Edition profile in isolated Prism 12.0.0. Prior dev service error `AuthenticationUnavailableException`. No retry. Recheck space before full client launch.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1m (#15). Preview the exact intermediate material needed from an adjacent HV buffer for a downstream output target. Account for matching stock already in the inlet. Transfer only the shortfall on approval and keep machine loading separately confirmed.
+[D00](development-roadmap-2.0.md) · Check push and PR CI. Resume S4 with an authorized session, natural items and power. Verify delivery, withdrawal and repeat order counts. Otherwise take M1n (#15). Supply a pair of downstream output targets from one HV buffer. Check both shortfalls and combined outlet space together, reject a stale pair without partial transfer and keep loading separate.
 
 **QA-001b** remains separate. [21 December owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) · Dedicated startup passed. The owner session remains blocked. Retain #2–#9 and all release gates.
 
