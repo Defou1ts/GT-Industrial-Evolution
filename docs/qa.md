@@ -1322,7 +1322,7 @@ First assessment at the start of 21 December in the test environment (UTC+07, st
 | Backup and update | M1h updated a verified 74-file populated dev copy. Earlier server upgrades restored staged data (69c8999). Still need a backed-up, populated, authenticated test copy with matching pre/post balances and a verified rollback. |
 | TPS and conservation | M1h checked exact items and EU with supplied inputs. No player-connected TPS sample. Measure under sustained owner load and check inventories and logs on the same run. |
 
-**21 December update.** [M1ah](#d00-m1ah-one-raw-stack-for-both-shortages) on cf0c561 reconfirmed dedicated startup, tier 2 MK I registration, fake-owner checks and staged production in separate reduced clients. The isolated launcher still lacks an authorized Java Edition profile. All criteria in the table retain their status. S4 requires a valid session, the complete client and a backed-up test copy with legitimately obtained materials and power. Resume login checks when the prerequisites change.
+**21 December update.** [M1ai](#d00-m1ai-two-stock-totals-without-a-preset) on 9facd93 reconfirmed dedicated startup, tier 2 MK I registration, fake-owner checks and staged production in separate reduced clients. The isolated launcher still lacks an authorized Java Edition profile. All criteria in the table retain their status. S4 requires a valid session, the complete client and a backed-up test copy with legitimately obtained materials and power. Resume login checks when the prerequisites change.
 
 Resume with an authorized session on an isolated full pack copy. Recheck versions and free space before starting. Preserve the original world and client. Continue to defer multiple players, teams, third-party claims and historical worlds until public qualification or an earlier owner request.
 
@@ -1930,3 +1930,29 @@ Both paths select the tool and right-click once. In the Wiremill halve four cycl
 **Build and recovery.** JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 74 JUnit tests without skips and inspection of both JARs passed. Server exit 0 at 20:48 UTC on cf0c561, 95 GTIE pass markers. Five saved server members matched including MK I at 8,176 EU. All 7,806 pack quest files matched. Restored copies matched 508 server and 74 client file hashes. Stopped client saves retained 34 nodes across six networks, 12 completed quest records, 21 inventory stacks, three stock targets and the original preset. Exact ingots, products, machine EU and idle state matched on disk, with no loose items at the test sites.
 
 **Limits.** Server log contained 44 errors. Each client logged 918 errors including GT-ERR-01. An AE2 CSV export exception also occurred on both versions. No fatal entries or errors attributed to GTIE, BetterQuesting or GTNL. [Owner acceptance](#qa-001b-owner-assessment-for-21-december-2026) and S4 remain open.
+
+## D00 M1ai two stock totals without a preset
+
+21 December 2026 UTC · #15 · 9facd93. [Setup and limits](forge-integration.md#setting-two-stock-totals-without-a-saved-batch) · [RU walkthrough](images/m1ai.mp4) assembled from client screenshots. Enter two desired totals at A, subtract matching stock in its buffer and the adjacent receiving inlet C and approve one load of whole GT cycles. No sample batch at C, transfer, machine start at C or saved target is part of this command.
+
+**One-time setup.** Two powered HV sections in one chunk with automatic output to their respective buffers. Bender and Wiremill selectors 1 and 1 at A, 2 and 1 at C. LV Configuration Tool with no controller selected. Separate scripted RU Survival runs in a reduced 71-mod integrated client from the same checked 74-file backup. Removed the unrelated preset for the trial and restored it after use. Staged materials and 32,768 EU in each upstream machine.
+
+**Matched repeat.** At 854 × 480, start with a pickaxe selected, six copper ingots in one stack at A, one copper plate at C and one single copper wire in buffer A. Two unrelated sticks remain untouched. Select the tool and right-click the center of the lid of A. Stop counting at acceptance of two bending cycles and two drawing cycles in each run. Exclude setup, finding the known initial balances, the replay probe, processing time and subsequent transfers.
+
+| Actions through acceptance | [Manual](images/m1ai-before.png) · 005f697 | [Stock totals](images/m1ai-review.png) · 9facd93 |
+| --- | ---: | ---: |
+| From the open window at A | 3 | 8 |
+| From the world holding a pickaxe | 5 | 10 |
+| Explicit confirmations included | 1 | 1 |
+
+Before, press half of the Bender limit (5), half of the Wiremill limit (4), then confirm. Now [opening A](images/m1ai-open.png) shows the split stock. Focus, digit and Enter for each [target](images/m1ai-totals.png), then review and confirm. Five extra actions in this repeat. The benefit is seeing both counts, the two shortages and the extra wire without counting inventory and calculating cycles by hand.
+
+Both orders left two ingots in A. GT produced two plates (384 EU/t × 15 ticks × 2) and four wires (64 EU/t × 25 ticks × 2) for 14,720 EU. The Bender retained 21,248 EU and the Wiremill 29,568 EU. Combined stock reached three plates and five wires, one wire above target.
+
+**Compact check.** At 640 × 480, [target one plate and three wires](images/m1ai-small.png) from the same ready stock with two input ingots. [Review](images/m1ai-compact.png) shows the idle Bender. The Wiremill consumed one ingot and 1,600 EU to add two wires. One ingot remained, with 32,768 and 31,168 EU in the two machines. Ten actions from the pickaxe including one approval. No paired baseline here. Both sizes used scale 2. Each updated client passed 486 font checks across RU/DE/EN and both Unicode settings including long names and large numbers. Visual review in RU only.
+
+**Dedicated check.** The fake owner quoted two different inputs and a shared stack. Display prefix 150 and command 6 require matching builds. The command carries only the revision and two totals. The server rejected malformed data, a stale revision, changed stock in either chest or the buffer, lost access, a newly saved preset, tampered targets and replay. Accepted pairs of targets (3, 4) and (1, 3) used four ingots in the first case and one in the second, each starting with six. The fixture checked the inputs before GT processing. Existing save format unchanged.
+
+**Server and recovery.** JDK 25, Gradle 9.3.1 offline, Spotless, Checkstyle, 74 JUnit tests without skips and both JAR inspections passed. Dedicated GTNH 2.9.0 + GTNL 0.2.7 on 9facd93 stopped at 21:59 UTC with exit 0 and 96 GTIE pass markers. Five server members matched the saved world including MK I at 8,176 EU. All 7,806 pack quest hashes matched. Recovered archives matched 488 server and 74 client file hashes. Stopped client copies retained 34 nodes across six networks, 12 completed quest records, 21 inventory stacks, three stock targets and the pre-test personal preset. Item, EU and idle machine states matched on disk. No loose items at the test sites.
+
+**Limits.** Server log contained 44 errors. All three client logs had 918 errors including GT-ERR-01. The AE2 CSV export exception occurred on both revisions. No fatal entries or errors attributed to GTIE, BetterQuesting or GTNL. The baseline driver initially referenced an out-of-scope variable and then expected an older steel fixture. Corrected it against the M1ah archive before measuring. The disk comparison initially expected 32,768 EU in the cold Bender. The prior M1ah result independently records 21,248 EU. Corrected that expectation and rechecked the stopped copies. [QA-001b](#qa-001b-owner-assessment-for-21-december-2026) and S4 stay open.

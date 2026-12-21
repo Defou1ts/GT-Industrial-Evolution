@@ -322,6 +322,19 @@ M1ah handles two missing ingredients that come from the **same material**. Use t
 
 Already have a plate at C and a wire in buffer A? Put two ingots in A. One goes to each machine. With three ingots and no finished stock, the four-ingot proposal is unavailable. You can still choose a smaller manual batch. When a proposal goes stale, reopen the inlet. This is a local check of buffer A and inlet C. It excludes work in progress and other inventories. Use matching builds.
 
+### Setting two stock totals without a saved batch
+
+M1ai uses only A and C in the [HV layout](#collecting-two-materials-from-two-hv-buffers), with no personal preset. Use two single chests, four GT-powered machines and two downward-facing HV Chest Buffers. Enable automatic item output to each section’s own buffer. Set the Bender and Wiremill selectors to 1 and 1 at A, 2 and 1 at C. Leave air below buffer A, allow side extraction toward inlet C and put a collector below buffer C. This local calculation does not need a controller or an ME system. It only loads machines in A.
+
+1. Put six copper ingots in one stack in the single inlet chest A. Leave one copper plate in inlet C and one single copper wire in buffer A.
+2. With no controller selected, right-click the center of the lid of A with the LV Configuration Tool. **Stock targets** shows both counts. Enter **3** plates and **4** wires as desired totals. Each target accepts 1–64 items. You need no sample batch at C.
+3. Choose **Review load**. The shortfalls are two plates and three wires. Two bending cycles and two drawing cycles use four ingots. Expect one extra wire and two unused ingots. Choose **Edit** to change the targets or approve the load once.
+4. Wait for GT to output the two plates and four wires. Across the two locations there are now three plates and five wires. To move the products or start the next section, review and confirm those steps separately.
+
+A covered target leaves its machine idle. If both targets are met, loading is disabled. To order exact cycles, swap inputs or save a recipe pair, choose **By cycles**. The totals apply to the current window only. Closing discards them. No materials are reserved. A changed count or lost access requires a fresh review.
+
+The planner uses the opening assignment and two different products. Both machines must be ready, with enough space to quote at least one cycle each. Use one unambiguous receiving section. Keep its inlet empty or use one plain stack per matching product. Other items there, inaccessible matching stock or multiple receiving branches leave the ordinary controls available. Work in progress, other buffers and ME stock are excluded.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1ai adds [two stock targets without a saved batch](docs/forge-integration.md#setting-two-stock-totals-without-a-saved-batch). See what is in the local HV buffer and receiving chest. Review missing amounts, whole cycles and EU before confirming one load. A covered product leaves its machine idle. Use matching client and server builds.
 - M1ah lets you [split one raw stack between both shortages](docs/forge-integration.md#splitting-one-raw-stack-for-a-saved-pair) of a saved HV pair. Review the two stock counts, whole cycles, surplus and combined debit before confirming. Editing keeps both targets. Match client and server builds.
 - M1ag lets you [load one raw stack at the HV inlet](docs/forge-integration.md#producing-from-one-stack-at-the-hv-inlet). The review counts the other ingredient from the saved pair and proposes only the missing cycles. Manual splitting remains available when both machines can run. Match client and server builds.
 - M1af lets you [load only the producer for the missing ingredient](docs/forge-integration.md#producing-just-one-missing-ingredient) at the HV inlet. Check stock in both locations, the idle machine and the exact batch before confirming. This version needs both inputs. Match client and server builds.

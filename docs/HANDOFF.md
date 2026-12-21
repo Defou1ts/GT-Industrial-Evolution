@@ -1440,16 +1440,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ah · 21 December 2026 UTC
 
 - [M1ah](qa.md#d00-m1ah-one-raw-stack-for-both-shortages) complete under #15 on cf0c561. One copper stack now covers both shortages at A. [Before](images/m1ah-before.png) and [after](images/m1ah-after.png) took 3 → 1 actions from the open inlet, 5 → 3 from the pickaxe, including one approval. [RU walkthrough](images/m1ah.mp4). Keep transfer and C processing separate. Match builds for display tag 149. Saves unchanged.
-- Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 74 tests, both JAR inspections and both GUI sizes passed. Push and PR CI pending for the new head.
+- Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 74 tests, both JAR inspections and both GUI sizes passed. On 005f697 all three PR checks and two push checks passed. The [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50895837812) timed out fetching the Thaumcraft 1.7.10-4.2.3.5 POM at gregtech.overminddl1.com. No rerun.
+
+## M1ai · 21 December 2026 UTC
+
+- [M1ai](qa.md#d00-m1ai-two-stock-totals-without-a-preset) complete under #15 on 9facd93. Enter two totals without preparing a C batch first. [Manual cycles](images/m1ai-before.png) took 3 actions from the open inlet with known stock. [Totals](images/m1ai-totals.png) and [review](images/m1ai-review.png) took 8 including one approval. [RU walkthrough](images/m1ai.mp4). Match builds for display prefix 150 and command 6. No new save data.
+- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 74 tests, both JAR inspections and both GUI sizes passed. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 UTC
 
-- **Partial.** [Last game checks](qa.md#d00-m1ah-one-raw-stack-for-both-shortages) at 20:48 UTC on cf0c561. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 95 checks with a fake owner. Reduced RU clients spent 14,720 EU on two plates and four wires, 7,360 EU on the smaller load with staged resources. Restored 508 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Last game checks](qa.md#d00-m1ai-two-stock-totals-without-a-preset) at 21:59 UTC on 9facd93. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 96 checks with a fake owner. Reduced RU clients used staged materials and power for a 14,720 EU pair and a 1,600 EU wire top-up. Restored 488 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [Owner acceptance](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, links, readings and power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check the latest push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, a verified backup and sourced materials and power. Otherwise take M1ai under #15. Let a player without a saved C batch specify two desired ingredient totals at A. Subtract stock in buffer A and inlet C before calculating production. Recheck both stocks and the combined debit before explicit approval. Keep [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
+Verify the latest push and PR CI. Resume [S4](development-roadmap-2.0.md) with a valid full session, verified backup and sourced materials and power. Otherwise take M1aj under #15. Reuse the last confirmed totals at the same inlet during the current session, with fresh stock and recipes, no interference with saved pairs and no automatic load. Measure a repeat after withdrawing products. Keep [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
 
 ## Batched QA queue
 
