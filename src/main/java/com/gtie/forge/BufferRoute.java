@@ -172,7 +172,7 @@ final class BufferRoute {
             for (Row row : offer.rows) {
                 for (int i = 0; i < 2; i++) row.recipes[i] = delivery(row, i);
             }
-            offer.findPreset(primary.section.presetInputs());
+            offer.findPreset(primary.section.presetInputs(), this::covered);
             if (offer.preset != null && offer.preset.joint() && !pairedPreset(offer, offer.preset)) offer.preset = null;
         }
         page = offer;
@@ -185,6 +185,25 @@ final class BufferRoute {
             Row row = quote(slot, port);
             if (row != null) rows.add(row);
         }
+    }
+
+    // Match exactly the two stacks the receiving machines will see on their next load.
+    private Row inletStock(ItemStack feed) {
+        int seen = 0;
+        for (int i = 0; i < primary.chest.getSizeInventory() && seen < 2; i++) {
+            ItemStack stack = primary.chest.getStackInSlot(i);
+            if (stack == null) continue;
+            seen++;
+            if (BendingRecipe.plain(stack) && stack.isItemEqual(feed)) return new Row(-1, i, stack, stack.stackSize);
+        }
+        return null;
+    }
+
+    private Row covered(int machine, FabricationPlan.Lane saved) {
+        Row row = inletStock(saved.feed);
+        if (row == null || row.stored < saved.feed.stackSize) return null;
+        row.recipes[machine] = delivery(row, machine);
+        return row.matches(machine, saved) ? row : null;
     }
 
     private FabricationPlan delivery(Row row, int machine) {
@@ -283,11 +302,12 @@ final class BufferRoute {
     }
 
     private boolean unchanged(Inlet port, Row row) {
+        if (row.inletOnly()) return port == primary && row.same(inletStock(row.stack));
         return accessible(row.from, port) && row.same(quote(row.from, port));
     }
 
     private Change credit(Inlet port, Row row, int count, int targetSlot) {
-        if (!unchanged(port, row)) return null;
+        if (row.inletOnly() || !unchanged(port, row)) return null;
         ItemStack moved = amount(row.stack, count);
         if (!outlet.canExtractItem(row.from, moved, port.side) || !port.chest.isItemValidForSlot(targetSlot, moved))
             return null;

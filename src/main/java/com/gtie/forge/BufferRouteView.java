@@ -9,6 +9,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.value.StringValue;
+import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.forge.BufferOffer.Row;
@@ -25,6 +26,7 @@ final class BufferRouteView {
     private final TextFieldWidget field;
     private final BufferRouteView first;
     private boolean paired, sharing, usingPreset;
+    private InletReview inletReview;
     private int index;
     private int machine = -1;
     private final TextFieldWidget goal = goalField(), pairGoal = goalField();
@@ -139,10 +141,19 @@ final class BufferRouteView {
         return I18n.format(paired && !sharing ? "gtie.route.both" : "gtie.route.confirm", order.total());
     }
 
-    static void populate(ModularPanel panel, BufferOffer page, BufferRouteUI.Sync sync) {
+    static void populate(ModularPanel root, BufferOffer page, BufferRouteUI.Sync sync) {
         BufferRouteView main = new BufferRouteView(page, null);
         BufferRouteView other = new BufferRouteView(page, main);
-        panel.child(ButtonWidget.panelCloseButton());
+        ParentWidget<?> panel = root;
+        if (page.usesInletStock()) {
+            main.inletReview = new InletReview(page, sync);
+            root.child(main.inletReview.pos(0, 0));
+            panel = new ParentWidget<>().pos(0, 0)
+                .size(308, 209)
+                .setEnabledIf(w -> !main.inletReview.open);
+            root.child(panel);
+        }
+        root.child(ButtonWidget.panelCloseButton());
         panel.child(
             TerminalView
                 .label(IKey.lang("gtie.route.title", page.target.x, page.target.y, page.target.z), 8, 10, 277, INK));
@@ -255,7 +266,7 @@ final class BufferRouteView {
         return I18n.format("gtie.supply.shared.inputs", bend, wire, bend + wire);
     }
 
-    private void supplyPair(ModularPanel panel, BufferRouteView other) {
+    private void supplyPair(ParentWidget<?> panel, BufferRouteView other) {
         if (page.preset != null) panel.child(
             new ButtonWidget<>().pos(8, 158)
                 .size(292, 18)
@@ -263,6 +274,10 @@ final class BufferRouteView {
                 .overlay(IKey.lang("gtie.supply.preset", page.preset.cycles(0), page.preset.cycles(1)))
                 .onMousePressed(button -> {
                     if (button != 0 || paired || planning()) return false;
+                    if (inletReview != null) {
+                        inletReview.open = true;
+                        return true;
+                    }
                     paired = usingPreset = true;
                     sharing = page.preset.shared();
                     return assign(0, other);
@@ -340,7 +355,7 @@ final class BufferRouteView {
         return "/ " + max * (lane.forecast.stackSize / lane.cycles);
     }
 
-    private void pairLine(ModularPanel panel, int y, BufferRouteView other) {
+    private void pairLine(ParentWidget<?> panel, int y, BufferRouteView other) {
         panel.child(
             TerminalView.label(IKey.dynamic(this::energy), 246, y + 47, 52, INK)
                 .setEnabledIf(w -> joint()));
@@ -377,7 +392,7 @@ final class BufferRouteView {
             .replace('\r', ' ');
     }
 
-    private void supply(ModularPanel panel) {
+    private void supply(ParentWidget<?> panel) {
         panel.child(
             new ButtonWidget<>().pos(156, 106)
                 .size(144, 22)
@@ -429,7 +444,7 @@ final class BufferRouteView {
         return visible() && (first == null || !first.sharing);
     }
 
-    private void line(ModularPanel panel, int y, BufferRouteView other) {
+    private void line(ParentWidget<?> panel, int y, BufferRouteView other) {
         panel.child(
             new Rectangle().color(0xff0c1c25)
                 .asWidget()

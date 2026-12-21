@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
@@ -11,7 +12,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int WITH_PAIRED_PRESET = 249;
+    private static final int WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
     static final int SLOTS = 27;
     static final int BATCH = 64;
@@ -23,7 +24,7 @@ final class BufferOffer {
     Selection preset;
 
     // Scan the bounded source list in machine order. Reuse the quoted recipes without trying every pair in GT.
-    void findPreset(FabricationPlan saved) {
+    void findPreset(FabricationPlan saved, BiFunction<Integer, FabricationPlan.Lane, Row> inlet) {
         if (saved == null || branch != null) return;
         FabricationPlan.Lane bend = saved.lanes[0], wire = saved.lanes[1];
         if (bend.feed.isItemEqual(wire.feed)) {
@@ -36,11 +37,15 @@ final class BufferOffer {
         for (Row row : rows) {
             if (first == null && row.matches(0, bend)) first = row;
             if (second == null && row.matches(1, wire)) second = row;
-            if (first != null && second != null) {
-                suggestPair(first, second, bend.cycles, wire.cycles);
-                return;
-            }
         }
+        if (first == null && second == null) return;
+        if (first == null) first = inlet.apply(0, bend);
+        if (second == null) second = inlet.apply(1, wire);
+        if (first != null && second != null) suggestPair(first, second, bend.cycles, wire.cycles);
+    }
+
+    boolean usesInletStock() {
+        return preset != null && preset.joint() && (preset.row.inletOnly() || preset.second.inletOnly());
     }
 
     private boolean suggestPair(Row first, Row second, int bend, int wire) {
@@ -142,7 +147,13 @@ final class BufferOffer {
             this.stored = stored;
         }
 
+        // A stack already in the inlet can cover a preset lane. It is never a selectable source.
+        boolean inletOnly() {
+            return from == -1;
+        }
+
         int limit() {
+            if (inletOnly()) return 0;
             return Math.min(stack.stackSize, Math.min(64, stack.getMaxStackSize()) - stored);
         }
 
@@ -282,8 +293,8 @@ final class BufferOffer {
 
     private boolean fitsJoint(Selection order) {
         if (branch != null || order.machine > 1
-            || !rows.contains(order.row)
-            || !rows.contains(order.second)
+            || !order.row.inletOnly() && !rows.contains(order.row)
+            || !order.second.inletOnly() && !rows.contains(order.second)
             || secondSlot(order.row, order.second) < 0
             || order.count < 0
             || order.extra < 0
@@ -297,7 +308,10 @@ final class BufferOffer {
     }
 
     boolean accepts(Selection choice) {
-        if (choice.joint()) return choice.total() > 0 && fitsJoint(choice);
+        if (choice.joint()) {
+            if ((choice.row.inletOnly() || choice.second.inletOnly()) && choice != preset) return false;
+            return choice.total() > 0 && fitsJoint(choice);
+        }
         if (!rows.contains(choice.row) || choice.count <= 0 || choice.count > choice.row.limit()) return false;
         if (choice.shared())
             return shareable(choice.row) && choice.count == choice.row.combined(choice.wanted, choice.otherWanted)
@@ -375,6 +389,7 @@ final class BufferOffer {
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
         if (hasRecipes()) {
             if (preset == null) packet.writeByte(singleStack ? WITH_SHARED : WITH_OUTLETS);
+            else if (usesInletStock()) packet.writeByte(WITH_INLET_PRESET);
             else packet.writeByte(preset.joint() ? WITH_PAIRED_PRESET : WITH_PRESET);
         }
         if (gathering()) packet.writeByte(254)
@@ -390,19 +405,28 @@ final class BufferOffer {
         if (hasRecipes()) for (Row row : rows) {
             for (FabricationPlan recipe : row.recipes) {
                 packet.writeBoolean(recipe != null);
-                if (recipe != null) {
-                    recipe.writeRows(packet);
-                    packet.writeByte(recipe.outputSlot)
-                        .writeByte(recipe.spareCycles);
-                }
+                if (recipe != null) writeRecipe(packet, recipe);
             }
         }
         if (preset != null) {
-            packet.writeByte(rows.indexOf(preset.row));
-            if (preset.joint()) packet.writeByte(rows.indexOf(preset.second));
+            if (usesInletStock()) {
+                int held = preset.row.inletOnly() ? 0 : 1;
+                packet.writeByte(rows.indexOf(held == 0 ? preset.second : preset.row))
+                    .writeByte(held);
+                writeRecipe(packet, (held == 0 ? preset.row : preset.second).recipes[held]);
+            } else {
+                packet.writeByte(rows.indexOf(preset.row));
+                if (preset.joint()) packet.writeByte(rows.indexOf(preset.second));
+            }
             packet.writeByte(preset.cycles(0))
                 .writeByte(preset.cycles(1));
         }
+    }
+
+    private static void writeRecipe(PacketBuffer packet, FabricationPlan recipe) {
+        recipe.writeRows(packet);
+        packet.writeByte(recipe.outputSlot)
+            .writeByte(recipe.spareCycles);
     }
 
     private static void writeRows(PacketBuffer packet, List<Row> options) {
@@ -436,21 +460,40 @@ final class BufferOffer {
                 int flag = packet.readUnsignedByte();
                 if (flag == 0) continue;
                 if (flag != 1) return false;
-                FabricationPlan plan = FabricationPlan.readRows(packet, target, true, i);
+                FabricationPlan plan = readRecipe(packet, i, outlets);
                 if (plan == null || plan.slot(i) != row.to
-                    || !BendingRecipe.plain(plan.lanes[i].forecast)
-                    || !BendingRecipe.plain(plan.lanes[i].feed)
                     || !row.stack.isItemEqual(plan.lanes[i].feed)
                     || plan.remaining(i, false).stackSize != row.stored + row.limit()) return false;
-                if (outlets) {
-                    plan.outputSlot = packet.readUnsignedByte();
-                    plan.spareCycles = packet.readUnsignedByte();
-                    if (plan.outputSlot >= SLOTS || plan.spareCycles > plan.lanes[i].cycles) return false;
-                }
                 row.recipes[i] = plan;
             }
         }
         return hasRecipes();
+    }
+
+    private FabricationPlan readRecipe(PacketBuffer packet, int lane, boolean outlets) {
+        FabricationPlan plan = FabricationPlan.readRows(packet, target, true, lane);
+        if (plan == null || !BendingRecipe.plain(plan.lanes[lane].forecast)
+            || !BendingRecipe.plain(plan.lanes[lane].feed)) return null;
+        if (outlets) {
+            plan.outputSlot = packet.readUnsignedByte();
+            plan.spareCycles = packet.readUnsignedByte();
+            if (plan.outputSlot >= SLOTS || plan.spareCycles > plan.lanes[lane].cycles) return null;
+        }
+        return plan;
+    }
+
+    private boolean readInletPreset(PacketBuffer packet) {
+        int source = packet.readUnsignedByte(), lane = packet.readUnsignedByte();
+        if (emptyInlet || source >= rows.size() || lane > 1) return false;
+        FabricationPlan plan = readRecipe(packet, lane, true);
+        if (plan == null) return false;
+        ItemStack stack = plan.remaining(lane, false);
+        Row held = new Row(-1, plan.slot(lane), stack, stack.stackSize);
+        held.recipes[lane] = plan;
+        Row supplied = rows.get(source);
+        singleStack = supplied.stored == 0;
+        int bend = packet.readUnsignedByte(), wire = packet.readUnsignedByte();
+        return lane == 0 ? suggestPair(held, supplied, bend, wire) : suggestPair(supplied, held, bend, wire);
     }
 
     private static boolean adjacent(Pos a, Pos b) {
@@ -477,11 +520,14 @@ final class BufferOffer {
             if ((length == WITH_RECIPES || length == WITH_OUTLETS
                 || length == WITH_SHARED
                 || length == WITH_PRESET
+                || length == WITH_INLET_PRESET
                 || length == WITH_PAIRED_PRESET) && branch == null) {
                 page.singleStack = length == WITH_SHARED || length == WITH_PRESET;
                 if (!readRows(packet, packet.readUnsignedByte(), page.rows)
                     || !page.readRecipes(packet, length != WITH_RECIPES)) return null;
-                if (length == WITH_PAIRED_PRESET) {
+                if (length == WITH_INLET_PRESET) {
+                    if (!page.readInletPreset(packet)) return null;
+                } else if (length == WITH_PAIRED_PRESET) {
                     int a = packet.readUnsignedByte(), b = packet.readUnsignedByte();
                     if (a >= page.rows.size() || b >= page.rows.size()) return null;
                     Row bend = page.rows.get(a), wire = page.rows.get(b);

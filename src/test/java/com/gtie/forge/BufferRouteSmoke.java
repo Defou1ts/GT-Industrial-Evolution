@@ -934,9 +934,135 @@ final class BufferRouteSmoke {
                 && count(out, wires) == 2
                 && count(inlet, wires) == 3,
             "covered surplus preserved");
+        checkInletPreset(a, b, wires, plates);
         personal.removeTag(FabricationPreset.KEY);
         System.out.println(
             "GTIE PASS: M1r paired preset 1+2, reversed slots, covered surplus, separate load, stale and replay rejected");
+    }
+
+    private void checkInletPreset(int wireSlot, int plateSlot, ItemStack wires, ItemStack plates) {
+        // The previous check left two wires and one plate upstream, one covered stack per lane below.
+        out.setInventorySlotContents(plateSlot, null);
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+        BufferRoute pending = route();
+        BufferOffer offer = pending.preview();
+        Selection order = offer.preset;
+        require(
+            offer.usesInletStock() && offer.rows.size() == 1
+                && order.count == 0
+                && order.extra == 2
+                && order.row.inletOnly()
+                && order.row.limit() == 0
+                && order.row.stored == 3
+                && order.second.from == wireSlot,
+            "no plate source required");
+        inletPacket(offer);
+        BufferRoute stale = route();
+        Selection old = stale.preview().preset;
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(2, plates));
+        require(!stale.confirm(old) && count(out, wires) == 2, "covered surplus changed");
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, plates));
+        require(route().preview().preset == null, "uncovered plate");
+        inlet.setInventorySlotContents(2, GTUtility.copyAmount(2, plates));
+        require(route().preview().preset == null, "third slot cannot cover the pair");
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, plates));
+        require(route().preview().preset == null, "duplicate plate stack");
+        inlet.setInventorySlotContents(2, null);
+        stale = route();
+        old = stale.preview().preset;
+        owner.capabilities.allowEdit = false;
+        require(old != null && !stale.confirm(old), "denied inlet credit");
+        owner.capabilities.allowEdit = true;
+        stale = route();
+        old = stale.preview().preset;
+        inlet.getStackInSlot(1)
+            .setStackDisplayName("changed");
+        require(!stale.confirm(old) && route().preview().preset == null, "tagged inlet substitution");
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, plates));
+        stale = route();
+        old = stale.preview().preset;
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+        require(!stale.confirm(old) && route().preview().preset == null, "no second output");
+        for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, null);
+        ItemStack untouched = inlet.getStackInSlot(1);
+        require(
+            count(out, null) == 2 && count(inlet, null) == 4
+                && pending.confirm(order)
+                && !pending.confirm(order)
+                && count(out, null) == 0
+                && inlet.getStackInSlot(1) == untouched
+                && count(inlet, plates) == 3
+                && count(inlet, wires) == 3,
+            "wire debit once, original plate stack untouched");
+
+        // Reverse the missing source. A full inlet slot has no normal top-up row.
+        out.setInventorySlotContents(plateSlot, GTUtility.copyAmount(2, plates));
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(64, wires));
+        inlet.setInventorySlotContents(1, null);
+        pending = route();
+        offer = pending.preview();
+        order = offer.preset;
+        require(
+            offer.usesInletStock() && order.count == 2
+                && order.extra == 0
+                && order.second.inletOnly()
+                && order.second.stored == 64
+                && order.row.to == 1,
+            "full wire stack covers the other lane");
+        inletPacket(offer);
+        require(
+            pending.confirm(order) && count(out, null) == 0 && count(inlet, wires) == 64 && count(inlet, plates) == 2,
+            "only plates moved");
+        for (MTEBasicMachine machine : next) require(
+            machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
+                .getStoredEU() == 0,
+            "loading waits for separate approval");
+        out.setInventorySlotContents(plateSlot, GTUtility.copyAmount(1, plates));
+        out.setInventorySlotContents(wireSlot, GTUtility.copyAmount(2, wires));
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(3, wires));
+        inlet.setInventorySlotContents(1, GTUtility.copyAmount(3, plates));
+        System.out.println(
+            "GTIE PASS: M1s inlet stock 0+2 and 2+0, stale, access, replay, malformed and outlet conflict rejected");
+    }
+
+    private void inletPacket(BufferOffer page) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int size = packet.writerIndex();
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                copy != null && copy.usesInletStock()
+                    && copy.accepts(copy.preset)
+                    && copy.preset.row.same(page.preset.row)
+                    && copy.preset.second.same(page.preset.second)
+                    && copy.preset.count == page.preset.count
+                    && copy.preset.extra == page.preset.extra
+                    && copy.singleStack == page.singleStack
+                    && copy.rows.size() == 1,
+                "inlet review round trip");
+            packet.setIndex(0, size - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "truncated inlet quote");
+            packet.setIndex(0, size);
+            packet.setByte(12, 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "empty inlet cannot offer credit");
+            packet.setByte(12, 0);
+            packet.setByte(size - 1, 0);
+            packet.readerIndex(0);
+            require(BufferOffer.read(packet, owner.dimension) == null, "zero inlet cycles");
+            packet.clear();
+            packet.writeLong(24)
+                .writeByte(1)
+                .writeByte(1);
+            require(page.request(1, 24, packet) == null, "inlet is not a source row");
+            packet.clear();
+            packet.writeLong(24);
+            require(page.request(9, 23, packet) == null, "stale inlet approval");
+            packet.readerIndex(0);
+            require(page.request(9, 24, packet) == page.preset, "inlet approval by revision");
+        } finally {
+            packet.release();
+        }
     }
 
     private void checkPair() {
