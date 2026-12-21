@@ -315,7 +315,17 @@ M1r matches the two recipes in [your personal preset](#reusing-a-pair-of-hv-reci
 2. Approve **1 + 2** to move one steel plate and two single wires together. A covered row shows zero and stays untouched. If both quantities are zero, go straight to the inlet. Closing before approval moves nothing.
 3. Right-click inlet 2. Check the assignment and cycle counts. With excess stock, use **Apply 1 + 3 cycles** to select the exact saved batch. Approve loading separately. Collect the double plate and twelve fine wires under buffer 2.
 
-As with [two output targets](#supplying-two-downstream-output-targets), both inputs need selectable source rows, even when one is already covered. Keep each input together in a plain stack. The combined transfer is capped at 64. A changed quote cancels both debits. If the preset is unavailable, check the selectors, available stock and output room. Manual transfers remain available.
+Manual [two-output planning](#supplying-two-downstream-output-targets) still requires selectable source rows for both materials. Use the saved preset below when one ingredient is already present only at the inlet. Keep each input together in a plain stack. The combined transfer is capped at 64. A changed quote cancels both debits. If the preset is unavailable, check the selectors, available stock and output room. Manual transfers remain available.
+
+### Topping up one material from a saved pair
+
+M1s uses the same [two HV squares and saved pair](#supplying-a-preset-with-two-different-materials). Keep two steel plates and one single copper wire in inlet 2, and four single copper wires in buffer 1. There is no need to keep spare plates upstream.
+
+1. Right-click buffer 1 with the LV Configuration Tool. The preset review opens when a complete ingredient is available only at the inlet. Check the chest coordinates and the two product counts. The Bender has 2/2 plates. The Wiremill has 1/3 wires. The only transfer is two wires, leaving two in the buffer.
+2. Press **Transfer 2**. The covered stack stays where it is. **Manual transfer** returns to ordinary stack selection. Closing the preview moves nothing. If stocks or the preset changed, reopen the buffer to review them again.
+3. Right-click inlet 2. Check the Bender and Wiremill cycle counts. With surplus stock, apply the saved **1 + 3** if needed. Approve the load separately. Collect one double steel plate and twelve fine copper wires under buffer 2.
+
+The same rule applies with the machines reversed. Keep the covered material together in one plain stack among the first two occupied slots, including a full stack. A split supply, a missing ingredient, a wrong selector or blocked output can prevent the offer. If both materials are already sufficient, go directly to the inlet. Match client and server builds.
 
 ## NET-002a
 

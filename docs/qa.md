@@ -1584,3 +1584,26 @@ The driver invoked the real controls in the running game. This measures the acti
 **Layout and limits.** RU at GUI scale 2, 854 × 480 and 640 × 480. Panels measured 404 × 220 and 306 × 220. The driver checked 270 text cases using the Minecraft font in RU, DE and EN with Unicode on and off. Full visual runs in DE and EN remain open. A deliberately invalidated client snapshot hid readings and blocked edits and calculation. A separate client-only layout probe exercised a long name, 64-bit counts, unknown readings and a busy CPU. The JUnit fixture separately checks the two-row 32 + 40 = 72 example. Neither fixture submits an order.
 
 **S4 and QA-001b stay open.** Real AE2 and GT processing used staged resources in an integrated world. Repeat with owner-sourced materials and power on a backed-up full GTNH 2.9.0 + GTNL copy after authorized login becomes available. See the [owner assessment](#qa-001b-owner-assessment-for-21-december-2026).
+
+## D00 M1s single material top-up
+
+21 December 2026 UTC · [fe2fd8b](https://github.com/Defou1ts/GT-Industrial-Evolution/commit/fe2fd8b05a4ba7026916e5c7e0ef7a3ba1adcd4e) · [Setup and controls](forge-integration.md#topping-up-one-material-from-a-saved-pair) · #15
+
+**Criterion.** With a saved Bender and Wiremill pair, supply two missing wires when the receiving chest already holds all the plates and the source has none. Require one explicit transfer and a separate load. Recheck the untouched stack before spending either material.
+
+The server matches the saved recipes against up to 27 source slots. A missing lane can use one plain stack among the first two occupied inlet slots. The stack stays outside the selectable source list with a transfer limit of zero. The offer reuses GT5's recipe, selector and outlet checks. The new preview tag 248 identifies the real source row, the covered machine, its single-machine forecast and the two cycle counts. Preset approval still sends only the eight-byte revision via action 9. Both sides require a matching build. No world or preset format change.
+
+**Matched repeat.** Copies of the same 74-file M1r dev save held the same preset and GT machines. For each run the test driver staged four single copper wires upstream, two plates and one wire at the inlet, plus 32,768 EU per machine. The starting view was the world with the pickaxe selected. Both routes included selecting the tool, opening buffer 1, approving the transfer, opening inlet 2 and approving the same 1 + 3 cycle load. Waiting for GT processing and a rejected replay probe are outside the action count. The saved preset and plant setup are one-time prerequisites.
+
+| RU integrated dev Survival | Extra action | Actions to accepted load | Approvals included |
+| --- | --- | ---: | ---: |
+| [7f1dab1 manual](images/m1s-before.png) | Halve the four wires | 6 | 2 |
+| [fe2fd8b preset](images/m1s-review.png) | None | 5 | 2 |
+
+**Dedicated validation.** The isolated GTNH 2.9.0 + GTNL 0.2.7 server ran from 08:47 to 08:51 UTC. With a fake owner and staged materials, BufferRouteSmoke exercised both missing-source directions, including a full 64-wire stack, and verified the covered stack remained physically untouched. Stale counts, duplicate stacks, a third slot, an NBT replacement, loss of edit rights, blocked outputs, malformed packets and replay failed safely. The machines remained unloaded. M1q and M1r still passed. The server stopped normally. Its 495-file backup matched after extraction. Five registry identities matched their chunks. There were 80 GTIE pass markers, no fatal entry and the same 44 error entries by source count as the M1r run. None was attributed to GTIE, GTNL or BetterQuesting.
+
+From the open buffer, the same order took four actions before and three after. Both 854 × 480 clients used the actual tool and ModularUI controls. The 640 × 480 [compact run](images/m1s-compact.png) also switched to manual selection and back without moving stock. These additional navigation checks are outside the matched comparison. GUI scale 2, 308 × 209 panel. Both new runs passed 78 width checks each in RU, DE and EN with Unicode on and off, including long names and 64-unit counts. Only RU was visually inspected.
+
+**Outcome.** In all three integrated runs, the transfer left two wires upstream, both machines idle and both energy balances unchanged. After separate approval the Bender spent 21,504 EU and the Wiremill spent 19,200 EU without a refill. The collector gained one double steel plate and twelve fine copper wires. All three stopped saves retained the same personal preset, 21 inventory stacks, twelve quest completions and 34 nodes across six networks. No loose items. All 74 files of the new backup matched after extraction. Each client logged 918 error entries including the known GT-ERR-01, with no fatal or GTIE, GTNL or BetterQuesting error.
+
+**Owner acceptance.** Last integrated run ended at 08:57 UTC. These are instrumented tests with supplied stock and power. The [21 December assessment](#qa-001b-owner-assessment-for-21-december-2026) still applies. Full dedicated startup passed again. No authorized owner connected. S4 still requires a full pack run with sourced materials and power.

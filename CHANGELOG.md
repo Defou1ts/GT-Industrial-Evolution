@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1s [supplies the missing material in a saved HV pair](docs/forge-integration.md#topping-up-one-material-from-a-saved-pair) even if the other ingredient exists only at the inlet. Check the two balances, approve one top-up and load the machines separately.
 - UX-01 separates [stock editing and ME order review](docs/forge-integration.md#d00-experimental-me-orders). Inspect held and incoming items, the exact shortfall, rounded quantities and how to unblock excluded rows before ordering. Single chests still work without a network.
 - M1r lets an upstream HV buffer [find both materials for a saved batch](docs/forge-integration.md#supplying-a-preset-with-two-different-materials). Review both shortfalls, approve one transfer and confirm the machine loads separately.
 - M1q lets the upstream HV buffer [find the shared material for your saved batch](docs/forge-integration.md#supplying-a-shared-batch-from-a-preset). Review the shortfall, approve the transfer and confirm loading at the inlet.
