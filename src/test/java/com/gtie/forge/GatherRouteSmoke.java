@@ -731,11 +731,24 @@ final class GatherRouteSmoke {
                     "local slot identity");
             }
             Selection order = machine < 0 ? option.preset
-                : option.sharedPool() ? Selection.shared(option.rows.get(0), firstGoal, secondGoal)
-                    : Selection.supply(option.rows.get(0), machine, firstGoal, option.held(), secondGoal);
+                : option.pairedLots()
+                    ? Selection.supply(option.rows.get(0), machine, firstGoal, option.rows.get(1), secondGoal)
+                    : option.sharedPool() ? Selection.shared(option.rows.get(0), firstGoal, secondGoal)
+                        : Selection.supply(option.rows.get(0), machine, firstGoal, option.held(), secondGoal);
             require(order != null && option.accepts(order) && copy.quoteFor(order) == option, "selected quote");
             copy.writeCombination(packet, 87, order);
             int action = packet.getUnsignedByte(1);
+            if (option.pairedLots() && machine >= 0) {
+                require(action == 7 && packet.writerIndex() == 15, "two groups by output");
+                for (int offset : new int[] { 10, 11, 12, 13, 14 }) {
+                    int previous = packet.getUnsignedByte(offset);
+                    packet.setByte(offset, offset == 13 ? 0 : 255);
+                    packet.readerIndex(0);
+                    require(page.request(BufferOffer.COMBINE, 87, packet) == null, "forged group, lane or target");
+                    packet.setByte(offset, previous);
+                }
+                packet.readerIndex(0);
+            }
             require(page.request(BufferOffer.COMBINE, 86, packet) == null, "mixed revision");
             packet.readerIndex(0);
             packet.setByte(0, copy.combinations.size());
@@ -765,6 +778,123 @@ final class GatherRouteSmoke {
                 && route.preview().combinations.size() == 1,
             "one local group");
         return route;
+    }
+
+    private BufferRoute localPair() {
+        BufferRoute route = BufferRoute.bind(owner, new Pos(owner.dimension, origin.x, origin.y, origin.z - 1), north);
+        require(
+            route != null && route.preview() != null
+                && !route.preview().combinations.isEmpty()
+                && route.preview().combinations.get(0)
+                    .pairedLots(),
+            "paired groups from one buffer");
+        return route;
+    }
+
+    private void checkLocalPair() {
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);
+        NBTTagCompound original = (NBTTagCompound) personal.copy();
+        try {
+            personal.removeTag(FabricationPreset.KEY);
+            east.setInventorySlotContents(0, null);
+            // The Wiremill ingredient comes first physically. The approved chest order is Bender first.
+            for (int i = 0; i < 4; i++) {
+                north.setInventorySlotContents(
+                    i,
+                    (i & 1) == 0 ? GTUtility.copyAmount(2, wires) : GTUtility.copyAmount(1, plates));
+            }
+            ItemStack spare = new ItemStack(net.minecraft.init.Items.stick, 2);
+            north.setInventorySlotContents(4, spare);
+            for (int i : new int[] { 1, 2 }) {
+                BufferRoute stale = localPair();
+                Selection choice = mixedRequest(stale.preview(), 0, 0, 1, 10);
+                ItemStack stack = north.getStackInSlot(i);
+                north.setInventorySlotContents(i, null);
+                require(!stale.confirm(choice), "changed ingredient");
+                north.setInventorySlotContents(i, stack);
+            }
+            BufferRoute filled = localPair();
+            Selection empty = mixedRequest(filled.preview(), 0, 0, 1, 10);
+            inlet.setInventorySlotContents(1, spare.copy());
+            require(!filled.confirm(empty) && count(inlet, null) == 2, "inlet no longer empty");
+            inlet.setInventorySlotContents(1, null);
+            BufferRoute denied = localPair();
+            Selection request = mixedRequest(denied.preview(), 0, 0, 1, 10);
+            north.setOwnerUuid(UUID.randomUUID());
+            try {
+                require(!denied.confirm(request), "paired access revoked");
+            } finally {
+                north.setOwnerUuid(owner.getUniqueID());
+            }
+            require(
+                count(north, wires) == 4 && count(north, plates) == 2
+                    && count(inlet, null) == 0
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "rejections preserve both groups");
+
+            BufferRoute route = localPair();
+            Selection order = mixedRequest(route.preview(), 0, 0, 1, 10);
+            require(
+                order.count == 2 && order.extra == 3
+                    && route.confirm(order)
+                    && !route.confirm(order)
+                    && !route.confirm(new Selection(route.preview().rows.get(0), 1))
+                    && count(north, wires) == 1
+                    && north.getStackInSlot(2).stackSize == 1
+                    && count(north, plates) == 0
+                    && north.getStackInSlot(4) == spare
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 3
+                    && bender.getStoredEU() == 0
+                    && mill.getStoredEU() == 0
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "both debits exactly once");
+
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            require(
+                pair.submit(
+                    pair.preview()
+                        .select(1, 3),
+                    true),
+                "save paired lots");
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            north.setInventorySlotContents(1, plates.copy());
+            BufferRoute removed = localPair();
+            Selection saved = mixedRequest(removed.preview(), 0, -1, 0, 0);
+            personal.removeTag(FabricationPreset.KEY);
+            require(
+                !removed.confirm(saved) && count(north, plates) == 2
+                    && count(north, wires) == 3
+                    && count(inlet, null) == 0
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "paired preset removed");
+            BufferRoute single = localPair();
+            require(
+                single.confirm(mixedRequest(single.preview(), 0, 0, 1, 12)) && count(north, null) == 2
+                    && north.getStackInSlot(4) == spare
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 3
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "one unsplit partner");
+        } finally {
+            owner.getEntityData()
+                .setTag(EntityPlayerMP.PERSISTED_NBT_TAG, original);
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            for (int i = 1; i <= 4; i++) north.setInventorySlotContents(i, null);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+        }
+        require(intact(), "paired fixture restored");
+        System.out.println(
+            "GTIE PASS: M1ad two materials, reverse order, split and single, stale, rights, preset, packet, replay");
     }
 
     private void checkLocalLots() {
@@ -1053,6 +1183,7 @@ final class GatherRouteSmoke {
         checkSharedPool();
         checkMixed();
         checkLocalLots();
+        checkLocalPair();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3

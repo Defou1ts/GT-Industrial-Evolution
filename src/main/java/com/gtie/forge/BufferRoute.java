@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import static gregtech.api.enums.MetaTileEntityIDs.CHEST_BUFFER_HV;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -183,8 +184,14 @@ final class BufferRoute {
         } else {
             FabricationPlan saved = primary.section.presetInputs();
             prepare(offer, saved);
-            for (BufferOffer option : offer.localLots(address())) {
-                if (prepare(option, saved)) offer.combinations.add(option);
+            List<BufferOffer> groups = offer.localLots(address());
+            for (BufferOffer option : groups) {
+                if (option.pool.b != null && prepare(option, saved)) offer.combinations.add(option);
+            }
+            BufferOffer pair = offer.localPair(groups, saved);
+            if (pair != null) {
+                if (pair.preset != null && pairedLoad(pair, pair.preset) == null) pair.preset = null;
+                offer.combinations.add(0, pair);
             }
         }
         page = offer;
@@ -374,7 +381,12 @@ final class BufferRoute {
             order.target(0),
             order.target(1),
             order == quote.preset);
-        if (quote.pool != null) {
+        if (quote.pairedLots()) {
+            List<Change> changes = new ArrayList<>();
+            if (!stageMaterial(quote.pool, order.count, a.to, changes)
+                || !stageMaterial(quote.secondPool, order.extra, quote.secondSlot(a, b), changes)
+                || !transfer(changes.toArray(new Change[0]))) return false;
+        } else if (quote.pool != null) {
             if (!collectOneMaterial(quote.pool, order)) return false;
         } else {
             Change firstCredit = order.count == 0 ? null : credit(primary, a, order.count, a.to);
@@ -390,11 +402,17 @@ final class BufferRoute {
             Row held = order.row.inletOnly() ? order.row : order.second;
             if (!unchanged(primary, held)) return false;
         }
-        if (pool.local() != (partner == null)) return false;
-        int total = order.total(), remaining = total;
-        if (total <= 0 || !primary.chest.isItemValidForSlot(pool.a.to, amount(pool.a.stack, total))) return false;
-        Change[] changes = new Change[pool.lots.size() + 1];
-        int used = 0, previous = -1;
+        List<Change> changes = new ArrayList<>();
+        return stageMaterial(pool, order.total(), pool.a.to, changes) && transfer(changes.toArray(new Change[0]));
+    }
+
+    // Stage only snapshots until all ingredients and both destination slots have passed validation.
+    private boolean stageMaterial(BufferOffer.Pool pool, int total, int target, List<Change> changes) {
+        if (pool.local() != (partner == null) || total <= 0
+            || target < 0
+            || !primary.chest.isItemValidForSlot(target, amount(pool.a.stack, total))) return false;
+        int remaining = total;
+        int previous = -1;
         for (Row row : pool.lots) {
             BufferRoute route = pool.local() || row == pool.a ? this : partner;
             if (pool.local() && row.from <= previous || !route.unchanged(route.primary, row)) return false;
@@ -402,12 +420,12 @@ final class BufferRoute {
             int take = Math.min(remaining, row.limit());
             if (take == 0) continue;
             if (!route.outlet.canExtractItem(row.from, amount(row.stack, take), route.primary.side)) return false;
-            changes[used++] = route.debit(row, take);
+            changes.add(route.debit(row, take));
             remaining -= take;
         }
         if (remaining != 0) return false;
-        changes[used++] = new Change(primary.chest, pool.a.to, amount(pool.a.stack, pool.a.stored + total));
-        return transfer(java.util.Arrays.copyOf(changes, used));
+        changes.add(new Change(primary.chest, target, amount(pool.a.stack, pool.a.stored + total)));
+        return true;
     }
 
     private boolean moveBoth(Selection order, Change one) {

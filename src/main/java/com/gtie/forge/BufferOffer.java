@@ -13,7 +13,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
-    private static final int LOCAL_LOTS = 241, MIXED = 242;
+    private static final int LOCAL_PAIR = 240, LOCAL_LOTS = 241, MIXED = 242;
     static final int COMBINE = 12;
     private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
@@ -43,7 +43,7 @@ final class BufferOffer {
             this.second = second;
             this.lots = lots;
             this.a = lots.get(0);
-            this.b = lots.get(1);
+            this.b = lots.size() > 1 ? lots.get(1) : null;
         }
 
         boolean local() {
@@ -66,7 +66,17 @@ final class BufferOffer {
         }
     }
 
-    Pool pool;
+    Pool pool, secondPool;
+
+    // Two distinct materials from one buffer. Their rows always follow the physical groups,
+    // even when the player reverses the assignment to machines.
+    boolean pairedLots() {
+        return secondPool != null;
+    }
+
+    Pool sourcePool(Row row) {
+        return pairedLots() && row == rows.get(1) ? secondPool : pool;
+    }
 
     boolean sharedPool() {
         return pool != null && singleStack;
@@ -121,13 +131,57 @@ final class BufferOffer {
                 grouped[j] = true;
                 largest = Math.max(largest, row.limit());
             }
-            if (lots.size() < 2) continue;
+            if (lots.size() < 2 && !emptyInlet) continue;
             BufferOffer option = combine(new Pool(source, null, lots));
-            // No extra mode when an individual stack already fills all the available space.
+            // A single stack can be the partner of a split material, never a separate mode.
             if (option.rows.get(0)
                 .limit() > largest) options.add(option);
+            else if (emptyInlet) {
+                Row best = largest(lots, sample);
+                BufferOffer single = combine(new Pool(source, null, java.util.Collections.singletonList(best)));
+                System.arraycopy(best.recipes, 0, single.rows.get(0).recipes, 0, 2);
+                options.add(single);
+            }
         }
         return options;
+    }
+
+    // Prefer the saved pair. Without one, only propose an unambiguous pair of materials.
+    BufferOffer localPair(List<BufferOffer> groups, FabricationPlan saved) {
+        if (!emptyInlet || branch != null) return null;
+        BufferOffer candidate = null;
+        boolean ambiguous = false;
+        for (BufferOffer a : groups) for (BufferOffer b : groups) {
+            if (a == b || a.pool.b == null && b.pool.b == null) continue;
+            Row first = a.rows.get(0), second = b.rows.get(0);
+            if (first.recipes[0] == null || second.recipes[1] == null) continue;
+            if (saved != null && first.matches(0, saved.lanes[0]) && second.matches(1, saved.lanes[1])) {
+                BufferOffer pair = pair(a, b);
+                if (pair.suggestPair(pair.rows.get(0), pair.rows.get(1), saved.lanes[0].cycles, saved.lanes[1].cycles))
+                    return pair;
+            }
+            if (candidate == null) candidate = pair(a, b);
+            else if (!candidate.includes(a.pool) || !candidate.includes(b.pool)) ambiguous = true;
+        }
+        return ambiguous ? null : candidate;
+    }
+
+    private boolean includes(Pool group) {
+        return pool == group || secondPool == group;
+    }
+
+    private BufferOffer pair(BufferOffer a, BufferOffer b) {
+        BufferOffer result = new BufferOffer(target, true);
+        result.pool = a.pool;
+        result.secondPool = b.pool;
+        // Keep a separate identity for quoteFor even when a group also offers a shared-input plan.
+        for (BufferOffer group : new BufferOffer[] { a, b }) {
+            Row src = group.rows.get(0);
+            Row row = new Row(src.from, src.to, src.stack, src.stored);
+            System.arraycopy(src.recipes, 0, row.recipes, 0, 2);
+            result.rows.add(row);
+        }
+        return result;
     }
 
     private BufferOffer combine(Row a, Row b) {
@@ -257,10 +311,10 @@ final class BufferOffer {
 
     // Rows from the two physical buffers may have the same slot number.
     boolean canGather(Row first, Row second, int machine) {
-        return gathering() && machine >= 0
+        boolean sources = pairedLots() ? first == rows.get(0) && second == rows.get(1)
+            : gathering() && rows.contains(first) && branchRows.contains(second);
+        return sources && machine >= 0
             && machine < 2
-            && rows.contains(first)
-            && branchRows.contains(second)
             && secondSlot(first, second) >= 0
             && first.recipes[machine] != null
             && second.recipes[1 - machine] != null;
@@ -513,6 +567,10 @@ final class BufferOffer {
 
     boolean accepts(Selection choice) {
         if (sharedPool() && !choice.shared()) return false;
+        if (pairedLots()) return choice.joint() && canGather(choice.row, choice.second, choice.machine)
+            && choice.count > 0
+            && choice.extra > 0
+            && fitsJoint(choice);
         if (pool != null && !singleStack && (!choice.joint() || choice.row.inletOnly() == choice.second.inletOnly()))
             return false;
         if (choice.joint()) {
@@ -544,7 +602,15 @@ final class BufferOffer {
         packet.writeByte(combinations.indexOf(option));
         if (choice == option.preset) packet.writeByte(9)
             .writeLong(revision);
-        else {
+        else if (option.pairedLots()) {
+            packet.writeByte(7)
+                .writeLong(revision)
+                .writeByte(0)
+                .writeByte(choice.machine)
+                .writeByte(choice.wanted)
+                .writeByte(1)
+                .writeByte(choice.otherWanted);
+        } else {
             packet.writeByte(option.sharedPool() ? 8 : 10)
                 .writeLong(revision)
                 .writeByte(0);
@@ -558,11 +624,11 @@ final class BufferOffer {
         if (id == COMBINE) {
             if (combinations.isEmpty() || packet.readableBytes() < 10) return null;
             int index = packet.readUnsignedByte(), action = packet.readUnsignedByte();
-            if (index >= combinations.size() || action != 8 && action != 9 && action != 10) return null;
+            if (index >= combinations.size() || action != 7 && action != 8 && action != 9 && action != 10) return null;
             return combinations.get(index)
                 .request(action, revision, packet);
         }
-        if (pool != null && id != 9 && id != (singleStack ? 8 : 10)) return null;
+        if (pool != null && id != 9 && id != (pairedLots() ? 7 : singleStack ? 8 : 10)) return null;
         // Only the server's quoted preset can be approved, once, for this revision.
         if (id == 9)
             return preset != null && packet.readableBytes() == 8 && packet.readLong() == revision && accepts(preset)
@@ -708,6 +774,15 @@ final class BufferOffer {
         if (local) {
             packet.writeByte(combinations.size());
             for (BufferOffer option : combinations) {
+                if (option.pairedLots()) {
+                    packet.writeByte(LOCAL_PAIR)
+                        .writeByte(rows.indexOf(option.pool.a))
+                        .writeByte(rows.indexOf(option.secondPool.a));
+                    for (Row row : option.rows) writeRecipes(packet, row);
+                    packet.writeByte(option.preset == null ? 0 : option.preset.cycles(0))
+                        .writeByte(option.preset == null ? 0 : option.preset.cycles(1));
+                    continue;
+                }
                 packet.writeByte(rows.indexOf(option.pool.a))
                     .writeByte(option.sharedPool() ? SHARED_POOL : POOLED);
                 option.writePoolRecipes(packet);
@@ -768,7 +843,10 @@ final class BufferOffer {
         for (Row row : options) {
             for (int i = 0; i < 2; i++) {
                 int flag = packet.readUnsignedByte();
-                if (flag == 0) continue;
+                if (flag == 0) {
+                    row.recipes[i] = null;
+                    continue;
+                }
                 if (flag != 1) return false;
                 FabricationPlan plan = readRecipe(packet, i, outlets);
                 if (plan == null || plan.slot(i) != row.to
@@ -839,10 +917,38 @@ final class BufferOffer {
         return readPoolRecipes(packet, page, shared) && !packet.isReadable() ? page : null;
     }
 
+    private boolean readLocalPair(PacketBuffer packet, List<BufferOffer> groups) {
+        int first = packet.readUnsignedByte(), second = packet.readUnsignedByte();
+        if (first >= rows.size() || second >= rows.size() || first == second) return false;
+        BufferOffer a = null, b = null;
+        for (BufferOffer group : groups) {
+            if (group.pool.a == rows.get(first)) a = group;
+            if (group.pool.a == rows.get(second)) b = group;
+        }
+        if (a == null || b == null || a.pool.b == null && b.pool.b == null) return false;
+        BufferOffer option = pair(a, b);
+        Row bend = option.rows.get(0), wire = option.rows.get(1);
+        if (bend.to != 0 || wire.to != 0
+            || bend.stored != 0
+            || wire.stored != 0
+            || !option.readRecipes(packet, option.rows, true)
+            || !option.canGather(bend, wire, 0)) return false;
+        int left = packet.readUnsignedByte(), right = packet.readUnsignedByte();
+        if ((left != 0 || right != 0) && !option.suggestPair(bend, wire, left, right)) return false;
+        combinations.add(option);
+        return true;
+    }
+
     private boolean readLocal(PacketBuffer packet, Pos source) {
         int count = packet.readUnsignedByte();
-        if (count < 1 || count > rows.size() / 2) return false;
+        if (count < 1 || count > rows.size() / 2 + 1) return false;
         List<BufferOffer> options = localLots(source);
+        if (packet.getUnsignedByte(packet.readerIndex()) == LOCAL_PAIR) {
+            packet.readUnsignedByte();
+            if (!emptyInlet || !readLocalPair(packet, options)) return false;
+            count--;
+        }
+        options.removeIf(group -> group.pool.b == null);
         int next = 0;
         for (int i = 0; i < count; i++) {
             int index = packet.readUnsignedByte(), kind = packet.readUnsignedByte();

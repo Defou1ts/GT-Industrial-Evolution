@@ -74,7 +74,7 @@ public final class FabricationPlanTest {
     public void localLotsRejectMissingRowsAndNestedSourceHeaders() {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {
-            for (int nested : new int[] { 0, 1, 241, 242, 243, 244, 254, 255 }) {
+            for (int nested : new int[] { 0, 1, 240, 241, 242, 243, 244, 254, 255 }) {
                 packet.clear();
                 packet.writeInt(4)
                     .writeInt(64)

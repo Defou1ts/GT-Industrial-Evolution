@@ -22,7 +22,7 @@ import com.gtie.forge.BufferOffer.Selection;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Two output targets with a covered ingredient or two separate source buffers. */
+/** Two output targets supplied from the inlet and one or two physical buffers. */
 @SideOnly(Side.CLIENT)
 final class InletReview extends ParentWidget<InletReview> {
 
@@ -31,12 +31,14 @@ final class InletReview extends ParentWidget<InletReview> {
     private final TextFieldWidget[] goals = { BufferRouteView.goalField(), BufferRouteView.goalField() };
     private Selection order;
     private boolean editing;
-    private int lotIndex;
+    private final int[] lotIndex = new int[2];
     boolean open;
 
     InletReview(BufferOffer page, BufferRouteUI.Sync sync) {
         this.page = page;
-        if (page.usesInletStock() || (page.gathering() || page.sharedPool()) && page.preset != null) showPreset();
+        if (page.usesInletStock()
+            || (page.gathering() || page.sharedPool() || page.pairedLots()) && page.preset != null) showPreset();
+        else if (page.pairedLots()) begin(page.rows.get(0), page.rows.get(1));
         else if (page.sharedPool()) {
             order = Selection.shared(page.rows.get(0), 0, 0);
             editing = open = true;
@@ -68,7 +70,7 @@ final class InletReview extends ParentWidget<InletReview> {
                     .size(96, 20));
         // Reviewing, changing lanes and sending must never share the same click position.
         child(button(() -> tr("review"), () -> editing && ready(), () -> true, () -> {
-            lotIndex = 0;
+            lotIndex[0] = lotIndex[1] = 0;
             editing = false;
             return true;
         }).pos(110, 149)
@@ -92,20 +94,22 @@ final class InletReview extends ParentWidget<InletReview> {
                     .setEnabledIf(w -> !editing));
         for (int i = 0; i < 2; i++) {
             final int lane = i;
-            if (page.pool != null && page.pool.lots.size() > 2) {
-                int count = page.pool.lots.size();
+            if (page.pool != null
+                && (page.pool.lots.size() > 2 || page.pairedLots() && page.secondPool.lots.size() > 2)) {
                 child(
                     button(
-                        () -> EnumChatFormatting
-                            .getTextWithoutFormattingCodes(I18n.format("gtie.route.next", lotIndex + 1, count)),
+                        () -> EnumChatFormatting.getTextWithoutFormattingCodes(
+                            I18n.format("gtie.route.next", lotIndex[lane] + 1, lotCount(lane))),
                         () -> true,
                         () -> false,
                         () -> {
-                            lotIndex = (lotIndex + 1) % count;
+                            lotIndex[lane] = (lotIndex[lane] + 1) % lotCount(lane);
                             return true;
                         }).pos(204, 54 + i * 60)
                             .size(91, 20)
-                            .setEnabledIf(w -> !editing && (page.sharedPool() ? lane == 1 : !row(lane).inletOnly())));
+                            .setEnabledIf(
+                                w -> !editing && lotCount(lane) > 2
+                                    && (page.sharedPool() ? lane == 1 : !row(lane).inletOnly())));
             }
             child(
                 new Widget<>().pos(8, 24 + i * 60)
@@ -133,12 +137,17 @@ final class InletReview extends ParentWidget<InletReview> {
         }
     }
 
+    private int lotCount(int lane) {
+        return page.sourcePool(row(lane)).lots.size();
+    }
+
     private static String plain(String key) {
         return EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format(key));
     }
 
     void showPreset() {
         order = page.preset;
+        lotIndex[0] = lotIndex[1] = 0;
         editing = false;
         open = true;
     }
@@ -146,7 +155,8 @@ final class InletReview extends ParentWidget<InletReview> {
     private void editPreset() {
         Selection saved = page.preset;
         int machine = saved.row.inletOnly() ? 1 : 0;
-        if (page.sharedPool()) editing = true;
+        if (page.pairedLots()) assign(saved.row, saved.second, saved.machine);
+        else if (page.sharedPool()) editing = true;
         else assign(page.rows.get(0), page.held(), machine);
         for (int i = 0; i < 2; i++) {
             String value = Integer.toString(saved.target(i));
@@ -165,7 +175,7 @@ final class InletReview extends ParentWidget<InletReview> {
     }
 
     private boolean canSwap() {
-        return page.gathering() ? page.canGather(order.row, order.second, 1 - order.machine)
+        return page.gathering() || page.pairedLots() ? page.canGather(order.row, order.second, 1 - order.machine)
             : page.canUseHeld(order.row, 1 - order.machine);
     }
 
@@ -304,13 +314,17 @@ final class InletReview extends ParentWidget<InletReview> {
             alignRight(row.stored + " / " + (row.stored + order.count), 295, y + 37, ACTION);
         } else if (page.pool != null && !row.inletOnly()) {
             if (page.sharedPool()) move = order.count;
-            if (page.pool.lots.size() > 2) {
-                lot(page.pool.first, page.pool.lots.get(lotIndex), page.pool.debit(lotIndex, move), y + 3);
+            BufferOffer.Pool pool = page.sourcePool(row);
+            if (pool.lots.size() > 2) {
+                int index = lotIndex[lane];
+                lot(pool.first, pool.lots.get(index), pool.debit(index, move), y + 3);
             } else {
-                int first = page.pool.firstDebit(move);
-                lot(page.pool.first, page.pool.a, first, y + 3);
-                drawRect(204, y + 26, 91, 1, RULE);
-                lot(page.pool.second, page.pool.b, move - first, y + 30);
+                int first = pool.firstDebit(move);
+                lot(pool.first, pool.a, first, y + 3);
+                if (pool.b != null) {
+                    drawRect(204, y + 26, 91, 1, RULE);
+                    lot(pool.second, pool.b, move - first, y + 30);
+                }
             }
         } else {
             text(
