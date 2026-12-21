@@ -172,12 +172,13 @@ final class BufferSplitView {
             .size(308, 209)
             .setEnabledIf(w -> combined < 0);
         root.child(ordinary);
+        // Leave the bottom-left corner clear for both NEI controls at 320 x 240.
         root.child(Scada.button(() -> I18n.format("gtie.gather.distinct"), () -> combined >= 0, () -> false, () -> {
             combined = -1;
             return true;
         })
-            .pos(8, 210)
-            .size(144, 19));
+            .pos(44, 210)
+            .size(108, 19));
         root.child(
             Scada.button(
                 () -> I18n.format("gtie.gather.combine")
