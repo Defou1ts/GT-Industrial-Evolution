@@ -74,7 +74,7 @@ final class FabricationPlan {
     private static final int SUPPLY = 141, DIRECT_SUPPLY = 142, REVERSE_SUPPLY = 143;
     private static final int TOP_UP = 144, DIRECT_TOP_UP = 145, REVERSE_TOP_UP = 146;
     private static final int SINGLE_TOP_UP = 147, SHARED_TOP_UP = 148;
-    private static final int SHARED_SUPPLY = 149, STOCK_TOTALS = 150;
+    private static final int SHARED_SUPPLY = 149, STOCK_TOTALS = 150, REPEAT_TOTALS = 151;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -85,6 +85,8 @@ final class FabricationPlan {
     SupplyPlan supply;
     // Input page holds the observed stock. A selected top-up carries the two requested totals.
     SupplyPlan stock;
+    // Display hint only. Never copied to orders or used as authorization.
+    int[] previousTotals;
 
     boolean distinctProducts() {
         return section() && single < 0 && !lanes[0].forecast.isItemEqual(lanes[1].forecast);
@@ -314,7 +316,7 @@ final class FabricationPlan {
             .writeInt(pos.y)
             .writeInt(pos.z);
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
-        if (stock != null) buf.writeByte(STOCK_TOTALS);
+        if (stock != null) buf.writeByte(previousTotals == null ? STOCK_TOTALS : REPEAT_TOTALS);
         FabricationPlan goals = goalRoute();
         if (splitSupply()) buf.writeByte(SHARED_SUPPLY);
         else if (supply != null && supply.active >= 0) {
@@ -335,7 +337,11 @@ final class FabricationPlan {
         else if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
-        if (stock != null) stock.writeStock(buf);
+        if (stock != null) {
+            stock.writeStock(buf);
+            if (previousTotals != null) buf.writeByte(previousTotals[0])
+                .writeByte(previousTotals[1]);
+        }
         FabricationPlan source = goals == null ? this : goals;
         if (single >= 0 && goals != null && goals.supply == null) buf.writeByte(goals.slot(single))
             .writeByte(goals.target(single));
@@ -369,7 +375,8 @@ final class FabricationPlan {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
-            boolean totals = tag == STOCK_TOTALS;
+            boolean repeat = tag == REPEAT_TOTALS;
+            boolean totals = tag == STOCK_TOTALS || repeat;
             if (totals) {
                 buf.readByte();
                 tag = buf.getUnsignedByte(buf.readerIndex());
@@ -414,6 +421,11 @@ final class FabricationPlan {
             if (totals) {
                 plan.stock = SupplyPlan.readStock(buf, plan);
                 if (plan.stock == null) return null;
+                if (repeat) {
+                    int bend = buf.readUnsignedByte(), wire = buf.readUnsignedByte();
+                    if (bend < 1 || bend > 64 || wire < 1 || wire > 64) return null;
+                    plan.previousTotals = new int[] { bend, wire };
+                }
             }
             if (singleGoal) {
                 int slot = buf.readUnsignedByte();

@@ -7,6 +7,8 @@ import static gregtech.api.recipe.RecipeMaps.benderRecipes;
 import static gregtech.api.recipe.RecipeMaps.wiremillRecipes;
 
 import java.lang.ref.WeakReference;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
@@ -44,13 +46,64 @@ final class FabricationPair {
     private BufferRoute supplyRoute;
     private FabricationPlan proposedRoute, proposedLoad, stockPage;
 
-    // A short-lived receipt for one actual top-up. Keep only a quote and weak session references.
-    static final class Transfer {
+    // No world or player is retained by a session hint. Replacing any part invalidates the match.
+    private static final class Station {
 
         private final WeakReference<EntityPlayer> owner;
         private final WeakReference<TileEntityChest> inlet;
         private final WeakReference<MTEBasicMachineWithRecipe> bend, wire;
         private final WeakReference<BaseMetaTileEntity> outlet;
+
+        Station(FabricationPair section) {
+            owner = new WeakReference<>(section.owner);
+            inlet = new WeakReference<>(section.buffer);
+            bend = new WeakReference<>(section.machines[0]);
+            wire = new WeakReference<>(section.machines[1]);
+            outlet = new WeakReference<>(section.outlet.host);
+        }
+
+        boolean matches(FabricationPair section) {
+            return section.outlet != null && section.owner == owner.get()
+                && section.buffer == inlet.get()
+                && section.outlet.host == outlet.get()
+                && section.machines[0] == bend.get()
+                && section.machines[1] == wire.get();
+        }
+    }
+
+    // Only the last accepted pair of totals. Recompute availability, stock and costs on every opening.
+    private static final Map<EntityPlayer, LastTotals> RECENT = new WeakHashMap<>();
+
+    static void clearTotals() {
+        RECENT.clear();
+    }
+
+    private static final class LastTotals {
+
+        private final Station station;
+        private final WeakReference<TileEntityChest> recipient;
+        private final Lane bend, wire;
+        private final int[] goals;
+
+        LastTotals(FabricationPair section, SupplyPlan accepted) {
+            station = new Station(section);
+            recipient = new WeakReference<>(section.supplyRoute.receivingChest());
+            bend = section.stockPage.lanes[0].withCycles(1);
+            wire = section.stockPage.lanes[1].withCycles(1);
+            goals = accepted.required.clone();
+        }
+
+        void suggest(FabricationPair section, FabricationPlan page) {
+            if (station.matches(section) && recipient.get() == section.supplyRoute.receivingChest()
+                && bend.same(page.lanes[0].withCycles(1))
+                && wire.same(page.lanes[1].withCycles(1))) page.previousTotals = goals.clone();
+        }
+    }
+
+    // A short-lived receipt for one actual top-up. Keep only a quote and weak session references.
+    static final class Transfer {
+
+        private final Station station;
         private final int slot, bendTarget, wireTarget;
         private final long tick;
         private final FabricationPlan load;
@@ -64,11 +117,7 @@ final class FabricationPair {
             this.wireTarget = wireTarget;
             tick = section.world.getTotalWorldTime();
             slot = section.slot;
-            owner = new WeakReference<>(section.owner);
-            inlet = new WeakReference<>(section.buffer);
-            bend = new WeakReference<>(section.machines[0]);
-            wire = new WeakReference<>(section.machines[1]);
-            outlet = new WeakReference<>(section.outlet.host);
+            station = new Station(section);
         }
 
         static boolean current(long age) {
@@ -76,14 +125,9 @@ final class FabricationPair {
         }
 
         private void suggest(FabricationPair section, FabricationPlan page) {
-            if (page == null || section.outlet == null
-                || !current(section.world.getTotalWorldTime() - tick)
-                || section.owner != owner.get()
+            if (page == null || !station.matches(section)
                 || section.slot != slot
-                || section.buffer != inlet.get()
-                || section.outlet.host != outlet.get()
-                || section.machines[0] != bend.get()
-                || section.machines[1] != wire.get()) return;
+                || !current(section.world.getTotalWorldTime() - tick)) return;
             if (load.shared()) {
                 if (page.permits(load)) page.suggest(bendTarget, wireTarget);
             } else if (fromPreset) {
@@ -121,6 +165,8 @@ final class FabricationPair {
                 if (page.stock != null) {
                     stockPage = page;
                     supplyRoute = candidate;
+                    LastTotals last = RECENT.get(owner);
+                    if (last != null) last.suggest(this, page);
                 }
                 return page;
             }
@@ -491,14 +537,21 @@ final class FabricationPair {
                         return false;
                 }
             }
-            if (saveOnly) return FabricationPreset.save(owner, shown, ports);
+            if (saveOnly) {
+                if (!FabricationPreset.save(owner, shown, ports)) return false;
+                RECENT.remove(owner);
+                return true;
+            }
+            LastTotals next = shown.stock == null ? null : new LastTotals(this, shown.stock);
             buffer.markDirty();
             for (int i = 0; i < 2; i++) if (shown.includes(i)) hosts[i].markDirty();
             boolean complete = false;
             try {
                 move(shown, true);
-                complete = matches(shown);
-                return complete;
+                if (!matches(shown)) return false;
+                if (next != null) RECENT.put(owner, next);
+                complete = true;
+                return true;
             } finally {
                 if (!complete) move(shown, false);
             }

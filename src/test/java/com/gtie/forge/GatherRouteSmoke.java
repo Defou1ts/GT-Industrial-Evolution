@@ -1264,6 +1264,8 @@ final class GatherRouteSmoke {
                     "local stock");
                 if (test == 0) checkTotalsPacket(page);
                 boolean only = test == 7;
+                if (only) checkRepeatPacket(page);
+                else require(page.previousTotals == null, "rejected loads cannot seed a repeat");
                 FabricationPlan load = page.stock.topUp(page, only ? 1 : 3, only ? 3 : 4);
                 require(
                     load.inputs() == (only ? 1 : 4) && load.lanes[1].forecast.stackSize == (only ? 2 : 4),
@@ -1294,6 +1296,7 @@ final class GatherRouteSmoke {
                     draw.setInventorySlotContents(draw.getInputSlot(), null);
                 }
             }
+            checkRepeat(pos, chest, steel, wires, root, preset);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
             chest.setInventorySlotContents(0, oldCopper);
@@ -1302,6 +1305,84 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(0, oldPlate);
         }
         System.out.println("GTIE PASS: M1ai totals 3/4 and 1/3, two feeds, stale, denied, preset, packet and replay");
+    }
+
+    private void checkRepeatPacket(FabricationPlan page) {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int end = buf.writerIndex();
+            FabricationPlan decoded = FabricationPlan.read(buf, owner.dimension);
+            require(
+                decoded != null && decoded.previousTotals[0] == 3
+                    && decoded.previousTotals[1] == 4
+                    && decoded.stock.same(page.stock),
+                "last confirmed goals");
+            buf.setIndex(0, end - 1);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "truncated repeat");
+            buf.setIndex(0, end);
+            buf.setByte(end - 1, 65);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "oversize repeat");
+            buf.readerIndex(0);
+            buf.setShort(end - 2, 4);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "zero repeat");
+        } finally {
+            buf.release();
+        }
+    }
+
+    private void checkRepeat(Pos pos, TileEntityChest chest, ItemStack steel, ItemStack wires, NBTTagCompound root,
+        NBTTagCompound preset) {
+        ItemStack copper = chest.getStackInSlot(0)
+            .copy();
+        ToolSmoke.Tester fresh = new ToolSmoke.Tester((WorldServer) owner.worldObj, owner.getGameProfile());
+        fresh.setPosition(owner.posX, owner.posY, owner.posZ);
+        FabricationPlan blank = FabricationPair.bind(fresh, pos, chest)
+            .openingPreview();
+        require(blank.stock != null && blank.previousTotals == null, "same profile in a fresh session");
+        FabricationPair source = FabricationPair.bind(owner, pos, chest);
+        FabricationPlan page = source.openingPreview();
+        require(page.previousTotals[0] == 1 && page.previousTotals[1] == 3, "edited totals replaced the last pair");
+        FabricationPlan edited = page.stock.topUp(page, 3, 4);
+        north.setInventorySlotContents(0, GTUtility.copyAmount(3, wires));
+        require(!source.confirm(edited) && count(chest, copper) == 5, "stale edits leave input intact");
+        page = FabricationPair.bind(owner, pos, chest)
+            .openingPreview();
+        require(
+            page.previousTotals[0] == 1 && page.previousTotals[1] == 3 && page.stock.topUp(page, 1, 3) == null,
+            "covered totals, rejected edit not remembered");
+        north.setInventorySlotContents(0, null);
+        source = FabricationPair.bind(owner, pos, chest);
+        page = source.openingPreview();
+        FabricationPlan more = page.stock.topUp(page, page.previousTotals[0], page.previousTotals[1]);
+        require(more.single == 1 && more.inputs() == 2 && more.lanes[1].forecast.stackSize == 4, "fresh withdrawal");
+        bender.setOwnerUuid(UUID.randomUUID());
+        try {
+            require(!source.confirm(more) && count(chest, copper) == 5, "repeat lost access");
+        } finally {
+            bender.setOwnerUuid(owner.getUniqueID());
+        }
+        root.setTag(FabricationPreset.KEY, preset.copy());
+        require(
+            FabricationPair.bind(owner, pos, chest)
+                .openingPreview().previousTotals == null,
+            "preset wins");
+        root.removeTag(FabricationPreset.KEY);
+        inlet.setInventorySlotContents(0, null);
+        chest.setInventorySlotContents(0, steel.copy());
+        chest.setInventorySlotContents(1, copper);
+        page = FabricationPair.bind(owner, pos, chest)
+            .openingPreview();
+        require(page.stock != null && page.previousTotals == null, "different input and product");
+        chest.setInventorySlotContents(0, copper);
+        chest.setInventorySlotContents(1, null);
+        FabricationPair.clearTotals();
+        require(
+            FabricationPair.bind(owner, pos, chest)
+                .openingPreview().previousTotals == null,
+            "session cleanup");
+        System.out
+            .println("GTIE PASS: M1aj repeat, held, withdrawal, stale, access, recipe, preset, packet and session");
     }
 
     private void checkTotalsPacket(FabricationPlan page) {

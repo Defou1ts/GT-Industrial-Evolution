@@ -101,6 +101,7 @@ final class FabricationUI implements UIFactory<GuiData> {
     }
 
     void clear() {
+        FabricationPair.clearTotals();
         transfers.clear();
         pending.clear();
     }

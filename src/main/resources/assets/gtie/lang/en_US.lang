@@ -136,6 +136,7 @@ gtie.pair.unavailable=Point both HV outputs at the single chest. Turn off auto-o
 gtie.pair.setup=Check the first two stacks, selectors, ownership and idle HV machines. Enable both auto-outputs towards the shared HV chest buffer. Leave room and point its output down.
 gtie.pair.transferred=After transfer  ·  slot %s  ·  %s items for both machines
 gtie.pair.shared=HV   /   One stack in slot %s   ·   %s items for both machines
+gtie.batch.previousTotals=Last targets
 gtie.batch.totals=Stock targets
 gtie.batch.totalTarget=Target stock
 gtie.batch.cyclesMode=By cycles

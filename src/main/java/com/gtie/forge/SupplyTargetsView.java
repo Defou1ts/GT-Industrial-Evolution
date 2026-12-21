@@ -31,6 +31,8 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
 
     SupplyTargetsView(FabricationPlan page, FabricationUI.Sync sync) {
         this.page = page;
+        int[] previous = page.previousTotals;
+        if (previous != null) review = page.stock.topUp(page, previous[0], previous[1]);
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> !manual);
         for (int i = 0; i < 2; i++) {
@@ -38,7 +40,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
             int y = 29 + i * FabricationUI.ROW_HEIGHT;
             fields[i] = new TextFieldWidget().setMaxLength(6)
                 .setPattern(Pattern.compile("[0-9]*"))
-                .value(new StringValue(""));
+                .value(new StringValue(previous == null ? "" : Integer.toString(previous[i])));
             fields[i].setTextColor(TEXT);
             child(
                 fields[i].pos(249, y + 17)
@@ -107,6 +109,12 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         return page.stock.buffered[i] + page.stock.held[i];
     }
 
+    private void showPrevious(int first, int second) {
+        int[] previous = page.previousTotals;
+        if (previous != null && first == previous[0] && second == previous[1])
+            alignRight(tr("previousTotals"), 274, 9, INCOMING);
+    }
+
     private void editRow(int i, int y, int goal) {
         int stock = held(i);
         String count = Integer.toString(stock);
@@ -136,6 +144,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         if (review == null) {
             calculate();
             text(tr("totals"), 8, 9, TEXT);
+            showPrevious(bend, wire);
             editRow(0, 29, bend);
             editRow(1, 29 + FabricationUI.ROW_HEIGHT, wire);
             String hint = bend == 0 || wire == 0 ? "enterTotals"
@@ -151,6 +160,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
                 page.remaining(0, false).stackSize)
             : tr("reviewTotals");
         text(header, 8, 9, TEXT);
+        showPrevious(review.stock.required[0], review.stock.required[1]);
         for (int i = 0; i < 2; i++)
             BatchReview.supplyLine(page, i, 29 + i * FabricationUI.ROW_HEIGHT, review.lanes[i], review.stock);
         if (page.shared()) text(tr("remaining", page.remaining(0, false).stackSize - review.inputs()), 8, 169, GOOD);

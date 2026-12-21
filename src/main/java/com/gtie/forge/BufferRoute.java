@@ -113,6 +113,10 @@ final class BufferRoute {
         return measure(route, new SupplyPlan(primary.pos));
     }
 
+    TileEntityChest receivingChest() {
+        return primary.chest;
+    }
+
     boolean unchangedStock(FabricationPlan route) {
         BufferRoute live = bind(owner, address(), outlet);
         return live != null && live.primary.chest == primary.chest
