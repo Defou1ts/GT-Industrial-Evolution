@@ -298,7 +298,18 @@ M1af uses the [same two HV sections and saved pair](#producing-the-missing-ingre
 3. Check the destination, the two plates already available and the idle Bender. The Wiremill needs two copper ingots to make four wires, one more than requested. Approve the Wiremill once. Both steel ingots stay in A. The secondary button opens the regular two-machine editor if you want to produce both materials instead.
 4. Transfer from buffer A and load at C separately. If either stock changes before the first approval, reopen the review. When the wires are already covered, the same tool can load only the Bender.
 
-Both GT machines must still form a valid pair for this inlet shortcut. If only one raw material is present, use the tool directly on the corresponding machine. With both goals covered, no more production is suggested. Matching builds are required.
+Both GT machines must still form a valid pair for this inlet shortcut. For one raw material see the next section. With both goals covered, no more production is suggested. Matching builds are required.
+
+### Producing from one stack at the HV inlet
+
+M1ag uses the [same two sections and personal preset](#producing-the-missing-ingredients-of-a-saved-hv-pair). You can leave out the raw material for a product already in stock. Keep both machines installed and accessible.
+
+1. Save one bending and three drawing cycles at C. For the repeat, keep one steel plate in C and another in buffer A. Empty both locations of copper wires.
+2. Put **only four copper ingots** in inlet A. Right-click the center of its lid with the unbound LV Configuration Tool. The top row counts steel plates, even though a Bender fed with copper could make copper plates.
+3. Check the destination, two plates on hand and three missing wires. Confirm two cycles in the Wiremill. It uses two ingots and makes four single wires. Two ingots stay in A. The Bender stays idle.
+4. Approve the transfer at buffer A and the downstream load at C separately. Keep the extra wire for a future job.
+
+The reverse also works. With enough wire, one plate missing and just one steel ingot, the review offers one Bender cycle. When the stack can run both machines, the secondary button opens the manual split editor. You can always use the tool directly on a machine for an independent load. A changed quote requires fresh review. Use matching builds.
 
 ### Reusing a pair of HV recipes
 

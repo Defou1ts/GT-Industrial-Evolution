@@ -1430,16 +1430,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1af · 21 December 2026 UTC
 
 - [M1af](qa.md#d00-m1af-one-producer-for-a-saved-hv-pair) complete under #15 on 1042fa9. A covered ingredient now leaves its producer idle. [Before](images/m1af-before.png) and [after](images/m1af-after.png) from the same world view took 5 → 3 actions, including one confirmation each. Transfer and downstream processing remain separate. Match builds for tags 144–146 and command 5. Saves unchanged.
+- Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 74 tests, both JAR inspections and two GUI sizes passed. On 9f451cb all three push and all three PR checks passed.
+
+## M1ag · 21 December 2026 UTC
+
+- [M1ag](qa.md#d00-m1ag-one-raw-stack-for-a-saved-hv-pair) complete under #15 on 1edc3fb. Load a single raw material at A for the missing product of a saved pair. [RU demo](images/m1ag.mp4). [Before](images/m1ag-before.png) and [after](images/m1ag-after.png) took 4 → 3 actions, including one confirmation each. Transfer and downstream loading remain separate. Match builds for tags 147–148. Saves unchanged.
 - Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 74 tests, both JAR inspections and two GUI sizes passed. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 UTC
 
-- **Partial.** [Last game checks](qa.md#d00-m1af-one-producer-for-a-saved-hv-pair) at 18:57 UTC on 1042fa9. Full GTNH 2.9.0 with GTNL 0.2.7 dedicated passed 93 checks with a fake owner. Reduced RU clients with staged stock and power used 3,200 EU for four wires or 5,376 EU for a plate. Restored 485 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
-- **High risk.** [Owner acceptance](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java Edition profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, MV setup and readings, power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
+- **Partial.** [Last game checks](qa.md#d00-m1ag-one-raw-stack-for-a-saved-hv-pair) at 19:52 UTC on 1edc3fb. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 94 checks with a fake owner. Reduced RU clients with supplied resources used 3,200 EU for four wires or 5,376 EU for a plate. Restored 499 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **High risk.** [Owner acceptance](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism still lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, links, readings and power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check the latest push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, a backed-up copy and sourced stock and power. Otherwise take M1ag under #15. When one preset ingredient is covered and the only input at A makes the other, calculate and confirm the missing batch without requiring spare raw material for the idle lane. Reject ambiguous matches and changed stock. Keep manual controls, [Industrial SCADA](ui-design-system-1.0.md), separate approvals and all QA-001b gates.
+Check the latest push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, a verified backup and sourced materials and power. Otherwise take M1ah under #15. Where both missing ingredients can be produced from one shared input, quote a split for both shortages within the actual stack and buffer limits. Reject insufficient stock and stale quotes. Keep [Industrial SCADA](ui-design-system-1.0.md), explicit approvals and QA-001b.
 
 ## Batched QA queue
 
