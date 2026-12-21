@@ -113,6 +113,112 @@ final class BufferRouteSmoke {
         return Selection.shared(wires(route).row, 3, 10);
     }
 
+    private FabricationPlan opening(FabricationPair.Transfer transfer) {
+        FabricationPair pair = pair((TileEntity) inlet);
+        pair.transfer = transfer;
+        return pair.openingPreview();
+    }
+
+    private void checkTransferPreview(ItemStack wire) {
+        ToolSmoke.Tester rejoined = new ToolSmoke.Tester((WorldServer) owner.worldObj, owner.getGameProfile());
+        rejoined.setPosition(owner.posX, owner.posY, owner.posZ);
+        require(FabricationUI.INSTANCE.takeTransfer(rejoined) == null, "no receipt on another session");
+        FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+        require(receipt != null && FabricationUI.INSTANCE.takeTransfer(owner) == null, "one receipt");
+        FabricationPair firstOpen = pair((TileEntity) inlet);
+        firstOpen.transfer = receipt;
+        FabricationPlan offered = firstOpen.openingPreview();
+        require(
+            offered != null && offered.target(0) == 3
+                && offered.target(1) == 10
+                && offered.initialCycles(0) == 2
+                && offered.initialCycles(1) == 3,
+            "both transferred targets");
+        FabricationPlan defaults = firstOpen.openingPreview();
+        require(
+            defaults.target(0) == 0 && defaults.target(1) == 0
+                && defaults.initialCycles(0) == 1
+                && defaults.initialCycles(1) == 1
+                && offered.same(defaults),
+            "closing consumes suggestion only");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            offered.write(packet);
+            int length = packet.writerIndex();
+            FabricationPlan decoded = FabricationPlan.read(packet, owner.dimension);
+            require(
+                decoded != null && offered.same(decoded)
+                    && decoded.target(0) == 3
+                    && decoded.target(1) == 10
+                    && decoded.initialCycles(0) == 2
+                    && decoded.initialCycles(1) == 3,
+                "transferred goals sync");
+            packet.setIndex(0, length - 1);
+            require(FabricationPlan.read(packet, owner.dimension) == null, "missing second goal");
+            packet.setIndex(0, length);
+            packet.writeByte(1);
+            require(FabricationPlan.read(packet, owner.dimension) == null, "extra goal");
+            for (int[] goals : new int[][] { { 0, 10 }, { 3, 0 }, { 1, 4 }, { 3, 13 }, { 255, 1 } }) {
+                packet.setIndex(0, length - 2);
+                packet.writeByte(goals[0])
+                    .writeByte(goals[1]);
+                require(
+                    FabricationPlan.read(packet, owner.dimension) == null,
+                    "zero, incomplete or excessive shared batch");
+            }
+            packet.clear();
+            packet.writeLong(91)
+                .writeByte(1)
+                .writeByte(2);
+            FabricationUI.Command adjusted = FabricationUI.Command.read(offered, 1, 91, packet);
+            require(
+                adjusted != null && !adjusted.saveOnly
+                    && adjusted.order.inputs() == 3
+                    && adjusted.order.target(0) == 0
+                    && adjusted.order.target(1) == 0,
+                "editable, no inherited suggestion");
+            packet.clear();
+            packet.writeLong(91)
+                .writeByte(2)
+                .writeByte(3)
+                .writeByte(3)
+                .writeByte(10);
+            require(FabricationUI.Command.read(offered, 1, 91, packet) == null, "goals are never sent as authority");
+        } finally {
+            packet.release();
+        }
+        FabricationPair fresh = FabricationPair.bind(rejoined, offered.pos, (TileEntity) inlet);
+        fresh.transfer = receipt;
+        require(
+            fresh.openingPreview()
+                .target(0) == 0,
+            "receipt bound to original player");
+        FabricationPair upstream = pair(owner.worldObj.getTileEntity(outPos.x + 1, outPos.y, outPos.z - 1));
+        upstream.transfer = receipt;
+        FabricationPlan other = upstream.openingPreview();
+        require(other == null || other.target(0) == 0, "wrong inlet");
+        owner.capabilities.allowEdit = false;
+        require(opening(receipt) == null, "edit revoked before preview");
+        owner.capabilities.allowEdit = true;
+        int circuit = next[0].getCircuitSlot();
+        next[0].setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(2));
+        FabricationPlan changed = opening(receipt);
+        require(changed == null || changed.target(0) == 0, "selector changed");
+        next[0].setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(1));
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(6, wire));
+        require(
+            opening(receipt).target(0) == 0 && !firstOpen.confirm(offered.select(2, 3)) && count(inlet, wire) == 6,
+            "stock changed before preview and before approval");
+        inlet.setInventorySlotContents(0, null);
+        inlet.setInventorySlotContents(4, GTUtility.copyAmount(5, wire));
+        require(opening(receipt).target(0) == 0, "input moved");
+        inlet.setInventorySlotContents(4, null);
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(5, wire));
+        require(count(inlet, null) == 5 && count(out, wire) == 3, "preview cannot spend inputs");
+        System.out.println(
+            "GTIE PASS: M1p 3+10 targets, 2+3 cycles once, editable, changed stock, selector, session, rights and malformed rejected");
+    }
+
     private void checkSharedDemand() {
         BufferRoute empty = route();
         require(
@@ -212,6 +318,7 @@ final class BufferRouteSmoke {
             "competing shared outputs");
         for (int i = 1; i < 27; i++) end.setInventorySlotContents(i, null);
 
+        require(FabricationUI.INSTANCE.takeTransfer(owner) == null, "failed transfers have no suggestion");
         require(
             transfer.confirm(plan) && !transfer.confirm(plan) && count(inlet, held) == 5 && count(out, held) == 3,
             "single shared top-up");
@@ -219,6 +326,7 @@ final class BufferRouteSmoke {
             machine.getStackInSlot(machine.getInputSlot()) == null && machine.getBaseMetaTileEntity()
                 .getStoredEU() == 0,
             "no implicit load");
+        checkTransferPreview(held);
         FabricationPlan load = pair((TileEntity) inlet).preview()
             .select(2, 3);
         require(

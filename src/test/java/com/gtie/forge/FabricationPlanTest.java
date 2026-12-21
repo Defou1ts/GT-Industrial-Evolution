@@ -153,6 +153,26 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void transferPreviewExpiresAndRejectsInvalidClocksAndTruncatedOffers() {
+        assertFalse(FabricationPair.Transfer.current(-1));
+        assertTrue(FabricationPair.Transfer.current(0));
+        assertTrue(FabricationPair.Transfer.current(600));
+        assertFalse(FabricationPair.Transfer.current(601));
+        FabricationPlan straight = new FabricationPlan(new Pos(0, 1, 64, 1));
+        assertFalse(straight.suggest(3, 10));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeZero(12)
+                .writeByte(135)
+                .writeByte(3)
+                .writeByte(10);
+            assertNull(FabricationPlan.read(buf, 0));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void singleStockReservesWholeOtherCycles() {
         assertEquals(7, FabricationPlan.sharedLimit(10, 10, 1, 3, 1));
         assertEquals(2, FabricationPlan.sharedLimit(10, 10, 3, 2, 2));

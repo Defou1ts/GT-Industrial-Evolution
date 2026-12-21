@@ -6,6 +6,8 @@ import static gregtech.api.enums.MetaTileEntityIDs.WIREMILL_HV;
 import static gregtech.api.recipe.RecipeMaps.benderRecipes;
 import static gregtech.api.recipe.RecipeMaps.wiremillRecipes;
 
+import java.lang.ref.WeakReference;
+
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
@@ -37,6 +39,57 @@ final class FabricationPair {
     private final int slot;
     final int single;
     private boolean spent;
+    Transfer transfer;
+
+    // A short-lived receipt for one actual top-up. Keep only a quote and weak session references.
+    static final class Transfer {
+
+        private final WeakReference<EntityPlayer> owner;
+        private final WeakReference<TileEntityChest> inlet;
+        private final WeakReference<MTEBasicMachineWithRecipe> bend, wire;
+        private final WeakReference<BaseMetaTileEntity> outlet;
+        private final int slot, bendTarget, wireTarget;
+        private final long tick;
+        private final FabricationPlan load;
+
+        Transfer(FabricationPair section, FabricationPlan load, int bendTarget, int wireTarget) {
+            this.load = load;
+            this.bendTarget = bendTarget;
+            this.wireTarget = wireTarget;
+            tick = section.world.getTotalWorldTime();
+            slot = section.slot;
+            owner = new WeakReference<>(section.owner);
+            inlet = new WeakReference<>(section.buffer);
+            bend = new WeakReference<>(section.machines[0]);
+            wire = new WeakReference<>(section.machines[1]);
+            outlet = new WeakReference<>(section.outlet.host);
+        }
+
+        static boolean current(long age) {
+            return age >= 0 && age <= 600;
+        }
+
+        private void suggest(FabricationPair section, FabricationPlan page) {
+            if (page != null && page.shared()
+                && section.outlet != null
+                && current(section.world.getTotalWorldTime() - tick)
+                && section.owner == owner.get()
+                && section.slot == slot
+                && section.buffer == inlet.get()
+                && section.outlet.host == outlet.get()
+                && section.machines[0] == bend.get()
+                && section.machines[1] == wire.get()
+                && page.permits(load)) page.suggest(bendTarget, wireTarget);
+        }
+    }
+
+    FabricationPlan openingPreview() {
+        Transfer previous = transfer;
+        transfer = null;
+        FabricationPlan page = preview();
+        if (previous != null) previous.suggest(this, page);
+        return page;
+    }
 
     private static BaseMetaTileEntity neighbor(World world, Pos pos, int dx, int dz, int id) {
         int x = pos.x + dx, z = pos.z + dz;

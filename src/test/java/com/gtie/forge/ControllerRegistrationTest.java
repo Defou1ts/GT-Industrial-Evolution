@@ -197,6 +197,7 @@ public final class ControllerRegistrationTest {
             "gtie.preset.apply",
             "gtie.preset.saved",
             "gtie.pair.setup",
+            "gtie.pair.transferred",
             "gtie.pair.shared",
             "gtie.pair.single",
             "gtie.pair.single.setup",

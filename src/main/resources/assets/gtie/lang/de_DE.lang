@@ -102,6 +102,7 @@ gtie.pair.source=§0Anderer Stapel
 gtie.pair.single.setup=Erste zwei Stapel, Zugriff und Schaltung prüfen. Die gewählte HV-Maschine muss frei sein. Automatische Ausgabe aktivieren und Platz im HV-Puffer schaffen.
 gtie.pair.unavailable=Beide HV-Ausgänge zur Einzeltruhe richten. Automatik aus. Besitz, Leerlauf, Schaltungen, Eingänge 1/2 und Platz in 3/4 prüfen.
 gtie.pair.setup=Erste zwei Stapel, Schaltungen, Besitz und Leerlauf prüfen. Beide automatischen Ausgänge zum gemeinsamen HV-Truhenpuffer richten. Platz schaffen und Pufferausgang nach unten richten.
+gtie.pair.transferred=Nach Übergabe  ·  Fach %s  ·  %s Stück für beide Maschinen
 gtie.pair.shared=HV   /   Fach %s   ·   %s Stück für beide Maschinen
 gtie.pair.section=HV-Sektion   /   %s  %s  %s   →   HV-Puffer
 gtie.pair.wanted=Bedarf

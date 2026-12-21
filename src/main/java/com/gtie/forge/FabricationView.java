@@ -138,8 +138,9 @@ final class FabricationView {
 
         void controls(ModularPanel panel, int lane, int y) {
             panel.child(TerminalView.label(IKey.lang("gtie.pair.cycles"), 11, y + 4, 38, INK));
-            fields[lane] = quantity(lane, false, Integer.toString(route.shared() ? 1 : route.lanes[lane].cycles));
-            targets[lane] = quantity(lane, true, "");
+            fields[lane] = quantity(lane, false, Integer.toString(route.initialCycles(lane)));
+            int target = route.target(lane);
+            targets[lane] = quantity(lane, true, target == 0 ? "" : Integer.toString(target));
             panel.child(
                 fields[lane].pos(50, y)
                     .size(25, 17));
@@ -216,7 +217,11 @@ final class FabricationView {
         int buttons = single ? 97 : 162;
         panel.child(
             TerminalView.label(
-                plan.shared() ? IKey.lang("gtie.pair.shared", plan.slot(0) + 1, plan.remaining(0, false).stackSize)
+                plan.shared()
+                    ? IKey.lang(
+                        plan.target(0) > 0 ? "gtie.pair.transferred" : "gtie.pair.shared",
+                        plan.slot(0) + 1,
+                        plan.remaining(0, false).stackSize)
                     : IKey.lang(
                         single ? "gtie.pair.single" : plan.section() ? "gtie.pair.section" : "gtie.pair.title",
                         plan.pos.x,

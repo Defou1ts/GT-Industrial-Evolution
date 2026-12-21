@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -31,6 +32,16 @@ final class FabricationUI implements UIFactory<GuiData> {
     static final FabricationUI INSTANCE = new FabricationUI();
     private final Map<EntityPlayerMP, FabricationPair> pending = new HashMap<>();
 
+    private final Map<EntityPlayer, FabricationPair.Transfer> transfers = new WeakHashMap<>();
+
+    void remember(EntityPlayer player, FabricationPair.Transfer transfer) {
+        transfers.put(player, transfer);
+    }
+
+    FabricationPair.Transfer takeTransfer(EntityPlayer player) {
+        return transfers.remove(player);
+    }
+
     static final class Display extends GuiData {
 
         final FabricationPair source;
@@ -52,10 +63,11 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
     }
 
-    boolean open(EntityPlayerMP player, Pos pos, TileEntity tile) {
+    boolean open(EntityPlayerMP player, Pos pos, TileEntity tile, FabricationPair.Transfer transfer) {
         pending.remove(player);
         FabricationPair pair = FabricationPair.bind(player, pos, tile);
         if (pair == null) return false;
+        pair.transfer = transfer;
         pending.put(player, pair);
         return true;
     }
@@ -66,7 +78,7 @@ final class FabricationUI implements UIFactory<GuiData> {
             if (player.openContainer != player.inventoryContainer || player.isDead) return;
             FabricationPlan page;
             try {
-                page = offer.preview();
+                page = offer.openingPreview();
             } catch (RuntimeException unavailable) {
                 page = null;
             }
@@ -88,6 +100,7 @@ final class FabricationUI implements UIFactory<GuiData> {
     }
 
     void clear() {
+        transfers.clear();
         pending.clear();
     }
 

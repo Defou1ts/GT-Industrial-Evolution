@@ -68,7 +68,7 @@ final class FabricationPlan {
     }
 
     private static final int SECTION = 130, TWO_ROUTES = 131, SHARED = 132;
-    private static final int SINGLE = 133, SINGLE_CHOICE = 134;
+    private static final int SINGLE = 133, SINGLE_CHOICE = 134, SHARED_TARGETS = 135;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -101,6 +101,27 @@ final class FabricationPlan {
 
     boolean shared() {
         return single < 0 && section() && slots[0] == slots[1];
+    }
+
+    // Display-only goals. Selected orders and persisted presets never inherit this suggestion.
+    private int bendTarget, wireTarget;
+
+    boolean suggest(int bend, int wire) {
+        if (!shared() || alternate != null) return false;
+        FabricationPlan order = select(lanes[0].cyclesFor(bend), lanes[1].cyclesFor(wire));
+        if (order == null || order.inputs() != available[0]) return false;
+        bendTarget = bend;
+        wireTarget = wire;
+        return true;
+    }
+
+    int target(int lane) {
+        return lane == 0 ? bendTarget : wireTarget;
+    }
+
+    int initialCycles(int lane) {
+        if (!shared()) return lanes[lane].cycles;
+        return target(lane) == 0 ? 1 : lanes[lane].cyclesFor(target(lane));
     }
 
     // A shared quote contains two independent ceilings. Only selected lots can spend the combined stock.
@@ -245,9 +266,12 @@ final class FabricationPlan {
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
         if (single >= 0) buf.writeByte(alternate == null ? SINGLE : SINGLE_CHOICE)
             .writeByte(single);
-        else if (section()) buf.writeByte(shared() ? SHARED : alternate == null ? SECTION : TWO_ROUTES);
+        else if (shared()) buf.writeByte(bendTarget == 0 ? SHARED : SHARED_TARGETS);
+        else if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
+        if (bendTarget != 0) buf.writeByte(bendTarget)
+            .writeByte(wireTarget);
     }
 
     void writeRows(PacketBuffer buf) {
@@ -276,14 +300,16 @@ final class FabricationPlan {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
             boolean one = tag == SINGLE || tag == SINGLE_CHOICE;
-            boolean section = one || tag == SECTION || tag == TWO_ROUTES || tag == SHARED;
+            boolean shared = tag == SHARED || tag == SHARED_TARGETS;
+            boolean section = one || tag == SECTION || tag == TWO_ROUTES || shared;
             if (section) buf.readByte();
             int single = one ? buf.readUnsignedByte() : -1;
             if (single > 1) return null;
             FabricationPlan plan = readRows(buf, pos, section, single);
-            if (plan == null || plan.shared() != (tag == SHARED)) return null;
+            if (plan == null || plan.shared() != shared) return null;
             if (plan.shared() && (!ItemStack.areItemStacksEqual(plan.remaining(0, false), plan.remaining(1, false))
                 || plan.maximum(0, 1) < 1)) return null;
+            if (tag == SHARED_TARGETS && !plan.suggest(buf.readUnsignedByte(), buf.readUnsignedByte())) return null;
             if (tag == SINGLE_CHOICE) {
                 FabricationPlan other = readRows(buf, pos, true, single);
                 if (other == null || other.slot(single) <= plan.slot(single)

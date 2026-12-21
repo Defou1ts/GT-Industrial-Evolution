@@ -231,7 +231,14 @@ final class BufferRoute {
         for (int i = 0; i < 2; i++) {
             if (!load.lanes[i].same(row.recipes[i].lanes[i].withCycles(order.cycles(i)))) return false;
         }
-        return topUp(row, order.count, row.to);
+        FabricationPair.Transfer receipt = new FabricationPair.Transfer(
+            primary.section,
+            load,
+            order.wanted,
+            order.otherWanted);
+        if (!topUp(row, order.count, row.to)) return false;
+        FabricationUI.INSTANCE.remember(owner, receipt);
+        return true;
     }
 
     private boolean supplyBoth(Selection order) {

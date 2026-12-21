@@ -331,13 +331,18 @@ public final class ConfigurationTool extends ServerInteractionItem {
 
     @Override
     public ItemStack onItemRightClick(ItemStack stack, World world, EntityPlayer player) {
-        if (!world.isRemote && SurveyUI.INSTANCE.toggle(player, world, stack)) sessions.remove(player);
+        if (!world.isRemote && SurveyUI.INSTANCE.toggle(player, world, stack)) {
+            FabricationUI.INSTANCE.takeTransfer(player);
+            sessions.remove(player);
+        }
         return stack;
     }
 
     @Override
     boolean useOnServer(ItemStack stack, EntityPlayer player, World world, Pos pos, int side, float hitX, float hitY,
         float hitZ) {
+        // The next tool interaction consumes the suggestion even if it targets another block.
+        FabricationPair.Transfer transfer = FabricationUI.INSTANCE.takeTransfer(player);
         if (SurveyUI.INSTANCE.select((EntityPlayerMP) player, pos)) return true;
         TileEntity tile = world.getTileEntity(pos.x, pos.y, pos.z);
         if (player.isSneaking() && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")
@@ -366,7 +371,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
             boolean inletEdge = tile instanceof TileEntityChest && clicked == ForgeDirection.UP && face.offsetY == 0;
             if (!player.isSneaking() && BufferRouteUI.INSTANCE.open((EntityPlayerMP) player, pos, tile, inletEdge))
                 return true;
-            if (!player.isSneaking() && FabricationUI.INSTANCE.open((EntityPlayerMP) player, pos, tile)) return true;
+            if (!player.isSneaking() && FabricationUI.INSTANCE.open((EntityPlayerMP) player, pos, tile, transfer))
+                return true;
             if (!player.isSneaking() && BathBatch.supported(tile)) {
                 BathUI.INSTANCE.open((EntityPlayerMP) player, pos, tile);
                 return true;
