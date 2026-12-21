@@ -74,7 +74,7 @@ final class FabricationPlan {
     private static final int SUPPLY = 141, DIRECT_SUPPLY = 142, REVERSE_SUPPLY = 143;
     private static final int TOP_UP = 144, DIRECT_TOP_UP = 145, REVERSE_TOP_UP = 146;
     private static final int SINGLE_TOP_UP = 147, SHARED_TOP_UP = 148;
-    private static final int SHARED_SUPPLY = 149, STOCK_TOTALS = 150, REPEAT_TOTALS = 151;
+    private static final int SHARED_SUPPLY = 149, STOCK_TOTALS = 150, REPEAT_TOTALS = 151, REPEAT_ONE = 152;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -87,6 +87,9 @@ final class FabricationPlan {
     SupplyPlan stock;
     // Display hint only. Never copied to orders or used as authorization.
     int[] previousTotals;
+    // A single producer for previous totals can coexist with a new order from the current stack.
+    boolean recalled;
+    FabricationPlan regular;
 
     boolean distinctProducts() {
         return section() && single < 0 && !lanes[0].forecast.isItemEqual(lanes[1].forecast);
@@ -325,7 +328,7 @@ final class FabricationPlan {
         FabricationPlan goals = goalRoute();
         if (splitSupply()) buf.writeByte(SHARED_SUPPLY);
         else if (supply != null && supply.active >= 0) {
-            buf.writeByte(shared() ? SHARED_TOP_UP : SINGLE_TOP_UP)
+            buf.writeByte(recalled ? REPEAT_ONE : shared() ? SHARED_TOP_UP : SINGLE_TOP_UP)
                 .writeByte(supply.active);
         } else if (single >= 0) {
             int tag = goals == null ? SINGLE : SINGLE_GOAL;
@@ -350,8 +353,16 @@ final class FabricationPlan {
         FabricationPlan source = goals == null ? this : goals;
         if (single >= 0 && goals != null && goals.supply == null) buf.writeByte(goals.slot(single))
             .writeByte(goals.target(single));
-        else if (source.supply != null) source.supply.write(buf);
-        else if (source.bendTarget != 0) buf.writeByte(source.bendTarget)
+        else if (source.supply != null) {
+            source.supply.write(buf);
+            if (recalled) {
+                buf.writeByte(regular == null ? 0 : regular.stock == null ? 1 : 2);
+                if (regular != null) {
+                    regular.writeRows(buf);
+                    if (regular.stock != null) regular.stock.writeStock(buf);
+                }
+            }
+        } else if (source.bendTarget != 0) buf.writeByte(source.bendTarget)
             .writeByte(source.wireTarget);
     }
 
@@ -387,6 +398,8 @@ final class FabricationPlan {
                 tag = buf.getUnsignedByte(buf.readerIndex());
                 if (tag != SHARED && tag != TWO_ROUTES && tag != SECTION) return null;
             }
+            boolean recalled = tag == REPEAT_ONE;
+            if (recalled) tag = SINGLE_TOP_UP;
             boolean singleGoal = tag == SINGLE_GOAL || tag == SINGLE_CHOICE_GOAL;
             boolean sole = tag == SINGLE_TOP_UP || tag == SHARED_TOP_UP;
             boolean one = tag == SINGLE_TOP_UP || tag == SINGLE || tag == SINGLE_CHOICE || singleGoal;
@@ -439,7 +452,9 @@ final class FabricationPlan {
                     return null;
             } else if (topUp || supply) {
                 FabricationPlan route = tag == REVERSE_SUPPLY || tag == REVERSE_TOP_UP ? plan.alternate : plan;
+                if (recalled) route.recalled = true;
                 if (!SupplyPlan.read(buf, route, topUp, active)) return null;
+                if (recalled && !route.readRegular(buf)) return null;
             } else if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
                 FabricationPlan route = tag == REVERSE_GOALS ? plan.alternate : plan;
                 if (!route.suggestPair(buf.readUnsignedByte(), buf.readUnsignedByte())) return null;
@@ -448,6 +463,23 @@ final class FabricationPlan {
         } catch (IndexOutOfBoundsException | IllegalArgumentException malformed) {
             return null;
         }
+    }
+
+    // At most one ordinary shared page for the same physical stack. No nested quotes.
+    private boolean readRegular(PacketBuffer buf) {
+        int kind = buf.readUnsignedByte();
+        if (kind == 0) return true;
+        if (kind > 2) return false;
+        regular = readRows(buf, pos, true, -1);
+        if (regular == null || !regular.shared() || regular.slot(single) != slot(single)) return false;
+        for (int i = 0; i < 2; i++) {
+            if (!ItemStack.areItemStacksEqual(remaining(single, false), regular.remaining(i, false))) return false;
+        }
+        if (!lanes[single].withCycles(1)
+            .same(regular.lanes[single].withCycles(1))) return false;
+        if (kind == 1) return !regular.oneAtATime();
+        regular.stock = SupplyPlan.readStock(buf, regular);
+        return regular.stock != null && regular.stock.destination.equals(supply.destination);
     }
 
     static FabricationPlan readRows(PacketBuffer buf, Pos pos, boolean section, int single) {

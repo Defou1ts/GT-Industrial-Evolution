@@ -113,6 +113,14 @@ final class BufferRoute {
         return measure(route, new SupplyPlan(primary.pos));
     }
 
+    boolean repeat(FabricationPlan route, ItemStack covered, int[] goals) {
+        if (branch != null || !valid(owner)) return false;
+        SupplyPlan result = new SupplyPlan(primary.pos, route.single, covered);
+        result.covered.stackSize = goals[1 - route.single];
+        System.arraycopy(goals, 0, result.required, 0, 2);
+        return measure(route, result) != null && result.offer(route);
+    }
+
     TileEntityChest receivingChest() {
         return primary.chest;
     }

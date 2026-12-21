@@ -84,7 +84,8 @@ final class SupplyPlan {
                 return false;
             transfer += Math.max(0, required[i] - held[i]);
         }
-        if (transfer > 64 || order(route) == null) return false;
+        // Recalled stock totals load A only. There is no combined transfer into C.
+        if ((!route.recalled && transfer > 64) || order(route) == null) return false;
         route.supply = this;
         return true;
     }

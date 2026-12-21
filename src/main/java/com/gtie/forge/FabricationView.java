@@ -220,15 +220,28 @@ final class FabricationView {
             return;
         }
         root.background(new Rectangle().color(CANVAS));
+        if (plan.recalled) {
+            BatchReview review = new BatchReview(plan, plan.supply.order(plan), false, sync);
+            root.child(review.pos(0, 0));
+            if (plan.regular != null) {
+                ParentWidget<?> other = new ParentWidget<>().pos(0, 0)
+                    .size(308, FabricationUI.PAIR_HEIGHT)
+                    .setEnabledIf(w -> !review.open);
+                root.child(other);
+                controls(other, plan.regular, preset, sync);
+            }
+        } else controls(root, plan, preset, sync);
+        root.child(ButtonWidget.panelCloseButton());
+    }
+
+    private static void controls(ParentWidget<?> root, FabricationPlan plan, FabricationPreset preset,
+        FabricationUI.Sync sync) {
         boolean single = plan.single >= 0;
         ParentWidget<?> panel = root;
         SupplyTargetsView totals = plan.stock == null ? null : new SupplyTargetsView(plan, sync);
         if (totals != null) {
             root.child(totals.pos(0, 0));
-            if (plan.oneAtATime()) {
-                root.child(ButtonWidget.panelCloseButton());
-                return;
-            }
+            if (plan.oneAtATime()) return;
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, FabricationUI.PAIR_HEIGHT)
                 .setEnabledIf(w -> totals.manual);
@@ -245,10 +258,7 @@ final class FabricationView {
                         .select(route.lanes[0].cyclesFor(route.target(0)), route.lanes[1].cyclesFor(route.target(1)));
             BatchReview review = new BatchReview(route, order, route != plan, sync);
             root.child(review.pos(0, 0));
-            if (single && route.supply != null) {
-                root.child(ButtonWidget.panelCloseButton());
-                return;
-            }
+            if (single && route.supply != null) return;
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT)
                 .setEnabledIf(w -> !review.open);
@@ -258,7 +268,6 @@ final class FabricationView {
                 : route.select(Math.max(1, order.lanes[0].cycles), Math.max(1, order.lanes[1].cycles));
             editor = new Editor(route, order);
         } else editor = new Editor(plan, plan);
-        root.child(ButtonWidget.panelCloseButton());
         int buttons = single ? 97 : 162;
         panel.child(
             TerminalView.label(

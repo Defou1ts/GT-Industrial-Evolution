@@ -44,7 +44,8 @@ final class FabricationPair {
     Transfer transfer;
     private FabricationPlan suppliedPair;
     private BufferRoute supplyRoute;
-    private FabricationPlan proposedRoute, proposedLoad, stockPage;
+    private FabricationPlan proposedRoute, proposedLoad, stockPage, repeatPage;
+    private LastTotals repeatTargets;
 
     // No world or player is retained by a session hint. Replacing any part invalidates the match.
     private static final class Station {
@@ -91,6 +92,28 @@ final class FabricationPair {
             bend = section.stockPage.lanes[0].withCycles(1);
             wire = section.stockPage.lanes[1].withCycles(1);
             goals = accepted.required.clone();
+        }
+
+        FabricationPlan fromRemaining(FabricationPair section, BufferRoute route) {
+            if (bend.feed.isItemEqual(wire.feed) || !station.matches(section)
+                || route == null
+                || recipient.get() != route.receivingChest()
+                || !FabricationPreset.absent(section.owner)) return null;
+            int slot = section.soleInput();
+            if (slot < 0) return null;
+            ItemStack stack = section.buffer.getStackInSlot(slot);
+            int active = stack.isItemEqual(bend.feed) ? 0 : 1;
+            Lane working = active == 0 ? bend : wire;
+            Lane idle = active == 0 ? wire : bend;
+            if (!stack.isItemEqual(working.feed)) return null;
+            // Simulate one old cycle to check the covered product's recipe and selector.
+            // Only the real stack enters the active quote. Never allocate a slot for the missing feed.
+            Lane checked = section.lane(1 - active, idle.feed);
+            if (checked == null || !idle.same(checked)) return null;
+            FabricationPlan quote = section.delivery(active, slot, stack);
+            if (quote == null || !working.same(quote.lanes[active].withCycles(1))) return null;
+            quote.recalled = true;
+            return route.repeat(quote, idle.forecast, goals) ? quote : null;
         }
 
         void suggest(FabricationPair section, FabricationPlan page) {
@@ -149,7 +172,8 @@ final class FabricationPair {
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
         supplyRoute = null;
-        proposedRoute = proposedLoad = stockPage = null;
+        proposedRoute = proposedLoad = stockPage = repeatPage = null;
+        repeatTargets = null;
         FabricationPreset request = page == null ? null : preset(page);
         if (section() && single < 0
             && suppliedPair == null
@@ -169,15 +193,25 @@ final class FabricationPair {
             }
             if (request == FabricationPreset.EMPTY) {
                 page.stock = candidate.stock(page);
-                if (page.stock == null && page.oneAtATime()) return null;
                 if (page.stock != null) {
                     stockPage = page;
                     supplyRoute = candidate;
                     LastTotals last = RECENT.get(owner);
                     if (last != null) last.suggest(this, page);
-                }
-                return page;
+                } else if (page.oneAtATime()) page = null;
             }
+            if (page == null || request == FabricationPreset.EMPTY && page.shared()) {
+                LastTotals last = RECENT.get(owner);
+                if (last != null) {
+                    repeatPage = last.fromRemaining(this, candidate);
+                    if (repeatPage != null) {
+                        repeatTargets = last;
+                        repeatPage.regular = page;
+                        return repeatPage;
+                    }
+                }
+            }
+            if (request == FabricationPreset.EMPTY) return page;
             if (page == null || page.shared()) {
                 FabricationPlan offered = oneStackSupply(candidate, page);
                 if (offered == null) return page;
@@ -532,12 +566,22 @@ final class FabricationPair {
     boolean submit(FabricationPlan shown, boolean saveOnly) {
         if (spent || shown == null) return false;
         try {
+            boolean repeat = repeatPage != null && shown.single >= 0 && shown.stock == null;
             FabricationPlan current;
-            if (shown.stock != null && stockPage != null && stockPage.oneAtATime()) {
+            if (repeat) {
+                if (saveOnly || !valid(owner) || RECENT.get(owner) != repeatTargets) return false;
+                BaseMetaTileEntity host = outlet.host;
+                BufferRoute live = BufferRoute
+                    .bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
+                current = repeatTargets.fromRemaining(this, live);
+            } else if (shown.stock != null && stockPage != null && stockPage.oneAtATime()) {
                 if (!valid(owner) || shown.single < 0) return false;
                 current = independentChoices();
             } else current = preview();
-            if (shown.stock != null) {
+            if (repeat) {
+                if (!repeatPage.same(current) || !repeatPage.supply.same(current.supply)
+                    || !shown.same(current.supply.order(current))) return false;
+            } else if (shown.stock != null) {
                 if (saveOnly || stockPage == null
                     || !stockPage.same(current)
                     || preset(current) != FabricationPreset.EMPTY

@@ -1298,6 +1298,7 @@ final class GatherRouteSmoke {
             }
             checkRepeat(pos, chest, steel, wires, root, preset);
             checkOneIngot(pos, chest, plate, wires, bend, draw);
+            checkRemaining(pos, chest, bend, draw, oldCopper, wires, root, preset);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
             chest.setInventorySlotContents(0, oldCopper);
@@ -1306,6 +1307,112 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(0, oldPlate);
         }
         System.out.println("GTIE PASS: M1ai totals 3/4 and 1/3, two feeds, stale, denied, preset, packet and replay");
+    }
+
+    private void checkRemaining(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack copper, ItemStack wires, NBTTagCompound root, NBTTagCompound preset) {
+        ItemStack steel = FabricationSmoke.input(0), plates = FabricationSmoke.output(0);
+        ItemStack selector = bend.getStackInSlot(bend.getCircuitSlot());
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(1, steel));
+            chest.setInventorySlotContents(1, GTUtility.copyAmount(6, copper));
+            FabricationPair first = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan base = first.openingPreview();
+            require(
+                first.confirm(base.stock.topUp(base, 2, 3)) && count(chest, copper) == 4 && count(chest, steel) == 0,
+                "remember two inputs");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            for (int test = 0; test <= 10; test++) {
+                boolean press = test == 10;
+                ItemStack raw = GTUtility.copyAmount(press ? 1 : 4, press ? steel : copper);
+                chest.setInventorySlotContents(1, raw.copy());
+                inlet.setInventorySlotContents(0, test == 8 ? null : GTUtility.copyAmount(1, plates));
+                north.setInventorySlotContents(
+                    0,
+                    press ? GTUtility.copyAmount(4, wires) : GTUtility.copyAmount(test == 8 ? 2 : 1, plates));
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                require(
+                    page != null && page.recalled
+                        && page.single == (press ? 0 : 1)
+                        && page.supply.product(page, 0)
+                            .isItemEqual(plates)
+                        && page.supply.product(page, 1)
+                            .isItemEqual(wires),
+                    "keep the covered material " + test);
+                buf.clear();
+                page.write(buf);
+                FabricationPlan decoded = FabricationPlan.read(buf, owner.dimension);
+                require(
+                    decoded != null && decoded.recalled
+                        && decoded.same(page)
+                        && decoded.supply.same(page.supply)
+                        && (press || decoded.regular != null && decoded.regular.shared()),
+                    "repeat display");
+                if (test == 0) {
+                    buf.setIndex(0, buf.writerIndex() - 1);
+                    require(FabricationPlan.read(buf, owner.dimension) == null, "truncated repeat choice");
+                    buf.clear();
+                    buf.writeLong(32);
+                    require(FabricationUI.Command.read(page, 5, 33, buf) == null, "stale revision");
+                    buf.clear();
+                    buf.writeLong(33)
+                        .writeByte(1);
+                    require(FabricationUI.Command.read(page, 5, 33, buf) == null, "no client lane selection");
+                }
+                buf.clear();
+                buf.writeLong(33);
+                FabricationPlan order = FabricationUI.Command.read(page, 5, 33, buf).order;
+                require(order.inputs() == (press ? 1 : 2) && order.single == page.single, "exact repeat");
+                if (test == 0) inlet.setInventorySlotContents(0, null);
+                if (test == 1) north.setInventorySlotContents(0, plates.copy());
+                if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 3) bend.setInventorySlotContents(bend.getCircuitSlot(), GTUtility.getIntegratedCircuit(2));
+                if (test == 4) root.setTag(FabricationPreset.KEY, preset.copy());
+                if (test == 5) chest.setInventorySlotContents(0, steel.copy());
+                if (test == 6) chest.setInventorySlotContents(1, GTUtility.copyAmount(3, copper));
+                if (test == 7) order = page.select(0, 1);
+                if (test == 8) {
+                    require(decoded.regular.stock != null, "ordinary targets still available");
+                    buf.clear();
+                    buf.writeLong(33)
+                        .writeByte(1)
+                        .writeByte(1);
+                    order = FabricationUI.Command.read(page, 1, 33, buf).order;
+                    require(order.shared(), "manual choice");
+                }
+                boolean ok = test >= 8;
+                require(source.confirm(order) == ok && !source.confirm(order), "remaining recheck " + test);
+                require(
+                    count(chest, raw) == (press ? 0 : ok ? 2 : test == 6 ? 3 : 4)
+                        && ItemStack.areItemStacksEqual(
+                            bend.getStackInSlot(bend.getInputSlot()),
+                            press || test == 8 ? GTUtility.copyAmount(1, raw) : null)
+                        && ItemStack.areItemStacksEqual(
+                            draw.getStackInSlot(draw.getInputSlot()),
+                            ok && !press ? GTUtility.copyAmount(test == 8 ? 1 : 2, raw) : null),
+                    "single debit " + test);
+                chest.setInventorySlotContents(0, null);
+                bend.setInventorySlotContents(bend.getInputSlot(), null);
+                draw.setInventorySlotContents(draw.getInputSlot(), null);
+                root.removeTag(FabricationPreset.KEY);
+                bend.setInventorySlotContents(bend.getCircuitSlot(), selector);
+                bender.setOwnerUuid(owner.getUniqueID());
+            }
+        } finally {
+            buf.release();
+            FabricationPair.clearTotals();
+            chest.setInventorySlotContents(1, null);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            bend.setInventorySlotContents(bend.getCircuitSlot(), selector);
+            bender.setOwnerUuid(owner.getUniqueID());
+        }
+        System.out.println("GTIE PASS: M1al remaining steel or copper, recheck, preset, manual, rights and replay");
     }
 
     private void checkOneIngot(Pos pos, TileEntityChest chest, ItemStack plate, ItemStack wires, MTEBasicMachine bend,

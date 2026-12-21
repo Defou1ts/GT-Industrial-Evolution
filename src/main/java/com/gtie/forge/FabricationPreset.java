@@ -160,6 +160,14 @@ final class FabricationPreset {
         }
     }
 
+    // A one-machine quote cannot match a pair. It must still respect any saved or malformed preset.
+    static boolean absent(EntityPlayer player) {
+        NBTTagCompound root = player.getEntityData();
+        String key = EntityPlayer.PERSISTED_NBT_TAG;
+        return !root.hasKey(key) || root.hasKey(key, 10) && !root.getCompoundTag(key)
+            .hasKey(KEY);
+    }
+
     static FabricationPreset offer(EntityPlayer player, FabricationPlan page, ForgeDirection[] ports) {
         if (page == null || !page.section() || page.single >= 0) return EMPTY;
         NBTTagCompound root = player.getEntityData();

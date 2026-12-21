@@ -174,6 +174,10 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         static Command read(FabricationPlan page, int id, long revision, PacketBuffer buf) {
+            if (page.recalled && id != CONFIRM_TOP_UP) {
+                page = page.regular;
+                if (page == null) return null;
+            }
             if (id == CONFIRM_TOTALS) {
                 if (page.stock == null || buf.readableBytes() != 10 || buf.readLong() != revision) return null;
                 FabricationPlan order = page.stock.topUp(page, buf.readUnsignedByte(), buf.readUnsignedByte());

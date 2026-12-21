@@ -301,7 +301,7 @@ public final class FabricationPlanTest {
         assertNull(page.goalRoute());
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
-            for (int tag = 136; tag <= 151; tag++) {
+            for (int tag = 136; tag <= 152; tag++) {
                 buf.clear();
                 buf.writeZero(12)
                     .writeByte(tag)

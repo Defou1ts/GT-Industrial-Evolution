@@ -35,12 +35,16 @@ final class BatchReview extends ParentWidget<BatchReview> {
         int height = single ? PAIR_HEIGHT - ROW_HEIGHT : PAIR_HEIGHT;
         size(308, height);
         setEnabledIf(w -> open);
-        if (route.single < 0 || single)
-            child(button(() -> tr(topUp ? "manualPair" : "edit"), () -> open, () -> false, () -> {
-                open = false;
-                return true;
-            }).pos(198, 4)
-                .size(82, 18));
+        if (route.single < 0 || single || route.regular != null) child(
+            button(
+                () -> tr(route.recalled ? "newOrder" : topUp ? "manualPair" : "edit"),
+                () -> open,
+                () -> false,
+                () -> {
+                    open = false;
+                    return true;
+                }).pos(198, 4)
+                    .size(82, 18));
         child(
             button(
                 () -> topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
@@ -98,7 +102,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
                 order.lanes[0].feed.stackSize,
                 order.lanes[1].feed.stackSize,
                 order.remaining(0, false).stackSize)
-            : tr(route.supply == null ? "title" : "supply");
+            : tr(route.recalled ? "previousTotals" : route.supply == null ? "title" : "supply");
         text(fit(heading, 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) if (route.includes(i) || route.supply != null) line(i);
