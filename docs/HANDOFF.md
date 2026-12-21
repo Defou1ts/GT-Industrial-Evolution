@@ -1410,16 +1410,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ab · 21 December 2026 UTC
 
 - [M1ab](qa.md#d00-m1ab-mixed-hv-buffers) complete under #15. de22b4e combines matching material across mixed buffers and keeps ordinary delivery available. [RU video](images/m1ab.mp4). Same repeat from the world with tool held took 6 → 4 actions including 3 → 2 approvals. Match builds for tag 242 and command 12. No save change.
-- de22b4e passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 72 tests, both JAR inspections and the game checks below. 833ade4 moved the mode switch clear of NEI and passed the same build and compact production check. Domain and quest inputs unchanged. Push and PR CI pending for the new head.
+- de22b4e passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 72 tests, both JAR inspections and the game checks below. 833ade4 moved the mode switch clear of NEI and passed the same build and compact production check. Domain and quest inputs unchanged. All three push checks and PR domain and quest checks passed on a0eea32. [PR Forge](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50829186004) timed out fetching the Thaumcraft 4.2.3.5 POM from gregtech.overminddl1.com before compilation. No rerun requested.
+
+## M1ac · 21 December 2026 UTC
+
+- [M1ac](qa.md#d00-m1ac-partial-stacks-in-one-buffer) complete under #15. d052e1c supplies a saved or manual HV batch from matching partial stacks in one buffer. [RU demo](images/m1ac.mp4). From the first open window to accepted loads the same batch took 5 → 3 actions including 3 → 2 approvals. Match builds for tag 241 and command 12. No save change.
+- Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 73 tests, both JAR inspections and both game checks passed on d052e1c. Domain and quest inputs unchanged. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **Partial.** [Last checks](qa.md#d00-m1ab-mixed-hv-buffers) at 15:02 UTC on 833ade4 (compact client). GTNH 2.9.0 + GTNL 0.2.7 dedicated on de22b4e passed 89 checks with a fake owner. Separate reduced RU Survival clients produced one double plate or four springs, each with twelve fine wires from supplied inputs and EU. Restored 484 server and 74 client files. Prior [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e stand separately.
+- **Partial.** [Last checks](qa.md#d00-m1ac-partial-stacks-in-one-buffer) at 15:58 UTC on d052e1c. GTNH 2.9.0 with GTNL 0.2.7 dedicated passed 90 checks with a fake owner. Separate reduced RU Survival clients produced one double plate or four springs plus twelve fine wires with supplied inputs and EU. Restored 485 server and 74 client files. Earlier [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) on 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) on 67ae34e stand.
 - **High risk.** [Owner assessment](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism 12.0.0 lacks an authorized Java Edition profile. Earlier login reported `AuthenticationUnavailableException`. No retry. Full client, login, natural crafting, physical MV setup, readings, power recovery, BQ sync, reconnect, restart, populated update with rollback and connected TPS remain open together.
 
 ## Next
 
-Check push and PR CI for the latest head. Resume [S4](development-roadmap-2.0.md) once the authorized profile, complete backed-up copy and sourced inputs and power are available. Otherwise take M1ac (#15). Supply a single HV order from partial stacks of the same material in one upstream buffer. When no other buffer is present and a single slot falls short, review and transfer two plus one wire together. Recheck every selected slot, preserve unrelated stock, reject replay and keep loading separate. Preserve [Industrial SCADA](ui-design-system-1.0.md), QA-001b and open issues #2–#9.
+Check push and PR CI for the latest head. Resume [S4](development-roadmap-2.0.md) with an authorized profile, a complete backed-up copy and sourced inputs and power. Otherwise take M1ad (#15). Supply an empty inlet when both ingredients of a saved HV pair are split across slots in a single buffer. Show both shortfalls, check both groups together and move neither if one goes stale. Keep loading separate. Preserve [Industrial SCADA](ui-design-system-1.0.md), QA-001b and open issues #2–#9.
 
 ## Batched QA queue
 

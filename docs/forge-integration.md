@@ -251,6 +251,19 @@ In both examples, review and approve **three** wires. A supplies two, B supplies
 
 A changed balance, permission or recipe can invalidate the proposal. Reopen it to check current amounts. No automatic order runs. Use matching builds for these previews. No save conversion is required.
 
+### Combining partial stacks in one HV buffer
+
+M1ac lets one buffer supply a batch even when no single slot holds enough. Build just A and C from the [HV layout](#collecting-two-materials-from-two-hv-buffers). Allow extraction from A towards C. Set Bender C to circuit 2 and Wiremill C to 1. Leave the LV Configuration Tool unlinked.
+
+1. [Save the pair](#reusing-a-pair-of-hv-recipes) at C once with two steel plates and three single copper wires available. Choose one bending cycle and three drawing cycles. Saving leaves the inputs in place.
+2. For the repeat, leave the two plates in C. Put two single copper wires in slot 1 of buffer A and two more in slot 3. You can leave other items in slot 2.
+3. Right-click **buffer A** with the tool. Check the saved proposal. The first slot supplies two wires and the third supplies one. Approve the transfer once. One wire remains in slot 3. Neither machine has started yet.
+4. Within 600 server ticks, right-click the **center of the lid of C** with the tool in the same hotbar slot. Check the cycles and approve loading separately. Collect one double steel plate and twelve fine copper wires below buffer C.
+
+For manual quantities, choose **Combine lots**. For example, set both circuits to 1, leave two wires in C and split four more across four slots of A. Request three small copper springs and ten fine copper wires. The machines make four and twelve respectively. Three more wires are needed. Use **Stack** to inspect each debit and the untouched fourth wire. Choose **Single stacks** to go back to individual transfers. Switching modes and editing move nothing.
+
+The combined option appears when pooling matching plain stacks increases the transferable quantity. It uses accessible slots in order and respects the receiving stack limit and the 64-item batch cap. If a selected stack, required input, recipe or permission changes, reopen the proposal. Use matching builds. There is no automatic load or save conversion.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.
