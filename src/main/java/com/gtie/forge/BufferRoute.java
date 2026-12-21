@@ -224,10 +224,9 @@ final class BufferRoute {
         if (!allowed || page == null || selected == null || !page.accepts(selected)) return false;
         if (selected.shared()) return supplyShared(selected);
         if (selected.joint()) return supplyBoth(selected);
+        if (selected.machine >= 0) return supplySingle(selected);
         Change first = credit(primary, selected.row, selected.count, selected.row.to);
         if (first == null) return false;
-        if (selected.machine >= 0
-            && !selected.row.recipes[selected.machine].same(delivery(selected.row, selected.machine))) return false;
         if (branch != null) {
             Change other = credit(branch, selected.second, selected.extra, selected.second.to);
             if (other == null) return false;
@@ -241,6 +240,25 @@ final class BufferRoute {
         Change second = other
             .credit(other.primary, selected.second, selected.extra, page.secondSlot(selected.row, selected.second));
         return second != null && transfer(sourceChange, other.debit(selected.second, selected.extra), first, second);
+    }
+
+    private boolean supplySingle(Selection order) {
+        Row row = order.row;
+        int machine = order.machine;
+        if (!row.recipes[machine].same(delivery(row, machine))) return false;
+        FabricationPlan load = primary.section.delivery(machine, row.to, amount(row.stack, row.stored + order.count));
+        if (load == null || load.lanes[machine].cycles != order.cycles(machine)
+            || !row.matches(machine, load.lanes[machine])
+            || load.remaining(machine, true) != null) return false;
+        FabricationPair.Transfer receipt = new FabricationPair.Transfer(
+            primary.section,
+            load,
+            order.target(0),
+            order.target(1),
+            false);
+        if (!topUp(row, order.count, row.to)) return false;
+        FabricationUI.INSTANCE.remember(owner, receipt);
+        return true;
     }
 
     private boolean supplyShared(Selection order) {

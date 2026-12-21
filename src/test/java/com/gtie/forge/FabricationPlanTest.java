@@ -205,10 +205,10 @@ public final class FabricationPlanTest {
     public void manualGoalsRejectIncompleteQuotes() {
         FabricationPlan page = new FabricationPlan(new Pos(0, 0, 64, 0));
         assertFalse(page.suggestPair(1, 10));
-        assertNull(page.pairedGoals());
+        assertNull(page.goalRoute());
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
-            for (int tag = 136; tag <= 138; tag++) {
+            for (int tag = 136; tag <= 140; tag++) {
                 buf.clear();
                 buf.writeZero(12)
                     .writeByte(tag)

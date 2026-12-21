@@ -124,6 +124,7 @@ gtie.batch.left=Slot %s
 gtie.batch.remaining=%s left
 gtie.batch.source=Chest   %s  %s  %s
 gtie.batch.cycles=Cycles   %s + %s
+gtie.batch.single=Slot %s · Cycles %s
 gtie.batch.load=Load %s items into both machines
 gtie.pair.section=HV section   /   %s  %s  %s   →   HV buffer
 gtie.pair.wanted=Need, pcs

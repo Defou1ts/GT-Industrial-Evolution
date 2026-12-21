@@ -213,7 +213,7 @@ final class FabricationView {
         boolean single = plan.single >= 0;
         ParentWidget<?> panel = root;
         Editor editor;
-        FabricationPlan goals = plan.pairedGoals();
+        FabricationPlan goals = plan.goalRoute();
         if (preset.fromTransfer() || goals != null) {
             FabricationPlan route = goals != null ? goals : preset.route(plan);
             FabricationPlan order = goals == null ? route.select(preset.bend, preset.wire)
@@ -221,7 +221,7 @@ final class FabricationView {
             BatchReview review = new BatchReview(route, order, route != plan, sync);
             root.child(review.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
-                .size(308, 213)
+                .size(308, single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT)
                 .setEnabledIf(w -> !review.open);
             root.child(panel);
             editor = new Editor(route, order);

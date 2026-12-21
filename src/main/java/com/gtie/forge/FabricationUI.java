@@ -29,6 +29,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 /** One immutable quote per interaction. Closing the window discards it without touching either inventory. */
 final class FabricationUI implements UIFactory<GuiData> {
 
+    static final int PAIR_HEIGHT = 213, SINGLE_HEIGHT = 125, ROW_HEIGHT = 61;
     static final FabricationUI INSTANCE = new FabricationUI();
     private final Map<EntityPlayerMP, FabricationPair> pending = new HashMap<>();
 
@@ -141,7 +142,9 @@ final class FabricationUI implements UIFactory<GuiData> {
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
         FabricationPlan page = display.page;
-        int height = page == null ? 190 : page.single >= 0 ? 125 : page.section() ? 213 : 190;
+        int height = page == null || !page.section() ? 190 : PAIR_HEIGHT;
+        if (page != null && page.single >= 0)
+            height = page.goalRoute() == null ? SINGLE_HEIGHT : PAIR_HEIGHT - ROW_HEIGHT;
         ModularPanel panel = ModularPanel.defaultPanel("gtie_fabrication", 308, height);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);

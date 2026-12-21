@@ -88,9 +88,10 @@ final class FabricationPair {
                 if (section.preset(page)
                     .matches(page, load)) section.suppliedPair = load;
             } else {
-                if (page.permits(load)) page.suggestPair(bendTarget, wireTarget);
-                else if (page.alternate != null && page.alternate.permits(load))
-                    page.alternate.suggestPair(bendTarget, wireTarget);
+                FabricationPlan route = page.matchingRoute(load);
+                if (route == null) return;
+                if (load.single >= 0) route.suggestSingle(load.single == 0 ? bendTarget : wireTarget);
+                else route.suggestPair(bendTarget, wireTarget);
             }
         }
     }
@@ -413,9 +414,7 @@ final class FabricationPair {
         if (spent || shown == null) return false;
         try {
             FabricationPlan current = preview();
-            if (current == null
-                || !current.permits(shown) && (current.alternate == null || !current.alternate.permits(shown)))
-                return false;
+            if (current == null || current.matchingRoute(shown) == null) return false;
             // A transferred pair is still only a proposal. Check the personal preset again before loading it.
             if (!saveOnly && shown.same(suppliedPair) && !preset(current).fromTransfer()) return false;
             if (section()) {

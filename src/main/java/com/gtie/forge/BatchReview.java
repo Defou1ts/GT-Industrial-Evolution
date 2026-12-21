@@ -1,6 +1,8 @@
 package com.gtie.forge;
 
 import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+import static com.gtie.forge.FabricationUI.PAIR_HEIGHT;
+import static com.gtie.forge.FabricationUI.ROW_HEIGHT;
 import static com.gtie.forge.Scada.*;
 
 import net.minecraft.client.resources.I18n;
@@ -17,7 +19,7 @@ import com.gtie.forge.FabricationPlan.Lane;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Read-only loading review for the pair just supplied. Editing and loading are separate actions. */
+/** Read-only loading review for the machine or pair just supplied. Editing and loading are separate actions. */
 @SideOnly(Side.CLIENT)
 final class BatchReview extends ParentWidget<BatchReview> {
 
@@ -27,7 +29,9 @@ final class BatchReview extends ParentWidget<BatchReview> {
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
         this.route = route;
         this.order = order;
-        size(308, 213);
+        boolean single = order.single >= 0;
+        int height = single ? PAIR_HEIGHT - ROW_HEIGHT : PAIR_HEIGHT;
+        size(308, height);
         setEnabledIf(w -> open);
         child(button(() -> tr("edit"), () -> open, () -> false, () -> {
             open = false;
@@ -35,13 +39,19 @@ final class BatchReview extends ParentWidget<BatchReview> {
         }).pos(198, 4)
             .size(82, 18));
         child(
-            button(() -> tr("load", order.inputs()), () -> open, () -> true, () -> sync.submit(alternate, order, false))
-                .pos(8, 184)
-                .size(292, 21));
+            button(
+                () -> single
+                    ? EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format("gtie.pair.feed", order.inputs()))
+                    : tr("load", order.inputs()),
+                () -> open,
+                () -> true,
+                () -> sync.submit(alternate, order, false)).pos(8, height - 29)
+                    .size(292, 21));
         for (int i = 0; i < 2; i++) {
+            if (!order.includes(i)) continue;
             Lane lane = order.lanes[i];
             child(
-                new Widget<>().pos(8, 29 + 61 * i)
+                new Widget<>().pos(8, rowY(i))
                     .size(292, 58)
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(name(lane.feed)));
@@ -67,18 +77,25 @@ final class BatchReview extends ParentWidget<BatchReview> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-        drawRect(0, 0, 308, 213, CANVAS);
+        int lane = order.single;
+        int offset = lane < 0 ? 0 : ROW_HEIGHT;
+        drawRect(0, 0, 308, PAIR_HEIGHT - offset, CANVAS);
         text(tr("title"), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
-        line(0);
-        line(1);
-        text(tr("source", order.pos.x, order.pos.y, order.pos.z), 8, 155, MUTED);
-        text(tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles), 8, 169, TEXT);
-        alignRight((energy(order.lanes[0]) + energy(order.lanes[1])) + " EU", 298, 169, TEXT);
+        for (int i = 0; i < 2; i++) if (order.includes(i)) line(i);
+        text(tr("source", order.pos.x, order.pos.y, order.pos.z), 8, 155 - offset, MUTED);
+        String cycles = lane < 0 ? tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles)
+            : tr("single", order.slot(lane) + 1, order.lanes[lane].cycles);
+        text(cycles, 8, 169 - offset, TEXT);
+        alignRight((energy(order.lanes[0]) + energy(order.lanes[1])) + " EU", 298, 169 - offset, TEXT);
+    }
+
+    private int rowY(int lane) {
+        return order.single >= 0 ? 29 : 29 + lane * ROW_HEIGHT;
     }
 
     private void line(int i) {
-        int y = 29 + i * 61;
+        int y = rowY(i);
         Lane lane = order.lanes[i];
         int available = order.remaining(i, false).stackSize;
         int used = lane.feed.stackSize;

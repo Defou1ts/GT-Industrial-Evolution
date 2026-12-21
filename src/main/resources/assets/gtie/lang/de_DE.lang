@@ -124,6 +124,7 @@ gtie.batch.left=Fach %s
 gtie.batch.remaining=Rest %s
 gtie.batch.source=Truhe   %s  %s  %s
 gtie.batch.cycles=Zyklen   %s + %s
+gtie.batch.single=Fach %s · Zyklen %s
 gtie.batch.load=%s Stück auf beide Maschinen verteilen
 gtie.pair.section=HV-Sektion   /   %s  %s  %s   →   HV-Puffer
 gtie.pair.wanted=Bedarf

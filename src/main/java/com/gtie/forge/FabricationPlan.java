@@ -70,6 +70,7 @@ final class FabricationPlan {
     private static final int SECTION = 130, TWO_ROUTES = 131, SHARED = 132;
     private static final int SINGLE = 133, SINGLE_CHOICE = 134, SHARED_TARGETS = 135;
     private static final int PAIR_GOALS = 136, DIRECT_GOALS = 137, REVERSE_GOALS = 138;
+    private static final int SINGLE_GOAL = 139, SINGLE_CHOICE_GOAL = 140;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -127,10 +128,20 @@ final class FabricationPlan {
         return true;
     }
 
-    FabricationPlan pairedGoals() {
+    // A single top-up fills the exact shortfall on one slot, never a different feed for the same machine.
+    boolean suggestSingle(int goal) {
+        if (single < 0 || lanes[single].cyclesFor(goal) != lanes[single].cycles || remaining(single, true) != null)
+            return false;
+        if (single == 0) bendTarget = goal;
+        else wireTarget = goal;
+        return true;
+    }
+
+    FabricationPlan goalRoute() {
         if (shared()) return null;
-        if (bendTarget != 0) return this;
-        return alternate != null && alternate.bendTarget != 0 ? alternate : null;
+        int lane = single < 0 ? 0 : single;
+        if (target(lane) != 0) return this;
+        return alternate != null && alternate.target(lane) != 0 ? alternate : null;
     }
 
     int target(int lane) {
@@ -233,6 +244,11 @@ final class FabricationPlan {
         return order;
     }
 
+    FabricationPlan matchingRoute(FabricationPlan order) {
+        if (permits(order)) return this;
+        return alternate != null && alternate.permits(order) ? alternate : null;
+    }
+
     boolean permits(FabricationPlan order) {
         if (order == null || section() != order.section()) return false;
         if (!section()) return same(order);
@@ -282,17 +298,22 @@ final class FabricationPlan {
             .writeInt(pos.y)
             .writeInt(pos.z);
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
-        FabricationPlan goals = pairedGoals();
-        if (single >= 0) buf.writeByte(alternate == null ? SINGLE : SINGLE_CHOICE)
-            .writeByte(single);
-        else if (shared()) buf.writeByte(bendTarget == 0 ? SHARED : SHARED_TARGETS);
+        FabricationPlan goals = goalRoute();
+        if (single >= 0) {
+            int tag = goals == null ? SINGLE : SINGLE_GOAL;
+            if (alternate != null) tag = goals == null ? SINGLE_CHOICE : SINGLE_CHOICE_GOAL;
+            buf.writeByte(tag)
+                .writeByte(single);
+        } else if (shared()) buf.writeByte(bendTarget == 0 ? SHARED : SHARED_TARGETS);
         else if (goals != null)
             buf.writeByte(alternate == null ? PAIR_GOALS : goals == this ? DIRECT_GOALS : REVERSE_GOALS);
         else if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
         FabricationPlan source = goals == null ? this : goals;
-        if (source.bendTarget != 0) buf.writeByte(source.bendTarget)
+        if (single >= 0 && goals != null) buf.writeByte(goals.slot(single))
+            .writeByte(goals.target(single));
+        else if (source.bendTarget != 0) buf.writeByte(source.bendTarget)
             .writeByte(source.wireTarget);
     }
 
@@ -321,7 +342,8 @@ final class FabricationPlan {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
-            boolean one = tag == SINGLE || tag == SINGLE_CHOICE;
+            boolean singleGoal = tag == SINGLE_GOAL || tag == SINGLE_CHOICE_GOAL;
+            boolean one = tag == SINGLE || tag == SINGLE_CHOICE || singleGoal;
             boolean shared = tag == SHARED || tag == SHARED_TARGETS;
             boolean routes = tag == TWO_ROUTES || tag == DIRECT_GOALS || tag == REVERSE_GOALS;
             boolean section = one || tag == SECTION || tag == PAIR_GOALS || routes || shared;
@@ -333,7 +355,7 @@ final class FabricationPlan {
             if (plan.shared() && (!ItemStack.areItemStacksEqual(plan.remaining(0, false), plan.remaining(1, false))
                 || plan.maximum(0, 1) < 1)) return null;
             if (tag == SHARED_TARGETS && !plan.suggest(buf.readUnsignedByte(), buf.readUnsignedByte())) return null;
-            if (tag == SINGLE_CHOICE) {
+            if (tag == SINGLE_CHOICE || tag == SINGLE_CHOICE_GOAL) {
                 FabricationPlan other = readRows(buf, pos, true, single);
                 if (other == null || other.slot(single) <= plan.slot(single)
                     || other.lanes[single].selector != plan.lanes[single].selector) return null;
@@ -346,7 +368,12 @@ final class FabricationPlan {
                     || !ItemStack.areItemStacksEqual(other.remaining(1, false), plan.remaining(0, false))) return null;
                 plan.alternate = other;
             }
-            if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
+            if (singleGoal) {
+                int slot = buf.readUnsignedByte();
+                FabricationPlan route = plan.slot(single) == slot ? plan : plan.alternate;
+                if (route == null || route.slot(single) != slot || !route.suggestSingle(buf.readUnsignedByte()))
+                    return null;
+            } else if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
                 FabricationPlan route = tag == REVERSE_GOALS ? plan.alternate : plan;
                 if (!route.suggestPair(buf.readUnsignedByte(), buf.readUnsignedByte())) return null;
             }

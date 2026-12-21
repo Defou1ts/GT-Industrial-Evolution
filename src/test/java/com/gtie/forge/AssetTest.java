@@ -225,6 +225,7 @@ public final class AssetTest {
                     || key.equals("gtie.preset.saved")
                     || key.equals("gtie.batch.cycles")
                     || key.equals("gtie.batch.goal")
+                    || key.equals("gtie.batch.single")
                     || key.equals("gtie.pair.transferred")
                     || key.equals("gtie.pair.shared")
                     || key.equals("gtie.split.confirm")

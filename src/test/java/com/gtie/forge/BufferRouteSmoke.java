@@ -573,11 +573,82 @@ final class BufferRouteSmoke {
                 && next[1].getStackInSlot(next[1].getInputSlot()) == null
                 && host.getStoredEU() == before,
             "one transfer without loading or EU");
+        checkSingleGoal(host, unit);
         System.out
             .println("GTIE PASS: M1m 10 to 12, one held plus two transferred once, stale, denied and full rejected");
         // Restore the independent manual-transfer fixture.
         inlet.setInventorySlotContents(0, null);
         out.setInventorySlotContents(row.from, row.stack.copy());
+    }
+
+    private void checkSingleGoal(BaseMetaTileEntity host, ItemStack unit) {
+        FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+        require(receipt != null && FabricationUI.INSTANCE.takeTransfer(owner) == null, "one single-machine receipt");
+        FabricationPair mill = pair(host);
+        mill.transfer = receipt;
+        FabricationPlan page = mill.openingPreview();
+        require(page.goalRoute() == page && page.target(1) == 10 && page.target(0) == 0, "one machine, one goal");
+        require(
+            mill.openingPreview()
+                .goalRoute() == null,
+            "dismiss consumes suggestion");
+        FabricationPlan order = page.select(0, 3);
+        require(
+            order.inputs() == 3 && order.lanes[1].forecast.stackSize == 12 && order.goalRoute() == null,
+            "wire order");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int size = packet.writerIndex();
+            FabricationPlan copy = FabricationPlan.read(packet, owner.dimension);
+            require(copy.same(page) && copy.target(1) == 10, "single roundtrip");
+            packet.setIndex(0, size - 1);
+            require(FabricationPlan.read(packet, owner.dimension) == null, "missing target");
+            for (int bad : new int[] { 0, 8, 13, 255 }) {
+                packet.setIndex(0, size);
+                packet.setByte(size - 1, bad);
+                require(FabricationPlan.read(packet, owner.dimension) == null, "goal must match transferred cycles");
+            }
+            packet.setIndex(0, size);
+            packet.setByte(size - 1, 10);
+            packet.setByte(size - 2, 1);
+            require(FabricationPlan.read(packet, owner.dimension) == null, "unexpected source");
+            packet.clear();
+            packet.writeLong(73)
+                .writeByte(3);
+            require(FabricationUI.Command.read(page, 1, 73, packet).order.same(order), "only approved cycles");
+            packet.readerIndex(0);
+            packet.writeByte(10);
+            require(FabricationUI.Command.read(page, 1, 73, packet) == null, "no client goal");
+        } finally {
+            packet.release();
+        }
+        FabricationPair wrong = pair((TileEntity) next[0].getBaseMetaTileEntity());
+        wrong.transfer = receipt;
+        FabricationPlan bend = wrong.openingPreview();
+        require(bend == null || bend.goalRoute() == null, "other machine");
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(4, unit));
+        mill.transfer = receipt;
+        require(
+            mill.openingPreview()
+                .goalRoute() == null && !mill.confirm(order),
+            "changed stock");
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(3, unit));
+        require(!mill.confirm(order), "no replay");
+        mill = pair(host);
+        mill.transfer = receipt;
+        require(
+            mill.openingPreview()
+                .goalRoute() != null,
+            "fresh matching quote");
+        owner.capabilities.allowEdit = false;
+        try {
+            require(!mill.confirm(order), "single rights revoked");
+        } finally {
+            owner.capabilities.allowEdit = true;
+        }
+        require(count(inlet, unit) == 3 && !mill.confirm(order), "no implicit load");
+        System.out.println("GTIE PASS: M1v goal 10 to 12, no loading on stale stock, lost rights or replay");
     }
 
     private void checkTransfer() {
@@ -792,7 +863,7 @@ final class BufferRouteSmoke {
         require(receipt != null && FabricationUI.INSTANCE.takeTransfer(owner) == null, "one manual proposal");
         FabricationPair section = receiving(receipt);
         FabricationPlan page = section.openingPreview();
-        FabricationPlan route = page.pairedGoals();
+        FabricationPlan route = page.goalRoute();
         require(
             route != null && !section.preset(page)
                 .fromTransfer(),
@@ -804,7 +875,7 @@ final class BufferRouteSmoke {
             page.write(packet);
             int size = packet.writerIndex();
             FabricationPlan copy = FabricationPlan.read(packet, owner.dimension);
-            FabricationPlan selected = copy.pairedGoals();
+            FabricationPlan selected = copy.goalRoute();
             require(
                 selected.target(0) == 1 && selected.target(1) == wires
                     && selected.select(1, cycles)
@@ -825,9 +896,7 @@ final class BufferRouteSmoke {
             int id = route == page ? 1 : 2;
             FabricationUI.Command command = FabricationUI.Command.read(page, id, 77, packet);
             require(
-                command != null && !command.saveOnly
-                    && command.order.same(order)
-                    && command.order.pairedGoals() == null,
+                command != null && !command.saveOnly && command.order.same(order) && command.order.goalRoute() == null,
                 "only cycles approved");
             packet.readerIndex(0);
             packet.writeByte(wires);
@@ -837,13 +906,13 @@ final class BufferRouteSmoke {
         }
         ItemStack feed = inlet.getStackInSlot(0);
         feed.stackSize++;
-        require(opening(receipt).pairedGoals() == null && !section.confirm(order), "changed covered input");
+        require(opening(receipt).goalRoute() == null && !section.confirm(order), "changed covered input");
         feed.stackSize--;
         require(!section.confirm(order), "no stale replay");
         section = receiving(receipt);
         require(
             section.openingPreview()
-                .pairedGoals() != null,
+                .goalRoute() != null,
             "matching copy");
         owner.capabilities.allowEdit = false;
         try {
