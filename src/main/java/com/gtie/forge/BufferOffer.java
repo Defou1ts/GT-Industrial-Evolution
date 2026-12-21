@@ -12,6 +12,8 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** A bounded choice of physical stacks. The client returns only row numbers and quantities. */
 final class BufferOffer {
 
+    private static final int MIXED = 242;
+    static final int COMBINE = 12;
     private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
@@ -51,21 +53,38 @@ final class BufferOffer {
         return pool != null && singleStack;
     }
 
-    // If there is no distinct pair to offer, use the largest matching lot on each side.
-    BufferOffer pooled() {
-        if (!gathering()) return null;
-        Row a = null, b = null;
-        for (Row left : rows) {
-            for (Row right : branchRows) {
-                if (left.to != right.to || left.stored != right.stored || !left.stack.isItemEqual(right.stack))
-                    continue;
-                if (a == null || left.limit() + right.limit() > a.limit() + b.limit()) {
-                    a = left;
-                    b = right;
-                }
-            }
+    // One combined quote per material, using the largest accessible stack in each buffer.
+    // These alternatives share a revision and a single approval with the ordinary two-material offer.
+    final List<BufferOffer> combinations = new ArrayList<>();
+
+    private static Row largest(List<Row> options, Row sample) {
+        Row best = null;
+        for (Row row : options) {
+            if (row.to == sample.to && row.stored == sample.stored
+                && row.stack.isItemEqual(sample.stack)
+                && (best == null || row.limit() > best.limit())) best = row;
         }
-        if (a == null) return null;
+        return best;
+    }
+
+    List<BufferOffer> matchingLots() {
+        List<BufferOffer> matches = new ArrayList<>();
+        if (gathering()) for (Row a : rows) {
+            if (largest(rows, a) != a) continue;
+            Row b = largest(branchRows, a);
+            if (b != null) matches.add(combine(a, b));
+        }
+        return matches;
+    }
+
+    BufferOffer quoteFor(Selection choice) {
+        for (BufferOffer option : combinations) {
+            if (choice == option.preset || option.rows.contains(choice.row)) return option;
+        }
+        return this;
+    }
+
+    private BufferOffer combine(Row a, Row b) {
         BufferOffer result = new BufferOffer(target, emptyInlet);
         result.pool = new Pool(firstSource, a, branch, b);
         ItemStack combined = a.stack.copy();
@@ -468,7 +487,29 @@ final class BufferOffer {
         return !choice.row.stack.isItemEqual(choice.second.stack);
     }
 
+    void writeCombination(PacketBuffer packet, long revision, Selection choice) {
+        BufferOffer option = quoteFor(choice);
+        packet.writeByte(combinations.indexOf(option));
+        if (choice == option.preset) packet.writeByte(9)
+            .writeLong(revision);
+        else {
+            packet.writeByte(option.sharedPool() ? 8 : 10)
+                .writeLong(revision)
+                .writeByte(0);
+            if (!option.sharedPool()) packet.writeByte(choice.machine);
+            packet.writeByte(choice.wanted)
+                .writeByte(choice.otherWanted);
+        }
+    }
+
     Selection request(int id, long revision, PacketBuffer packet) {
+        if (id == COMBINE) {
+            if (combinations.isEmpty() || packet.readableBytes() < 10) return null;
+            int index = packet.readUnsignedByte(), action = packet.readUnsignedByte();
+            if (index >= combinations.size() || action != 8 && action != 9 && action != 10) return null;
+            return combinations.get(index)
+                .request(action, revision, packet);
+        }
         if (pool != null && id != 9 && id != (singleStack ? 8 : 10)) return null;
         // Only the server's quoted preset can be approved, once, for this revision.
         if (id == 9)
@@ -551,14 +592,7 @@ final class BufferOffer {
             }
             writeRows(packet, java.util.Collections.singletonList(pool.a));
             writeRows(packet, java.util.Collections.singletonList(pool.b));
-            writeRecipes(packet, rows.get(0));
-            if (singleStack) packet.writeBoolean(preset != null);
-            else {
-                writeRecipes(packet, held);
-                packet.writeByte(preset == null ? 2 : preset.row.inletOnly() ? 1 : 0);
-            }
-            if (preset != null) packet.writeByte(preset.cycles(0))
-                .writeByte(preset.cycles(1));
+            writePoolRecipes(packet);
             return;
         }
         // The optional recipe table is exclusive to a single source and a single receiving inlet.
@@ -568,7 +602,7 @@ final class BufferOffer {
             else if (usesInletStock()) packet.writeByte(WITH_INLET_PRESET);
             else packet.writeByte(preset.joint() ? WITH_PAIRED_PRESET : WITH_PRESET);
         }
-        if (gathering()) packet.writeByte(254)
+        if (gathering()) packet.writeByte(combinations.isEmpty() ? 254 : MIXED)
             .writeInt(firstSource.x)
             .writeInt(firstSource.y)
             .writeInt(firstSource.z);
@@ -578,11 +612,20 @@ final class BufferOffer {
             .writeInt(branch.z);
         writeRows(packet, rows);
         if (branch != null) writeRows(packet, branchRows);
+        if (!combinations.isEmpty()) {
+            packet.writeByte(combinations.size());
+            for (BufferOffer option : combinations) {
+                packet.writeByte(rows.indexOf(option.pool.a))
+                    .writeByte(branchRows.indexOf(option.pool.b))
+                    .writeByte(option.sharedPool() ? SHARED_POOL : POOLED);
+                option.writePoolRecipes(packet);
+            }
+        }
         if (gathering() && hasRecipes(rows) && hasRecipes(branchRows)) {
             packet.writeByte(preset == null ? GATHER_RECIPES : GATHER_PRESET);
             for (Row row : rows) writeRecipes(packet, row);
             for (Row row : branchRows) writeRecipes(packet, row);
-        }
+        } else if (!combinations.isEmpty()) packet.writeByte(0);
         if (hasRecipes()) for (Row row : rows) writeRecipes(packet, row);
         if (held != null) writeRecipes(packet, held);
         if (preset != null) {
@@ -602,6 +645,17 @@ final class BufferOffer {
             packet.writeByte(preset.cycles(0))
                 .writeByte(preset.cycles(1));
         }
+    }
+
+    private void writePoolRecipes(PacketBuffer packet) {
+        writeRecipes(packet, rows.get(0));
+        if (singleStack) packet.writeBoolean(preset != null);
+        else {
+            writeRecipes(packet, held);
+            packet.writeByte(preset == null ? 2 : preset.row.inletOnly() ? 1 : 0);
+        }
+        if (preset != null) packet.writeByte(preset.cycles(0))
+            .writeByte(preset.cycles(1));
     }
 
     private static void writeRecipes(PacketBuffer packet, Row row) {
@@ -711,8 +765,32 @@ final class BufferOffer {
             || !readRows(packet, 1, rows)
             || packet.readUnsignedByte() != 1
             || !readRows(packet, 1, branchRows)) return null;
-        BufferOffer page = pooled();
-        if (page == null || !page.readRecipes(packet, page.rows, true)) return null;
+        Row a = rows.get(0), b = branchRows.get(0);
+        if (largest(branchRows, a) != b) return null;
+        BufferOffer page = combine(a, b);
+        return readPoolRecipes(packet, page, shared) && !packet.isReadable() ? page : null;
+    }
+
+    private boolean readCombinations(PacketBuffer packet) {
+        int count = packet.readUnsignedByte();
+        if (count == 0 || count > Math.min(rows.size(), branchRows.size())) return false;
+        int previous = -1;
+        for (int i = 0; i < count; i++) {
+            int a = packet.readUnsignedByte(), b = packet.readUnsignedByte(), kind = packet.readUnsignedByte();
+            if (a <= previous || a >= rows.size() || b >= branchRows.size() || kind != POOLED && kind != SHARED_POOL)
+                return false;
+            Row left = rows.get(a), right = branchRows.get(b);
+            if (largest(rows, left) != left || largest(branchRows, left) != right) return false;
+            BufferOffer option = combine(left, right);
+            if (!readPoolRecipes(packet, option, kind == SHARED_POOL)) return false;
+            combinations.add(option);
+            previous = a;
+        }
+        return packet.isReadable();
+    }
+
+    private static boolean readPoolRecipes(PacketBuffer packet, BufferOffer page, boolean shared) {
+        if (!shared && page.emptyInlet || !page.readRecipes(packet, page.rows, true)) return false;
         if (shared) {
             page.singleStack = true;
             Row row = page.rows.get(0);
@@ -720,10 +798,10 @@ final class BufferOffer {
             if (!page.shareable(row) || saved > 1
                 || saved == 1 && (!page.suggestPreset(row, packet.readUnsignedByte(), packet.readUnsignedByte())
                     || !page.accepts(page.preset)))
-                return null;
-            return packet.isReadable() ? null : page;
+                return false;
+            return true;
         }
-        if (!page.readHeld(packet)) return null;
+        if (!page.readHeld(packet)) return false;
         int supplied = packet.readUnsignedByte();
         if (supplied < 2) {
             Row source = page.rows.get(0);
@@ -731,9 +809,9 @@ final class BufferOffer {
                 supplied == 0 ? source : page.held,
                 supplied == 0 ? page.held : source,
                 packet.readUnsignedByte(),
-                packet.readUnsignedByte()) || !page.accepts(page.preset)) return null;
+                packet.readUnsignedByte()) || !page.accepts(page.preset)) return false;
         }
-        return supplied <= 2 && !packet.isReadable() ? page : null;
+        return supplied <= 2;
     }
 
     static BufferOffer read(PacketBuffer packet, int dimension) {
@@ -742,7 +820,8 @@ final class BufferOffer {
             boolean empty = packet.readBoolean();
             int length = packet.readUnsignedByte();
             Pos branch = null, first = null;
-            if (length == SHARED_POOL || length == POOLED || length == 254 || length == 255) {
+            boolean mixed = length == MIXED;
+            if (mixed || length == SHARED_POOL || length == POOLED || length == 254 || length == 255) {
                 if (length != 255) first = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
                 branch = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
                 if (branch.equals(target) || branch.y != target.y) return null;
@@ -791,9 +870,10 @@ final class BufferOffer {
                     Row same = page.sameSource(row);
                     if (same != null && !ItemStack.areItemStacksEqual(row.stack, same.stack)) return null;
                 }
-                if (page.suggested() == null) return null;
+                if (page.suggested() == null || mixed && !page.readCombinations(packet)) return null;
                 if (page.gathering() && packet.isReadable()) {
                     int kind = packet.readUnsignedByte();
+                    if (mixed && kind == 0) return packet.isReadable() ? null : page;
                     if (kind != GATHER_RECIPES && kind != GATHER_PRESET || !page.readRecipes(packet, page.rows, true)
                         || !page.readRecipes(packet, page.branchRows, true)) return null;
                     if (kind == GATHER_PRESET) {

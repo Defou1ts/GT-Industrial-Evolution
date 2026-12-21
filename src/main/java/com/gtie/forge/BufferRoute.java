@@ -165,30 +165,44 @@ final class BufferRoute {
         if (offer.branch != null) {
             if (partner == null) offers(branch, offer.branchRows);
             else partner.offers(partner.primary, offer.branchRows);
-            if (offer.suggested() == null) {
-                offer = offer.pooled();
-                if (offer == null) return null;
-            }
-        }
-        // Both buffers supply the same physical machines. Quote each row once, never the cross product.
-        if (partner != null || offer.branch == null) quoteRecipes(offer.rows);
+            boolean distinct = offer.suggested() != null;
+            if (partner != null) {
+                // A material may only meet a recipe minimum after adding the second buffer.
+                // Quote each combined material once, independently of the ordinary pairs.
+                FabricationPlan saved = primary.section.presetInputs();
+                for (BufferOffer option : offer.matchingLots()) {
+                    if (prepare(option, saved)) offer.combinations.add(option);
+                }
+                if (!distinct) {
+                    if (offer.combinations.isEmpty()) return null;
+                    page = offer.combinations.get(0);
+                    return page;
+                }
+                prepare(offer, saved);
+            } else if (!distinct) return null;
+        } else prepare(offer, primary.section.presetInputs());
+        page = offer;
+        return offer;
+    }
+
+    private boolean prepare(BufferOffer offer, FabricationPlan saved) {
+        quoteRecipes(offer.rows);
         if (offer.gathering()) {
             quoteRecipes(offer.branchRows);
-            offer.findGatherPreset(primary.section.presetInputs());
-        } else if (offer.branch == null) {
+            offer.findGatherPreset(saved);
+        } else {
             offer.singleStack = occupiedSlots() <= 1;
             if (!offer.emptyInlet && offer.hasRecipes()) offerInletStock(offer);
             if (offer.pool != null) {
                 offer.singleStack &= offer.held() == null;
-                if (offer.held() == null && !offer.shareable(offer.rows.get(0))) return null;
+                if (offer.held() == null && !offer.shareable(offer.rows.get(0))) return false;
             }
-            offer.findPreset(primary.section.presetInputs(), this::covered);
+            offer.findPreset(saved, this::covered);
         }
         if (offer.preset != null && offer.preset.joint() && pairedLoad(offer, offer.preset) == null)
             offer.preset = null;
         if (offer.pool != null && offer.preset != null && !offer.accepts(offer.preset)) offer.preset = null;
-        page = offer;
-        return offer;
+        return true;
     }
 
     private void quoteRecipes(List<Row> rows) {
@@ -255,9 +269,11 @@ final class BufferRoute {
         if (spent) return false;
         boolean allowed = valid(owner);
         spent = true;
-        if (!allowed || page == null || selected == null || !page.accepts(selected)) return false;
-        if (selected.shared()) return supplyShared(selected);
-        if (selected.joint()) return supplyBoth(selected);
+        if (!allowed || page == null || selected == null) return false;
+        BufferOffer quote = page.quoteFor(selected);
+        if (!quote.accepts(selected)) return false;
+        if (selected.shared()) return supplyShared(quote, selected);
+        if (selected.joint()) return supplyBoth(quote, selected);
         if (selected.machine >= 0) return supplySingle(selected);
         Change first = credit(primary, selected.row, selected.count, selected.row.to);
         if (first == null) return false;
@@ -290,7 +306,7 @@ final class BufferRoute {
         return true;
     }
 
-    private boolean supplyShared(Selection order) {
+    private boolean supplyShared(BufferOffer quote, Selection order) {
         Row row = order.row;
         if (occupiedSlots() != (row.stored == 0 ? 0 : 1)) return false;
         FabricationPlan bend = delivery(row, 0), wire = delivery(row, 1);
@@ -298,7 +314,7 @@ final class BufferRoute {
         // Verify the real two-machine offer at the post-transfer quantity before touching either inventory.
         FabricationPlan pair = primary.section.sharedDelivery(row.to, amount(row.stack, row.stored + order.count));
         FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
-        if (load == null || order == page.preset && !currentPreset(load, order)) return false;
+        if (load == null || order == quote.preset && !currentPreset(load, order)) return false;
         for (int i = 0; i < 2; i++) {
             if (!load.lanes[i].same(row.recipes[i].lanes[i].withCycles(order.cycles(i)))) return false;
         }
@@ -307,8 +323,9 @@ final class BufferRoute {
             load,
             order.wanted,
             order.otherWanted,
-            order == page.preset);
-        if (page.pool != null ? !collectOneMaterial(order) : !topUp(row, order.count, row.to)) return false;
+            order == quote.preset);
+        if (quote.pool != null ? !collectOneMaterial(quote.pool, order) : !topUp(row, order.count, row.to))
+            return false;
         FabricationUI.INSTANCE.remember(owner, receipt);
         return true;
     }
@@ -337,22 +354,22 @@ final class BufferRoute {
         return load;
     }
 
-    private boolean supplyBoth(Selection order) {
-        if (page.emptyInlet != emptyInlet()) return false;
+    private boolean supplyBoth(BufferOffer quote, Selection order) {
+        if (quote.emptyInlet != emptyInlet()) return false;
         Row a = order.row, b = order.second;
         int i = order.machine;
         FabricationPlan first = delivery(a, i), second = delivery(b, 1 - i);
         if (!a.recipes[i].same(first) || !b.recipes[1 - i].same(second) || !order.fits(first, second)) return false;
-        FabricationPlan load = pairedLoad(page, order);
+        FabricationPlan load = pairedLoad(quote, order);
         if (load == null) return false;
         FabricationPair.Transfer receipt = new FabricationPair.Transfer(
             primary.section,
             load,
             order.target(0),
             order.target(1),
-            order == page.preset);
-        if (page.pool != null) {
-            if (!collectOneMaterial(order)) return false;
+            order == quote.preset);
+        if (quote.pool != null) {
+            if (!collectOneMaterial(quote.pool, order)) return false;
         } else {
             Change firstCredit = order.count == 0 ? null : credit(primary, a, order.count, a.to);
             if (!moveBoth(order, firstCredit)) return false;
@@ -362,8 +379,7 @@ final class BufferRoute {
     }
 
     // A combined quote is never a physical stack. Validate the two original slots, then credit the inlet once.
-    private boolean collectOneMaterial(Selection order) {
-        BufferOffer.Pool pool = page.pool;
+    private boolean collectOneMaterial(BufferOffer.Pool pool, Selection order) {
         if (!order.shared()) {
             Row held = order.row.inletOnly() ? order.row : order.second;
             if (!unchanged(primary, held)) return false;

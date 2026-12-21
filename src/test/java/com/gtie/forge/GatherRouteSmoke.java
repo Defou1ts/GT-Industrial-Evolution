@@ -703,6 +703,170 @@ final class GatherRouteSmoke {
             "GTIE PASS: M1aa one stock for both lanes, 2 held + 3 delivered, preset, stale, packet and replay");
     }
 
+    private Selection mixedRequest(BufferOffer page, int index, int machine, int firstGoal, int secondGoal) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(packet);
+            int size = packet.writerIndex();
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                size < 16384 && copy != null
+                    && copy.gathering()
+                    && copy.suggested() != null
+                    && copy.combinations.size() == page.combinations.size(),
+                "mixed quote");
+            packet.setIndex(0, size - 1);
+            require(BufferOffer.read(packet, owner.dimension) == null, "truncated mixed quote");
+            packet.clear();
+            BufferOffer option = copy.combinations.get(index);
+            Selection order = machine < 0 ? option.preset
+                : option.sharedPool() ? Selection.shared(option.rows.get(0), firstGoal, secondGoal)
+                    : Selection.supply(option.rows.get(0), machine, firstGoal, option.held(), secondGoal);
+            require(order != null && option.accepts(order) && copy.quoteFor(order) == option, "selected quote");
+            copy.writeCombination(packet, 87, order);
+            int action = packet.getUnsignedByte(1);
+            require(page.request(BufferOffer.COMBINE, 86, packet) == null, "mixed revision");
+            packet.readerIndex(0);
+            packet.setByte(0, copy.combinations.size());
+            require(page.request(BufferOffer.COMBINE, 87, packet) == null, "unknown combination");
+            packet.readerIndex(0);
+            packet.setByte(0, index);
+            packet.setByte(1, 5);
+            require(page.request(BufferOffer.COMBINE, 87, packet) == null, "mixed raw transfer");
+            packet.readerIndex(0);
+            packet.setByte(1, action);
+            packet.writeByte(0);
+            require(page.request(BufferOffer.COMBINE, 87, packet) == null, "trailing mixed request");
+            packet.setIndex(0, packet.writerIndex() - 1);
+            Selection result = page.request(BufferOffer.COMBINE, 87, packet);
+            require(result != null && page.quoteFor(result) == page.combinations.get(index), "server selected quote");
+            return result;
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void checkMixed() {
+        ItemStack plates = north.getStackInSlot(0)
+            .copy(),
+            wires = east.getStackInSlot(0)
+                .copy();
+        NBTTagCompound personal = owner.getEntityData()
+            .getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);
+        NBTTagCompound original = (NBTTagCompound) personal.copy();
+        MTEBasicMachine machine = (MTEBasicMachine) bender.getMetaTileEntity();
+        int slot = machine.getCircuitSlot();
+        ItemStack selector = machine.getStackInSlot(slot)
+            .copy();
+        try {
+            personal.removeTag(FabricationPreset.KEY);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            north.setInventorySlotContents(1, plates.copy());
+            east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(0, plates.copy());
+            ItemStack spare = north.getStackInSlot(1);
+            BufferRoute denied = open();
+            Selection request = mixedRequest(denied.preview(), 0, 1, 10, 1);
+            east.setOwnerUuid(UUID.randomUUID());
+            try {
+                require(!denied.confirm(request), "mixed revocation");
+            } finally {
+                east.setOwnerUuid(owner.getUniqueID());
+            }
+            for (IInventory source : new IInventory[] { north, east, inlet }) {
+                BufferRoute stale = open();
+                Selection choice = mixedRequest(stale.preview(), 0, 1, 10, 1);
+                source.getStackInSlot(0).stackSize--;
+                require(!stale.confirm(choice), "mixed stale stack");
+                source.getStackInSlot(0).stackSize++;
+            }
+            require(
+                count(north, wires) == 2 && count(east, wires) == 2
+                    && count(inlet, null) == 2
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "mixed denial atomic");
+            BufferRoute route = open();
+            Selection ordinary = route.preview()
+                .suggested();
+            require(
+                route.confirm(mixedRequest(route.preview(), 0, 1, 10, 1)) && !route.confirm(ordinary)
+                    && north.getStackInSlot(1) == spare
+                    && count(east, wires) == 1
+                    && count(inlet, wires) == 3
+                    && count(inlet, plates) == 2
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "mixed pool once");
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            require(
+                pair.submit(
+                    pair.preview()
+                        .select(1, 3),
+                    true),
+                "save mixed pair");
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(1, null);
+            BufferRoute preset = open();
+            Selection saved = mixedRequest(preset.preview(), 0, -1, 0, 0);
+            personal.removeTag(FabricationPreset.KEY);
+            require(!preset.confirm(saved) && count(inlet, null) == 2, "mixed preset removed");
+            // Both buffers have plates and wire. Choose plates (the second material) and keep both wire lots.
+            east.setInventorySlotContents(1, plates.copy());
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+            BufferRoute two = open();
+            require(two.preview().combinations.size() == 2, "two distinct pooled options");
+            require(
+                two.confirm(mixedRequest(two.preview(), 1, 0, 3, 4)) && count(inlet, plates) == 6
+                    && count(inlet, wires) == 1
+                    && count(north, wires) == 2
+                    && count(east, wires) == 2
+                    && count(north, plates) == 0
+                    && count(east, plates) == 0
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "selected second material");
+            north.setInventorySlotContents(1, plates.copy());
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(1, null);
+            machine.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(1));
+            BufferRoute shared = open();
+            require(
+                shared.confirm(mixedRequest(shared.preview(), 0, 0, 3, 10)) && count(inlet, wires) == 5
+                    && count(north, plates) == 2
+                    && count(east, wires) == 1
+                    && FabricationUI.INSTANCE.takeTransfer(owner) != null,
+                "mixed shared stock");
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            BufferRoute direct = open();
+            Selection alternate = mixedRequest(direct.preview(), 0, 0, 3, 10);
+            require(
+                direct.confirm(
+                    direct.preview()
+                        .suggested())
+                    && !direct.confirm(alternate)
+                    && count(inlet, plates) == 2
+                    && count(inlet, wires) == 4
+                    && count(north, wires) == 2
+                    && count(east, wires) == 0
+                    && FabricationUI.INSTANCE.takeTransfer(owner) == null,
+                "ordinary mode retained");
+        } finally {
+            owner.getEntityData()
+                .setTag(EntityPlayerMP.PERSISTED_NBT_TAG, original);
+            machine.setInventorySlotContents(slot, selector);
+            north.setInventorySlotContents(0, plates);
+            east.setInventorySlotContents(0, wires);
+            north.setInventorySlotContents(1, null);
+            east.setInventorySlotContents(1, null);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+        }
+        require(intact(), "mixed fixture restored");
+        System.out.println(
+            "GTIE PASS: M1ab mixed buffers, two materials, held and shared, ordinary, stale, denied, packet and replay");
+    }
+
     private void send() {
         BufferRoute route = open();
         BufferOffer page = route.preview();
@@ -760,6 +924,7 @@ final class GatherRouteSmoke {
         checkPreset();
         checkPool();
         checkSharedPool();
+        checkMixed();
         send();
         require(
             count(north, null) == 0 && count(east, null) == 3

@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -30,6 +32,7 @@ final class BufferSplitView {
     private final BufferOffer page;
     private final TextFieldWidget[] amounts = new TextFieldWidget[2];
     private final int[] index = new int[2];
+    private int combined = -1;
 
     private BufferSplitView(BufferOffer page) {
         this.page = page;
@@ -82,7 +85,7 @@ final class BufferSplitView {
 
     private void inlet(ParentWidget<?> panel, int i, Pos pos, int y) {
         panel.child(
-            new Widget<>().background(new Rectangle().color(0xff0c1c25))
+            new Widget<>().background(new Rectangle().color(Scada.SURFACE))
                 .pos(6, y)
                 .size(296, 74));
         panel.child(
@@ -91,16 +94,19 @@ final class BufferSplitView {
                 11,
                 y + 8,
                 172,
-                0xff9debab));
+                Scada.INCOMING));
         if (options(i).size() > 1) panel.child(
-            new ButtonWidget<>().pos(185, y + 4)
-                .size(112, 17)
-                .overlay(IKey.dynamic(() -> I18n.format("gtie.route.next", index[i] + 1, options(i).size())))
-                .onMousePressed(button -> {
-                    if (button != 0) return false;
+            Scada.button(
+                () -> EnumChatFormatting
+                    .getTextWithoutFormattingCodes(I18n.format("gtie.route.next", index[i] + 1, options(i).size())),
+                () -> true,
+                () -> false,
+                () -> {
                     index[i] = (index[i] + 1) % options(i).size();
                     return resetAmounts();
-                }));
+                })
+                .pos(185, y + 4)
+                .size(112, 17));
         panel.child(
             TerminalView.label(
                 IKey.dynamic(
@@ -110,14 +116,25 @@ final class BufferSplitView {
                 11,
                 y + 25,
                 282,
-                0xfff7c978));
-        panel.child(TerminalView.label(IKey.dynamic(() -> remaining(i)), 11, y + 40, 282, 0xffe1edf3));
+                Scada.TEXT));
+        panel.child(TerminalView.label(IKey.dynamic(() -> remaining(i)), 11, y + 40, 282, Scada.TEXT));
+        panel.child(
+            new Widget<>().pos(11, y + 52)
+                .size(143, 2)
+                .background((context, x, top, width, height, theme) -> {
+                    drawRect(x, top, width, height, Scada.RULE);
+                    Selection order = choice();
+                    if (!page.accepts(order)) return;
+                    int before = destination(i).stack.stackSize;
+                    int used = page.splitsStack(order) ? order.total() : count(i);
+                    drawRect(x, top, width * (before - used) / before, height, Scada.ACTION);
+                }));
         panel.child(TerminalView.label(IKey.dynamic(() -> {
             Row row = destination(i);
             int next = page.accepts(choice()) ? row.stored + count(i) : row.stored;
             int slot = page.gathering() && i == 1 ? page.secondSlot(destination(0), row) : row.to;
             return slot < 0 ? "" : I18n.format("gtie.route.to", slot + 1, row.stored, next);
-        }), 11, y + 57, 143, 0xffe1edf3));
+        }), 11, y + 57, 143, Scada.TEXT));
         panel.child(TerminalView.label(IKey.lang("gtie.route.amount"), 164, y + 57, 49, 0xffe1edf3));
         panel.child(
             amounts[i].pos(217, y + 53)
@@ -126,7 +143,7 @@ final class BufferSplitView {
             Row row = destination(i);
             int reserve = page.splitsStack(choice()) ? 1 : 0;
             return "/ " + Math.min(row.limit(), row.stack.stackSize - reserve);
-        }), 252, y + 57, 44, 0xff71e6fa));
+        }), 252, y + 57, 44, Scada.INCOMING));
     }
 
     private boolean plannable() {
@@ -140,17 +157,54 @@ final class BufferSplitView {
         return EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format(key, order.count, order.extra));
     }
 
+    // Switching views is local. Each editor keeps its goals and all views share the same one-shot Sync.
+    private ParentWidget<?> modes(ModularPanel root, BufferRouteUI.Sync sync) {
+        int count = page.combinations.size();
+        for (int i = 0; i < count; i++) {
+            int slot = i;
+            BufferOffer option = page.combinations.get(i);
+            if (page.preset == null && option.preset != null && combined < 0) combined = i;
+            root.child(
+                new InletReview(option, sync).pos(0, 0)
+                    .setEnabledIf(w -> combined == slot));
+        }
+        ParentWidget<?> ordinary = new ParentWidget<>().pos(0, 0)
+            .size(308, 209)
+            .setEnabledIf(w -> combined < 0);
+        root.child(ordinary);
+        root.child(Scada.button(() -> I18n.format("gtie.gather.distinct"), () -> combined >= 0, () -> false, () -> {
+            combined = -1;
+            return true;
+        })
+            .pos(8, 210)
+            .size(144, 19));
+        root.child(
+            Scada.button(
+                () -> I18n.format("gtie.gather.combine")
+                    + (combined >= 0 && count > 1 ? "  " + (combined + 1) + "/" + count + " >" : ""),
+                () -> combined < 0 || count > 1,
+                () -> false,
+                () -> {
+                    combined = (combined + 1) % count;
+                    return true;
+                })
+                .pos(156, 210)
+                .size(144, 19));
+        return ordinary;
+    }
+
     static void populate(ModularPanel root, BufferOffer page, BufferRouteUI.Sync sync) {
         BufferSplitView view = new BufferSplitView(page);
         root.background(new Rectangle().color(Scada.CANVAS));
-        ParentWidget<?> panel = root;
+        ParentWidget<?> ordinary = page.combinations.isEmpty() ? root : view.modes(root, sync);
+        ParentWidget<?> panel = ordinary;
         InletReview review = page.gathering() ? new InletReview(page, sync) : null;
         if (review != null) {
-            root.child(review.pos(0, 0));
+            ordinary.child(review.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
-                .size(308, 212)
+                .size(308, 209)
                 .setEnabledIf(w -> !review.open);
-            root.child(panel);
+            ordinary.child(panel);
             if (page.preset != null)
                 panel.child(Scada.button(() -> I18n.format("gtie.inlet.saved"), () -> !review.open, () -> false, () -> {
                     review.showPreset();

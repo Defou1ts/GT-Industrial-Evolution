@@ -74,7 +74,7 @@ public final class FabricationPlanTest {
     public void poolingRequiresTwoDifferentAdjacentSourcesAndBothRows() {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {
-            for (int tag : new int[] { 243, 244 }) {
+            for (int tag : new int[] { 242, 243, 244 }) {
                 packet.clear();
                 packet.writeInt(4)
                     .writeInt(64)
@@ -105,7 +105,7 @@ public final class FabricationPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             for (int size = 0; size <= 13; size++) {
-                for (int id = 1; id <= 11; id++) {
+                for (int id = 1; id <= BufferOffer.COMBINE; id++) {
                     buf.clear();
                     buf.writeZero(size);
                     assertNull(split.request(id, 0, buf));

@@ -111,8 +111,9 @@ final class BufferRouteUI implements UIFactory<GuiData> {
             "gtie_buffer_route",
             308,
             display.page == null ? 131
-                : display.page.branch != null ? 212
-                    : display.page.rows.size() > 1 || display.page.hasRecipes() ? 209 : 131);
+                : !display.page.combinations.isEmpty() ? 234
+                    : display.page.branch != null ? 212
+                        : display.page.rows.size() > 1 || display.page.hasRecipes() ? 209 : 131);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("transfer", 0, sync);
@@ -155,12 +156,13 @@ final class BufferRouteUI implements UIFactory<GuiData> {
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
+            BufferOffer quote = display.page.quoteFor(selection);
             if (!INSTANCE.canInteractWith(player, display) || !display.route.confirm(selection))
                 ServerInteractionItem.tell(player, "gtie.route.stale");
             else if (selection.shared()) ServerInteractionItem
                 .tell(player, "gtie.supply.shared.done", selection.count, selection.cycles(0), selection.cycles(1));
-            else if (display.page.pool != null) {
-                int first = display.page.pool.firstDebit(selection.total());
+            else if (quote.pool != null) {
+                int first = quote.pool.firstDebit(selection.total());
                 ServerInteractionItem.tell(player, "gtie.gather.done", first, selection.total() - first);
             } else if (display.page.gathering())
                 ServerInteractionItem.tell(player, "gtie.gather.done", selection.count, selection.extra);
@@ -173,6 +175,10 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         boolean confirm(BufferOffer.Selection choice) {
             if (!submitted.compareAndSet(false, true)) return false;
             int id;
+            if (display.page.quoteFor(choice) != display.page) {
+                syncToServer(BufferOffer.COMBINE, buf -> display.page.writeCombination(buf, display.revision, choice));
+                return true;
+            }
             if (choice == display.page.preset) {
                 syncToServer(9, buf -> buf.writeLong(display.revision));
                 return true;
