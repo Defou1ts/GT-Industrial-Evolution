@@ -1169,6 +1169,7 @@ final class GatherRouteSmoke {
             chest.setInventorySlotContents(1, steel.copy());
             east.setInventorySlotContents(0, null);
             north.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            checkSingleInput(pos, chest, a, b, wires);
             checkTopUp(pos, chest, a, b, wires);
             for (int test = 0; test < 7; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
@@ -1228,6 +1229,108 @@ final class GatherRouteSmoke {
         require(intact(), "producer fixture restored");
         System.out
             .println("GTIE PASS: M1ae downstream preset, stock, 1+2 cycles, changed recipe, rights, packet and replay");
+    }
+
+    private void checkSingleInput(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack wires) {
+        ItemStack copper = chest.getStackInSlot(0)
+            .copy(),
+            steel = chest.getStackInSlot(1)
+                .copy();
+        ItemStack plate = north.getStackInSlot(0)
+            .copy();
+        try {
+            chest.setInventorySlotContents(1, null);
+            FabricationPlan split = FabricationPair.bind(owner, pos, chest)
+                .openingPreview();
+            require(split != null && split.shared() && split.goalRoute() == null, "two shortages keep manual split");
+            inlet.setInventorySlotContents(0, plate.copy());
+            // Simulate two candidate recipes for the same missing wire. No machine may win by iteration order.
+            FabricationPlan ambiguous = split.select(1, 1);
+            ambiguous.lanes[0] = ambiguous.lanes[1];
+            BufferRoute supply = BufferRoute
+                .bind(owner, new Pos(pos.dimension, north.xCoord, pos.y, north.zCoord), north);
+            require(
+                supply.proposeSingle(ambiguous, ambiguous) == null && ambiguous.supply == null,
+                "ambiguous producer");
+            for (int test = 0; test < 6; test++) {
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                require(
+                    page != null && page.shared()
+                        && page.select(1, 1) != null
+                        && page.supply != null
+                        && page.supply.active == 1
+                        && page.supply.product(page, 0)
+                            .isItemEqual(plate)
+                        && !page.lanes[0].forecast.isItemEqual(plate)
+                        && page.supply.missing(1) == 3,
+                    "steel covered without steel ingots");
+                FabricationPlan order = page.supply.order(page);
+                require(
+                    order.single == 1 && order.inputs() == 2 && order.lanes[1].forecast.stackSize == 4,
+                    "round wire cycles");
+                if (test == 0) {
+                    checkTopUpPacket(page, order);
+                    inlet.setInventorySlotContents(0, null);
+                }
+                if (test == 1) chest.setInventorySlotContents(1, steel.copy());
+                if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 3) north.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+                if (test == 4) chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
+                try {
+                    require(
+                        source.confirm(order) == (test == 5) && !source.confirm(order),
+                        "single stack recheck " + test);
+                    require(
+                        count(chest, copper) == (test == 5 ? 2 : test == 4 ? 3 : 4)
+                            && count(chest, steel) == (test == 1 ? 2 : 0)
+                            && bend.getStackInSlot(bend.getInputSlot()) == null
+                            && ItemStack.areItemStacksEqual(
+                                draw.getStackInSlot(draw.getInputSlot()),
+                                test == 5 ? GTUtility.copyAmount(2, copper) : null),
+                        "unique debit " + test);
+                } finally {
+                    bender.setOwnerUuid(owner.getUniqueID());
+                    inlet.setInventorySlotContents(0, plate.copy());
+                    north.setInventorySlotContents(1, null);
+                    chest.setInventorySlotContents(1, null);
+                    chest.setInventorySlotContents(0, copper.copy());
+                }
+            }
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            inlet.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(1, steel));
+            north.setInventorySlotContents(1, GTUtility.copyAmount(3, wires));
+            FabricationPair source = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = source.openingPreview();
+            require(
+                page != null && page.single == 0
+                    && page.supply.active == 0
+                    && page.supply.missing(0) == 1
+                    && page.supply.product(page, 1)
+                        .isItemEqual(wires),
+                "one ingot cannot split");
+            FabricationPlan order = page.supply.order(page);
+            checkTopUpPacket(page, order);
+            require(
+                source.confirm(order) && !source.confirm(order)
+                    && count(chest, null) == 0
+                    && ItemStack
+                        .areItemStacksEqual(bend.getStackInSlot(bend.getInputSlot()), GTUtility.copyAmount(1, steel))
+                    && draw.getStackInSlot(draw.getInputSlot()) == null
+                    && count(north, wires) == 3,
+                "only bend");
+        } finally {
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, copper);
+            chest.setInventorySlotContents(1, steel);
+            inlet.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(1, null);
+        }
+        System.out.println(
+            "GTIE PASS: M1ag single input, shared split, one ingot, both machines, stock, access, packet, replay");
     }
 
     private void checkTopUp(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
@@ -1329,11 +1432,25 @@ final class GatherRouteSmoke {
             buf.setIndex(0, end - 1);
             require(FabricationPlan.read(buf, owner.dimension) == null, "short display");
             buf.setIndex(0, end);
+            if (page.supply != null && page.supply.active >= 0) {
+                buf.setByte(13, 2);
+                require(FabricationPlan.read(buf, owner.dimension) == null, "bad producer");
+                buf.setIndex(0, end);
+                buf.setByte(13, page.supply.active);
+                buf.setByte(end - 23, 0);
+                require(FabricationPlan.read(buf, owner.dimension) == null, "missing covered material");
+                buf.clear();
+                page.write(buf);
+            }
             buf.setShort(end - 3, 65535);
             require(FabricationPlan.read(buf, owner.dimension) == null, "invalid covered stock");
             buf.clear();
             buf.writeLong(7)
                 .writeByte(1);
+            if (page.single >= 0) {
+                require(FabricationUI.Command.read(page, 1, 7, buf) == null, "no manual override at inlet");
+                buf.readerIndex(0);
+            }
             require(FabricationUI.Command.read(page, 5, 7, buf) == null, "no lane override");
             buf.setIndex(0, 8);
             require(FabricationUI.Command.read(page, 5, 8, buf) == null, "stale single approval");

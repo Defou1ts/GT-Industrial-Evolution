@@ -106,22 +106,38 @@ final class FabricationPair {
         if (previous != null) previous.suggest(this, page);
         supplyRoute = null;
         proposedRoute = proposedLoad = null;
-        if (page != null && section()
-            && single < 0
-            && !page.shared()
+        if (section() && single < 0
             && suppliedPair == null
-            && page.goalRoute() == null
-            && preset(page) == FabricationPreset.BLOCKED) {
+            && (page == null ? valid(owner)
+                : page.goalRoute() == null && page.target(0) == 0 && preset(page) == FabricationPreset.BLOCKED)) {
             BaseMetaTileEntity host = outlet.host;
             BufferRoute candidate = BufferRoute
                 .bind(owner, new Pos(pos.dimension, host.xCoord, host.yCoord, host.zCoord), host);
-            if (candidate != null && candidate.propose(page)) {
-                proposedRoute = page.goalRoute();
-                proposedLoad = proposedRoute.supply.order(proposedRoute);
-                supplyRoute = candidate;
-            }
+            if (candidate == null) return page;
+            if (page == null || page.shared()) {
+                FabricationPlan offered = singleSupply(candidate, page);
+                if (offered == null) return page;
+                page = offered;
+            } else if (!candidate.propose(page)) return page;
+            proposedRoute = page.goalRoute();
+            proposedLoad = proposedRoute.supply.order(proposedRoute);
+            supplyRoute = candidate;
         }
         return page;
+    }
+
+    private FabricationPlan singleSupply(BufferRoute candidate, FabricationPlan page) {
+        // A shared page already proves there is just one stack. Keep its manual split available.
+        if (page != null) return page.shared() ? candidate.proposeSingle(page, page) : null;
+        int source = -1;
+        for (int i = 0; i < buffer.getSizeInventory(); i++) {
+            if (buffer.getStackInSlot(i) == null) continue;
+            if (source >= 0) return null;
+            source = i;
+        }
+        if (source < 0) return null;
+        ItemStack input = buffer.getStackInSlot(source);
+        return candidate.proposeSingle(delivery(0, source, input), delivery(1, source, input));
     }
 
     private static BaseMetaTileEntity neighbor(World world, Pos pos, int dx, int dz, int id) {
@@ -433,12 +449,17 @@ final class FabricationPair {
         if (spent || shown == null) return false;
         try {
             FabricationPlan current = preview();
-            if (current == null) return false;
-            // A paired inlet may run just one lane only for its exact, still valid supply proposal.
-            if (shown.single != single) {
-                if (saveOnly || !shown.same(proposedLoad) || current.matchingRoute(proposedRoute) == null) return false;
-            } else if (current.matchingRoute(shown) == null) return false;
-            if (!saveOnly && shown.same(proposedLoad) && !supplyRoute.current(proposedRoute)) return false;
+            // A single-stack proposal can exist even when splitting the input is impossible.
+            if (shown.same(proposedLoad) && proposedRoute.supply.active >= 0) {
+                if (saveOnly || !valid(owner) || !proposedRoute.same(singleSupply(supplyRoute, current))) return false;
+            } else {
+                if (current == null) return false;
+                if (shown.single != single) {
+                    if (saveOnly || !shown.same(proposedLoad) || current.matchingRoute(proposedRoute) == null)
+                        return false;
+                } else if (current.matchingRoute(shown) == null) return false;
+                if (!saveOnly && shown.same(proposedLoad) && !supplyRoute.current(proposedRoute)) return false;
+            }
             // A transferred pair is still only a proposal. Check the personal preset again before loading it.
             if (!saveOnly && shown.same(suppliedPair) && !preset(current).fromTransfer()) return false;
             if (section()) {

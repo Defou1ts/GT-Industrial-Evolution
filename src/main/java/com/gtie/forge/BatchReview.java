@@ -30,16 +30,17 @@ final class BatchReview extends ParentWidget<BatchReview> {
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
         this.route = route;
         this.order = order;
-        boolean single = route.single >= 0;
+        boolean single = route.single >= 0 && route.supply == null;
         boolean topUp = !single && order.single >= 0;
         int height = single ? PAIR_HEIGHT - ROW_HEIGHT : PAIR_HEIGHT;
         size(308, height);
         setEnabledIf(w -> open);
-        child(button(() -> tr(topUp ? "manualPair" : "edit"), () -> open, () -> false, () -> {
-            open = false;
-            return true;
-        }).pos(198, 4)
-            .size(82, 18));
+        if (route.single < 0 || single)
+            child(button(() -> tr(topUp ? "manualPair" : "edit"), () -> open, () -> false, () -> {
+                open = false;
+                return true;
+            }).pos(198, 4)
+                .size(82, 18));
         child(
             button(
                 () -> topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
@@ -52,7 +53,8 @@ final class BatchReview extends ParentWidget<BatchReview> {
                 () -> sync.submit(alternate, order, false)).pos(8, height - 29)
                     .size(292, 21));
         for (int i = 0; i < 2; i++) {
-            if (!route.includes(i)) continue;
+            if (!route.includes(i) && route.supply == null) continue;
+            int index = i;
             boolean idle = !order.includes(i);
             Lane lane = idle ? route.lanes[i] : order.lanes[i];
             child(
@@ -60,7 +62,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
                     .size(292, 58)
                     .tooltipDynamic(t -> {
                         if (idle) {
-                            t.addLine(IKey.str(name(lane.forecast)));
+                            t.addLine(IKey.str(name(route.supply.product(route, index))));
                             t.addLine(IKey.str(tr("idle")));
                             return;
                         }
@@ -87,7 +89,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-        int lane = route.single;
+        int lane = route.supply == null ? route.single : -1;
         int offset = lane < 0 ? 0 : ROW_HEIGHT;
         drawRect(0, 0, 308, PAIR_HEIGHT - offset, CANVAS);
         String heading = order.shared()
@@ -99,7 +101,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
             : tr(route.supply == null ? "title" : "supply");
         text(fit(heading, 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
-        for (int i = 0; i < 2; i++) if (route.includes(i)) line(i);
+        for (int i = 0; i < 2; i++) if (route.includes(i) || route.supply != null) line(i);
         String source = tr("source", order.pos.x, order.pos.y, order.pos.z);
         if (route.supply != null) {
             Pos dest = route.supply.destination;
@@ -119,13 +121,13 @@ final class BatchReview extends ParentWidget<BatchReview> {
     }
 
     private int rowY(int lane) {
-        return route.single >= 0 ? 29 : 29 + lane * ROW_HEIGHT;
+        return route.single >= 0 && route.supply == null ? 29 : 29 + lane * ROW_HEIGHT;
     }
 
     private void supplyLine(int i, int y, Lane lane, SupplyPlan supply) {
         int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
         int missing = supply.missing(i);
-        ItemStack product = route.lanes[i].forecast;
+        ItemStack product = supply.product(route, i);
         String amounts = stock + " / " + need;
         text(fit(name(product), 177 - Scada.width(amounts)), 9, y + 3, TEXT);
         alignRight(amounts, 191, y + 3, TEXT);

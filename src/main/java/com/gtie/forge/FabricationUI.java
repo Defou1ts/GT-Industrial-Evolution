@@ -143,7 +143,7 @@ final class FabricationUI implements UIFactory<GuiData> {
         Display display = (Display) data;
         FabricationPlan page = display.page;
         int height = page == null || !page.section() ? 190 : PAIR_HEIGHT;
-        if (page != null && page.single >= 0)
+        if (page != null && page.single >= 0 && page.supply == null)
             height = page.goalRoute() == null ? SINGLE_HEIGHT : PAIR_HEIGHT - ROW_HEIGHT;
         ModularPanel panel = ModularPanel.defaultPanel("gtie_fabrication", 308, height);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
@@ -180,6 +180,7 @@ final class FabricationUI implements UIFactory<GuiData> {
                 FabricationPlan order = route.supply.order(route);
                 return order == null ? null : new Command(order, false);
             }
+            if (page.single >= 0 && page.supply != null) return null;
             boolean save = id == 3 || id == 4;
             if (save && (!page.section() || page.single >= 0)) return null;
             FabricationPlan order = page.request(save ? id - 2 : id, revision, buf);
@@ -227,7 +228,7 @@ final class FabricationUI implements UIFactory<GuiData> {
         @SideOnly(Side.CLIENT)
         boolean submit(boolean alternate, FabricationPlan order, boolean saveOnly) {
             if (!submitted.compareAndSet(false, true)) return false;
-            if (order.single >= 0 && display.page.single < 0) {
+            if (order.single >= 0 && (display.page.single < 0 || display.page.supply != null)) {
                 if (saveOnly) return false;
                 syncToServer(CONFIRM_TOP_UP, buf -> buf.writeLong(display.revision));
                 return true;
