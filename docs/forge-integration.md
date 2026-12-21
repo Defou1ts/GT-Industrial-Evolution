@@ -287,6 +287,20 @@ M1p carries both targets from an approved [shared input transfer](#supplying-two
 
 The suggestion belongs to one player session. A different tool destination, changed input stack, mismatched recipe, lost access or insufficient output space prevents reuse. If the suggestion is unavailable, check the current contents and plan manually. There is no stored order, reservation or automatic start. Use matching client and server builds.
 
+### Supplying a shared batch from a preset
+
+M1q lets buffer 1 find the material for [a personal preset](#reusing-a-pair-of-hv-recipes) at inlet 2. Use the [two adjacent HV squares](#passing-a-batch-to-the-next-section) with selectors **1**, powered machines, automatic output and space for two products. Keep client and server builds matched.
+
+**Once per preset.** With five single copper wires as the only stack in inlet 2, right-click its lid with the [Configuration Tool](#content-001a) in normal mode without a selected controller. Choose **2** Bender and **3** Wiremill cycles. Save or replace your one personal preset. Saving leaves the wire in the chest and the machines idle. The preset records the whole batch, even if you originally requested fewer products.
+
+**Repeat with two wires left in the inlet.**
+
+1. Keep at least three single copper wires together in buffer 1. Right-click that buffer with the tool. Choose **Review preset · 2 + 3 cycles**. Even when the first stack is steel, the preview selects copper. Check four small copper springs, twelve fine copper wires and the destination.
+2. Approve **three** wires. The five required wires include both already in the inlet. Closing before approval moves nothing. If the inlet already covers the batch, skip the transfer.
+3. As your next tool action within 600 ticks, right-click the center of the inlet lid. Review the [editable load](#loading-a-transferred-batch) and approve it separately. Collect the products below buffer 2. Closing the load preview leaves the wire in the inlet.
+
+The shortcut requires a single source buffer and a single receiving inlet. Only an empty inlet or one occupied by a single matching stack qualifies. If the saved recipes, section, stock or output room no longer match, check the setup or plan manually. **Back** returns to the original material selection.
+
 ## NET-002a
 
 [GT5-Unofficial 5.09.54.265](https://github.com/GTNewHorizons/GT5-Unofficial/tree/bb00f3f1023e20d3cce84cf09abb442d22a3a5a5/src/main/java/gregtech) registers an MTE through the ID constructor of `CommonMetaTileEntity` between GT preload and postload. Following `MTETieredMachineBlock` and `MTEMonsterRepellent`, GTIE registers one prototype during FML initialization after GregTech. Each placement gets a fresh instance. The GT base tile owns the owner UUID. The GT machine item uses metadata 29300, name `gtie.industrial_controller.mk1` and tier `VoltageIndex.MV`. The casing uses GT’s paintable MV surface. GTIE supplies its own front panel.
