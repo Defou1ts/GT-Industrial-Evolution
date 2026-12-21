@@ -1385,16 +1385,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 
 - [M1t](qa.md#d00-m1t-saved-load-after-transfer) under #15 carries a confirmed paired delivery into the next inlet review. The same order dropped from six actions on a60dd5b to five on afbdbfd, with two explicit approvals in both. Two spare plates stayed put. GT spent 40,704 EU on one double plate and twelve fine wires. Match both builds for the new preview bit. No save change.
 - [UX-02](qa.md#ux-02-terminal-power-view) under #6 shows MK I missed ticks and the EU needed for the next tick. At 6 EU the reduced client reported 20 missed and 10 EU short. Expired readings disappeared. Returning restored eight rows.
-- JDK 21 passed 1,347 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 69 JUnit tests and both JAR inspections on afbdbfd and 67ae34e. All 164 final source and dependency hashes matched. Push and PR CI pending for the new head.
+- JDK 21 passed 1,347 + 13 assertions. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 69 JUnit tests and both JAR inspections on afbdbfd and 67ae34e. All 164 final source and dependency hashes matched. All three push and three PR checks passed for bfdddfc.
+
+## M1u and M1v · 21 December 2026 UTC
+
+- [Two output targets](qa.md#d00-m1u-and-m1v-manual-load-reviews) under #15. M1u (0aa48f5) carried the manually entered 1 and 10 into the inlet review without a preset. The same accepted batch took 13 → 12 actions from the buffer. Two plates stayed behind. M1v (6c453c1) offered copper from slot 2 at the Wiremill, leaving six steel ingots in slot 1. Actions fell from 10 to 9. Both paths retained two approvals. [RU comparison](images/m1uv-review.mp4).
+- Matching builds required for preview tags 136–140. No new save fields. Both JDK 25 builds passed Spotless, Checkstyle, 70 JUnit tests and two JAR inspections each. Domain code unchanged. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 (UTC+07)
 
-- **Partial.** GTNH 2.9.0 + GTNL 0.2.7 dedicated passed M1t at 09:49 UTC on 987677e with a fake owner. Restored 500 server files. RU integrated Survival passed on afbdbfd with staged resources. Restored 74 dev files. [Compact controls](images/ux02-compact.png) cleared NEI on 67ae34e at 10:10 UTC. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) at 77aedd8 used supplied resources. [MV owner checklist](qa.md#qa-001b-owner-assessment-for-21-december-2026) remains open.
-- **High risk.** No authorized Java Edition profile in isolated Prism 12.0.0. Earlier dev login reported `AuthenticationUnavailableException`. No retry. Full client, owner login, natural crafts, physical power and links, readings and recovery, BQ sync, reconnect, restart, populated update with rollback and connected TPS remain unverified together.
+- **Partial.** 6c453c1 passed [M1u and M1v](qa.md#d00-m1u-and-m1v-manual-load-reviews) in RU integrated Survival with staged items and EU, then on isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated at 11:05 UTC with a fake owner. Restored 74 client and 508 server files. [UX-01 and partial S4](qa.md#ux-01-stock-review-and-delivery) at 77aedd8 and [UX-02](qa.md#ux-02-terminal-power-view) at 67ae34e remain separate evidence.
+- **High risk.** [Owner acceptance](qa.md#qa-001b-owner-assessment-for-21-december-2026) remains open. Isolated Prism 12.0.0 has no authorized Java Edition profile. Earlier dev authentication reported `AuthenticationUnavailableException`. No retry. The full client, login, sourced crafts, physical MV setup and readings, power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain unverified together.
 
 ## Next
 
-[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1u (#15). Carry [two manually requested outputs](forge-integration.md#supplying-two-downstream-output-targets) from buffer to inlet without requiring a saved pair. Show requested and rounded quantities, preserve surplus and require separate load approval. Use [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 separate with all release gates.
+[D00](development-roadmap-2.0.md) · Verify push and PR CI. Resume S4 with an authorized session and sourced inputs and power on a backed-up full copy. Otherwise take M1w (#15). Let a manual [two-output order](forge-integration.md#supplying-two-downstream-output-targets) use a fully stocked second ingredient found only at the receiving chest, without a saved pair. Transfer only the shortfall and preserve separate load approval. Follow [Industrial SCADA](ui-design-system-1.0.md). Keep QA-001b and #2–#9 open.
 
 ## Batched QA queue
 

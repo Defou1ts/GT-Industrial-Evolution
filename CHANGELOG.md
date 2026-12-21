@@ -2,6 +2,9 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1v [selects the supplied material on the requested HV machine](docs/forge-integration.md#supplying-a-downstream-output-target). Check the proposed stack and output even when an earlier slot also fits a recipe. Loading still needs approval.
+- M1u [carries two manually entered output goals into the receiving chest](docs/forge-integration.md#supplying-two-downstream-output-targets). Review the rounded quantities, leftover material and EU together without saving a preset.
+
 - M1t carries [both saved cycle counts into the HV inlet review](docs/forge-integration.md#loading-a-supplied-pair). Check how much each machine will use and leave behind. Edit the quantities or approve the load separately.
 - M1s [supplies the missing material in a saved HV pair](docs/forge-integration.md#topping-up-one-material-from-a-saved-pair) even if the other ingredient exists only at the inlet. Check the two balances, approve one top-up and load the machines separately.
 - UX-01 separates [stock editing and ME order review](docs/forge-integration.md#d00-experimental-me-orders). Inspect held and incoming items, the exact shortfall, rounded quantities and how to unblock excluded rows before ordering. Single chests still work without a network.

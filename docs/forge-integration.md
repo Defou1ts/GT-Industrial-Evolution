@@ -253,7 +253,7 @@ M1m lets you enter the number of **new finished items** you want from the next H
 1. Build the [two adjacent HV squares](#passing-a-batch-to-the-next-section) in one chunk. Use selector 1 on Wiremill 2. Put one single copper wire in inlet 2 and leave at least two more in buffer 1.
 2. With no controller selected, right-click an uncovered face of buffer 1 with the [Configuration Tool](#content-001a). Select the single copper wire and choose **By output**. With both selectors on 1, copper wire initially shows the Bender and small springs. Press the machine button to select Wiremill 2 and check for fine copper wire. Switching clears the target.
 3. Enter **10** fine copper wires. Three cycles produce **12**, including two extra, for 19,200 EU. Of the three single wires needed, one is already in the inlet. Approve the transfer of **two**. Closing before approval moves nothing.
-4. Right-click Wiremill 2. Check the input and three cycles, then approve the load separately. Collect the twelve new wires below buffer 2. The first approval reserves neither space nor power. Check the load again if another source has supplied the chest.
+4. Right-click Wiremill 2 with the same tool slot within 600 world ticks. The [M1v review](images/m1v-wire.png) shows slot 2 if six steel ingots are in slot 1 and the copper is in slot 2. Check **10 → 12**, three cycles and 19,200 EU. Choose **Edit** to change the source or amount. Approve loading three wires separately. Collect the twelve new wires below buffer 2. All six steel ingots stay in place.
 
 This option requires one source buffer, one destination and an idle compatible machine with output space. Keep the material together in one of the first two occupied inlet slots. If the same input appears in additional stacks, consolidate them first. A covered target needs no transfer. A target beyond the displayed maximum cannot send a partial batch. Manual transfers remain available independently. No recurring job is created.
 
@@ -264,7 +264,9 @@ M1n plans two products together before moving any material. Use the [two adjacen
 1. Keep two steel plates and four single copper wires in buffer 1. Put one plate and one wire in inlet 2. Keep each material in one plain stack.
 2. Right-click buffer 1. Select the plates, choose **Add second material**, select the wire and choose **By output**. Check both products and selectors. A machine button with an arrow switches the assignments and clears the targets.
 3. Enter **1** double steel plate and **10** fine copper wires. Check the predicted inputs, EU, whole cycles, outputs and surplus. The Bender needs two plates and the Wiremill needs three wires. With one of each already held, approve a single transfer of **1 + 2**. Closing cancels both. If one need is already met, that row stays untouched.
-4. Right-click the center of inlet 2, verify one bending cycle and three drawing cycles, then approve the load separately. Collect one double steel plate and twelve fine copper wires under buffer 2. Check the loads again if stock has changed.
+4. Right-click the center of inlet 2 with the same tool slot within 600 world ticks. Verify one bending cycle and three drawing cycles, then approve the load separately. Collect one double steel plate and twelve fine copper wires under buffer 2.
+
+With **four** plates and one wire in inlet 2, only two wires need to move. The [M1u review](images/m1u-pair.png) keeps both targets even without a saved preset. It proposes using **two of four** plates and all three wires for 40,704 EU. **Edit** opens the planner at the original targets of 1 and 10. No preset is created by either approval.
 
 Both rows must come from the same source buffer and fit the same adjacent inlet. The 64-item limit applies to the combined transfer. Both materials must be selectable at source, even if one shortfall is zero. If both are covered, proceed directly to the inlet. A changed recipe, lost access, stale stock or insufficient shared space blocks the entire transfer. The tool makes no reservation and places no automatic order. Use matching client and server builds.
 
@@ -335,7 +337,7 @@ M1t keeps the quantities from a confirmed preset transfer for the next tool use.
 2. Keep the same tool slot. Within 600 world ticks, right-click the center of the receiving chest lid. The [review](images/m1t-review.png) shows two of four plates and all three wires. Check the expected double plate, twelve fine wires and 40,704 EU. **Edit** opens the full planner with the proposed counts. Closing leaves everything in the chest.
 3. Approve loading five items. Two plates remain in the chest and two wires in buffer 1. Collect both products below buffer 2 after processing.
 
-The shortcut lasts for one use in the same session. If the section, stock or preset no longer matches, check the current plan and reapply the saved counts as needed. A failed load does not undo the earlier transfer. This shortcut applies to approved preset deliveries with two different materials. A manual two-output order still needs its own review. Use matching builds.
+The shortcut lasts for one use in the same session. If the section, stock or preset no longer matches, check the current plan and reapply the saved counts as needed. A failed load does not undo the earlier transfer. [Two manual targets](#supplying-two-downstream-output-targets) and [one machine target](#supplying-a-downstream-output-target) now have their own one-use reviews. For one target click the requested machine, for two click the inlet. Other tool uses, closing the review or leaving the session discard the suggestion. If it expires, verify the material and counts in the ordinary planner before loading. Use matching client and server builds.
 
 ## NET-002a
 
