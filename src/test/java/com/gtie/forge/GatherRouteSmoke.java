@@ -839,11 +839,13 @@ final class GatherRouteSmoke {
 
             BufferRoute route = localPair();
             Selection order = mixedRequest(route.preview(), 0, 0, 1, 10);
+            Selection individual = new Selection(route.preview().rows.get(0), 1);
             require(
                 order.count == 2 && order.extra == 3
                     && route.confirm(order)
                     && !route.confirm(order)
-                    && !route.confirm(new Selection(route.preview().rows.get(0), 1))
+                    && route.preview() == null
+                    && !route.confirm(individual)
                     && count(north, wires) == 1
                     && north.getStackInSlot(2).stackSize == 1
                     && count(north, plates) == 0
