@@ -1451,16 +1451,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 
 - [M1aj](qa.md#d00-m1aj-repeat-the-last-stock-targets) complete under #15 on bdfd29d. Reopen the same HV inlet in the same session for a fresh quote against confirmed goals. [Before](images/m1aj-before.png) and [after](images/m1aj-after.png) measured 10 → 3 actions from the pickaxe for two bending and two drawing cycles, including one approval each. Display prefix 151 requires matching builds. Command 6 and saves unchanged.
 - [M1ak](qa.md#d00-m1ak-last-ingot) complete under #15 on 6b6f040. The last shared ingot can supply one missing product. [Two shortages](images/m1ak-blocked.png) block the whole load. The separate runs made [one plate](images/m1ak-plate.png) for 5,760 EU or [two wires](images/m1ak-wire.png) for 1,600 EU. No matched prior time or action count for M1ak.
-- Each build passed JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 74 tests, two JAR inspections and both client sizes. Grouped server checks on 6b6f040. Push and PR CI pending for the new head.
+- Each build passed JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 74 tests, two JAR inspections and both client sizes. Grouped server checks on 6b6f040. All three push and all three PR workflows passed for 132cd1e.
+
+## M1al · 21 December 2026 UTC
+
+- [M1al](qa.md#d00-m1al-repeat-with-one-input-left) complete under #15 on 7f7284a. One remaining material can now cover a mixed order when the other product is in stock. [Before](images/m1al-before.png) and [after](images/m1al-after.png) measured 4 → 3 actions including one approval for four wires at 3,200 EU. [Reverse case](images/m1al-compact.png) used one steel ingot for one plate at 5,376 EU. No matched reverse measurement.
+- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 74 tests and both JARs passed. Display prefix 152 needs matching builds. No new request or save format. Push and PR CI pending for the new head.
 
 ## Owner readiness · 21 December 2026 UTC
 
-- **Partial.** [Last game checks](qa.md#d00-m1ak-last-ingot) at 22:58 UTC on 6b6f040. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 98 checks with a fake owner. Reduced RU clients used supplied inputs and EU. Restored 499 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Last game checks](qa.md#d00-m1al-repeat-with-one-input-left) at 23:50 UTC on 7f7284a. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 99 checks with a fake owner. Reduced RU clients used supplied inputs and EU. Restores matched 480 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, links, readings and power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with a valid full session, verified backup and sourced materials and power. Otherwise take M1al under #15. After a confirmed order using two different inputs, let A quote just the missing product when only its raw material remains. Verify the other product against stock and the original recipe, reject substitutions, recalculate EU and require approval. Keep [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
+Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with a valid full session, verified backup and sourced materials and power. Otherwise take M1am under #15. At an empty HV inlet after a confirmed mixed order, show which materials to fetch and how many. Check both recipes and live stocks, account for whole cycles, surplus and EU. Keep planning read-only until the player restocks and approves a fresh quote. Preserve [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
 
 ## Batched QA queue
 

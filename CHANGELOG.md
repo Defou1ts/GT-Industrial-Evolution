@@ -2,6 +2,7 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1al lets you [repeat a mixed order with one material left](docs/forge-integration.md#repeating-a-two-material-order-with-one-input-left). Check the original two products and approve just the missing cycles at the HV inlet. Use matching client and server builds.
 - M1ak lets you [use the last ingot](docs/forge-integration.md#using-the-last-ingot-for-one-product) for a missing plate or wire when the other target is met. If both are short, add material or change a target. No partial load.
 - M1aj [recalls the two most recently confirmed stock targets](docs/forge-integration.md#repeating-the-last-two-stock-targets) at the same HV inlet during the current session. Check the updated shortages and EU, then edit or approve. Use matching client and server builds.
 

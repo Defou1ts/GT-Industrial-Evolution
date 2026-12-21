@@ -343,7 +343,7 @@ M1aj recalls one pair of totals per player for the current session. It uses the 
 2. Take those two plates and four wires out of buffer A. Reopen A. **Last targets** shows the original goals against current stock. Check that the two machines need four ingots in total and approve the new load once.
 3. Alternatively, take only two wires after the first run. Three plates and three wires remain across both locations. The review now needs only one ingot for two wires. **Edit** brings back both numbers for correction.
 
-If both goals are met or the material cannot cover the full shortfall, the targets stay editable and approval is disabled. Both machines must still be able to quote their individual recipes. A fresh session, a replaced chest or machine, or a different recipe cannot reuse the suggestion. A new confirmed pair replaces the previous one. Saving a personal recipe pair clears the suggestion. Unconfirmed edits have no effect. Transfer and downstream production remain separate decisions.
+If both goals are met or the material cannot cover the full shortfall, the targets stay editable and approval is disabled. Both recipes must still match. For a pair using different materials, [one input can suffice](#repeating-a-two-material-order-with-one-input-left) when stock covers the other product. A fresh session, a replaced chest or machine, or a different recipe cannot reuse the suggestion. A new confirmed pair replaces the previous one. Saving a personal recipe pair clears the suggestion. Unconfirmed edits have no effect. Transfer and downstream production remain separate decisions.
 
 ### Using the last ingot for one product
 
@@ -353,6 +353,19 @@ M1ak can quote the Bender and Wiremill separately when they share a single stack
 - Alternatively, take one plate and two wires. Both products are now short. Add another ingot and reopen A to meet both goals, or lower the wire target to three and review again. Confirming the revised order spends the last ingot and 5,760 EU on one plate.
 
 Both machines must accept the shared input individually and produce different items. Only one shortage can be filled, in full. The cycle split and preset controls return when a joint load is possible. Changing the stock after opening invalidates the quote.
+
+### Repeating a two-material order with one input left
+
+M1al keeps the original product names when one type of ingot runs out. Use the [same HV sections](#setting-two-stock-totals-without-a-saved-batch) and leave the personal preset empty. In the same session, the LV Configuration Tool can reopen a review for one machine at inlet A.
+
+1. Put one steel ingot and six copper ingots in separate stacks in A. Put one steel plate in C. Start with no plates or wire in buffer A.
+2. Open A, set targets of two steel plates and three single copper wires, check the materials and approve. Wait for GT to make one plate and four wires.
+3. Take the four wires out of buffer A. Four copper ingots remain in A. With the tool, right-click the center of its lid. **Last targets** counts the two steel plates across the buffer and C. It shows a shortage of three wires and one extra wire from rounding.
+4. Approve the two Wiremill cycles to use two ingots and 3,200 EU. The Bender stays idle. If the current stack offers its own order, **New order** opens those controls without spending anything. Moving products to C and loading C are separate decisions.
+
+For the reverse case, start with two steel and two copper ingots. After the first order, take only the new plate. The four wires cover the wire target. Approving the repeat uses the last steel ingot for one plate.
+
+The repeat requires exactly one remaining stack, one covered target and enough material and output space for the entire shortfall. Both machines must still match their original recipes and selectors. A changed inventory or lost access during review requires reopening. This suggestion expires at the end of the session.
 
 ### Reusing a pair of HV recipes
 
