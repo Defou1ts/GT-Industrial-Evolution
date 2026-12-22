@@ -241,6 +241,8 @@ public final class AssetTest {
                     || key.equals("gtie.bath.confirm")
                     || key.equals("gtie.preset.apply")
                     || key.equals("gtie.preset.saved")
+                    || key.equals("gtie.batch.exchange")
+                    || key.equals("gtie.batch.exchanged")
                     || key.equals("gtie.batch.refill")
                     || key.equals("gtie.batch.cycles")
                     || key.equals("gtie.batch.goal")

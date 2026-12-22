@@ -279,20 +279,45 @@ final class FabricationView {
                 return selected() == null || selected().ready;
             }
 
+            boolean exchange() {
+                return selected() != null && selected().exchange != null;
+            }
+
+            String exchangeLabel() {
+                if (!exchange()) return caption("gtie.batch.noExchange");
+                return caption("gtie.batch.exchange", selected().total(), selected().exchange.refill.total());
+            }
+
+            void raw(MaterialList next, int lane, int x, int right) {
+                String count = "× " + (next.shared() ? next.total() : next.quantity(lane));
+                text(fit(BatchReview.name(next.recipes[lane].feed), right - x - Scada.width(count) - 4), x, 169, TEXT);
+                alignRight(count, right, 169, ACTION);
+            }
+
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 if (list.pickup != null) {
                     text(caption("gtie.batch.pickup"), 8, 9, TEXT);
                     BatchReview.materialsLine(list, 0, 29, selected());
                     BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT, selected());
-                    text(
-                        caption(
-                            !ready() ? transfer == null ? "gtie.batch.bagFull" : "gtie.batch.onlyExact"
-                                : exact ? "gtie.batch.leaveHint" : "gtie.batch.pickupHint"),
-                        8,
-                        155,
-                        !ready() ? WARN : INCOMING);
-                    text(caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z), 8, 169, MUTED);
+                    String source = caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z);
+                    if (exchange()) {
+                        MaterialList next = selected().exchange.refill;
+                        String hint = caption(ready() ? "gtie.batch.loadLater" : "gtie.batch.freesSpace");
+                        text(fit(source, 286 - Scada.width(hint)), 8, 153, MUTED);
+                        alignRight(hint, 300, 153, ready() ? INCOMING : WARN);
+                        text(caption("gtie.batch.fromBag"), 8, 169, MUTED);
+                        raw(next, 0, 87, next.shared() ? 300 : 189);
+                        if (!next.shared()) raw(next, 1, 198, 300);
+                    } else {
+                        String hint = !ready()
+                            ? !exact && list.exact != null && (list.exact.ready || list.exact.exchange != null)
+                                ? "onlyExact"
+                                : "bagFull"
+                            : list.canExchange() ? "changeAmount" : exact ? "leaveHint" : "pickupHint";
+                        text(caption("gtie.batch." + hint), 8, 155, !ready() || list.canExchange() ? WARN : INCOMING);
+                        text(source, 8, 169, MUTED);
+                    }
                     return;
                 }
                 String title = list.staged() > 0 ? caption("gtie.batch.refill", list.staged(), list.total())
@@ -328,7 +353,10 @@ final class FabricationView {
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
                     .tooltipDynamic(t -> {
-                        if (list.pickup == null) t.addLine(IKey.str(BatchReview.name(recipe.feed)));
+                        if (list.pickup == null || review.exchange())
+                            t.addLine(IKey.str(BatchReview.name(recipe.feed)));
+                        if (review.exchange())
+                            t.addLine(IKey.lang("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z));
                         t.addLine(IKey.str(BatchReview.name(recipe.forecast)));
                         if (list.pickup == null) t.addLine(IKey.lang("gtie.pair.cost", recipe.rate, recipe.ticks));
                         t.addLine(
@@ -339,7 +367,19 @@ final class FabricationView {
                                 list.stock.destination.z));
                     }));
         }
-        if (transfer != null) root.child(
+        if (list.canExchange()) {
+            root.child(
+                button(
+                    () -> caption("gtie.batch.pickupOnly"),
+                    review::ready,
+                    () -> !review.exchange(),
+                    () -> transfer.confirm(review.exact, false)).pos(8, 184)
+                        .size(98, 21));
+            root.child(
+                button(review::exchangeLabel, review::exchange, () -> true, () -> transfer.confirm(review.exact, true))
+                    .pos(111, 184)
+                    .size(189, 21));
+        } else if (transfer != null) root.child(
             button(
                 () -> list.pickup != null ? caption(
                     "gtie.batch.collect",
@@ -348,7 +388,7 @@ final class FabricationView {
                     : caption("gtie.batch.deposit", list.transferCount()),
                 review::ready,
                 () -> true,
-                () -> transfer.confirm(review.exact)).pos(8, 184)
+                () -> transfer.confirm(review.exact, false)).pos(8, 184)
                     .size(292, 21));
         else root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
             panel.closeIfOpen();

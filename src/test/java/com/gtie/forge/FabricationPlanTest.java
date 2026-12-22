@@ -16,6 +16,30 @@ import io.netty.buffer.Unpooled;
 public final class FabricationPlanTest {
 
     @Test
+    public void exchangeRequiresTheOfferedAmountAndRevision() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeLong(37);
+            assertFalse(FabricationUI.InventoryTransfer.acceptsExchange(false, true, 10, 37, buf));
+            assertFalse(FabricationUI.InventoryTransfer.acceptsExchange(true, false, 11, 37, buf));
+            assertFalse(FabricationUI.InventoryTransfer.acceptsExchange(true, true, 9, 37, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, true, 10, 37, buf));
+            assertFalse(FabricationUI.InventoryTransfer.acceptsExchange(true, true, 10, 38, buf));
+            buf.readerIndex(0);
+            assertTrue(FabricationUI.InventoryTransfer.acceptsExchange(true, false, 10, 37, buf));
+            buf.readerIndex(0);
+            assertTrue(FabricationUI.InventoryTransfer.acceptsExchange(false, true, 11, 37, buf));
+            buf.setIndex(0, 7);
+            assertFalse(FabricationUI.InventoryTransfer.acceptsExchange(true, true, 10, 37, buf));
+            buf.setIndex(0, 8);
+            buf.writeByte(1);
+            assertFalse(FabricationUI.InventoryTransfer.acceptsExchange(true, true, 11, 37, buf));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void pickupRequiresItsOwnCommandAndExactRevision() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

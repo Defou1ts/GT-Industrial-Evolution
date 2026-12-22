@@ -258,9 +258,19 @@ final class BufferRoute {
         return false;
     }
 
-    BatchPickup pickup(MaterialList list, int[] counts) {
+    BatchPickup pickup(MaterialList list, int[] counts, FabricationPair source, TileEntityChest chest) {
         if (branch != null || !valid(owner) || owner.inventory.getItemStack() != null) return null;
-        return BatchPickup.plan(list, counts, outlet, primary.side, owner.inventory);
+        BatchPickup pickup = BatchPickup.plan(list, counts, outlet, primary.side, owner.inventory);
+        if (pickup == null) return null;
+        MaterialList refill = list.afterPickup(counts);
+        if (refill != null && refill.fits(source)) {
+            BatchPickup swap = BatchPickup.plan(list, counts, outlet, primary.side, owner.inventory, refill, chest);
+            if (swap != null && swap.ready) {
+                refill.deposit = true;
+                pickup.exchange = new BatchPickup.Exchange(refill, swap);
+            }
+        }
+        return pickup;
     }
 
     private Row quote(int slot, Inlet port) {

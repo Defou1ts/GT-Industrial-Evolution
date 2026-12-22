@@ -15,6 +15,29 @@ final class BatchPickup {
     final int[] counts;
     final boolean ready;
     private final List<Change> changes;
+    Exchange exchange;
+
+    static final class Exchange {
+
+        final MaterialList refill;
+        private final BatchPickup transfer;
+
+        Exchange(MaterialList refill, BatchPickup transfer) {
+            this.refill = refill;
+            this.transfer = transfer;
+        }
+
+        boolean move(Exchange live) {
+            return transfer != null && live != null && refill.matches(live.refill) && transfer.move(live.transfer);
+        }
+    }
+
+    boolean showExchange(MaterialList list) {
+        MaterialList refill = list.afterPickup(counts);
+        if (refill == null) return false;
+        exchange = new Exchange(refill, null);
+        return true;
+    }
 
     private BatchPickup(int[] counts, boolean ready, List<Change> changes) {
         this.counts = counts.clone();
@@ -57,7 +80,13 @@ final class BatchPickup {
 
     // Reserve bag space for both products together. No armor, cursor, tagged stacks or hidden slots.
     static BatchPickup plan(MaterialList list, int[] counts, ISidedInventory buffer, int side, IInventory bag) {
+        return plan(list, counts, buffer, side, bag, null, null);
+    }
+
+    static BatchPickup plan(MaterialList list, int[] counts, ISidedInventory buffer, int side, IInventory bag,
+        MaterialList refill, IInventory chest) {
         if (counts.length != 2 || buffer == bag
+            || buffer == chest
             || bag.getSizeInventory() < 36
             || list.recipes[0].forecast.isItemEqual(list.recipes[1].forecast)) return null;
         List<Change> changes = new ArrayList<>();
@@ -80,6 +109,18 @@ final class BatchPickup {
             }
             if (left != 0 || goods[i] == null) return null;
         }
+        // Apply the planned debits to a virtual bag. A newly empty slot receives its final value once.
+        Change[] debits = new Change[36];
+        List<Change> credits = new ArrayList<>();
+        if (refill != null) {
+            if (chest == null) return null;
+            List<Change> raw = refill.stage(bag, chest, true);
+            if (raw == null) return null;
+            for (Change change : raw) {
+                if (change.inventory == bag) debits[change.slot] = change;
+                else credits.add(change);
+            }
+        }
         boolean[] reserved = new boolean[36];
         for (int i = 0; i < 2; i++) {
             int left = counts[i];
@@ -89,7 +130,7 @@ final class BatchPickup {
                 for (int n = 0; n < reserved.length && left > 0; n++) {
                     int slot = (n + 9) % reserved.length;
                     if (reserved[slot]) continue;
-                    ItemStack old = bag.getStackInSlot(slot);
+                    ItemStack old = debits[slot] == null ? bag.getStackInSlot(slot) : debits[slot].after;
                     if (pass == 0 ? !BendingRecipe.plain(old) || !goods[i].isItemEqual(old) : old != null) continue;
                     int held = old == null ? 0 : old.stackSize;
                     int add = Math.min(left, limit - held);
@@ -103,6 +144,8 @@ final class BatchPickup {
             }
             if (left != 0) return new BatchPickup(counts, false, null);
         }
+        for (Change debit : debits) if (debit != null && !reserved[debit.slot]) changes.add(debit);
+        changes.addAll(credits);
         return new BatchPickup(counts, true, changes);
     }
 
@@ -123,11 +166,10 @@ final class BatchPickup {
                 || !ItemStack.areItemStacksEqual(a.before, b.before)
                 || !ItemStack.areItemStacksEqual(a.after, b.after)) return false;
         }
-        IInventory buffer = changes.get(0).inventory;
-        IInventory bag = changes.get(changes.size() - 1).inventory;
-        return BufferRoute.applyChanges(() -> {
-            buffer.markDirty();
-            bag.markDirty();
-        }, live.changes.toArray(new Change[0]));
+        List<IInventory> touched = new ArrayList<>(3);
+        for (Change change : changes) if (!touched.contains(change.inventory)) touched.add(change.inventory);
+        return BufferRoute.applyChanges(
+            () -> { for (IInventory inventory : touched) inventory.markDirty(); },
+            live.changes.toArray(new Change[0]));
     }
 }

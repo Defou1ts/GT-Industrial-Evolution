@@ -142,10 +142,10 @@ final class FabricationPair {
                 && made[0] > 0
                 && Arrays.equals(stock.buffered, expected)
                 && Arrays.equals(stock.held, held)) {
-                result.pickup = route.pickup(result, made);
+                result.pickup = route.pickup(result, made, section, section.buffer);
                 if (result.pickup != null) {
                     int[] exact = result.pickup.withoutSurplus(stock);
-                    if (exact != null) result.exact = route.pickup(result, exact);
+                    if (exact != null) result.exact = route.pickup(result, exact, section, section.buffer);
                 }
             }
             result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
@@ -640,25 +640,32 @@ final class FabricationPair {
     }
 
     boolean deposit(MaterialList shown) {
-        return transfer(shown, null);
+        return transfer(shown, null, false);
     }
 
     boolean collect(MaterialList shown, boolean leaveSurplus) {
         BatchPickup choice = shown == null ? null : shown.choice(leaveSurplus);
-        return choice != null && transfer(shown, choice);
+        return choice != null && transfer(shown, choice, false);
     }
 
-    private boolean transfer(MaterialList shown, BatchPickup choice) {
+    boolean exchange(MaterialList shown, boolean leaveSurplus) {
+        BatchPickup choice = shown == null ? null : shown.choice(leaveSurplus);
+        return choice != null && transfer(shown, choice, true);
+    }
+
+    private boolean transfer(MaterialList shown, BatchPickup choice, boolean exchange) {
         if (spent || shown == null || shown != materials()) return false;
         try {
-            if (!(choice == null ? shown.deposit : choice.ready) || !canViewMaterials(owner)
-                || RECENT.get(owner) != repeatTargets) return false;
+            boolean offered = choice == null ? shown.deposit : exchange ? choice.exchange != null : choice.ready;
+            if (!offered || !canViewMaterials(owner) || RECENT.get(owner) != repeatTargets) return false;
             BaseMetaTileEntity host = outlet.host;
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
             MaterialList updated = repeatTargets.atInlet(this, live, shown.staged() > 0);
             if (choice == null) return shown.matches(updated) && updated.move(owner.inventory, buffer);
-            if (updated == null || !shown.stock.same(updated.stock)
-                || !choice.move(updated.choice(choice == shown.exact))) return false;
+            if (updated == null || !shown.stock.same(updated.stock)) return false;
+            BatchPickup current = updated.choice(choice == shown.exact);
+            if (current == null || !(exchange ? choice.exchange.move(current.exchange) : choice.move(current)))
+                return false;
             repeatTargets.collected = true;
             return true;
         } catch (RuntimeException unavailable) {

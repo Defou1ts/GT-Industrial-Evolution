@@ -1395,6 +1395,8 @@ final class GatherRouteSmoke {
             checkRefill(pos, chest, copper, bend, draw, buf);
             checkPickup(pos, chest, copper, plate, wires, bend, draw, buf, false);
             checkPickup(pos, chest, copper, plate, wires, bend, draw, buf, true);
+            checkExchange(pos, chest, copper, plate, wires, bend, draw, buf, false);
+            checkExchange(pos, chest, copper, plate, wires, bend, draw, buf, true);
         } finally {
             buf.release();
             bag[31] = before;
@@ -1406,6 +1408,129 @@ final class GatherRouteSmoke {
         }
         System.out.println(
             "GTIE PASS: M1ao common material, combined need, limits, split bag, stale, access and separate approval");
+    }
+
+    private void checkExchange(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,
+        MTEBasicMachine bend, MTEBasicMachine draw, PacketBuffer buf, boolean exact) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        ItemStack[] original = bag.clone();
+        int raw = exact ? 2 : 3;
+        int wireCount = exact ? 3 : 4;
+        try {
+            north.setInventorySlotContents(2, GTUtility.copyAmount(1, plate));
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
+            FabricationPair load = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = load.openingPreview();
+            require(load.confirm(page.stock.topUp(page, 3, 3)), "exchange order");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(2, GTUtility.copyAmount(2, plate));
+            north.setInventorySlotContents(5, GTUtility.copyAmount(4, wires));
+            // Only moving the small copper stack out of the bag frees a slot for the new plate.
+            for (int i = 0; i < bag.length; i++)
+                if (i != owner.inventory.currentItem) bag[i] = GTUtility.copyAmount(64, copper);
+            bag[31] = GTUtility.copyAmount(64 - wireCount, wires);
+            bag[33] = GTUtility.copyAmount(raw, copper);
+            for (int n = 0; n <= 7; n++) {
+                FabricationPair pair = FabricationPair.bind(owner, pos, chest);
+                require(pair.openingPreview() == null, "empty exchange inlet");
+                MaterialList list = pair.materials();
+                BatchPickup choice = list.choice(exact);
+                require(
+                    !choice.ready && choice.exchange != null
+                        && list.canTransfer()
+                        && choice.exchange.refill.total() == raw
+                        && list.choice(!exact).exchange == null,
+                    "exchange only in freed slot");
+                if (n == 0) {
+                    buf.clear();
+                    list.write(buf);
+                    MaterialList decoded = MaterialList.read(buf, owner.dimension);
+                    require(
+                        decoded != null && !decoded.pickup.ready
+                            && !decoded.exact.ready
+                            && decoded.choice(exact).exchange.refill.total() == raw
+                            && decoded.choice(!exact).exchange == null,
+                        "exchange offer");
+                    buf.readerIndex(0);
+                    buf.setByte(1, 8);
+                    require(MaterialList.read(buf, owner.dimension) == null, "exchange without pickup");
+                    IInventory rejecting = new InventoryBasic("reject copper", true, 27) {
+
+                        @Override
+                        public void setInventorySlotContents(int slot, ItemStack stack) {
+                            if (stack == null) super.setInventorySlotContents(slot, null);
+                        }
+                    };
+                    BatchPickup refused = BatchPickup.plan(
+                        list,
+                        choice.counts,
+                        north,
+                        SOUTH.ordinal(),
+                        owner.inventory,
+                        choice.exchange.refill,
+                        rejecting);
+                    require(
+                        refused.ready && !refused.move(refused) && count(rejecting, null) == 0,
+                        "exchange rollback");
+                }
+                if (n == 1) bag[33].stackSize++;
+                if (n == 2) north.setOwnerUuid(UUID.randomUUID());
+                if (n == 3) north.setInventorySlotContents(5, GTUtility.copyAmount(3, wires));
+                if (n == 4) chest.setInventorySlotContents(15, GTUtility.copyAmount(1, copper));
+                if (n == 5) inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+                boolean ok = n == 0 ? pair.collect(list, exact) : pair.exchange(list, n == 6 ? !exact : exact);
+                require(
+                    ok == (n == 7) && !pair.exchange(list, exact) && !pair.collect(list, exact),
+                    "exchange once " + n);
+                require(
+                    bend.getStackInSlot(bend.getInputSlot()) == null
+                        && draw.getStackInSlot(draw.getInputSlot()) == null,
+                    "exchange never loads");
+                if (n == 7) break;
+                require(
+                    count(north, plate) == 2 && count(north, wires) == (n == 3 ? 3 : 4)
+                        && count(chest, null) == (n == 4 ? 1 : 0)
+                        && bag[31].stackSize == 64 - wireCount
+                        && ItemStack.areItemStacksEqual(bag[33], GTUtility.copyAmount(raw + (n == 1 ? 1 : 0), copper)),
+                    "exchange no partial writes " + n);
+                if (n == 1) bag[33].stackSize--;
+                north.setOwnerUuid(owner.getUniqueID());
+                if (n == 3) north.setInventorySlotContents(5, GTUtility.copyAmount(4, wires));
+                if (n == 4) chest.setInventorySlotContents(15, null);
+                if (n == 5) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+            }
+            require(
+                count(north, plate) == 1 && count(north, wires) == 4 - wireCount
+                    && count(inlet, plate) == 1
+                    && ItemStack.areItemStacksEqual(bag[31], GTUtility.copyAmount(64, wires))
+                    && ItemStack.areItemStacksEqual(bag[33], GTUtility.copyAmount(1, plate))
+                    && count(chest, copper) == raw
+                    && count(chest, null) == raw
+                    && bag[9].stackSize == 64,
+                "exchange conserved");
+            FabricationPair fresh = FabricationPair.bind(owner, pos, chest);
+            page = fresh.openingPreview();
+            FabricationPlan quote = page.stock.topUp(page, page.previousTotals[0], page.previousTotals[1]);
+            require(
+                quote != null && quote.inputs() == raw
+                    && fresh.confirm(quote)
+                    && !fresh.confirm(quote)
+                    && count(chest, null) == 0
+                    && bend.getStackInSlot(bend.getInputSlot()).stackSize == 1
+                    && draw.getStackInSlot(draw.getInputSlot()).stackSize == raw - 1,
+                "exchange separate load");
+        } finally {
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            north.setOwnerUuid(owner.getUniqueID());
+            north.setInventorySlotContents(2, null);
+            north.setInventorySlotContents(5, null);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+        }
+        System.out.println(
+            "GTIE PASS: M1as exchange " + raw
+                + " ingots, full bag, stock, rights, rollback, packet, replay, separate load");
     }
 
     private void checkPickup(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,

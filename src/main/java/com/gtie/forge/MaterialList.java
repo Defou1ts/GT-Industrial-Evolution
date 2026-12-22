@@ -31,8 +31,27 @@ final class MaterialList {
         return leaveSurplus ? exact : pickup;
     }
 
+    boolean canExchange() {
+        return pickup != null && pickup.exchange != null || exact != null && exact.exchange != null;
+    }
+
     boolean canTransfer() {
-        return deposit || pickup != null && pickup.ready || exact != null && exact.ready;
+        return deposit || pickup != null && pickup.ready || exact != null && exact.ready || canExchange();
+    }
+
+    // Recalculate shortages after the chosen withdrawal. The goods to collect never fund the next load.
+    MaterialList afterPickup(int[] taken) {
+        SupplyPlan next = new SupplyPlan(stock.destination);
+        for (int i = 0; i < 2; i++) {
+            next.required[i] = stock.required[i];
+            next.held[i] = stock.held[i];
+            next.buffered[i] = stock.buffered[i] - taken[i];
+            if (next.buffered[i] < 0) return null;
+        }
+        MaterialList result = new MaterialList(inlet, next, recipes[0], recipes[1]);
+        System.arraycopy(pocket, 0, result.pocket, 0, pocket.length);
+        System.arraycopy(carried, 0, result.carried, 0, carried.length);
+        return result.complete() ? result : null;
     }
 
     private int inletSlot = -1;
@@ -166,15 +185,29 @@ final class MaterialList {
 
     // Called only with the freshly verified server snapshot. Debits precede both credits.
     boolean move(IInventory bag, IInventory chest) {
-        if (!deposit || !complete()) return false;
+        if (!deposit) return false;
+        List<BufferRoute.Change> changes = stage(bag, chest, false);
+        if (changes == null) return false;
+        return BufferRoute.applyChanges(() -> {
+            bag.markDirty();
+            chest.markDirty();
+        }, changes.toArray(new BufferRoute.Change[0]));
+    }
+
+    List<BufferRoute.Change> stage(IInventory bag, IInventory chest, boolean exchange) {
+        if (!complete() || bag == chest) return null;
         List<BufferRoute.Change> changes = new ArrayList<>();
         int[] left = { inletAmount(0) - staged, inletAmount(1) };
-        // Use main inventory before hotbar. Never touch the cursor, tools or tagged items.
+        // For an exchange, consume smaller stacks first to free the most slots. Prefer main inventory on ties.
+        List<Integer> slots = new ArrayList<>();
         for (int n = 0; n < POCKET_SLOTS; n++) {
             int slot = (n + 9) % POCKET_SLOTS;
+            if (carried[slot] != null) slots.add(slot);
+        }
+        if (exchange) slots.sort(java.util.Comparator.comparingInt(slot -> carried[slot].stackSize));
+        for (int slot : slots) {
             ItemStack stack = carried[slot];
-            if (stack == null) continue;
-            if (!ItemStack.areItemStacksEqual(stack, bag.getStackInSlot(slot))) return false;
+            if (!ItemStack.areItemStacksEqual(stack, bag.getStackInSlot(slot))) return null;
             int i = stack.isItemEqual(recipes[0].feed) ? 0 : 1;
             if (left[i] == 0) continue;
             ItemStack rest = stack.copy();
@@ -183,23 +216,19 @@ final class MaterialList {
             left[i] -= take;
             changes.add(new BufferRoute.Change(bag, slot, rest.stackSize == 0 ? null : rest));
         }
-        if (left[0] != 0 || left[1] != 0) return false;
+        if (left[0] != 0 || left[1] != 0) return null;
         for (int i = 0; i < (shared() ? 1 : 2); i++) {
             int slot = staged > 0 ? inletSlot : i;
             ItemStack current = chest.getStackInSlot(slot);
             if (staged == 0 ? current != null
                 : !BendingRecipe.plain(current) || current.stackSize != staged || !current.isItemEqual(recipes[0].feed))
-                return false;
+                return null;
             ItemStack stack = input(i);
             if (stack == null) continue;
-            if (stack.stackSize > chest.getInventoryStackLimit() || !chest.isItemValidForSlot(slot, stack))
-                return false;
+            if (stack.stackSize > chest.getInventoryStackLimit() || !chest.isItemValidForSlot(slot, stack)) return null;
             changes.add(new BufferRoute.Change(chest, slot, stack));
         }
-        return BufferRoute.applyChanges(() -> {
-            bag.markDirty();
-            chest.markDirty();
-        }, changes.toArray(new BufferRoute.Change[0]));
+        return changes;
     }
 
     // Reuse the regular stock page for all quantities except the carried count. No inventory slots on the wire.
@@ -226,10 +255,15 @@ final class MaterialList {
     // 0/1 retain the ordinary list. The smaller pickup can fit even when the full batch cannot.
     private static final int VIEW = 0, DEPOSIT = 1, NO_ROOM = 2, FULL = 3, EXACT_ONLY = 4;
 
+    // These flags authorize independent previews. The counts are derived from the same two stock rows.
+    private static final int SWAP_FULL = 8, SWAP_EXACT = 16;
+
     private int mode() {
         if (pickup == null) return deposit ? DEPOSIT : VIEW;
-        if (pickup.ready) return FULL;
-        return exact != null && exact.ready ? EXACT_ONLY : NO_ROOM;
+        int mode = pickup.ready ? FULL : exact != null && exact.ready ? EXACT_ONLY : NO_ROOM;
+        if (pickup.exchange != null) mode |= SWAP_FULL;
+        if (exact != null && exact.exchange != null) mode |= SWAP_EXACT;
+        return mode;
     }
 
     void write(PacketBuffer buf) {
@@ -254,8 +288,9 @@ final class MaterialList {
     static MaterialList read(PacketBuffer buf, int dimension) {
         try {
             if (buf.readUnsignedByte() != TAG) return null;
-            int enabled = buf.readUnsignedByte();
-            if (enabled > EXACT_ONLY) return null;
+            int mode = buf.readUnsignedByte();
+            int enabled = mode & ~(SWAP_FULL | SWAP_EXACT);
+            if (enabled > EXACT_ONLY || enabled < NO_ROOM && enabled != mode) return null;
             Pos start = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             Lane[] rows = new Lane[2];
             for (int i = 0; i < 2; i++) {
@@ -282,6 +317,9 @@ final class MaterialList {
                 if (result.pickup == null) return null;
                 result.exact = result.pickup.exactDisplay(stock, enabled != NO_ROOM);
                 if (enabled == EXACT_ONLY && result.exact == null) return null;
+                if ((mode & SWAP_FULL) != 0 && !result.pickup.showExchange(result)) return null;
+                if ((mode & SWAP_EXACT) != 0 && (result.exact == null || !result.exact.showExchange(result)))
+                    return null;
             }
             result.deposit = enabled == DEPOSIT;
             if (result.deposit && !result.complete()) return null;

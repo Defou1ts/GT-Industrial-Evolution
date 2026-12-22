@@ -242,7 +242,7 @@ final class FabricationUI implements UIFactory<GuiData> {
     static final class InventoryTransfer extends SyncHandler<InventoryTransfer> {
 
         private final Display display;
-        private static final int DEPOSIT = 7, COLLECT = 8, LEAVE_SURPLUS = 9;
+        private static final int DEPOSIT = 7, COLLECT = 8, LEAVE_SURPLUS = 9, EXCHANGE = 10, EXCHANGE_EXACT = 11;
         private final AtomicInteger requested = new AtomicInteger();
         private boolean processed;
 
@@ -256,11 +256,24 @@ final class FabricationUI implements UIFactory<GuiData> {
             return valid && buf.readableBytes() == 8 && buf.readLong() == revision;
         }
 
+        static boolean acceptsExchange(boolean full, boolean exact, int id, long revision, PacketBuffer buf) {
+            return (id == EXCHANGE && full || id == EXCHANGE_EXACT && exact) && buf.readableBytes() == 8
+                && buf.readLong() == revision;
+        }
+
         @Override
         public void readOnServer(int id, PacketBuffer buf) {
             MaterialList list = display.list();
-            if (accepts(list.pickup != null, list.exact != null && list.exact.ready, id, display.revision, buf))
-                requested.compareAndSet(0, id);
+            boolean valid = id == EXCHANGE || id == EXCHANGE_EXACT
+                ? acceptsExchange(
+                    list.pickup != null && list.pickup.exchange != null,
+                    list.exact != null && list.exact.exchange != null,
+                    id,
+                    display.revision,
+                    buf)
+                : (id != COLLECT || list.pickup != null && list.pickup.ready)
+                    && accepts(list.pickup != null, list.exact != null && list.exact.ready, id, display.revision, buf);
+            if (valid) requested.compareAndSet(0, id);
         }
 
         @Override
@@ -272,21 +285,25 @@ final class FabricationUI implements UIFactory<GuiData> {
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
             MaterialList list = display.list();
-            boolean taking = command != DEPOSIT;
-            boolean exact = command == LEAVE_SURPLUS;
-            if (INSTANCE.canInteractWith(player, display)
-                && (taking ? display.source.collect(list, exact) : display.source.deposit(list))) {
-                ServerInteractionItem.tell(
-                    player,
-                    taking ? "gtie.batch.pickedUp" : "gtie.batch.deposited",
-                    taking ? list.choice(exact)
-                        .total() : list.transferCount());
-            } else ServerInteractionItem.tell(player, "gtie.pair.stale");
+            boolean exchange = command == EXCHANGE || command == EXCHANGE_EXACT;
+            boolean exact = command == LEAVE_SURPLUS || command == EXCHANGE_EXACT;
+            boolean ok = INSTANCE.canInteractWith(player, display) && (exchange ? display.source.exchange(list, exact)
+                : command == DEPOSIT ? display.source.deposit(list) : display.source.collect(list, exact));
+            if (!ok) ServerInteractionItem.tell(player, "gtie.pair.stale");
+            else if (command == DEPOSIT)
+                ServerInteractionItem.tell(player, "gtie.batch.deposited", list.transferCount());
+            else {
+                BatchPickup taken = list.choice(exact);
+                if (exchange) ServerInteractionItem
+                    .tell(player, "gtie.batch.exchanged", taken.total(), taken.exchange.refill.total());
+                else ServerInteractionItem.tell(player, "gtie.batch.pickedUp", taken.total());
+            }
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm(boolean exact) {
-            int command = exact ? LEAVE_SURPLUS : display.list().pickup != null ? COLLECT : DEPOSIT;
+        boolean confirm(boolean exact, boolean exchange) {
+            int command = exchange ? exact ? EXCHANGE_EXACT : EXCHANGE
+                : exact ? LEAVE_SURPLUS : display.list().pickup != null ? COLLECT : DEPOSIT;
             if (!requested.compareAndSet(0, command)) return false;
             syncToServer(command, buf -> buf.writeLong(display.revision));
             return true;
