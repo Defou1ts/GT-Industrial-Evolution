@@ -1371,6 +1371,38 @@ final class GatherRouteSmoke {
                     && copy.mill.requiredEU() == 1152
                     && copy.mill.missingEU() == Math.max(0, 1152 - millEnergy),
                 "retry energy excludes wait, separate mill reserve");
+            require(
+                copy.press.retryTicks == 73 && copy.press.canRetry() == (energy >= 384)
+                    && copy.mill.retryTicks == 0
+                    && !copy.mill.canRetry(),
+                "retry delay and next debit");
+            // Each row ends in a delay byte and a two-byte output clock. This reading has no targets.
+            buf.setIndex(0, size);
+            buf.setByte(size - 4, 1);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "running mill cannot be retrying");
+            buf.setByte(size - 4, 0);
+            // Both rows have a pending stack and an empty output, so their encodings are equal in size.
+            int retryIndex = (size - 1) / 2 - 3;
+            for (int invalid : new int[] { 0, 102 }) {
+                buf.setIndex(0, size);
+                buf.setByte(retryIndex, invalid);
+                require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "invalid retry delay");
+            }
+            buf.setByte(retryIndex, 73);
+            bend.mProgresstime = -100;
+            require(pair.status(owner).press.retryTicks == 101, "first possible retry");
+            bend.mProgresstime = -1;
+            require(pair.status(owner).press.retryTicks == 2, "one free tick before debit");
+            plateMachine.disableWorking();
+            try {
+                SectionStatus.Row paused = pair.status(owner).press;
+                require(
+                    paused.state == SectionStatus.State.DISABLED && paused.retryTicks == 0 && bend.mProgresstime == -1,
+                    "no countdown while disabled");
+            } finally {
+                plateMachine.enableWorking();
+            }
+            bend.mProgresstime = -72;
             buf.setIndex(0, size - 1);
             require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "truncated reading");
             buf.setIndex(0, size);
@@ -1389,7 +1421,8 @@ final class GatherRouteSmoke {
             buf.setByte(0, 255);
             require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "unknown state");
             bend.mProgresstime = 2;
-            require(pair.status(owner).press.state == SectionStatus.State.RUNNING, "progress resumed");
+            SectionStatus.Row resumed = pair.status(owner).press;
+            require(resumed.state == SectionStatus.State.RUNNING && resumed.retryTicks == 0, "progress resumed");
             require(pair.status(owner).press.requiredEU() == 4608, "only remaining productive ticks");
             bend.mMaxProgresstime = Integer.MAX_VALUE;
             require(pair.status(owner).press.requiredEU() == 384L * (Integer.MAX_VALUE - 2), "long cycle cost");
@@ -1443,6 +1476,7 @@ final class GatherRouteSmoke {
             pair.status(owner)
                 .idle(),
             "ready again");
+        System.out.println("GTIE PASS: M1bh retry countdown, energy, disabled, resumed, invalid clock");
         System.out.println("GTIE PASS: M1ay section progress, retry, resume, output, rights, packet, unchanged EU");
         System.out.println("GTIE PASS: M1bb independent remaining EU, reset, resume, long cycle and unknown");
         System.out.println("GTIE PASS: M1ba cycle output, rate, retry, no targets, recipe change and unknown");

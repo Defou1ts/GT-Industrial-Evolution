@@ -38,9 +38,11 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         final SectionOutput delivery, route;
         private static final int OUTPUT_PERIOD = 600;
         private final int checkTicks;
+        static final int RETRY_WINDOW = 101;
+        final int retryTicks;
 
         private Row(State state, int progress, int duration, long stored, int startEU, int input, int output, int rate,
-            ItemStack pending, SectionOutput route, int checkTicks) {
+            ItemStack pending, SectionOutput route, int retryTicks, int checkTicks) {
             this.state = state;
             this.progress = progress;
             this.duration = duration;
@@ -52,6 +54,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             this.pending = pending;
             this.route = route;
             this.checkTicks = checkTicks;
+            this.retryTicks = retryTicks;
             this.delivery = output == 0 ? SectionOutput.EMPTY : route;
         }
 
@@ -63,6 +66,10 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
 
         int outputCheck(boolean conflict) {
             return conflict ? 0 : checkTicks;
+        }
+
+        boolean canRetry() {
+            return retryTicks > 0 && rate > 0 && stored >= rate;
         }
 
         boolean preview() {
@@ -116,6 +123,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 rate,
                 pending,
                 route,
+                // At -100 GT advances to zero for free, then tries to debit on the next tick.
+                state == State.STALL ? 1 - machine.mProgresstime : 0,
                 waiting ? nextCheck(host.getTimer()) : 0);
             return row.valid() ? row : null;
         }
@@ -148,6 +157,9 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             if (rate < 0 || rate > 512 || (pending != null && !BendingRecipe.plain(pending))) return false;
             if (duration == 0 && (rate != 0 || pending != null)) return false;
             if (state != State.CHARGE && startEU != 0) return false;
+            if (state == State.STALL) {
+                if (retryTicks < 1 || retryTicks > RETRY_WINDOW) return false;
+            } else if (retryTicks != 0) return false;
             if (state == State.RUNNING) return duration > 0;
             if (progress != 0) return false;
             if (state == State.DISABLED) return true;
@@ -170,7 +182,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 .writeShort(rate);
             PatternPage.writeStack(buf, pending);
             route.write(buf, preview());
-            buf.writeShort(checkTicks);
+            buf.writeByte(retryTicks)
+                .writeShort(checkTicks);
         }
 
         private static Row read(PacketBuffer buf) {
@@ -193,6 +206,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 rate,
                 pending,
                 route,
+                buf.readUnsignedByte(),
                 buf.readUnsignedShort());
             return row.valid() ? row : null;
         }
@@ -280,8 +294,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         }
 
         static Snapshot read(PacketBuffer buf, int dimension) {
-            // Two rows of 31–43 bytes, one flags byte and 42 optional bytes for the last order.
-            if (buf.readableBytes() < 63 || buf.readableBytes() > 129) return null;
+            // Two rows of 32–44 bytes, one flags byte and 42 optional bytes for the last order.
+            if (buf.readableBytes() < 65 || buf.readableBytes() > 131) return null;
             try {
                 Row press = Row.read(buf);
                 Row mill = Row.read(buf);

@@ -413,7 +413,13 @@ final class FabricationView {
                 text(caption("gtie.batch." + machine), 9, y + 4, TEXT);
                 String state = "gtie.line." + row.state.name()
                     .toLowerCase(java.util.Locale.ROOT);
-                alignRight(caption(state), 295, y + 4, statusColor(row.state));
+                if (row.retryTicks > 0) {
+                    alignRight(
+                        caption("gtie.line.retryDelay") + " " + row.retryTicks,
+                        295,
+                        y + 4,
+                        row.canRetry() ? INCOMING : WARN);
+                } else alignRight(caption(state), 295, y + 4, statusColor(row.state));
                 drawRect(151, y + 15, 149, need < 0 ? 14 : 40, SURFACE);
                 text(caption("gtie.line.stored"), 9, y + 18, MUTED);
                 alignRight(row.stored + " EU", 295, y + 18, TEXT);
@@ -496,7 +502,8 @@ final class FabricationView {
             private void row(SectionStatus.Row row, String name, int y) {
                 String key = "gtie.line." + row.state.name()
                     .toLowerCase(java.util.Locale.ROOT);
-                int color = statusColor(row.state);
+                int color = row.canRetry() ? INCOMING : statusColor(row.state);
+                if (row.retryTicks > 0) key = row.canRetry() ? "gtie.line.retry" : "gtie.line.stall.action";
                 drawRect(8, y - 3, 292, 1, RULE);
                 text(caption("gtie.batch." + name), 9, y + 4, TEXT);
                 alignRight(caption(key), 160, y + 4, color);
@@ -506,7 +513,12 @@ final class FabricationView {
                 long value = row.startEU > 0 ? row.stored : row.progress;
                 int limit = row.startEU > 0 ? row.startEU : row.duration;
                 if (limit > 0) {
-                    if (row.state == SectionStatus.State.STALL || row.state == SectionStatus.State.DISABLED) {
+                    if (row.retryTicks > 0) {
+                        text(caption("gtie.line.retryDelay"), 9, y + 18, MUTED);
+                        alignRight(Integer.toString(row.retryTicks), split - 6, y + 18, color);
+                        limit = SectionStatus.Row.RETRY_WINDOW;
+                        value = limit - row.retryTicks;
+                    } else if (row.state == SectionStatus.State.DISABLED) {
                         text(caption(key + ".action"), 9, y + 18, WARN);
                     } else {
                         String counts = value + " / " + limit;
