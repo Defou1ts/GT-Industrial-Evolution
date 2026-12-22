@@ -46,6 +46,15 @@ final class FabricationPair {
     private BufferRoute supplyRoute;
     private FabricationPlan proposedRoute, proposedLoad, stockPage, repeatPage;
     private LastTotals repeatTargets;
+    private MaterialList materials;
+
+    MaterialList materials() {
+        return materials;
+    }
+
+    boolean canViewMaterials(EntityPlayer actor) {
+        return materials != null && valid(actor) && supplyRoute.valid(actor);
+    }
 
     // No world or player is retained by a session hint. Replacing any part invalidates the match.
     private static final class Station {
@@ -94,11 +103,29 @@ final class FabricationPair {
             goals = accepted.required.clone();
         }
 
+        private boolean matches(FabricationPair section, BufferRoute route) {
+            return !bend.feed.isItemEqual(wire.feed) && station.matches(section)
+                && route != null
+                && recipient.get() == route.receivingChest()
+                && FabricationPreset.absent(section.owner);
+        }
+
+        MaterialList atEmptyInlet(FabricationPair section, BufferRoute route) {
+            for (int i = 0; i < section.buffer.getSizeInventory(); i++)
+                if (section.buffer.getStackInSlot(i) != null) return null;
+            if (!matches(section, route)) return null;
+            // Recheck one cycle per recipe using the confirmed samples. No synthetic source slots.
+            Lane first = section.lane(0, bend.feed);
+            Lane second = section.lane(1, wire.feed);
+            if (first == null || second == null || !bend.same(first) || !wire.same(second)) return null;
+            SupplyPlan stock = route.materials(first.forecast, second.forecast);
+            if (stock == null) return null;
+            System.arraycopy(goals, 0, stock.required, 0, 2);
+            return MaterialList.count(section.owner, section.pos, stock, first, second);
+        }
+
         FabricationPlan fromRemaining(FabricationPair section, BufferRoute route) {
-            if (bend.feed.isItemEqual(wire.feed) || !station.matches(section)
-                || route == null
-                || recipient.get() != route.receivingChest()
-                || !FabricationPreset.absent(section.owner)) return null;
+            if (!matches(section, route)) return null;
             int slot = section.soleInput();
             if (slot < 0) return null;
             ItemStack stack = section.buffer.getStackInSlot(slot);
@@ -174,6 +201,7 @@ final class FabricationPair {
         supplyRoute = null;
         proposedRoute = proposedLoad = stockPage = repeatPage = null;
         repeatTargets = null;
+        materials = null;
         FabricationPreset request = page == null ? null : preset(page);
         if (section() && single < 0
             && suppliedPair == null
@@ -203,6 +231,13 @@ final class FabricationPair {
             if (page == null || request == FabricationPreset.EMPTY && page.shared()) {
                 LastTotals last = RECENT.get(owner);
                 if (last != null) {
+                    if (page == null) {
+                        materials = last.atEmptyInlet(this, candidate);
+                        if (materials != null) {
+                            supplyRoute = candidate;
+                            return null;
+                        }
+                    }
                     repeatPage = last.fromRemaining(this, candidate);
                     if (repeatPage != null) {
                         repeatTargets = last;
@@ -564,7 +599,7 @@ final class FabricationPair {
     }
 
     boolean submit(FabricationPlan shown, boolean saveOnly) {
-        if (spent || shown == null) return false;
+        if (spent || shown == null || materials != null) return false;
         try {
             boolean repeat = repeatPage != null && shown.single >= 0 && shown.stock == null;
             FabricationPlan current;

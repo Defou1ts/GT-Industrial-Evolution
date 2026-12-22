@@ -16,6 +16,25 @@ import io.netty.buffer.Unpooled;
 public final class FabricationPlanTest {
 
     @Test
+    public void shoppingListUsesWholeCyclesAndRejectsIncompleteMessages() {
+        assertEquals(0, MaterialList.runs(0, 2));
+        assertEquals(1, MaterialList.runs(1, 2));
+        assertEquals(2, MaterialList.runs(3, 2));
+        assertEquals(22, MaterialList.runs(64, 3));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeByte(MaterialList.TAG);
+            for (int n = 0; n <= 12; n++) {
+                buf.setIndex(0, n + 1);
+                assertNull(MaterialList.read(buf, 0));
+                buf.writeByte(0);
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void bufferRoutesRejectExtraBytesAndUnquotedSlots() {
         BufferOffer empty = new BufferOffer(new Pos(0, 0, 64, 0), true);
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());

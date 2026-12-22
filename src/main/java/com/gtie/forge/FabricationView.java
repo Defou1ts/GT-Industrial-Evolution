@@ -11,8 +11,11 @@ import net.minecraft.util.EnumChatFormatting;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.value.StringValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtie.forge.FabricationPlan.Lane;
@@ -231,6 +234,48 @@ final class FabricationView {
                 controls(other, plan.regular, preset, sync);
             }
         } else controls(root, plan, preset, sync);
+        root.child(ButtonWidget.panelCloseButton());
+    }
+
+    static void materials(ModularPanel root, MaterialList list) {
+        root.background(new Rectangle().color(CANVAS));
+        class Checklist extends Widget<Checklist> {
+
+            @Override
+            public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+                text(caption("gtie.batch.shopping"), 8, 9, TEXT);
+                BatchReview.materialsLine(list, 0, 29);
+                BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
+                boolean enough = list.cycles(0) + list.cycles(1) == 0;
+                String hint = enough ? "satisfied" : list.exceedsStack() ? "layoutLimit" : "restock";
+                text(caption("gtie.batch." + hint), 8, 155, enough ? GOOD : WARN);
+                text(caption("gtie.batch.cycles", list.cycles(0), list.cycles(1)), 8, 169, TEXT);
+                alignRight((list.energy(0) + list.energy(1)) + " EU", 298, 169, TEXT);
+            }
+        }
+        root.child(new Checklist().size(308, 180));
+        for (int i = 0; i < 2; i++) {
+            Lane recipe = list.recipes[i];
+            root.child(
+                new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
+                    .size(292, 54)
+                    .tooltipDynamic(t -> {
+                        t.addLine(IKey.str(BatchReview.name(recipe.feed)));
+                        t.addLine(IKey.str(BatchReview.name(recipe.forecast)));
+                        t.addLine(IKey.lang("gtie.pair.cost", recipe.rate, recipe.ticks));
+                        t.addLine(
+                            IKey.lang(
+                                "gtie.batch.source",
+                                list.stock.destination.x,
+                                list.stock.destination.y,
+                                list.stock.destination.z));
+                    }));
+        }
+        root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
+            root.closeIfOpen();
+            return true;
+        }).pos(8, 184)
+            .size(292, 21));
         root.child(ButtonWidget.panelCloseButton());
     }
 

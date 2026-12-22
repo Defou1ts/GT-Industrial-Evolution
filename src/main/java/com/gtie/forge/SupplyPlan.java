@@ -114,11 +114,16 @@ final class SupplyPlan {
     }
 
     static SupplyPlan readStock(PacketBuffer buf, FabricationPlan route) {
-        Pos dest = destination(buf, route.pos);
-        if (dest == null || !route.distinctProducts()) return null;
+        return route.distinctProducts() ? readStock(buf, route.pos, route.lanes[0].forecast, route.lanes[1].forecast)
+            : null;
+    }
+
+    static SupplyPlan readStock(PacketBuffer buf, Pos inlet, ItemStack bend, ItemStack wire) {
+        Pos dest = destination(buf, inlet);
+        if (dest == null || bend.isItemEqual(wire)) return null;
         SupplyPlan result = new SupplyPlan(dest);
         for (int i = 0; i < 2; i++) {
-            int limit = Math.min(64, route.lanes[i].forecast.getMaxStackSize());
+            int limit = Math.min(64, (i == 0 ? bend : wire).getMaxStackSize());
             result.buffered[i] = buf.readUnsignedShort();
             result.held[i] = buf.readUnsignedByte();
             if (result.buffered[i] > BufferOffer.SLOTS * limit || result.held[i] > limit) return null;

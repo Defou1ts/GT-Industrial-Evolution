@@ -133,9 +133,17 @@ final class BatchReview extends ParentWidget<BatchReview> {
     }
 
     static void supplyLine(FabricationPlan route, int i, int y, Lane lane, SupplyPlan supply) {
+        supplyLine(supply.product(route, i), i, y, lane, supply, null);
+    }
+
+    static void materialsLine(MaterialList list, int i, int y) {
+        Lane recipe = list.recipes[i];
+        supplyLine(recipe.forecast, i, y, recipe, list.stock, list);
+    }
+
+    private static void supplyLine(ItemStack product, int i, int y, Lane lane, SupplyPlan supply, MaterialList list) {
         int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
         int missing = supply.missing(i);
-        ItemStack product = supply.product(route, i);
         String amounts = stock + " / " + need;
         text(fit(name(product), 177 - Scada.width(amounts)), 9, y + 3, TEXT);
         alignRight(amounts, 191, y + 3, TEXT);
@@ -151,15 +159,19 @@ final class BatchReview extends ParentWidget<BatchReview> {
             alignRight("0 EU", 295, y + 36, MUTED);
             return;
         }
-        int made = lane.forecast.stackSize;
+        int made = lane.forecast.stackSize * (list == null ? 1 : list.cycles(i));
         text(tr("short", missing), 9, y + 40, WARN);
         alignRight(tr("make", made) + (made > missing ? " (+" + (made - missing) + ")" : ""), 191, y + 40, INCOMING);
-        String used = "× " + lane.feed.stackSize;
+        String used = "× " + (list == null ? lane.feed.stackSize : list.quantity(i));
         text(fit(name(lane.feed), 87 - Scada.width(used)), 204, y + 5, TEXT);
         alignRight(used, 295, y + 5, TEXT);
-        text(tr("runs", lane.cycles), 204, y + 20, MUTED);
-        String cost = Long.toString(energy(lane));
-        alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + 36, TEXT);
+        if (list == null) text(tr("runs", lane.cycles), 204, y + 20, MUTED);
+        else {
+            text(tr("pocket", list.pocket[i]), 204, y + 17, MUTED);
+            text(tr("bring", list.bring(i)), 204, y + 29, list.bring(i) > 0 ? WARN : GOOD);
+        }
+        String cost = Long.toString(list == null ? energy(lane) : list.energy(i));
+        alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + (list == null ? 36 : 41), TEXT);
     }
 
     private void line(int i) {

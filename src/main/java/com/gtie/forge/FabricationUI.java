@@ -49,14 +49,22 @@ final class FabricationUI implements UIFactory<GuiData> {
         final FabricationPlan page;
         final long revision;
         final FabricationPreset preset;
+        final MaterialList materials;
 
         Display(EntityPlayer actor, FabricationPair source, FabricationPlan page, long revision) {
-            this(actor, source, page, revision, source == null ? FabricationPreset.EMPTY : source.preset(page));
+            this(
+                actor,
+                source,
+                page,
+                revision,
+                source == null || page == null ? FabricationPreset.EMPTY : source.preset(page),
+                source == null || page != null ? null : source.materials());
         }
 
         Display(EntityPlayer actor, FabricationPair source, FabricationPlan page, long revision,
-            FabricationPreset preset) {
+            FabricationPreset preset, MaterialList materials) {
             super(actor);
+            this.materials = materials;
             this.preset = preset;
             this.source = source;
             this.page = page;
@@ -81,9 +89,10 @@ final class FabricationUI implements UIFactory<GuiData> {
             try {
                 page = offer.openingPreview();
             } catch (RuntimeException unavailable) {
-                page = null;
+                ServerInteractionItem.tell(player, "gtie.pair.unavailable");
+                return;
             }
-            if (page == null) ServerInteractionItem.tell(
+            if (page == null && offer.materials() == null) ServerInteractionItem.tell(
                 player,
                 offer.single >= 0 ? "gtie.pair.single.setup"
                     : offer.section() ? "gtie.pair.setup" : "gtie.pair.unavailable");
@@ -115,6 +124,8 @@ final class FabricationUI implements UIFactory<GuiData> {
     public boolean canInteractWith(EntityPlayer player, GuiData data) {
         if (!(data instanceof Display) || data.getPlayer() != player) return false;
         Display display = (Display) data;
+        if (display.materials != null)
+            return data.isClient() || display.source != null && display.source.canViewMaterials(player);
         return display.page != null && (data.isClient() || display.source != null && display.source.valid(player));
     }
 
@@ -123,6 +134,10 @@ final class FabricationUI implements UIFactory<GuiData> {
         Display display = (Display) data;
         if (display.source != null && canInteractWith(display.getPlayer(), display)) {
             buffer.writeLong(display.revision);
+            if (display.materials != null) {
+                display.materials.write(buffer);
+                return;
+            }
             display.preset.write(buffer);
             display.page.write(buffer);
         }
@@ -133,16 +148,32 @@ final class FabricationUI implements UIFactory<GuiData> {
         if (!player.worldObj.isRemote || buffer == null || buffer.readableBytes() < 8)
             return new Display(player, null, null, 0);
         long revision = buffer.readLong();
+        if (buffer.isReadable() && buffer.getUnsignedByte(buffer.readerIndex()) == MaterialList.TAG) {
+            return new Display(
+                player,
+                null,
+                null,
+                revision,
+                FabricationPreset.EMPTY,
+                MaterialList.read(buffer, player.dimension));
+        }
         FabricationPreset preset = FabricationPreset.read(buffer);
         FabricationPlan page = FabricationPlan.read(buffer, player.dimension);
         if (preset == null || !preset.validFor(page)) return new Display(player, null, null, 0);
-        return new Display(player, null, page, revision, preset);
+        return new Display(player, null, page, revision, preset, null);
     }
 
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
         FabricationPlan page = display.page;
+        if (display.materials != null) {
+            ModularPanel panel = ModularPanel.defaultPanel("gtie_materials", 308, PAIR_HEIGHT);
+            manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
+            // No Sync handler and no client-to-server command for a shopping list.
+            if (data.isClient()) FabricationView.materials(panel, display.materials);
+            return panel;
+        }
         int height = page == null || !page.section() ? 190 : PAIR_HEIGHT;
         if (page != null && page.single >= 0 && page.supply == null)
             height = page.goalRoute() == null ? SINGLE_HEIGHT : PAIR_HEIGHT - ROW_HEIGHT;

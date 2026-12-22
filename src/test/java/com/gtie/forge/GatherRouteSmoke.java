@@ -1403,6 +1403,8 @@ final class GatherRouteSmoke {
                 bend.setInventorySlotContents(bend.getCircuitSlot(), selector);
                 bender.setOwnerUuid(owner.getUniqueID());
             }
+            chest.setInventorySlotContents(1, null);
+            checkMaterials(pos, chest, copper, steel, wires, bend, root, preset);
         } finally {
             buf.release();
             FabricationPair.clearTotals();
@@ -1413,6 +1415,95 @@ final class GatherRouteSmoke {
             bender.setOwnerUuid(owner.getUniqueID());
         }
         System.out.println("GTIE PASS: M1al remaining steel or copper, recheck, preset, manual, rights and replay");
+    }
+
+    private void checkMaterials(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack steel, ItemStack wires,
+        MTEBasicMachine bend, NBTTagCompound root, NBTTagCompound preset) {
+        ItemStack selector = bend.getStackInSlot(bend.getCircuitSlot());
+        ItemStack[] inventory = owner.inventory.mainInventory;
+        ItemStack before = inventory[31], prior = inventory[32];
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            north.setInventorySlotContents(0, null);
+            inventory[31] = GTUtility.copyAmount(1, copper);
+            inventory[32] = GTUtility.copyAmount(2, copper);
+            inventory[32].setStackDisplayName("ignored");
+            FabricationPair empty = FabricationPair.bind(owner, pos, chest);
+            require(empty.openingPreview() == null && empty.canViewMaterials(owner), "materials without a load");
+            MaterialList list = empty.materials();
+            require(
+                list.quantity(0) == 1 && list.quantity(1) == 2
+                    && list.pocket[1] == 1
+                    && list.bring(1) == 1
+                    && list.stock.held[0] == 1
+                    && list.stock.missing(1) == 3
+                    && list.energy(0) == 5376
+                    && list.energy(1) == 3200,
+                "materials counts");
+            list.write(buf);
+            int length = buf.writerIndex();
+            MaterialList decoded = MaterialList.read(buf, owner.dimension);
+            require(
+                decoded != null && decoded.quantity(1) == 2
+                    && decoded.bring(1) == 1
+                    && decoded.stock.missing(0) == 1
+                    && decoded.energy(1) == 3200,
+                "materials display");
+            for (int n = 0; n < length; n++) {
+                buf.setIndex(0, n);
+                require(MaterialList.read(buf, owner.dimension) == null, "truncated materials");
+            }
+            buf.setIndex(0, length);
+            buf.writeByte(1);
+            require(MaterialList.read(buf, owner.dimension) == null, "trailing materials");
+            buf.setIndex(0, length);
+            buf.setByte(length - 1, 65);
+            require(MaterialList.read(buf, owner.dimension) == null, "materials goal limit");
+            bender.setOwnerUuid(UUID.randomUUID());
+            require(!empty.canViewMaterials(owner), "materials access revoked");
+            bender.setOwnerUuid(owner.getUniqueID());
+            bend.setInventorySlotContents(bend.getCircuitSlot(), GTUtility.getIntegratedCircuit(2));
+            FabricationPair changed = FabricationPair.bind(owner, pos, chest);
+            require(changed.openingPreview() == null && changed.materials() == null, "materials changed selector");
+            bend.setInventorySlotContents(bend.getCircuitSlot(), selector);
+            root.setTag(FabricationPreset.KEY, preset.copy());
+            FabricationPair saved = FabricationPair.bind(owner, pos, chest);
+            require(saved.openingPreview() == null && saved.materials() == null, "materials preset");
+            root.removeTag(FabricationPreset.KEY);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(4, wires));
+            FabricationPair covered = FabricationPair.bind(owner, pos, chest);
+            require(
+                covered.openingPreview() == null && covered.materials()
+                    .quantity(1) == 0
+                    && covered.materials()
+                        .energy(1) == 0
+                    && covered.materials()
+                        .quantity(0) == 1,
+                "materials covered");
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(1, steel));
+            chest.setInventorySlotContents(1, GTUtility.copyAmount(2, copper));
+            FabricationPair fresh = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan offer = fresh.openingPreview();
+            FabricationPlan order = offer.stock.topUp(offer, 2, 3);
+            require(
+                !empty.confirm(order) && !empty.submit(order, true)
+                    && count(chest, null) == 3
+                    && inventory[31].stackSize == 1
+                    && inventory[32].stackSize == 2,
+                "read only after restock");
+            require(
+                fresh.materials() == null && fresh.confirm(order) && !fresh.confirm(order) && count(chest, null) == 0,
+                "fresh approval required");
+        } finally {
+            buf.release();
+            inventory[31] = before;
+            inventory[32] = prior;
+            chest.setInventorySlotContents(0, null);
+            root.removeTag(FabricationPreset.KEY);
+        }
+        System.out.println(
+            "GTIE PASS: M1am materials, rounded needs, bag, covered, packet, selector, rights, fresh approval");
     }
 
     private void checkOneIngot(Pos pos, TileEntityChest chest, ItemStack plate, ItemStack wires, MTEBasicMachine bend,

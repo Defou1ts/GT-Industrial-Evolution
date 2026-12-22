@@ -133,19 +133,27 @@ final class BufferRoute {
     }
 
     private SupplyPlan measure(FabricationPlan route, SupplyPlan result) {
+        return measure(result, result.product(route, 0), result.product(route, 1));
+    }
+
+    SupplyPlan materials(ItemStack bend, ItemStack wire) {
+        if (branch != null || !valid(owner) || bend.isItemEqual(wire)) return null;
+        return measure(new SupplyPlan(primary.pos), bend, wire);
+    }
+
+    private SupplyPlan measure(SupplyPlan result, ItemStack bend, ItemStack wire) {
         for (int slot = 0; slot < primary.chest.getSizeInventory(); slot++) {
             ItemStack stack = primary.chest.getStackInSlot(slot);
             if (stack == null) continue;
-            int i = stack.isItemEqual(result.product(route, 0)) ? 0 : 1;
-            if (!BendingRecipe.plain(stack) || result.held[i] != 0 || !stack.isItemEqual(result.product(route, i)))
-                return null;
+            int i = stack.isItemEqual(bend) ? 0 : 1;
+            if (!BendingRecipe.plain(stack) || result.held[i] != 0 || i == 1 && !stack.isItemEqual(wire)) return null;
             result.held[i] = stack.stackSize;
         }
         for (int slot = 0; slot < BufferOffer.SLOTS; slot++) {
             ItemStack stack = outlet.getStackInSlot(slot);
             if (!BendingRecipe.plain(stack)) continue;
-            int i = stack.isItemEqual(result.product(route, 0)) ? 0 : 1;
-            if (!stack.isItemEqual(result.product(route, i))) continue;
+            int i = stack.isItemEqual(bend) ? 0 : 1;
+            if (i == 1 && !stack.isItemEqual(wire)) continue;
             if (!accessible(slot, primary) || !outlet.canExtractItem(slot, stack.copy(), primary.side)) return null;
             result.buffered[i] += stack.stackSize;
         }
