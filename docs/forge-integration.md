@@ -487,6 +487,19 @@ Each active machine needs enough charge for at least one cycle. If the [charge d
 
 Keep the same session, machines, recipes, receiving chest and targets. Leave earlier products in place. GTIE checks the expected counts in buffer A and chest C at each step. It cannot distinguish identical items swapped in equal quantities. If the quantities no longer match, check the physical stock before continuing. No pending load or pickup is saved. Use matching builds.
 
+### Comparing HV production time
+
+Use the [two HV sections](#refilling-a-shared-material) and a Configuration Tool without a selected controller or saved pair. With one steel plate in C and an empty product buffer, put two steel ingots and four copper ingots in A. Right-click the center of lid A. Set stock targets of two plates and seven wires, then choose **Review load**.
+
+**Which machine takes longer?** Choose **Work** in the [paired review](images/m1bo-order.png). The [Bender needs 14 working ticks](images/m1bo-work.png). The Wiremill needs four cycles at 25 ticks each. Both can work at once, so allow 100 working ticks. The Bender finishes 86 working ticks earlier if both start together. Startup, power interruptions and output waits can delay delivery. **Back** preserves the original order. When reviewing a [load on stored EU](#loading-a-batch-on-stored-energy), **Work** compares only the [cycles selected for that load](images/m1bo-part.png).
+
+**Fit a shorter run.** Return to the stock fields and choose **By cycles**. In the [manual editor](images/m1bp-before.png), start with two bends and four draws. Choose **Work** and enter a limit in ticks. [24 ticks](images/m1bp-low.png) cannot cover the first drawing cycle. [25 ticks](images/m1bp-fit.png) allow one bend and one draw. Only whole cycles count. The preview can shorten either load, never enlarge it.
+
+- **Back** discards the limit and keeps the edits.
+- **To editor** replaces both cycle counts and clears the manual output targets. Check the [revised quantities and EU](images/m1bp-after.png). Confirm loading separately. The two machines will use one ingot each for one plate and two wires, leaving one steel ingot and three copper ingots in A.
+
+The limit applies only to this calculation. It never shuts a machine down, reserves power or schedules a second load.
+
 ### Checking cycle output and stored energy
 
 Open the [section monitor](#monitoring-a-working-hv-section) with the LV Configuration Tool while a machine is working. The machine view works with just one HV square. You do not need a previous order or a second chest to inspect a cycle.
