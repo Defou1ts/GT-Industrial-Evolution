@@ -405,11 +405,24 @@ Use one plain matching stack for this refill. The planner never counts the same 
 
 Use the [two squares and LV Configuration Tool](#refilling-a-shared-material) above. Start with three copper ingots in A and one copper plate in C. Keep the tool in hand. Set totals of two plates and three single wires. Approve the load and wait for both machines to finish. Leave the inlet A empty.
 
-1. Right-click the center of the lid of A again. [Finished batch](images/m1aq-after.png) shows one new plate and four wires. The right column shows what will enter your inventory and what will remain in buffer A. The plate in C stays there.
-2. Choose **Take 5 items from buffer** for the complete batch, or select [Keep surplus](images/m1ar-after.png) and confirm four items to take one plate and three wires. Changing the selection moves nothing. **Take all** restores the full preview.
-3. For the next order, carry three copper ingots after taking everything, or two if one wire remains. Reopen A, approve the [material transfer](images/m1ar-deposit.png), then reopen and [approve the machine load](images/m1ar-review.png).
+1. Right-click the center of the lid of A again. [Finished batch](images/m1as-full.png) shows one new plate and four wires. The right column shows what will enter your inventory and what will remain in buffer A. The plate in C stays there.
+2. **Take only** collects the output without using any ingots. With no exchange available, the pickup button shows the number of items. **Keep surplus** changes the preview to one plate and three wires. **Take all** restores the full preview.
+3. To supply A separately, reopen it with the tool and approve the [material transfer](images/m1ar-deposit.png). Or [exchange both ways](#exchanging-output-for-the-next-batch) as you collect the output. In either case reopen A to [check the load](images/m1as-order.png) and approve it separately.
 
 The offer belongs to the last confirmed two-product stock order of this session. Both products must be present in the expected amounts. The tool checks the increase over the original stock. It cannot tell identical items apart. It leaves the original quantities untouched. Keep your cursor clear and allow extraction on the side toward C. If space is tight, try **Keep surplus** or free inventory space and reopen. If you have already moved part of the batch or changed the setup, use the normal GT buffer. No automatic pickup or reorder.
+
+### Exchanging output for the next batch
+
+Use the [finished batch](#collecting-the-last-hv-batch) above. Bring the next ingredients in your inventory. The bottom row shows what will go into A. Check the two product rows and the materials before confirming.
+
+| Copper ingots carried | Action | Into your inventory | Into A |
+| --- | --- | --- | --- |
+| 3 | [Take 5 and deposit 3](images/m1as-full.png) | 1 plate, 4 wires | 3 ingots |
+| 2 | **Keep surplus**, then [Take 4 and deposit 2](images/m1as-exact.png) | 1 plate, 3 wires | 2 ingots |
+
+With two ingots, taking all the products would leave you [one ingot short](images/m1at-short.png) for the repeat. Keeping one wire in the buffer removes one drawing cycle. Changing the preview moves nothing. The [mixed recipe](#checking-materials-at-an-empty-hv-inlet) counts steel and copper separately. A [full inventory](images/m1as-tight.png) works if spending the ingots makes enough space for both products. The exchange uses smaller stacks first.
+
+If a product, ingredient or permission changes, reopen A to obtain a fresh quote. With no offer, check the missing materials, free space and the two machines. Only the separate load approval can start production. Match client and server versions.
 
 ### Reusing a pair of HV recipes
 

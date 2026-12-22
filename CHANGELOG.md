@@ -2,6 +2,8 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1at shows [missing ingredients](docs/images/m1at-short.png) before you withdraw finished products. Keeping surplus in the buffer recalculates the next batch immediately.
+- M1as lets you [collect both products and refill the empty HV inlet](docs/forge-integration.md#exchanging-output-for-the-next-batch) in one approved exchange. Use space freed by the ingots or take the products alone. Loading still requires another approval.
 - M1ar adds **Keep surplus** to the [HV pickup review](docs/forge-integration.md#collecting-the-last-hv-batch). Take just the original shortages and leave rounded output for the next batch.
 - M1aq lets you [collect both finished products](docs/forge-integration.md#collecting-the-last-hv-batch) from the local HV buffer into inventory. One approval moves the reviewed amounts together. No machine starts.
 - M1ap lets you [refill a short shared stack](docs/forge-integration.md#refilling-a-shared-material) for the last two targets. Check the remainder, add only what is missing or return to editing.
