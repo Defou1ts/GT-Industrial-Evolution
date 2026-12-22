@@ -1487,16 +1487,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1aw and M1ax · 22 December 2026 UTC
 
 - [Both complete](qa.md#d00-m1aw-and-m1ax-depleted-inputs) under #15. M1aw (9abd501) [replaces the depleted feed](images/m1aw-exchange.png) when taking a mixed batch. Matched repeat 11 → 4 actions, 1 → 2 approvals. M1ax (0312831) supports [returning with the missing ingredients](images/m1ax-deposit.png) after withdrawal. Loading remains separate.
-- Combined build passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and both JAR inspections. Match builds for the opening data. Save format unchanged. Push and PR CI pending for the new head.
+- Combined build passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and both JAR inspections. Match builds for the opening data. Save format unchanged. All six checks passed on 07b4664, including [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50986470214) and [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50986478278).
+
+## M1ay and M1az · 22 December 2026 UTC
+
+- [Both complete](qa.md#d00-m1ay-and-m1az-live-hv-section) under #15. M1ay (a53a087) identifies a [press waiting for power beside a running wiremill](images/m1ay-running.png). M1az (531ca39) shows [physical stock against the last targets](images/m1az-complete.png) as the products arrive. Matched repeat unchanged at four actions including two approvals.
+- 2c274db passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections after the translation argument fix (66cd9d6) and client-only EU width correction. Use matching builds for the new view. No save change. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1aw-and-m1ax-depleted-inputs) at 06:01 UTC on 0312831. Reduced RU Survival with supplied inputs and EU verified both repeats. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 logged 116 passes with a fake owner. Restores matched 475 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1ay-and-m1az-live-hv-section) at 06:58 UTC on 2c274db. Reduced RU Survival at both sizes with supplied inputs and EU. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 on 66cd9d6 logged 118 passes with a fake owner. Restores matched 496 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and power. Otherwise take M1ay under #15. Opening A while the machines are busy should show which machine is working or blocked, actual progress and what to do next. Use a read-only [Industrial SCADA](ui-design-system-1.0.md) view, recheck access, never force chunks and preserve existing order controls. Test with one lane stalled and one running. Latest client copy retains three steel plates in slot 9, a copper plate in slot 10 and fifteen wires in slot 6.
+Check push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and EU. Otherwise take M1ba under #15. Show which product each active machine is making, the output of this cycle and its current recipe EU/t even without a previous totals order. Use verified native recipe data, distinguish pending from held and unknown from zero, and test a stalled cycle and a change of recipe. Latest client copy holds four steel plates in slot 9, one copper plate in slot 10 and 23 wires in slot 6.
 
 ## Batched QA queue
 

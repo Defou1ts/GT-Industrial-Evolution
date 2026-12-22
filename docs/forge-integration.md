@@ -448,6 +448,16 @@ Use [HV sections A and C](#producing-the-missing-ingredients-of-a-saved-hv-pair)
 
 The reminder uses the last approved order in this session. Leave the surviving stack in its original slot and keep unrelated items out of A. If you move it, put it back or supply the inputs manually. Changing a preview never moves materials.
 
+### Monitoring a working HV section
+
+Use the [LV Configuration Tool](#content-001a) and the [two HV squares](#refilling-a-shared-material) in one chunk. Keep the tool in normal mode with no controller or saved pair selected. To try this order, put one steel plate in C, two steel ingots and four copper ingots in separate stacks in A. Start with an empty product buffer. At A enter targets of two steel plates and seven single copper wires. Review and approve. One bending cycle produces a plate. Four drawing cycles produce eight wires.
+
+**Check a stop.** While GT is processing, right-click the center of lid A with the tool. When there is no normal order or pickup to review, [the monitor](images/m1ay-running.png) shows both machines. Read the current cycle in ticks, the EU in each machine and the item counts in its input and output slots. A charging bar shows the energy needed for GT to check a recipe. An interrupted cycle requires power. For a waiting output, check automatic output and room in the buffer. The monitor never toggles either machine.
+
+**Check physical stock.** Select **Last targets**. The [partial order](images/m1az-partial.png) counts only matching products in buffer A and inlet C. Items inside the machines are excluded. When both products arrive, the [same view](images/m1az-complete.png) shows two plates and eight wires, one wire over target. Hover a shortened name to read it in full. **Machines** returns to [the status view](images/m1ay-idle.png).
+
+The targets belong to the last approved totals in this session. Keep one accessible route to the same receiving chest. If access or the route changes, check both sections and reopen A. After completion, close the monitor and reopen A for the [separate collection and refill step](#replacing-a-depleted-material). Carry four copper ingots to take all nine products and refill A. Open A once more to confirm the next load.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

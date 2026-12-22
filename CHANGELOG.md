@@ -2,6 +2,9 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1ay adds a [live HV section monitor](docs/forge-integration.md#monitoring-a-working-hv-section). Use the inlet to check both machines, cycle progress, charge and reasons for waiting.
+- M1az tracks the [last approved targets](docs/images/m1az-partial.png) during production. Only accessible products in the buffer and receiving chest count.
+
 - M1ax lets you take a mixed batch first and [return with ingredients](docs/images/m1ax-deposit.png) in the same session. The bill shows what to move and what to fetch for each product.
 - M1aw lets you [collect both products and replace a depleted ingredient](docs/forge-integration.md#replacing-a-depleted-material) in its original HV inlet slot. Machine loading still requires separate approval.
 
