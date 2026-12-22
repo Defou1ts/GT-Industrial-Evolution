@@ -1497,16 +1497,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ba and M1bb · 22 December 2026 UTC
 
 - [Both complete](qa.md#d00-m1ba-and-m1bb-hv-cycle-and-reserve) under #15. M1ba (5cc30fc) shows [pending output and EU/t](images/m1ba-cycle.png). M1bb (323cef8) shows the [5,120 EU gap before a retry](images/m1bb-retry.png). Matched repeat unchanged at four actions including two confirmations.
-- 323cef8 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections. Match builds for live readings. No save changes. Push and PR CI pending for the new head.
+- 323cef8 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections. Match builds for live readings. No save changes. All six checks passed on 296be9a including [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51004770119) and [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51004778301).
+
+## M1bc and M1bd · 22 December 2026 UTC
+
+- [Both complete](qa.md#d00-m1bc-and-m1bd-hv-delivery) under #15. M1bc (4591669) diagnoses [blocked output](images/m1bc-blocked.png). GT delivered one plate after the obstruction cleared. M1bd (4e67dd1, tested on f268f53) [projects shortages](images/m1bd-cycle.png) without counting the output as delivered. The same repeat still takes four actions including two confirmations.
+- f268f53 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections after the AssetTest fix. Match both ends for live readings. No save changes. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1ba-and-m1bb-hv-cycle-and-reserve) at 07:53 UTC on 323cef8. Reduced RU Survival at both sizes with supplied inputs and EU. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 logged 120 passes with a fake owner. Restores matched 507 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1bc-and-m1bd-hv-delivery) at 08:52 UTC on f268f53. Both sizes passed on reduced RU Survival clients with supplied items and EU. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated logged 121 passes with a fake owner on 4591669. Restores matched 486 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full client, verified backup and sourced materials and power. Otherwise take M1bc under #15. When a finished item stays in a machine, show which stack is waiting and whether the buffer can accept it from that side. Distinguish disabled automatic output, blocked insertion and a full buffer. Verify that clearing the obstruction lets native GT finish the transfer exactly once. Keep checks local, authorized and read-only. Latest client copy holds five steel plates in slot 9, one copper plate in slot 10 and 31 wires in slot 6. Check scratch space before staging more worlds.
+Check push and PR CI. Resume [S4](development-roadmap-2.0.md) on an authorized full client with verified backup, sourced materials and power. Otherwise take M1be under #15. Warn when two finished stacks can leave individually but compete for the same remaining space. Verify both sides of the shared HV buffer, resolve the conflict by freeing capacity and let GT deliver both stacks once. Keep the monitor read-only. Latest client copy holds six steel plates in slot 9, one copper plate in slot 10 and 39 wires in slot 6. Check scratch space before staging worlds.
 
 ## Batched QA queue
 

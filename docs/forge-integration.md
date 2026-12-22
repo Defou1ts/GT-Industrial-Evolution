@@ -468,6 +468,16 @@ Open the [section monitor](#monitoring-a-working-hv-section) with the LV Configu
 
 Use matching client and server builds for the updated readings.
 
+### Finding a blocked delivery
+
+With the [section monitor](#monitoring-a-working-hv-section) open, choose **Output** when a finished stack remains in a machine. The two rows show what each machine is holding, how many items can leave through its current route and what to check next. Hover the row for the full item name.
+
+- Enable automatic item output and point the machine output toward the HV Chest Buffer. Check the sided inventory rules if entry or extraction is blocked.
+- If only part of the stack fits, make room for the rest. Leave the buffer output facing down. With the route open, wait for GregTech's next transfer. The monitor checks each side independently. It neither reserves space in the shared buffer nor moves any items.
+- **Last targets** keeps the stock bar and shortage based on the buffer and receiving chest. During production the blue counts distinguish matching items still in the output slots from those in the current cycles. **If delivered** shows the remaining shortage if both groups arrive. Raw inputs and later cycles are excluded. A question mark means a product could not be identified. If access to the receiving section changes, the projection disappears.
+
+The tool cannot start a second load from this screen. Reopen the inlet and review the physical stock before approving another order.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.
