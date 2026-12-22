@@ -1557,16 +1557,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bu · 22 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1bu-ingots-from-inventory) on 64df2da. With one steel ingot left at A, the [refill](images/m1bu-after.png) brought one steel ingot and two copper ingots from the bag for C's 1 + 4 preset. Four idle machines after deposit. Matched order 13 → 9 actions including 3 → 4 approvals. Both runs delivered one double plate and sixteen fine wires for 61,056 EU.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new material list display flag. No save change. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new material list display flag. No save change. All six checks passed on 6faff76 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51154858431) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51154874129).
+
+## M1bv and M1bw · 22 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1bv-and-m1bw-hv-refill-and-power). M1bv (e753734, heading fixed on f7ab34d) [adds one ingot of each metal](images/m1bv-after.png) before a separate load. Repeat order 13 → 9 actions including 3 → 4 approvals for one double plate and sixteen fine wires. M1bw (6793b8d) showed a [one EU shortfall](images/m1bw-gap.png) before deposit. Predictions matched 61,056 and 55,680 EU.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new opening payload. No save change. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bu-ingots-from-inventory) on 64df2da. Reduced RU Survival at 19:52 UTC with staged supplies and EU, 74 files restored. GTNH 2.9.0 + GTNL 0.2.7 dedicated at 19:44 UTC with a fake owner, 136 passes and 480 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest checks](qa.md#d00-m1bv-and-m1bw-hv-refill-and-power) ran reduced RU Survival on 6793b8d at 20:59 UTC with supplied EU and staged items, 74 files restored. GTNH 2.9.0 + GTNL 0.2.7 dedicated on f7ab34d at 20:49 UTC with a fake owner, 137 passes and 479 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events. Resume [S4](development-roadmap-2.0.md) when an authorized full client, backed-up save, sourced materials and power are available. Otherwise take M1bv under #15. When both ingot stacks remain but cannot cover a saved pair, offer to complete them from inventory for the full batch. Preserve M1bt partial processing and keep loading separate. Recheck both slots, inventory and receiver on approval. Check disk space before launch.
+Check both CI events. Resume [S4](development-roadmap-2.0.md) with an authorized full client, backed-up save, sourced materials and power. Otherwise take M1bx under #15. Let the player supply a saved pair directly at C from carried plates and wires without running A. Count physical inputs at C, revalidate the preset and both inventories, require separate deposit and load approvals and preserve the buffer route. Check disk space first.
 
 ## Batched QA queue
 

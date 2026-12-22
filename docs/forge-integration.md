@@ -340,7 +340,26 @@ M1bu starts with [two adjacent HV sections](#producing-the-missing-ingredients-o
 3. Check the [missing products and ingots](images/m1bu-after.png). Existing plates and wires in buffer A and inlet C count first. The right column shows the ingots to move, the inlet stock, the amount in your inventory and any shortage. If you [lack an ingot](images/m1bu-missing.png), get it and reopen. Confirm the deposit of three ingots. All four machines stay idle.
 4. Right-click the lid again and [approve loading A](images/m1bu-load.png). Both machines use the physical contents of the chest. After production, right-click buffer A, select **1 + 4** and approve the transfer. Within 600 server ticks of the transfer, open C with the tool in the same slot and confirm the load. The collector below C receives one double steel plate and sixteen fine copper wires.
 
-The refill supports an empty inlet or one plain stack. Both intermediate products must still be short. Each must map to a different GT ingot and pass the installed plate or single-wire recipe. No shared ingot, tagged substitute, split input stack in the chest or second destination is selected automatically. When two input stacks are present, use the existing [batch review](#running-a-saved-pair-with-fewer-ingots). Changed stock or equipment requires a fresh review. No background transfer or automatic order runs.
+The refill supports an empty inlet or one plain stack. Both intermediate products must still be short. Each must map to a different GT ingot and pass the installed plate or single-wire recipe. No shared ingot, tagged substitute, split input stack in the chest or second destination is selected automatically. When two input stacks are present, use the [two-stack refill](#completing-two-staged-hv-inputs-from-inventory). Changed stock or equipment requires a fresh review. No background transfer or automatic order runs.
+
+### Completing two staged HV inputs from inventory
+
+M1bv adds the full refill to the [partial batch review](#running-a-saved-pair-with-fewer-ingots). Use matching builds. The Configuration Tool must have no controller selected. For an empty chest or a single input see [M1bu](#refilling-a-depleted-hv-inlet-from-inventory).
+
+1. Set up [two adjacent powered HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) with automatic output to their respective buffers. At A set both selectors to 1. At C use 2 on the Bender and 1 on the Wiremill. At C [save one bend and four draws](#reusing-a-pair-of-hv-recipes) with two steel plates and four single copper wires. Clear the inlet at C.
+2. Leave one steel ingot and one copper ingot in the single inlet chest at A. Carry one more of each. Right-click the center of the lid with the tool. The [full batch review](images/m1bv-after.png) lists the two raw deficits, bag counts and intermediate products. One steel ingot alone cannot supply the two plates for a bend at C.
+3. Approve moving **two ingots to the chest**. No machine starts. Reopen A and [approve loading](images/m1bv-load.png). After production, open buffer A, choose **1 + 4** and approve transfer. Within 600 ticks open C with the tool in the same slot and approve processing. Collect one double steel plate and sixteen fine copper wires below C.
+4. With one plate already in buffer A, only [one more copper ingot](images/m1bv-compact.png) is needed. If it is [missing from the bag](images/m1bv-missing.png), bring it and reopen or [review the smaller batch](images/m1bv-portion.png) on the available stock and charge. Edit still opens the manual controls.
+
+The refill requires exactly two distinct plain input stacks with usable recipes at A and one receiving section with a valid saved pair. Existing items in buffer A and inlet C count toward that request. The tool adds only the deficit rounded to whole recipe cycles and leaves surplus in place. Changed inputs, matching bag stacks, access or receiving demand invalidate the quote. Closing the window deposits nothing.
+
+### Checking full power before refilling
+
+M1bw adds an **EU** button to the two-stack shortage window. Inspect the [four machine readings](images/m1bw-ready.png) before committing either metal. The first two bars cover production at A after counting existing plates and wires. The next two cover the entire saved request at C. Each row shows funded cycles and the machine's own charge against its minimum starting balance for all cycles without incoming power.
+
+- With one plate already in A and the same 1 + 4 preset, the [receiving Wiremill](images/m1bw-gap.png) at 25,599 EU can finish only three draws on stored charge. Supply one more EU to that machine to cover all four. Another machine's reserve cannot help.
+- Keep a GT cable powered when the required balance exceeds capacity. If readings are missing, check access and reopen. The total is the expected recipe consumption. Startup reserves can make the required balance higher.
+- **Back** restores the same review. This estimate reserves nothing. Check the actual chest and approve loading separately after the deposit.
 
 ### Producing just one missing ingredient
 
