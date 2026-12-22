@@ -475,6 +475,18 @@ Use the [two HV squares](#refilling-a-shared-material) in one chunk. Put two ste
 
 Each active machine needs enough charge for at least one cycle. If the [charge drops](images/m1bk-drop.png), restore power or go back and recalculate. The quantities on screen stay fixed. The usual load still works with incoming cable power. A partial load never queues the rest. Use matching builds.
 
+### Collecting a split HV batch
+
+**Two deliveries.** After [both loads](#loading-a-batch-on-stored-energy) finish, right-click A again. Check the [whole batch](images/m1bm-all.png). Confirm to take the two new plates and eight wires, or choose [Keep surplus](images/m1bm-exact.png) and confirm to leave one wire in the buffer. The plate in C stays there. Collection alone never starts a machine.
+
+**When the steel runs out.** Start with one steel ingot and four copper ingots in A, one plate in C and an empty buffer. Set targets of two plates and seven wires. Use **EU reserve** and **Fit to charge** with 5,376 EU in the Bender and 4,096 EU in the Wiremill. Approve one cycle each and wait for delivery.
+
+1. Reopen A. The [remaining order](images/m1bn-before.png) needs only copper. With 5,696 EU in the Wiremill, choose [EU reserve](images/m1bn-power.png) and **Fit to charge**. Check the [two drawing cycles](images/m1bn-fit.png) and approve. One ingot stays in A. If the [charge falls](images/m1bn-drop.png), supply power or go back and recalculate.
+2. Wait for four more wires. Restore at least 4,096 EU and reopen A. Approve the [last ingot](images/m1bn-left.png) separately.
+3. After delivery, reopen A to [take one plate and eight wires](images/m1bn-pickup.png) together.
+
+Keep the same session, machines, recipes, receiving chest and targets. Leave earlier products in place. GTIE checks the expected counts in buffer A and chest C at each step. It cannot distinguish identical items swapped in equal quantities. If the quantities no longer match, check the physical stock before continuing. No pending load or pickup is saved. Use matching builds.
+
 ### Checking cycle output and stored energy
 
 Open the [section monitor](#monitoring-a-working-hv-section) with the LV Configuration Tool while a machine is working. The machine view works with just one HV square. You do not need a previous order or a second chest to inspect a cycle.

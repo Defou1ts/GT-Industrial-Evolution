@@ -1522,16 +1522,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bk and M1bl · 22 December 2026 UTC
 
 - [Both complete](qa.md#d00-m1bk-and-m1bl-hv-loads-on-stored-energy) under #15. M1bk (0cc04cc) took two actions instead of five from the same editor for one plate and six wires. M1bl (fd938e3) retained both targets through [partial delivery](images/m1bl-part.png). A second approval covered [only the remainder](images/m1bl-rest.png). No automatic load. The normal repeat still took four actions including two confirmations.
-- d6bbcca passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 82 tests and both JAR inspections. Match builds for commands 12–14. No save changes. Push and PR CI pending for this iteration.
+- d6bbcca passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 82 tests and both JAR inspections. Match builds for commands 12–14. No save changes. Five of six checks passed on 637bc56. [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51063858163) hit Maven Central HTTP 429 for the commons-compress 1.8.1 POM. [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51063870411) passed.
+
+## M1bm and M1bn · 22 December 2026 UTC
+
+- [Both complete](qa.md#d00-m1bm-and-m1bn-split-hv-orders) under #15. M1bm (6ff2a4c) collects two deliveries together, with the option to [leave one wire](images/m1bm-exact.png). M1bn (1314019) loads [two of three remaining cycles](images/m1bn-fit.png) on the Wiremill after the steel runs out. The third needs another approval. No automatic orders. The standard repeat still takes four actions including two confirmations.
+- 1314019 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 85 tests and both JAR inspections. Match builds for command 15. No save changes. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bk-and-m1bl-hv-loads-on-stored-energy) at 12:59 UTC on d6bbcca. Both reduced RU Survival layouts passed with test supplies and EU. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on fd938e3 logged 129 passes with a fake owner. Restores matched 495 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1bm-and-m1bn-split-hv-orders) at 13:53 UTC on 1314019. Both reduced RU Survival layouts passed with test supplies and EU. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated logged 131 passes with a fake owner. Restores matched 503 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events. Resume [S4](development-roadmap-2.0.md) on an authorized full client with a verified backup, sourced materials and power. Otherwise take M1bm under #15. Offer one explicit pickup for both deliveries of a split order in the same session. Exclude earlier stock and reject an ambiguous or changed receipt. The latest copy has ten steel plates in slot 9, one copper plate in slot 10 and 64 plus seven wires in slots 6 and 11. Check inventory and scratch space before staging.
+Check both CI events. Resume [S4](development-roadmap-2.0.md) on an authorized full client with a verified backup, sourced materials and power. Otherwise take M1bo under #15. Show which HV machine limits a paired order by comparing productive ticks for the two actual loads. Check against GT with both machines running in parallel. Exclude start delays, stalls and output waits from the estimate. Scratch storage is nearly full. Check free space before staging another copy. The latest one has 14 steel plates in slot 9, one copper plate in slot 10 and 64 plus 30 wires in slots 6 and 11.
 
 ## Batched QA queue
 
