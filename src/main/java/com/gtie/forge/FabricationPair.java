@@ -95,6 +95,7 @@ final class FabricationPair {
         private final WeakReference<TileEntityChest> recipient;
         private final Lane bend, wire;
         private final int[] goals;
+        private final int bendSlot, wireSlot;
 
         private final int[] made = new int[2], expected = new int[2], held;
         private boolean collected;
@@ -111,6 +112,8 @@ final class FabricationPair {
             bend = section.stockPage.lanes[0].withCycles(1);
             wire = section.stockPage.lanes[1].withCycles(1);
             goals = accepted.required.clone();
+            bendSlot = section.stockPage.slot(0);
+            wireSlot = section.stockPage.slot(1);
         }
 
         private boolean matches(FabricationPair section, BufferRoute route) {
@@ -129,7 +132,8 @@ final class FabricationPair {
                 if (count == expectedStacks) return null;
                 slots[count++] = i;
             }
-            if (count != expectedStacks) return null;
+            boolean depleted = count == 1 && expectedStacks == 2;
+            if (count != expectedStacks && !depleted) return null;
             // Recheck one cycle per recipe using the confirmed samples. No synthetic source slots.
             Lane first = section.lane(0, bend.feed);
             Lane second = section.lane(1, wire.feed);
@@ -141,6 +145,7 @@ final class FabricationPair {
             for (int i = 0; i < count; i++) {
                 if (!result.includeInlet(slots[i], section.buffer.getStackInSlot(slots[i]))) return null;
             }
+            if (depleted && !result.restoreEmptySlot(bendSlot, wireSlot)) return null;
             // Offer the rounded batch once. Stock in the receiving chest and earlier buffer contents stay put.
             if (!collected && made[0] > 0
                 && Arrays.equals(stock.buffered, expected)
@@ -279,6 +284,23 @@ final class FabricationPair {
                             repeatTargets = last;
                             supplyRoute = candidate;
                             return null;
+                        }
+                    }
+                    // The surviving stack may itself support a different manual pair.
+                    // Keep that page for Edit, but price the withdrawal against the actual last recipes.
+                    if (!last.collected && last.made[0] > 0
+                        && !last.bend.feed.isItemEqual(last.wire.feed)
+                        && soleInput() >= 0) {
+                        MaterialList offer = last.atInlet(this, candidate, true);
+                        if (offer != null) {
+                            repeatTargets = last;
+                            supplyRoute = candidate;
+                            if (page == null) materials = offer;
+                            else {
+                                stockPage = page;
+                                page.refill = offer;
+                            }
+                            return page;
                         }
                     }
                     repeatPage = last.fromRemaining(this, candidate);

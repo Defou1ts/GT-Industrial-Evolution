@@ -176,7 +176,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
             int taken = pickup.counts[i];
             String status = stock > need ? tr("excess", stock - need) : tr("enough");
             text(status, 9, y + 40, GOOD);
-            if (!list.shared() && list.staged(i) > 0) {
+            if (!list.shared() && list.staged() > 0) {
                 String amount = " × " + list.staged(i);
                 int width = 176 - Scada.width(status) - Scada.width(amount);
                 alignRight(fit(name(list.recipes[i].feed), width) + amount, 191, y + 40, MUTED);

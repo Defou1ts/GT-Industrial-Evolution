@@ -74,6 +74,19 @@ final class MaterialList {
         return staged[i];
     }
 
+    boolean oneFeedLeft() {
+        return !shared() && ((staged[0] == 0) != (staged[1] == 0));
+    }
+
+    // Keep the original input order. Reversing two valid ingots can change both products on reopening.
+    boolean restoreEmptySlot(int bendSlot, int wireSlot) {
+        if (!oneFeedLeft() || bendSlot < 0 || wireSlot < 0 || bendSlot == wireSlot) return false;
+        if (staged[0] > 0 ? inletSlots[0] != bendSlot : inletSlots[1] != wireSlot) return false;
+        inletSlots[0] = bendSlot;
+        inletSlots[1] = wireSlot;
+        return true;
+    }
+
     int toDeposit(int i) {
         return Math.max(0, inletAmount(i) - staged[i]);
     }
@@ -235,7 +248,7 @@ final class MaterialList {
         }
         if (left[0] != 0 || left[1] != 0) return null;
         for (int i = 0; i < (shared() ? 1 : 2); i++) {
-            int slot = staged[i] > 0 ? inletSlots[i] : i;
+            int slot = inletSlots[i] >= 0 ? inletSlots[i] : i;
             ItemStack current = chest.getStackInSlot(slot);
             if (staged[i] == 0 ? current != null
                 : !BendingRecipe.plain(current) || current.stackSize != staged[i]
@@ -282,7 +295,7 @@ final class MaterialList {
     private static final int VIEW = 0, DEPOSIT = 1, NO_ROOM = 2, FULL = 3, EXACT_ONLY = 4;
 
     // These flags authorize independent previews. The counts are derived from the same two stock rows.
-    private static final int SWAP_FULL = 8, SWAP_EXACT = 16;
+    private static final int SWAP_FULL = 8, SWAP_EXACT = 16, ONE_FEED = 32;
 
     private int mode() {
         if (pickup == null) return deposit ? DEPOSIT : VIEW;
@@ -294,7 +307,7 @@ final class MaterialList {
 
     void write(PacketBuffer buf) {
         buf.writeByte(TAG)
-            .writeByte(mode())
+            .writeByte(oneFeedLeft() ? mode() | ONE_FEED : mode())
             .writeInt(inlet.x)
             .writeInt(inlet.y)
             .writeInt(inlet.z);
@@ -307,6 +320,8 @@ final class MaterialList {
         stock.writeStock(buf);
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
+        if (oneFeedLeft()) buf.writeByte(staged[0])
+            .writeByte(staged[1]);
         writePickup(buf);
     }
 
@@ -356,7 +371,15 @@ final class MaterialList {
                     || stock.required[i] > 64) return null;
             }
             if (result.shared() && result.pocket[1] != 0) return null;
-            if (!result.readOffer(buf, mode)) return null;
+            boolean partial = (mode & ONE_FEED) != 0;
+            if (partial) {
+                for (int i = 0; i < 2; i++) {
+                    result.staged[i] = buf.readUnsignedByte();
+                    if (result.staged[i] > Math.min(64, rows[i].feed.getMaxStackSize())) return null;
+                }
+                if (!result.oneFeedLeft()) return null;
+            }
+            if (!result.readOffer(buf, mode & ~ONE_FEED) || partial && result.pickup == null) return null;
             return buf.isReadable() ? null : result;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;

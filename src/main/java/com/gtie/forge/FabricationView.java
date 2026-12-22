@@ -384,7 +384,7 @@ final class FabricationView {
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(recipe.feed)));
                         if (review.next() != null && (!list.shared() || row == 0)) {
-                            if (list.staged(row) > 0) t.addLine(IKey.lang("gtie.batch.inletStock", list.staged(row)));
+                            if (list.staged() > 0) t.addLine(IKey.lang("gtie.batch.inletStock", list.staged(row)));
                             t.addLine(IKey.lang("gtie.batch.pocket", review.next().pocket[row]));
                             t.addLine(
                                 IKey.lang(

@@ -75,7 +75,7 @@ final class FabricationPlan {
     private static final int TOP_UP = 144, DIRECT_TOP_UP = 145, REVERSE_TOP_UP = 146;
     private static final int SINGLE_TOP_UP = 147, SHARED_TOP_UP = 148;
     private static final int SHARED_SUPPLY = 149, STOCK_TOTALS = 150, REPEAT_TOTALS = 151, REPEAT_ONE = 152;
-    private static final int REFILL = 155;
+    private static final int REFILL = 155, MIXED_PICKUP = 156;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -326,8 +326,11 @@ final class FabricationPlan {
             .writeInt(pos.y)
             .writeInt(pos.z);
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
+        // With one mixed feed gone, the regular page describes other recipes. Send the original pair separately.
+        boolean mixed = refill != null && refill.oneFeedLeft();
+        if (mixed) buf.writeByte(MIXED_PICKUP);
         if (stock != null)
-            buf.writeByte(refill != null ? REFILL : previousTotals == null ? STOCK_TOTALS : REPEAT_TOTALS);
+            buf.writeByte(previousTotals == null ? STOCK_TOTALS : refill != null ? REFILL : REPEAT_TOTALS);
         FabricationPlan goals = goalRoute();
         if (splitSupply()) buf.writeByte(SHARED_SUPPLY);
         else if (supply != null && supply.active >= 0) {
@@ -352,8 +355,9 @@ final class FabricationPlan {
             stock.writeStock(buf);
             if (previousTotals != null) buf.writeByte(previousTotals[0])
                 .writeByte(previousTotals[1]);
-            if (refill != null) refill.writeRefill(buf);
+            if (!mixed && refill != null) refill.writeRefill(buf);
         }
+        if (mixed) refill.write(buf);
         FabricationPlan source = goals == null ? this : goals;
         if (single >= 0 && goals != null && goals.supply == null) buf.writeByte(goals.slot(single))
             .writeByte(goals.target(single));
@@ -395,6 +399,12 @@ final class FabricationPlan {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
+            boolean mixed = tag == MIXED_PICKUP;
+            if (mixed) {
+                buf.readByte();
+                tag = buf.getUnsignedByte(buf.readerIndex());
+                if (tag != STOCK_TOTALS && tag != SHARED) return null;
+            }
             boolean refill = tag == REFILL;
             boolean repeat = tag == REPEAT_TOTALS || refill;
             boolean totals = tag == STOCK_TOTALS || repeat;
@@ -403,6 +413,7 @@ final class FabricationPlan {
                 tag = buf.getUnsignedByte(buf.readerIndex());
                 if (tag != SHARED && tag != TWO_ROUTES && tag != SECTION) return null;
             }
+            if (mixed && tag != SHARED) return null;
             boolean recalled = tag == REPEAT_ONE;
             if (recalled) tag = SINGLE_TOP_UP;
             boolean singleGoal = tag == SINGLE_GOAL || tag == SINGLE_CHOICE_GOAL;
@@ -453,6 +464,16 @@ final class FabricationPlan {
                         if (plan.refill == null) return null;
                     }
                 }
+            }
+            if (mixed) {
+                MaterialList list = MaterialList.read(buf, dimension);
+                if (list == null || !list.oneFeedLeft()
+                    || !list.inlet.equals(pos)
+                    || plan.stock != null && !plan.stock.destination.equals(list.stock.destination)) return null;
+                int i = list.staged(0) > 0 ? 0 : 1;
+                ItemStack actual = plan.remaining(i, false);
+                if (actual.stackSize != list.staged(i) || !actual.isItemEqual(list.recipes[i].feed)) return null;
+                plan.refill = list;
             }
             if (singleGoal) {
                 int slot = buf.readUnsignedByte();

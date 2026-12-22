@@ -1301,6 +1301,7 @@ final class GatherRouteSmoke {
             checkOneIngot(pos, chest, plate, wires, bend, draw);
             checkCommonMaterial(pos, chest, oldCopper, plate, wires, bend, draw);
             checkMixedExchange(pos, chest, bend, draw, oldCopper, wires);
+            for (int left = 0; left <= 2; left++) checkDepleted(pos, chest, bend, draw, oldCopper, wires, left);
             checkRemaining(pos, chest, bend, draw, oldCopper, wires, root, preset);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
@@ -1769,6 +1770,158 @@ final class GatherRouteSmoke {
             "fresh approval after refill");
         System.out
             .println("GTIE PASS: M1ap refill, one plus two, existing slot, edit, stale, rights, packet and replay");
+    }
+
+    private void checkDepleted(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack copper, ItemStack wires, int left) {
+        ItemStack steel = FabricationSmoke.input(0), plate = FabricationSmoke.output(0);
+        ItemStack[] bag = owner.inventory.mainInventory;
+        ItemStack[] before = bag.clone();
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        // 0 leaves one steel, 1 leaves one copper, 2 also has a usable manual copper split.
+        int remaining = left == 0 ? 3 : 8, empty = left == 0 ? 8 : 3;
+        int addSteel = left == 0 ? 0 : 1, addCopper = 2 - left;
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(3, GTUtility.copyAmount(2 - addSteel, steel));
+            chest.setInventorySlotContents(8, GTUtility.copyAmount(2 + left, copper));
+            FabricationPair first = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan initial = first.openingPreview();
+            require(
+                first.confirm(initial.stock.topUp(initial, 2, 3)) && count(chest, copper) == left
+                    && count(chest, steel) == 1 - addSteel
+                    && chest.getStackInSlot(empty) == null,
+                "one feed exhausted");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+            north.setInventorySlotContents(5, GTUtility.copyAmount(4, wires));
+            ItemStack reserve = chest.getStackInSlot(remaining)
+                .copy();
+            if (addSteel > 0) bag[31] = GTUtility.copyAmount(addSteel, steel);
+            if (addCopper > 0) bag[33] = GTUtility.copyAmount(addCopper, copper);
+            for (int n = 0; n <= 4; n++) {
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                MaterialList list = source.materials();
+                require(
+                    list != null && list.pickup.exchange != null
+                        && list.exact.exchange != null
+                        && list.oneFeedLeft()
+                        && !list.deposit,
+                    "missing feed offer " + left);
+                if (left == 2) require(
+                    page != null && page.shared() && page.refill == list && page.select(1, 1) != null,
+                    "keep manual copper split");
+                if (n == 0) {
+                    buf.clear();
+                    if (page == null) list.write(buf);
+                    else page.write(buf);
+                    MaterialList decoded = page == null ? MaterialList.read(buf, owner.dimension)
+                        : FabricationPlan.read(buf, owner.dimension).refill;
+                    require(
+                        decoded.staged(0) == 1 - addSteel && decoded.staged(1) == left
+                            && decoded.pickup.exchange.refill.toDeposit(0) == addSteel
+                            && decoded.pickup.exchange.refill.toDeposit(1) == addCopper
+                            && decoded.exact.exchange.refill.toDeposit(1) == Math.max(0, addCopper - 1),
+                        "missing input display");
+                    int size = buf.writerIndex();
+                    buf.setIndex(0, size - 1);
+                    require(
+                        (page == null ? MaterialList.read(buf, owner.dimension)
+                            : FabricationPlan.read(buf, owner.dimension)) == null,
+                        "truncated mixed pickup");
+                    buf.setIndex(0, size);
+                    buf.setShort(size - 4, 257);
+                    require(
+                        (page == null ? MaterialList.read(buf, owner.dimension)
+                            : FabricationPlan.read(buf, owner.dimension)) == null,
+                        "invalid second reserve");
+                    IInventory blocked = new InventoryBasic("reject missing input", true, 27) {
+
+                        @Override
+                        public void setInventorySlotContents(int slot, ItemStack stack) {
+                            if (slot != empty || stack == null) super.setInventorySlotContents(slot, stack);
+                        }
+                    };
+                    blocked.setInventorySlotContents(remaining, reserve.copy());
+                    BatchPickup refused = BatchPickup.plan(
+                        list,
+                        list.pickup.counts,
+                        north,
+                        SOUTH.ordinal(),
+                        owner.inventory,
+                        list.pickup.exchange.refill,
+                        blocked);
+                    require(
+                        refused.ready && !refused.move(refused)
+                            && count(blocked, null) == reserve.stackSize
+                            && ItemStack.areItemStacksEqual(blocked.getStackInSlot(remaining), reserve),
+                        "missing input rollback");
+                    bender.setOwnerUuid(UUID.randomUUID());
+                }
+                if (n == 1) chest.setInventorySlotContents(empty, GTUtility.copyAmount(1, steel));
+                if (n == 2) {
+                    chest.setInventorySlotContents(remaining, null);
+                    chest.setInventorySlotContents(12, reserve.copy());
+                }
+                if (n == 3) bag[35] = GTUtility.copyAmount(1, copper);
+                require(
+                    source.exchange(list, false) == (n == 4) && !source.exchange(list, false)
+                        && !source.collect(list, false),
+                    "exchange once " + n);
+                if (n == 4) break;
+                require(
+                    count(north, plate) == 1 && count(north, wires) == 4
+                        && count(chest, null) == reserve.stackSize + (n == 1 ? 1 : 0)
+                        && count(owner.inventory, steel) == addSteel
+                        && count(owner.inventory, copper) == addCopper + (n == 3 ? 1 : 0)
+                        && count(owner.inventory, plate) == 0
+                        && count(owner.inventory, wires) == 0,
+                    "no debit on failure");
+                bender.setOwnerUuid(owner.getUniqueID());
+                chest.setInventorySlotContents(remaining, reserve.copy());
+                chest.setInventorySlotContents(empty, null);
+                chest.setInventorySlotContents(12, null);
+                bag[35] = null;
+            }
+            require(
+                ItemStack.areItemStacksEqual(chest.getStackInSlot(3), GTUtility.copyAmount(1, steel))
+                    && ItemStack.areItemStacksEqual(chest.getStackInSlot(8), GTUtility.copyAmount(2, copper))
+                    && count(north, null) == 0
+                    && count(owner.inventory, wires) == 4
+                    && count(owner.inventory, plate) == 1
+                    && bag[31] == null
+                    && bag[33] == null
+                    && bend.getStackInSlot(bend.getInputSlot()) == null
+                    && draw.getStackInSlot(draw.getInputSlot()) == null,
+                "original order and no implicit load");
+            FabricationPair fresh = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan next = fresh.openingPreview();
+            require(
+                next.previousTotals[0] == 2 && next.previousTotals[1] == 3
+                    && fresh.confirm(next.stock.topUp(next, 2, 3))
+                    && count(chest, null) == 0
+                    && bend.getStackInSlot(bend.getInputSlot())
+                        .isItemEqual(steel)
+                    && draw.getStackInSlot(draw.getInputSlot())
+                        .isItemEqual(copper),
+                "explicit repeat after depletion");
+        } finally {
+            buf.release();
+            bender.setOwnerUuid(owner.getUniqueID());
+            System.arraycopy(before, 0, bag, 0, bag.length);
+            for (int slot : new int[] { 3, 8, 12 }) chest.setInventorySlotContents(slot, null);
+            north.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(5, null);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            FabricationPair.clearTotals();
+        }
+        System.out
+            .println("GTIE PASS: M1aw depleted, copper left " + left + ", rollback, rights, stale, packet, reload");
     }
 
     private void checkMixedExchange(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
