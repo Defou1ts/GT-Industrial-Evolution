@@ -1532,16 +1532,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bo and M1bp · 22 December 2026 UTC
 
 - [Both complete](qa.md#d00-m1bo-and-m1bp-hv-production-time) under #15. M1bo (2a7dbcc) identifies the [limiting machine](images/m1bo-work.png). M1bp (601f1e1) fits two manual loads to [25 working ticks](images/m1bp-fit.png). Apply edits, then approve separately. The ordinary repeat took four actions including two approvals on both builds.
-- 19628ce passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 87 tests and both JAR checks. No change to server handling, packets or saves. Push and PR CI pending for this iteration.
+- 19628ce passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 87 tests and both JAR checks. No change to server handling, packets or saves. Five checks passed on 55faae7, including [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51088204947). [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51088217002) timed out fetching the Thaumcraft 1.7.10-4.2.3.5 POM from gregtech.overminddl1.com. GTNH public Nexus returned 404 for that POM and dev JAR. Kept the pinned dependency.
+
+## M1bq · 22 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1bq-two-hv-stages) on 3698093. Before loading A, compare [both stages](images/m1bq-stages.png) of C's saved pair. The measured 50 + 150 working ticks and 49,280 EU matched. With wires in stock the job took 14 + 150 ticks and 46,080 EU. Seven actions including three approvals on both builds for the matched order.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 89 tests and both JAR checks. Use matching builds for the 15 added bytes in saved supply previews. No new client command or save format. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bo-and-m1bp-hv-production-time) at 14:53 UTC on 19628ce. Two reduced RU Survival layouts, test supplies and EU. Restored 74 client files. Last full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 13:45 UTC on 1314019 with a fake owner, 131 passes and 503 restored server files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1bq-two-hv-stages) on 3698093. Reduced RU Survival at 15:55 UTC with test supplies and EU, 74 files restored. GTNH 2.9.0 + GTNL 0.2.7 dedicated at 15:44 UTC with a fake owner, 132 passes and 510 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events. Resume [S4](development-roadmap-2.0.md) with an authorized full client, verified backup, sourced materials and power. Otherwise take M1bq under #15. For a saved job in C, compare the missing production in A with the processing work in C. Identify the limiting stage before loading and verify the two actual deliveries. Keep transfer and both loads explicit. Check free space before staging another copy. The latest copy has 18 steel plates in slot 9, one copper plate in slot 10 and 64 plus 53 wires in slots 6 and 11. Check space for the next pickup.
+Check both CI events. Resume [S4](development-roadmap-2.0.md) with an authorized full client, verified backup, sourced materials and power. Otherwise take M1br under #15. Before loading A, show whether each machine at C has enough stored EU for its saved work. Check one EU short and exactly enough, respect access and show unknown on disconnect. Keep all approvals. Check disk space first. The latest copy has one steel and two copper ingots in A, one surplus wire in its buffer and an empty C inlet.
 
 ## Batched QA queue
 

@@ -289,6 +289,17 @@ M1ae can plan a batch **before** transferring any items. Use [two adjacent HV se
 
 The proposal is scoped to one producer, its own output buffer and the adjacent receiving inlet. The server checks the installed GT recipes, the player's access to both sections, available output space and complete cycles. Both distinct ingredients must still be short and the pair must be feasible from the loaded ingots. Other cases keep the ordinary editor. Orders in progress and other producers are outside the count. If stock, permissions or the preset change, reopen the proposal. Use matching client and server builds.
 
+### Comparing two HV production stages
+
+With the [saved pair at C](#producing-the-missing-ingredients-of-a-saved-hv-pair), open inlet A and choose **Stages** in the [load review](images/m1bq-review.png). The [two bars](images/m1bq-stages.png) show where the production time goes before you commit any ingots.
+
+1. **Materials** covers just the missing ingredients. With one plate in buffer A and an empty C, make one steel plate and four single copper wires. The machines work together for the first 14 ticks. The Wiremill needs 50 working ticks in all.
+2. **Processing** covers the recipe saved at C. Bending takes 56 ticks, drawing takes 150. The second stage is longer. Allow 200 productive ticks and 49,280 EU across both stages. Startup, transfer, power interruptions and output waits add time.
+
+If all three single wires are already in buffer A, [only the Bender runs at A](images/m1bq-single.png). The full job then needs 164 working ticks and 46,080 EU. If both machines at A will run, [Stage 1 details](images/m1bq-machines.png) shows their individual products and costs.
+
+**Back** returns to the same load. Approve it, wait for delivery, use the tool on buffer A, choose the saved pair and [approve the transfer](images/m1bq-transfer.png). Within 600 server ticks, open inlet C with the same tool slot and [confirm processing](images/m1bq-processing.png). Collect one double steel plate and twelve fine copper wires below C. The preview reserves neither power nor space. Reopen it after changes.
+
 ### Producing just one missing ingredient
 
 M1af uses the [same two HV sections and saved pair](#producing-the-missing-ingredients-of-a-saved-hv-pair). Keep both machines ready at A, with both input stacks and room in the buffer. The tool checks the two recipes before it offers to skip a machine. No new item or additional preset is needed.
