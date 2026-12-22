@@ -310,7 +310,7 @@ Charge the machine that lacks EU. If the required reserve exceeds its capacity, 
 
 ### Splitting a saved HV pair by stored charge
 
-M1bs uses the [two adjacent sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) with two separate stacks of ingots at A. The inputs at A must cover all missing materials for the original quote. Leave room in both buffers. Use matching builds and keep the tool in the same slot.
+M1bs uses the [two adjacent sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) with two separate stacks of ingots at A. This example assumes enough ingots for the entire order. For fewer ingots, see [partial supply](#running-a-saved-pair-with-fewer-ingots). Leave room in both buffers. Use matching builds and keep the tool in the same slot.
 
 1. Set both selectors to 1 at A, and use 2 for the Bender and 1 for the Wiremill at C. With four steel plates and four single copper wires in C, [save **2 bending and 4 drawing cycles**](#reusing-a-pair-of-hv-recipes). Keep that preset and empty the inlet.
 2. Put six steel ingots and three copper ingots in A. Leave one steel plate in buffer A. In the measured example each machine at A held 32,768 EU. The Bender and Wiremill at C held 21,504 EU and 12,800 EU respectively. Without more power C could run one bend and two draws. Right-click the center of the lid of A with the unbound Configuration Tool, choose [Stage 2 EU](images/m1bs-after.png), then **Fit to charge**.
@@ -318,7 +318,18 @@ M1bs uses the [two adjacent sections](#producing-the-missing-ingredients-of-a-sa
 4. After production, open buffer A, choose the **1 + 2** proposal and confirm the four items. Right-click the center of the lid of C and approve the two plates and two wires. Expect one double steel plate and eight fine copper wires in the collector.
 5. Recharge C to the same levels and repeat for [the other half](images/m1bs-rest.png). A now needs two steel ingots and one copper ingot. Check the counts again if energy or stocks changed. The original 2 + 4 preset stays in place. There is no automatic queue or persistent balance.
 
-The transfer suggestion lasts for the quoted productive time of A plus 600 world ticks. After transfer, open C within 600 ticks. A missed suggestion leaves the actual goods in place. Review the physical stocks and use the manual controls. A shared input stack, a missing full quote or two entirely covered rows are outside this shortcut.
+The transfer suggestion lasts for the quoted productive time of A plus 600 world ticks. After transfer, open C within 600 ticks. A missed suggestion leaves the actual goods in place. Review the physical stocks and use the manual controls. A shared input stack or two entirely covered rows are outside this shortcut.
+
+### Running a saved pair with fewer ingots
+
+M1bt uses the same [two HV sections and saved 2 + 4 cycles](#splitting-a-saved-hv-pair-by-stored-charge). Keep the tool unbound and in the same slot. Each section must have room for its outputs. Power each machine independently. Match client and server builds.
+
+1. Leave buffer A and inlet C clear of ingredients. Put **three steel ingots and one copper ingot** in inlet A. Right-click the center of its lid with the Configuration Tool.
+2. Read the [full material requirements](images/m1bt-after.png). Four steel plates need four ingots. Four single copper wires need two ingots. You are one ingot short of each. Either add the missing ingots and reopen, or choose **Review part**. The small batch depends on both stocks and charge. **Edit** opens the manual controls.
+3. Check the [actual load](images/m1bt-load.png). One bend and two draws at C need two steel plates and two single wires. Confirm loading two steel ingots and one copper ingot at A. With [a plate already in the buffer](images/m1bt-compact.png) only one steel ingot is needed.
+4. When A finishes, right-click its buffer, choose **1 + 2** and [approve the transfer](images/m1bt-transfer.png). Right-click the center of C's lid and approve processing. Pick up one double steel plate and eight fine copper wires below C.
+
+The saved counts remain at 2 + 4. Remaining cycles describe the difference from the current proposal. There is no running queue. Recheck the next order before accepting. This shortcut needs two distinct compatible input stacks, enough for at least one complete cycle per receiving machine after counting stored materials. The [transfer time limits](#splitting-a-saved-hv-pair-by-stored-charge) still apply.
 
 ### Producing just one missing ingredient
 
