@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -14,6 +15,49 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import io.netty.buffer.Unpooled;
 
 public final class FabricationPlanTest {
+
+    @Test
+    public void onlyDeliveredPartsCountAndEarlierStockStaysPut() {
+        SupplyPlan stock = new SupplyPlan(new Pos(0, 2, 64, 1));
+        stock.required[0] = 5;
+        stock.required[1] = 7;
+        stock.held[0] = 1;
+        stock.buffered[0] = 1;
+        BatchReceipt first = BatchReceipt.record(stock, 1, 2, null);
+        stock.buffered[0]++;
+        stock.buffered[1] += 2;
+        assertNull(first.pickup(stock));
+        BatchReceipt second = BatchReceipt.record(stock, 1, 2, first);
+        stock.buffered[0]++;
+        stock.buffered[1] += 2;
+        assertNull(second.pickup(stock));
+        BatchReceipt third = BatchReceipt.record(stock, 1, 4, second);
+        stock.buffered[0]++;
+        assertNull(third.pickup(stock));
+        stock.buffered[1] += 4;
+        assertArrayEquals(new int[] { 3, 8 }, third.pickup(stock));
+        stock.buffered[0]--;
+        stock.held[0]++;
+        assertNull(third.pickup(stock));
+    }
+
+    @Test
+    public void changedBufferOrChestStartsAnIndependentReceipt() {
+        for (int[] moved : new int[][] { { 1, 0 }, { 0, 1 }, { -1, 1 } }) {
+            SupplyPlan stock = new SupplyPlan(new Pos(0, 2, 64, 1));
+            stock.required[0] = 4;
+            stock.required[1] = 4;
+            BatchReceipt first = BatchReceipt.record(stock, 1, 2, null);
+            stock.buffered[0] = 1 + moved[0];
+            stock.held[0] = moved[1];
+            stock.buffered[1] = 2;
+            int bend = stock.missing(0);
+            BatchReceipt next = BatchReceipt.record(stock, bend, 2, first);
+            stock.buffered[0] += bend;
+            stock.buffered[1] += 2;
+            assertArrayEquals(new int[] { bend, 2 }, next.pickup(stock));
+        }
+    }
 
     @Test
     public void exchangeRequiresTheOfferedAmountAndRevision() {

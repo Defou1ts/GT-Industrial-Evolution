@@ -97,18 +97,11 @@ final class FabricationPair {
         private final int[] goals;
         private final int bendSlot, wireSlot;
 
-        private final int[] made = new int[2], expected = new int[2], held;
+        private final BatchReceipt receipt;
         private boolean collected;
 
         LastTotals(FabricationPair section, FabricationPlan load) {
             SupplyPlan accepted = load.stock;
-            held = accepted.held.clone();
-            // Until the two targets are covered, offer the remaining work ahead of collection.
-            if (load.single < 0 && load.lanes[0].forecast.stackSize >= accepted.missing(0)
-                && load.lanes[1].forecast.stackSize >= accepted.missing(1)) for (int i = 0; i < 2; i++) {
-                    made[i] = load.lanes[i].forecast.stackSize;
-                    expected[i] = accepted.buffered[i] + made[i];
-                }
             station = new Station(section);
             recipient = new WeakReference<>(section.supplyRoute.receivingChest());
             bend = section.stockPage.lanes[0].withCycles(1);
@@ -116,6 +109,18 @@ final class FabricationPair {
             goals = accepted.required.clone();
             bendSlot = section.stockPage.slot(0);
             wireSlot = section.stockPage.slot(1);
+            LastTotals last = RECENT.get(section.owner);
+            BatchReceipt previous = last != null && last.matches(section, section.supplyRoute)
+                && Arrays.equals(goals, last.goals)
+                && bend.same(last.bend)
+                && wire.same(last.wire) ? last.receipt : null;
+            receipt = load.single >= 0 ? null
+                : BatchReceipt
+                    .record(accepted, load.lanes[0].forecast.stackSize, load.lanes[1].forecast.stackSize, previous);
+        }
+
+        private boolean hasBatch() {
+            return receipt != null && receipt.complete;
         }
 
         private boolean matches(FabricationPair section, BufferRoute route) {
@@ -148,10 +153,9 @@ final class FabricationPair {
                 if (!result.includeInlet(slots[i], section.buffer.getStackInSlot(slots[i]))) return null;
             }
             if (depleted && !result.restoreEmptySlot(bendSlot, wireSlot)) return null;
-            // Offer the rounded batch once. Stock in the receiving chest and earlier buffer contents stay put.
-            if (!collected && made[0] > 0
-                && Arrays.equals(stock.buffered, expected)
-                && Arrays.equals(stock.held, held)) {
+            // Once both shortages are covered, offer only the products from the confirmed loads.
+            int[] made = collected || receipt == null ? null : receipt.pickup(stock);
+            if (made != null) {
                 result.pickup = route.pickup(result, made, section, section.buffer);
                 if (result.pickup != null) {
                     int[] exact = result.pickup.withoutSurplus(stock);
@@ -271,7 +275,7 @@ final class FabricationPair {
                     LastTotals last = RECENT.get(owner);
                     if (last != null) {
                         last.suggest(this, page);
-                        if (page.previousTotals != null && (page.shared() || last.made[0] > 0)
+                        if (page.previousTotals != null && (page.shared() || last.hasBatch())
                             && page.stock.topUp(page, page.previousTotals[0], page.previousTotals[1]) == null) {
                             page.refill = last.atInlet(this, candidate, true);
                             if (page.refill != null) repeatTargets = last;
@@ -292,7 +296,7 @@ final class FabricationPair {
                     }
                     // The surviving stack may itself support a different manual pair.
                     // Keep that page for Edit, but price the withdrawal against the actual last recipes.
-                    if (last.made[0] > 0 && !last.bend.feed.isItemEqual(last.wire.feed) && soleInput() >= 0) {
+                    if (last.hasBatch() && !last.bend.feed.isItemEqual(last.wire.feed) && soleInput() >= 0) {
                         MaterialList offer = last.atInlet(this, candidate, true);
                         if (offer != null) {
                             repeatTargets = last;
@@ -807,6 +811,12 @@ final class FabricationPair {
                 move(shown, true);
                 if (!matches(shown)) return false;
                 if (next != null) RECENT.put(owner, next);
+                else {
+                    // An intervening manual load makes the next buffer delta ambiguous.
+                    LastTotals last = RECENT.get(owner);
+                    if (last != null && last.receipt != null && !last.hasBatch() && last.station.matches(this))
+                        RECENT.remove(owner);
+                }
                 complete = true;
                 return true;
             } finally {

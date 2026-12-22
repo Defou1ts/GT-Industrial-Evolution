@@ -1257,6 +1257,7 @@ final class GatherRouteSmoke {
                 "two feeds without a preset");
             checkChargeBatch(pos, chest, bend, draw);
             checkChargeTotals(pos, chest, bend, draw, wires);
+            checkSplitReceipt(pos, chest, bend, draw, wires);
             chest.setInventorySlotContents(1, null);
             for (int test = 0; test < 8; test++) {
                 chest.setInventorySlotContents(0, GTUtility.copyAmount(6, oldCopper));
@@ -1486,6 +1487,111 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(1, previous);
         }
         System.out.println("GTIE PASS: M1bl targets 3/7, charged 1+3, remaining 1+1, stale stock, power and replay");
+    }
+
+    private void checkSplitReceipt(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack wires) {
+        ItemStack steel = chest.getStackInSlot(0)
+            .copy(),
+            copper = chest.getStackInSlot(1)
+                .copy(),
+            plate = north.getStackInSlot(0)
+                .copy();
+        ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
+        BaseMetaTileEntity mill = (BaseMetaTileEntity) draw.getBaseMetaTileEntity();
+        long oldPress = plateMachine.getStoredEU(), oldMill = mill.getStoredEU();
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            require(north.getStackInSlot(1) == null && inlet.getStackInSlot(0) == null, "split stock setup");
+            for (boolean exact : new boolean[] { false, true }) {
+                FabricationPair.clearTotals();
+                for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+                chest.setInventorySlotContents(0, steel.copy());
+                chest.setInventorySlotContents(1, copper.copy());
+                north.setInventorySlotContents(0, plate.copy());
+                north.setInventorySlotContents(1, null);
+                inlet.setInventorySlotContents(0, plate.copy());
+                require(plateMachine.setStoredEU(5376) && mill.setStoredEU(8895), "split charge");
+                FabricationPair first = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = first.openingPreview();
+                FabricationPlan partial = first.power(owner)
+                    .fit(page.stock.topUp(page, 4, 7));
+                require(partial.inputs() == 4 && first.submit(partial, false, true), "split first load");
+                bend.setInventorySlotContents(bend.getInputSlot(), null);
+                draw.setInventorySlotContents(draw.getInputSlot(), null);
+                north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+                north.setInventorySlotContents(1, GTUtility.copyAmount(6, wires));
+                FabricationPair rest = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan available = rest.openingPreview();
+                require(
+                    available.previousTotals[0] == 4 && available.previousTotals[1] == 7
+                        && rest.materials() == null
+                        && rest.confirm(available.stock.topUp(available, 4, 7)),
+                    "split last load");
+                bend.setInventorySlotContents(bend.getInputSlot(), null);
+                draw.setInventorySlotContents(draw.getInputSlot(), null);
+                north.setInventorySlotContents(0, GTUtility.copyAmount(3, plate));
+                FabricationPair waiting = FabricationPair.bind(owner, pos, chest);
+                require(waiting.openingPreview() == null && waiting.materials().pickup == null, "wait for last wires");
+                north.setInventorySlotContents(1, GTUtility.copyAmount(8, wires));
+                for (int n = 0; n < 4; n++) {
+                    FabricationPair offer = FabricationPair.bind(owner, pos, chest);
+                    require(offer.openingPreview() == null, "empty split inlet");
+                    MaterialList list = offer.materials();
+                    buf.clear();
+                    list.write(buf);
+                    MaterialList decoded = MaterialList.read(buf, owner.dimension);
+                    require(
+                        decoded.pickup.counts[0] == 2 && decoded.pickup.counts[1] == 8
+                            && decoded.exact.total() == 9
+                            && !buf.isReadable(),
+                        "cumulative pickup review");
+                    if (n == 0) inlet.setInventorySlotContents(0, null);
+                    if (n == 1) north.setInventorySlotContents(1, GTUtility.copyAmount(7, wires));
+                    if (n == 2) north.setOwnerUuid(UUID.randomUUID());
+                    require(
+                        offer.collect(list, exact) == (n == 3) && !offer.collect(list, !exact),
+                        "split pickup once");
+                    north.setOwnerUuid(owner.getUniqueID());
+                    if (n == 0) inlet.setInventorySlotContents(0, plate.copy());
+                    if (n == 1) north.setInventorySlotContents(1, GTUtility.copyAmount(8, wires));
+                    if (n != 3) require(
+                        count(owner.inventory, plate) == 0 && count(owner.inventory, wires) == 0
+                            && count(north, plate) == 3
+                            && count(north, wires) == 8,
+                        "split rejection unchanged");
+                }
+                require(
+                    count(north, plate) == 1 && count(inlet, plate) == 1
+                        && count(north, wires) == (exact ? 1 : 0)
+                        && count(owner.inventory, plate) == 2
+                        && count(owner.inventory, wires) == (exact ? 7 : 8)
+                        && count(chest, null) == 0
+                        && plateMachine.getStoredEU() == 5376
+                        && mill.getStoredEU() == 8895,
+                    "split collection preserved earlier stock and EU");
+                north.setInventorySlotContents(0, GTUtility.copyAmount(3, plate));
+                north.setInventorySlotContents(1, GTUtility.copyAmount(8, wires));
+                FabricationPair replay = FabricationPair.bind(owner, pos, chest);
+                require(replay.openingPreview() == null && replay.materials().pickup == null, "spent split receipt");
+            }
+        } finally {
+            buf.release();
+            FabricationPair.clearTotals();
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            north.setOwnerUuid(owner.getUniqueID());
+            plateMachine.setStoredEU(oldPress);
+            mill.setStoredEU(oldMill);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, steel);
+            chest.setInventorySlotContents(1, copper);
+            north.setInventorySlotContents(0, plate);
+            north.setInventorySlotContents(1, null);
+            inlet.setInventorySlotContents(0, null);
+        }
+        System.out
+            .println("GTIE PASS: M1bm split pickup 2+8 or 2+7, prior plate in both stores, access, stale and replay");
     }
 
     private void checkMonitor(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
