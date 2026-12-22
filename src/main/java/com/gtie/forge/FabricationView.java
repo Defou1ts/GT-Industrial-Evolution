@@ -587,6 +587,20 @@ final class FabricationView {
 
     private static void checklist(ParentWidget<?> root, MaterialList list, FabricationUI.InventoryTransfer transfer,
         ModularPanel panel) {
+        RepeatView repeat = list.local() ? new RepeatView(list) : null;
+        if (repeat != null) {
+            root.child(repeat.pos(0, 0));
+            root.child(
+                button(
+                    () -> caption(repeat.open ? "gtie.power.back" : "gtie.repeat.view"),
+                    () -> true,
+                    () -> repeat.open,
+                    () -> {
+                        repeat.open = !repeat.open;
+                        return true;
+                    }).pos(190, 4)
+                        .size(90, 18));
+        }
         class Checklist extends Widget<Checklist> {
 
             boolean exact;
@@ -631,8 +645,9 @@ final class FabricationView {
 
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-                if (list.local()) {
-                    text(caption("gtie.batch.presetFeed"), 8, 9, TEXT);
+                if (repeat != null) {
+                    if (repeat.open) return;
+                    text(caption("gtie.repeat.inlet"), 8, 9, TEXT);
                     drawRect(8, 25, 292, 1, RULE);
                     for (int i = 0; i < 2; i++) BatchReview.localLine(list, i, 29 + i * FabricationUI.ROW_HEIGHT);
                     text(caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z), 8, 153, MUTED);
@@ -757,10 +772,11 @@ final class FabricationView {
                     review.selected()
                         .total())
                     : caption("gtie.batch.deposit", list.transferCount()),
-                () -> transfer != null && review.ready(),
+                () -> transfer != null && (repeat == null || !repeat.open) && review.ready(),
                 () -> true,
                 () -> transfer != null && transfer.confirm(review.exact, false)).pos(8, 184)
-                    .size(292, 21));
+                    .size(292, 21)
+                    .setEnabledIf(w -> repeat == null || !repeat.open));
         else root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
             panel.closeIfOpen();
             return true;
