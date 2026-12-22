@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1br shows the charge, start reserve, funded cycles and missing EU of each receiving HV machine before you load the first section. Use matching client and server builds. [Guide](docs/forge-integration.md#checking-the-second-hv-section-before-loading) · [Trials](docs/qa.md#d00-m1br-receiving-hv-charge)
 - M1bq compares the work and EU for two HV stages before you load the first one. See how existing materials shorten the job and which stage takes longer. Match client and server versions. [Guide](docs/forge-integration.md#comparing-two-hv-production-stages) · [Trials](docs/qa.md#d00-m1bq-two-hv-stages)
 - M1bo shows which HV machine limits a paired order and how long each will work. M1bp fits both manual loads to a working tick limit. Apply the proposed cycles to the editor and approve loading separately. [Guide](docs/forge-integration.md#comparing-hv-production-time) · [Trials](docs/qa.md#d00-m1bo-and-m1bp-hv-production-time)
 - M1bm lets you collect both deliveries of a split HV order together and leave surplus in the buffer. M1bn lets you fit the remaining work to charge when only one machine still needs material. Each load and pickup requires approval. Use matching builds. [Guide](docs/forge-integration.md#collecting-a-split-hv-batch) · [Trials](docs/qa.md#d00-m1bm-and-m1bn-split-hv-orders)

@@ -300,6 +300,14 @@ If all three single wires are already in buffer A, [only the Bender runs at A](i
 
 **Back** returns to the same load. Approve it, wait for delivery, use the tool on buffer A, choose the saved pair and [approve the transfer](images/m1bq-transfer.png). Within 600 server ticks, open inlet C with the same tool slot and [confirm processing](images/m1bq-processing.png). Collect one double steel plate and twelve fine copper wires below C. The preview reserves neither power nor space. Reopen it after changes.
 
+### Checking the second HV section before loading
+
+Open inlet A with the Configuration Tool for a [saved pair at C](#producing-the-missing-ingredients-of-a-saved-hv-pair). The [load review](images/m1br-review.png) shows the charge status of stage 2 alongside the cost of stage 1. Use **Stage 1 EU** to inspect your upstream machines or **Stage 2 EU** to check the receiving Bender and Wiremill. **Back** returns without loading anything.
+
+Each bar counts whole cycles on that machine's current charge. GT checks the start reserve before every cycle. For one double steel plate and twelve fine copper wires at C, the Bender needs 21,504 EU and the Wiremill needs 19,200 EU. With [19,199 EU](images/m1br-wire.png), only two draws are covered. Extra charge in the Bender cannot pay for the third draw.
+
+Charge the machine that lacks EU. If the required reserve exceeds its capacity, keep a powered GT cable connected. If [readings disappear](images/m1br-denied.png), check access, the selected recipes and the saved pair. Reopen the inlet after a change. Even [enough stored EU](images/m1br-exact.png) is a live estimate. The tool reserves nothing. Approve loading A, transferring the materials and loading C separately.
+
 ### Producing just one missing ingredient
 
 M1af uses the [same two HV sections and saved pair](#producing-the-missing-ingredients-of-a-saved-hv-pair). Keep both machines ready at A, with both input stacks and room in the buffer. The tool checks the two recipes before it offers to skip a machine. No new item or additional preset is needed.
