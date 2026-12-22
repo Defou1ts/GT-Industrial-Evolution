@@ -28,6 +28,8 @@ final class MaterialList {
     boolean deposit, fromPreset;
     // Only the server needs this to offer a separate load on the next interaction.
     FabricationPlan verifiedLoad;
+    // A single load can be smaller than the total material coverage of the preset.
+    int batchLimit = 1;
     BatchPickup pickup, exact;
 
     BatchPickup choice(boolean leaveSurplus) {
@@ -88,12 +90,53 @@ final class MaterialList {
             int empty = staged[0] == 0 ? 0 : 1;
             inletSlots[empty] = inletSlots[1 - empty] == 0 ? 1 : 0;
         }
-        FabricationPlan pair = source.pairedDelivery(
+        FabricationPlan pair = localRoute(source);
+        return pair == null ? null : stock.order(pair);
+    }
+
+    private FabricationPlan localRoute(FabricationPair source) {
+        return source.pairedDelivery(
             inletSlots[0] < 0 ? 0 : inletSlots[0],
             inletSlots[1] < 0 ? 1 : inletSlots[1],
             input(0),
             input(1));
-        return pair == null ? null : stock.order(pair);
+    }
+
+    private int materialLimit() {
+        if (!local() || !deposit) return 1;
+        int limit = 64;
+        for (int i = 0; i < 2; i++) {
+            int available = Math.min(staged[i] + pocket[i], Math.min(64, recipes[i].feed.getMaxStackSize()));
+            limit = Math.min(limit, available / quantity(i));
+            limit = Math.min(limit, Math.min(64, recipes[i].forecast.getMaxStackSize()) / stock.required[i]);
+        }
+        return limit;
+    }
+
+    // One additional recipe lookup per lane, even for a 64-batch offer. The outlet allocates distinct slots.
+    void offerBatches(FabricationPair source) {
+        int count = materialLimit();
+        if (count < 2) return;
+        FabricationPlan route = scaled(count).localRoute(source);
+        if (route == null) return;
+        for (int i = 0; i < 2; i++) {
+            if (!recipes[i].same(route.lanes[i].withCycles(1))) return;
+            count = Math.min(count, route.lanes[i].cycles / cycles(i));
+        }
+        batchLimit = Math.max(1, count);
+    }
+
+    // Multiply the recipe before crediting physical stock. Never multiply the shortage or the carried items.
+    private MaterialList scaled(int count) {
+        MaterialList next = projection(new int[2]);
+        for (int i = 0; i < 2; i++) next.stock.required[i] *= count;
+        next.deposit = deposit && next.complete();
+        return next;
+    }
+
+    MaterialList batches(int count) {
+        if (!local() || count < 1 || count > batchLimit) return null;
+        return count == 1 ? this : scaled(count);
     }
 
     boolean needsPair() {
@@ -360,7 +403,8 @@ final class MaterialList {
                 .writeInt(recipe.ticks);
         }
         if (local()) buf.writeByte(staged[0])
-            .writeByte(staged[1]);
+            .writeByte(staged[1])
+            .writeByte(batchLimit);
         else stock.writeStock(buf);
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
@@ -416,6 +460,7 @@ final class MaterialList {
                     result.staged[i] = buf.readUnsignedByte();
                     if (result.staged[i] > Math.min(64, rows[i].feed.getMaxStackSize())) return null;
                 }
+                result.batchLimit = buf.readUnsignedByte();
             }
             for (int i = 0; i < 2; i++) {
                 result.pocket[i] = buf.readUnsignedShort();
@@ -428,6 +473,7 @@ final class MaterialList {
                 for (int i = 0; i < 2; i++) if (stock.required[i] % rows[i].forecast.stackSize != 0) return null;
                 if (result.exceedsStack() || result.transferCount() == 0 || !result.readOffer(buf, mode & ~LOCAL))
                     return null;
+                if (result.batchLimit < 1 || result.batchLimit > result.materialLimit()) return null;
                 return buf.isReadable() ? null : result;
             }
             if (result.shared() && result.pocket[1] != 0) return null;

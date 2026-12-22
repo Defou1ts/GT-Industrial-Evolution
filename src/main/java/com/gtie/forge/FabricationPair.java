@@ -44,6 +44,7 @@ final class FabricationPair {
     private boolean spent;
     Transfer transfer;
     private FabricationPlan suppliedPair, partialLoad, partialPreset;
+    private int suppliedBatches = 1;
     private BufferRoute supplyRoute;
     private FabricationPlan proposedRoute, proposedLoad, stockPage, repeatPage;
     private LastTotals repeatTargets;
@@ -231,6 +232,7 @@ final class FabricationPair {
 
         private final boolean fromPreset;
         FabricationPlan partialPreset;
+        int batches = 1;
 
         Transfer(FabricationPair section, FabricationPlan load, int bendTarget, int wireTarget, boolean fromPreset) {
             this.fromPreset = fromPreset;
@@ -254,7 +256,11 @@ final class FabricationPair {
                 if (page.permits(load)) page.suggest(bendTarget, wireTarget);
             } else if (fromPreset) {
                 if (section.preset(page)
-                    .matches(page, load)) section.suppliedPair = load;
+                    .repeated(batches)
+                    .matches(page, load)) {
+                    section.suppliedPair = load;
+                    section.suppliedBatches = batches;
+                }
             } else {
                 FabricationPlan route = page.matchingRoute(load);
                 if (route == null) return;
@@ -279,7 +285,10 @@ final class FabricationPair {
             && partialLoad == null
             && valid(owner)) {
             materials = PresetRefill.local(this, owner, buffer);
-            if (materials != null) return null;
+            if (materials != null) {
+                materials.offerBatches(this);
+                return null;
+            }
         }
         if (proposedRoute != null && proposedLoad == null) {
             pairedRefill = PresetRefill.shortage(this, owner, buffer, proposedRoute);
@@ -309,6 +318,7 @@ final class FabricationPair {
         Transfer previous = transfer;
         transfer = null;
         suppliedPair = partialLoad = partialPreset = null;
+        suppliedBatches = 1;
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
         supplyRoute = null;
@@ -776,26 +786,33 @@ final class FabricationPair {
 
     FabricationPreset preset(FabricationPlan page) {
         FabricationPreset preset = FabricationPreset.offer(owner, page, ports);
-        return suppliedPair != null && preset.matches(page, suppliedPair) ? preset.transferred() : preset;
+        if (suppliedPair == null) return preset;
+        FabricationPreset proposed = preset.repeated(suppliedBatches);
+        return proposed.matches(page, suppliedPair) ? proposed.transferred() : preset;
     }
 
     boolean deposit(MaterialList shown) {
-        return transfer(shown, null, false);
+        return deposit(shown, 1);
+    }
+
+    boolean deposit(MaterialList shown, int batches) {
+        return transfer(shown, null, false, batches);
     }
 
     boolean collect(MaterialList shown, boolean leaveSurplus) {
         BatchPickup choice = shown == null ? null : shown.choice(leaveSurplus);
-        return choice != null && transfer(shown, choice, false);
+        return choice != null && transfer(shown, choice, false, 1);
     }
 
     boolean exchange(MaterialList shown, boolean leaveSurplus) {
         BatchPickup choice = shown == null ? null : shown.choice(leaveSurplus);
-        return choice != null && transfer(shown, choice, true);
+        return choice != null && transfer(shown, choice, true, 1);
     }
 
-    private boolean transfer(MaterialList shown, BatchPickup choice, boolean exchange) {
+    private boolean transfer(MaterialList shown, BatchPickup choice, boolean exchange, int batches) {
         if (spent || shown == null || shown != materials()) return false;
         try {
+            if (batches < 1 || batches > shown.batchLimit || batches > 1 && !shown.local()) return false;
             boolean offered = choice == null ? shown.deposit : exchange ? choice.exchange != null : choice.ready;
             if (!offered || !canViewMaterials(owner)) return false;
             if (shown.local()) {
@@ -803,8 +820,19 @@ final class FabricationPair {
                 MaterialList current = PresetRefill.local(this, owner, buffer);
                 if (!shown.matches(current)) return false;
                 if (!shown.verifiedLoad.same(current.verifiedLoad)) return false;
-                Transfer receipt = new Transfer(this, current.verifiedLoad, 0, 0, true);
-                if (!current.move(owner.inventory, buffer)) return false;
+                MaterialList selected = shown.batches(batches);
+                if (!selected.complete()) return false;
+                // The larger stack must still select the original recipes and fit the live outlet in full.
+                FabricationPlan load = batches == 1 ? current.verifiedLoad : selected.localLoad(this);
+                if (load == null) return false;
+                for (int i = 0; i < 2; i++) {
+                    FabricationPlan.Lane lane = load.lanes[i];
+                    if (lane.cycles != selected.cycles(i) || !selected.recipes[i].same(lane.withCycles(1)))
+                        return false;
+                }
+                Transfer receipt = new Transfer(this, load, 0, 0, true);
+                receipt.batches = batches;
+                if (!selected.move(owner.inventory, buffer)) return false;
                 FabricationUI.INSTANCE.remember(owner, receipt);
                 return true;
             }

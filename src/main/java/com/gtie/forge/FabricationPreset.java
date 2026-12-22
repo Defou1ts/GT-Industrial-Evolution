@@ -39,6 +39,12 @@ final class FabricationPreset {
     }
 
     // Server-to-client display hint only. The stored NBT and client commands never carry this bit.
+    FabricationPreset repeated(int count) {
+        if (count == 1 || mode < DIRECT) return this;
+        if (count < 1 || count > 64 / Math.max(bend, wire)) return BLOCKED;
+        return new FabricationPreset(mode, bend * count, wire * count);
+    }
+
     FabricationPreset transferred() {
         return new FabricationPreset(mode | TRANSFERRED, bend, wire);
     }

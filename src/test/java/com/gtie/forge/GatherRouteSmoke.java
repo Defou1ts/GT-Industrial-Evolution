@@ -402,6 +402,7 @@ final class GatherRouteSmoke {
                 bender.setOwnerUuid(owner.getUniqueID());
                 personal.setTag(FabricationPreset.KEY, saved);
             }
+            checkMultiples(plates, wires, personal, saved, packet);
             System.out
                 .println("GTIE PASS: M1bx local refill, empty, reversed, spare, split bag, rights, packet and replay");
         } finally {
@@ -412,6 +413,77 @@ final class GatherRouteSmoke {
             bender.setOwnerUuid(owner.getUniqueID());
             for (int slot : new int[] { 0, 1, 7 }) inlet.setInventorySlotContents(slot, null);
         }
+    }
+
+    private void checkMultiples(ItemStack plates, ItemStack wires, NBTTagCompound personal, NBTTagCompound saved,
+        PacketBuffer packet) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        IInventory outlet = (IInventory) owner.worldObj.getTileEntity(origin.x - 1, origin.y, origin.z + 1);
+        require(count(outlet, null) == 0, "empty output buffer");
+        for (int test = 0; test < 6; test++) {
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            inlet.setInventorySlotContents(7, GTUtility.copyAmount(1, plates));
+            bag[9] = GTUtility.copyAmount(1, plates);
+            bag[10] = GTUtility.copyAmount(12, plates);
+            bag[11] = GTUtility.copyAmount(19, wires);
+            FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+            pair.preferRefill = true;
+            require(pair.openingForTool() == null && pair.canViewMaterials(owner), "repeat offer");
+            MaterialList list = pair.materials();
+            // Six repetitions would produce 72 fine wires in one stack.
+            require(list.batchLimit == 5 && list.batches(6) == null && list.batches(0) == null, "output stack cap");
+            packet.clear();
+            list.write(packet);
+            MaterialList copy = MaterialList.read(packet, owner.dimension);
+            require(
+                copy != null && copy.batchLimit == 5
+                    && copy.batches(2)
+                        .transferCount() == 8
+                    && copy.batches(5).stock.required[1] == 60
+                    && copy.transferCount() == 3,
+                "repeat quote");
+            packet.readerIndex(0);
+            packet.setByte(packet.writerIndex() - 7, 6);
+            require(MaterialList.read(packet, owner.dimension) == null, "inflated limit");
+            if (test == 0) bag[10] = GTUtility.copyAmount(11, plates);
+            if (test == 1) bender.setOwnerUuid(UUID.randomUUID());
+            if (test == 2) {
+                // Still enough space for one saved pair, but not for two.
+                for (int i = 1; i < BufferOffer.SLOTS; i++)
+                    outlet.setInventorySlotContents(i, GTUtility.copyAmount(52, FabricationSmoke.output(1)));
+                require(PresetRefill.local(pair, owner, inlet) != null, "single order still fits");
+            }
+            int amount = test == 3 ? 6 : test == 5 ? 5 : 2;
+            int before = count(owner.inventory, plates);
+            boolean accept = test >= 4;
+            require(pair.deposit(list, amount) == accept && !pair.deposit(list, 1), "repeat validation " + test);
+            for (int i = 1; i < BufferOffer.SLOTS; i++) outlet.setInventorySlotContents(i, null);
+            bender.setOwnerUuid(owner.getUniqueID());
+            int steel = accept ? 2 * amount : 1, copper = accept ? 3 * amount : 1;
+            require(
+                count(inlet, plates) == steel && count(inlet, wires) == copper
+                    && count(owner.inventory, plates) == before + 1 - steel
+                    && count(owner.inventory, wires) == 20 - copper,
+                "inventory and inlet conservation");
+            FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+            require((receipt != null) == accept, "batch receipt");
+            if (!accept) continue;
+            FabricationPair next = FabricationPair.bind(owner, origin, inlet);
+            next.transfer = receipt;
+            FabricationPlan page = next.openingForTool();
+            FabricationPreset review = next.preset(page);
+            require(
+                review.fromTransfer() && review.bend == amount
+                    && review.wire == 3 * amount
+                    && saved.equals(personal.getCompoundTag(FabricationPreset.KEY)),
+                "scaled proposal only");
+            FabricationPlan load = review.route(page)
+                .select(review.bend, review.wire);
+            personal.removeTag(FabricationPreset.KEY);
+            require(!next.confirm(load) && count(inlet, null) == steel + copper, "revoked repeated order");
+            personal.setTag(FabricationPreset.KEY, saved);
+        }
+        System.out.println("GTIE PASS: M1bz saved multiples, outlet, packet, ownership, inventory and replay");
     }
 
     private void checkPreset() {

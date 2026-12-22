@@ -24,6 +24,30 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void repeatsRequireAnOfferedWholeCountAndExactRevision() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int count : new int[] { 0, 1, 2, 4, 5, 64, 255 }) {
+                buf.clear();
+                buf.writeLong(91)
+                    .writeByte(count);
+                assertEquals(0, FabricationUI.InventoryTransfer.readBatches(4, 92, buf));
+                buf.readerIndex(0);
+                assertEquals(
+                    count == 2 || count == 4 ? count : 0,
+                    FabricationUI.InventoryTransfer.readBatches(4, 91, buf));
+                buf.setIndex(0, 8);
+                assertEquals(0, FabricationUI.InventoryTransfer.readBatches(4, 91, buf));
+                buf.setIndex(0, 9);
+                buf.writeByte(1);
+                assertEquals(0, FabricationUI.InventoryTransfer.readBatches(4, 91, buf));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void fullFeedRequirementRoundsOnlyTheOutstandingUnits() {
         assertEquals(0, SupplyPlan.requiredFeed(0, 2, 3));
         assertEquals(2, SupplyPlan.requiredFeed(3, 1, 2));

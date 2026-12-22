@@ -647,11 +647,14 @@ final class FabricationView {
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 if (repeat != null) {
                     if (repeat.open) return;
-                    text(caption("gtie.repeat.inlet"), 8, 9, TEXT);
+                    MaterialList selected = repeat.selected;
+                    String title = caption("gtie.repeat.inlet");
+                    if (list.deposit) title += "   " + repeat.count + " / " + list.batchLimit;
+                    text(title, 8, 9, TEXT);
                     drawRect(8, 25, 292, 1, RULE);
-                    for (int i = 0; i < 2; i++) BatchReview.localLine(list, i, 29 + i * FabricationUI.ROW_HEIGHT);
+                    for (int i = 0; i < 2; i++) BatchReview.localLine(selected, i, 29 + i * FabricationUI.ROW_HEIGHT);
                     text(caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z), 8, 153, MUTED);
-                    alignRight(caption("gtie.batch.cycles", list.cycles(0), list.cycles(1)), 299, 153, TEXT);
+                    alignRight((selected.energy(0) + selected.energy(1)) + " EU", 299, 153, TEXT);
                     String hint = list.deposit ? "depositHint" : list.complete() ? "checkRoom" : "restock";
                     text(caption("gtie.batch." + hint), 8, 169, list.deposit ? INCOMING : WARN);
                     return;
@@ -765,6 +768,36 @@ final class FabricationView {
                 button(review::exchangeLabel, review::exchange, () -> true, () -> transfer.confirm(review.exact, true))
                     .pos(111, 184)
                     .size(189, 21));
+        } else if (repeat != null && transfer != null && list.batchLimit > 1) {
+            root.child(
+                button(() -> "-", () -> repeat.count > 1, () -> false, () -> repeat.choose(repeat.count - 1))
+                    .pos(8, 184)
+                    .size(22, 21)
+                    .setEnabledIf(w -> !repeat.open));
+            root.child(
+                button(
+                    () -> "+",
+                    () -> repeat.count < list.batchLimit,
+                    () -> false,
+                    () -> repeat.choose(repeat.count + 1)).pos(34, 184)
+                        .size(22, 21)
+                        .setEnabledIf(w -> !repeat.open));
+            root.child(
+                button(
+                    () -> caption("gtie.repeat.max"),
+                    () -> repeat.count < list.batchLimit,
+                    () -> false,
+                    () -> repeat.choose(list.batchLimit)).pos(60, 184)
+                        .size(44, 21)
+                        .setEnabledIf(w -> !repeat.open));
+            root.child(
+                button(
+                    () -> caption("gtie.repeat.move") + "   " + repeat.selected.transferCount(),
+                    () -> !repeat.open && repeat.selected.deposit,
+                    () -> true,
+                    () -> transfer.deposit(repeat.count)).pos(110, 184)
+                        .size(190, 21)
+                        .setEnabledIf(w -> !repeat.open));
         } else if (transfer != null || list.local()) root.child(
             button(
                 () -> list.pickup != null ? caption(

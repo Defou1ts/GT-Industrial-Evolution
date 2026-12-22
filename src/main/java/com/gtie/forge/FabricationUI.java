@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -320,7 +319,19 @@ final class FabricationUI implements UIFactory<GuiData> {
 
         private final Display display;
         private static final int DEPOSIT = 7, COLLECT = 8, LEAVE_SURPLUS = 9, EXCHANGE = 10, EXCHANGE_EXACT = 11;
-        private final AtomicInteger requested = new AtomicInteger();
+        private static final int REPEAT = 12;
+
+        private static final class Request {
+
+            final int command, batches;
+
+            Request(int command, int batches) {
+                this.command = command;
+                this.batches = batches;
+            }
+        }
+
+        private final AtomicReference<Request> requested = new AtomicReference<>();
         private boolean processed;
 
         InventoryTransfer(Display display) {
@@ -338,9 +349,21 @@ final class FabricationUI implements UIFactory<GuiData> {
                 && buf.readLong() == revision;
         }
 
+        static int readBatches(int limit, long revision, PacketBuffer buf) {
+            if (buf.readableBytes() != 9 || buf.readLong() != revision) return 0;
+            int count = buf.readUnsignedByte();
+            return count >= 2 && count <= limit && limit <= 64 ? count : 0;
+        }
+
         @Override
         public void readOnServer(int id, PacketBuffer buf) {
             MaterialList list = display.list();
+            if (id == REPEAT) {
+                int count = readBatches(list.batchLimit, display.revision, buf);
+                if (count > 0 && list.local() && list.deposit)
+                    requested.compareAndSet(null, new Request(DEPOSIT, count));
+                return;
+            }
             boolean valid = id == EXCHANGE || id == EXCHANGE_EXACT
                 ? acceptsExchange(
                     list.pickup != null && list.pickup.exchange != null,
@@ -350,25 +373,31 @@ final class FabricationUI implements UIFactory<GuiData> {
                     buf)
                 : (id != COLLECT || list.pickup != null && list.pickup.ready)
                     && accepts(list.pickup != null, list.exact != null && list.exact.ready, id, display.revision, buf);
-            if (valid) requested.compareAndSet(0, id);
+            if (valid) requested.compareAndSet(null, new Request(id, 1));
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
             EntityPlayer player = display.getPlayer();
-            int command = requested.get();
-            if (processed || command == 0
+            Request request = requested.get();
+            if (processed || request == null
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
             MaterialList list = display.list();
+            int command = request.command;
             boolean exchange = command == EXCHANGE || command == EXCHANGE_EXACT;
             boolean exact = command == LEAVE_SURPLUS || command == EXCHANGE_EXACT;
             boolean ok = INSTANCE.canInteractWith(player, display) && (exchange ? display.source.exchange(list, exact)
-                : command == DEPOSIT ? display.source.deposit(list) : display.source.collect(list, exact));
+                : command == DEPOSIT ? display.source.deposit(list, request.batches)
+                    : display.source.collect(list, exact));
             if (!ok) ServerInteractionItem.tell(player, "gtie.pair.stale");
-            else if (command == DEPOSIT)
-                ServerInteractionItem.tell(player, "gtie.batch.deposited", list.transferCount());
+            else if (command == DEPOSIT) ServerInteractionItem.tell(
+                player,
+                "gtie.batch.deposited",
+                request.batches == 1 ? list.transferCount()
+                    : list.batches(request.batches)
+                        .transferCount());
             else {
                 BatchPickup taken = list.choice(exact);
                 if (exchange) ServerInteractionItem
@@ -378,10 +407,24 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
+        boolean deposit(int count) {
+            if (count == 1) return confirm(false, false);
+            MaterialList selected = display.list()
+                .batches(count);
+            if (selected == null || !selected.deposit || !requested.compareAndSet(null, new Request(DEPOSIT, count)))
+                return false;
+            syncToServer(
+                REPEAT,
+                buf -> buf.writeLong(display.revision)
+                    .writeByte(count));
+            return true;
+        }
+
+        @SideOnly(Side.CLIENT)
         boolean confirm(boolean exact, boolean exchange) {
             int command = exchange ? exact ? EXCHANGE_EXACT : EXCHANGE
                 : exact ? LEAVE_SURPLUS : display.list().pickup != null ? COLLECT : DEPOSIT;
-            if (!requested.compareAndSet(0, command)) return false;
+            if (!requested.compareAndSet(null, new Request(command, 1))) return false;
             syncToServer(command, buf -> buf.writeLong(display.revision));
             return true;
         }

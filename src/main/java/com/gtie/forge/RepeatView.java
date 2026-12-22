@@ -19,9 +19,20 @@ final class RepeatView extends Widget<RepeatView> {
     private final MaterialList list;
     final int batches;
     boolean open;
+    int count = 1;
+    MaterialList selected;
+
+    boolean choose(int value) {
+        MaterialList next = list.batches(value);
+        if (open || next == null || count == value) return false;
+        count = value;
+        selected = next;
+        return true;
+    }
 
     RepeatView(MaterialList list) {
         this.list = list;
+        selected = list;
         batches = Math.min(available(0) / list.quantity(0), available(1) / list.quantity(1));
         size(308, 180);
         setEnabledIf(w -> open);
