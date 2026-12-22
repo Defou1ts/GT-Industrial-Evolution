@@ -90,11 +90,12 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
     }
 
-    boolean open(EntityPlayerMP player, Pos pos, TileEntity tile, FabricationPair.Transfer transfer) {
+    boolean open(EntityPlayerMP player, Pos pos, TileEntity tile, FabricationPair.Transfer transfer, boolean side) {
         pending.remove(player);
         FabricationPair pair = FabricationPair.bind(player, pos, tile);
         if (pair == null) return false;
         pair.transfer = transfer;
+        pair.preferRefill = side;
         pending.put(player, pair);
         return true;
     }
@@ -105,7 +106,7 @@ final class FabricationUI implements UIFactory<GuiData> {
             if (player.openContainer != player.inventoryContainer || player.isDead) return;
             FabricationPlan page;
             try {
-                page = offer.openingPreview();
+                page = offer.openingForTool();
                 if (page == null && offer.materials() == null) {
                     SectionStatus.Snapshot snapshot = offer.status(player);
                     if (snapshot != null && !snapshot.idle()) {

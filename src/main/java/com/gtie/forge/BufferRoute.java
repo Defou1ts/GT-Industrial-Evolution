@@ -166,7 +166,7 @@ final class BufferRoute {
         return result;
     }
 
-    private FabricationPlan receiver() {
+    FabricationPlan receiver() {
         if (branch != null || !valid(owner)) return null;
         FabricationPlan saved = primary.section.presetInputs();
         if (saved == null) return null;

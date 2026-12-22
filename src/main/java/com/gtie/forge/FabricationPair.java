@@ -48,6 +48,8 @@ final class FabricationPair {
     private FabricationPlan proposedRoute, proposedLoad, stockPage, repeatPage;
     private LastTotals repeatTargets;
     private MaterialList materials;
+    private FabricationPlan refillPreset;
+    boolean preferRefill;
 
     MaterialList materials() {
         return stockPage != null ? stockPage.refill : materials;
@@ -263,7 +265,29 @@ final class FabricationPair {
         }
     }
 
+    // Keep a usable manual split on the lid. A side click can refill even when the remaining
+    // stack could run both machines. With no usable page, offer the same review on the lid.
+    FabricationPlan openingForTool() {
+        FabricationPlan page = openingPreview();
+        if (!section() || single >= 0
+            || materials() != null
+            || FabricationPreset.absent(owner)
+            || page != null && !(preferRefill && page.shared() && page.goalRoute() == null)
+            || !valid(owner)) return page;
+        BaseMetaTileEntity host = outlet.host;
+        BufferRoute candidate = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
+        FabricationPlan saved = candidate == null ? null : candidate.receiver();
+        if (saved == null) return page;
+        MaterialList refill = PresetRefill.quote(this, owner, buffer, candidate, saved);
+        if (refill == null) return page;
+        refillPreset = saved;
+        materials = refill;
+        supplyRoute = candidate;
+        return null;
+    }
+
     FabricationPlan openingPreview() {
+        refillPreset = null;
         Transfer previous = transfer;
         transfer = null;
         suppliedPair = partialLoad = partialPreset = null;
@@ -755,9 +779,17 @@ final class FabricationPair {
         if (spent || shown == null || shown != materials()) return false;
         try {
             boolean offered = choice == null ? shown.deposit : exchange ? choice.exchange != null : choice.ready;
-            if (!offered || !canViewMaterials(owner) || RECENT.get(owner) != repeatTargets) return false;
+            if (!offered || !canViewMaterials(owner)) return false;
             BaseMetaTileEntity host = outlet.host;
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
+            if (refillPreset != null) {
+                if (choice != null || live == null
+                    || live.receivingChest() != supplyRoute.receivingChest()
+                    || !refillPreset.same(live.receiver())) return false;
+                MaterialList current = PresetRefill.quote(this, owner, buffer, live, refillPreset);
+                return shown.matches(current) && current.move(owner.inventory, buffer);
+            }
+            if (repeatTargets == null || RECENT.get(owner) != repeatTargets) return false;
             MaterialList updated = repeatTargets.atInlet(this, live, shown.staged() > 0);
             if (choice == null) return shown.matches(updated) && updated.move(owner.inventory, buffer);
             if (updated == null || !shown.sameInlet(updated) || !shown.stock.same(updated.stock)) return false;

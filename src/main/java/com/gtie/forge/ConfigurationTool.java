@@ -371,7 +371,8 @@ public final class ConfigurationTool extends ServerInteractionItem {
             boolean inletEdge = tile instanceof TileEntityChest && clicked == ForgeDirection.UP && face.offsetY == 0;
             if (!player.isSneaking() && BufferRouteUI.INSTANCE.open((EntityPlayerMP) player, pos, tile, inletEdge))
                 return true;
-            if (!player.isSneaking() && FabricationUI.INSTANCE.open((EntityPlayerMP) player, pos, tile, transfer))
+            if (!player.isSneaking()
+                && FabricationUI.INSTANCE.open((EntityPlayerMP) player, pos, tile, transfer, clicked.offsetY == 0))
                 return true;
             if (!player.isSneaking() && BathBatch.supported(tile)) {
                 BathUI.INSTANCE.open((EntityPlayerMP) player, pos, tile);

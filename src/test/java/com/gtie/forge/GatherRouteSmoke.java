@@ -1161,6 +1161,95 @@ final class GatherRouteSmoke {
         }
     }
 
+    // C needs two plates and three wires. One plate is already buffered, so the refill rounds up to two copper.
+    private void checkPresetRefill(Pos pos, TileEntityChest chest, ItemStack wires, NBTTagCompound root) {
+        ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
+        ItemStack copper = chest.getStackInSlot(0), steel = chest.getStackInSlot(1);
+        NBTTagCompound preset = root.getCompoundTag(FabricationPreset.KEY);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            for (int test = 0; test < 11; test++) {
+                bag[10] = GTUtility.copyAmount(4, steel);
+                bag[11] = GTUtility.copyAmount(1, copper);
+                bag[12] = test == 0 ? null : GTUtility.copyAmount(3, copper);
+                int left = test == 8 ? 0 : test == 9 ? 2 : 1;
+                chest.setInventorySlotContents(0, null);
+                chest.setInventorySlotContents(1, left == 0 ? null : GTUtility.copyAmount(left, steel));
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                if (left == 2) {
+                    require(
+                        source.openingForTool()
+                            .shared(),
+                        "lid keeps manual split");
+                    source = FabricationPair.bind(owner, pos, chest);
+                    source.preferRefill = true;
+                }
+                require(source.openingForTool() == null && source.canViewMaterials(owner), "refill view " + test);
+                MaterialList list = source.materials();
+                require(
+                    list.fromPreset && list.deposit == (test != 0)
+                        && list.staged(0) == left
+                        && list.toDeposit(0) == (left == 0 ? 1 : 0)
+                        && list.toDeposit(1) == 2
+                        && list.bring(1) == (test == 0 ? 1 : 0),
+                    "exact raw deficit " + test);
+                packet.clear();
+                list.write(packet);
+                MaterialList copy = MaterialList.read(packet, owner.dimension);
+                require(
+                    copy != null && copy.fromPreset
+                        && copy.deposit == list.deposit
+                        && copy.transferCount() == list.transferCount()
+                        && copy.staged(0) == left,
+                    "preset refill packet");
+                if (test == 1) bag[12] = GTUtility.copyAmount(2, copper);
+                if (test == 2) chest.setInventorySlotContents(1, steel.copy());
+                if (test == 3) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 4) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 5) root.removeTag(FabricationPreset.KEY);
+                if (test == 6) north.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+                if (test == 7) chest.setInventorySlotContents(5, GTUtility.copyAmount(1, copper));
+                int carried = count(owner.inventory, copper), held = count(chest, copper), raw = count(chest, steel);
+                boolean accept = test >= 8;
+                require(source.deposit(list) == accept && !source.deposit(list), "preset refill recheck " + test);
+                int add = accept && left == 0 ? 1 : 0;
+                require(
+                    count(owner.inventory, copper) == carried - (accept ? 2 : 0)
+                        && count(owner.inventory, steel) == 4 - add
+                        && count(chest, steel) == raw + add
+                        && count(chest, copper) == held + (accept ? 2 : 0),
+                    "refill conservation " + test);
+                if (accept) {
+                    FabricationPlan route = FabricationPair.bind(owner, pos, chest)
+                        .openingPreview()
+                        .goalRoute();
+                    require(
+                        route.supply.order(route)
+                            .inputs() == 3,
+                        "review after deposit, machines still idle");
+                }
+                bender.setOwnerUuid(owner.getUniqueID());
+                root.setTag(FabricationPreset.KEY, preset);
+                inlet.setInventorySlotContents(0, null);
+                north.setInventorySlotContents(1, null);
+                chest.setInventorySlotContents(5, null);
+            }
+            System.out
+                .println("GTIE PASS: M1bu preset refill, shortage, empty, shared, changed stock, rights and replay");
+        } finally {
+            packet.release();
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            chest.setInventorySlotContents(0, copper);
+            chest.setInventorySlotContents(1, steel);
+            chest.setInventorySlotContents(5, null);
+            bender.setOwnerUuid(owner.getUniqueID());
+            root.setTag(FabricationPreset.KEY, preset);
+            inlet.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(1, null);
+        }
+    }
+
     // The receiver needs one bend and three draws. A single copper ingot can only supply two draws.
     private void checkShortSupply(Pos pos, TileEntityChest chest, BaseMetaTileEntity draw, ItemStack wires) {
         ItemStack copper = chest.getStackInSlot(0);
@@ -1358,6 +1447,7 @@ final class GatherRouteSmoke {
             checkTopUp(pos, chest, a, b, wires);
             checkPortion(pos, chest, draw, wires);
             checkShortSupply(pos, chest, draw, wires);
+            checkPresetRefill(pos, chest, wires, root);
             for (int test = 0; test < 7; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
                 FabricationPlan page = source.openingPreview();

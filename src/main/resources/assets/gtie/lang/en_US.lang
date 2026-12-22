@@ -139,6 +139,7 @@ gtie.pair.shared=HV   /   One stack in slot %s   ·   %s items for both machines
 gtie.batch.needBoth=Add input to run both machines.
 gtie.batch.refill=HV inlet · %s of %s in chest
 gtie.batch.commonMaterial=Empty HV inlet · One shared material
+gtie.batch.presetFeed=HV preset · From inventory to inlet chest
 gtie.batch.shopping=Empty HV inlet · Materials for last targets
 gtie.batch.pocket=In bag  %s
 gtie.batch.bring=Fetch  %s

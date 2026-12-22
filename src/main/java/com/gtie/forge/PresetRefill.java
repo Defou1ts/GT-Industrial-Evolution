@@ -1,0 +1,63 @@
+package com.gtie.forge;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntityChest;
+
+import com.gtie.forge.FabricationPlan.Lane;
+
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.objects.ItemData;
+import gregtech.api.util.GTOreDictUnificator;
+
+/** A downstream preset describes intermediate products. Use GT associations only to find candidate ingots. */
+final class PresetRefill {
+
+    private PresetRefill() {}
+
+    private static ItemStack ingot(ItemStack product) {
+        ItemData data = GTOreDictUnificator.getAssociation(product.copy());
+        if (data == null || data.mMaterial == null
+            || data.mMaterial.mMaterial == null
+            || data.mPrefix != OrePrefixes.plate && data.mPrefix != OrePrefixes.wireGt01) return null;
+        return GTOreDictUnificator.get(OrePrefixes.ingot, data.mMaterial.mMaterial, 1);
+    }
+
+    static MaterialList quote(FabricationPair producer, EntityPlayer owner, TileEntityChest inlet, BufferRoute route,
+        FabricationPlan saved) {
+        int slot = -1;
+        for (int i = 0; i < inlet.getSizeInventory(); i++) {
+            if (inlet.getStackInSlot(i) == null) continue;
+            if (slot >= 0) return null;
+            slot = i;
+        }
+        ItemStack first = saved.lanes[0].feed, second = saved.lanes[1].feed;
+        ItemStack a = ingot(first), b = ingot(second);
+        if (!BendingRecipe.plain(a) || !BendingRecipe.plain(b) || a.isItemEqual(b)) return null;
+        // Dry-run one cycle with the actual selectors, ports and GT recipes. The two feeds may be reversed.
+        for (int i = 0; i < 2; i++) {
+            FabricationPlan sample = producer.pairedDelivery(0, 1, i == 0 ? a : b, i == 0 ? b : a);
+            if (sample == null) continue;
+            Lane bend = sample.lanes[0], wire = sample.lanes[1];
+            ItemStack plate = i == 0 ? first : second, cable = i == 0 ? second : first;
+            if (!bend.forecast.isItemEqual(plate) || !wire.forecast.isItemEqual(cable)) continue;
+            SupplyPlan stock = route.materials(plate, cable);
+            if (stock == null) return null;
+            stock.required[0] = plate.stackSize;
+            stock.required[1] = cable.stackSize;
+            if (stock.required[0] + stock.required[1] - stock.held[0] - stock.held[1] > 64) return null;
+            MaterialList list = MaterialList.count(owner, sample.pos, stock, bend, wire);
+            if (!list.needsPair()) return null;
+            if (slot >= 0) {
+                if (!list.includeInlet(slot, inlet.getStackInSlot(slot))) return null;
+                int free = slot == 0 ? 1 : 0;
+                if (!list.restoreEmptySlot(list.staged(0) > 0 ? slot : free, list.staged(1) > 0 ? slot : free))
+                    return null;
+            }
+            list.fromPreset = true;
+            list.deposit = owner.inventory.getItemStack() == null && list.fits(producer);
+            return list;
+        }
+        return null;
+    }
+}

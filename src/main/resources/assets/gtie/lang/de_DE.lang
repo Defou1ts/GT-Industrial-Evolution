@@ -139,6 +139,7 @@ gtie.pair.shared=HV   /   Fach %s   ·   %s Stück für beide Maschinen
 gtie.batch.needBoth=Für beide Maschinen Material nachlegen.
 gtie.batch.refill=HV-Kiste · %s von %s bereit
 gtie.batch.commonMaterial=Leerer HV-Eingang · Gemeinsamer Rohstoff
+gtie.batch.presetFeed=HV-Vorlage · Aus dem Inventar in die Eingangskiste
 gtie.batch.shopping=Leerer HV-Eingang · Rohstoffe für letzte Ziele
 gtie.batch.pocket=Dabei  %s
 gtie.batch.bring=Holen  %s

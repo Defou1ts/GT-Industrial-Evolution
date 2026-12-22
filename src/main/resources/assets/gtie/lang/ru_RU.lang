@@ -139,6 +139,7 @@ gtie.pair.shared=HV   /   Общая ячейка %s   ·   %s шт. на оба
 gtie.batch.needBoth=Для двух станков добавьте сырьё.
 gtie.batch.refill=Вход HV · В сундуке %s из %s
 gtie.batch.commonMaterial=Пустой вход HV · Общее сырьё
+gtie.batch.presetFeed=Шаблон HV · Из инвентаря во входной сундук
 gtie.batch.shopping=Пустой вход HV · Сырьё для прошлых целей
 gtie.batch.pocket=С собой  %s
 gtie.batch.bring=Добрать  %s

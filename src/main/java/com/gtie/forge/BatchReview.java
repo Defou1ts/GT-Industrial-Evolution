@@ -278,6 +278,12 @@ final class BatchReview extends ParentWidget<BatchReview> {
         String used = "× " + (list == null ? lane.feed.stackSize : list.toDeposit(i));
         text(fit(name(lane.feed), 87 - Scada.width(used)), 204, y + 5, TEXT);
         alignRight(used, 295, y + 5, TEXT);
+        if (list != null && list.fromPreset) {
+            text(tr("inletStock", list.staged(i)), 204, y + 17, MUTED);
+            text(tr("pocket", list.pocket[i]), 204, y + 29, MUTED);
+            text(tr("bring", list.bring(i)), 204, y + 41, list.bring(i) > 0 ? WARN : GOOD);
+            return;
+        }
         if (list == null) {
             text(tr(i == 0 ? "press" : "mill"), 204, y + 16, MUTED);
             alignRight("× " + lane.cycles, 295, y + 16, MUTED);
