@@ -280,6 +280,15 @@ final class MaterialList {
         System.arraycopy(page.stock.held, 0, target.held, 0, 2);
         System.arraycopy(page.stock.buffered, 0, target.buffered, 0, 2);
         System.arraycopy(page.previousTotals, 0, target.required, 0, 2);
+        return readRefill(page, target, buf);
+    }
+
+    static MaterialList readShortage(FabricationPlan route, PacketBuffer buf) {
+        if (route.single >= 0 || route.shared() || route.supply.order(route) != null) return null;
+        return readRefill(route, route.supply, buf);
+    }
+
+    private static MaterialList readRefill(FabricationPlan page, SupplyPlan target, PacketBuffer buf) {
         MaterialList result = new MaterialList(
             page.pos,
             target,
@@ -291,7 +300,13 @@ final class MaterialList {
             result.pocket[i] = buf.readUnsignedShort();
             if (result.pocket[i] > POCKET_SLOTS * Math.min(64, result.recipes[i].feed.getMaxStackSize())) return null;
         }
-        if (!result.readOffer(buf, buf.readUnsignedByte())) return null;
+        int mode = buf.readUnsignedByte();
+        if (target.processing != null) {
+            if (mode != VIEW && mode != DEPOSIT || result.transferCount() == 0) return null;
+            result.fromPreset = true;
+        }
+        if (!result.readOffer(buf, mode)) return null;
+        if (result.fromPreset) return result;
         if (result.pickup != null) return result;
         return (page.shared() || result.needsPair()) && result.transferCount() > 0 ? result : null;
     }

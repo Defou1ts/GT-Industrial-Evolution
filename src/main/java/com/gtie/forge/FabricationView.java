@@ -227,7 +227,7 @@ final class FabricationView {
             return;
         }
         root.background(new Rectangle().color(CANVAS));
-        if (plan.refill != null) {
+        if (plan.refill != null && !plan.refill.fromPreset) {
             class Refill extends ParentWidget<Refill> {
 
                 boolean open = true;
@@ -247,7 +247,7 @@ final class FabricationView {
                 .size(308, FabricationUI.PAIR_HEIGHT)
                 .setEnabledIf(w -> !view.open);
             root.child(other);
-            controls(other, plan, preset, sync);
+            controls(other, plan, preset, sync, null);
         } else if (plan.recalled) {
             BatchReview review = new BatchReview(plan, plan.supply.order(plan), false, sync);
             root.child(review.pos(0, 0));
@@ -256,9 +256,9 @@ final class FabricationView {
                     .size(308, FabricationUI.PAIR_HEIGHT)
                     .setEnabledIf(w -> !review.open);
                 root.child(other);
-                controls(other, plan.regular, preset, sync);
+                controls(other, plan.regular, preset, sync, null);
             }
-        } else controls(root, plan, preset, sync);
+        } else controls(root, plan, preset, sync, transfer);
         root.child(ButtonWidget.panelCloseButton());
     }
 
@@ -759,7 +759,7 @@ final class FabricationView {
     }
 
     private static void controls(ParentWidget<?> root, FabricationPlan plan, FabricationPreset preset,
-        FabricationUI.Sync sync) {
+        FabricationUI.Sync sync, FabricationUI.InventoryTransfer transfer) {
         boolean single = plan.single >= 0;
         ParentWidget<?> panel = root;
         SupplyTargetsView totals = plan.stock == null ? null : new SupplyTargetsView(plan, sync);
@@ -784,7 +784,7 @@ final class FabricationView {
                 .size(308, single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT);
             if (order == null) {
                 // There is no full order to approve. Keep an independent manual editor with no impossible targets.
-                ShortSupplyView shortage = new ShortSupplyView(route, sync);
+                ShortSupplyView shortage = new ShortSupplyView(route, sync, plan.refill, transfer);
                 root.child(shortage.pos(0, 0));
                 panel.setEnabledIf(w -> !shortage.open);
                 order = route;

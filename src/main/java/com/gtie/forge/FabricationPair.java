@@ -47,11 +47,12 @@ final class FabricationPair {
     private BufferRoute supplyRoute;
     private FabricationPlan proposedRoute, proposedLoad, stockPage, repeatPage;
     private LastTotals repeatTargets;
-    private MaterialList materials;
+    private MaterialList materials, pairedRefill;
     private FabricationPlan refillPreset;
     boolean preferRefill;
 
     MaterialList materials() {
+        if (pairedRefill != null) return pairedRefill;
         return stockPage != null ? stockPage.refill : materials;
     }
 
@@ -269,6 +270,11 @@ final class FabricationPair {
     // stack could run both machines. With no usable page, offer the same review on the lid.
     FabricationPlan openingForTool() {
         FabricationPlan page = openingPreview();
+        if (proposedRoute != null && proposedLoad == null) {
+            pairedRefill = PresetRefill.shortage(this, owner, buffer, proposedRoute);
+            page.refill = pairedRefill;
+            return page;
+        }
         if (!section() || single >= 0
             || materials() != null
             || FabricationPreset.absent(owner)
@@ -287,6 +293,7 @@ final class FabricationPair {
     }
 
     FabricationPlan openingPreview() {
+        pairedRefill = null;
         refillPreset = null;
         Transfer previous = transfer;
         transfer = null;
@@ -782,6 +789,17 @@ final class FabricationPair {
             if (!offered || !canViewMaterials(owner)) return false;
             BaseMetaTileEntity host = outlet.host;
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
+            if (pairedRefill != null) {
+                if (choice != null || live == null
+                    || live.receivingChest() != supplyRoute.receivingChest()
+                    || !supplyRoute.current(proposedRoute)) return false;
+                FabricationPlan page = preview();
+                if (page == null || !live.propose(page)) return false;
+                FabricationPlan route = page.goalRoute();
+                if (!proposedRoute.same(route)) return false;
+                MaterialList current = PresetRefill.shortage(this, owner, buffer, route);
+                return shown.matches(current) && current.move(owner.inventory, buffer);
+            }
             if (refillPreset != null) {
                 if (choice != null || live == null
                     || live.receivingChest() != supplyRoute.receivingChest()

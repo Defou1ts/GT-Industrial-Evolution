@@ -15,6 +15,22 @@ final class PresetRefill {
 
     private PresetRefill() {}
 
+    // Both slots already have recipes. Keep the real feed variants, assignment and any surplus.
+    static MaterialList shortage(FabricationPair producer, EntityPlayer owner, TileEntityChest inlet,
+        FabricationPlan route) {
+        if (route.single >= 0 || route.shared() || route.supply.order(route) != null) return null;
+        MaterialList list = MaterialList
+            .count(owner, route.pos, route.supply, route.lanes[0].withCycles(1), route.lanes[1].withCycles(1));
+        for (int slot = 0; slot < inlet.getSizeInventory(); slot++) {
+            ItemStack stack = inlet.getStackInSlot(slot);
+            if (stack != null && !list.includeInlet(slot, stack)) return null;
+        }
+        if (list.staged(0) == 0 || list.staged(1) == 0 || list.transferCount() == 0) return null;
+        list.fromPreset = true;
+        list.deposit = owner.inventory.getItemStack() == null && list.fits(producer);
+        return list;
+    }
+
     private static ItemStack ingot(ItemStack product) {
         ItemData data = GTOreDictUnificator.getAssociation(product.copy());
         if (data == null || data.mMaterial == null

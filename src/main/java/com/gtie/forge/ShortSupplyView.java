@@ -14,19 +14,22 @@ import com.cleanroommc.modularui.widget.Widget;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Show why the saved pair cannot be supplied. Only the separate review can submit a smaller load. */
+/** Deposit only the raw deficit, or review a smaller load. Neither route starts a machine on opening. */
 @SideOnly(Side.CLIENT)
 final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
 
     private final FabricationPlan route;
     private final BatchPower power;
+    private final MaterialList refill;
     private final PortionReview review;
     private final int[] available = new int[2], needed = new int[2];
     private BatchPower.Sample producer, receiver;
     private StageWork possible;
     boolean open = true;
 
-    ShortSupplyView(FabricationPlan route, FabricationUI.Sync sync) {
+    ShortSupplyView(FabricationPlan route, FabricationUI.Sync sync, MaterialList refill,
+        FabricationUI.InventoryTransfer transfer) {
+        this.refill = refill;
         this.route = route;
         power = sync.power;
         size(308, FabricationUI.PAIR_HEIGHT);
@@ -48,9 +51,17 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
         }
         // Keep the entry point away from the approval hitbox, including double clicks.
         child(
-            button(() -> tr("short.review"), this::canReview, () -> true, review::preview).pos(174, 4)
+            button(() -> tr("short.review"), this::canReview, () -> transfer == null, review::preview).pos(174, 4)
                 .size(106, 18)
                 .setEnabledIf(w -> !review.open));
+        if (refill != null) child(
+            button(
+                () -> tr("batch.deposit", refill.transferCount()),
+                () -> open && !review.open && transfer != null,
+                () -> true,
+                () -> transfer.confirm(false, false)).pos(8, 184)
+                    .size(218, 21)
+                    .setEnabledIf(w -> !review.open));
         child(button(() -> tr("batch.edit"), () -> open && !review.open, () -> false, () -> {
             open = false;
             return true;
@@ -79,7 +90,8 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         if (!open || review.open) return;
         drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
-        text(tr("short.title"), 8, 9, TEXT);
+        StageWork job = route.supply.processing;
+        text(tr("short.batch", job.bends, job.draws), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) {
             int y = 29 + i * FabricationUI.ROW_HEIGHT;
@@ -91,6 +103,8 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
             int fill = gap == 0 ? 182 : 182 * available[i] / needed[i];
             drawRect(9, y + 15, fill, 3, ACTION);
             text(gap == 0 ? tr("batch.enough") : tr("batch.short", gap), 9, y + 25, gap == 0 ? GOOD : WARN);
+            if (refill != null)
+                alignRight(tr("batch.pocket", refill.pocket[i]), 191, y + 25, refill.bring(i) > 0 ? WARN : INCOMING);
             text(tr("batch.stock", route.supply.buffered[i], route.supply.held[i]), 9, y + 41, MUTED);
             drawRect(199, y, 101, 54, SURFACE);
             text(fit(BatchReview.name(route.lanes[i].forecast), 91), 204, y + 5, TEXT);
@@ -100,10 +114,20 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
             alignRight(Integer.toString(route.supply.missing(i)), 295, y + 39, INCOMING);
             drawRect(8, y + 56, 292, 1, RULE);
         }
-        StageWork job = route.supply.processing;
-        text(tr("short.full", job.bends, job.draws), 8, 155, MUTED);
-        if (canReview()) text(tr("short.funded", possible.bends, possible.draws), 8, 169, GOOD);
-        else text(tr(producer == null || receiver == null ? "charge.offline" : "short.power"), 8, 169, WARN);
-        text(tr("short.restore"), 8, 190, MUTED);
+        if (canReview()) text(tr("short.funded", possible.bends, possible.draws), 8, 155, GOOD);
+        else text(
+            tr(
+                !route.supply.hasPair(route) ? "short.minimum"
+                    : producer == null || receiver == null ? "charge.offline" : "short.power"),
+            8,
+            155,
+            WARN);
+        if (refill == null) {
+            text(tr("short.restore"), 8, 169, MUTED);
+            return;
+        }
+        String hint = refill.deposit ? "batch.depositHint"
+            : refill.exceedsStack() ? "batch.layoutLimit" : refill.complete() ? "batch.checkRoom" : "batch.restock";
+        text(tr(hint), 8, 169, refill.deposit ? INCOMING : WARN);
     }
 }

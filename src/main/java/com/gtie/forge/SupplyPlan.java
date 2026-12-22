@@ -88,7 +88,7 @@ final class SupplyPlan {
         }
         // Recalled stock totals load A only. There is no combined transfer into C.
         if (!route.recalled && transfer > 64) return false;
-        if (order(route) == null && !canSplitByStock(route)) return false;
+        if (order(route) == null && !shortOfInputs(route)) return false;
         route.supply = this;
         return true;
     }
@@ -112,15 +112,19 @@ final class SupplyPlan {
     }
 
     // Admit only an actual raw material shortage. A blocked output alone is not a missing ingredient.
-    private boolean canSplitByStock(FabricationPlan route) {
+    private boolean shortOfInputs(FabricationPlan route) {
         if (processing == null || active >= 0 || route.single >= 0 || route.shared()) return false;
         boolean shortInput = false;
         for (int i = 0; i < 2; i++) {
-            if (required[i] % receiverCycles(i) != 0 || possible(i, route.lanes[i].forecast.stackSize) < 1)
-                return false;
+            if (required[i] % receiverCycles(i) != 0) return false;
             if (requiredFeed(route, i) > route.remaining(i, false).stackSize) shortInput = true;
         }
         return shortInput;
+    }
+
+    // Too little for even one receiving cycle still merits a refill, but not a partial load.
+    boolean hasPair(FabricationPlan route) {
+        return possible(0, route.lanes[0].forecast.stackSize) > 0 && possible(1, route.lanes[1].forecast.stackSize) > 0;
     }
 
     // Work backwards from complete receiver cycles. Recount both physical stocks before rounding the producer.

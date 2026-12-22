@@ -75,7 +75,7 @@ final class FabricationPlan {
     private static final int TOP_UP = 144, DIRECT_TOP_UP = 145, REVERSE_TOP_UP = 146;
     private static final int SINGLE_TOP_UP = 147, SHARED_TOP_UP = 148;
     private static final int SHARED_SUPPLY = 149, STOCK_TOTALS = 150, REPEAT_TOTALS = 151, REPEAT_ONE = 152;
-    private static final int REFILL = 155, MIXED_PICKUP = 156;
+    private static final int REFILL = 155, MIXED_PICKUP = 156, SHORT_REFILL = 157;
     private static final Lane UNUSED = new Lane(0, null, null, 0, 0, null, null, 0);
 
     final Pos pos;
@@ -359,6 +359,8 @@ final class FabricationPlan {
         // Straight pairs start with a selector (1..24). Section tags cannot be legacy selectors.
         // With one mixed feed gone, the regular page describes other recipes. Send the original pair separately.
         boolean mixed = refill != null && refill.oneFeedLeft();
+        boolean shortage = refill != null && refill.fromPreset;
+        if (shortage) buf.writeByte(SHORT_REFILL);
         if (mixed) buf.writeByte(MIXED_PICKUP);
         if (stock != null)
             buf.writeByte(previousTotals == null ? STOCK_TOTALS : refill != null ? REFILL : REPEAT_TOTALS);
@@ -395,6 +397,7 @@ final class FabricationPlan {
             .writeByte(goals.target(single));
         else if (source.supply != null) {
             source.supply.write(buf);
+            if (shortage) refill.writeRefill(buf);
             if (recalled) {
                 buf.writeByte(regular == null ? 0 : regular.stock == null ? 1 : 2);
                 if (regular != null) {
@@ -431,6 +434,12 @@ final class FabricationPlan {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.getUnsignedByte(buf.readerIndex());
+            boolean shortage = tag == SHORT_REFILL;
+            if (shortage) {
+                buf.readByte();
+                tag = buf.getUnsignedByte(buf.readerIndex());
+                if (tag < SUPPLY || tag > REVERSE_TOP_UP) return null;
+            }
             boolean mixed = tag == MIXED_PICKUP;
             if (mixed) {
                 buf.readByte();
@@ -519,6 +528,10 @@ final class FabricationPlan {
                 FabricationPlan route = tag == REVERSE_SUPPLY || tag == REVERSE_TOP_UP ? plan.alternate : plan;
                 if (recalled) route.recalled = true;
                 if (!SupplyPlan.read(buf, route, topUp, active, processing)) return null;
+                if (shortage) {
+                    plan.refill = MaterialList.readShortage(route, buf);
+                    if (plan.refill == null) return null;
+                }
                 if (recalled && !route.readRegular(buf)) return null;
             } else if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
                 FabricationPlan route = tag == REVERSE_GOALS ? plan.alternate : plan;

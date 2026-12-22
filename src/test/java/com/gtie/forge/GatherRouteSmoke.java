@@ -1250,6 +1250,97 @@ final class GatherRouteSmoke {
         }
     }
 
+    // C asks for two plates and three wires. Refill the actual two stacks, even below one complete bend.
+    private void checkPairedRefill(Pos pos, TileEntityChest chest, ItemStack wires, NBTTagCompound root) {
+        ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
+        ItemStack copper = chest.getStackInSlot(0), steel = chest.getStackInSlot(1), plate = north.getStackInSlot(0);
+        NBTTagCompound preset = root.getCompoundTag(FabricationPreset.KEY);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            for (int test = 0; test < 11; test++) {
+                boolean partial = test == 10;
+                north.setInventorySlotContents(0, partial ? plate : null);
+                chest.setInventorySlotContents(0, GTUtility.copyAmount(1, copper));
+                chest.setInventorySlotContents(1, GTUtility.copyAmount(partial ? 3 : 1, steel));
+                bag[10] = GTUtility.copyAmount(3, steel);
+                bag[11] = test == 0 ? null : GTUtility.copyAmount(2, copper);
+                FabricationPair pair = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = pair.openingForTool();
+                FabricationPlan route = page.goalRoute();
+                MaterialList list = page.refill;
+                require(
+                    route.slot(1) == 0 && route.supply.hasPair(route) == partial
+                        && list == pair.materials()
+                        && list.deposit == (test != 0)
+                        && list.toDeposit(0) == (partial ? 0 : 1)
+                        && list.toDeposit(1) == 1,
+                    "two stacks " + test);
+                packet.clear();
+                page.write(packet);
+                FabricationPlan copy = FabricationPlan.read(packet, owner.dimension);
+                require(
+                    copy != null && copy.refill.fromPreset
+                        && copy.refill.deposit == list.deposit
+                        && copy.refill.sameInlet(list)
+                        && copy.refill.transferCount() == list.transferCount()
+                        && copy.refill.pocket[1] == list.pocket[1],
+                    "paired refill packet");
+                if (test == 0) {
+                    packet.readerIndex(0);
+                    packet.setByte(packet.writerIndex() - 1, 1);
+                    require(FabricationPlan.read(packet, owner.dimension) == null, "no unfunded deposit");
+                    packet.readerIndex(0);
+                    packet.writerIndex(packet.writerIndex() - 1);
+                    require(FabricationPlan.read(packet, owner.dimension) == null, "no truncated deposit");
+                }
+                if (test == 1) bag[10] = GTUtility.copyAmount(2, steel);
+                if (test == 2) chest.setInventorySlotContents(0, copper.copy());
+                if (test == 3) chest.setInventorySlotContents(1, GTUtility.copyAmount(2, steel));
+                if (test == 4) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 5) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 6) root.removeTag(FabricationPreset.KEY);
+                if (test == 7) north.setInventorySlotContents(0, plate);
+                if (test == 8) chest.setInventorySlotContents(2, GTUtility.copyAmount(1, steel));
+                int cu = count(chest, copper), rawSteel = count(chest, steel);
+                int carried = count(owner.inventory, copper), spare = count(owner.inventory, steel);
+                boolean accept = test >= 9;
+                require(pair.deposit(list) == accept && !pair.deposit(list), "paired recheck and replay " + test);
+                int add = accept && !partial ? 1 : 0;
+                require(
+                    count(chest, copper) == cu + (accept ? 1 : 0) && count(chest, steel) == rawSteel + add
+                        && count(owner.inventory, copper) == carried - (accept ? 1 : 0)
+                        && count(owner.inventory, steel) == spare - add,
+                    "paired conservation " + test);
+                if (accept) {
+                    FabricationPlan next = FabricationPair.bind(owner, pos, chest)
+                        .openingForTool()
+                        .goalRoute();
+                    require(
+                        next.supply.order(next)
+                            .inputs() == (partial ? 3 : 4),
+                        "separate load after refill");
+                }
+                chest.setInventorySlotContents(2, null);
+                inlet.setInventorySlotContents(0, null);
+                bender.setOwnerUuid(owner.getUniqueID());
+                root.setTag(FabricationPreset.KEY, preset);
+            }
+            System.out
+                .println("GTIE PASS: M1bv paired refill, minimum, surplus, stale slots, rights, packet and replay");
+        } finally {
+            packet.release();
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            chest.setInventorySlotContents(0, copper);
+            chest.setInventorySlotContents(1, steel);
+            chest.setInventorySlotContents(2, null);
+            inlet.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(0, plate);
+            bender.setOwnerUuid(owner.getUniqueID());
+            root.setTag(FabricationPreset.KEY, preset);
+        }
+    }
+
     // The receiver needs one bend and three draws. A single copper ingot can only supply two draws.
     private void checkShortSupply(Pos pos, TileEntityChest chest, BaseMetaTileEntity draw, ItemStack wires) {
         ItemStack copper = chest.getStackInSlot(0);
@@ -1448,6 +1539,7 @@ final class GatherRouteSmoke {
             checkPortion(pos, chest, draw, wires);
             checkShortSupply(pos, chest, draw, wires);
             checkPresetRefill(pos, chest, wires, root);
+            checkPairedRefill(pos, chest, wires, root);
             for (int test = 0; test < 7; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
                 FabricationPlan page = source.openingPreview();
