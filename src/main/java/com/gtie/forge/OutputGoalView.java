@@ -72,7 +72,7 @@ final class OutputGoalView extends ParentWidget<OutputGoalView> {
 
     private boolean fits() {
         int count = batches();
-        return open && list.deposit && count > 0 && count <= list.batchLimit;
+        return open && list.deposit && count >= list.firstDeposit() && count <= list.batchLimit;
     }
 
     int shortage(int i, int count) {
@@ -105,8 +105,9 @@ final class OutputGoalView extends ParentWidget<OutputGoalView> {
         text(tr("repeat.lots") + "   " + count, 8, 153, TEXT);
         alignRight(count * (list.energy(0) + list.energy(1)) + " EU", 299, 153, TEXT);
         String hint = count == 0 ? "repeat.enter"
-            : shortage(0, count) + shortage(1, count) > 0 ? "batch.restock"
-                : !list.deposit ? "batch.checkRoom" : count > list.batchLimit ? "repeat.reduce" : "repeat.preview";
+            : count < list.firstDeposit() ? "repeat.staged"
+                : shortage(0, count) + shortage(1, count) > 0 ? "batch.restock"
+                    : !list.deposit ? "batch.checkRoom" : count > list.batchLimit ? "repeat.reduce" : "repeat.preview";
         text(tr(hint), 8, 169, fits() ? INCOMING : WARN);
         alignRight(tr("repeat.limit") + "   " + (list.deposit ? list.batchLimit : 0), 299, 190, MUTED);
     }

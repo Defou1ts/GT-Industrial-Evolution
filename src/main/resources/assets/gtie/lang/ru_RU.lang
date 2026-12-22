@@ -145,6 +145,7 @@ gtie.repeat.want=Цель
 gtie.repeat.lots=Партий
 gtie.repeat.review=Задать партии
 gtie.repeat.enter=Задайте выпуск хотя бы одного продукта.
+gtie.repeat.staged=Сырьё уже в сундуке. Откройте крышку.
 gtie.repeat.reduce=Уменьшите цель до лимита одной загрузки.
 gtie.repeat.preview=Проверьте объёмы. Перенос отдельно.
 gtie.repeat.limit=За загрузку до

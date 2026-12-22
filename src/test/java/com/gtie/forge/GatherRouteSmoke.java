@@ -403,6 +403,9 @@ final class GatherRouteSmoke {
                 personal.setTag(FabricationPreset.KEY, saved);
             }
             checkMultiples(plates, wires, personal, saved, packet);
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(7, wires));
+            inlet.setInventorySlotContents(7, GTUtility.copyAmount(4, plates));
+            checkExtension(wires, false, packet);
             System.out
                 .println("GTIE PASS: M1bx local refill, empty, reversed, spare, split bag, rights, packet and replay");
         } finally {
@@ -803,6 +806,54 @@ final class GatherRouteSmoke {
         }
     }
 
+    private void checkExtension(ItemStack wires, boolean shared, PacketBuffer buf) {
+        // 7 wires cover one shared 2+3 pair, or two distinct 1+3 pairs with four steel plates.
+        int first = shared ? 2 : 3;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            FabricationPair side = FabricationPair.bind(owner, origin, inlet);
+            require(side.openingForTool() != null && side.materials() == null, "keep funded lid editor");
+            side.preferRefill = true;
+            require(side.openingForTool() == null && side.canViewMaterials(owner), "funded side quote");
+            MaterialList list = side.materials();
+            buf.clear();
+            list.write(buf);
+            MaterialList copy = MaterialList.read(buf, owner.dimension);
+            require(
+                copy != null && copy.firstDeposit() == first
+                    && copy.batches(first - 1) == null
+                    && copy.batches(3)
+                        .transferCount() == (shared ? 8 : 4),
+                "only offer additional inputs");
+            buf.readerIndex(0);
+            buf.setByte(buf.writerIndex() - 7, first - 1);
+            require(MaterialList.read(buf, owner.dimension) == null, "no empty range");
+            int held = count(owner.inventory, wires);
+            if (attempt == 1) inlet.getStackInSlot(shared ? 7 : 0).stackSize++;
+            require(
+                side.deposit(list, attempt == 0 ? first - 1 : 3) == (attempt == 2) && !side.deposit(list, 3),
+                "no empty, stale or replayed extensions");
+            if (attempt == 1) inlet.getStackInSlot(shared ? 7 : 0).stackSize--;
+            int amount = attempt == 2 ? shared ? 8 : 2 : 0;
+            require(
+                count(inlet, wires) == 7 + amount && count(owner.inventory, wires) == held - amount,
+                "extension credits");
+            FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+            require((receipt != null) == (attempt == 2), "only after refill");
+            if (receipt != null) {
+                FabricationPair next = FabricationPair.bind(owner, origin, inlet);
+                next.transfer = receipt;
+                FabricationPlan page = next.openingForTool();
+                FabricationPreset preset = next.preset(page);
+                require(
+                    preset.fromTransfer() && preset.validFor(page)
+                        && preset.bend == (shared ? 6 : 3)
+                        && preset.wire == 9,
+                    "extended review");
+            }
+        }
+        System.out.println("GTIE PASS: M1cc funded chest, shared=" + shared + ", exact extension and recheck");
+    }
+
     private void checkSharedInlet(ItemStack wires, NBTTagCompound personal) {
         ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
         NBTTagCompound saved = (NBTTagCompound) personal.getCompoundTag(FabricationPreset.KEY)
@@ -885,6 +936,8 @@ final class GatherRouteSmoke {
                 personal.setTag(FabricationPreset.KEY, saved.copy());
                 inlet.setInventorySlotContents(0, null);
             }
+            inlet.setInventorySlotContents(7, GTUtility.copyAmount(7, wires));
+            checkExtension(wires, true, buf);
         } finally {
             buf.release();
             bender.setOwnerUuid(owner.getUniqueID());

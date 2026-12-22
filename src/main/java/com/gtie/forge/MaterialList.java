@@ -85,7 +85,7 @@ final class MaterialList {
 
     // Two distinct stacks at most. Keep the occupied slot even when the other recipe normally uses it.
     FabricationPlan localLoad(FabricationPair source) {
-        if (!local() || transferCount() == 0) return null;
+        if (!local()) return null;
         if (oneFeedLeft()) {
             int empty = staged[0] == 0 ? 0 : 1;
             inletSlots[empty] = inletSlots[1 - empty] == 0 ? 1 : 0;
@@ -101,6 +101,12 @@ final class MaterialList {
             inletSlots[1] < 0 ? 1 : inletSlots[1],
             input(0),
             input(1));
+    }
+
+    // Smaller selections already fit in the chest. Keep those on the ordinary lid editor.
+    int firstDeposit() {
+        int first = staged[0] / inletAmount(0);
+        return 1 + (shared() ? first : Math.min(first, staged[1] / inletAmount(1)));
     }
 
     private int materialLimit() {
@@ -139,7 +145,7 @@ final class MaterialList {
     }
 
     MaterialList batches(int count) {
-        if (!local() || count < 1 || count > batchLimit) return null;
+        if (!local() || count < firstDeposit() || count > batchLimit) return null;
         return count == 1 ? this : scaled(count);
     }
 
@@ -490,9 +496,12 @@ final class MaterialList {
                 for (int i = 0; i < 2; i++) if (stock.required[i] % rows[i].forecast.stackSize != 0) return null;
                 if (result.shared() && (result.staged[1] != 0 || result.pocket[1] != 0
                     || rows[0].forecast.isItemEqual(rows[1].forecast))) return null;
-                if (result.exceedsStack() || result.transferCount() == 0 || !result.readOffer(buf, mode & ~LOCAL))
-                    return null;
-                if (result.batchLimit < 1 || result.batchLimit > result.materialLimit()) return null;
+                // The local mode was checked above. An already funded base batch cannot be a stand-alone deposit.
+                result.deposit = (mode & DEPOSIT) != 0;
+                if (result.exceedsStack() || result.batchLimit < result.firstDeposit()
+                    || result.batchLimit > result.materialLimit()) return null;
+                if (result.deposit && !result.batches(result.firstDeposit())
+                    .complete()) return null;
                 return buf.isReadable() ? null : result;
             }
             if (result.shared() && result.pocket[1] != 0) return null;

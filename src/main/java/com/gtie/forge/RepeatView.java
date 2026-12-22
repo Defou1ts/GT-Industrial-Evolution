@@ -20,7 +20,7 @@ final class RepeatView extends Widget<RepeatView> {
     final int batches;
     boolean open;
     final OutputGoalView goals;
-    int count = 1;
+    int count;
     MaterialList selected;
 
     boolean choose(int value) {
@@ -33,7 +33,8 @@ final class RepeatView extends Widget<RepeatView> {
 
     RepeatView(MaterialList list) {
         this.list = list;
-        selected = list;
+        count = list.firstDeposit();
+        selected = list.batches(count);
         goals = new OutputGoalView(list, this);
         batches = list.coverage();
         size(308, 180);

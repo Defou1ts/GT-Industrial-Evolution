@@ -32,8 +32,11 @@ final class PresetRefill {
         FabricationPlan load = list.localLoad(section);
         if (load == null || !saved.lanes[0].same(load.lanes[0]) || !saved.lanes[1].same(load.lanes[1])) return null;
         list.verifiedLoad = load;
-        list.deposit = owner.inventory.getItemStack() == null && list.complete();
-        return list;
+        boolean funded = list.transferCount() == 0;
+        if (funded && !section.preferRefill) return null;
+        list.deposit = owner.inventory.getItemStack() == null && (funded || list.complete());
+        list.offerBatches(section);
+        return list.batchLimit < list.firstDeposit() ? null : list;
     }
 
     // Both slots already have recipes. Keep the real feed variants, assignment and any surplus.

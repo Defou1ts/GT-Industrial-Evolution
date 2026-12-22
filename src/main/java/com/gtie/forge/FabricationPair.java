@@ -287,10 +287,7 @@ final class FabricationPair {
             && partialLoad == null
             && valid(owner)) {
             materials = PresetRefill.local(this, owner, buffer);
-            if (materials != null) {
-                materials.offerBatches(this);
-                return null;
-            }
+            if (materials != null) return null;
         }
         if (proposedRoute != null && proposedLoad == null) {
             pairedRefill = PresetRefill.shortage(this, owner, buffer, proposedRoute);
@@ -823,7 +820,7 @@ final class FabricationPair {
                 if (!shown.matches(current)) return false;
                 if (!shown.verifiedLoad.same(current.verifiedLoad)) return false;
                 MaterialList selected = shown.batches(batches);
-                if (!selected.complete()) return false;
+                if (selected == null || !selected.complete()) return false;
                 // The larger stack must still select the original recipes and fit the live outlet in full.
                 FabricationPlan load = batches == 1 ? current.verifiedLoad : selected.localLoad(this);
                 if (load == null) return false;

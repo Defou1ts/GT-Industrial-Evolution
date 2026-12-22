@@ -788,10 +788,13 @@ final class FabricationView {
                     .size(189, 21));
         } else if (repeat != null && transfer != null && list.batchLimit > 1) {
             root.child(
-                button(() -> "-", () -> repeat.count > 1, () -> false, () -> repeat.choose(repeat.count - 1))
-                    .pos(8, 184)
-                    .size(22, 21)
-                    .setEnabledIf(w -> !repeat.open));
+                button(
+                    () -> "-",
+                    () -> repeat.count > list.firstDeposit(),
+                    () -> false,
+                    () -> repeat.choose(repeat.count - 1)).pos(8, 184)
+                        .size(22, 21)
+                        .setEnabledIf(w -> !repeat.open));
             root.child(
                 button(
                     () -> "+",

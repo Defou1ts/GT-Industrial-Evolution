@@ -145,6 +145,7 @@ gtie.repeat.want=Goal
 gtie.repeat.lots=Batches
 gtie.repeat.review=Use batches
 gtie.repeat.enter=Enter a target for at least one product.
+gtie.repeat.staged=Already in the chest. Load from the lid.
 gtie.repeat.reduce=Reduce the target to fit one load.
 gtie.repeat.preview=Review the amounts. Approve deposit separately.
 gtie.repeat.limit=Max per load
