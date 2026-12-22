@@ -1364,6 +1364,11 @@ final class GatherRouteSmoke {
                     && copy.mill.output == 0
                     && copy.press.output == 0,
                 "pending without targets");
+            require(
+                copy.press.requiredEU() == 5376 && copy.press.missingEU() == Math.max(0, 5376 - energy)
+                    && copy.mill.requiredEU() == 1152
+                    && copy.mill.missingEU() == Math.max(0, 1152 - millEnergy),
+                "retry energy excludes wait, separate mill reserve");
             buf.setIndex(0, size - 1);
             require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "truncated reading");
             buf.setIndex(0, size);
@@ -1383,9 +1388,14 @@ final class GatherRouteSmoke {
             require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "unknown state");
             bend.mProgresstime = 2;
             require(pair.status(owner).press.state == SectionStatus.State.RUNNING, "progress resumed");
+            require(pair.status(owner).press.requiredEU() == 4608, "only remaining productive ticks");
+            bend.mMaxProgresstime = Integer.MAX_VALUE;
+            require(pair.status(owner).press.requiredEU() == 384L * (Integer.MAX_VALUE - 2), "long cycle cost");
+            bend.mMaxProgresstime = 14;
             bend.mOutputItems[0].setTagCompound(new NBTTagCompound());
             bend.mEUt = 0;
             SectionStatus.Row unknown = pair.status(owner).press;
+            require(unknown.requiredEU() == -1 && unknown.missingEU() == -1, "unknown cycle cost");
             require(
                 unknown.pending == null && unknown.rate == 0
                     && live.press.pending != null
@@ -1406,6 +1416,7 @@ final class GatherRouteSmoke {
             bend.mProgresstime = bend.mMaxProgresstime = 0;
             bend.setInventorySlotContents(bend.getOutputSlot(), copper.copy());
             SectionStatus.Row output = pair.status(owner).press;
+            require(output.requiredEU() == -1 && output.missingEU() == -1, "no cost for a completed output");
             require(
                 output.state == SectionStatus.State.OUTPUT && output.output == copper.stackSize
                     && output.pending == null
@@ -1429,6 +1440,7 @@ final class GatherRouteSmoke {
                 .idle(),
             "ready again");
         System.out.println("GTIE PASS: M1ay section progress, retry, resume, output, rights, packet, unchanged EU");
+        System.out.println("GTIE PASS: M1bb independent remaining EU, reset, resume, long cycle and unknown");
         System.out.println("GTIE PASS: M1ba cycle output, rate, retry, no targets, recipe change and unknown");
     }
 

@@ -84,6 +84,18 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             return row.valid() ? row : null;
         }
 
+        // A retry starts over at zero productive ticks. Never include a future cycle or external EU.
+        long requiredEU() {
+            if (state == State.CHARGE) return startEU;
+            if (duration == 0 || rate == 0) return -1;
+            return (long) (duration - progress) * rate;
+        }
+
+        long missingEU() {
+            long required = requiredEU();
+            return required < 0 ? -1 : Math.max(0, required - stored);
+        }
+
         private boolean valid() {
             if (progress < 0 || duration < 0
                 || progress > duration

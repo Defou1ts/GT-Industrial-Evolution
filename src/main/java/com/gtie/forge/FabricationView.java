@@ -260,11 +260,17 @@ final class FabricationView {
         root.child(ButtonWidget.panelCloseButton());
     }
 
+    private enum MonitorPage {
+        MACHINES,
+        RESERVE,
+        GOALS
+    }
+
     static void monitor(ModularPanel panel, SectionStatus status) {
         panel.background(new Rectangle().color(CANVAS));
         class Monitor extends Widget<Monitor> {
 
-            boolean goals;
+            MonitorPage page = MonitorPage.MACHINES;
 
             boolean available() {
                 SectionStatus.Snapshot snapshot = status.current();
@@ -274,13 +280,21 @@ final class FabricationView {
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 SectionStatus.Snapshot snapshot = status.current();
-                text(caption(goals ? "gtie.line.goals" : "gtie.line.title"), 8, 9, TEXT);
+                String title = page == MonitorPage.GOALS ? "gtie.line.goals"
+                    : page == MonitorPage.RESERVE ? "gtie.line.reserve" : "gtie.line.title";
+                text(caption(title), 8, 9, TEXT);
                 if (snapshot == null) {
                     text(caption("gtie.line.unknown"), 8, 38, WARN);
                     return;
                 }
                 alignRight(caption("gtie.line.live"), 281, 9, GOOD);
-                if (goals) {
+                if (page == MonitorPage.RESERVE) {
+                    reserve(snapshot.press, "press", 27);
+                    reserve(snapshot.mill, "mill", 95);
+                    text(caption("gtie.line.localOnly"), 8, 167, MUTED);
+                    return;
+                }
+                if (page == MonitorPage.GOALS) {
                     targets(snapshot.totals);
                     return;
                 }
@@ -293,6 +307,34 @@ final class FabricationView {
                     8,
                     167,
                     snapshot.idle() ? GOOD : MUTED);
+            }
+
+            private void reserve(SectionStatus.Row row, String machine, int y) {
+                long need = row.requiredEU(), gap = row.missingEU();
+                drawRect(8, y - 3, 292, 1, RULE);
+                text(caption("gtie.batch." + machine), 9, y + 4, TEXT);
+                String state = "gtie.line." + row.state.name()
+                    .toLowerCase(java.util.Locale.ROOT);
+                alignRight(caption(state), 295, y + 4, statusColor(row.state));
+                drawRect(151, y + 15, 149, need < 0 ? 14 : 40, SURFACE);
+                text(caption("gtie.line.stored"), 9, y + 18, MUTED);
+                alignRight(row.stored + " EU", 295, y + 18, TEXT);
+                if (need < 0) {
+                    text(
+                        caption(row.duration == 0 ? "gtie.line.noCycle" : "gtie.line.unknownCost"),
+                        9,
+                        y + 31,
+                        row.duration == 0 ? MUTED : WARN);
+                    text(caption(state + ".hint"), 9, y + 45, TEXT);
+                    return;
+                }
+                text(caption(row.startEU > 0 ? "gtie.line.threshold" : "gtie.line.remaining"), 9, y + 31, MUTED);
+                alignRight(need + " EU", 295, y + 31, TEXT);
+                int color = gap > 0 ? WARN : GOOD;
+                text(caption(gap > 0 ? "gtie.line.gap" : "gtie.line.covered"), 9, y + 44, color);
+                if (gap > 0) alignRight(gap + " EU", 295, y + 44, color);
+                drawRect(9, y + 56, 291, 4, RULE);
+                drawRect(9, y + 56, need == 0 ? 291 : (int) (291 * (need - gap) / need), 4, color);
             }
 
             private void targets(SectionStatus.Totals totals) {
@@ -322,24 +364,24 @@ final class FabricationView {
                 text(caption("gtie.line.physical"), 8, 167, INCOMING);
             }
 
+            private int statusColor(SectionStatus.State state) {
+                switch (state) {
+                    case RUNNING:
+                        return INCOMING;
+                    case IDLE:
+                        return GOOD;
+                    case STALL:
+                    case DISABLED:
+                        return BLOCKED;
+                    default:
+                        return WARN;
+                }
+            }
+
             private void row(SectionStatus.Row row, String name, int y) {
                 String key = "gtie.line." + row.state.name()
                     .toLowerCase(java.util.Locale.ROOT);
-                int color;
-                switch (row.state) {
-                    case RUNNING:
-                        color = INCOMING;
-                        break;
-                    case IDLE:
-                        color = GOOD;
-                        break;
-                    case STALL:
-                    case DISABLED:
-                        color = BLOCKED;
-                        break;
-                    default:
-                        color = WARN;
-                }
+                int color = statusColor(row.state);
                 drawRect(8, y - 3, 292, 1, RULE);
                 text(caption("gtie.batch." + name), 9, y + 4, TEXT);
                 alignRight(caption(key), 160, y + 4, color);
@@ -378,7 +420,8 @@ final class FabricationView {
             ItemStack detail(int index) {
                 SectionStatus.Snapshot snapshot = status.current();
                 if (snapshot == null) return null;
-                if (goals) return snapshot.totals == null ? null : snapshot.totals.products[index];
+                if (page == MonitorPage.RESERVE) return null;
+                if (page == MonitorPage.GOALS) return snapshot.totals == null ? null : snapshot.totals.products[index];
                 return (index == 0 ? snapshot.press : snapshot.mill).pending;
             }
         }
@@ -395,22 +438,32 @@ final class FabricationView {
                         if (product != null) t.addLine(IKey.str(BatchReview.name(product)));
                     }));
         }
-        panel.child(
-            button(() -> caption("gtie.line.close"), () -> true, () -> !monitor.goals && !monitor.available(), () -> {
-                panel.closeIfOpen();
-                return true;
-            }).pos(8, 184)
-                .size(143, 21));
+        panel.child(button(() -> caption("gtie.line.close"), () -> true, () -> false, () -> {
+            panel.closeIfOpen();
+            return true;
+        }).pos(8, 184)
+            .size(76, 21));
         panel.child(
             button(
-                () -> caption(monitor.goals ? "gtie.line.machines" : "gtie.line.goals"),
-                () -> monitor.goals || monitor.available(),
+                () -> caption(monitor.page == MonitorPage.RESERVE ? "gtie.line.machines" : "gtie.line.reserve"),
                 () -> true,
+                () -> monitor.page == MonitorPage.RESERVE
+                    || monitor.page == MonitorPage.MACHINES && !monitor.available(),
                 () -> {
-                    monitor.goals = !monitor.goals;
+                    monitor.page = monitor.page == MonitorPage.RESERVE ? MonitorPage.MACHINES : MonitorPage.RESERVE;
                     return true;
-                }).pos(157, 184)
-                    .size(143, 21));
+                }).pos(90, 184)
+                    .size(92, 21));
+        panel.child(
+            button(
+                () -> caption(monitor.page == MonitorPage.GOALS ? "gtie.line.machines" : "gtie.line.goals"),
+                () -> monitor.page == MonitorPage.GOALS || monitor.available(),
+                () -> monitor.page != MonitorPage.RESERVE,
+                () -> {
+                    monitor.page = monitor.page == MonitorPage.GOALS ? MonitorPage.MACHINES : MonitorPage.GOALS;
+                    return true;
+                }).pos(188, 184)
+                    .size(112, 21));
         panel.child(ButtonWidget.panelCloseButton());
     }
 
