@@ -91,7 +91,7 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
         if (!open || review.open) return;
         drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
         StageWork job = route.supply.processing;
-        text(tr("short.batch", job.bends, job.draws), 8, 9, TEXT);
+        text(tr("short.full", job.bends, job.draws), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) {
             int y = 29 + i * FabricationUI.ROW_HEIGHT;
