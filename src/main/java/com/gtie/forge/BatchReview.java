@@ -198,9 +198,25 @@ final class BatchReview extends ParentWidget<BatchReview> {
     }
 
     // At the receiving inlet, the carried items themselves are the inputs. Never credit finished stock here.
-    static void localLine(MaterialList list, int i, int y) {
+    // One balance and two physical consumers, with a separate product card for each machine.
+    static void split(MaterialList list, int batches, int y) {
+        int bend = list.quantity(0) * batches, wire = list.quantity(1) * batches;
+        text(tr("split"), 9, y + 3, TEXT);
+        drawRect(9, y + 15, 182, 4, RULE);
+        if (batches > 0) {
+            int width = 181 * bend / (bend + wire);
+            drawRect(9, y + 15, width, 4, ACTION);
+            drawRect(10 + width, y + 15, 181 - width, 4, INCOMING);
+        }
+        text(tr("press"), 9, y + 25, TEXT);
+        alignRight("× " + bend, 191, y + 25, ACTION);
+        text(tr("mill"), 9, y + 41, TEXT);
+        alignRight("× " + wire, 191, y + 41, INCOMING);
+    }
+
+    private static void localStock(MaterialList list, int i, int y) {
         Lane recipe = list.recipes[i];
-        int held = list.staged(i), target = list.quantity(i), add = list.toDeposit(i);
+        int held = list.staged(i), target = list.inletAmount(i), add = list.toDeposit(i);
         String balance = held + " / " + target;
         text(fit(name(recipe.feed), 177 - Scada.width(balance)), 9, y + 3, TEXT);
         alignRight(balance, 191, y + 3, TEXT);
@@ -210,6 +226,12 @@ final class BatchReview extends ParentWidget<BatchReview> {
         alignRight(tr("pocket", list.pocket[i]), 191, y + 25, list.bring(i) > 0 ? WARN : INCOMING);
         text(tr("fromBag") + "  × " + add, 9, y + 41, MUTED);
         if (list.bring(i) > 0) alignRight(tr("bring", list.bring(i)), 191, y + 41, BLOCKED);
+    }
+
+    static void localLine(MaterialList list, int i, int y) {
+        Lane recipe = list.recipes[i];
+        if (i == 1 && list.shared()) split(list, 1, y);
+        else localStock(list, i, y);
         drawRect(199, y, 101, 54, SURFACE);
         text(fit(name(recipe.forecast), 91), 204, y + 5, TEXT);
         text(tr("make", list.stock.required[i]), 204, y + 21, INCOMING);

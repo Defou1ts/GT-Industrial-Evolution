@@ -38,13 +38,13 @@ final class FabricationPreset {
         return route != null && load.same(route.select(bend, wire));
     }
 
-    // Server-to-client display hint only. The stored NBT and client commands never carry this bit.
     FabricationPreset repeated(int count) {
         if (count == 1 || mode < DIRECT) return this;
         if (count < 1 || count > 64 / Math.max(bend, wire)) return BLOCKED;
         return new FabricationPreset(mode, bend * count, wire * count);
     }
 
+    // Server-to-client display hint only. The stored NBT and client commands never carry this bit.
     FabricationPreset transferred() {
         return new FabricationPreset(mode | TRANSFERRED, bend, wire);
     }
@@ -77,7 +77,14 @@ final class FabricationPreset {
         if (page == null || fromTransfer() && page.goalRoute() != null) return false;
         if (mode < DIRECT) return this == EMPTY || page.section() && page.single < 0;
         FabricationPlan route = route(page);
-        return route != null && (!fromTransfer() || !route.shared()) && route.select(bend, wire) != null;
+        if (route == null) return false;
+        FabricationPlan selected = route.select(bend, wire);
+        if (selected == null) return false;
+        // A local deposit tops up one physical stack exactly. Never combine its multiplier with buffer goals.
+        return !fromTransfer() || !route.shared()
+            || route.target(0) == 0 && route.stock == null
+                && route.supply == null
+                && selected.remaining(0, true) == null;
     }
 
     private static NBTTagCompound stack(ItemStack item) {

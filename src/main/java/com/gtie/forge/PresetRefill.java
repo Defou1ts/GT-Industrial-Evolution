@@ -18,7 +18,9 @@ final class PresetRefill {
     // No source buffer or GT material substitution. The saved stacks define exact quantities and variants.
     static MaterialList local(FabricationPair section, EntityPlayer owner, TileEntityChest inlet) {
         FabricationPlan saved = section.presetInputs();
-        if (saved == null || saved.lanes[0].feed.isItemEqual(saved.lanes[1].feed)) return null;
+        if (saved == null) return null;
+        if (saved.lanes[0].feed.isItemEqual(saved.lanes[1].feed)
+            && saved.lanes[0].forecast.isItemEqual(saved.lanes[1].forecast)) return null;
         SupplyPlan demand = new SupplyPlan(saved.pos);
         for (int i = 0; i < 2; i++) demand.required[i] = saved.lanes[i].forecast.stackSize;
         MaterialList list = MaterialList

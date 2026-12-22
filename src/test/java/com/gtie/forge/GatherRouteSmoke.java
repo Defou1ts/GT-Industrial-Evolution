@@ -803,6 +803,99 @@ final class GatherRouteSmoke {
         }
     }
 
+    private void checkSharedInlet(ItemStack wires, NBTTagCompound personal) {
+        ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
+        NBTTagCompound saved = (NBTTagCompound) personal.getCompoundTag(FabricationPreset.KEY)
+            .copy();
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            inlet.setInventorySlotContents(0, null);
+            for (int test = 0; test <= 7; test++) {
+                int held = test == 6 ? 0 : 2;
+                inlet.setInventorySlotContents(7, held == 0 ? null : GTUtility.copyAmount(held, wires));
+                bag[9] = GTUtility.copyAmount(1, wires);
+                bag[10] = GTUtility.copyAmount(test == 0 ? 1 : 31, wires);
+                FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+                if (test == 0) require(
+                    pair.openingForTool()
+                        .shared(),
+                    "keep manual split on lid");
+                pair.preferRefill = true;
+                require(pair.openingForTool() == null && pair.canViewMaterials(owner), "shared direct refill");
+                MaterialList list = pair.materials();
+                buf.clear();
+                list.write(buf);
+                MaterialList copy = MaterialList.read(buf, owner.dimension);
+                require(
+                    copy != null && copy.shared()
+                        && copy.deposit == (test != 0)
+                        && copy.batchLimit == (test == 0 ? 1 : 5)
+                        && copy.transferCount() == 5 - held
+                        && copy.toDeposit(1) == 0
+                        && copy.coverage() == (test == 0 ? 0 : 6)
+                        && copy.shortage(0, 1) == (test == 0 ? 1 : 0)
+                        && copy.shortage(1, 1) == 0,
+                    "one balance for both lanes");
+                for (int offset : new int[] { 8, 2 }) {
+                    buf.readerIndex(0);
+                    buf.setByte(buf.writerIndex() - offset, 1);
+                    require(MaterialList.read(buf, owner.dimension) == null, "reject doubled shared credit");
+                    buf.setByte(buf.writerIndex() - offset, 0);
+                }
+                if (test == 1) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 2) inlet.getStackInSlot(7).stackSize++;
+                if (test == 3) bag[10].stackSize--;
+                if (test == 4) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 5) personal.removeTag(FabricationPreset.KEY);
+                int prior = count(inlet, wires), pocket = count(owner.inventory, wires);
+                int multiple = test == 7 ? 5 : 1;
+                boolean accept = test >= 6;
+                require(pair.deposit(list, multiple) == accept && !pair.deposit(list), "shared recheck and replay");
+                int moved = accept ? 5 * multiple - held : 0;
+                require(
+                    count(inlet, wires) == prior + moved && count(owner.inventory, wires) == pocket - moved,
+                    "no lost or extra wires");
+                bender.setOwnerUuid(owner.getUniqueID());
+                if (test == 5) personal.setTag(FabricationPreset.KEY, saved.copy());
+                FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+                require((receipt != null) == accept, "shared receipt");
+                if (test == 1) inlet.setInventorySlotContents(0, null);
+                if (!accept) continue;
+                FabricationPair next = FabricationPair.bind(owner, origin, inlet);
+                next.transfer = receipt;
+                FabricationPlan page = next.openingForTool();
+                FabricationPreset review = next.preset(page);
+                buf.clear();
+                review.write(buf);
+                page.write(buf);
+                FabricationPreset hint = FabricationPreset.read(buf);
+                FabricationPlan displayed = FabricationPlan.read(buf, owner.dimension);
+                require(
+                    hint != null && hint.validFor(displayed)
+                        && hint.fromTransfer()
+                        && hint.bend == 2 * multiple
+                        && hint.wire == 3 * multiple
+                        && displayed.slot(0) == (held == 0 ? 0 : 7)
+                        && saved.equals(personal.getCompoundTag(FabricationPreset.KEY)),
+                    "separate approval with original preset intact");
+                FabricationPlan load = page.select(hint.bend, hint.wire);
+                personal.removeTag(FabricationPreset.KEY);
+                require(!next.confirm(load) && count(inlet, wires) == 5 * multiple, "revoked shared load");
+                personal.setTag(FabricationPreset.KEY, saved.copy());
+                inlet.setInventorySlotContents(0, null);
+            }
+        } finally {
+            buf.release();
+            bender.setOwnerUuid(owner.getUniqueID());
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            inlet.setInventorySlotContents(7, null);
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(5, wires));
+            personal.setTag(FabricationPreset.KEY, saved);
+        }
+        System.out.println("GTIE PASS: M1cb shared direct feed, stale stacks, ownership, packet, preset and replay");
+    }
+
     private void checkSharedPool() {
         ItemStack plates = north.getStackInSlot(0)
             .copy(),
@@ -854,6 +947,7 @@ final class GatherRouteSmoke {
                         .inputs() == 5,
                 "shared goals carried");
             require(pair.submit(goal.select(2, 3), true), "save shared pair");
+            checkSharedInlet(wires, personal);
             north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
             east.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
             inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));

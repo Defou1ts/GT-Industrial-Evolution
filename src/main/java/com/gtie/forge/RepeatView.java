@@ -35,21 +35,17 @@ final class RepeatView extends Widget<RepeatView> {
         this.list = list;
         selected = list;
         goals = new OutputGoalView(list, this);
-        batches = Math.min(available(0) / list.quantity(0), available(1) / list.quantity(1));
+        batches = list.coverage();
         size(308, 180);
         setEnabledIf(w -> open && !goals.open);
     }
 
-    private int available(int lane) {
-        return list.pocket[lane] + list.staged(lane);
-    }
-
     int remaining(int lane) {
-        return available(lane) - batches * list.quantity(lane);
+        return list.available(lane) - batches * list.inletAmount(lane);
     }
 
     int missing(int lane) {
-        return Math.max(0, list.quantity(lane) - remaining(lane));
+        return list.shortage(lane, batches + 1);
     }
 
     int output(int lane) {
@@ -70,20 +66,8 @@ final class RepeatView extends Widget<RepeatView> {
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) {
             int y = 29 + i * FabricationUI.ROW_HEIGHT;
-            int need = (batches + 1) * list.quantity(i);
-            String balance = available(i) + " / " + need;
-            text(fit(BatchReview.name(list.recipes[i].feed), 177 - Scada.width(balance)), 9, y + 3, TEXT);
-            alignRight(balance, 191, y + 3, TEXT);
-            drawRect(9, y + 15, 182, 4, RULE);
-            drawRect(9, y + 15, 182 * Math.min(available(i), need) / need, 4, ACTION);
-            text(tr("repeat.next") + " " + (batches + 1), 9, y + 25, MUTED);
-            int shortfall = missing(i);
-            alignRight(
-                shortfall == 0 ? tr("batch.enough") : tr("batch.bring", shortfall),
-                191,
-                y + 25,
-                shortfall == 0 ? GOOD : WARN);
-            text(tr("batch.remaining", remaining(i)), 9, y + 41, MUTED);
+            if (i == 1 && list.shared()) BatchReview.split(list, batches, y);
+            else stock(i, y);
             drawRect(199, y, 101, 54, SURFACE);
             text(fit(BatchReview.name(list.recipes[i].forecast), 91), 204, y + 5, TEXT);
             text(tr("batch.make", output(i)), 204, y + 21, INCOMING);
@@ -93,5 +77,22 @@ final class RepeatView extends Widget<RepeatView> {
         text(tr("timing.cost"), 8, 153, MUTED);
         alignRight(Long.toString(cost()), 299, 153, TEXT);
         text(tr("repeat.hint"), 8, 169, INCOMING);
+    }
+
+    private void stock(int i, int y) {
+        int need = (batches + 1) * list.inletAmount(i);
+        String balance = list.available(i) + " / " + need;
+        text(fit(BatchReview.name(list.recipes[i].feed), 177 - Scada.width(balance)), 9, y + 3, TEXT);
+        alignRight(balance, 191, y + 3, TEXT);
+        drawRect(9, y + 15, 182, 4, RULE);
+        drawRect(9, y + 15, 182 * Math.min(list.available(i), need) / need, 4, ACTION);
+        text(tr("repeat.next") + " " + (batches + 1), 9, y + 25, MUTED);
+        int shortfall = missing(i);
+        alignRight(
+            shortfall == 0 ? tr("batch.enough") : tr("batch.bring", shortfall),
+            191,
+            y + 25,
+            shortfall == 0 ? GOOD : WARN);
+        text(tr("batch.remaining", remaining(i)), 9, y + 41, MUTED);
     }
 }

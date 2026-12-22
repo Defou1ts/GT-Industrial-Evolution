@@ -85,7 +85,7 @@ final class MaterialList {
 
     // Two distinct stacks at most. Keep the occupied slot even when the other recipe normally uses it.
     FabricationPlan localLoad(FabricationPair source) {
-        if (!local() || shared() || transferCount() == 0) return null;
+        if (!local() || transferCount() == 0) return null;
         if (oneFeedLeft()) {
             int empty = staged[0] == 0 ? 0 : 1;
             inletSlots[empty] = inletSlots[1 - empty] == 0 ? 1 : 0;
@@ -95,6 +95,7 @@ final class MaterialList {
     }
 
     private FabricationPlan localRoute(FabricationPair source) {
+        if (shared()) return source.sharedDelivery(Math.max(0, inletSlots[0]), input(0));
         return source.pairedDelivery(
             inletSlots[0] < 0 ? 0 : inletSlots[0],
             inletSlots[1] < 0 ? 1 : inletSlots[1],
@@ -106,8 +107,11 @@ final class MaterialList {
         if (!local() || !deposit) return 1;
         int limit = 64;
         for (int i = 0; i < 2; i++) {
-            int available = Math.min(staged[i] + pocket[i], Math.min(64, recipes[i].feed.getMaxStackSize()));
-            limit = Math.min(limit, available / quantity(i));
+            int needed = inletAmount(i);
+            if (needed > 0) {
+                int capacity = Math.min(64, recipes[i].feed.getMaxStackSize());
+                limit = Math.min(limit, Math.min(available(i), capacity) / needed);
+            }
             limit = Math.min(limit, Math.min(64, recipes[i].forecast.getMaxStackSize()) / stock.required[i]);
         }
         return limit;
@@ -216,9 +220,23 @@ final class MaterialList {
     }
 
     // Quantities belong to machines. A common material occupies just the first inlet and pocket entry.
-    private int inletAmount(int i) {
+    int inletAmount(int i) {
         if (!shared()) return quantity(i);
         return i == 0 ? total() : 0;
+    }
+
+    int available(int i) {
+        return staged[i] + pocket[i];
+    }
+
+    // Total material coverage can span several loads. A shared stack pays for both lanes together.
+    int coverage() {
+        int first = available(0) / inletAmount(0);
+        return shared() ? first : Math.min(first, available(1) / inletAmount(1));
+    }
+
+    int shortage(int i, int batches) {
+        return Math.max(0, inletAmount(i) * batches - available(i));
     }
 
     int bring(int i) {
@@ -455,7 +473,6 @@ final class MaterialList {
             if (stock == null) return null;
             MaterialList result = new MaterialList(start, stock, rows[0], rows[1]);
             if (local) {
-                if (result.shared()) return null;
                 for (int i = 0; i < 2; i++) {
                     result.staged[i] = buf.readUnsignedByte();
                     if (result.staged[i] > Math.min(64, rows[i].feed.getMaxStackSize())) return null;
@@ -471,6 +488,8 @@ final class MaterialList {
             }
             if (local) {
                 for (int i = 0; i < 2; i++) if (stock.required[i] % rows[i].forecast.stackSize != 0) return null;
+                if (result.shared() && (result.staged[1] != 0 || result.pocket[1] != 0
+                    || rows[0].forecast.isItemEqual(rows[1].forecast))) return null;
                 if (result.exceedsStack() || result.transferCount() == 0 || !result.readOffer(buf, mode & ~LOCAL))
                     return null;
                 if (result.batchLimit < 1 || result.batchLimit > result.materialLimit()) return null;

@@ -76,7 +76,7 @@ final class OutputGoalView extends ParentWidget<OutputGoalView> {
     }
 
     int shortage(int i, int count) {
-        return Math.max(0, list.quantity(i) * count - list.staged(i) - list.pocket[i]);
+        return list.shortage(i, count);
     }
 
     @Override
@@ -86,18 +86,16 @@ final class OutputGoalView extends ParentWidget<OutputGoalView> {
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) {
             int y = row(i);
-            int need = count * list.quantity(i), held = list.staged(i) + list.pocket[i];
-            int made = count * list.stock.required[i], extra = made - target(i);
-            String balance = held + " / " + need;
-            text(fit(BatchReview.name(list.recipes[i].feed), 177 - Scada.width(balance)), 9, y + 3, TEXT);
-            alignRight(balance, 191, y + 3, TEXT);
-            drawRect(9, y + 15, 182, 4, RULE);
-            if (need > 0) {
-                drawRect(9, y + 15, 182 * Math.min(held, need) / need, 4, ACTION);
-                int gap = shortage(i, count);
-                text(gap == 0 ? tr("batch.enough") : tr("batch.bring", gap), 9, y + 25, gap == 0 ? GOOD : WARN);
-                text(tr("batch.excess", extra), 9, y + 41, extra == 0 ? MUTED : INCOMING);
-            }
+            int made = count * list.stock.required[i];
+            if (i == 1 && list.shared()) {
+                text(tr("batch.surplus"), 9, y + 3, TEXT);
+                for (int lane = 0; lane < 2; lane++) {
+                    int extra = count * list.stock.required[lane] - target(lane);
+                    int line = y + 22 + 17 * lane;
+                    text(tr(lane == 0 ? "batch.press" : "batch.mill"), 9, line, MUTED);
+                    alignRight(count == 0 ? "–" : "+" + extra, 191, line, INCOMING);
+                }
+            } else stock(i, y, count);
             drawRect(199, y, 101, 54, SURFACE);
             text(fit(BatchReview.name(list.recipes[i].forecast), 91), 204, y + 4, TEXT);
             text(tr("repeat.want"), 204, y + 21, TEXT);
@@ -111,5 +109,20 @@ final class OutputGoalView extends ParentWidget<OutputGoalView> {
                 : !list.deposit ? "batch.checkRoom" : count > list.batchLimit ? "repeat.reduce" : "repeat.preview";
         text(tr(hint), 8, 169, fits() ? INCOMING : WARN);
         alignRight(tr("repeat.limit") + "   " + (list.deposit ? list.batchLimit : 0), 299, 190, MUTED);
+    }
+
+    private void stock(int i, int y, int count) {
+        int need = count * list.inletAmount(i), held = list.available(i);
+        int made = count * list.stock.required[i], extra = made - target(i);
+        String balance = held + " / " + need;
+        text(fit(BatchReview.name(list.recipes[i].feed), 177 - Scada.width(balance)), 9, y + 3, TEXT);
+        alignRight(balance, 191, y + 3, TEXT);
+        drawRect(9, y + 15, 182, 4, RULE);
+        if (need > 0) {
+            drawRect(9, y + 15, 182 * Math.min(held, need) / need, 4, ACTION);
+            int gap = shortage(i, count);
+            text(gap == 0 ? tr("batch.enough") : tr("batch.bring", gap), 9, y + 25, gap == 0 ? GOOD : WARN);
+            if (!list.shared()) text(tr("batch.excess", extra), 9, y + 41, extra == 0 ? MUTED : INCOMING);
+        }
     }
 }
