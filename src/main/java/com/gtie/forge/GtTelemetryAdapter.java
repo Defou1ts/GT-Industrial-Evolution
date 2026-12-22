@@ -208,7 +208,7 @@ final class GtTelemetryAdapter implements TelemetryPort {
         return 0;
     }
 
-    private static Reading sample(IGregTechTileEntity machine, boolean includeRecipe) {
+    static Reading sample(IGregTechTileEntity machine, boolean includeRecipe) {
         long capacity = machine.getEUCapacity();
         long stored = machine.getStoredEU();
         if (capacity < 0 || stored < 0 || stored > capacity) return null;

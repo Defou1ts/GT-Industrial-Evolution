@@ -44,6 +44,19 @@ final class FabricationUI implements UIFactory<GuiData> {
         return transfers.remove(player);
     }
 
+    // Unlike a quote this opening has no inventory transfer, revision or command handler.
+    private static final int STATUS = 0x47544945;
+
+    private static final class Monitor extends GuiData {
+
+        final FabricationPair source;
+
+        Monitor(EntityPlayer viewer, FabricationPair source) {
+            super(viewer);
+            this.source = source;
+        }
+    }
+
     static final class Display extends GuiData {
 
         final FabricationPair source;
@@ -93,6 +106,13 @@ final class FabricationUI implements UIFactory<GuiData> {
             FabricationPlan page;
             try {
                 page = offer.openingPreview();
+                if (page == null && offer.materials() == null) {
+                    SectionStatus.Snapshot snapshot = offer.status(player);
+                    if (snapshot != null && !snapshot.idle()) {
+                        GuiManager.open(this, new Monitor(player, offer), player);
+                        return;
+                    }
+                }
             } catch (RuntimeException unavailable) {
                 ServerInteractionItem.tell(player, "gtie.pair.unavailable");
                 return;
@@ -127,7 +147,12 @@ final class FabricationUI implements UIFactory<GuiData> {
 
     @Override
     public boolean canInteractWith(EntityPlayer player, GuiData data) {
-        if (!(data instanceof Display) || data.getPlayer() != player) return false;
+        if (data.getPlayer() != player) return false;
+        if (data instanceof Monitor) {
+            FabricationPair source = ((Monitor) data).source;
+            return data.isClient() || source != null && source.valid(player);
+        }
+        if (!(data instanceof Display)) return false;
         Display display = (Display) data;
         if (display.list() != null)
             return data.isClient() || display.source != null && display.source.canViewMaterials(player);
@@ -136,6 +161,10 @@ final class FabricationUI implements UIFactory<GuiData> {
 
     @Override
     public void writeGuiData(GuiData data, PacketBuffer buffer) {
+        if (data instanceof Monitor) {
+            if (canInteractWith(data.getPlayer(), data)) buffer.writeInt(STATUS);
+            return;
+        }
         Display display = (Display) data;
         if (display.source != null && canInteractWith(display.getPlayer(), display)) {
             buffer.writeLong(display.revision);
@@ -150,6 +179,8 @@ final class FabricationUI implements UIFactory<GuiData> {
 
     @Override
     public GuiData readGuiData(EntityPlayer player, PacketBuffer buffer) {
+        if (player.worldObj.isRemote && buffer != null && buffer.readableBytes() == 4 && buffer.readInt() == STATUS)
+            return new Monitor(player, null);
         if (!player.worldObj.isRemote || buffer == null || buffer.readableBytes() < 8)
             return new Display(player, null, null, 0);
         long revision = buffer.readLong();
@@ -170,6 +201,14 @@ final class FabricationUI implements UIFactory<GuiData> {
 
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
+        if (data instanceof Monitor) {
+            ModularPanel panel = ModularPanel.defaultPanel("gtie_section_status", 308, PAIR_HEIGHT);
+            manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
+            SectionStatus status = new SectionStatus(((Monitor) data).source);
+            manager.syncValue("progress", 0, status);
+            if (data.isClient()) FabricationView.monitor(panel, status);
+            return panel;
+        }
         Display display = (Display) data;
         FabricationPlan page = display.page;
         InventoryTransfer transfer = display.list() != null && display.list()

@@ -1305,6 +1305,7 @@ final class GatherRouteSmoke {
                 checkDepleted(pos, chest, bend, draw, oldCopper, wires, left, false);
                 checkDepleted(pos, chest, bend, draw, oldCopper, wires, left, true);
             }
+            checkMonitor(pos, chest, bend, draw, oldCopper);
             checkRemaining(pos, chest, bend, draw, oldCopper, wires, root, preset);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
@@ -1314,6 +1315,76 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(0, oldPlate);
         }
         System.out.println("GTIE PASS: M1ai totals 3/4 and 1/3, two feeds, stale, denied, preset, packet and replay");
+    }
+
+    private void checkMonitor(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack copper) {
+        FabricationPair pair = FabricationPair.bind(owner, pos, chest);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        long energy = plateMachine.getStoredEU(), millEnergy = draw.getBaseMetaTileEntity()
+            .getStoredEU();
+        require(
+            pair.status(owner)
+                .idle() && !new SectionStatus(pair).isAllowC2S(),
+            "idle read-only section");
+        int oldRate = bend.mEUt;
+        try {
+            bend.mEUt = 384;
+            bend.mProgresstime = -72;
+            bend.mMaxProgresstime = 14;
+            draw.mProgresstime = 7;
+            draw.mMaxProgresstime = 25;
+            SectionStatus.Snapshot live = pair.status(owner);
+            require(
+                live.press.state == SectionStatus.State.STALL && live.press.progress == 0
+                    && live.mill.state == SectionStatus.State.RUNNING
+                    && live.mill.progress == 7,
+                "retry and running");
+            live.write(buf);
+            int size = buf.writerIndex();
+            SectionStatus.Snapshot copy = SectionStatus.Snapshot.read(buf);
+            require(
+                copy.press.duration == 14 && copy.mill.duration == 25
+                    && copy.mill.progress == 7
+                    && copy.mill.stored == millEnergy
+                    && !buf.isReadable(),
+                "live wire format");
+            buf.setIndex(0, size - 1);
+            require(SectionStatus.Snapshot.read(buf) == null, "truncated reading");
+            buf.setIndex(0, size);
+            buf.setInt(1, -1);
+            require(SectionStatus.Snapshot.read(buf) == null, "negative tick display");
+            buf.clear();
+            live.write(buf);
+            buf.setByte(0, 255);
+            require(SectionStatus.Snapshot.read(buf) == null, "unknown state");
+            bend.mProgresstime = 2;
+            require(pair.status(owner).press.state == SectionStatus.State.RUNNING, "progress resumed");
+            plateMachine.setOwnerUuid(UUID.randomUUID());
+            require(pair.status(owner) == null, "access revoked");
+            plateMachine.setOwnerUuid(owner.getUniqueID());
+            bend.mProgresstime = bend.mMaxProgresstime = 0;
+            bend.setInventorySlotContents(bend.getOutputSlot(), copper.copy());
+            SectionStatus.Row output = pair.status(owner).press;
+            require(
+                output.state == SectionStatus.State.OUTPUT && output.output == copper.stackSize
+                    && plateMachine.getStoredEU() == energy
+                    && draw.getBaseMetaTileEntity()
+                        .getStoredEU() == millEnergy
+                    && ItemStack.areItemStacksEqual(copper, bend.getStackInSlot(bend.getOutputSlot())),
+                "no debit or pickup");
+        } finally {
+            buf.release();
+            plateMachine.setOwnerUuid(owner.getUniqueID());
+            bend.setInventorySlotContents(bend.getOutputSlot(), null);
+            bend.mProgresstime = bend.mMaxProgresstime = draw.mProgresstime = draw.mMaxProgresstime = 0;
+            bend.mEUt = oldRate;
+        }
+        require(
+            pair.status(owner)
+                .idle(),
+            "ready again");
+        System.out.println("GTIE PASS: M1ay section progress, retry, resume, output, rights, packet, unchanged EU");
     }
 
     private void checkCommonMaterial(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,

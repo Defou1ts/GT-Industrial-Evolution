@@ -506,6 +506,13 @@ final class FabricationPair {
             pos.z - ports[0].offsetZ - ports[1].offsetZ) && outlet.ready(player);
     }
 
+    SectionStatus.Snapshot status(EntityPlayer viewer) {
+        if (!section() || single >= 0 || !valid(viewer)) return null;
+        SectionStatus.Row press = SectionStatus.Row.sample(hosts[0], machines[0]);
+        SectionStatus.Row mill = SectionStatus.Row.sample(hosts[1], machines[1]);
+        return press == null || mill == null ? null : new SectionStatus.Snapshot(press, mill);
+    }
+
     boolean outputsTo(TileEntity tile) {
         return outlet != null && outlet.host == tile;
     }

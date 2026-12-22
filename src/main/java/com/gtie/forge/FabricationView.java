@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
 import static com.gtie.forge.Scada.*;
 
 import java.util.regex.Pattern;
@@ -257,6 +258,78 @@ final class FabricationView {
             }
         } else controls(root, plan, preset, sync);
         root.child(ButtonWidget.panelCloseButton());
+    }
+
+    static void monitor(ModularPanel panel, SectionStatus status) {
+        panel.background(new Rectangle().color(CANVAS));
+        class Monitor extends Widget<Monitor> {
+
+            @Override
+            public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+                SectionStatus.Snapshot snapshot = status.current();
+                text(caption("gtie.line.title"), 8, 9, TEXT);
+                if (snapshot == null) {
+                    text(caption("gtie.line.unknown"), 8, 38, WARN);
+                    return;
+                }
+                alignRight(caption("gtie.line.live"), 281, 9, GOOD);
+                row(snapshot.press, "press", 27);
+                row(snapshot.mill, "mill", 95);
+                text(
+                    caption(snapshot.idle() ? "gtie.line.again" : "gtie.line.readOnly"),
+                    8,
+                    167,
+                    snapshot.idle() ? GOOD : MUTED);
+            }
+
+            private void row(SectionStatus.Row row, String name, int y) {
+                String key = "gtie.line." + row.state.name()
+                    .toLowerCase(java.util.Locale.ROOT);
+                int color;
+                switch (row.state) {
+                    case RUNNING:
+                        color = INCOMING;
+                        break;
+                    case IDLE:
+                        color = GOOD;
+                        break;
+                    case STALL:
+                    case DISABLED:
+                        color = BLOCKED;
+                        break;
+                    default:
+                        color = WARN;
+                }
+                drawRect(8, y - 3, 292, 1, RULE);
+                text(caption("gtie.batch." + name), 9, y + 4, TEXT);
+                alignRight(caption(key), 160, y + 4, color);
+                long value = row.startEU > 0 ? row.stored : row.progress;
+                int limit = row.startEU > 0 ? row.startEU : row.duration;
+                if (limit > 0) {
+                    text(
+                        value + " / " + limit + (row.startEU > 0 ? " EU" : " " + caption("gtie.line.ticks")),
+                        9,
+                        y + 18,
+                        TEXT);
+                    drawRect(9, y + 32, 151, 4, RULE);
+                    drawRect(9, y + 32, (int) (151L * value / limit), 4, color);
+                }
+                drawRect(166, y, 134, 41, SURFACE);
+                text(caption("gtie.line.input"), 171, y + 4, MUTED);
+                alignRight(Integer.toString(row.input), 295, y + 4, TEXT);
+                text(caption("gtie.line.outlet"), 171, y + 16, MUTED);
+                alignRight(Integer.toString(row.output), 295, y + 16, TEXT);
+                alignRight(row.stored + " EU", 295, y + 28, INCOMING);
+                text(caption(key + ".hint"), 9, y + 47, TEXT);
+            }
+        }
+        panel.child(new Monitor().size(308, 180));
+        panel.child(button(() -> caption("gtie.line.close"), () -> true, () -> true, () -> {
+            panel.closeIfOpen();
+            return true;
+        }).pos(8, 184)
+            .size(292, 21));
+        panel.child(ButtonWidget.panelCloseButton());
     }
 
     static void materials(ModularPanel root, MaterialList list, FabricationUI.InventoryTransfer transfer) {
