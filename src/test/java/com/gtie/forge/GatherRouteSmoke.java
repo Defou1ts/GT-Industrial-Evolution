@@ -1255,6 +1255,7 @@ final class GatherRouteSmoke {
                     && two.stock.topUp(two, 2, 3)
                         .inputs() == 3,
                 "two feeds without a preset");
+            checkChargeBatch(pos, chest, bend, draw);
             chest.setInventorySlotContents(1, null);
             for (int test = 0; test < 8; test++) {
                 chest.setInventorySlotContents(0, GTUtility.copyAmount(6, oldCopper));
@@ -1317,6 +1318,79 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(0, oldPlate);
         }
         System.out.println("GTIE PASS: M1ai totals 3/4 and 1/3, two feeds, stale, denied, preset, packet and replay");
+    }
+
+    private void checkChargeBatch(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw) {
+        ItemStack steel = chest.getStackInSlot(0)
+            .copy(),
+            copper = chest.getStackInSlot(1)
+                .copy();
+        BaseMetaTileEntity mill = (BaseMetaTileEntity) draw.getBaseMetaTileEntity();
+        long oldPress = plateMachine.getStoredEU(), oldMill = mill.getStoredEU();
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int test = 0; test < 4; test++) {
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                FabricationPlan request = page.select(2, 4);
+                require(request != null && plateMachine.setStoredEU(5375) && mill.setStoredEU(8895), "charge setup");
+                require(
+                    source.power(owner)
+                        .fit(request) == null,
+                    "do not omit the press");
+                require(plateMachine.setStoredEU(5376), "charge one press cycle");
+                FabricationPlan selected = source.power(owner)
+                    .fit(request);
+                require(
+                    selected != null && selected.inputs() == 4
+                        && selected.lanes[0].cycles == 1
+                        && selected.lanes[1].forecast.stackSize == 6
+                        && request.inputs() == 6,
+                    "manual 1+3, original 2+4");
+                int id = FabricationUI.ON_CHARGE;
+                buf.clear();
+                buf.writeLong(17)
+                    .writeByte(1)
+                    .writeByte(3);
+                require(FabricationUI.Command.read(page, id, 18, buf) == null, "stale charge revision");
+                buf.readerIndex(0);
+                buf.writeByte(0);
+                require(FabricationUI.Command.read(page, id, 17, buf) == null, "charge trailing bytes");
+                buf.setIndex(0, 10);
+                FabricationUI.Command command = FabricationUI.Command.read(page, id, 17, buf);
+                require(
+                    command != null && !command.saveOnly
+                        && command.onCharge
+                        && selected.same(command.order)
+                        && !buf.isReadable(),
+                    "bounded manual charge selection");
+                if (test == 0) require(mill.setStoredEU(7295), "one below the third start");
+                if (test == 1) plateMachine.setOwnerUuid(UUID.randomUUID());
+                if (test == 2) require(plateMachine.setStoredEU(5375), "one below final debit");
+                require(
+                    source.submit(command.order, command.saveOnly, command.onCharge) == (test == 3)
+                        && !source.confirm(selected),
+                    "charge and access rechecked once");
+                plateMachine.setOwnerUuid(owner.getUniqueID());
+                require(
+                    count(chest, steel) == (test == 3 ? 1 : 2) && count(chest, copper) == (test == 3 ? 1 : 4)
+                        && count(plateMachine, steel) == (test == 3 ? 1 : 0)
+                        && count(mill, copper) == (test == 3 ? 3 : 0)
+                        && mill.getStoredEU() == (test == 0 ? 7295 : 8895)
+                        && plateMachine.getStoredEU() == (test == 2 ? 5375 : 5376),
+                    "no partial load or advance debit");
+            }
+        } finally {
+            buf.release();
+            plateMachine.setOwnerUuid(owner.getUniqueID());
+            plateMachine.setStoredEU(oldPress);
+            mill.setStoredEU(oldMill);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, steel);
+            chest.setInventorySlotContents(1, copper);
+        }
+        System.out.println("GTIE PASS: M1bk manual 2+4 to 1+3, empty lane, stale charge, rights and replay");
     }
 
     private void checkMonitor(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,

@@ -793,6 +793,23 @@ final class FabricationView {
             editor = new Editor(route, order);
         } else editor = new Editor(plan, plan);
         int buttons = single ? 97 : 162;
+        if (plan.section()) {
+            int height = single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT;
+            ChargeBatchView review = new ChargeBatchView(sync, single);
+            panel.child(review.pos(0, 0));
+            ParentWidget<?> manual = new ParentWidget<>().pos(0, 0)
+                .size(308, height)
+                .setEnabledIf(w -> !review.open());
+            panel.child(manual);
+            panel = manual;
+            panel.child(
+                button(
+                    () -> caption("gtie.charge.plan"),
+                    () -> editor.order() != null,
+                    () -> false,
+                    () -> review.preview(editor.order(), editor.route != plan)).pos(192, 4)
+                        .size(88, 18));
+        }
         panel.child(
             TerminalView.label(
                 plan.shared()
@@ -807,7 +824,7 @@ final class FabricationView {
                         plan.pos.z),
                 9,
                 8,
-                275,
+                plan.section() ? 178 : 275,
                 TEXT));
         if (plan.alternate != null) panel.child(
             button(() -> caption(single ? "gtie.pair.source" : "gtie.pair.swap"), () -> true, () -> false, () -> {

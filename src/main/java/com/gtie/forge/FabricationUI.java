@@ -242,14 +242,21 @@ final class FabricationUI implements UIFactory<GuiData> {
     // A single producer at a paired inlet is entirely determined by the server's quotation.
     private static final int CONFIRM_TOP_UP = 5, CONFIRM_TOTALS = 6;
 
+    static final int ON_CHARGE = 12, ALTERNATE_ON_CHARGE = 13;
+
     static final class Command {
 
         final FabricationPlan order;
-        final boolean saveOnly;
+        final boolean saveOnly, onCharge;
 
         private Command(FabricationPlan order, boolean saveOnly) {
+            this(order, saveOnly, false);
+        }
+
+        private Command(FabricationPlan order, boolean saveOnly, boolean onCharge) {
             this.order = order;
             this.saveOnly = saveOnly;
+            this.onCharge = onCharge;
         }
 
         static Command read(FabricationPlan page, int id, long revision, PacketBuffer buf) {
@@ -271,6 +278,11 @@ final class FabricationUI implements UIFactory<GuiData> {
                 return order == null ? null : new Command(order, false);
             }
             if (page.single >= 0 && page.supply != null) return null;
+            if (id == ON_CHARGE || id == ALTERNATE_ON_CHARGE) {
+                if (!page.section()) return null;
+                FabricationPlan order = page.request(id == ON_CHARGE ? 1 : 2, revision, buf);
+                return order == null ? null : new Command(order, false, true);
+            }
             boolean save = id == 3 || id == 4;
             if (save && (!page.section() || page.single >= 0)) return null;
             FabricationPlan order = page.request(save ? id - 2 : id, revision, buf);
@@ -385,7 +397,8 @@ final class FabricationUI implements UIFactory<GuiData> {
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
             FabricationPlan order = choice.order;
-            if (!INSTANCE.canInteractWith(player, display) || !display.source.submit(order, choice.saveOnly))
+            if (!INSTANCE.canInteractWith(player, display)
+                || !display.source.submit(order, choice.saveOnly, choice.onCharge))
                 ServerInteractionItem.tell(player, "gtie.pair.stale");
             else if (choice.saveOnly)
                 ServerInteractionItem.tell(player, "gtie.preset.saved", order.lanes[0].cycles, order.lanes[1].cycles);
@@ -396,6 +409,11 @@ final class FabricationUI implements UIFactory<GuiData> {
 
         @SideOnly(Side.CLIENT)
         boolean submit(boolean alternate, FabricationPlan order, boolean saveOnly) {
+            return submit(alternate, order, saveOnly, false);
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean submit(boolean alternate, FabricationPlan order, boolean saveOnly, boolean onCharge) {
             if (!submitted.compareAndSet(false, true)) return false;
             if (order.stock != null) {
                 if (saveOnly) return false;
@@ -411,7 +429,9 @@ final class FabricationUI implements UIFactory<GuiData> {
                 syncToServer(CONFIRM_TOP_UP, buf -> buf.writeLong(display.revision));
                 return true;
             }
-            syncToServer((alternate ? 2 : 1) + (saveOnly ? 2 : 0), buf -> {
+            int id = onCharge ? (alternate ? ALTERNATE_ON_CHARGE : ON_CHARGE)
+                : (alternate ? 2 : 1) + (saveOnly ? 2 : 0);
+            syncToServer(id, buf -> {
                 buf.writeLong(display.revision);
                 if (order.section()) {
                     for (int i = 0; i < 2; i++) {

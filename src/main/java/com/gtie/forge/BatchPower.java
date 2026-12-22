@@ -88,6 +88,15 @@ final class BatchPower extends SyncHandler<BatchPower> {
             return press == null || mill == null ? null : new Sample(press, mill);
         }
 
+        // Freeze only whole cycles. select rejects a zero share for either active machine.
+        FabricationPlan fit(FabricationPlan requested) {
+            return requested.select(press.fundedCycles(requested.lanes[0]), mill.fundedCycles(requested.lanes[1]));
+        }
+
+        boolean covers(FabricationPlan selected) {
+            return press.gap(selected.lanes[0]) == 0 && mill.gap(selected.lanes[1]) == 0;
+        }
+
         void write(PacketBuffer buf) {
             press.write(buf);
             mill.write(buf);
@@ -106,9 +115,14 @@ final class BatchPower extends SyncHandler<BatchPower> {
         this.source = source;
     }
 
-    Charge current(int lane) {
+    Sample current() {
         Sample sample = latest;
-        if (sample == null || System.nanoTime() - sample.received >= 2500000000L) return null;
+        return sample != null && System.nanoTime() - sample.received < 2500000000L ? sample : null;
+    }
+
+    Charge current(int lane) {
+        Sample sample = current();
+        if (sample == null) return null;
         return lane == 0 ? sample.press : sample.mill;
     }
 

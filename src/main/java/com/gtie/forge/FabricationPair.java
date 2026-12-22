@@ -734,6 +734,10 @@ final class FabricationPair {
     }
 
     boolean submit(FabricationPlan shown, boolean saveOnly) {
+        return submit(shown, saveOnly, false);
+    }
+
+    boolean submit(FabricationPlan shown, boolean saveOnly, boolean onCharge) {
         if (spent || shown == null || materials != null) return false;
         try {
             boolean repeat = repeatPage != null && shown.single >= 0 && shown.stock == null;
@@ -782,6 +786,10 @@ final class FabricationPair {
                         .canInsertItem(machines[i].getInputSlot(), shown.lanes[i].feed.copy(), ports[i].ordinal()))
                         return false;
                 }
+            }
+            if (onCharge) {
+                BatchPower.Sample charge = power(owner);
+                if (saveOnly || charge == null || !charge.covers(shown)) return false;
             }
             if (saveOnly) {
                 if (!FabricationPreset.save(owner, shown, ports)) return false;
