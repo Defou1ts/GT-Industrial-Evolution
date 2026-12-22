@@ -205,6 +205,7 @@ public final class AssetTest {
                     || key.equals("gtie.batch.pickedUp")
                     || key.equals("gtie.batch.afterPickup")
                     || key.equals("gtie.batch.excess")
+                    || key.equals("gtie.line.extra")
                     || key.equals("gtie.batch.pocket")
                     || key.equals("gtie.batch.bring")
                     || key.equals("gtie.batch.make")
