@@ -138,8 +138,7 @@ final class FabricationPair {
             MaterialList result = MaterialList.count(section.owner, section.pos, stock, first, second);
             if (partial && !result.includeInlet(slot, section.buffer.getStackInSlot(slot))) return null;
             // Offer the rounded batch once. Stock in the receiving chest and earlier buffer contents stay put.
-            if (!partial && !collected
-                && made[0] > 0
+            if (!collected && made[0] > 0
                 && Arrays.equals(stock.buffered, expected)
                 && Arrays.equals(stock.held, held)) {
                 result.pickup = route.pickup(result, made, section, section.buffer);
@@ -148,7 +147,11 @@ final class FabricationPair {
                     if (exact != null) result.exact = route.pickup(result, exact, section, section.buffer);
                 }
             }
-            result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
+            // The shortfall for a finished batch only exists after the chosen withdrawal.
+            if (result.pickup == null) {
+                if (partial && result.transferCount() == 0) return null;
+                result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
+            }
             return result;
         }
 
@@ -662,7 +665,7 @@ final class FabricationPair {
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
             MaterialList updated = repeatTargets.atInlet(this, live, shown.staged() > 0);
             if (choice == null) return shown.matches(updated) && updated.move(owner.inventory, buffer);
-            if (updated == null || !shown.stock.same(updated.stock)) return false;
+            if (updated == null || !shown.sameInlet(updated) || !shown.stock.same(updated.stock)) return false;
             BatchPickup current = updated.choice(choice == shown.exact);
             if (current == null || !(exchange ? choice.exchange.move(current.exchange) : choice.move(current)))
                 return false;

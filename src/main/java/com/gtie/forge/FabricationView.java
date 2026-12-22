@@ -291,7 +291,7 @@ final class FabricationView {
 
             String exchangeLabel() {
                 if (!exchange()) return caption("gtie.batch.noExchange");
-                return caption("gtie.batch.exchange", selected().total(), selected().exchange.refill.total());
+                return caption("gtie.batch.exchange", selected().total(), selected().exchange.refill.transferCount());
             }
 
             void raw(int lane, int amount, int x, int right) {
@@ -302,7 +302,7 @@ final class FabricationView {
 
             void materials(boolean missing) {
                 MaterialList next = next();
-                int first = missing ? next.bring(0) : next.shared() ? next.total() : next.quantity(0);
+                int first = missing ? next.bring(0) : next.shared() ? next.transferCount() : next.quantity(0);
                 int second = missing ? next.bring(1) : next.shared() ? 0 : next.quantity(1);
                 text(caption(missing ? "gtie.batch.forSwap" : "gtie.batch.fromBag"), 8, 169, MUTED);
                 if (first > 0) raw(0, first, 87, second > 0 ? 189 : 300);
@@ -312,7 +312,9 @@ final class FabricationView {
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 if (list.pickup != null) {
-                    text(caption("gtie.batch.pickup"), 8, 9, TEXT);
+                    String title = list.staged() > 0 ? caption("gtie.batch.inletStock", list.staged())
+                        : caption("gtie.batch.pickup");
+                    text(title, 8, 9, TEXT);
                     BatchReview.materialsLine(list, 0, 29, selected());
                     BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT, selected());
                     String source = caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z);
@@ -327,7 +329,10 @@ final class FabricationView {
                                 ? "onlyExact"
                                 : "bagFull"
                             : list.canExchange() ? "changeAmount" : exact ? "leaveHint" : "pickupHint";
-                        if (next() != null && (next().bring(0) > 0 || next().bring(1) > 0)) {
+                        if (ready() && next() != null && list.staged() > 0 && next().transferCount() == 0) {
+                            text(caption("gtie.batch.prefilled"), 8, 153, INCOMING);
+                            text(source, 8, 169, MUTED);
+                        } else if (next() != null && (next().bring(0) > 0 || next().bring(1) > 0)) {
                             if (ready() && !list.canExchange()) hint = "restock";
                             text(caption("gtie.batch." + hint), 8, 153, WARN);
                             materials(true);
@@ -367,7 +372,7 @@ final class FabricationView {
                 () -> {
                     review.exact = !review.exact;
                     return true;
-                }).pos(183, 4)
+                }).pos(list.staged() > 0 ? 92 : 183, 4)
                     .size(101, 18));
         for (int i = 0; i < 2; i++) {
             int row = i;

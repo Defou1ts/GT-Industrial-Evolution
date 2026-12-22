@@ -352,8 +352,7 @@ final class FabricationPlan {
             stock.writeStock(buf);
             if (previousTotals != null) buf.writeByte(previousTotals[0])
                 .writeByte(previousTotals[1]);
-            if (refill != null) buf.writeShort(refill.pocket[0])
-                .writeBoolean(refill.deposit);
+            if (refill != null) refill.writeRefill(buf);
         }
         FabricationPlan source = goals == null ? this : goals;
         if (single >= 0 && goals != null && goals.supply == null) buf.writeByte(goals.slot(single))

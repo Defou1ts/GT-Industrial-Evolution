@@ -295,7 +295,7 @@ final class FabricationUI implements UIFactory<GuiData> {
             else {
                 BatchPickup taken = list.choice(exact);
                 if (exchange) ServerInteractionItem
-                    .tell(player, "gtie.batch.exchanged", taken.total(), taken.exchange.refill.total());
+                    .tell(player, "gtie.batch.exchanged", taken.total(), taken.exchange.refill.transferCount());
                 else ServerInteractionItem.tell(player, "gtie.batch.pickedUp", taken.total());
             }
         }

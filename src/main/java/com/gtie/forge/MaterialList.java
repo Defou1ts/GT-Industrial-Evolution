@@ -55,6 +55,8 @@ final class MaterialList {
             if (next.buffered[i] < 0) return null;
         }
         MaterialList result = new MaterialList(inlet, next, recipes[0], recipes[1]);
+        result.inletSlot = inletSlot;
+        result.staged = staged;
         System.arraycopy(pocket, 0, result.pocket, 0, pocket.length);
         System.arraycopy(carried, 0, result.carried, 0, carried.length);
         return result;
@@ -68,15 +70,17 @@ final class MaterialList {
     }
 
     int transferCount() {
-        return total() - staged;
+        return Math.max(0, total() - staged);
     }
 
-    // Only a short, plain stack shared by both recipes can be topped up in place.
+    boolean sameInlet(MaterialList live) {
+        return inlet.equals(live.inlet) && staged == live.staged && inletSlot == live.inletSlot;
+    }
+
+    // Snapshot the shared stack before deciding which outputs to withdraw.
     boolean includeInlet(int slot, ItemStack existing) {
-        if (slot < 0 || !shared()
-            || !BendingRecipe.plain(existing)
-            || !existing.isItemEqual(recipes[0].feed)
-            || existing.stackSize >= total()) return false;
+        if (slot < 0 || !shared() || !BendingRecipe.plain(existing) || !existing.isItemEqual(recipes[0].feed))
+            return false;
         inletSlot = slot;
         staged = existing.stackSize;
         return true;
@@ -177,12 +181,7 @@ final class MaterialList {
     }
 
     boolean matches(MaterialList live) {
-        if (!deposit || live == null
-            || !live.deposit
-            || staged != live.staged
-            || inletSlot != live.inletSlot
-            || !stock.same(live.stock)
-            || !inlet.equals(live.inlet)) return false;
+        if (!deposit || live == null || !live.deposit || !sameInlet(live) || !stock.same(live.stock)) return false;
         for (int i = 0; i < 2; i++) if (!recipes[i].same(live.recipes[i])) return false;
         for (int slot = 0; slot < POCKET_SLOTS; slot++)
             if (!ItemStack.areItemStacksEqual(carried[slot], live.carried[slot])) return false;
@@ -237,7 +236,13 @@ final class MaterialList {
         return changes;
     }
 
-    // Reuse the regular stock page for all quantities except the carried count. No inventory slots on the wire.
+    // The stock page already carries the shared stack. Never send a second copy of its amount.
+    void writeRefill(PacketBuffer buf) {
+        buf.writeShort(pocket[0])
+            .writeByte(mode());
+        writePickup(buf);
+    }
+
     static MaterialList readRefill(FabricationPlan page, PacketBuffer buf) {
         if (!page.shared() || page.previousTotals == null || page.stock == null) return null;
         SupplyPlan target = new SupplyPlan(page.stock.destination);
@@ -251,11 +256,9 @@ final class MaterialList {
             page.lanes[1].withCycles(1));
         if (!result.includeInlet(page.slot(0), page.remaining(0, false))) return null;
         result.pocket[0] = buf.readUnsignedShort();
-        int enabled = buf.readUnsignedByte();
-        if (result.pocket[0] > POCKET_SLOTS * Math.min(64, result.recipes[0].feed.getMaxStackSize()) || enabled > 1
-            || enabled == 1 && !result.complete()) return null;
-        result.deposit = enabled == 1;
-        return result;
+        if (result.pocket[0] > POCKET_SLOTS * Math.min(64, result.recipes[0].feed.getMaxStackSize())) return null;
+        if (!result.readOffer(buf, buf.readUnsignedByte())) return null;
+        return result.pickup != null || result.transferCount() > 0 ? result : null;
     }
 
     // 0/1 retain the ordinary list. The smaller pickup can fit even when the full batch cannot.
@@ -287,16 +290,35 @@ final class MaterialList {
         stock.writeStock(buf);
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
+        writePickup(buf);
+    }
+
+    private void writePickup(PacketBuffer buf) {
         if (pickup != null) buf.writeByte(pickup.counts[0])
             .writeByte(pickup.counts[1]);
+    }
+
+    private boolean readOffer(PacketBuffer buf, int mode) {
+        int enabled = mode & ~(SWAP_FULL | SWAP_EXACT);
+        if (enabled > EXACT_ONLY || enabled < NO_ROOM && enabled != mode) return false;
+        if (enabled >= NO_ROOM) {
+            pickup = BatchPickup
+                .display(this, new int[] { buf.readUnsignedByte(), buf.readUnsignedByte() }, enabled == FULL);
+            if (pickup == null) return false;
+            exact = pickup.exactDisplay(stock, enabled != NO_ROOM);
+            if (enabled == EXACT_ONLY && exact == null) return false;
+            if ((mode & SWAP_FULL) != 0 && !pickup.showExchange(this)) return false;
+            if ((mode & SWAP_EXACT) != 0 && (exact == null || !exact.showExchange(this))) return false;
+        }
+        deposit = enabled == DEPOSIT;
+        if (deposit && !complete()) return false;
+        return true;
     }
 
     static MaterialList read(PacketBuffer buf, int dimension) {
         try {
             if (buf.readUnsignedByte() != TAG) return null;
             int mode = buf.readUnsignedByte();
-            int enabled = mode & ~(SWAP_FULL | SWAP_EXACT);
-            if (enabled > EXACT_ONLY || enabled < NO_ROOM && enabled != mode) return null;
             Pos start = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             Lane[] rows = new Lane[2];
             for (int i = 0; i < 2; i++) {
@@ -317,18 +339,7 @@ final class MaterialList {
                     || stock.required[i] > 64) return null;
             }
             if (result.shared() && result.pocket[1] != 0) return null;
-            if (enabled >= NO_ROOM) {
-                result.pickup = BatchPickup
-                    .display(result, new int[] { buf.readUnsignedByte(), buf.readUnsignedByte() }, enabled == FULL);
-                if (result.pickup == null) return null;
-                result.exact = result.pickup.exactDisplay(stock, enabled != NO_ROOM);
-                if (enabled == EXACT_ONLY && result.exact == null) return null;
-                if ((mode & SWAP_FULL) != 0 && !result.pickup.showExchange(result)) return null;
-                if ((mode & SWAP_EXACT) != 0 && (result.exact == null || !result.exact.showExchange(result)))
-                    return null;
-            }
-            result.deposit = enabled == DEPOSIT;
-            if (result.deposit && !result.complete()) return null;
+            if (!result.readOffer(buf, mode)) return null;
             return buf.isReadable() ? null : result;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;
