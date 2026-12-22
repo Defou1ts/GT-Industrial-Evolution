@@ -348,8 +348,10 @@ final class FabricationView {
                     }
                     return;
                 }
-                String title = list.staged() > 0 ? caption("gtie.batch.refill", list.staged(), list.total())
-                    : caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping");
+                String title = list.staged() == 0
+                    ? caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping")
+                    : list.shared() ? caption("gtie.batch.refill", list.staged(), list.total())
+                        : caption("gtie.batch.fromBag");
                 text(title, 8, 9, TEXT);
                 if (list.shared()) BatchReview.commonMaterial(list, 29);
                 BatchReview.materialsLine(list, 0, 29, selected());
@@ -383,6 +385,8 @@ final class FabricationView {
                     .size(292, 54)
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(recipe.feed)));
+                        if (list.pickup == null && !list.shared() && list.staged() > 0)
+                            t.addLine(IKey.lang("gtie.batch.pocket", list.pocket[row]));
                         if (review.next() != null && (!list.shared() || row == 0)) {
                             if (list.staged() > 0) t.addLine(IKey.lang("gtie.batch.inletStock", list.staged(row)));
                             t.addLine(IKey.lang("gtie.batch.pocket", review.next().pocket[row]));

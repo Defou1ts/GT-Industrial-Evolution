@@ -74,6 +74,10 @@ final class MaterialList {
         return staged[i];
     }
 
+    boolean needsPair() {
+        return stock.missing(0) > 0 && stock.missing(1) > 0;
+    }
+
     boolean oneFeedLeft() {
         return !shared() && ((staged[0] == 0) != (staged[1] == 0));
     }
@@ -288,7 +292,8 @@ final class MaterialList {
             if (result.pocket[i] > POCKET_SLOTS * Math.min(64, result.recipes[i].feed.getMaxStackSize())) return null;
         }
         if (!result.readOffer(buf, buf.readUnsignedByte())) return null;
-        return result.pickup != null || page.shared() && result.transferCount() > 0 ? result : null;
+        if (result.pickup != null) return result;
+        return (page.shared() || result.needsPair()) && result.transferCount() > 0 ? result : null;
     }
 
     // 0/1 retain the ordinary list. The smaller pickup can fit even when the full batch cannot.
@@ -379,7 +384,8 @@ final class MaterialList {
                 }
                 if (!result.oneFeedLeft()) return null;
             }
-            if (!result.readOffer(buf, mode & ~ONE_FEED) || partial && result.pickup == null) return null;
+            if (!result.readOffer(buf, mode & ~ONE_FEED)) return null;
+            if (partial && result.pickup == null && (!result.needsPair() || result.transferCount() == 0)) return null;
             return buf.isReadable() ? null : result;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;

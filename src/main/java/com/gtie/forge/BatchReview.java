@@ -208,12 +208,13 @@ final class BatchReview extends ParentWidget<BatchReview> {
             alignRight("0 EU", 295, y + 36, MUTED);
             return;
         }
-        String used = "× " + (list == null ? lane.feed.stackSize : list.quantity(i));
+        boolean refill = list != null && list.staged() > 0;
+        String used = "× " + (list == null ? lane.feed.stackSize : list.toDeposit(i));
         text(fit(name(lane.feed), 87 - Scada.width(used)), 204, y + 5, TEXT);
         alignRight(used, 295, y + 5, TEXT);
         if (list == null) text(tr("runs", lane.cycles), 204, y + 20, MUTED);
         else {
-            text(tr("pocket", list.pocket[i]), 204, y + 17, MUTED);
+            text(refill ? tr("inletStock", list.staged(i)) : tr("pocket", list.pocket[i]), 204, y + 17, MUTED);
             text(tr("bring", list.bring(i)), 204, y + 29, list.bring(i) > 0 ? WARN : GOOD);
         }
         String cost = Long.toString(list == null ? energy(lane) : list.energy(i));

@@ -1301,7 +1301,10 @@ final class GatherRouteSmoke {
             checkOneIngot(pos, chest, plate, wires, bend, draw);
             checkCommonMaterial(pos, chest, oldCopper, plate, wires, bend, draw);
             checkMixedExchange(pos, chest, bend, draw, oldCopper, wires);
-            for (int left = 0; left <= 2; left++) checkDepleted(pos, chest, bend, draw, oldCopper, wires, left);
+            for (int left = 0; left <= 2; left++) {
+                checkDepleted(pos, chest, bend, draw, oldCopper, wires, left, false);
+                checkDepleted(pos, chest, bend, draw, oldCopper, wires, left, true);
+            }
             checkRemaining(pos, chest, bend, draw, oldCopper, wires, root, preset);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
@@ -1772,8 +1775,60 @@ final class GatherRouteSmoke {
             .println("GTIE PASS: M1ap refill, one plus two, existing slot, edit, stale, rights, packet and replay");
     }
 
+    private void checkDeferred(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack steel, ItemStack[] bag,
+        int left, int empty, PacketBuffer buf) {
+        FabricationPair pickup = FabricationPair.bind(owner, pos, chest);
+        pickup.openingPreview();
+        MaterialList offer = pickup.materials();
+        require(
+            pickup.collect(offer, false) && !pickup.exchange(offer, false)
+                && count(north, null) == 0
+                && count(chest, copper) == left
+                && count(chest, steel) == (left == 0 ? 1 : 0),
+            "withdraw only");
+        int supply = left == 0 ? 33 : 31;
+        ItemStack payment = bag[supply];
+        for (int n = 0; n <= 5; n++) {
+            bag[supply] = n == 0 ? null : payment.copy();
+            FabricationPair source = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = source.openingPreview();
+            MaterialList bill = source.materials();
+            require(
+                bill != null && bill.pickup == null
+                    && bill.deposit == (n > 0)
+                    && bill.toDeposit(0) == (left == 0 ? 0 : 1)
+                    && bill.toDeposit(1) == 2 - left,
+                "deferred amounts");
+            buf.clear();
+            if (page == null) bill.write(buf);
+            else page.write(buf);
+            MaterialList decoded = page == null ? MaterialList.read(buf, owner.dimension)
+                : FabricationPlan.read(buf, owner.dimension).refill;
+            require(
+                decoded.pickup == null && decoded.deposit == (n > 0)
+                    && decoded.bring(left == 0 ? 1 : 0) == (n == 0 ? payment.stackSize : 0)
+                    && decoded.staged(1) == left,
+                "deferred display");
+            if (n == 1) bender.setOwnerUuid(UUID.randomUUID());
+            if (n == 2) chest.setInventorySlotContents(empty, GTUtility.copyAmount(1, steel));
+            if (n == 3) bag[supply].stackSize++;
+            if (n == 4) north.setInventorySlotContents(5, GTUtility.copyAmount(1, FabricationSmoke.input(1)));
+            require(source.deposit(bill) == (n == 5) && !source.deposit(bill), "deposit once " + n);
+            if (n == 5) break;
+            require(
+                count(chest, copper) == left && count(chest, steel) == (left == 0 ? 1 : 0) + (n == 2 ? 1 : 0)
+                    && count(owner.inventory, copper)
+                        == (left == 0 && n == 0 ? 0 : 2 - left + (left == 0 && n == 3 ? 1 : 0))
+                    && count(owner.inventory, steel) == (left == 0 || n == 0 ? 0 : n == 3 ? 2 : 1),
+                "deferred rejection");
+            bender.setOwnerUuid(owner.getUniqueID());
+            chest.setInventorySlotContents(empty, null);
+            north.setInventorySlotContents(5, null);
+        }
+    }
+
     private void checkDepleted(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
-        ItemStack copper, ItemStack wires, int left) {
+        ItemStack copper, ItemStack wires, int left, boolean later) {
         ItemStack steel = FabricationSmoke.input(0), plate = FabricationSmoke.output(0);
         ItemStack[] bag = owner.inventory.mainInventory;
         ItemStack[] before = bag.clone();
@@ -1802,7 +1857,8 @@ final class GatherRouteSmoke {
                 .copy();
             if (addSteel > 0) bag[31] = GTUtility.copyAmount(addSteel, steel);
             if (addCopper > 0) bag[33] = GTUtility.copyAmount(addCopper, copper);
-            for (int n = 0; n <= 4; n++) {
+            if (later) checkDeferred(pos, chest, copper, steel, bag, left, empty, buf);
+            else for (int n = 0; n <= 4; n++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
                 FabricationPlan page = source.openingPreview();
                 MaterialList list = source.materials();
@@ -1920,7 +1976,9 @@ final class GatherRouteSmoke {
             draw.setInventorySlotContents(draw.getInputSlot(), null);
             FabricationPair.clearTotals();
         }
-        System.out
+        if (later) System.out
+            .println("GTIE PASS: M1ax deferred, copper left " + left + ", pickup, denial, stale, deposit, reload");
+        else System.out
             .println("GTIE PASS: M1aw depleted, copper left " + left + ", rollback, rights, stale, packet, reload");
     }
 

@@ -158,7 +158,9 @@ final class FabricationPair {
             }
             // The shortfall for a finished batch only exists after the chosen withdrawal.
             if (result.pickup == null) {
-                if (partial && (!result.shared() || result.transferCount() == 0)) return null;
+                // A deferred mixed deposit belongs to a confirmed withdrawal. Leave one-product repeats alone.
+                if (partial && (result.transferCount() == 0 || !result.shared() && !(collected && result.needsPair())))
+                    return null;
                 result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
             }
             return result;
@@ -267,7 +269,7 @@ final class FabricationPair {
                     LastTotals last = RECENT.get(owner);
                     if (last != null) {
                         last.suggest(this, page);
-                        if (page.previousTotals != null && (page.shared() || !last.collected && last.made[0] > 0)
+                        if (page.previousTotals != null && (page.shared() || last.made[0] > 0)
                             && page.stock.topUp(page, page.previousTotals[0], page.previousTotals[1]) == null) {
                             page.refill = last.atInlet(this, candidate, true);
                             if (page.refill != null) repeatTargets = last;
@@ -288,9 +290,7 @@ final class FabricationPair {
                     }
                     // The surviving stack may itself support a different manual pair.
                     // Keep that page for Edit, but price the withdrawal against the actual last recipes.
-                    if (!last.collected && last.made[0] > 0
-                        && !last.bend.feed.isItemEqual(last.wire.feed)
-                        && soleInput() >= 0) {
+                    if (last.made[0] > 0 && !last.bend.feed.isItemEqual(last.wire.feed) && soleInput() >= 0) {
                         MaterialList offer = last.atInlet(this, candidate, true);
                         if (offer != null) {
                             repeatTargets = last;
