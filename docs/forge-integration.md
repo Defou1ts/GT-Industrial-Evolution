@@ -331,6 +331,24 @@ M1bt uses the same [two HV sections and saved 2 + 4 cycles](#splitting-a-saved-h
 
 The saved counts remain at 2 + 4. Remaining cycles describe the difference from the current proposal. There is no running queue. Recheck the next order before accepting. This shortcut needs two distinct compatible input stacks, enough for at least one complete cycle per receiving machine after counting stored materials. The [transfer time limits](#splitting-a-saved-hv-pair-by-stored-charge) still apply.
 
+### Supplying a saved pair directly at its own inlet
+
+M1bx lets you skip the upstream section when you already carry both intermediate products. You need the [LV Configuration Tool](#content-001a) and just [one powered HV square](#d00-experimental-hv-section), called C here. Leave the tool without a selected controller. Match client and server builds.
+
+1. Set the Bender selector to 2 and the Wiremill selector to 1. Both machines must automatically output to the same HV Chest Buffer. Leave room in its collector.
+2. Stage two steel plates and four single copper wires in the single inlet chest. Right-click the center of the lid with the tool. [Save one bending cycle and four drawing cycles](#reusing-a-pair-of-hv-recipes). Use the samples for the first order or remove them.
+3. For a repeat, carry the materials and use the tool on the empty inlet lid. With a smaller manual batch already possible, use a **side** of the chest for the refill. The center of the lid keeps the editor and the top edge still opens collection from adjacent buffers.
+4. Check the [direct refill](images/m1bx-after.png). Each left bar shows inputs in this chest against the saved quantity. The right column shows the expected outputs and costs. Existing inputs reduce what moves from your bag. [Missing supplies](images/m1bx-blocked.png) block the entire deposit. Bring the missing items and reopen.
+5. Approve the deposit. Both machines stay idle. Use the same tool slot and open the center of the same lid within 600 server ticks to [review and approve loading](images/m1bx-load.png). This suggestion lasts for one tool interaction. Later you can apply the saved preset manually. Collect one double steel plate and sixteen fine copper wires.
+
+The inlet may be empty or contain at most one plain stack per input. The two inputs must be different. Clear unrelated items or consolidate split chest stacks first. Matching bag stacks may be split. Reopen the review if the preset, matching inventory slots, permissions, machines or inlet change. The deposit never orders anything from ME.
+
+### Planning repeat batches from local supplies
+
+Choose **Batches** in the direct refill. M1by counts the items in the inlet and your bag once. The input that runs out first limits the number of complete orders. The bars compare available inputs to the requirement for **one more** batch. The right column and EU total cover only the complete batches. The calculation assumes separate approvals, output collection and power for each order. It does not reserve items, queue work or check future charging.
+
+With [19 plates and 117 wires](images/m1by-batches.png), nine batches would make nine double plates and 144 fine wires for 423,936 EU. One plate and 81 wires would remain. Bring one more steel plate for batch ten. With [only three wires](images/m1by-zero.png), even the first batch needs one more wire. Use **Back** to return to the unchanged one-batch review. Reopen to refresh the snapshot.
+
 ### Refilling a depleted HV inlet from inventory
 
 M1bu starts with [two adjacent HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) and no controller selected on the Configuration Tool. Match client and server builds. The refill uses the receiving section's saved request. It works without a previous order at the producer.

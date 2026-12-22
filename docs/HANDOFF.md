@@ -1562,16 +1562,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bv and M1bw · 22 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1bv-and-m1bw-hv-refill-and-power). M1bv (e753734, heading fixed on f7ab34d) [adds one ingot of each metal](images/m1bv-after.png) before a separate load. Repeat order 13 → 9 actions including 3 → 4 approvals for one double plate and sixteen fine wires. M1bw (6793b8d) showed a [one EU shortfall](images/m1bw-gap.png) before deposit. Predictions matched 61,056 and 55,680 EU.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new opening payload. No save change. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new opening payload. No save change. All six checks passed on 06c8e95 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51168707822) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51168724177) after a Thaumcraft timeout and Maven Central HTTP 429.
+
+## M1bx and M1by · 22 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1bx-and-m1by-direct-hv-inputs-and-repeat-batches). M1bx (a580095) [staged two plates and four wires at C](images/m1bx-after.png) from inventory, A idle. Repeat order 9 → 4 actions including 1 → 2 approvals. Same double plate and sixteen fine wires for 47,104 EU. M1by (57c0537) [projected nine batches](images/m1by-batches.png) and the missing plate for the tenth. No unattended orders.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new material display mode. No save change. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest checks](qa.md#d00-m1bv-and-m1bw-hv-refill-and-power) ran reduced RU Survival on 6793b8d at 20:59 UTC with supplied EU and staged items, 74 files restored. GTNH 2.9.0 + GTNL 0.2.7 dedicated on f7ab34d at 20:49 UTC with a fake owner, 137 passes and 479 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1bx-and-m1by-direct-hv-inputs-and-repeat-batches) on 57c0537 in reduced RU Survival at 21:56 UTC, saved bag inputs and supplied EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on a580095 at 21:46 UTC with a fake owner, 138 passes and 505 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events. Resume [S4](development-roadmap-2.0.md) with an authorized full client, backed-up save, sourced materials and power. Otherwise take M1bx under #15. Let the player supply a saved pair directly at C from carried plates and wires without running A. Count physical inputs at C, revalidate the preset and both inventories, require separate deposit and load approvals and preserve the buffer route. Check disk space first.
+Check both CI events. Resume [S4](development-roadmap-2.0.md) once the isolated full client has an authorized profile, backed-up save, sourced materials and power. Otherwise take M1bz under #15. Let the player choose several whole repetitions of the saved pair for a single load. Credit the inlet once and take only the remaining inputs from the bag. Respect GT stack, cycle and buffer limits. Preview the exact input, charge and output totals before separate deposit and load approvals. Keep the original preset. No unattended repetitions. Check disk space first.
 
 ## Batched QA queue
 
