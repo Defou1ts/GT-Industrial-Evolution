@@ -51,6 +51,10 @@ final class FabricationUI implements UIFactory<GuiData> {
         final FabricationPreset preset;
         final MaterialList materials;
 
+        MaterialList list() {
+            return page == null ? materials : page.refill;
+        }
+
         Display(EntityPlayer actor, FabricationPair source, FabricationPlan page, long revision) {
             this(
                 actor,
@@ -124,7 +128,7 @@ final class FabricationUI implements UIFactory<GuiData> {
     public boolean canInteractWith(EntityPlayer player, GuiData data) {
         if (!(data instanceof Display) || data.getPlayer() != player) return false;
         Display display = (Display) data;
-        if (display.materials != null)
+        if (display.list() != null)
             return data.isClient() || display.source != null && display.source.canViewMaterials(player);
         return display.page != null && (data.isClient() || display.source != null && display.source.valid(player));
     }
@@ -167,10 +171,10 @@ final class FabricationUI implements UIFactory<GuiData> {
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
         FabricationPlan page = display.page;
+        Deposit deposit = display.list() != null && display.list().deposit ? new Deposit(display) : null;
         if (display.materials != null) {
             ModularPanel panel = ModularPanel.defaultPanel("gtie_materials", 308, PAIR_HEIGHT);
             manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
-            Deposit deposit = display.materials.deposit ? new Deposit(display) : null;
             if (deposit != null) manager.syncValue("deposit", 0, deposit);
             if (data.isClient()) FabricationView.materials(panel, display.materials, deposit);
             return panel;
@@ -182,7 +186,8 @@ final class FabricationUI implements UIFactory<GuiData> {
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("exchange", 0, sync);
-        if (data.isClient()) FabricationView.populate(panel, display.page, display.preset, sync);
+        if (deposit != null) manager.syncValue("deposit", 0, deposit);
+        if (data.isClient()) FabricationView.populate(panel, display.page, display.preset, sync, deposit);
         return panel;
     }
 
@@ -259,8 +264,12 @@ final class FabricationUI implements UIFactory<GuiData> {
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
-            if (INSTANCE.canInteractWith(player, display) && display.source.deposit(display.materials)) {
-                ServerInteractionItem.tell(player, "gtie.batch.deposited", display.materials.total());
+            if (INSTANCE.canInteractWith(player, display) && display.source.deposit(display.list())) {
+                ServerInteractionItem.tell(
+                    player,
+                    "gtie.batch.deposited",
+                    display.list()
+                        .transferCount());
             } else ServerInteractionItem.tell(player, "gtie.pair.stale");
         }
 

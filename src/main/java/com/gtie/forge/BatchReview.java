@@ -151,8 +151,9 @@ final class BatchReview extends ParentWidget<BatchReview> {
         for (int i = 0; i < 2; i++) {
             int top = y + 49 + i * 32;
             drawRect(204, top, 91, 1, RULE);
-            text(tr(i == 0 ? "press" : "mill"), 204, top + 5, MUTED);
-            alignRight("× " + list.quantity(i), 295, top + 5, TEXT);
+            String share = "× " + list.quantity(i);
+            text(fit(tr(i == 0 ? "press" : "mill"), 87 - Scada.width(share)), 204, top + 5, MUTED);
+            alignRight(share, 295, top + 5, TEXT);
             if (list.cycles(i) == 0) text(tr("idle"), 204, top + 18, MUTED);
             else {
                 String cost = Long.toString(list.energy(i));

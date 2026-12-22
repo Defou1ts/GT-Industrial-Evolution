@@ -217,13 +217,35 @@ final class FabricationView {
                 .size(143, 19));
     }
 
-    static void populate(ModularPanel root, FabricationPlan plan, FabricationPreset preset, FabricationUI.Sync sync) {
+    static void populate(ModularPanel root, FabricationPlan plan, FabricationPreset preset, FabricationUI.Sync sync,
+        FabricationUI.Deposit deposit) {
         if (plan == null) {
             root.child(ButtonWidget.panelCloseButton());
             return;
         }
         root.background(new Rectangle().color(CANVAS));
-        if (plan.recalled) {
+        if (plan.refill != null) {
+            class Refill extends ParentWidget<Refill> {
+
+                boolean open = true;
+            }
+            Refill view = new Refill();
+            root.child(
+                view.pos(0, 0)
+                    .size(308, FabricationUI.PAIR_HEIGHT)
+                    .setEnabledIf(w -> view.open));
+            checklist(view, plan.refill, deposit, root);
+            view.child(button(() -> caption("gtie.batch.edit"), () -> view.open, () -> false, () -> {
+                view.open = false;
+                return true;
+            }).pos(198, 4)
+                .size(82, 18));
+            ParentWidget<?> other = new ParentWidget<>().pos(0, 0)
+                .size(308, FabricationUI.PAIR_HEIGHT)
+                .setEnabledIf(w -> !view.open);
+            root.child(other);
+            controls(other, plan, preset, sync);
+        } else if (plan.recalled) {
             BatchReview review = new BatchReview(plan, plan.supply.order(plan), false, sync);
             root.child(review.pos(0, 0));
             if (plan.regular != null) {
@@ -239,11 +261,19 @@ final class FabricationView {
 
     static void materials(ModularPanel root, MaterialList list, FabricationUI.Deposit deposit) {
         root.background(new Rectangle().color(CANVAS));
+        checklist(root, list, deposit, root);
+        root.child(ButtonWidget.panelCloseButton());
+    }
+
+    private static void checklist(ParentWidget<?> root, MaterialList list, FabricationUI.Deposit deposit,
+        ModularPanel panel) {
         class Checklist extends Widget<Checklist> {
 
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-                text(caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping"), 8, 9, TEXT);
+                String title = list.staged() > 0 ? caption("gtie.batch.refill", list.staged(), list.total())
+                    : caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping");
+                text(title, 8, 9, TEXT);
                 if (list.shared()) BatchReview.commonMaterial(list, 29);
                 BatchReview.materialsLine(list, 0, 29);
                 BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
@@ -275,15 +305,14 @@ final class FabricationView {
                     }));
         }
         if (deposit != null) root.child(
-            button(() -> caption("gtie.batch.deposit", list.total()), () -> true, () -> true, deposit::confirm)
+            button(() -> caption("gtie.batch.deposit", list.transferCount()), () -> true, () -> true, deposit::confirm)
                 .pos(8, 184)
                 .size(292, 21));
         else root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
-            root.closeIfOpen();
+            panel.closeIfOpen();
             return true;
         }).pos(8, 184)
             .size(292, 21));
-        root.child(ButtonWidget.panelCloseButton());
     }
 
     private static void controls(ParentWidget<?> root, FabricationPlan plan, FabricationPreset preset,

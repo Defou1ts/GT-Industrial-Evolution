@@ -49,11 +49,11 @@ final class FabricationPair {
     private MaterialList materials;
 
     MaterialList materials() {
-        return materials;
+        return stockPage != null ? stockPage.refill : materials;
     }
 
     boolean canViewMaterials(EntityPlayer actor) {
-        return materials != null && valid(actor) && supplyRoute.valid(actor);
+        return materials() != null && valid(actor) && supplyRoute.valid(actor);
     }
 
     // No world or player is retained by a session hint. Replacing any part invalidates the match.
@@ -109,10 +109,15 @@ final class FabricationPair {
                 && FabricationPreset.absent(section.owner);
         }
 
-        MaterialList atEmptyInlet(FabricationPair section, BufferRoute route) {
-            for (int i = 0; i < section.buffer.getSizeInventory(); i++)
-                if (section.buffer.getStackInSlot(i) != null) return null;
+        MaterialList atInlet(FabricationPair section, BufferRoute route, boolean partial) {
             if (!matches(section, route)) return null;
+            int slot = -1;
+            for (int i = 0; i < section.buffer.getSizeInventory(); i++) {
+                if (section.buffer.getStackInSlot(i) == null) continue;
+                if (!partial || slot >= 0) return null;
+                slot = i;
+            }
+            if (partial && slot < 0) return null;
             // Recheck one cycle per recipe using the confirmed samples. No synthetic source slots.
             Lane first = section.lane(0, bend.feed);
             Lane second = section.lane(1, wire.feed);
@@ -121,6 +126,7 @@ final class FabricationPair {
             if (stock == null) return null;
             System.arraycopy(goals, 0, stock.required, 0, 2);
             MaterialList result = MaterialList.count(section.owner, section.pos, stock, first, second);
+            if (partial && !result.includeInlet(slot, section.buffer.getStackInSlot(slot))) return null;
             result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
             return result;
         }
@@ -226,14 +232,21 @@ final class FabricationPair {
                     stockPage = page;
                     supplyRoute = candidate;
                     LastTotals last = RECENT.get(owner);
-                    if (last != null) last.suggest(this, page);
+                    if (last != null) {
+                        last.suggest(this, page);
+                        if (page.shared() && page.previousTotals != null
+                            && page.stock.topUp(page, page.previousTotals[0], page.previousTotals[1]) == null) {
+                            page.refill = last.atInlet(this, candidate, true);
+                            if (page.refill != null) repeatTargets = last;
+                        }
+                    }
                 } else if (page.oneAtATime()) page = null;
             }
             if (page == null || request == FabricationPreset.EMPTY && page.shared()) {
                 LastTotals last = RECENT.get(owner);
                 if (last != null) {
                     if (page == null) {
-                        materials = last.atEmptyInlet(this, candidate);
+                        materials = last.atInlet(this, candidate, false);
                         if (materials != null) {
                             repeatTargets = last;
                             supplyRoute = candidate;
@@ -606,12 +619,12 @@ final class FabricationPair {
     }
 
     boolean deposit(MaterialList shown) {
-        if (spent || shown == null || shown != materials) return false;
+        if (spent || shown == null || shown != materials()) return false;
         try {
             if (!shown.deposit || !canViewMaterials(owner) || RECENT.get(owner) != repeatTargets) return false;
             BaseMetaTileEntity host = outlet.host;
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
-            MaterialList updated = repeatTargets.atEmptyInlet(this, live);
+            MaterialList updated = repeatTargets.atInlet(this, live, shown.staged() > 0);
             return shown.matches(updated) && updated.move(owner.inventory, buffer);
         } catch (RuntimeException unavailable) {
             return false;

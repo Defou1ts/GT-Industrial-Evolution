@@ -1390,6 +1390,9 @@ final class GatherRouteSmoke {
                     && ItemStack
                         .areItemStacksEqual(draw.getStackInSlot(draw.getInputSlot()), GTUtility.copyAmount(2, copper)),
                 "common load once");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            checkRefill(pos, chest, copper, bend, draw, buf);
         } finally {
             buf.release();
             bag[31] = before;
@@ -1401,6 +1404,76 @@ final class GatherRouteSmoke {
         }
         System.out.println(
             "GTIE PASS: M1ao common material, combined need, limits, split bag, stale, access and separate approval");
+    }
+
+    private void checkRefill(Pos pos, TileEntityChest chest, ItemStack copper, MTEBasicMachine bend,
+        MTEBasicMachine draw, PacketBuffer buf) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        for (int n = 0; n <= 5; n++) {
+            chest.setInventorySlotContents(7, GTUtility.copyAmount(1, copper));
+            bag[33] = GTUtility.copyAmount(n == 0 ? 1 : 2, copper);
+            FabricationPair part = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = part.openingPreview();
+            MaterialList list = page.refill;
+            require(
+                page.oneAtATime() && list != null
+                    && list.staged() == 1
+                    && list.transferCount() == 2
+                    && list.deposit == (n != 0)
+                    && list.bring(0) == (n == 0 ? 1 : 0)
+                    && page.stock.topUp(page, 2, 3) == null
+                    && page.stock.topUp(page, 1, 2)
+                        .inputs() == 1,
+                "refill or edit " + n);
+            if (n == 1) {
+                buf.clear();
+                page.write(buf);
+                FabricationPlan decoded = FabricationPlan.read(buf, owner.dimension);
+                require(
+                    decoded != null && decoded.refill.deposit
+                        && decoded.refill.staged() == 1
+                        && decoded.refill.transferCount() == 2
+                        && decoded.refill.pocket[0] == 2,
+                    "refill message");
+                int length = buf.writerIndex();
+                buf.setIndex(0, length - 1);
+                require(FabricationPlan.read(buf, owner.dimension) == null, "short refill");
+                buf.setIndex(0, length);
+                buf.setShort(length - 3, 1);
+                require(FabricationPlan.read(buf, owner.dimension) == null, "incomplete refill marked ready");
+                buf.readerIndex(0);
+                buf.setShort(length - 3, 2);
+                buf.setByte(length - 1, 2);
+                require(FabricationPlan.read(buf, owner.dimension) == null, "unknown refill flag");
+                chest.setInventorySlotContents(7, GTUtility.copyAmount(2, copper));
+            }
+            if (n == 2) {
+                chest.setInventorySlotContents(8, chest.getStackInSlot(7));
+                chest.setInventorySlotContents(7, null);
+            }
+            if (n == 3) chest.setInventorySlotContents(
+                8,
+                FabricationSmoke.input(0)
+                    .copy());
+            if (n == 4) bender.setOwnerUuid(UUID.randomUUID());
+            require(part.deposit(list) == (n == 5) && !part.deposit(list), "refill once " + n);
+            require(
+                count(chest, copper) == (n == 5 ? 3 : n == 1 ? 2 : 1)
+                    && (n == 5 ? bag[33] == null && chest.getStackInSlot(7).stackSize == 3
+                        : bag[33].stackSize == (n == 0 ? 1 : 2))
+                    && bend.getStackInSlot(bend.getInputSlot()) == null
+                    && draw.getStackInSlot(draw.getInputSlot()) == null,
+                "refill balance " + n);
+            bender.setOwnerUuid(owner.getUniqueID());
+            chest.setInventorySlotContents(8, null);
+        }
+        FabricationPair fresh = FabricationPair.bind(owner, pos, chest);
+        FabricationPlan page = fresh.openingPreview();
+        require(
+            page.refill == null && fresh.confirm(page.stock.topUp(page, 2, 3)) && count(chest, null) == 0,
+            "fresh approval after refill");
+        System.out
+            .println("GTIE PASS: M1ap refill, one plus two, existing slot, edit, stale, rights, packet and replay");
     }
 
     private void checkRemaining(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,

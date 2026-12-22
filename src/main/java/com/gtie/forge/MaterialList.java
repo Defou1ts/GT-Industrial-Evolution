@@ -25,6 +25,27 @@ final class MaterialList {
     // Only the server fills this array. Keep exact slot balances out of the display packet.
     private final ItemStack[] carried = new ItemStack[POCKET_SLOTS];
     boolean deposit;
+    private int inletSlot = -1;
+    private int staged;
+
+    int staged() {
+        return staged;
+    }
+
+    int transferCount() {
+        return total() - staged;
+    }
+
+    // Only a short, plain stack shared by both recipes can be topped up in place.
+    boolean includeInlet(int slot, ItemStack existing) {
+        if (slot < 0 || !shared()
+            || !BendingRecipe.plain(existing)
+            || !existing.isItemEqual(recipes[0].feed)
+            || existing.stackSize >= total()) return false;
+        inletSlot = slot;
+        staged = existing.stackSize;
+        return true;
+    }
 
     private MaterialList(Pos inlet, SupplyPlan stock, Lane bend, Lane wire) {
         this.inlet = inlet;
@@ -69,7 +90,7 @@ final class MaterialList {
     }
 
     int bring(int i) {
-        return Math.max(0, inletAmount(i) - pocket[i]);
+        return Math.max(0, inletAmount(i) - (i == 0 ? staged : 0) - pocket[i]);
     }
 
     boolean exceedsStack() {
@@ -90,7 +111,7 @@ final class MaterialList {
     }
 
     boolean complete() {
-        return total() > 0 && !exceedsStack() && bring(0) == 0 && bring(1) == 0;
+        return transferCount() > 0 && !exceedsStack() && bring(0) == 0 && bring(1) == 0;
     }
 
     private ItemStack input(int i) {
@@ -121,8 +142,12 @@ final class MaterialList {
     }
 
     boolean matches(MaterialList live) {
-        if (!deposit || live == null || !live.deposit || !stock.same(live.stock) || !inlet.equals(live.inlet))
-            return false;
+        if (!deposit || live == null
+            || !live.deposit
+            || staged != live.staged
+            || inletSlot != live.inletSlot
+            || !stock.same(live.stock)
+            || !inlet.equals(live.inlet)) return false;
         for (int i = 0; i < 2; i++) if (!recipes[i].same(live.recipes[i])) return false;
         for (int slot = 0; slot < POCKET_SLOTS; slot++)
             if (!ItemStack.areItemStacksEqual(carried[slot], live.carried[slot])) return false;
@@ -133,7 +158,7 @@ final class MaterialList {
     boolean move(IInventory bag, IInventory chest) {
         if (!deposit || !complete()) return false;
         List<BufferRoute.Change> changes = new ArrayList<>();
-        int[] left = { inletAmount(0), inletAmount(1) };
+        int[] left = { inletAmount(0) - staged, inletAmount(1) };
         // Use main inventory before hotbar. Never touch the cursor, tools or tagged items.
         for (int n = 0; n < POCKET_SLOTS; n++) {
             int slot = (n + 9) % POCKET_SLOTS;
@@ -148,17 +173,44 @@ final class MaterialList {
             left[i] -= take;
             changes.add(new BufferRoute.Change(bag, slot, rest.stackSize == 0 ? null : rest));
         }
-        for (int i = 0; i < 2; i++) {
-            if (left[i] != 0 || chest.getStackInSlot(i) != null) return false;
+        if (left[0] != 0 || left[1] != 0) return false;
+        for (int i = 0; i < (shared() ? 1 : 2); i++) {
+            int slot = staged > 0 ? inletSlot : i;
+            ItemStack current = chest.getStackInSlot(slot);
+            if (staged == 0 ? current != null
+                : !BendingRecipe.plain(current) || current.stackSize != staged || !current.isItemEqual(recipes[0].feed))
+                return false;
             ItemStack stack = input(i);
             if (stack == null) continue;
-            if (stack.stackSize > chest.getInventoryStackLimit() || !chest.isItemValidForSlot(i, stack)) return false;
-            changes.add(new BufferRoute.Change(chest, i, stack));
+            if (stack.stackSize > chest.getInventoryStackLimit() || !chest.isItemValidForSlot(slot, stack))
+                return false;
+            changes.add(new BufferRoute.Change(chest, slot, stack));
         }
         return BufferRoute.applyChanges(() -> {
             bag.markDirty();
             chest.markDirty();
         }, changes.toArray(new BufferRoute.Change[0]));
+    }
+
+    // Reuse the regular stock page for all quantities except the carried count. No inventory slots on the wire.
+    static MaterialList readRefill(FabricationPlan page, PacketBuffer buf) {
+        if (!page.shared() || page.previousTotals == null || page.stock == null) return null;
+        SupplyPlan target = new SupplyPlan(page.stock.destination);
+        System.arraycopy(page.stock.held, 0, target.held, 0, 2);
+        System.arraycopy(page.stock.buffered, 0, target.buffered, 0, 2);
+        System.arraycopy(page.previousTotals, 0, target.required, 0, 2);
+        MaterialList result = new MaterialList(
+            page.pos,
+            target,
+            page.lanes[0].withCycles(1),
+            page.lanes[1].withCycles(1));
+        if (!result.includeInlet(page.slot(0), page.remaining(0, false))) return null;
+        result.pocket[0] = buf.readUnsignedShort();
+        int enabled = buf.readUnsignedByte();
+        if (result.pocket[0] > POCKET_SLOTS * Math.min(64, result.recipes[0].feed.getMaxStackSize()) || enabled > 1
+            || enabled == 1 && !result.complete()) return null;
+        result.deposit = enabled == 1;
+        return result;
     }
 
     void write(PacketBuffer buf) {
