@@ -58,14 +58,24 @@ final class MaterialList {
         return cycles(i) * recipes[i].feed.stackSize;
     }
 
+    boolean shared() {
+        return recipes[0].feed.isItemEqual(recipes[1].feed);
+    }
+
+    // Quantities belong to machines. A common material occupies just the first inlet and pocket entry.
+    private int inletAmount(int i) {
+        if (!shared()) return quantity(i);
+        return i == 0 ? total() : 0;
+    }
+
     int bring(int i) {
-        return Math.max(0, quantity(i) - pocket[i]);
+        return Math.max(0, inletAmount(i) - pocket[i]);
     }
 
     boolean exceedsStack() {
         for (int i = 0; i < 2; i++) {
             Lane recipe = recipes[i];
-            if (quantity(i) > Math.min(64, recipe.feed.getMaxStackSize())
+            if (inletAmount(i) > Math.min(64, recipe.feed.getMaxStackSize())
                 || cycles(i) * recipe.forecast.stackSize > Math.min(64, recipe.forecast.getMaxStackSize())) return true;
         }
         return false;
@@ -84,14 +94,21 @@ final class MaterialList {
     }
 
     private ItemStack input(int i) {
-        if (quantity(i) == 0) return null;
+        if (inletAmount(i) == 0) return null;
         ItemStack stack = recipes[i].feed.copy();
-        stack.stackSize = quantity(i);
+        stack.stackSize = inletAmount(i);
         return stack;
     }
 
     boolean fits(FabricationPair source) {
         if (!complete()) return false;
+        if (shared()) {
+            FabricationPlan pair = source.sharedRefill(input(0));
+            if (pair == null) return false;
+            for (int i = 0; i < 2; i++) if (!recipes[i].same(pair.lanes[i].withCycles(1))) return false;
+            FabricationPlan load = stock.order(pair);
+            return load != null && load.inputs() == total();
+        }
         FabricationPlan quote = cycles(0) == 0 ? source.delivery(1, 1, input(1))
             : cycles(1) == 0 ? source.delivery(0, 0, input(0)) : source.pairedDelivery(0, 1, input(0), input(1));
         if (quote == null) return false;
@@ -116,7 +133,7 @@ final class MaterialList {
     boolean move(IInventory bag, IInventory chest) {
         if (!deposit || !complete()) return false;
         List<BufferRoute.Change> changes = new ArrayList<>();
-        int[] left = { quantity(0), quantity(1) };
+        int[] left = { inletAmount(0), inletAmount(1) };
         // Use main inventory before hotbar. Never touch the cursor, tools or tagged items.
         for (int n = 0; n < POCKET_SLOTS; n++) {
             int slot = (n + 9) % POCKET_SLOTS;
@@ -175,7 +192,6 @@ final class MaterialList {
                     return null;
                 rows[i] = new Lane(0, feed, product, rate, ticks, null, null, 1);
             }
-            if (rows[0].feed.isItemEqual(rows[1].feed)) return null;
             SupplyPlan stock = SupplyPlan.readStock(buf, start, rows[0].forecast, rows[1].forecast);
             if (stock == null) return null;
             MaterialList result = new MaterialList(start, stock, rows[0], rows[1]);
@@ -186,6 +202,7 @@ final class MaterialList {
                     || stock.required[i] < 1
                     || stock.required[i] > 64) return null;
             }
+            if (result.shared() && result.pocket[1] != 0) return null;
             result.deposit = enabled == 1;
             if (result.deposit && !result.complete()) return null;
             return buf.isReadable() ? null : result;

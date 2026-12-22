@@ -104,8 +104,7 @@ final class FabricationPair {
         }
 
         private boolean matches(FabricationPair section, BufferRoute route) {
-            return !bend.feed.isItemEqual(wire.feed) && station.matches(section)
-                && route != null
+            return station.matches(section) && route != null
                 && recipient.get() == route.receivingChest()
                 && FabricationPreset.absent(section.owner);
         }
@@ -127,7 +126,7 @@ final class FabricationPair {
         }
 
         FabricationPlan fromRemaining(FabricationPair section, BufferRoute route) {
-            if (!matches(section, route)) return null;
+            if (bend.feed.isItemEqual(wire.feed) || !matches(section, route)) return null;
             int slot = section.soleInput();
             if (slot < 0) return null;
             ItemStack stack = section.buffer.getStackInSlot(slot);
@@ -285,7 +284,16 @@ final class FabricationPair {
     private FabricationPlan independentChoices() {
         int source = soleInput();
         if (source < 0) return null;
-        ItemStack input = buffer.getStackInSlot(source);
+        return independentChoices(source, buffer.getStackInSlot(source));
+    }
+
+    // Mirror the choice offered on reopening, including one ingot for a single uncovered product.
+    FabricationPlan sharedRefill(ItemStack input) {
+        FabricationPlan pair = sharedDelivery(0, input);
+        return pair == null ? independentChoices(0, input) : pair;
+    }
+
+    private FabricationPlan independentChoices(int source, ItemStack input) {
         FabricationPlan choices = new FabricationPlan(pos);
         for (int i = 0; i < 2; i++) {
             FabricationPlan quote = delivery(i, source, input);

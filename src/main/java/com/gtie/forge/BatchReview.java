@@ -141,6 +141,26 @@ final class BatchReview extends ParentWidget<BatchReview> {
         supplyLine(recipe.forecast, i, y, recipe, list.stock, list);
     }
 
+    static void commonMaterial(MaterialList list, int y) {
+        drawRect(199, y, 101, ROW_HEIGHT + 54, SURFACE);
+        String amount = "× " + list.total();
+        text(fit(name(list.recipes[0].feed), 87 - Scada.width(amount)), 204, y + 5, TEXT);
+        alignRight(amount, 295, y + 5, TEXT);
+        text(tr("pocket", list.pocket[0]), 204, y + 20, MUTED);
+        text(tr("bring", list.bring(0)), 204, y + 34, list.bring(0) > 0 ? WARN : GOOD);
+        for (int i = 0; i < 2; i++) {
+            int top = y + 49 + i * 32;
+            drawRect(204, top, 91, 1, RULE);
+            text(tr(i == 0 ? "press" : "mill"), 204, top + 5, MUTED);
+            alignRight("× " + list.quantity(i), 295, top + 5, TEXT);
+            if (list.cycles(i) == 0) text(tr("idle"), 204, top + 18, MUTED);
+            else {
+                String cost = Long.toString(list.energy(i));
+                alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, top + 18, TEXT);
+            }
+        }
+    }
+
     private static void supplyLine(ItemStack product, int i, int y, Lane lane, SupplyPlan supply, MaterialList list) {
         int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
         int missing = supply.missing(i);
@@ -150,18 +170,26 @@ final class BatchReview extends ParentWidget<BatchReview> {
         drawRect(9, y + 15, 182, 4, RULE);
         drawRect(9, y + 15, 182 * Math.min(stock, need) / need, 4, ACTION);
         text(tr("stock", supply.buffered[i], supply.held[i]), 9, y + 24, MUTED);
+        boolean common = list != null && list.shared();
+        drawRect(8, y + 56, common ? 183 : 292, 1, RULE);
+        if (missing == 0) text(tr("enough"), 9, y + 40, GOOD);
+        else {
+            int made = lane.forecast.stackSize * (list == null ? 1 : list.cycles(i));
+            text(tr("short", missing), 9, y + 40, WARN);
+            alignRight(
+                tr("make", made) + (made > missing ? " (+" + (made - missing) + ")" : ""),
+                191,
+                y + 40,
+                INCOMING);
+        }
+        if (common) return;
         drawRect(199, y, 101, 54, SURFACE);
-        drawRect(8, y + 56, 292, 1, RULE);
         if (missing == 0) {
-            text(tr("enough"), 9, y + 40, GOOD);
             text(tr(i == 0 ? "press" : "mill"), 204, y + 5, TEXT);
             text(tr("idle"), 204, y + 20, MUTED);
             alignRight("0 EU", 295, y + 36, MUTED);
             return;
         }
-        int made = lane.forecast.stackSize * (list == null ? 1 : list.cycles(i));
-        text(tr("short", missing), 9, y + 40, WARN);
-        alignRight(tr("make", made) + (made > missing ? " (+" + (made - missing) + ")" : ""), 191, y + 40, INCOMING);
         String used = "× " + (list == null ? lane.feed.stackSize : list.quantity(i));
         text(fit(name(lane.feed), 87 - Scada.width(used)), 204, y + 5, TEXT);
         alignRight(used, 295, y + 5, TEXT);

@@ -1299,6 +1299,7 @@ final class GatherRouteSmoke {
             }
             checkRepeat(pos, chest, steel, wires, root, preset);
             checkOneIngot(pos, chest, plate, wires, bend, draw);
+            checkCommonMaterial(pos, chest, oldCopper, plate, wires, bend, draw);
             checkRemaining(pos, chest, bend, draw, oldCopper, wires, root, preset);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
@@ -1308,6 +1309,98 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(0, oldPlate);
         }
         System.out.println("GTIE PASS: M1ai totals 3/4 and 1/3, two feeds, stale, denied, preset, packet and replay");
+    }
+
+    private void checkCommonMaterial(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,
+        MTEBasicMachine bend, MTEBasicMachine draw) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        ItemStack before = bag[31], extra = bag[33];
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            inlet.setInventorySlotContents(0, plate.copy());
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
+            FabricationPair first = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = first.openingPreview();
+            require(first.confirm(page.stock.topUp(page, 2, 3)) && count(chest, null) == 0, "remember common ingots");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            bag[31] = GTUtility.copyAmount(2, copper);
+            FabricationPair shortBag = FabricationPair.bind(owner, pos, chest);
+            require(shortBag.openingPreview() == null, "common list only");
+            MaterialList list = shortBag.materials();
+            require(
+                list.shared() && list.total() == 3
+                    && list.quantity(0) == 1
+                    && list.quantity(1) == 2
+                    && list.pocket[0] == 2
+                    && list.pocket[1] == 0
+                    && list.bring(0) == 1
+                    && !list.deposit
+                    && !shortBag.deposit(list)
+                    && bag[31].stackSize == 2,
+                "two ingots cannot fund three");
+            list.write(buf);
+            MaterialList decoded = MaterialList.read(buf, owner.dimension);
+            require(decoded != null && decoded.shared() && decoded.bring(0) == 1, "common snapshot");
+            buf.setShort(buf.writerIndex() - 3, 2);
+            buf.readerIndex(0);
+            require(MaterialList.read(buf, owner.dimension) == null, "duplicate pocket");
+            // Even if each individual lane fits, one physical stack cannot carry 65 ingots.
+            list.stock.required[0] = 64;
+            require(list.exceedsStack() && list.total() == 65, "joint slot limit");
+            list.stock.required[0] = 2;
+            bag[33] = GTUtility.copyAmount(3, copper);
+            for (int test = 0; test < 6; test++) {
+                if (test == 2) north.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+                if (test == 3) north.setInventorySlotContents(0, GTUtility.copyAmount(4, wires));
+                FabricationPair empty = FabricationPair.bind(owner, pos, chest);
+                require(empty.openingPreview() == null && empty.materials().deposit, "common offer " + test);
+                MaterialList offered = empty.materials();
+                int needed = test == 2 ? 2 : test == 3 ? 1 : 3;
+                require(offered.total() == needed && offered.bring(0) == 0, "covered products " + test);
+                if (test == 0) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 1) bag[33].stackSize--;
+                if (test >= 2 && test <= 4) north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+                require(empty.deposit(offered) == (test == 5) && !empty.deposit(offered), "common recheck " + test);
+                require(
+                    bend.getStackInSlot(bend.getInputSlot()) == null
+                        && draw.getStackInSlot(draw.getInputSlot()) == null,
+                    "no implicit load");
+                bender.setOwnerUuid(owner.getUniqueID());
+                if (test == 1) bag[33].stackSize++;
+                north.setInventorySlotContents(0, null);
+                if (test < 5) require(
+                    count(chest, null) == 0 && bag[31].stackSize == 2 && bag[33].stackSize == 3,
+                    "common no debit");
+            }
+            require(
+                bag[31] == null && bag[33].stackSize == 2
+                    && count(chest, null) == 3
+                    && ItemStack.areItemStacksEqual(chest.getStackInSlot(0), GTUtility.copyAmount(3, copper)),
+                "one stack from split bag");
+            FabricationPair fresh = FabricationPair.bind(owner, pos, chest);
+            page = fresh.openingPreview();
+            FabricationPlan load = page.stock.topUp(page, page.previousTotals[0], page.previousTotals[1]);
+            require(
+                fresh.confirm(load) && !fresh.confirm(load)
+                    && count(chest, null) == 0
+                    && ItemStack
+                        .areItemStacksEqual(bend.getStackInSlot(bend.getInputSlot()), GTUtility.copyAmount(1, copper))
+                    && ItemStack
+                        .areItemStacksEqual(draw.getStackInSlot(draw.getInputSlot()), GTUtility.copyAmount(2, copper)),
+                "common load once");
+        } finally {
+            buf.release();
+            bag[31] = before;
+            bag[33] = extra;
+            bender.setOwnerUuid(owner.getUniqueID());
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            FabricationPair.clearTotals();
+        }
+        System.out.println(
+            "GTIE PASS: M1ao common material, combined need, limits, split bag, stale, access and separate approval");
     }
 
     private void checkRemaining(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,

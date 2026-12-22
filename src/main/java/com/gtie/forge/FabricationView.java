@@ -243,7 +243,8 @@ final class FabricationView {
 
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-                text(caption("gtie.batch.shopping"), 8, 9, TEXT);
+                text(caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping"), 8, 9, TEXT);
+                if (list.shared()) BatchReview.commonMaterial(list, 29);
                 BatchReview.materialsLine(list, 0, 29);
                 BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
                 boolean enough = list.cycles(0) + list.cycles(1) == 0;

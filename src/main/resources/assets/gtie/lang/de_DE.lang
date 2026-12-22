@@ -137,6 +137,7 @@ gtie.pair.setup=Erste zwei Stapel, Schaltungen, Besitz und Leerlauf prüfen. Bei
 gtie.pair.transferred=Nach Übergabe  ·  Fach %s  ·  %s Stück für beide Maschinen
 gtie.pair.shared=HV   /   Fach %s   ·   %s Stück für beide Maschinen
 gtie.batch.needBoth=Für beide Maschinen Material nachlegen.
+gtie.batch.commonMaterial=Leerer HV-Eingang · Gemeinsamer Rohstoff
 gtie.batch.shopping=Leerer HV-Eingang · Rohstoffe für letzte Ziele
 gtie.batch.pocket=Dabei  %s
 gtie.batch.bring=Holen  %s

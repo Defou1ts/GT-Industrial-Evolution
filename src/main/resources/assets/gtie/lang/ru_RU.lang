@@ -137,6 +137,7 @@ gtie.pair.setup=Проверьте первые две стопки, схемы,
 gtie.pair.transferred=После переноса  ·  ячейка %s  ·  %s шт. на оба станка
 gtie.pair.shared=HV   /   Общая ячейка %s   ·   %s шт. на оба станка
 gtie.batch.needBoth=Для двух станков добавьте сырьё.
+gtie.batch.commonMaterial=Пустой вход HV · Общее сырьё
 gtie.batch.shopping=Пустой вход HV · Сырьё для прошлых целей
 gtie.batch.pocket=С собой  %s
 gtie.batch.bring=Добрать  %s
