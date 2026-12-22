@@ -145,27 +145,32 @@ final class BatchReview extends ParentWidget<BatchReview> {
             Pos dest = route.supply.destination;
             source = tr("destination", dest.x, dest.y, dest.z);
         }
+        String summary = lane < 0 ? tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles)
+            : tr("single", order.slot(lane) + 1, order.lanes[lane].cycles);
         if (order.shared()) {
             // Each lane consumes part of one physical stack. Report its remainder exactly once.
             String rest = tr("remaining", order.remaining(0, false).stackSize - order.inputs());
             // The stock rows already show cycles. Keep the entire receiving address on its own line.
-            if (route.splitSupply()) text(rest, 8, 169, GOOD);
+            if (route.splitSupply()) summary = rest;
             else {
                 alignRight(rest, 298, 155, GOOD);
                 source = fit(source, 284 - Scada.width(rest));
             }
         }
         text(source, 8, 155 - offset, MUTED);
-        String cycles = lane < 0 ? tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles)
-            : tr("single", order.slot(lane) + 1, order.lanes[lane].cycles);
-        if (!route.splitSupply()) text(cycles, 8, 169 - offset, TEXT);
+        String cost = (energy(order.lanes[0]) + energy(order.lanes[1])) + " EU";
+        text(summary, 8, 169 - offset, route.splitSupply() ? GOOD : TEXT);
+        alignRight(cost, 298, 169 - offset, TEXT);
         if (processing != null) {
             BatchPower.Sample second = power.receiver();
             boolean ready = second != null && processing.coveredBy(second);
             String status = second == null ? "unknown" : ready ? "enough" : "low";
-            text("2 · " + I18n.format("gtie.power." + status), 92, 169, second == null ? MUTED : ready ? GOOD : WARN);
+            String state = " · " + I18n.format("gtie.power." + status);
+            String label = I18n.format("gtie.timing.process") + state;
+            int left = 8 + Scada.width(summary), space = 298 - Scada.width(cost) - left;
+            if (Scada.width(label) + 10 > space) label = "2" + state;
+            text(label, left + (space - Scada.width(label)) / 2, 169, second == null ? MUTED : ready ? GOOD : WARN);
         }
-        alignRight((energy(order.lanes[0]) + energy(order.lanes[1])) + " EU", 298, 169 - offset, TEXT);
     }
 
     private int rowY(int lane) {
