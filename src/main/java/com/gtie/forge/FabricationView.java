@@ -343,21 +343,24 @@ final class FabricationView {
                 drawRect(8, y - 3, 292, 1, RULE);
                 text(caption("gtie.batch." + name), 9, y + 4, TEXT);
                 alignRight(caption(key), 160, y + 4, color);
+                String energy = row.stored + " EU";
+                int split = Math.min(166, 290 - Scada.width(energy));
+                int bar = split - 15;
                 long value = row.startEU > 0 ? row.stored : row.progress;
                 int limit = row.startEU > 0 ? row.startEU : row.duration;
                 if (limit > 0) {
                     String counts = value + " / " + limit;
                     String label = counts + (row.startEU > 0 ? " EU" : " " + caption("gtie.line.ticks"));
                     text(Scada.width(label) <= 151 ? label : counts, 9, y + 18, TEXT);
-                    drawRect(9, y + 32, 151, 4, RULE);
-                    drawRect(9, y + 32, (int) (151L * value / limit), 4, color);
+                    drawRect(9, y + 32, bar, 4, RULE);
+                    drawRect(9, y + 32, (int) (bar * value / limit), 4, color);
                 }
-                drawRect(166, y, 134, 41, SURFACE);
-                text(caption("gtie.line.input"), 171, y + 4, MUTED);
+                drawRect(split, y, 300 - split, 41, SURFACE);
+                text(caption("gtie.line.input"), split + 5, y + 4, MUTED);
                 alignRight(Integer.toString(row.input), 295, y + 4, TEXT);
-                text(caption("gtie.line.outlet"), 171, y + 16, MUTED);
+                text(caption("gtie.line.outlet"), split + 5, y + 16, MUTED);
                 alignRight(Integer.toString(row.output), 295, y + 16, TEXT);
-                alignRight(row.stored + " EU", 295, y + 28, INCOMING);
+                alignRight(energy, 295, y + 28, INCOMING);
                 text(caption(key + ".hint"), 9, y + 47, TEXT);
             }
         }
