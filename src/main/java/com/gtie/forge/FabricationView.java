@@ -153,7 +153,7 @@ final class FabricationView {
             // A reviewed selection has exact cycles but no display targets. Only a fresh quote uses defaults.
             int cycles = order == route ? route.initialCycles(lane) : order.lanes[lane].cycles;
             fields[lane] = quantity(lane, false, Integer.toString(cycles));
-            int target = route.target(lane);
+            int target = order == route && route.supply != null ? 0 : route.target(lane);
             targets[lane] = quantity(lane, true, target == 0 ? "" : Integer.toString(target));
             panel.child(
                 fields[lane].pos(50, y)
@@ -780,12 +780,20 @@ final class FabricationView {
                 : route.supply != null ? route.supply.order(route)
                     : route
                         .select(route.lanes[0].cyclesFor(route.target(0)), route.lanes[1].cyclesFor(route.target(1)));
-            BatchReview review = new BatchReview(route, order, route != plan, sync);
-            root.child(review.pos(0, 0));
-            if (single && route.supply != null) return;
             panel = new ParentWidget<>().pos(0, 0)
-                .size(308, single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT)
-                .setEnabledIf(w -> !review.open);
+                .size(308, single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT);
+            if (order == null) {
+                // There is no full order to approve. Keep an independent manual editor with no impossible targets.
+                ShortSupplyView shortage = new ShortSupplyView(route, sync);
+                root.child(shortage.pos(0, 0));
+                panel.setEnabledIf(w -> !shortage.open);
+                order = route;
+            } else {
+                BatchReview review = new BatchReview(route, order, route != plan, sync);
+                root.child(review.pos(0, 0));
+                if (single && route.supply != null) return;
+                panel.setEnabledIf(w -> !review.open);
+            }
             root.child(panel);
             // The separate manual editor still controls both machines. Start the covered lane at one cycle.
             if (!single && order.single >= 0) order = route.shared() ? route.select(1, 1)

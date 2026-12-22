@@ -1161,6 +1161,74 @@ final class GatherRouteSmoke {
         }
     }
 
+    // The receiver needs one bend and three draws. A single copper ingot can only supply two draws.
+    private void checkShortSupply(Pos pos, TileEntityChest chest, BaseMetaTileEntity draw, ItemStack wires) {
+        ItemStack copper = chest.getStackInSlot(0);
+        long first = plateMachine.getStoredEU(), second = draw.getStoredEU(), third = bender.getStoredEU(),
+            fourth = mill.getStoredEU();
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int test = 0; test < 5; test++) {
+                chest.setInventorySlotContents(0, GTUtility.copyAmount(1, copper));
+                require(
+                    plateMachine.setStoredEU(5376) && draw.setStoredEU(4096)
+                        && bender.setStoredEU(21504)
+                        && mill.setStoredEU(19200),
+                    "limited input charge");
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                FabricationPlan route = page.goalRoute();
+                require(
+                    route != null && route.slot(1) == 0
+                        && route.supply.order(route) == null
+                        && route.supply.requiredFeed(route, 0) == 1
+                        && route.supply.requiredFeed(route, 1) == 2,
+                    "full quote cannot be loaded");
+                packet.clear();
+                page.write(packet);
+                FabricationPlan copy = FabricationPlan.read(packet, owner.dimension);
+                require(copy != null && !packet.isReadable(), "short material display");
+                FabricationPlan client = copy.goalRoute();
+                FabricationPlan smaller = client.supply.fit(client, source.power(owner), source.receiverPower(owner));
+                require(
+                    smaller != null && smaller.inputs() == 2
+                        && smaller.supply.processing.bends == 1
+                        && smaller.supply.processing.draws == 2
+                        && smaller.supply.missing(0) == 1
+                        && smaller.supply.missing(1) == 2,
+                    "short material preview");
+                packet.clear();
+                packet.writeLong(17)
+                    .writeByte(1)
+                    .writeByte(2);
+                FabricationUI.Command command = FabricationUI.Command.read(page, FabricationUI.PORTION, 17, packet);
+                require(command != null && command.order.same(smaller), "server rebuilds short load");
+                if (test == 0) chest.setInventorySlotContents(0, null);
+                if (test == 1) chest.setInventorySlotContents(0, copper.copy());
+                if (test == 2) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 3) mill.setStoredEU(12799);
+                if (test == 4) bender.setOwnerUuid(UUID.randomUUID());
+                int held = count(chest, null), buffered = count(north, null);
+                require(
+                    !source.submit(command.order, false, true) && !source.submit(command.order, false, true)
+                        && count(chest, null) == held
+                        && count(north, null) == buffered,
+                    "reject changed short order and replay " + test);
+                inlet.setInventorySlotContents(0, null);
+            }
+            System.out.println("GTIE PASS: M1bt stock-limited pair, reverse slots, changed inputs, rights and EU");
+        } finally {
+            packet.release();
+            chest.setInventorySlotContents(0, copper);
+            inlet.setInventorySlotContents(0, null);
+            bender.setOwnerUuid(owner.getUniqueID());
+            plateMachine.setStoredEU(first);
+            draw.setStoredEU(second);
+            bender.setStoredEU(third);
+            mill.setStoredEU(fourth);
+        }
+    }
+
     private void checkPortion(Pos pos, TileEntityChest chest, BaseMetaTileEntity draw, ItemStack wires) {
         long first = plateMachine.getStoredEU(), second = draw.getStoredEU(), third = bender.getStoredEU(),
             fourth = mill.getStoredEU();
@@ -1289,6 +1357,7 @@ final class GatherRouteSmoke {
             checkSingleInput(pos, chest, a, b, wires);
             checkTopUp(pos, chest, a, b, wires);
             checkPortion(pos, chest, draw, wires);
+            checkShortSupply(pos, chest, draw, wires);
             for (int test = 0; test < 7; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
                 FabricationPlan page = source.openingPreview();

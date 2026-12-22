@@ -256,6 +256,8 @@ public final class AssetTest {
                     || key.equals("gtie.pair.transferred")
                     || key.equals("gtie.pair.shared")
                     || key.equals("gtie.timing.stack")
+                    || key.equals("gtie.short.full")
+                    || key.equals("gtie.short.funded")
                     || key.equals("gtie.portion.run")
                     || key.equals("gtie.portion.left")
                     || key.equals("gtie.split.confirm")

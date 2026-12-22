@@ -86,7 +86,7 @@ final class PortionReview extends ParentWidget<PortionReview> {
         boolean unknown = first == null || second == null;
         if (load == null) {
             FabricationPlan full = route.supply.order(route);
-            boolean enough = !unknown && first.covers(full) && job.coveredBy(second);
+            boolean enough = full != null && !unknown && first.covers(full) && job.coveredBy(second);
             text(
                 tr(unknown ? "charge.offline" : enough ? "charge.all" : "portion.blocked"),
                 8,

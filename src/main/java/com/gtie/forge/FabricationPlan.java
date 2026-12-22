@@ -518,8 +518,7 @@ final class FabricationPlan {
             } else if (topUp || supply) {
                 FabricationPlan route = tag == REVERSE_SUPPLY || tag == REVERSE_TOP_UP ? plan.alternate : plan;
                 if (recalled) route.recalled = true;
-                if (!SupplyPlan.read(buf, route, topUp, active)) return null;
-                route.supply.processing = processing;
+                if (!SupplyPlan.read(buf, route, topUp, active, processing)) return null;
                 if (recalled && !route.readRegular(buf)) return null;
             } else if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
                 FabricationPlan route = tag == REVERSE_GOALS ? plan.alternate : plan;

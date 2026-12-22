@@ -1,0 +1,109 @@
+package com.gtie.forge;
+
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+import static com.gtie.forge.Scada.*;
+
+import net.minecraft.client.resources.I18n;
+
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.Widget;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** Show why the saved pair cannot be supplied. Only the separate review can submit a smaller load. */
+@SideOnly(Side.CLIENT)
+final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
+
+    private final FabricationPlan route;
+    private final BatchPower power;
+    private final PortionReview review;
+    private final int[] available = new int[2], needed = new int[2];
+    private BatchPower.Sample producer, receiver;
+    private StageWork possible;
+    boolean open = true;
+
+    ShortSupplyView(FabricationPlan route, FabricationUI.Sync sync) {
+        this.route = route;
+        power = sync.power;
+        size(308, FabricationUI.PAIR_HEIGHT);
+        setEnabledIf(w -> open);
+        review = new PortionReview(route, sync);
+        child(review.pos(0, 0));
+        for (int i = 0; i < 2; i++) {
+            int index = i;
+            available[i] = route.remaining(i, false).stackSize;
+            needed[i] = route.supply.requiredFeed(route, i);
+            child(
+                new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
+                    .size(292, 54)
+                    .setEnabledIf(w -> !review.open)
+                    .tooltipDynamic(t -> {
+                        t.addLine(IKey.str(BatchReview.name(route.lanes[index].feed)));
+                        t.addLine(IKey.str(BatchReview.name(route.lanes[index].forecast)));
+                    }));
+        }
+        // Keep the entry point away from the approval hitbox, including double clicks.
+        child(
+            button(() -> tr("short.review"), this::canReview, () -> true, review::preview).pos(174, 4)
+                .size(106, 18)
+                .setEnabledIf(w -> !review.open));
+        child(button(() -> tr("batch.edit"), () -> open && !review.open, () -> false, () -> {
+            open = false;
+            return true;
+        }).pos(232, 184)
+            .size(68, 21)
+            .setEnabledIf(w -> !review.open));
+    }
+
+    private static String tr(String key, Object... args) {
+        return I18n.format("gtie." + key, args);
+    }
+
+    private boolean canReview() {
+        if (!open || review.open) return false;
+        BatchPower.Sample first = power.current(), second = power.receiver();
+        if (producer != first || receiver != second) {
+            producer = first;
+            receiver = second;
+            FabricationPlan load = route.supply.fit(route, first, second);
+            possible = load == null ? null : load.supply.processing;
+        }
+        return possible != null;
+    }
+
+    @Override
+    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        if (!open || review.open) return;
+        drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
+        text(tr("short.title"), 8, 9, TEXT);
+        drawRect(8, 25, 292, 1, RULE);
+        for (int i = 0; i < 2; i++) {
+            int y = 29 + i * FabricationUI.ROW_HEIGHT;
+            String ratio = available[i] + " / " + needed[i];
+            int gap = Math.max(0, needed[i] - available[i]);
+            text(fit(BatchReview.name(route.lanes[i].feed), 177 - Scada.width(ratio)), 9, y + 3, TEXT);
+            alignRight(ratio, 191, y + 3, TEXT);
+            drawRect(9, y + 15, 182, 3, RULE);
+            int fill = gap == 0 ? 182 : 182 * available[i] / needed[i];
+            drawRect(9, y + 15, fill, 3, ACTION);
+            text(gap == 0 ? tr("batch.enough") : tr("batch.short", gap), 9, y + 25, gap == 0 ? GOOD : WARN);
+            text(tr("batch.stock", route.supply.buffered[i], route.supply.held[i]), 9, y + 41, MUTED);
+            drawRect(199, y, 101, 54, SURFACE);
+            text(fit(BatchReview.name(route.lanes[i].forecast), 91), 204, y + 5, TEXT);
+            text(tr("short.target"), 204, y + 21, MUTED);
+            alignRight(Integer.toString(route.supply.required[i]), 295, y + 21, TEXT);
+            text(tr("short.need"), 204, y + 39, MUTED);
+            alignRight(Integer.toString(route.supply.missing(i)), 295, y + 39, INCOMING);
+            drawRect(8, y + 56, 292, 1, RULE);
+        }
+        StageWork job = route.supply.processing;
+        text(tr("short.full", job.bends, job.draws), 8, 155, MUTED);
+        if (canReview()) text(tr("short.funded", possible.bends, possible.draws), 8, 169, GOOD);
+        else text(tr(producer == null || receiver == null ? "charge.offline" : "short.power"), 8, 169, WARN);
+        text(tr("short.restore"), 8, 190, MUTED);
+    }
+}

@@ -87,9 +87,40 @@ final class SupplyPlan {
             transfer += Math.max(0, required[i] - held[i]);
         }
         // Recalled stock totals load A only. There is no combined transfer into C.
-        if ((!route.recalled && transfer > 64) || order(route) == null) return false;
+        if (!route.recalled && transfer > 64) return false;
+        if (order(route) == null && !canSplitByStock(route)) return false;
         route.supply = this;
         return true;
+    }
+
+    // Price the full deficit, even when it exceeds the current lane. Keep this estimate separate from the actual load.
+    static int requiredFeed(int missing, int inputPerCycle, int outputPerCycle) {
+        return missing == 0 ? 0 : (1 + (missing - 1) / outputPerCycle) * inputPerCycle;
+    }
+
+    int requiredFeed(FabricationPlan route, int i) {
+        FabricationPlan.Lane lane = route.lanes[i];
+        return requiredFeed(missing(i), lane.feed.stackSize / lane.cycles, lane.forecast.stackSize / lane.cycles);
+    }
+
+    private int receiverCycles(int i) {
+        return (i == 0) != processing.reversed ? processing.bends : processing.draws;
+    }
+
+    private int possible(int i, int production) {
+        return (held[i] + buffered[i] + production) * receiverCycles(i) / required[i];
+    }
+
+    // Admit only an actual raw material shortage. A blocked output alone is not a missing ingredient.
+    private boolean canSplitByStock(FabricationPlan route) {
+        if (processing == null || active >= 0 || route.single >= 0 || route.shared()) return false;
+        boolean shortInput = false;
+        for (int i = 0; i < 2; i++) {
+            if (required[i] % receiverCycles(i) != 0 || possible(i, route.lanes[i].forecast.stackSize) < 1)
+                return false;
+            if (requiredFeed(route, i) > route.remaining(i, false).stackSize) shortInput = true;
+        }
+        return shortInput;
     }
 
     // Work backwards from complete receiver cycles. Recount both physical stocks before rounding the producer.
@@ -102,7 +133,7 @@ final class SupplyPlan {
         part.processing = next;
         for (int i = 0; i < 2; i++) {
             boolean press = (i == 0) != processing.reversed;
-            int cycles = press ? processing.bends : processing.draws;
+            int cycles = receiverCycles(i);
             if (required[i] % cycles != 0) return null;
             part.required[i] = required[i] / cycles * (press ? bend : draw);
             part.buffered[i] = buffered[i];
@@ -120,12 +151,10 @@ final class SupplyPlan {
         int draw = receiver.mill.fundedCycles(processing.draws, processing.perCycle(1));
         for (int i = 0; i < 2; i++) {
             boolean press = (i == 0) != processing.reversed;
-            int cycles = press ? processing.bends : processing.draws;
             BatchPower.Charge charge = i == 0 ? local.press : local.mill;
-            int units = held[i] + buffered[i] + charge.fundedItems(route.lanes[i]);
-            int possible = units * cycles / required[i];
-            if (press) bend = Math.min(bend, possible);
-            else draw = Math.min(draw, possible);
+            int limit = possible(i, charge.fundedItems(route.lanes[i]));
+            if (press) bend = Math.min(bend, limit);
+            else draw = Math.min(draw, limit);
         }
         return portion(route, bend, draw);
     }
@@ -191,7 +220,7 @@ final class SupplyPlan {
         return distance == 1 || distance == 3 ? new Pos(start.dimension, x, start.y, z) : null;
     }
 
-    static boolean read(PacketBuffer buf, FabricationPlan route, boolean one, int active) {
+    static boolean read(PacketBuffer buf, FabricationPlan route, boolean one, int active, StageWork processing) {
         ItemStack covered = active >= 0 ? PatternPage.readStack(buf) : null;
         Pos dest = destination(buf, route.pos);
         if (dest == null) return false;
@@ -201,6 +230,7 @@ final class SupplyPlan {
             result.buffered[i] = one ? buf.readUnsignedShort() : buf.readUnsignedByte();
             result.held[i] = buf.readUnsignedByte();
         }
+        result.processing = processing;
         return result.oneMachine() == one && result.offer(route);
     }
 }

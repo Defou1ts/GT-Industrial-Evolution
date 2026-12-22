@@ -24,6 +24,15 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void fullFeedRequirementRoundsOnlyTheOutstandingUnits() {
+        assertEquals(0, SupplyPlan.requiredFeed(0, 2, 3));
+        assertEquals(2, SupplyPlan.requiredFeed(3, 1, 2));
+        assertEquals(4, SupplyPlan.requiredFeed(6, 2, 3));
+        assertEquals(6, SupplyPlan.requiredFeed(7, 2, 3));
+        assertEquals(4096, SupplyPlan.requiredFeed(64, 64, 1));
+    }
+
+    @Test
     public void smallerSecondStageKeepsDirectionAndWholeCycleCosts() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
