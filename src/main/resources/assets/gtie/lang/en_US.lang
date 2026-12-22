@@ -669,6 +669,15 @@ gtie.power.unknown=No EU data
 gtie.power.enough=Charge OK
 gtie.power.feed=Power needed
 gtie.power.add=Add
+gtie.power.back=Back
+gtie.power.preview=Output without incoming power
+gtie.power.check=GT checks the start reserve before each cycle.
+gtie.power.hint=Charge each machine or keep its cable powered.
+gtie.power.stored=Charge
+gtie.power.threshold=Start limit
+gtie.power.required=Batch reserve
+gtie.power.cycles=Cycles
+gtie.power.items=Items
 
 gtie.line.title=HV section
 gtie.line.live=Live

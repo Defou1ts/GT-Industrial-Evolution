@@ -34,6 +34,32 @@ public final class BatchPowerTest {
     }
 
     @Test
+    public void wholeCyclesWithoutIncomingPower() {
+        Lane four = load(64, 25, 4);
+        BatchPower.Charge full = BatchPower.Charge.of(32768, 32768, 4096);
+        assertEquals(0, full.fundedItems(load(0, 0, 0)));
+        assertEquals(
+            0,
+            BatchPower.Charge.of(4095, 32768, 4096)
+                .fundedCycles(four));
+        assertEquals(
+            1,
+            BatchPower.Charge.of(4096, 32768, 4096)
+                .fundedCycles(four));
+        assertEquals(
+            3,
+            BatchPower.Charge.of(8895, 32768, 4096)
+                .fundedCycles(four));
+        assertEquals(
+            4,
+            BatchPower.Charge.of(8896, 32768, 4096)
+                .fundedCycles(four));
+        assertEquals(4, full.fundedCycles(four));
+        assertEquals(6, full.fundedCycles(load(384, 14, 64)));
+        assertEquals(0, full.fundedCycles(load(512, Integer.MAX_VALUE, 64)));
+    }
+
+    @Test
     public void unsignedHVCapacityAndExactPacket() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

@@ -669,6 +669,15 @@ gtie.power.unknown=EU unbekannt
 gtie.power.enough=EU reichen
 gtie.power.feed=Netz nötig
 gtie.power.add=Fehlt
+gtie.power.back=Zurück
+gtie.power.preview=Ausgabe ohne Stromzufuhr
+gtie.power.check=GT prüft die Startreserve vor jedem Zyklus.
+gtie.power.hint=Maschinen laden oder Stromzufuhr sichern.
+gtie.power.stored=Ladung
+gtie.power.threshold=Startgrenze
+gtie.power.required=Für Auftrag
+gtie.power.cycles=Zyklen
+gtie.power.items=Stück
 
 gtie.line.title=HV-Sektion
 gtie.line.live=Live

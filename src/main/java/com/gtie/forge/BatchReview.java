@@ -26,6 +26,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
 
     private final FabricationPlan route, order;
     private final BatchPower power;
+    private final BatchPowerView details;
     boolean open = true;
 
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
@@ -37,16 +38,18 @@ final class BatchReview extends ParentWidget<BatchReview> {
         int height = single ? PAIR_HEIGHT - ROW_HEIGHT : PAIR_HEIGHT;
         size(308, height);
         setEnabledIf(w -> open);
+        details = new BatchPowerView(this, single ? route.single : -1, 232, () -> open);
         if (route.single < 0 || single || route.regular != null) child(
             button(
                 () -> tr(route.recalled ? "newOrder" : topUp ? "manualPair" : "edit"),
-                () -> open,
+                () -> open && !details.open(),
                 () -> false,
                 () -> {
                     open = false;
                     return true;
                 }).pos(198, 4)
-                    .size(82, 18));
+                    .size(82, 18)
+                    .setEnabledIf(w -> !details.open()));
         child(
             button(
                 () -> topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
@@ -54,10 +57,11 @@ final class BatchReview extends ParentWidget<BatchReview> {
                         ? EnumChatFormatting
                             .getTextWithoutFormattingCodes(I18n.format("gtie.pair.feed", order.inputs()))
                         : tr("load", order.inputs()),
-                () -> open,
+                () -> open && !details.open(),
                 () -> true,
                 () -> sync.submit(alternate, order, false)).pos(8, height - 29)
-                    .size(292, 21));
+                    .size(218, 21)
+                    .setEnabledIf(w -> !details.open()));
         for (int i = 0; i < 2; i++) {
             if (!route.includes(i) && route.supply == null) continue;
             int index = i;
@@ -66,6 +70,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
             child(
                 new Widget<>().pos(8, rowY(i))
                     .size(292, 58)
+                    .setEnabledIf(w -> !details.open())
                     .tooltipDynamic(t -> {
                         if (idle) {
                             t.addLine(IKey.str(name(route.supply.product(route, index))));
@@ -97,6 +102,10 @@ final class BatchReview extends ParentWidget<BatchReview> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         int lane = route.supply == null ? route.single : -1;
         int offset = lane < 0 ? 0 : ROW_HEIGHT;
+        if (details.open()) {
+            details.draw(order, power);
+            return;
+        }
         drawRect(0, 0, 308, PAIR_HEIGHT - offset, CANVAS);
         String heading = order.shared()
             ? tr(

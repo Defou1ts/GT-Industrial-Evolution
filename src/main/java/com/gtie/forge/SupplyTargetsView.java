@@ -25,6 +25,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
     private static final Pattern DIGITS = Pattern.compile("[0-9]{1,2}");
     private final FabricationPlan page;
     private final BatchPower power;
+    private final BatchPowerView details;
     private final TextFieldWidget[] fields = new TextFieldWidget[2];
     private FabricationPlan draft, review;
     private int bend = -1, wire = -1;
@@ -37,6 +38,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         if (previous != null) review = page.stock.topUp(page, previous[0], previous[1]);
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> !manual);
+        details = new BatchPowerView(this, -1, 157, () -> review != null);
         for (int i = 0; i < 2; i++) {
             int index = i;
             int y = 29 + i * FabricationUI.ROW_HEIGHT;
@@ -51,6 +53,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
             child(
                 new Widget<>().pos(8, y)
                     .size(184, 54)
+                    .setEnabledIf(w -> !details.open())
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(page.lanes[index].forecast)));
                         t.addLine(IKey.str(BatchReview.name(page.lanes[index].feed)));
@@ -72,17 +75,17 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         child(
             button(
                 () -> tr("approveTotals", review == null ? 0 : review.inputs()),
-                () -> review != null,
+                () -> review != null && !details.open(),
                 () -> true,
                 () -> sync.submit(false, review, false)).pos(8, 184)
                     .size(143, 21)
-                    .setEnabledIf(w -> review != null));
-        child(button(() -> tr("edit"), () -> review != null, () -> false, () -> {
+                    .setEnabledIf(w -> review != null && !details.open()));
+        child(button(() -> tr("edit"), () -> review != null && !details.open(), () -> false, () -> {
             review = null;
             return true;
-        }).pos(157, 184)
-            .size(143, 21)
-            .setEnabledIf(w -> review != null));
+        }).pos(230, 184)
+            .size(70, 21)
+            .setEnabledIf(w -> review != null && !details.open()));
     }
 
     private static String tr(String key, Object... args) {
@@ -139,6 +142,10 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        if (details.open()) {
+            details.draw(review, power);
+            return;
+        }
         drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
         drawRect(8, 25, 292, 1, RULE);
         SupplyPlan stock = page.stock;

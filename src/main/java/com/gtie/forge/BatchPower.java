@@ -41,6 +41,18 @@ final class BatchPower extends SyncHandler<BatchPower> {
             return Math.max(0, required(lane) - stored);
         }
 
+        int fundedCycles(Lane lane) {
+            if (lane.cycles == 0) return 0;
+            long perCycle = (long) lane.rate * lane.ticks;
+            long spare = stored - Math.max(perCycle, threshold);
+            if (spare < 0 || perCycle <= 0) return 0;
+            return (int) Math.min(lane.cycles, 1 + spare / perCycle);
+        }
+
+        int fundedItems(Lane lane) {
+            return lane.cycles == 0 ? 0 : lane.forecast.stackSize / lane.cycles * fundedCycles(lane);
+        }
+
         private void write(PacketBuffer buf) {
             buf.writeShort(stored)
                 .writeShort(capacity)

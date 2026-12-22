@@ -669,6 +669,15 @@ gtie.power.unknown=Нет данных EU
 gtie.power.enough=Заряда хватит
 gtie.power.feed=Нужна сеть
 gtie.power.add=Ещё
+gtie.power.back=Назад
+gtie.power.preview=Выпуск без притока энергии
+gtie.power.check=GT проверяет порог перед каждым циклом.
+gtie.power.hint=Зарядите станки или подайте питание по кабелю.
+gtie.power.stored=Заряд
+gtie.power.threshold=Порог пуска
+gtie.power.required=На партию
+gtie.power.cycles=Циклы
+gtie.power.items=Штук
 
 gtie.line.title=Секция HV
 gtie.line.live=Сейчас

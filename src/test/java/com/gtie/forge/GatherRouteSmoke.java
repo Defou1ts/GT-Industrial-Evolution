@@ -1353,6 +1353,28 @@ final class GatherRouteSmoke {
         int oldRate = bend.mEUt, oldMillRate = draw.mEUt;
         ItemStack steel = GTUtility.copyAmount(1, FabricationSmoke.output(0)),
             wires = GTUtility.copyAmount(2, FabricationSmoke.input(1));
+        FabricationPlan.Lane four = new FabricationPlan.Lane(
+            1,
+            GTUtility.copyAmount(4, copper),
+            GTUtility.copyAmount(8, wires),
+            64,
+            25,
+            null,
+            null,
+            4);
+        BatchPower.Charge limited = BatchPower.Charge.of(8895, received.mill.capacity, received.mill.threshold);
+        BatchPower.Charge exact = BatchPower.Charge.of(8896, received.mill.capacity, received.mill.threshold);
+        require(
+            limited.fundedCycles(four) == 3 && limited.fundedItems(four) == 6
+                && exact.fundedCycles(four) == 4
+                && exact.fundedItems(four) == 8
+                && four.feed.stackSize == 4
+                && four.forecast.stackSize == 8
+                && energy == plateMachine.getStoredEU()
+                && millEnergy == draw.getBaseMetaTileEntity()
+                    .getStoredEU(),
+            "whole cycles at the last start boundary");
+        System.out.println("GTIE PASS: M1bj charge covers six then eight wires without edits or EU debit");
         require(bend.mOutputItems[0] == null && draw.mOutputItems[0] == null, "no native job");
         FabricationPair.clearTotals();
         try {
