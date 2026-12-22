@@ -367,6 +367,19 @@ For the reverse case, start with two steel and two copper ingots. After the firs
 
 The repeat requires exactly one remaining stack, one covered target and enough material and output space for the entire shortfall. Both machines must still match their original recipes and selectors. A changed inventory or lost access during review requires reopening. This suggestion expires at the end of the session.
 
+### Checking materials at an empty HV inlet
+
+M1am shows the materials for your last confirmed pair when **both input stacks have run out**. Use the [same two HV sections](#setting-two-stock-totals-without-a-saved-batch) with no personal preset and no controller selected. The suggestion lasts for this session and requires two different input materials.
+
+1. Put a steel plate in receiving chest C. Leave buffer A clear of plates and wire. Place **one steel ingot and two copper ingots** in separate stacks in A. Right-click the center of the lid with the LV Configuration Tool. Set targets of two steel plates and three single copper wires. Review and approve the load.
+2. Wait for the machines to empty into buffer A, then take the new plate and four wires. Reopen the empty inlet A with the tool. The left rows count finished goods in buffer A and C. The right rows show the total input quantities, what you carry and what you still need to fetch. For this repeat bring one steel ingot and two copper ingots. The three missing wires require two cycles, leaving one extra wire.
+3. With the full amount in your inventory and space for the output, choose [Move 3 items from inventory to chest](images/m1am-deposit.png) (M1an). This moves the required ingots to A and closes the list. The machines stay empty. You can also close the list and deposit the items manually.
+4. Right-click A again with the tool. Check the [new quote](images/m1am-review.png) and approve the load separately. If one plate remains in buffer A and one in C, [only the two copper ingots](images/m1am-single.png) are needed.
+
+If an ingredient is missing, the [list](images/m1am-compact.png) shows what to fetch. Bring the remainder and reopen A. Clear the cursor and check buffer space if the transfer is unavailable. The server checks the inventory and both sections again. A changed stack can invalidate the offer even when the total is the same. Reopen A for a fresh count.
+
+The list is a snapshot. Reopen it after changing stocks. It counts plain matching items in your main inventory and hotbar. Armor, renamed items, cursor stacks, ME storage and work in progress are excluded. No items move and no EU is reserved on opening. Both machines, their selectors and the receiving chest must still match the previous order. Check space in the output buffer before loading. Moving products to C remains a separate step.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

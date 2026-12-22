@@ -1,4 +1,4 @@
-# Codex handoff — 2026-12-21
+# Codex handoff — 2026-12-22
 
 Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 2.0 first. Retain the 1.0 release criteria. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
@@ -1456,16 +1456,22 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1al · 21 December 2026 UTC
 
 - [M1al](qa.md#d00-m1al-repeat-with-one-input-left) complete under #15 on 7f7284a. One remaining material can now cover a mixed order when the other product is in stock. [Before](images/m1al-before.png) and [after](images/m1al-after.png) measured 4 → 3 actions including one approval for four wires at 3,200 EU. [Reverse case](images/m1al-compact.png) used one steel ingot for one plate at 5,376 EU. No matched reverse measurement.
-- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 74 tests and both JARs passed. Display prefix 152 needs matching builds. No new request or save format. Push and PR CI pending for the new head.
+- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 74 tests and both JARs passed. Display prefix 152 needs matching builds. No new request or save format. On 1110eea all PR workflows and two push workflows passed. [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50929298252) timed out fetching the Thaumcraft POM from gregtech.overminddl1.com. No duplicate run.
 
-## Owner readiness · 21 December 2026 UTC
+## M1am and M1an · 22 December 2026 UTC
 
-- **Partial.** [Last game checks](qa.md#d00-m1al-repeat-with-one-input-left) at 23:50 UTC on 7f7284a. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 99 checks with a fake owner. Reduced RU clients used supplied inputs and EU. Restores matched 480 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- [M1am](qa.md#d00-m1am-materials-at-an-empty-inlet) complete under #15. Code d8a9a85, verified 20cd4d6. An empty HV inlet shows a [materials list](images/m1am-after.png) with carried quantities, missing inputs and EU instead of the [setup message](images/m1am-before.png). The optional lookup brought a known repeat from 7 to 11 actions including one approval each. [Compact](images/m1am-compact.png) correctly identified one copper ingot to fetch.
+- M1an complete under #15 on 52d2531. [Deposit listed inputs](images/m1am-deposit.png) transfers exactly one steel and two copper ingots into A. [Only copper](images/m1am-single.png) moves when both plates are covered. New review required. Matched 854 × 480 repeat fell from 7 to 5 actions including two approvals, same output and 8,576 EU. Stale stock, changed slots, access, replay and rollback checked.
+- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 75 then 76 tests and both JARs passed. Display tag 154 needs matching builds. No new save format. Push and PR CI pending for the new head.
+
+## Owner readiness · 22 December 2026 UTC
+
+- **Partial.** [Last game checks](qa.md#d00-m1am-materials-at-an-empty-inlet) at 01:05 UTC on 52d2531. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 101 checks with a fake owner. Reduced clients used supplied items and EU. Restores matched 499 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, links, readings and power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with a valid full session, verified backup and sourced materials and power. Otherwise take M1am under #15. At an empty HV inlet after a confirmed mixed order, show which materials to fetch and how many. Check both recipes and live stocks, account for whole cycles, surplus and EU. Keep planning read-only until the player restocks and approves a fresh quote. Preserve [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
+Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with a valid full session, verified backup and sourced materials and power. Otherwise take M1ao under #15. Support two products made from the same raw material at an empty inlet. Sum the actual costs of both recipes before subtracting carried stock once. Deposit one stack on approval and require a fresh review to load both machines. Compare the repeat against manual placement. Preserve [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
 
 ## Batched QA queue
 

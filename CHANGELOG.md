@@ -2,6 +2,8 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1an lets you [deposit the exact materials](docs/forge-integration.md#checking-materials-at-an-empty-hv-inlet) from your inventory into A. Reopen the chest with the tool and approve the machine load separately.
+- M1am shows a [materials list at an empty HV inlet](docs/forge-integration.md#checking-materials-at-an-empty-hv-inlet) after a mixed order. Check what to bring, how much you already carry and what GT will produce. Refill the chest before reviewing and approving a new load. Use matching client and server builds.
 - M1al lets you [repeat a mixed order with one material left](docs/forge-integration.md#repeating-a-two-material-order-with-one-input-left). Check the original two products and approve just the missing cycles at the HV inlet. Use matching client and server builds.
 - M1ak lets you [use the last ingot](docs/forge-integration.md#using-the-last-ingot-for-one-product) for a missing plate or wire when the other target is met. If both are short, add material or change a target. No partial load.
 - M1aj [recalls the two most recently confirmed stock targets](docs/forge-integration.md#repeating-the-last-two-stock-targets) at the same HV inlet during the current session. Check the updated shortages and EU, then edit or approve. Use matching client and server builds.
