@@ -260,6 +260,32 @@ final class FabricationView {
         root.child(ButtonWidget.panelCloseButton());
     }
 
+    /** Conditional on delivery, never a change to available stock or the next load. */
+    static final class Projection {
+
+        final int ready, pending, missing;
+
+        Projection(SectionStatus.Snapshot snapshot, int index) {
+            ItemStack product = snapshot.totals.products[index];
+            ready = matching(snapshot.press, snapshot.mill, product, false);
+            pending = matching(snapshot.press, snapshot.mill, product, true);
+            int gap = snapshot.totals.stock.missing(index);
+            missing = gap == 0 ? 0 : ready < 0 || pending < 0 ? -1 : Math.max(0, gap - ready - pending);
+        }
+
+        private static int matching(SectionStatus.Row press, SectionStatus.Row mill, ItemStack target, boolean cycle) {
+            int a = count(press, target, cycle), b = count(mill, target, cycle);
+            return a < 0 || b < 0 ? -1 : a + b;
+        }
+
+        private static int count(SectionStatus.Row row, ItemStack target, boolean cycle) {
+            if ((cycle ? row.duration : row.output) == 0) return 0;
+            ItemStack stack = cycle ? row.pending : row.delivery.product;
+            if (stack == null) return -1;
+            return stack.isItemEqual(target) ? stack.stackSize : 0;
+        }
+    }
+
     private enum MonitorPage {
 
         MACHINES("machines"),
@@ -327,7 +353,7 @@ final class FabricationView {
                     return;
                 }
                 if (page == MonitorPage.GOALS) {
-                    targets(snapshot.totals);
+                    targets(snapshot);
                     return;
                 }
                 row(snapshot.press, "press", 27);
@@ -394,23 +420,40 @@ final class FabricationView {
                 drawRect(9, y + 56, need == 0 ? 291 : (int) (291 * (need - gap) / need), 4, color);
             }
 
-            private void targets(SectionStatus.Totals totals) {
+            private void targets(SectionStatus.Snapshot snapshot) {
+                SectionStatus.Totals totals = snapshot.totals;
                 if (totals == null) {
                     text(caption("gtie.line.lost"), 8, 38, WARN);
                     text(caption("gtie.line.reconnect"), 8, 54, TEXT);
                     return;
                 }
+                boolean forecast = snapshot.hasOutput() || snapshot.press.duration > 0 || snapshot.mill.duration > 0;
                 SupplyPlan stock = totals.stock;
                 for (int i = 0; i < 2; i++) {
                     int y = 27 + i * FabricationUI.ROW_HEIGHT;
                     int count = stock.held[i] + stock.buffered[i], goal = stock.required[i];
                     int missing = stock.missing(i);
                     BatchReview.stockLine(totals.products[i], i, y, stock);
-                    text(caption(i == 0 ? "gtie.batch.press" : "gtie.batch.mill"), 9, y + 40, MUTED);
                     drawRect(199, y, 101, 54, SURFACE);
                     String label = missing > 0 ? caption("gtie.batch.short", missing)
                         : count > goal ? caption("gtie.line.extra", count - goal) : caption("gtie.batch.enough");
-                    alignRight(label, 295, y + 20, missing > 0 ? WARN : GOOD);
+                    alignRight(label, 295, y + (forecast ? 4 : 20), missing > 0 ? WARN : GOOD);
+                    if (forecast) {
+                        Projection view = new Projection(snapshot, i);
+                        text(caption("gtie.line.readyCount", view.ready < 0 ? "?" : view.ready), 9, y + 40, INCOMING);
+                        alignRight(
+                            caption("gtie.line.pendingCount", view.pending < 0 ? "?" : view.pending),
+                            191,
+                            y + 40,
+                            INCOMING);
+                        alignRight(caption("gtie.line.after"), 295, y + 22, MUTED);
+                        String estimate = view.missing < 0 ? "?"
+                            : view.missing == 0 ? caption("gtie.line.reached")
+                                : caption("gtie.batch.short", view.missing);
+                        alignRight(estimate, 295, y + 38, INCOMING);
+                    } else {
+                        text(caption(i == 0 ? "gtie.batch.press" : "gtie.batch.mill"), 9, y + 40, MUTED);
+                    }
                     drawRect(8, y + 56, 292, 1, RULE);
                 }
                 text(
@@ -418,7 +461,7 @@ final class FabricationView {
                     8,
                     151,
                     MUTED);
-                text(caption("gtie.line.physical"), 8, 167, INCOMING);
+                text(caption(forecast ? "gtie.line.ifDelivered" : "gtie.line.physical"), 8, 167, INCOMING);
             }
 
             private int statusColor(SectionStatus.State state) {
