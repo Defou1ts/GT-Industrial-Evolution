@@ -2,6 +2,9 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1av credits steel and copper independently when [both inputs remain](docs/images/m1av-exchange.png). An extra steel ingot never covers a copper shortage.
+- M1au lets you [collect a finished HV batch and top up the existing shared stack](docs/forge-integration.md#collecting-a-batch-with-materials-still-in-a). Review the amount taken from your bag and approve the machine load separately.
+
 - M1at shows [missing ingredients](docs/images/m1at-short.png) before you withdraw finished products. Keeping surplus in the buffer recalculates the next batch immediately.
 - M1as lets you [collect both products and refill the empty HV inlet](docs/forge-integration.md#exchanging-output-for-the-next-batch) in one approved exchange. Use space freed by the ingots or take the products alone. Loading still requires another approval.
 - M1ar adds **Keep surplus** to the [HV pickup review](docs/forge-integration.md#collecting-the-last-hv-batch). Take just the original shortages and leave rounded output for the next batch.

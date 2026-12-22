@@ -2120,3 +2120,25 @@ Both paths start with opening A and optionally choosing **Keep surplus**. The ol
 **Build and persistence.** Both revisions passed JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 78 JUnit tests without skips and both JAR inspections. Each client ran 732 font checks across RU/DE/EN, including Unicode settings, long names and large counts. RU captures only. Stopped worlds retained the original preset, three stock goals, 34 nodes across six networks and 12 completed quests. No drops at test sites. Archive restores matched all 499 server and 74 client files.
 
 **Limits.** 44 server errors, 918 per completed client including GT-ERR-01. Prior and current clients also logged AE2 CSV export and GT cape lookup failures. No fatal or GTIE/BQ/GTNL error entries in completed trials. [QA-001b](#qa-001b-owner-assessment-for-21-december-2026) and S4 still require a full authenticated run with sourced materials and power.
+
+## D00 M1au and M1av inlet reserves
+
+**22 December 2026 UTC · #15.** [Setup and controls](forge-integration.md#collecting-a-batch-with-materials-still-in-a). M1au (657637c) must count a shared remainder once after choosing the withdrawal. M1av (2031fda) must credit two different materials separately, including when the total number of ingots would hide a shortage. Both run on 2031fda.
+
+**Matched repeat.** Two RU integrated Survival clients, 71 mods, 854 × 480 at GUI scale 2. Matched starting saves (74 file hashes), dependencies and test supplies. The fixture provided 32,768 EU per machine in A and ingredients. No preset or controller selected. A held four copper ingots, C held one copper plate, the player carried two ingots. Setup took ten actions including one approval. Select the tool, open A, focus, type and submit each target (2 plates and 3 single wires), review and approve. Both trials spent 8,960 EU producing one plate and four wires, with one ingot left in A.
+
+| From HUD with tool selected to acceptance of the same next load | Actions | Approvals included |
+| --- | ---: | ---: |
+| 18187c7 · select empty hand, open [GT buffer](images/m1au-before.png), shift-click each product, close, select tool, open A, [deposit two](images/m1au-deposit.png), reopen A, approve load | 10 | 2 |
+| 2031fda · open A, [collect five and add two](images/m1au-exchange.png), reopen A, approve load | 4 | 2 |
+
+The repeat consumed three ingots and 8,960 EU in both cases (one bending cycle at 384 EU/t for 15 ticks and two drawing cycles at 64 EU/t for 25 ticks each). Final balances were 21,248 and 26,368 EU. The bag gained one plate and four wires. The plate went to slot 3 in the GT path and slot 9 in the exchange. A ended empty with one new plate and four wires in its buffer. C retained one plate. Counts exclude waiting, screenshots and rejected test requests.
+
+**Compact trials, 640 × 480.** No paired baseline for these cases.
+
+- Shared copper, one ingot left and one carried. The [full option](images/m1au-short.png) lacked one ingot. [Keeping a wire](images/m1au-exact.png) allowed the exchange of four products for one ingot. Five actions, two approvals and 7,360 EU for the repeat.
+- Mixed steel and copper, on an isolated copy of the last 74-file save from a14a947. Two steel and three copper ingots in A, one steel plate in C. After production A retained one of each ingot. [Keep surplus](images/m1av-covered.png) required no deposit. Switched back to [take five and add one copper](images/m1av-exchange.png). Six actions including both preview changes and two approvals. Each load used 8,576 EU (384 × 14 plus 64 × 25 twice). Only the separate approval loaded either machine.
+
+**Server and build.** Full dedicated GTNH 2.9.0 with GTNL 0.2.7 on loopback, 2031fda, fake owner. Stopped at 04:46 UTC with exit 0 and 110 GTIE pass markers. Covered full bag, stale quantities, moved stacks, denied access, malformed offers, rejected write with rollback, replay and independent approval. Two steel ingots plus one copper still needed one copper. One steel remained after the new load. The opening payload for tag 155 uses the existing stack counts and adds optional pickup details. Match builds. No new client command or save format.
+
+Both commits passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 JUnit tests without skips and both JAR inspections. Each new client checked 762 RU/DE/EN font cases with long names, large numbers and both Unicode settings. RU screenshots only. Restores matched 488 server files and 74 client files. Verified 7,806 quest files, five server registry IDs and 8,176 EU in MK I. Client saves retained the preset, three stock goals, 12 completed quests and 34 nodes in six networks. No drops at the test sites. Logs contained 44 server errors and 918 per client including GT-ERR-01. No fatal or GTIE/BQ/GTNL error in the completed runs. [QA-001b](#qa-001b-owner-assessment-for-21-december-2026) and S4 still require a full authenticated session.

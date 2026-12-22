@@ -1477,16 +1477,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1as and M1at · 22 December 2026 UTC
 
 - [M1as and M1at](qa.md#d00-m1as-and-m1at-batch-exchange) complete under #15. M1as (21c692a) exchanges the finished pair for the next materials, including with a full inventory. M1at (a14a947) shows [what is missing](images/m1at-short.png) before pickup. Same targets took 6 → 4 actions for the full withdrawal and 7 → 5 keeping surplus. Two approvals including a separate machine load.
-- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 78 tests and both JARs passed on both commits. Match client and server for commands 10 and 11. Save format unchanged. Push and PR CI pending for the new head.
+- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 78 tests and both JARs passed on both commits. Match client and server for commands 10 and 11. Save format unchanged. Five of six workflows passed on 18187c7, including [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50967348176). [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50967355073) stopped before compilation on Maven Central HTTP 429 for commons-compress 1.8.1. No duplicate run.
+
+## M1au and M1av · 22 December 2026 UTC
+
+- [M1au and M1av](qa.md#d00-m1au-and-m1av-inlet-reserves) completed under #15. M1au (657637c) tops up a shared stack while collecting both products. [Matched repeat](images/m1au-exchange.png) went from ten actions to four, still two approvals. M1av (2031fda) credits [two distinct materials](images/m1av-exchange.png) independently. Loading requires a fresh approval.
+- Both builds passed JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 78 tests and both JAR inspections. Match builds for the extended opening payload. Save format unchanged. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1as-and-m1at-batch-exchange) at 03:52 UTC. Reduced RU Survival on a14a947 verified copper and mixed steel/copper repeats with supplied items and EU. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 on 21c692a logged 107 GTIE passes with a fake owner, including denial, rollback and replay. Restores matched 499 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1au-and-m1av-inlet-reserves) at 04:56 UTC on 2031fda. Reduced RU Survival repeated copper and steel/copper orders with supplied materials and EU. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 110 checks with a fake owner, including rollback and replay. Restores matched 488 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and power. Otherwise take M1au under #15. Let a player collect finished output and contribute only the missing ingots when A still holds part of the next shared input. Count the remainder once. Require a fresh load approval and verify rejection on changed stacks, rollback and cost. Preserve [Industrial SCADA](ui-design-system-1.0.md). Check free space before staging. The last client save retains a steel plate in slot 9, a copper plate in slot 10 and seven wires in slot 6.
+Check push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup, sourced materials and power. Otherwise take M1aw under #15. When one of two distinct ingredients has run out, let the owner collect the pair and supply the missing material without losing the existing one-product repeat or manual controls. Verify denied writes, rollback and a new load approval. Keep [Industrial SCADA](ui-design-system-1.0.md). Check free space before staging. The latest client save retains two steel plates in slot 9, a copper plate in slot 10 and eleven wires in slot 6.
 
 ## Batched QA queue
 

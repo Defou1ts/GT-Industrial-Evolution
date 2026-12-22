@@ -424,6 +424,20 @@ With two ingots, taking all the products would leave you [one ingot short](image
 
 If a product, ingredient or permission changes, reopen A to obtain a fresh quote. With no offer, check the missing materials, free space and the two machines. Only the separate load approval can start production. Match client and server versions.
 
+### Collecting a batch with materials still in A
+
+Use [sections A and C](#refilling-a-shared-material) in the same chunk. Keep the Configuration Tool in its normal mode, without a selected controller or a saved pair. The offer uses this session's last approved two-product targets. Leave the original plate in C, wait for both machines to finish and right-click the center of lid A. The review shows the new products in the buffer and credits the ingredients already in A.
+
+| Trial | Start in A | Start in C | Targets | Left in A when ready |
+| --- | --- | --- | --- | --- |
+| Shared input | 4 copper ingots together | 1 copper plate | 2 copper plates and 3 single copper wires | 1 copper ingot |
+| Separate inputs | 2 steel ingots and 3 copper ingots | 1 steel plate | 2 steel plates and 3 single copper wires | 1 steel ingot and 1 copper ingot |
+
+- **Shared input.** Carry two copper ingots. [Take 5 and deposit 2](images/m1au-exchange.png) puts the new plate and four wires in your inventory. The two ingots join the one left in A. If you [lack one ingot](images/m1au-short.png), choose **Keep surplus**. [Take 4 and deposit 1](images/m1au-exact.png) leaves one wire in the buffer.
+- **Separate inputs.** Carry one copper ingot. The [two rows](images/m1av-exchange.png) show the reserves for the press and the wiremill. Take five products and add just that ingot. Alternatively, **Keep surplus** leaves one wire and [the existing inputs suffice](images/m1av-covered.png). Choose **Take only** to leave A untouched.
+
+Changing the preview moves nothing. Choose **Edit** for different targets. After a withdrawal, reopen A, check the new quantities and EU, then approve loading separately. If the stock changes, reopen for a fresh offer. The exchange needs one shared stack or both distinct matching stacks, with no other items in A. If only one of two different ingredients remains, use the ordinary buffer and supply the missing material manually. Use matching client and server builds.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.
