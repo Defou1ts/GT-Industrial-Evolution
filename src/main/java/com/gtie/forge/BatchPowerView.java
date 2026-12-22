@@ -24,11 +24,11 @@ final class BatchPowerView {
     private boolean open, second;
 
     BatchPowerView(ParentWidget<?> review, int single, int x, BooleanSupplier available, BooleanSupplier fit) {
-        this(review, single, x, available, fit, null);
+        this(review, single, x, available, fit, null, null);
     }
 
     BatchPowerView(ParentWidget<?> review, int single, int x, BooleanSupplier available, BooleanSupplier fit,
-        StageWork processing) {
+        StageWork processing, BooleanSupplier portion) {
         this.single = single;
         this.processing = processing;
         if (fit != null) review.child(
@@ -36,11 +36,16 @@ final class BatchPowerView {
                 .pos(192, 4)
                 .size(88, 18)
                 .setEnabledIf(w -> open && available.getAsBoolean()));
+        if (portion != null) review.child(
+            button(() -> I18n.format("gtie.charge.plan"), () -> second && available.getAsBoolean(), () -> true, portion)
+                .pos(192, 4)
+                .size(88, 18)
+                .setEnabledIf(w -> second && available.getAsBoolean()));
         if (processing != null) review.child(
             button(
                 () -> I18n.format(second ? "gtie.power.back" : "gtie.power.second"),
                 () -> !open && available.getAsBoolean(),
-                () -> second,
+                () -> second && portion == null,
                 () -> {
                     second = !second;
                     return true;
@@ -60,10 +65,6 @@ final class BatchPowerView {
                 }).pos(x, PAIR_HEIGHT - (single < 0 ? 0 : ROW_HEIGHT) - 29)
                     .size(68, 21)
                     .setEnabledIf(w -> !second && available.getAsBoolean()));
-    }
-
-    boolean receiving() {
-        return second;
     }
 
     boolean open() {

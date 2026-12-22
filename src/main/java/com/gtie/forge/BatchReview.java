@@ -45,25 +45,16 @@ final class BatchReview extends ParentWidget<BatchReview> {
         charge = route.recalled ? new ChargeBatchView(sync, false) : null;
         if (charge != null) child(charge.pos(0, 0));
         processing = route.supply == null ? null : route.supply.processing;
+        portion = processing != null && route.single < 0 && !route.shared() ? new PortionReview(route, sync) : null;
+        if (portion != null) child(portion.pos(0, 0));
         details = new BatchPowerView(
             this,
             single ? route.single : -1,
             processing == null ? 232 : 158,
             this::mainReview,
             charge == null ? null : () -> charge.preview(order, false, route.supply),
-            processing);
-        portion = processing != null && route.single < 0 && !route.shared() ? new PortionReview(route, sync) : null;
-        if (portion != null) {
-            child(portion.pos(0, 0));
-            child(
-                button(
-                    () -> I18n.format("gtie.charge.plan"),
-                    () -> mainReview() && details.receiving(),
-                    () -> true,
-                    portion::preview).pos(192, 4)
-                        .size(88, 18)
-                        .setEnabledIf(w -> mainReview() && details.receiving()));
-        }
+            processing,
+            portion == null ? null : portion::preview);
         time = new BatchTimeView(
             this,
             () -> details.open() || charge != null && charge.open() || portion != null && portion.open ? null : order,

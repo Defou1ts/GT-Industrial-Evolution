@@ -96,7 +96,7 @@ final class PortionReview extends ParentWidget<PortionReview> {
             return;
         }
         StageWork part = load.supply.processing;
-        alignRight(tr("portion.run", part.bends, part.draws), 298, 9, INCOMING);
+        alignRight(tr("portion.run", part.bends, part.draws), 280, 9, INCOMING);
         for (int i = 0; i < 2; i++)
             BatchReview.supplyLine(route, i, 29 + i * FabricationUI.ROW_HEIGHT, load.lanes[i], load.supply, power);
         text(tr("portion.left", job.bends - part.bends, job.draws - part.draws), 8, 155, MUTED);
