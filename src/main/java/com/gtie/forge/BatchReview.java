@@ -28,6 +28,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
     private final BatchPower power;
     private final BatchPowerView details;
     private final ChargeBatchView charge;
+    private final BatchTimeView time;
     boolean open = true;
 
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
@@ -45,19 +46,20 @@ final class BatchReview extends ParentWidget<BatchReview> {
             this,
             single ? route.single : -1,
             232,
-            () -> open && (charge == null || !charge.open()),
+            this::mainReview,
             charge == null ? null : () -> charge.preview(order, false, route.supply));
+        time = new BatchTimeView(this, () -> details.open() || charge != null && charge.open() ? null : order);
         if (route.single < 0 || single || route.regular != null) child(
             button(
                 () -> tr(route.recalled ? "newOrder" : topUp ? "manualPair" : "edit"),
-                () -> open && !details.open(),
+                () -> mainReview() && !details.open(),
                 () -> false,
                 () -> {
                     open = false;
                     return true;
                 }).pos(198, 4)
                     .size(82, 18)
-                    .setEnabledIf(w -> !details.open()));
+                    .setEnabledIf(w -> mainReview() && !details.open()));
         child(
             button(
                 () -> topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
@@ -65,11 +67,11 @@ final class BatchReview extends ParentWidget<BatchReview> {
                         ? EnumChatFormatting
                             .getTextWithoutFormattingCodes(I18n.format("gtie.pair.feed", order.inputs()))
                         : tr("load", order.inputs()),
-                () -> open && !details.open(),
+                () -> mainReview() && !details.open(),
                 () -> true,
                 () -> sync.submit(alternate, order, false)).pos(8, height - 29)
                     .size(218, 21)
-                    .setEnabledIf(w -> !details.open()));
+                    .setEnabledIf(w -> mainReview() && !details.open()));
         for (int i = 0; i < 2; i++) {
             if (!route.includes(i) && route.supply == null) continue;
             int index = i;
@@ -78,7 +80,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
             child(
                 new Widget<>().pos(8, rowY(i))
                     .size(292, 58)
-                    .setEnabledIf(w -> !details.open())
+                    .setEnabledIf(w -> mainReview() && !details.open())
                     .tooltipDynamic(t -> {
                         if (idle) {
                             t.addLine(IKey.str(name(route.supply.product(route, index))));
@@ -90,6 +92,10 @@ final class BatchReview extends ParentWidget<BatchReview> {
                         t.addLine(IKey.lang("gtie.pair.cost", lane.rate, lane.ticks));
                     }));
         }
+    }
+
+    private boolean mainReview() {
+        return open && (charge == null || !charge.open()) && !time.open();
     }
 
     private static String tr(String key, Object... args) {
@@ -108,7 +114,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-        if (charge != null && charge.open()) return;
+        if (!mainReview()) return;
         int lane = route.supply == null ? route.single : -1;
         int offset = lane < 0 ? 0 : ROW_HEIGHT;
         if (details.open()) {
@@ -118,12 +124,12 @@ final class BatchReview extends ParentWidget<BatchReview> {
         drawRect(0, 0, 308, PAIR_HEIGHT - offset, CANVAS);
         String heading = order.shared()
             ? tr(
-                "shared",
+                "split",
                 order.lanes[0].feed.stackSize,
                 order.lanes[1].feed.stackSize,
                 order.remaining(0, false).stackSize)
             : tr(route.recalled ? "previousTotals" : route.supply == null ? "title" : "supply");
-        text(fit(heading, 184), 8, 9, TEXT);
+        text(fit(heading, order.single < 0 ? 110 : 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) if (route.includes(i) || route.supply != null) line(i);
         String source = tr("source", order.pos.x, order.pos.y, order.pos.z);

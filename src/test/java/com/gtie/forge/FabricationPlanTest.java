@@ -16,6 +16,25 @@ import io.netty.buffer.Unpooled;
 
 public final class FabricationPlanTest {
 
+    private static FabricationPlan timed(int bends, int bendTicks, int wires, int wireTicks) {
+        FabricationPlan order = new FabricationPlan(new Pos(0, 1, 64, 2));
+        order.lanes[0] = new FabricationPlan.Lane(1, null, null, 384, bendTicks, null, null, bends);
+        order.lanes[1] = new FabricationPlan.Lane(1, null, null, 64, wireTicks, null, null, wires);
+        return order;
+    }
+
+    @Test
+    public void parallelWorkCountsProductiveTicksOnTheSlowerMachine() {
+        FabricationPlan full = timed(1, 14, 4, 25);
+        assertEquals(14, full.workTicks(0));
+        assertEquals(100, full.parallelTicks());
+        assertEquals(1, full.limitingLane());
+        assertEquals(75, timed(1, 14, 3, 25).parallelTicks());
+        assertEquals(0, timed(2, 14, 1, 25).limitingLane());
+        assertEquals(-1, timed(25, 14, 14, 25).limitingLane());
+        assertEquals(64L * Integer.MAX_VALUE, timed(64, Integer.MAX_VALUE, 1, 25).parallelTicks());
+    }
+
     @Test
     public void singleRemainderRequiresTheOtherDeliveredProduct() {
         for (int working = 0; working < 2; working++) {

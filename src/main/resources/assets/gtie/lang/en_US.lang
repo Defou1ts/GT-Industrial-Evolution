@@ -771,3 +771,14 @@ gtie.line.physical=Only buffer and chest stock counts.
 gtie.line.lost=Last targets unavailable.
 gtie.line.reconnect=Check the route and chest access.
 gtie.line.noOrder=Check the route and set both targets.
+
+gtie.batch.split=Stack %s + %s / %s
+gtie.timing.button=Work
+gtie.timing.unit=ticks
+gtie.timing.title=Parallel work
+gtie.timing.limit=Limiting machine
+gtie.timing.tie=Equal time
+gtie.timing.slack=Time to spare
+gtie.timing.work=Working ticks
+gtie.timing.exclude=Excludes startup, stops and output transfer.
+gtie.timing.start=Both machines start together in this estimate.

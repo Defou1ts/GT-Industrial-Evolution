@@ -234,6 +234,19 @@ final class FabricationPlan {
         if (single >= 0) lanes[1 - single] = UNUSED;
     }
 
+    // Each GT machine runs its own cycles in sequence. Startup, stalls and output transfers are separate.
+    long workTicks(int lane) {
+        return (long) lanes[lane].ticks * lanes[lane].cycles;
+    }
+
+    long parallelTicks() {
+        return Math.max(workTicks(0), workTicks(1));
+    }
+
+    int limitingLane() {
+        return workTicks(1) == workTicks(0) ? -1 : workTicks(1) > workTicks(0) ? 1 : 0;
+    }
+
     int inputs() {
         return Lane.size(lanes[0].feed) + Lane.size(lanes[1].feed);
     }

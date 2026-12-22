@@ -771,3 +771,14 @@ gtie.line.physical=Nur Bestand in Puffer und Kiste zählt.
 gtie.line.lost=Letzte Ziele nicht verfügbar.
 gtie.line.reconnect=Weg und Zugriff auf die Kiste prüfen.
 gtie.line.noOrder=Weg prüfen und beide Ziele setzen.
+
+gtie.batch.split=Stapel %s + %s / %s
+gtie.timing.button=Dauer
+gtie.timing.unit=Ticks
+gtie.timing.title=Parallele Arbeit
+gtie.timing.limit=Engpass
+gtie.timing.tie=Gleich lang
+gtie.timing.slack=Zeitreserve
+gtie.timing.work=Arbeitstakte
+gtie.timing.exclude=Ohne Anlauf, Pausen und Ausgabe.
+gtie.timing.start=Beide Maschinen starten hier gleichzeitig.

@@ -26,6 +26,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
     private final FabricationPlan page;
     private final BatchPower power;
     private final BatchPowerView details;
+    private final BatchTimeView time;
     private final ChargeBatchView charge;
     private final TextFieldWidget[] fields = new TextFieldWidget[2];
     private FabricationPlan draft, review;
@@ -41,12 +42,8 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         setEnabledIf(w -> !manual);
         charge = new ChargeBatchView(sync, false);
         child(charge.pos(0, 0));
-        details = new BatchPowerView(
-            this,
-            -1,
-            157,
-            () -> review != null && !charge.open(),
-            () -> charge.preview(review, false));
+        details = new BatchPowerView(this, -1, 157, this::mainReview, () -> charge.preview(review, false));
+        time = new BatchTimeView(this, () -> details.open() || charge.open() ? null : review);
         for (int i = 0; i < 2; i++) {
             int index = i;
             int y = 29 + i * FabricationUI.ROW_HEIGHT;
@@ -61,7 +58,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
             child(
                 new Widget<>().pos(8, y)
                     .size(184, 54)
-                    .setEnabledIf(w -> !details.open())
+                    .setEnabledIf(w -> !details.open() && !time.open())
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(page.lanes[index].forecast)));
                         t.addLine(IKey.str(BatchReview.name(page.lanes[index].feed)));
@@ -83,17 +80,21 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         child(
             button(
                 () -> tr("approveTotals", review == null ? 0 : review.inputs()),
-                () -> review != null && !details.open(),
+                () -> mainReview() && !details.open(),
                 () -> true,
                 () -> sync.submit(false, review, false)).pos(8, 184)
                     .size(143, 21)
-                    .setEnabledIf(w -> review != null && !details.open()));
-        child(button(() -> tr("edit"), () -> review != null && !details.open(), () -> false, () -> {
+                    .setEnabledIf(w -> mainReview() && !details.open()));
+        child(button(() -> tr("edit"), () -> mainReview() && !details.open(), () -> false, () -> {
             review = null;
             return true;
         }).pos(230, 184)
             .size(70, 21)
-            .setEnabledIf(w -> review != null && !details.open()));
+            .setEnabledIf(w -> mainReview() && !details.open()));
+    }
+
+    private boolean mainReview() {
+        return review != null && !charge.open() && !time.open();
     }
 
     private static String tr(String key, Object... args) {
@@ -150,7 +151,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-        if (charge.open()) return;
+        if (charge.open() || time.open()) return;
         if (details.open()) {
             details.draw(review, power);
             return;
@@ -173,7 +174,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         }
         String header = page.shared()
             ? tr(
-                "shared",
+                "split",
                 review.lanes[0].feed == null ? 0 : review.lanes[0].feed.stackSize,
                 review.lanes[1].feed == null ? 0 : review.lanes[1].feed.stackSize,
                 page.remaining(0, false).stackSize)

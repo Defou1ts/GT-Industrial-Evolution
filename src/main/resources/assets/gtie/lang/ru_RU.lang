@@ -771,3 +771,14 @@ gtie.line.physical=Учтены только буфер и сундук.
 gtie.line.lost=Последние цели недоступны.
 gtie.line.reconnect=Проверьте путь и доступ к сундуку.
 gtie.line.noOrder=Проверьте путь и задайте обе цели.
+
+gtie.batch.split=Сырьё %s + %s / %s
+gtie.timing.button=Время
+gtie.timing.unit=т
+gtie.timing.title=Время работы
+gtie.timing.limit=Узкое место
+gtie.timing.tie=Поровну
+gtie.timing.slack=Запас времени
+gtie.timing.work=Рабочие тики
+gtie.timing.exclude=Без запуска, остановок и выгрузки.
+gtie.timing.start=Расчёт для одновременного старта станков.

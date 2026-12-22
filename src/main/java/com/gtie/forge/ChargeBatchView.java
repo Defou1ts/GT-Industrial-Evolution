@@ -21,6 +21,7 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
 
     private final FabricationUI.Sync sync;
     private final boolean compact;
+    private final BatchTimeView time;
     private FabricationPlan requested, selected;
     private boolean alternate;
     private SupplyPlan stock;
@@ -31,25 +32,28 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
         int height = compact ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT;
         size(308, height);
         setEnabledIf(w -> open());
-        child(button(() -> I18n.format("gtie.power.back"), this::open, () -> !ready(), () -> {
+        time = new BatchTimeView(this, () -> compact ? null : selected);
+        child(button(() -> I18n.format("gtie.power.back"), () -> open() && !time.open(), () -> !ready(), () -> {
             requested = selected = null;
             stock = null;
             return true;
         }).pos(192, 4)
-            .size(88, 18));
+            .size(88, 18)
+            .setEnabledIf(w -> !time.open()));
         child(
             button(
                 () -> tr("load") + "  × " + (selected == null ? 0 : selected.inputs()),
-                this::ready,
+                () -> !time.open() && ready(),
                 () -> true,
                 () -> sync.submit(alternate, selected, false, true)).pos(8, height - 29)
                     .size(292, 21)
-                    .setEnabledIf(w -> selected != null));
+                    .setEnabledIf(w -> selected != null && !time.open()));
         for (int i = 0; i < (compact ? 1 : 2); i++) {
             int row = i;
             child(
                 new Widget<>().pos(8, rowY(i))
                     .size(292, 54)
+                    .setEnabledIf(w -> !time.open())
                     .tooltipDynamic(t -> {
                         if (!open()) return;
                         Lane lane = requested.lanes[compact ? requested.single : row];
@@ -99,7 +103,7 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         // ModularUI may draw once after Back, before it refreshes the enabled state.
-        if (!open()) return;
+        if (!open() || time.open()) return;
         drawRect(0, 0, 308, compact ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT, CANVAS);
         text(tr("title"), 8, 9, TEXT);
         drawRect(8, 23, 292, 1, RULE);
