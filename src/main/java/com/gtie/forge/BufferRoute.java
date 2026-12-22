@@ -4,6 +4,8 @@ import static gregtech.api.enums.MetaTileEntityIDs.CHEST_BUFFER_HV;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
@@ -104,7 +106,10 @@ final class BufferRoute {
                 else return null;
             }
         }
-        result.processing = new StageWork(saved);
+        result.processing = new StageWork(
+            saved,
+            result.product(route, 0)
+                .isItemEqual(saved.lanes[1].feed));
         return measure(route, result);
     }
 
@@ -220,6 +225,62 @@ final class BufferRoute {
     boolean current(FabricationPlan order) {
         FabricationPlan saved = receiver();
         return quoted != null && downstream.same(saved) && quoted.same(demand(order, saved, -1));
+    }
+
+    boolean acceptsPortion(FabricationPlan route, FabricationPlan load) {
+        StageWork requested = load.supply.processing;
+        if (requested == null || quoted == null || !current(route)) return false;
+        FabricationPlan reduced = quoted.portion(route, requested.bends, requested.draws);
+        BatchPower.Sample charge = receiverPower(owner);
+        return load.same(reduced) && load.supply.same(reduced.supply)
+            && charge != null
+            && reduced.supply.processing.coveredBy(charge);
+    }
+
+    // A temporary transfer suggestion. No job, reservation or change to the personal preset.
+    private static final Map<EntityPlayer, Portion> PORTIONS = new WeakHashMap<>();
+    private Portion portion;
+
+    private static final class Portion {
+
+        final FabricationPair.Station producer, receiver;
+        final FabricationPlan original, part;
+        final int slot;
+        final long tick, lifetime;
+
+        Portion(BufferRoute path, FabricationPlan load) {
+            producer = new FabricationPair.Station(path.source);
+            receiver = new FabricationPair.Station(path.primary.section);
+            slot = path.owner.inventory.currentItem;
+            tick = path.owner.worldObj.getTotalWorldTime();
+            lifetime = load.parallelTicks() + 600;
+            original = path.downstream;
+            StageWork work = load.supply.processing;
+            part = new FabricationPlan(original.pos);
+            part.lanes[0] = original.lanes[0].withCycles(work.bends);
+            part.lanes[1] = original.lanes[1].withCycles(work.draws);
+        }
+
+        boolean matches(BufferRoute path, FabricationPlan saved) {
+            long age = path.owner.worldObj.getTotalWorldTime() - tick;
+            return age >= 0 && age <= lifetime
+                && slot == path.owner.inventory.currentItem
+                && producer.matches(path.source)
+                && receiver.matches(path.primary.section)
+                && original.same(saved);
+        }
+    }
+
+    static void clearPortions() {
+        PORTIONS.clear();
+    }
+
+    static void forgetPortion(EntityPlayer owner) {
+        PORTIONS.remove(owner);
+    }
+
+    void rememberPortion(FabricationPlan load) {
+        PORTIONS.put(owner, new Portion(this, load));
     }
 
     private Pos address() {
@@ -338,6 +399,11 @@ final class BufferRoute {
             } else if (!distinct) return null;
         } else {
             FabricationPlan saved = primary.section.presetInputs();
+            Portion last = PORTIONS.get(owner);
+            if (last != null && last.matches(this, saved)) {
+                portion = last;
+                saved = last.part;
+            }
             prepare(offer, saved);
             List<BufferOffer> groups = offer.localLots(address());
             for (BufferOffer option : groups) {
@@ -499,6 +565,11 @@ final class BufferRoute {
     }
 
     private boolean currentPreset(FabricationPlan load, Selection order) {
+        if (portion != null) {
+            return PORTIONS.get(owner) == portion && portion.matches(this, primary.section.presetInputs())
+                && portion.part.lanes[0].same(load.lanes[0])
+                && portion.part.lanes[1].same(load.lanes[1]);
+        }
         FabricationPreset current = primary.section.preset(load);
         return current.route(load) == load && current.bend == order.cycles(0) && current.wire == order.cycles(1);
     }
@@ -535,7 +606,12 @@ final class BufferRoute {
             load,
             order.target(0),
             order.target(1),
-            order == quote.preset);
+            order == quote.preset && portion == null);
+        if (order == quote.preset && portion != null) {
+            BatchPower.Sample charge = primary.section.power(owner);
+            if (charge == null || !charge.covers(load)) return false;
+            receipt.partialPreset = portion.original;
+        }
         if (quote.pairedLots()) {
             List<Change> changes = new ArrayList<>();
             if (!stageMaterial(quote.pool, order.count, a.to, changes)
@@ -547,6 +623,7 @@ final class BufferRoute {
             Change firstCredit = order.count == 0 ? null : credit(primary, a, order.count, a.to);
             if (!moveBoth(order, firstCredit)) return false;
         }
+        forgetPortion(owner);
         FabricationUI.INSTANCE.remember(owner, receipt);
         return true;
     }

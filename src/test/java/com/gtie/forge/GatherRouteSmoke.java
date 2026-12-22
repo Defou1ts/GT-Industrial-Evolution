@@ -1161,6 +1161,86 @@ final class GatherRouteSmoke {
         }
     }
 
+    private void checkPortion(Pos pos, TileEntityChest chest, BaseMetaTileEntity draw, ItemStack wires) {
+        long first = plateMachine.getStoredEU(), second = draw.getStoredEU(), third = bender.getStoredEU(),
+            fourth = mill.getStoredEU();
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int test = 0; test < 5; test++) {
+                require(
+                    plateMachine.setStoredEU(5376) && draw.setStoredEU(4096)
+                        && bender.setStoredEU(21504)
+                        && mill.setStoredEU(12800),
+                    "portion charge");
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                FabricationPlan route = page.goalRoute();
+                FabricationPlan part = route.supply.fit(route, source.power(owner), source.receiverPower(owner));
+                require(
+                    part != null && part.inputs() == 2
+                        && part.supply.required[0] == 2
+                        && part.supply.required[1] == 2
+                        && part.supply.missing(0) == 1
+                        && part.supply.missing(1) == 2,
+                    "whole cycles after stock");
+                if (test == 0) {
+                    for (int[] args : new int[][] { { 1, 3 }, { 2, 2 }, { 0, 2 }, { 1, 4 }, { 1, 0 } }) {
+                        packet.clear();
+                        packet.writeLong(7)
+                            .writeByte(args[0])
+                            .writeByte(args[1]);
+                        require(FabricationUI.Command.read(page, FabricationUI.PORTION, 7, packet) == null, "bad part");
+                    }
+                }
+                packet.clear();
+                packet.writeLong(7)
+                    .writeByte(1)
+                    .writeByte(2);
+                require(FabricationUI.Command.read(page, FabricationUI.PORTION, 8, packet) == null, "expired part");
+                packet.setIndex(0, 9);
+                require(FabricationUI.Command.read(page, FabricationUI.PORTION, 7, packet) == null, "short part");
+                packet.setIndex(0, 10);
+                packet.writeByte(0);
+                require(FabricationUI.Command.read(page, FabricationUI.PORTION, 7, packet) == null, "long part");
+                packet.setIndex(0, 10);
+                FabricationUI.Command command = FabricationUI.Command.read(page, FabricationUI.PORTION, 7, packet);
+                require(
+                    command != null && command.onCharge && !command.saveOnly && command.order.same(part),
+                    "server part");
+                if (test == 0) mill.setStoredEU(12799);
+                if (test == 1) plateMachine.setStoredEU(5375);
+                if (test == 2) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 3) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 4) {
+                    north.setInventorySlotContents(1, GTUtility.copyAmount(2, wires));
+                    FabricationPair covered = FabricationPair.bind(owner, pos, chest);
+                    FabricationPlan topUp = covered.openingPreview()
+                        .goalRoute();
+                    FabricationPlan only = topUp.supply.fit(topUp, covered.power(owner), covered.receiverPower(owner));
+                    require(only != null && only.single == 0 && only.inputs() == 1, "covered partial draw");
+                }
+                require(
+                    !source.submit(command.order, false, true) && !source.submit(command.order, false, true)
+                        && count(chest, null) == 6,
+                    "stale part " + test);
+                bender.setOwnerUuid(owner.getUniqueID());
+                inlet.setInventorySlotContents(0, null);
+                north.setInventorySlotContents(1, null);
+            }
+            System.out
+                .println("GTIE PASS: M1bs smaller pair, covered wire, packet, stock, rights and both charge drops");
+        } finally {
+            packet.release();
+            bender.setOwnerUuid(owner.getUniqueID());
+            inlet.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(1, null);
+            plateMachine.setStoredEU(first);
+            draw.setStoredEU(second);
+            bender.setStoredEU(third);
+            mill.setStoredEU(fourth);
+        }
+    }
+
     // The real north producer has already emptied its machines. Reverse the ingot slots and
     // leave its output one plate short. No ticks elapse between a load and restoring this fixture.
     private void checkProduction() {
@@ -1208,6 +1288,7 @@ final class GatherRouteSmoke {
             checkSharedSupply(pos, chest, a, b, wires, root);
             checkSingleInput(pos, chest, a, b, wires);
             checkTopUp(pos, chest, a, b, wires);
+            checkPortion(pos, chest, draw, wires);
             for (int test = 0; test < 7; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
                 FabricationPlan page = source.openingPreview();

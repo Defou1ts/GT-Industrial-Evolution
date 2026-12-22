@@ -62,6 +62,10 @@ final class BatchPowerView {
                     .setEnabledIf(w -> !second && available.getAsBoolean()));
     }
 
+    boolean receiving() {
+        return second;
+    }
+
     boolean open() {
         return open || second;
     }
@@ -85,7 +89,7 @@ final class BatchPowerView {
     }
 
     private void receiving(BatchPower.Sample sample) {
-        text("2 · " + I18n.format("gtie.power.preview"), 8, 9, TEXT);
+        text(fit("2 · " + I18n.format("gtie.power.preview"), 180), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) {
             int y = 29 + i * ROW_HEIGHT;

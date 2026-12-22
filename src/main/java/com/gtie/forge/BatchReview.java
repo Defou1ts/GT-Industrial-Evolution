@@ -29,6 +29,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
     private final BatchPowerView details;
     private final StageWork processing;
     private final ChargeBatchView charge;
+    private final PortionReview portion;
     private final BatchTimeView time;
     boolean open = true;
 
@@ -51,9 +52,21 @@ final class BatchReview extends ParentWidget<BatchReview> {
             this::mainReview,
             charge == null ? null : () -> charge.preview(order, false, route.supply),
             processing);
+        portion = processing != null && route.single < 0 && !route.shared() ? new PortionReview(route, sync) : null;
+        if (portion != null) {
+            child(portion.pos(0, 0));
+            child(
+                button(
+                    () -> I18n.format("gtie.charge.plan"),
+                    () -> mainReview() && details.receiving(),
+                    () -> true,
+                    portion::preview).pos(192, 4)
+                        .size(88, 18)
+                        .setEnabledIf(w -> mainReview() && details.receiving()));
+        }
         time = new BatchTimeView(
             this,
-            () -> details.open() || charge != null && charge.open() ? null : order,
+            () -> details.open() || charge != null && charge.open() || portion != null && portion.open ? null : order,
             null,
             processing);
         if (route.single < 0 || single || route.regular != null) child(
@@ -103,7 +116,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
     }
 
     private boolean mainReview() {
-        return open && (charge == null || !charge.open()) && !time.open();
+        return open && (charge == null || !charge.open()) && (portion == null || !portion.open) && !time.open();
     }
 
     private static String tr(String key, Object... args) {

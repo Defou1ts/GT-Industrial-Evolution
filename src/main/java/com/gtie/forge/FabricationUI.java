@@ -244,6 +244,8 @@ final class FabricationUI implements UIFactory<GuiData> {
 
     static final int ON_CHARGE = 12, ALTERNATE_ON_CHARGE = 13, TOTALS_ON_CHARGE = 14, REPEAT_ON_CHARGE = 15;
 
+    static final int PORTION = 16;
+
     static final class Command {
 
         final FabricationPlan order;
@@ -260,6 +262,13 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         static Command read(FabricationPlan page, int id, long revision, PacketBuffer buf) {
+            if (id == PORTION) {
+                if (page.recalled || buf.readableBytes() != 10 || buf.readLong() != revision) return null;
+                FabricationPlan route = page.goalRoute();
+                if (route == null || route.supply == null) return null;
+                FabricationPlan order = route.supply.portion(route, buf.readUnsignedByte(), buf.readUnsignedByte());
+                return order == null ? null : new Command(order, false, true);
+            }
             if (id == REPEAT_ON_CHARGE) {
                 if (!page.recalled || page.single < 0
                     || page.supply == null
@@ -430,6 +439,15 @@ final class FabricationUI implements UIFactory<GuiData> {
         @SideOnly(Side.CLIENT)
         boolean submit(boolean alternate, FabricationPlan order, boolean saveOnly, boolean onCharge) {
             if (!submitted.compareAndSet(false, true)) return false;
+            if (onCharge && order.supply != null) {
+                StageWork next = order.supply.processing;
+                syncToServer(
+                    PORTION,
+                    buf -> buf.writeLong(display.revision)
+                        .writeByte(next.bends)
+                        .writeByte(next.draws));
+                return true;
+            }
             if (order.stock != null) {
                 if (saveOnly) return false;
                 syncToServer(onCharge ? TOTALS_ON_CHARGE : CONFIRM_TOTALS, buf -> {

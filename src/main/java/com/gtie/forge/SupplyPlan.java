@@ -92,6 +92,44 @@ final class SupplyPlan {
         return true;
     }
 
+    // Work backwards from complete receiver cycles. Recount both physical stocks before rounding the producer.
+    FabricationPlan portion(FabricationPlan route, int bend, int draw) {
+        if (processing == null || active >= 0 || route.single >= 0 || route.shared() || route.supply != this)
+            return null;
+        StageWork next = processing.portion(bend, draw);
+        if (next == null) return null;
+        SupplyPlan part = new SupplyPlan(destination);
+        part.processing = next;
+        for (int i = 0; i < 2; i++) {
+            boolean press = (i == 0) != processing.reversed;
+            int cycles = press ? processing.bends : processing.draws;
+            if (required[i] % cycles != 0) return null;
+            part.required[i] = required[i] / cycles * (press ? bend : draw);
+            part.buffered[i] = buffered[i];
+            part.held[i] = held[i];
+        }
+        if (part.missing(0) == 0 && part.missing(1) == 0) return null;
+        FabricationPlan load = part.order(route);
+        if (load != null) load.supply = part;
+        return load;
+    }
+
+    FabricationPlan fit(FabricationPlan route, BatchPower.Sample local, BatchPower.Sample receiver) {
+        if (local == null || receiver == null || processing == null || route.single >= 0 || route.shared()) return null;
+        int bend = receiver.press.fundedCycles(processing.bends, processing.perCycle(0));
+        int draw = receiver.mill.fundedCycles(processing.draws, processing.perCycle(1));
+        for (int i = 0; i < 2; i++) {
+            boolean press = (i == 0) != processing.reversed;
+            int cycles = press ? processing.bends : processing.draws;
+            BatchPower.Charge charge = i == 0 ? local.press : local.mill;
+            int units = held[i] + buffered[i] + charge.fundedItems(route.lanes[i]);
+            int possible = units * cycles / required[i];
+            if (press) bend = Math.min(bend, possible);
+            else draw = Math.min(draw, possible);
+        }
+        return portion(route, bend, draw);
+    }
+
     // Totals describe stock across both locations. There is no transfer in this transaction.
     FabricationPlan topUp(FabricationPlan route, int bend, int wire) {
         if (bend < 1 || bend > 64 || wire < 1 || wire > 64) return null;

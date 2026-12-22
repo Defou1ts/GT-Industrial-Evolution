@@ -43,7 +43,7 @@ final class FabricationPair {
     final int single;
     private boolean spent;
     Transfer transfer;
-    private FabricationPlan suppliedPair;
+    private FabricationPlan suppliedPair, partialLoad, partialPreset;
     private BufferRoute supplyRoute;
     private FabricationPlan proposedRoute, proposedLoad, stockPage, repeatPage;
     private LastTotals repeatTargets;
@@ -58,7 +58,7 @@ final class FabricationPair {
     }
 
     // No world or player is retained by a session hint. Replacing any part invalidates the match.
-    private static final class Station {
+    static final class Station {
 
         private final WeakReference<EntityPlayer> owner;
         private final WeakReference<TileEntityChest> inlet;
@@ -87,6 +87,7 @@ final class FabricationPair {
 
     static void clearTotals() {
         RECENT.clear();
+        BufferRoute.clearPortions();
     }
 
     private static final class LastTotals {
@@ -225,6 +226,7 @@ final class FabricationPair {
         private final FabricationPlan load;
 
         private final boolean fromPreset;
+        FabricationPlan partialPreset;
 
         Transfer(FabricationPair section, FabricationPlan load, int bendTarget, int wireTarget, boolean fromPreset) {
             this.fromPreset = fromPreset;
@@ -253,7 +255,10 @@ final class FabricationPair {
                 FabricationPlan route = page.matchingRoute(load);
                 if (route == null) return;
                 if (load.single >= 0) route.suggestSingle(load.single == 0 ? bendTarget : wireTarget);
-                else route.suggestPair(bendTarget, wireTarget);
+                else if (route.suggestPair(bendTarget, wireTarget) && partialPreset != null) {
+                    section.partialLoad = load;
+                    section.partialPreset = partialPreset;
+                }
             }
         }
     }
@@ -261,7 +266,7 @@ final class FabricationPair {
     FabricationPlan openingPreview() {
         Transfer previous = transfer;
         transfer = null;
-        suppliedPair = null;
+        suppliedPair = partialLoad = partialPreset = null;
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
         supplyRoute = null;
@@ -791,7 +796,13 @@ final class FabricationPair {
                 if (!valid(owner) || shown.single < 0) return false;
                 current = independentChoices();
             } else current = preview();
-            if (repeat) {
+            boolean partial = onCharge && shown.supply != null;
+            if (partial) {
+                if (saveOnly || proposedRoute == null
+                    || current == null
+                    || current.matchingRoute(proposedRoute) == null
+                    || !supplyRoute.acceptsPortion(proposedRoute, shown)) return false;
+            } else if (repeat) {
                 if (!repeatPage.same(current) || !repeatPage.supply.same(current.supply)) return false;
                 FabricationPlan full = current.supply.order(current);
                 if (full == null || !(onCharge ? full.permits(shown) : full.same(shown))) return false;
@@ -828,13 +839,16 @@ final class FabricationPair {
                         return false;
                 }
             }
-            if (onCharge) {
+            boolean delivered = !saveOnly && shown.same(partialLoad);
+            if (delivered && !partialPreset.same(presetInputs())) return false;
+            if (onCharge || delivered) {
                 BatchPower.Sample charge = power(owner);
                 if (saveOnly || charge == null || !charge.covers(shown)) return false;
             }
             if (saveOnly) {
                 if (!FabricationPreset.save(owner, shown, ports)) return false;
                 RECENT.remove(owner);
+                BufferRoute.forgetPortion(owner);
                 return true;
             }
             LastTotals next = shown.stock == null ? null : new LastTotals(this, shown);
@@ -846,6 +860,8 @@ final class FabricationPair {
             try {
                 move(shown, true);
                 if (!matches(shown)) return false;
+                if (partial) supplyRoute.rememberPortion(shown);
+                else BufferRoute.forgetPortion(owner);
                 if (next != null) RECENT.put(owner, next);
                 else {
                     // An intervening manual load makes the next buffer delta ambiguous.

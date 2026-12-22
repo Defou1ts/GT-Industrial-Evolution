@@ -24,6 +24,29 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void smallerSecondStageKeepsDirectionAndWholeCycleCosts() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            StageWork job = new StageWork(timed(2, 56, 4, 50), true);
+            job.write(buf);
+            StageWork copy = StageWork.read(buf);
+            assertTrue(copy.reversed);
+            StageWork part = copy.portion(1, 2);
+            assertTrue(part.reversed);
+            assertEquals(job.energy(), 2 * part.energy());
+            assertEquals(100, part.duration());
+            for (int[] counts : new int[][] { { 0, 1 }, { 1, 0 }, { 3, 1 }, { 1, 5 }, { 2, 4 } }) {
+                assertNull(copy.portion(counts[0], counts[1]));
+            }
+            buf.setIndex(0, 15);
+            buf.setByte(0, 159);
+            assertNull(StageWork.read(buf));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void supplyAndProcessingRunInSequenceWithParallelMachinesInsideEachStage() {
         StageWork supply = new StageWork(timed(1, 14, 2, 25));
         FabricationPlan downstream = timed(1, 56, 3, 50);
