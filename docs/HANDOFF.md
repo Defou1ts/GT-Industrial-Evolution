@@ -1572,16 +1572,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bz and M1ca · 22 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1bz-and-m1ca-whole-hv-batches). M1bz (e8efe35) [loaded two saved pairs together](images/m1bz-after.png). Same two double plates and 32 fine wires for 94,208 EU in 8 → 5 actions including 4 → 2 approvals. M1ca (6b3aa73, layout fix on 434c129) [rounded 50 fine wires to four batches](images/m1ca-goal.png). Confirmed output of 64 fine wires and four double plates. Preset unchanged.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 94 tests and both JAR inspections. Match builds for the batch limit and revised deposit protocol. No save change. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 94 tests and both JAR inspections. Match builds for the batch limit and revised deposit protocol. No save change. All six checks passed on 80266a9 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51193828099) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51193840177) after a Maven Central 429 retry.
+
+## M1cb and M1cc · 22 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1cb-and-m1cc-shared-hv-inlet). M1cb (5e2cb42) [split five copper wires](images/m1cb-after.png) into four small springs and twelve fine wires for 25,600 EU. Required actions 8 → 4 including 1 → 2 approvals. M1cc (f86ff1e) [added eight to seven staged wires](images/m1cc-after.png) and ran three batches, keeping the 2 + 3 preset.
+- Fixed a duplicate localization key in ac5f5b6. Spotless, Checkstyle, Gradle 9.3.1 on JDK 25, 94 tests and both JAR inspections passed. Match client and server. No save change. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bz-and-m1ca-whole-hv-batches) on 434c129 in reduced RU Survival at 23:05 UTC with saved inventory and supplied EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on e8efe35 at 22:48 UTC with a fake owner, 139 passes and 488 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest tests](qa.md#d00-m1cb-and-m1cc-shared-hv-inlet) on ac5f5b6. Reduced RU Survival at 23:54 UTC, saved inventory and supplied EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 23:46 UTC with a fake owner, 142 passes and 508 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events and disk space. Resume [S4](development-roadmap-2.0.md) once the isolated full client has an authorized profile, backed-up save, sourced materials and power. Otherwise take M1cb under #15. Direct supply currently rejects a shared feed. Let the player refill a saved pair of two bending and three drawing cycles from a single stack of copper wires at the inlet. Count both lanes against the same stack once, keep both approvals and preserve the existing M1q buffer path. Verify surplus and replay.
+Check both CI events and disk space. Resume [S4](development-roadmap-2.0.md) once the isolated full client has an authorized profile, backed-up save, sourced materials and power. Otherwise take M1cd under #15. Before depositing a direct refill, let the owner size a whole load to the actual charge of each GT machine. Distinguish unknown charge from zero and preserve both approvals. Check one charged 2 + 3 pair versus three material-ready batches with only enough EU for one. Keep the four-machine M1bw preview intact.
 
 ## Batched QA queue
 

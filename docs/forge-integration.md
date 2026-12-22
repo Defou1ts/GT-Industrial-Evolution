@@ -341,7 +341,23 @@ M1bx lets you skip the upstream section when you already carry both intermediate
 4. Check the [direct refill](images/m1bx-after.png). Each left bar shows inputs in this chest against the saved quantity. The right column shows the expected outputs and costs. Existing inputs reduce what moves from your bag. [Missing supplies](images/m1bx-blocked.png) block the entire deposit. Bring the missing items and reopen.
 5. Approve the deposit. Both machines stay idle. Use the same tool slot and open the center of the same lid within 600 server ticks to [review and approve loading](images/m1bx-load.png). This suggestion lasts for one tool interaction. Later you can apply the saved preset manually. Collect one double steel plate and sixteen fine copper wires.
 
-The inlet may be empty or contain at most one plain stack per input. The two inputs must be different. Clear unrelated items or consolidate split chest stacks first. Matching bag stacks may be split. Reopen the review if the preset, matching inventory slots, permissions, machines or inlet change. The deposit never orders anything from ME.
+The inlet may be empty or contain at most one plain stack per input. For a common material use [a single stack](#feeding-two-machines-from-one-stack). Clear unrelated items or consolidate split chest stacks first. Matching bag stacks may be split. Reopen the review if the preset, matching inventory slots, permissions, machines or inlet change. The deposit never orders anything from ME.
+
+### Feeding two machines from one stack
+
+M1cb uses the [same HV square](#d00-experimental-hv-section) with both selectors set to **1**. Supply GT power and enable automatic item output to the common HV Chest Buffer. Use matching builds. Keep the [Configuration Tool](#content-001a) unbound.
+
+1. Put five single copper wires in one slot of the inlet chest. Use the center of the lid. Save **2** bending cycles and **3** drawing cycles. Use the wires for the first order or take them out.
+2. Carry single copper wire. Right-click the empty inlet lid. The [shared review](images/m1cb-after.png) shows one physical stock bar. The lower bar splits consumption between the Bender and the Wiremill. The two products and their costs are on the right. If four wires are available, [bring one more](images/m1cb-missing.png) and reopen.
+3. Approve moving five wires. Open the same lid with the same tool slot within 600 server ticks. [Approve loading](images/m1cb-load.png) separately. The collector receives four small copper springs and twelve fine copper wires for 25,600 EU.
+
+Keep shared material in one untagged chest stack. Split stacks in your bag are fine. You can still use [buffer transfers](#supplying-two-products-from-one-material).
+
+### Increasing an order when the chest already has a batch
+
+M1cc keeps the manual editor on the lid. Use an accessible **side** of the inlet for additional material. If a larger deposit fits, the [first option](images/m1cc-first.png) is the smallest whole batch count requiring a transfer. The maximum respects the carried stock, GT input and output capacities and free buffer slots. For an order already covered by the chest, [use the lid](images/m1cc-covered.png).
+
+With seven single copper wires in the chest, one 2 + 3 batch is already covered. Choose **Plan** then **Plan by output**. Request [nine springs and thirty fine wires](images/m1cc-goal.png). Three batches will make twelve springs and 36 fine wires. Choose **Use batches**, review the [eight missing inputs](images/m1cc-after.png) and approve the deposit. Reopen the lid and approve loading fifteen wires. The two machines need 76,800 EU in total. The Wiremill needs continued power during the run. The saved 2 + 3 ratio stays unchanged.
 
 ### Planning repeat batches from local supplies
 
@@ -351,9 +367,9 @@ With [19 plates and 117 wires](images/m1by-batches.png), nine batches would make
 
 ### Loading several saved pairs at once
 
-Use the [same direct inlet](#supplying-a-saved-pair-directly-at-its-own-inlet) and start with a shortage for at least one of the two inputs. Match client and server builds. The first number in the heading is the selected batch count. The second is the largest single load supported by this quote. The inventory forecast under **Plan** may cover more batches across several loads.
+Use the [direct inlet](#supplying-a-saved-pair-directly-at-its-own-inlet). If it [already holds a full batch](#increasing-an-order-when-the-chest-already-has-a-batch), right-click the side. Match client and server builds. The first number in the heading is the selected batch count. The second is the largest single load supported by this quote. The inventory forecast under **Plan** may cover more batches across several loads.
 
-1. Choose **+**, **−** or **Max** to change the number of whole batches. These controls appear when two or more fit. The server checks both supply stacks, GT recipes and distinct output slots. Keep room in the output buffer and supply power to both machines.
+1. Choose **+**, **−** or **Max** to change the number of whole batches. These controls appear when two or more fit. The server checks each input stack, both GT recipes and distinct output slots. Keep room in the output buffer and supply power to both machines.
 2. For [two copies of a 1 + 4 preset](images/m1bz-after.png) the total requirement is four steel plates and eight single copper wires. Any inputs already in the chest count once. The deposit button shows how many items will leave your bag. Check the cost and output, then approve the deposit.
 3. Use the same tool slot on the center of the lid within 600 ticks. Check the [2 + 8 load](images/m1bz-load.png) and approve it separately. The machines consume 94,208 EU and produce two double plates and 32 fine wires. The initial charge may be insufficient. GT needs further power during this run. The saved pair stays at 1 + 4.
 
