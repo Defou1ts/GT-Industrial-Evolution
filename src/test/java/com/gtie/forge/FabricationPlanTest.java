@@ -17,6 +17,28 @@ import io.netty.buffer.Unpooled;
 public final class FabricationPlanTest {
 
     @Test
+    public void singleRemainderRequiresTheOtherDeliveredProduct() {
+        for (int working = 0; working < 2; working++) {
+            SupplyPlan stock = new SupplyPlan(new Pos(0, 2, 64, 1));
+            stock.required[0] = stock.required[1] = 2;
+            stock.required[working] = 5;
+            BatchReceipt first = BatchReceipt.record(stock, 2, 2, null);
+            int a = working == 0 ? 2 : 0, b = 2 - a;
+            stock.buffered[working] = 2;
+            assertNull(BatchReceipt.record(stock, a, b, first));
+            stock.buffered[1 - working] = 2;
+            assertNull(BatchReceipt.record(stock, a, b, null));
+            assertNull(BatchReceipt.record(stock, b, a, first));
+            BatchReceipt second = BatchReceipt.record(stock, a, b, first);
+            stock.buffered[working] += 2;
+            assertNull(second.pickup(stock));
+            BatchReceipt third = BatchReceipt.record(stock, a, b, second);
+            stock.buffered[working] += 2;
+            assertArrayEquals(new int[] { 2 + 2 * a, 2 + 2 * b }, third.pickup(stock));
+        }
+    }
+
+    @Test
     public void onlyDeliveredPartsCountAndEarlierStockStaysPut() {
         SupplyPlan stock = new SupplyPlan(new Pos(0, 2, 64, 1));
         stock.required[0] = 5;
@@ -508,7 +530,7 @@ public final class FabricationPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             for (int id : new int[] { FabricationUI.ON_CHARGE, FabricationUI.ALTERNATE_ON_CHARGE,
-                FabricationUI.TOTALS_ON_CHARGE }) {
+                FabricationUI.TOTALS_ON_CHARGE, FabricationUI.REPEAT_ON_CHARGE }) {
                 buf.clear();
                 buf.writeLong(42);
                 assertNull(FabricationUI.Command.read(straight, id, 42, buf));

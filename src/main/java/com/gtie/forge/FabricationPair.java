@@ -114,9 +114,27 @@ final class FabricationPair {
                 && Arrays.equals(goals, last.goals)
                 && bend.same(last.bend)
                 && wire.same(last.wire) ? last.receipt : null;
-            receipt = load.single >= 0 ? null
-                : BatchReceipt
-                    .record(accepted, load.lanes[0].forecast.stackSize, load.lanes[1].forecast.stackSize, previous);
+            receipt = record(accepted, load, previous);
+        }
+
+        // A recalled order only contains one input. Keep the original two verified recipes and inlet slots.
+        private LastTotals(LastTotals last, SupplyPlan accepted, FabricationPlan load) {
+            station = last.station;
+            recipient = last.recipient;
+            goals = last.goals;
+            bend = last.bend;
+            wire = last.wire;
+            bendSlot = last.bendSlot;
+            wireSlot = last.wireSlot;
+            receipt = record(accepted, load, last.receipt);
+        }
+
+        private static BatchReceipt record(SupplyPlan stock, FabricationPlan load, BatchReceipt previous) {
+            return BatchReceipt.record(
+                stock,
+                load.includes(0) ? load.lanes[0].forecast.stackSize : 0,
+                load.includes(1) ? load.lanes[1].forecast.stackSize : 0,
+                previous);
         }
 
         private boolean hasBatch() {
@@ -759,8 +777,9 @@ final class FabricationPair {
                 current = independentChoices();
             } else current = preview();
             if (repeat) {
-                if (!repeatPage.same(current) || !repeatPage.supply.same(current.supply)
-                    || !shown.same(current.supply.order(current))) return false;
+                if (!repeatPage.same(current) || !repeatPage.supply.same(current.supply)) return false;
+                FabricationPlan full = current.supply.order(current);
+                if (full == null || !(onCharge ? full.permits(shown) : full.same(shown))) return false;
             } else if (shown.stock != null) {
                 if (saveOnly || stockPage == null
                     || !stockPage.same(current)
@@ -804,6 +823,8 @@ final class FabricationPair {
                 return true;
             }
             LastTotals next = shown.stock == null ? null : new LastTotals(this, shown);
+            if (repeat && repeatTargets.receipt != null && !repeatTargets.hasBatch())
+                next = new LastTotals(repeatTargets, current.supply, shown);
             buffer.markDirty();
             for (int i = 0; i < 2; i++) if (shown.includes(i)) hosts[i].markDirty();
             boolean complete = false;

@@ -15,16 +15,12 @@ import com.gtie.forge.FabricationPlan.Lane;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Local inspection of a frozen quote. The only action on this page is return. */
+/** Inspect a frozen quote and optionally review a smaller load before confirming. */
 @SideOnly(Side.CLIENT)
 final class BatchPowerView {
 
     private final int single;
     private boolean open;
-
-    BatchPowerView(ParentWidget<?> review, int single, int x, BooleanSupplier available) {
-        this(review, single, x, available, null);
-    }
 
     BatchPowerView(ParentWidget<?> review, int single, int x, BooleanSupplier available, BooleanSupplier fit) {
         this.single = single;

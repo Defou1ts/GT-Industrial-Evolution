@@ -1258,6 +1258,7 @@ final class GatherRouteSmoke {
             checkChargeBatch(pos, chest, bend, draw);
             checkChargeTotals(pos, chest, bend, draw, wires);
             checkSplitReceipt(pos, chest, bend, draw, wires);
+            checkSingleCharge(pos, chest, bend, draw, wires);
             chest.setInventorySlotContents(1, null);
             for (int test = 0; test < 8; test++) {
                 chest.setInventorySlotContents(0, GTUtility.copyAmount(6, oldCopper));
@@ -1592,6 +1593,113 @@ final class GatherRouteSmoke {
         }
         System.out
             .println("GTIE PASS: M1bm split pickup 2+8 or 2+7, prior plate in both stores, access, stale and replay");
+    }
+
+    private void checkSingleCharge(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack wires) {
+        ItemStack steel = chest.getStackInSlot(0)
+            .copy(),
+            copper = chest.getStackInSlot(1)
+                .copy(),
+            plate = north.getStackInSlot(0)
+                .copy();
+        ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
+        BaseMetaTileEntity mill = (BaseMetaTileEntity) draw.getBaseMetaTileEntity();
+        long oldPress = plateMachine.getStoredEU(), oldMill = mill.getStoredEU();
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(1, steel));
+            require(plateMachine.setStoredEU(5376) && mill.setStoredEU(4096), "first single charge");
+            FabricationPair start = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan base = start.openingPreview();
+            FabricationPlan part = start.power(owner)
+                .fit(base.stock.topUp(base, 2, 7));
+            require(part.inputs() == 2 && start.submit(part, false, true), "initial pair before depletion");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+            north.setInventorySlotContents(1, GTUtility.copyAmount(2, wires));
+            require(plateMachine.setStoredEU(0), "covered Bender needs no charge");
+            for (int n = 0; n < 4; n++) {
+                require(mill.setStoredEU(5696), "two drawing cycles");
+                FabricationPair next = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = next.openingPreview();
+                int id = FabricationUI.REPEAT_ON_CHARGE;
+                require(
+                    page.recalled && page.single == 1
+                        && page.supply.order(page)
+                            .inputs() == 3,
+                    "only copper left");
+                for (int wrong : new int[] { 0, 4, 255 }) {
+                    buf.clear();
+                    buf.writeLong(42)
+                        .writeByte(wrong);
+                    require(FabricationUI.Command.read(page, id, 42, buf) == null, "invalid single cycle count");
+                }
+                buf.clear();
+                buf.writeLong(42)
+                    .writeByte(2)
+                    .writeByte(1);
+                require(FabricationUI.Command.read(page, id, 42, buf) == null, "trailing single byte");
+                buf.setIndex(0, 9);
+                require(FabricationUI.Command.read(page, id, 43, buf) == null, "stale single revision");
+                buf.readerIndex(0);
+                FabricationUI.Command cmd = FabricationUI.Command.read(page, id, 42, buf);
+                require(
+                    cmd != null && !buf.isReadable()
+                        && cmd.onCharge
+                        && cmd.order.single == 1
+                        && cmd.order.inputs() == 2
+                        && cmd.order.same(
+                            next.power(owner)
+                                .fit(page.supply.order(page))),
+                    "only two active cycles");
+                if (n == 0) require(mill.setStoredEU(5695), "lost one EU");
+                if (n == 1) north.setInventorySlotContents(0, plate.copy());
+                if (n == 2) plateMachine.setOwnerUuid(UUID.randomUUID());
+                require(next.submit(cmd.order, false, true) == (n == 3) && !next.confirm(cmd.order), "single recheck");
+                plateMachine.setOwnerUuid(owner.getUniqueID());
+                if (n == 1) north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+                require(
+                    count(chest, copper) == (n == 3 ? 1 : 3) && count(mill, copper) == (n == 3 ? 2 : 0)
+                        && count(plateMachine, steel) == 0
+                        && plateMachine.getStoredEU() == 0,
+                    "no unintended debit");
+            }
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(1, GTUtility.copyAmount(6, wires));
+            FabricationPair last = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan quote = last.openingPreview();
+            require(
+                quote.recalled && last.confirm(quote.supply.order(quote)) && count(chest, null) == 0,
+                "last copper only");
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(1, GTUtility.copyAmount(8, wires));
+            FabricationPair done = FabricationPair.bind(owner, pos, chest);
+            require(
+                done.openingPreview() == null && done.materials().pickup.total() == 9
+                    && done.collect(done.materials(), false)
+                    && count(owner.inventory, plate) == 1
+                    && count(owner.inventory, wires) == 8
+                    && count(north, plate) == 1
+                    && count(north, wires) == 0,
+                "three deliveries and one pickup");
+        } finally {
+            buf.release();
+            FabricationPair.clearTotals();
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            plateMachine.setOwnerUuid(owner.getUniqueID());
+            plateMachine.setStoredEU(oldPress);
+            mill.setStoredEU(oldMill);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, steel);
+            chest.setInventorySlotContents(1, copper);
+            north.setInventorySlotContents(0, plate);
+            north.setInventorySlotContents(1, null);
+        }
+        System.out.println("GTIE PASS: M1bn depleted press, wire 2 of 3, low EU, stale, access, packet and pickup 1+8");
     }
 
     private void checkMonitor(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,

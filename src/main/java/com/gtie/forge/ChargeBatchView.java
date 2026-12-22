@@ -23,6 +23,7 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
     private final boolean compact;
     private FabricationPlan requested, selected;
     private boolean alternate;
+    private SupplyPlan stock;
 
     ChargeBatchView(FabricationUI.Sync sync, boolean compact) {
         this.sync = sync;
@@ -32,6 +33,7 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
         setEnabledIf(w -> open());
         child(button(() -> I18n.format("gtie.power.back"), this::open, () -> !ready(), () -> {
             requested = selected = null;
+            stock = null;
             return true;
         }).pos(192, 4)
             .size(88, 18));
@@ -51,7 +53,11 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
                     .tooltipDynamic(t -> {
                         if (!open()) return;
                         Lane lane = requested.lanes[compact ? requested.single : row];
-                        if (lane.cycles == 0) return;
+                        if (lane.cycles == 0) {
+                            if (stock != null && stock.covered != null)
+                                t.addLine(IKey.str(BatchReview.name(stock.covered)));
+                            return;
+                        }
                         t.addLine(IKey.str(BatchReview.name(lane.feed)));
                         t.addLine(IKey.str(BatchReview.name(lane.forecast)));
                         t.addLine(IKey.lang("gtie.pair.cost", lane.rate, lane.ticks));
@@ -68,7 +74,12 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
     }
 
     boolean preview(FabricationPlan order, boolean alternate) {
+        return preview(order, alternate, order == null ? null : order.stock);
+    }
+
+    boolean preview(FabricationPlan order, boolean alternate, SupplyPlan stock) {
         if (open() || order == null) return false;
+        this.stock = stock;
         BatchPower.Sample sample = sync.power.current();
         this.alternate = alternate;
         requested = order;
@@ -94,7 +105,9 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
         drawRect(8, 23, 292, 1, RULE);
         for (int i = 0; i < 2; i++) {
             if (requested.includes(i)) row(i);
-            else if (!compact) {
+            else if (stock != null && stock.covered != null) {
+                BatchReview.supplyLine(requested, i, rowY(i), requested.lanes[i], stock, sync.power);
+            } else if (!compact) {
                 text(I18n.format(i == 0 ? "gtie.batch.press" : "gtie.batch.mill"), 9, rowY(i) + 3, MUTED);
                 text(I18n.format("gtie.batch.enough"), 9, rowY(i) + 24, GOOD);
             }
@@ -138,9 +151,8 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
         text(fit(BatchReview.name(load.feed), 177 - Scada.width(feed)), 9, y + 24, MUTED);
         alignRight(feed, 191, y + 24, TEXT);
         int deferred = want.forecast.stackSize - made;
-        if (requested.stock == null) text(tr("later") + "  " + deferred, 9, y + 40, deferred == 0 ? GOOD : WARN);
+        if (stock == null) text(tr("later") + "  " + deferred, 9, y + 40, deferred == 0 ? GOOD : WARN);
         else {
-            SupplyPlan stock = requested.stock;
             int after = stock.held[index] + stock.buffered[index] + made;
             int missing = Math.max(0, stock.required[index] - after);
             text(tr("after") + "  " + after + " / " + stock.required[index], 9, y + 40, INCOMING);

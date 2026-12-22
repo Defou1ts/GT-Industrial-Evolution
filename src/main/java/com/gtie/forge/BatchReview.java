@@ -27,6 +27,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
     private final FabricationPlan route, order;
     private final BatchPower power;
     private final BatchPowerView details;
+    private final ChargeBatchView charge;
     boolean open = true;
 
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
@@ -38,7 +39,14 @@ final class BatchReview extends ParentWidget<BatchReview> {
         int height = single ? PAIR_HEIGHT - ROW_HEIGHT : PAIR_HEIGHT;
         size(308, height);
         setEnabledIf(w -> open);
-        details = new BatchPowerView(this, single ? route.single : -1, 232, () -> open);
+        charge = route.recalled ? new ChargeBatchView(sync, false) : null;
+        if (charge != null) child(charge.pos(0, 0));
+        details = new BatchPowerView(
+            this,
+            single ? route.single : -1,
+            232,
+            () -> open && (charge == null || !charge.open()),
+            charge == null ? null : () -> charge.preview(order, false, route.supply));
         if (route.single < 0 || single || route.regular != null) child(
             button(
                 () -> tr(route.recalled ? "newOrder" : topUp ? "manualPair" : "edit"),
@@ -100,6 +108,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        if (charge != null && charge.open()) return;
         int lane = route.supply == null ? route.single : -1;
         int offset = lane < 0 ? 0 : ROW_HEIGHT;
         if (details.open()) {

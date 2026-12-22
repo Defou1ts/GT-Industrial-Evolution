@@ -242,7 +242,7 @@ final class FabricationUI implements UIFactory<GuiData> {
     // A single producer at a paired inlet is entirely determined by the server's quotation.
     private static final int CONFIRM_TOP_UP = 5, CONFIRM_TOTALS = 6;
 
-    static final int ON_CHARGE = 12, ALTERNATE_ON_CHARGE = 13, TOTALS_ON_CHARGE = 14;
+    static final int ON_CHARGE = 12, ALTERNATE_ON_CHARGE = 13, TOTALS_ON_CHARGE = 14, REPEAT_ON_CHARGE = 15;
 
     static final class Command {
 
@@ -260,6 +260,18 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         static Command read(FabricationPlan page, int id, long revision, PacketBuffer buf) {
+            if (id == REPEAT_ON_CHARGE) {
+                if (!page.recalled || page.single < 0
+                    || page.supply == null
+                    || buf.readableBytes() != 9
+                    || buf.readLong() != revision) return null;
+                // Only a cycle count is supplied. The remembered products and active machine belong to the server.
+                FabricationPlan full = page.supply.order(page);
+                int cycles = buf.readUnsignedByte();
+                FabricationPlan part = full == null ? null
+                    : full.select(page.single == 0 ? cycles : 0, page.single == 1 ? cycles : 0);
+                return part == null ? null : new Command(part, false, true);
+            }
             if (page.recalled && id != CONFIRM_TOP_UP) {
                 page = page.regular;
                 if (page == null) return null;
@@ -431,7 +443,13 @@ final class FabricationUI implements UIFactory<GuiData> {
             }
             if (order.single >= 0 && (display.page.single < 0 || display.page.supply != null)) {
                 if (saveOnly) return false;
-                syncToServer(CONFIRM_TOP_UP, buf -> buf.writeLong(display.revision));
+                if (onCharge) {
+                    if (!display.page.recalled || order.single != display.page.single) return false;
+                    syncToServer(
+                        REPEAT_ON_CHARGE,
+                        buf -> buf.writeLong(display.revision)
+                            .writeByte(order.lanes[order.single].cycles));
+                } else syncToServer(CONFIRM_TOP_UP, buf -> buf.writeLong(display.revision));
                 return true;
             }
             int id = onCharge ? (alternate ? ALTERNATE_ON_CHARGE : ON_CHARGE)

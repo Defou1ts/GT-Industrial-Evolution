@@ -23,7 +23,11 @@ final class BatchReceipt {
     // Call only for the same two recipes, section, recipient and targets.
     static BatchReceipt record(SupplyPlan stock, int bendOutput, int wireOutput, BatchReceipt previous) {
         if (previous != null && (previous.complete || !previous.arrived(stock))) previous = null;
-        if (bendOutput <= 0 || wireOutput <= 0) return null;
+        // A single machine may finish a split pair, never start a two-product receipt.
+        if (bendOutput < 0 || wireOutput < 0 || bendOutput + wireOutput == 0) return null;
+        if (bendOutput == 0 || wireOutput == 0) {
+            if (previous == null || !stock.oneMachine() || (bendOutput == 0) != (stock.missing(0) == 0)) return null;
+        }
         return new BatchReceipt(stock, bendOutput, wireOutput, previous);
     }
 
