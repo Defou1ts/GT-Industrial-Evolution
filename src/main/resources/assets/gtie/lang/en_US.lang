@@ -144,6 +144,7 @@ gtie.batch.pocket=In bag  %s
 gtie.batch.bring=Fetch  %s
 gtie.batch.restock=Get the missing items and reopen the inlet.
 gtie.batch.satisfied=Both targets met. No materials needed.
+gtie.batch.mixedInlet=HV inputs
 gtie.batch.inletStock=Inlet HV · %s
 gtie.batch.prefilled=Enough in the chest. Take, then reopen to load.
 gtie.batch.pickup=HV buffer · Finished batch

@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -55,34 +56,44 @@ final class MaterialList {
             if (next.buffered[i] < 0) return null;
         }
         MaterialList result = new MaterialList(inlet, next, recipes[0], recipes[1]);
-        result.inletSlot = inletSlot;
-        result.staged = staged;
+        System.arraycopy(inletSlots, 0, result.inletSlots, 0, 2);
+        System.arraycopy(staged, 0, result.staged, 0, 2);
         System.arraycopy(pocket, 0, result.pocket, 0, pocket.length);
         System.arraycopy(carried, 0, result.carried, 0, carried.length);
         return result;
     }
 
-    private int inletSlot = -1;
-    private int staged;
+    private final int[] inletSlots = { -1, -1 };
+    private final int[] staged = new int[2];
 
     int staged() {
-        return staged;
+        return staged[0] + staged[1];
+    }
+
+    int staged(int i) {
+        return staged[i];
+    }
+
+    int toDeposit(int i) {
+        return Math.max(0, inletAmount(i) - staged[i]);
     }
 
     int transferCount() {
-        return Math.max(0, total() - staged);
+        return toDeposit(0) + toDeposit(1);
     }
 
     boolean sameInlet(MaterialList live) {
-        return inlet.equals(live.inlet) && staged == live.staged && inletSlot == live.inletSlot;
+        return inlet.equals(live.inlet) && Arrays.equals(staged, live.staged)
+            && Arrays.equals(inletSlots, live.inletSlots);
     }
 
-    // Snapshot the shared stack before deciding which outputs to withdraw.
+    // Match each stack to the actual recipe. A shared feed always belongs to row zero.
     boolean includeInlet(int slot, ItemStack existing) {
-        if (slot < 0 || !shared() || !BendingRecipe.plain(existing) || !existing.isItemEqual(recipes[0].feed))
-            return false;
-        inletSlot = slot;
-        staged = existing.stackSize;
+        if (slot < 0 || !BendingRecipe.plain(existing)) return false;
+        int i = existing.isItemEqual(recipes[0].feed) ? 0 : 1;
+        if (!existing.isItemEqual(recipes[i].feed) || staged[i] != 0 || inletSlots[1 - i] == slot) return false;
+        inletSlots[i] = slot;
+        staged[i] = existing.stackSize;
         return true;
     }
 
@@ -129,7 +140,7 @@ final class MaterialList {
     }
 
     int bring(int i) {
-        return Math.max(0, inletAmount(i) - (i == 0 ? staged : 0) - pocket[i]);
+        return Math.max(0, toDeposit(i) - pocket[i]);
     }
 
     boolean exceedsStack() {
@@ -156,14 +167,15 @@ final class MaterialList {
     private ItemStack input(int i) {
         if (inletAmount(i) == 0) return null;
         ItemStack stack = recipes[i].feed.copy();
-        stack.stackSize = inletAmount(i);
+        stack.stackSize = Math.max(staged[i], inletAmount(i));
         return stack;
     }
 
     boolean fits(FabricationPair source) {
         if (!complete()) return false;
-        if (shared()) {
-            FabricationPlan pair = source.sharedRefill(input(0));
+        if (shared() || staged() > 0) {
+            FabricationPlan pair = shared() ? source.sharedRefill(input(0))
+                : source.pairedDelivery(inletSlots[0], inletSlots[1], input(0), input(1));
             if (pair == null) return false;
             for (int i = 0; i < 2; i++) if (!recipes[i].same(pair.lanes[i].withCycles(1))) return false;
             FabricationPlan load = stock.order(pair);
@@ -202,7 +214,7 @@ final class MaterialList {
     List<BufferRoute.Change> stage(IInventory bag, IInventory chest, boolean exchange) {
         if (!complete() || bag == chest) return null;
         List<BufferRoute.Change> changes = new ArrayList<>();
-        int[] left = { inletAmount(0) - staged, inletAmount(1) };
+        int[] left = { toDeposit(0), toDeposit(1) };
         // For an exchange, consume smaller stacks first to free the most slots. Prefer main inventory on ties.
         List<Integer> slots = new ArrayList<>();
         for (int n = 0; n < POCKET_SLOTS; n++) {
@@ -223,28 +235,30 @@ final class MaterialList {
         }
         if (left[0] != 0 || left[1] != 0) return null;
         for (int i = 0; i < (shared() ? 1 : 2); i++) {
-            int slot = staged > 0 ? inletSlot : i;
+            int slot = staged[i] > 0 ? inletSlots[i] : i;
             ItemStack current = chest.getStackInSlot(slot);
-            if (staged == 0 ? current != null
-                : !BendingRecipe.plain(current) || current.stackSize != staged || !current.isItemEqual(recipes[0].feed))
+            if (staged[i] == 0 ? current != null
+                : !BendingRecipe.plain(current) || current.stackSize != staged[i]
+                    || !current.isItemEqual(recipes[i].feed))
                 return null;
+            if (toDeposit(i) == 0) continue;
             ItemStack stack = input(i);
-            if (stack == null) continue;
             if (stack.stackSize > chest.getInventoryStackLimit() || !chest.isItemValidForSlot(slot, stack)) return null;
             changes.add(new BufferRoute.Change(chest, slot, stack));
         }
         return changes;
     }
 
-    // The stock page already carries the shared stack. Never send a second copy of its amount.
+    // The stock page already carries each inlet stack. Only add the corresponding pocket counts.
     void writeRefill(PacketBuffer buf) {
-        buf.writeShort(pocket[0])
-            .writeByte(mode());
+        buf.writeShort(pocket[0]);
+        if (!shared()) buf.writeShort(pocket[1]);
+        buf.writeByte(mode());
         writePickup(buf);
     }
 
     static MaterialList readRefill(FabricationPlan page, PacketBuffer buf) {
-        if (!page.shared() || page.previousTotals == null || page.stock == null) return null;
+        if (page.previousTotals == null || page.stock == null) return null;
         SupplyPlan target = new SupplyPlan(page.stock.destination);
         System.arraycopy(page.stock.held, 0, target.held, 0, 2);
         System.arraycopy(page.stock.buffered, 0, target.buffered, 0, 2);
@@ -254,11 +268,14 @@ final class MaterialList {
             target,
             page.lanes[0].withCycles(1),
             page.lanes[1].withCycles(1));
-        if (!result.includeInlet(page.slot(0), page.remaining(0, false))) return null;
-        result.pocket[0] = buf.readUnsignedShort();
-        if (result.pocket[0] > POCKET_SLOTS * Math.min(64, result.recipes[0].feed.getMaxStackSize())) return null;
+        if (page.shared() != result.shared()) return null;
+        for (int i = 0; i < (page.shared() ? 1 : 2); i++) {
+            if (!result.includeInlet(page.slot(i), page.remaining(i, false)) || result.staged(i) == 0) return null;
+            result.pocket[i] = buf.readUnsignedShort();
+            if (result.pocket[i] > POCKET_SLOTS * Math.min(64, result.recipes[i].feed.getMaxStackSize())) return null;
+        }
         if (!result.readOffer(buf, buf.readUnsignedByte())) return null;
-        return result.pickup != null || result.transferCount() > 0 ? result : null;
+        return result.pickup != null || page.shared() && result.transferCount() > 0 ? result : null;
     }
 
     // 0/1 retain the ordinary list. The smaller pickup can fit even when the full batch cannot.

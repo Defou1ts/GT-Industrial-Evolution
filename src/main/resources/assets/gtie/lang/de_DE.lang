@@ -144,6 +144,7 @@ gtie.batch.pocket=Dabei  %s
 gtie.batch.bring=Holen  %s
 gtie.batch.restock=Fehlendes holen und Eingang erneut öffnen.
 gtie.batch.satisfied=Beide Ziele erreicht. Kein Material nötig.
+gtie.batch.mixedInlet=HV-Zufuhr
 gtie.batch.inletStock=HV-Kiste · %s
 gtie.batch.prefilled=Vorrat reicht. Abholen und zum Laden öffnen.
 gtie.batch.pickup=HV-Puffer · Fertige Charge

@@ -121,13 +121,15 @@ final class FabricationPair {
 
         MaterialList atInlet(FabricationPair section, BufferRoute route, boolean partial) {
             if (!matches(section, route)) return null;
-            int slot = -1;
+            int[] slots = new int[2];
+            int count = 0;
+            int expectedStacks = partial ? (bend.feed.isItemEqual(wire.feed) ? 1 : 2) : 0;
             for (int i = 0; i < section.buffer.getSizeInventory(); i++) {
                 if (section.buffer.getStackInSlot(i) == null) continue;
-                if (!partial || slot >= 0) return null;
-                slot = i;
+                if (count == expectedStacks) return null;
+                slots[count++] = i;
             }
-            if (partial && slot < 0) return null;
+            if (count != expectedStacks) return null;
             // Recheck one cycle per recipe using the confirmed samples. No synthetic source slots.
             Lane first = section.lane(0, bend.feed);
             Lane second = section.lane(1, wire.feed);
@@ -136,7 +138,9 @@ final class FabricationPair {
             if (stock == null) return null;
             System.arraycopy(goals, 0, stock.required, 0, 2);
             MaterialList result = MaterialList.count(section.owner, section.pos, stock, first, second);
-            if (partial && !result.includeInlet(slot, section.buffer.getStackInSlot(slot))) return null;
+            for (int i = 0; i < count; i++) {
+                if (!result.includeInlet(slots[i], section.buffer.getStackInSlot(slots[i]))) return null;
+            }
             // Offer the rounded batch once. Stock in the receiving chest and earlier buffer contents stay put.
             if (!collected && made[0] > 0
                 && Arrays.equals(stock.buffered, expected)
@@ -149,7 +153,7 @@ final class FabricationPair {
             }
             // The shortfall for a finished batch only exists after the chosen withdrawal.
             if (result.pickup == null) {
-                if (partial && result.transferCount() == 0) return null;
+                if (partial && (!result.shared() || result.transferCount() == 0)) return null;
                 result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
             }
             return result;
@@ -258,7 +262,7 @@ final class FabricationPair {
                     LastTotals last = RECENT.get(owner);
                     if (last != null) {
                         last.suggest(this, page);
-                        if (page.shared() && page.previousTotals != null
+                        if (page.previousTotals != null && (page.shared() || !last.collected && last.made[0] > 0)
                             && page.stock.topUp(page, page.previousTotals[0], page.previousTotals[1]) == null) {
                             page.refill = last.atInlet(this, candidate, true);
                             if (page.refill != null) repeatTargets = last;

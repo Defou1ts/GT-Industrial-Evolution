@@ -302,8 +302,8 @@ final class FabricationView {
 
             void materials(boolean missing) {
                 MaterialList next = next();
-                int first = missing ? next.bring(0) : next.shared() ? next.transferCount() : next.quantity(0);
-                int second = missing ? next.bring(1) : next.shared() ? 0 : next.quantity(1);
+                int first = missing ? next.bring(0) : next.toDeposit(0);
+                int second = missing ? next.bring(1) : next.toDeposit(1);
                 text(caption(missing ? "gtie.batch.forSwap" : "gtie.batch.fromBag"), 8, 169, MUTED);
                 if (first > 0) raw(0, first, 87, second > 0 ? 189 : 300);
                 if (second > 0) raw(1, second, first > 0 ? 198 : 87, 300);
@@ -312,8 +312,9 @@ final class FabricationView {
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 if (list.pickup != null) {
-                    String title = list.staged() > 0 ? caption("gtie.batch.inletStock", list.staged())
-                        : caption("gtie.batch.pickup");
+                    String title = list.staged() == 0 ? caption("gtie.batch.pickup")
+                        : list.shared() ? caption("gtie.batch.inletStock", list.staged())
+                            : caption("gtie.batch.mixedInlet");
                     text(title, 8, 9, TEXT);
                     BatchReview.materialsLine(list, 0, 29, selected());
                     BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT, selected());
@@ -383,6 +384,7 @@ final class FabricationView {
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(recipe.feed)));
                         if (review.next() != null && (!list.shared() || row == 0)) {
+                            if (list.staged(row) > 0) t.addLine(IKey.lang("gtie.batch.inletStock", list.staged(row)));
                             t.addLine(IKey.lang("gtie.batch.pocket", review.next().pocket[row]));
                             t.addLine(
                                 IKey.lang(

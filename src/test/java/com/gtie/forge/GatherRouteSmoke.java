@@ -1300,6 +1300,7 @@ final class GatherRouteSmoke {
             checkRepeat(pos, chest, steel, wires, root, preset);
             checkOneIngot(pos, chest, plate, wires, bend, draw);
             checkCommonMaterial(pos, chest, oldCopper, plate, wires, bend, draw);
+            checkMixedExchange(pos, chest, bend, draw, oldCopper, wires);
             checkRemaining(pos, chest, bend, draw, oldCopper, wires, root, preset);
         } finally {
             root.setTag(FabricationPreset.KEY, preset);
@@ -1768,6 +1769,98 @@ final class GatherRouteSmoke {
             "fresh approval after refill");
         System.out
             .println("GTIE PASS: M1ap refill, one plus two, existing slot, edit, stale, rights, packet and replay");
+    }
+
+    private void checkMixedExchange(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack copper, ItemStack wires) {
+        ItemStack steel = FabricationSmoke.input(0), plate = FabricationSmoke.output(0);
+        ItemStack[] bag = owner.inventory.mainInventory;
+        ItemStack[] original = bag.clone();
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(3, GTUtility.copyAmount(3, steel));
+            chest.setInventorySlotContents(8, GTUtility.copyAmount(3, copper));
+            FabricationPair first = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = first.openingPreview();
+            require(
+                first.confirm(page.stock.topUp(page, 2, 3)) && count(chest, steel) == 2 && count(chest, copper) == 1,
+                "mixed reserves after load");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+            north.setInventorySlotContents(5, GTUtility.copyAmount(4, wires));
+            bag[31] = GTUtility.copyAmount(2, steel);
+            for (int n = 0; n < 5; n++) {
+                if (n > 0) bag[33] = GTUtility.copyAmount(1, copper);
+                FabricationPair pair = FabricationPair.bind(owner, pos, chest);
+                page = pair.openingPreview();
+                MaterialList list = page.refill;
+                require(list != null && list.pickup != null && list.exact != null && !list.deposit, "mixed pickup");
+                buf.clear();
+                page.write(buf);
+                MaterialList decoded = FabricationPlan.read(buf, owner.dimension).refill;
+                MaterialList next = decoded.projection(decoded.pickup.counts);
+                require(
+                    decoded.staged(0) == 2 && decoded.staged(1) == 1
+                        && next.transferCount() == 1
+                        && next.toDeposit(0) == 0
+                        && next.toDeposit(1) == 1
+                        && next.bring(1) == (n == 0 ? 1 : 0)
+                        && (decoded.pickup.exchange == null) == (n == 0)
+                        && decoded.exact.exchange == null
+                        && decoded.projection(decoded.exact.counts)
+                            .transferCount() == 0,
+                    "steel never pays for copper");
+                if (n == 1) chest.setInventorySlotContents(3, GTUtility.copyAmount(1, steel));
+                if (n == 2) chest.setInventorySlotContents(8, GTUtility.copyAmount(1, steel));
+                if (n == 3) chest.setInventorySlotContents(9, GTUtility.copyAmount(1, copper));
+                require(pair.exchange(list, false) == (n == 4) && !pair.exchange(list, false), "mixed exchange " + n);
+                if (n == 4) break;
+                require(
+                    count(north, plate) == 1 && count(north, wires) == 4
+                        && bag[31].stackSize == 2
+                        && (n == 0 ? bag[33] == null : bag[33].stackSize == 1)
+                        && count(chest, copper) == (n == 2 ? 0 : n == 3 ? 2 : 1)
+                        && count(chest, steel) == (n == 1 ? 1 : n == 2 ? 3 : 2),
+                    "mixed denial preserves balances");
+                chest.setInventorySlotContents(3, GTUtility.copyAmount(2, steel));
+                chest.setInventorySlotContents(8, GTUtility.copyAmount(1, copper));
+                chest.setInventorySlotContents(9, null);
+            }
+            require(
+                count(chest, steel) == 2 && count(chest, copper) == 2
+                    && chest.getStackInSlot(8).stackSize == 2
+                    && bag[31].stackSize == 2
+                    && bag[33] == null
+                    && count(owner.inventory, plate) == 1
+                    && count(owner.inventory, wires) == 4
+                    && count(north, plate) == 0
+                    && count(north, wires) == 0
+                    && bend.getStackInSlot(bend.getInputSlot()) == null
+                    && draw.getStackInSlot(draw.getInputSlot()) == null,
+                "only copper deposited");
+            FabricationPair fresh = FabricationPair.bind(owner, pos, chest);
+            page = fresh.openingPreview();
+            require(
+                fresh.confirm(page.stock.topUp(page, 2, 3)) && count(chest, steel) == 1
+                    && count(chest, copper) == 0
+                    && bend.getStackInSlot(bend.getInputSlot()).stackSize == 1
+                    && draw.getStackInSlot(draw.getInputSlot()).stackSize == 2,
+                "mixed repeat preserves surplus steel");
+        } finally {
+            buf.release();
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            for (int slot : new int[] { 3, 8, 9 }) chest.setInventorySlotContents(slot, null);
+            north.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(5, null);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            FabricationPair.clearTotals();
+        }
+        System.out.println("GTIE PASS: M1av mixed reserves, single copper, extra steel, stale, packet, repeat");
     }
 
     private void checkRemaining(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,

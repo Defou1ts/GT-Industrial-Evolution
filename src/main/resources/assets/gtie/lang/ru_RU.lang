@@ -144,6 +144,7 @@ gtie.batch.pocket=С собой  %s
 gtie.batch.bring=Добрать  %s
 gtie.batch.restock=Доберите сырьё и откройте вход снова.
 gtie.batch.satisfied=Обе цели достигнуты. Сырьё не требуется.
+gtie.batch.mixedInlet=Сырьё HV
 gtie.batch.inletStock=Вход HV · %s
 gtie.batch.prefilled=Сырья хватит. Заберите и откройте для запуска.
 gtie.batch.pickup=Буфер HV · Готовая партия
