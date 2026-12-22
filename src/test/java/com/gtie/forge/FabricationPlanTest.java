@@ -20,16 +20,20 @@ public final class FabricationPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             buf.writeLong(29);
-            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 8, 29, buf));
-            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 7, 29, buf));
-            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 8, 30, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, true, 9, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, false, 9, 29, buf));
+            assertTrue(FabricationUI.InventoryTransfer.accepts(true, true, 9, 29, buf));
             buf.readerIndex(0);
-            assertTrue(FabricationUI.InventoryTransfer.accepts(true, 8, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, false, 8, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, false, 7, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, false, 8, 30, buf));
+            buf.readerIndex(0);
+            assertTrue(FabricationUI.InventoryTransfer.accepts(true, false, 8, 29, buf));
             buf.setIndex(0, 7);
-            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 8, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, false, 8, 29, buf));
             buf.setIndex(0, 8);
             buf.writeByte(1);
-            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 8, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, false, 8, 29, buf));
         } finally {
             buf.release();
         }
@@ -40,15 +44,15 @@ public final class FabricationPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             buf.writeLong(17);
-            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 6, 17, buf));
-            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 7, 18, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, false, 6, 17, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, false, 7, 18, buf));
             buf.readerIndex(0);
-            assertTrue(FabricationUI.InventoryTransfer.accepts(false, 7, 17, buf));
+            assertTrue(FabricationUI.InventoryTransfer.accepts(false, false, 7, 17, buf));
             buf.setIndex(0, 7);
-            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 7, 17, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, false, 7, 17, buf));
             buf.setIndex(0, 8);
             buf.writeByte(1);
-            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 7, 17, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, false, 7, 17, buf));
         } finally {
             buf.release();
         }

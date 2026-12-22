@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -241,7 +242,8 @@ final class FabricationUI implements UIFactory<GuiData> {
     static final class InventoryTransfer extends SyncHandler<InventoryTransfer> {
 
         private final Display display;
-        private final AtomicBoolean requested = new AtomicBoolean();
+        private static final int DEPOSIT = 7, COLLECT = 8, LEAVE_SURPLUS = 9;
+        private final AtomicInteger requested = new AtomicInteger();
         private boolean processed;
 
         InventoryTransfer(Display display) {
@@ -249,40 +251,44 @@ final class FabricationUI implements UIFactory<GuiData> {
             allowC2S();
         }
 
-        private boolean pickup() {
-            return display.list().pickup != null;
-        }
-
-        static boolean accepts(boolean pickup, int id, long revision, PacketBuffer buf) {
-            return id == (pickup ? 8 : 7) && buf.readableBytes() == 8 && buf.readLong() == revision;
+        static boolean accepts(boolean pickup, boolean exactOffered, int id, long revision, PacketBuffer buf) {
+            boolean valid = pickup ? id == COLLECT || id == LEAVE_SURPLUS && exactOffered : id == DEPOSIT;
+            return valid && buf.readableBytes() == 8 && buf.readLong() == revision;
         }
 
         @Override
         public void readOnServer(int id, PacketBuffer buf) {
-            if (accepts(pickup(), id, display.revision, buf)) requested.set(true);
+            MaterialList list = display.list();
+            if (accepts(list.pickup != null, list.exact != null && list.exact.ready, id, display.revision, buf))
+                requested.compareAndSet(0, id);
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
             EntityPlayer player = display.getPlayer();
-            if (processed || !requested.get()
+            int command = requested.get();
+            if (processed || command == 0
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
             MaterialList list = display.list();
+            boolean taking = command != DEPOSIT;
+            boolean exact = command == LEAVE_SURPLUS;
             if (INSTANCE.canInteractWith(player, display)
-                && (pickup() ? display.source.collect(list) : display.source.deposit(list))) {
+                && (taking ? display.source.collect(list, exact) : display.source.deposit(list))) {
                 ServerInteractionItem.tell(
                     player,
-                    pickup() ? "gtie.batch.pickedUp" : "gtie.batch.deposited",
-                    pickup() ? list.pickup.total() : list.transferCount());
+                    taking ? "gtie.batch.pickedUp" : "gtie.batch.deposited",
+                    taking ? list.choice(exact)
+                        .total() : list.transferCount());
             } else ServerInteractionItem.tell(player, "gtie.pair.stale");
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm() {
-            if (!requested.compareAndSet(false, true)) return false;
-            syncToServer(pickup() ? 8 : 7, buf -> buf.writeLong(display.revision));
+        boolean confirm(boolean exact) {
+            int command = exact ? LEAVE_SURPLUS : display.list().pickup != null ? COLLECT : DEPOSIT;
+            if (!requested.compareAndSet(0, command)) return false;
+            syncToServer(command, buf -> buf.writeLong(display.revision));
             return true;
         }
 

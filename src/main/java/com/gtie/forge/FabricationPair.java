@@ -143,6 +143,10 @@ final class FabricationPair {
                 && Arrays.equals(stock.buffered, expected)
                 && Arrays.equals(stock.held, held)) {
                 result.pickup = route.pickup(result, made);
+                if (result.pickup != null) {
+                    int[] exact = result.pickup.withoutSurplus(stock);
+                    if (exact != null) result.exact = route.pickup(result, exact);
+                }
             }
             result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
             return result;
@@ -636,24 +640,25 @@ final class FabricationPair {
     }
 
     boolean deposit(MaterialList shown) {
-        return transfer(shown, false);
+        return transfer(shown, null);
     }
 
-    boolean collect(MaterialList shown) {
-        return transfer(shown, true);
+    boolean collect(MaterialList shown, boolean leaveSurplus) {
+        BatchPickup choice = shown == null ? null : shown.choice(leaveSurplus);
+        return choice != null && transfer(shown, choice);
     }
 
-    private boolean transfer(MaterialList shown, boolean pickup) {
+    private boolean transfer(MaterialList shown, BatchPickup choice) {
         if (spent || shown == null || shown != materials()) return false;
         try {
-            if (!shown.canTransfer() || pickup != (shown.pickup != null)
-                || !canViewMaterials(owner)
+            if (!(choice == null ? shown.deposit : choice.ready) || !canViewMaterials(owner)
                 || RECENT.get(owner) != repeatTargets) return false;
             BaseMetaTileEntity host = outlet.host;
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
             MaterialList updated = repeatTargets.atInlet(this, live, shown.staged() > 0);
-            if (!pickup) return shown.matches(updated) && updated.move(owner.inventory, buffer);
-            if (updated == null || !shown.stock.same(updated.stock) || !shown.pickup.move(updated.pickup)) return false;
+            if (choice == null) return shown.matches(updated) && updated.move(owner.inventory, buffer);
+            if (updated == null || !shown.stock.same(updated.stock)
+                || !choice.move(updated.choice(choice == shown.exact))) return false;
             repeatTargets.collected = true;
             return true;
         } catch (RuntimeException unavailable) {

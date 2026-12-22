@@ -26,6 +26,22 @@ final class BatchPickup {
         return counts[0] + counts[1];
     }
 
+    // A whole batch was made for two shortages. Only the last cycle of each can exceed its goal.
+    int[] withoutSurplus(SupplyPlan stock) {
+        int[] exact = counts.clone();
+        for (int i = 0; i < 2; i++) {
+            int extra = stock.buffered[i] + stock.held[i] - stock.required[i];
+            if (extra < 0 || extra >= counts[i]) return null;
+            exact[i] -= extra;
+        }
+        return exact[0] + exact[1] < total() ? exact : null;
+    }
+
+    BatchPickup exactDisplay(SupplyPlan stock, boolean available) {
+        int[] exact = withoutSurplus(stock);
+        return exact == null ? null : new BatchPickup(exact, available, null);
+    }
+
     static BatchPickup display(MaterialList list, int[] counts, boolean ready) {
         for (int i = 0; i < 2; i++) {
             ItemStack product = list.recipes[i].forecast;
@@ -41,6 +57,9 @@ final class BatchPickup {
 
     // Reserve bag space for both products together. No armor, cursor, tagged stacks or hidden slots.
     static BatchPickup plan(MaterialList list, int[] counts, ISidedInventory buffer, int side, IInventory bag) {
+        if (counts.length != 2 || buffer == bag
+            || bag.getSizeInventory() < 36
+            || list.recipes[0].forecast.isItemEqual(list.recipes[1].forecast)) return null;
         List<Change> changes = new ArrayList<>();
         ItemStack[] goods = new ItemStack[2];
         boolean[] exposed = new boolean[BufferOffer.SLOTS];
@@ -48,6 +67,8 @@ final class BatchPickup {
             if (slot >= 0 && slot < exposed.length) exposed[slot] = true;
         for (int i = 0; i < 2; i++) {
             int left = counts[i];
+            if (left < 1 || left > list.stock.buffered[i]
+                || left > Math.min(64, list.recipes[i].forecast.getMaxStackSize())) return null;
             for (int slot = 0; slot < exposed.length && left > 0; slot++) {
                 ItemStack stack = buffer.getStackInSlot(slot);
                 if (!BendingRecipe.plain(stack) || !stack.isItemEqual(list.recipes[i].forecast)) continue;
@@ -98,6 +119,7 @@ final class BatchPickup {
         for (int i = 0; i < changes.size(); i++) {
             Change a = changes.get(i), b = live.changes.get(i);
             if (a.inventory != b.inventory || a.slot != b.slot
+                || !ItemStack.areItemStacksEqual(a.before, b.inventory.getStackInSlot(b.slot))
                 || !ItemStack.areItemStacksEqual(a.before, b.before)
                 || !ItemStack.areItemStacksEqual(a.after, b.after)) return false;
         }

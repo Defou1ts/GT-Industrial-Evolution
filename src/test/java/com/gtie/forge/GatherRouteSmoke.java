@@ -1393,7 +1393,8 @@ final class GatherRouteSmoke {
             bend.setInventorySlotContents(bend.getInputSlot(), null);
             draw.setInventorySlotContents(draw.getInputSlot(), null);
             checkRefill(pos, chest, copper, bend, draw, buf);
-            checkPickup(pos, chest, copper, plate, wires, bend, draw, buf);
+            checkPickup(pos, chest, copper, plate, wires, bend, draw, buf, false);
+            checkPickup(pos, chest, copper, plate, wires, bend, draw, buf, true);
         } finally {
             buf.release();
             bag[31] = before;
@@ -1408,7 +1409,7 @@ final class GatherRouteSmoke {
     }
 
     private void checkPickup(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,
-        MTEBasicMachine bend, MTEBasicMachine draw, PacketBuffer buf) {
+        MTEBasicMachine bend, MTEBasicMachine draw, PacketBuffer buf, boolean exact) {
         ItemStack[] bag = owner.inventory.mainInventory;
         ItemStack[] original = bag.clone();
         bend.setInventorySlotContents(bend.getInputSlot(), null);
@@ -1431,14 +1432,28 @@ final class GatherRouteSmoke {
                 if (j != owner.inventory.currentItem) bag[j] = GTUtility.copyAmount(64, copper);
             bag[9] = null;
             for (int n = 0; n <= 7; n++) {
-                bag[10] = n == 0 ? GTUtility.copyAmount(64, copper) : null;
-                bag[31] = GTUtility.copyAmount(62, wires);
+                boolean limited = exact && n == 7;
+                bag[10] = n == 0 || limited ? GTUtility.copyAmount(64, copper) : null;
+                bag[31] = GTUtility.copyAmount(limited ? 61 : 62, wires);
                 FabricationPair pair = FabricationPair.bind(owner, pos, chest);
                 require(pair.openingPreview() == null, "empty pickup inlet");
                 MaterialList list = pair.materials();
                 require(
-                    list.pickup != null && list.pickup.ready == (n != 0) && list.pickup.total() == 5 && !list.deposit,
+                    list.pickup != null && list.pickup.ready == (n != 0 && !limited)
+                        && list.pickup.total() == 5
+                        && !list.deposit
+                        && list.exact != null
+                        && list.exact.ready == (n != 0)
+                        && list.exact.total() == 4,
                     "pickup capacity " + n);
+                if (limited) {
+                    buf.clear();
+                    list.write(buf);
+                    MaterialList received = MaterialList.read(buf, owner.dimension);
+                    require(
+                        !received.pickup.ready && received.exact.ready && received.exact.counts[1] == 3,
+                        "only exact fits");
+                }
                 if (n == 1) {
                     buf.clear();
                     list.write(buf);
@@ -1481,8 +1496,8 @@ final class GatherRouteSmoke {
                 if (n == 3) north.setOwnerUuid(UUID.randomUUID());
                 if (n == 4) inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
                 if (n == 5) bag[31] = GTUtility.copyAmount(63, wires);
-                boolean ok = n == 6 ? pair.deposit(list) : pair.collect(list);
-                require(ok == (n == 7) && !pair.collect(list), "pickup once " + n);
+                boolean ok = n == 6 ? pair.deposit(list) : pair.collect(list, exact);
+                require(ok == (n == 7) && !pair.collect(list, !exact), "pickup once " + n);
                 north.setOwnerUuid(owner.getUniqueID());
                 if (n == 2) {
                     north.setInventorySlotContents(6, north.getStackInSlot(7));
@@ -1497,12 +1512,15 @@ final class GatherRouteSmoke {
                     "pickup refusal " + n);
             }
             require(
-                count(north, plate) == 1 && count(north, wires) == 0
+                count(north, plate) == 1 && count(north, wires) == (exact ? 1 : 0)
                     && count(inlet, plate) == 1
                     && bag[31].stackSize == 64
                     && ItemStack.areItemStacksEqual(bag[9], GTUtility.copyAmount(1, plate))
-                    && ItemStack.areItemStacksEqual(bag[10], GTUtility.copyAmount(2, wires)),
+                    && ItemStack.areItemStacksEqual(
+                        bag[10],
+                        exact ? GTUtility.copyAmount(64, copper) : GTUtility.copyAmount(2, wires)),
                 "pickup conserved");
+            north.setInventorySlotContents(6, null);
             north.setInventorySlotContents(2, GTUtility.copyAmount(2, plate));
             north.setInventorySlotContents(5, GTUtility.copyAmount(4, wires));
             FabricationPair replay = FabricationPair.bind(owner, pos, chest);
@@ -1513,7 +1531,8 @@ final class GatherRouteSmoke {
             for (int slot : new int[] { 2, 5, 6, 7 }) north.setInventorySlotContents(slot, null);
         }
         System.out.println(
-            "GTIE PASS: M1aq pickup, prior stock, split, capacity, rollback, stale, access, packet and replay");
+            exact ? "GTIE PASS: M1ar exact pickup, surplus remains, restricted room, packet and replay"
+                : "GTIE PASS: M1aq pickup, prior stock, split, capacity, rollback, stale, access, packet and replay");
     }
 
     private void checkRefill(Pos pos, TileEntityChest chest, ItemStack copper, MTEBasicMachine bend,

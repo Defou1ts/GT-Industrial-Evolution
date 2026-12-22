@@ -133,12 +133,12 @@ final class BatchReview extends ParentWidget<BatchReview> {
     }
 
     static void supplyLine(FabricationPlan route, int i, int y, Lane lane, SupplyPlan supply) {
-        supplyLine(supply.product(route, i), i, y, lane, supply, null);
+        supplyLine(supply.product(route, i), i, y, lane, supply, null, null);
     }
 
-    static void materialsLine(MaterialList list, int i, int y) {
+    static void materialsLine(MaterialList list, int i, int y, BatchPickup pickup) {
         Lane recipe = list.recipes[i];
-        supplyLine(recipe.forecast, i, y, recipe, list.stock, list);
+        supplyLine(recipe.forecast, i, y, recipe, list.stock, list, pickup);
     }
 
     static void commonMaterial(MaterialList list, int y) {
@@ -162,7 +162,8 @@ final class BatchReview extends ParentWidget<BatchReview> {
         }
     }
 
-    private static void supplyLine(ItemStack product, int i, int y, Lane lane, SupplyPlan supply, MaterialList list) {
+    private static void supplyLine(ItemStack product, int i, int y, Lane lane, SupplyPlan supply, MaterialList list,
+        BatchPickup pickup) {
         int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
         int missing = supply.missing(i);
         String amounts = stock + " / " + need;
@@ -171,8 +172,8 @@ final class BatchReview extends ParentWidget<BatchReview> {
         drawRect(9, y + 15, 182, 4, RULE);
         drawRect(9, y + 15, 182 * Math.min(stock, need) / need, 4, ACTION);
         text(tr("stock", supply.buffered[i], supply.held[i]), 9, y + 24, MUTED);
-        if (list != null && list.pickup != null) {
-            int taken = list.pickup.counts[i];
+        if (pickup != null) {
+            int taken = pickup.counts[i];
             text(stock > need ? tr("excess", stock - need) : tr("enough"), 9, y + 40, GOOD);
             drawRect(8, y + 56, 292, 1, RULE);
             drawRect(199, y, 101, 54, SURFACE);

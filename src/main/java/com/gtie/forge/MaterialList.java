@@ -11,7 +11,7 @@ import net.minecraft.network.PacketBuffer;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.FabricationPlan.Lane;
 
-/** A snapshot of ingredients for two different recipes. No inlet slots, pending load or order command. */
+/** Supplies or completed products for two recipes. A transfer never loads a machine. */
 final class MaterialList {
 
     // Outside the preset mode range. Only used in the opening payload.
@@ -25,10 +25,14 @@ final class MaterialList {
     // Only the server fills this array. Keep exact slot balances out of the display packet.
     private final ItemStack[] carried = new ItemStack[POCKET_SLOTS];
     boolean deposit;
-    BatchPickup pickup;
+    BatchPickup pickup, exact;
+
+    BatchPickup choice(boolean leaveSurplus) {
+        return leaveSurplus ? exact : pickup;
+    }
 
     boolean canTransfer() {
-        return pickup != null ? pickup.ready : deposit;
+        return deposit || pickup != null && pickup.ready || exact != null && exact.ready;
     }
 
     private int inletSlot = -1;
@@ -219,9 +223,18 @@ final class MaterialList {
         return result;
     }
 
+    // 0/1 retain the ordinary list. The smaller pickup can fit even when the full batch cannot.
+    private static final int VIEW = 0, DEPOSIT = 1, NO_ROOM = 2, FULL = 3, EXACT_ONLY = 4;
+
+    private int mode() {
+        if (pickup == null) return deposit ? DEPOSIT : VIEW;
+        if (pickup.ready) return FULL;
+        return exact != null && exact.ready ? EXACT_ONLY : NO_ROOM;
+    }
+
     void write(PacketBuffer buf) {
         buf.writeByte(TAG)
-            .writeByte(pickup == null ? (deposit ? 1 : 0) : (pickup.ready ? 3 : 2))
+            .writeByte(mode())
             .writeInt(inlet.x)
             .writeInt(inlet.y)
             .writeInt(inlet.z);
@@ -242,7 +255,7 @@ final class MaterialList {
         try {
             if (buf.readUnsignedByte() != TAG) return null;
             int enabled = buf.readUnsignedByte();
-            if (enabled > 3) return null;
+            if (enabled > EXACT_ONLY) return null;
             Pos start = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             Lane[] rows = new Lane[2];
             for (int i = 0; i < 2; i++) {
@@ -263,12 +276,14 @@ final class MaterialList {
                     || stock.required[i] > 64) return null;
             }
             if (result.shared() && result.pocket[1] != 0) return null;
-            if (enabled >= 2) {
+            if (enabled >= NO_ROOM) {
                 result.pickup = BatchPickup
-                    .display(result, new int[] { buf.readUnsignedByte(), buf.readUnsignedByte() }, enabled == 3);
+                    .display(result, new int[] { buf.readUnsignedByte(), buf.readUnsignedByte() }, enabled == FULL);
                 if (result.pickup == null) return null;
+                result.exact = result.pickup.exactDisplay(stock, enabled != NO_ROOM);
+                if (enabled == EXACT_ONLY && result.exact == null) return null;
             }
-            result.deposit = enabled == 1;
+            result.deposit = enabled == DEPOSIT;
             if (result.deposit && !result.complete()) return null;
             return buf.isReadable() ? null : result;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {

@@ -269,17 +269,29 @@ final class FabricationView {
         ModularPanel panel) {
         class Checklist extends Widget<Checklist> {
 
+            boolean exact;
+
+            BatchPickup selected() {
+                return list.choice(exact);
+            }
+
+            boolean ready() {
+                return selected() == null || selected().ready;
+            }
+
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 if (list.pickup != null) {
                     text(caption("gtie.batch.pickup"), 8, 9, TEXT);
-                    BatchReview.materialsLine(list, 0, 29);
-                    BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
+                    BatchReview.materialsLine(list, 0, 29, selected());
+                    BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT, selected());
                     text(
-                        caption(transfer == null ? "gtie.batch.bagFull" : "gtie.batch.pickupHint"),
+                        caption(
+                            !ready() ? transfer == null ? "gtie.batch.bagFull" : "gtie.batch.onlyExact"
+                                : exact ? "gtie.batch.leaveHint" : "gtie.batch.pickupHint"),
                         8,
                         155,
-                        transfer == null ? WARN : INCOMING);
+                        !ready() ? WARN : INCOMING);
                     text(caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z), 8, 169, MUTED);
                     return;
                 }
@@ -287,8 +299,8 @@ final class FabricationView {
                     : caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping");
                 text(title, 8, 9, TEXT);
                 if (list.shared()) BatchReview.commonMaterial(list, 29);
-                BatchReview.materialsLine(list, 0, 29);
-                BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
+                BatchReview.materialsLine(list, 0, 29, selected());
+                BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT, selected());
                 boolean enough = list.cycles(0) + list.cycles(1) == 0;
                 String hint = enough ? "satisfied"
                     : transfer != null ? "depositHint"
@@ -298,16 +310,27 @@ final class FabricationView {
                 alignRight((list.energy(0) + list.energy(1)) + " EU", 298, 169, TEXT);
             }
         }
-        root.child(new Checklist().size(308, 180));
+        Checklist review = new Checklist();
+        root.child(review.size(308, 180));
+        if (list.exact != null) root.child(
+            button(
+                () -> caption(review.exact ? "gtie.batch.takeAll" : "gtie.batch.leaveExtra"),
+                () -> true,
+                () -> false,
+                () -> {
+                    review.exact = !review.exact;
+                    return true;
+                }).pos(183, 4)
+                    .size(101, 18));
         for (int i = 0; i < 2; i++) {
             Lane recipe = list.recipes[i];
             root.child(
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
                     .tooltipDynamic(t -> {
-                        t.addLine(IKey.str(BatchReview.name(recipe.feed)));
+                        if (list.pickup == null) t.addLine(IKey.str(BatchReview.name(recipe.feed)));
                         t.addLine(IKey.str(BatchReview.name(recipe.forecast)));
-                        t.addLine(IKey.lang("gtie.pair.cost", recipe.rate, recipe.ticks));
+                        if (list.pickup == null) t.addLine(IKey.lang("gtie.pair.cost", recipe.rate, recipe.ticks));
                         t.addLine(
                             IKey.lang(
                                 "gtie.batch.source",
@@ -318,11 +341,14 @@ final class FabricationView {
         }
         if (transfer != null) root.child(
             button(
-                () -> list.pickup != null ? caption("gtie.batch.collect", list.pickup.total())
+                () -> list.pickup != null ? caption(
+                    "gtie.batch.collect",
+                    review.selected()
+                        .total())
                     : caption("gtie.batch.deposit", list.transferCount()),
+                review::ready,
                 () -> true,
-                () -> true,
-                transfer::confirm).pos(8, 184)
+                () -> transfer.confirm(review.exact)).pos(8, 184)
                     .size(292, 21));
         else root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
             panel.closeIfOpen();
