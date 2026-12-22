@@ -470,10 +470,12 @@ Use matching client and server builds for the updated readings.
 
 ### Finding a blocked delivery
 
-With the [section monitor](#monitoring-a-working-hv-section) open, choose **Output** when a finished stack remains in a machine. The two rows show what each machine is holding, how many items can leave through its current route and what to check next. Hover the row for the full item name.
+With the [section monitor](#monitoring-a-working-hv-section) open, choose **Output** to check both routes to the shared buffer. Each row shows the product, how many items fit and what to check next. Hover the row for the full item name.
 
 - Enable automatic item output and point the machine output toward the HV Chest Buffer. Check the sided inventory rules if entry or extraction is blocked.
-- If only part of the stack fits, make room for the rest. Leave the buffer output facing down. With the route open, wait for GregTech's next transfer. The monitor checks each side independently. It neither reserves space in the shared buffer nor moves any items.
+- If only part of the stack fits, make room for the rest. Leave the buffer output facing down. With the route open, wait for GregTech's next transfer. The monitor never reserves slots or moves items.
+- If **both machines need the same space**, the numbers in [the warning](images/m1be-shared.png) apply to each product separately. For example, one free slot holds either one plate or eight wires. Free another slot that both machines can use. Check that [both routes are open](images/m1be-open.png) and wait for GT. Watch [Last targets](images/m1be-delivered.png) for actual receipt.
+- With an empty output slot, [the blue line](images/m1bf-early.png) checks a known product in the current cycle. You can make room before the cycle finishes. A finished stack takes priority over that forecast. Check **EU reserve** as well if production has stopped.
 - **Last targets** keeps the stock bar and shortage based on the buffer and receiving chest. During production the blue counts distinguish matching items still in the output slots from those in the current cycles. **If delivered** shows the remaining shortage if both groups arrive. Raw inputs and later cycles are excluded. A question mark means a product could not be identified. If access to the receiving section changes, the projection disappears.
 
 The tool cannot start a second load from this screen. Reopen the inlet and review the physical stock before approving another order.

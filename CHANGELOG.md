@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1be warns when the Bender and Wiremill each need the last slot in the same HV Chest Buffer. M1bf checks the route while a product is still being made. Open **Output** to see what needs clearing. Only delivered items count toward stock. Use matching client and server builds. [Guide](docs/forge-integration.md#finding-a-blocked-delivery) · [Trials](docs/qa.md#d00-m1be-and-m1bf-hv-capacity)
 - M1bc and M1bd extend the HV section monitor. **Output** identifies a finished stack waiting in either machine, shows how many items fit and explains how to clear the route. **Last targets** shows how much would still be missing after delivery of finished items and the current cycles. Orders still need approval. Use matching builds for the updated monitor data. [Setup](docs/forge-integration.md#finding-a-blocked-delivery) · [Trials](docs/qa.md#d00-m1bc-and-m1bd-hv-delivery)
 - M1ba shows the product, quantity and required EU/t of the [current HV cycle](docs/forge-integration.md#checking-cycle-output-and-stored-energy), including interrupted work without a prior order.
 - M1bb adds **EU reserve**. Check which machine needs more charge to finish and distinguish that amount from the initial recipe check threshold.

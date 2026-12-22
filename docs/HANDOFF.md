@@ -1502,16 +1502,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bc and M1bd · 22 December 2026 UTC
 
 - [Both complete](qa.md#d00-m1bc-and-m1bd-hv-delivery) under #15. M1bc (4591669) diagnoses [blocked output](images/m1bc-blocked.png). GT delivered one plate after the obstruction cleared. M1bd (4e67dd1, tested on f268f53) [projects shortages](images/m1bd-cycle.png) without counting the output as delivered. The same repeat still takes four actions including two confirmations.
-- f268f53 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections after the AssetTest fix. Match both ends for live readings. No save changes. Push and PR CI pending for the new head.
+- f268f53 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections after the AssetTest fix. Match both ends for live readings. No save changes. All six checks passed on ab8821f including [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51015605454) and [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51015613438).
+
+## M1be and M1bf · 22 December 2026 UTC
+
+- [Both complete](qa.md#d00-m1be-and-m1bf-hv-capacity) under #15. M1be (b060500) warns when [two outputs compete for one slot](images/m1be-shared.png). Freeing a second slot let GT deliver one plate and eight wires once. M1bf (65aee21) [detects the full buffer before completion](images/m1bf-early.png) without crediting unfinished goods. Matched repeat unchanged at four actions including two confirmations.
+- 65aee21 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections. Match both builds for the new monitor readings. No save changes. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bc-and-m1bd-hv-delivery) at 08:52 UTC on f268f53. Both sizes passed on reduced RU Survival clients with supplied items and EU. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated logged 121 passes with a fake owner on 4591669. Restores matched 486 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1be-and-m1bf-hv-capacity) at 09:47 UTC on 65aee21. Both sizes passed on reduced RU Survival clients with supplied items and EU. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated logged 123 passes with a fake owner. Restores matched 513 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI. Resume [S4](development-roadmap-2.0.md) on an authorized full client with verified backup, sourced materials and power. Otherwise take M1be under #15. Warn when two finished stacks can leave individually but compete for the same remaining space. Verify both sides of the shared HV buffer, resolve the conflict by freeing capacity and let GT deliver both stacks once. Keep the monitor read-only. Latest client copy holds six steel plates in slot 9, one copper plate in slot 10 and 39 wires in slot 6. Check scratch space before staging worlds.
+Check push and PR CI. Resume [S4](development-roadmap-2.0.md) on an authorized full client with verified backup, sourced materials and power. Otherwise take M1bg under #15. When finished goods have an open route, show when GT will next check output periodically. Verify the countdown against GT ticks and earlier transfers. Hide it for blocked routes and unfinished products. Latest client copy holds seven steel plates in slot 9, one copper plate in slot 10 and 47 wires in slot 6. Check scratch space before staging worlds.
 
 ## Batched QA queue
 
