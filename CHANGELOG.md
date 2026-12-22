@@ -2,6 +2,8 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1ap lets you [refill a short shared stack](docs/forge-integration.md#refilling-a-shared-material) for the last two targets. Check the remainder, add only what is missing or return to editing.
+- M1ao adds a [combined materials list](docs/forge-integration.md#refilling-a-shared-material) for two products from one raw material. Check the split and put one exact stack into an empty HV inlet. Review and approve loading separately.
 - M1an lets you [deposit the exact materials](docs/forge-integration.md#checking-materials-at-an-empty-hv-inlet) from your inventory into A. Reopen the chest with the tool and approve the machine load separately.
 - M1am shows a [materials list at an empty HV inlet](docs/forge-integration.md#checking-materials-at-an-empty-hv-inlet) after a mixed order. Check what to bring, how much you already carry and what GT will produce. Refill the chest before reviewing and approving a new load. Use matching client and server builds.
 - M1al lets you [repeat a mixed order with one material left](docs/forge-integration.md#repeating-a-two-material-order-with-one-input-left). Check the original two products and approve just the missing cycles at the HV inlet. Use matching client and server builds.

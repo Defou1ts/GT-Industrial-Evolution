@@ -369,7 +369,7 @@ The repeat requires exactly one remaining stack, one covered target and enough m
 
 ### Checking materials at an empty HV inlet
 
-M1am shows the materials for your last confirmed pair when **both input stacks have run out**. Use the [same two HV sections](#setting-two-stock-totals-without-a-saved-batch) with no personal preset and no controller selected. The suggestion lasts for this session and requires two different input materials.
+M1am shows the materials for your last confirmed pair when **both input stacks have run out**. Use the [same two HV sections](#setting-two-stock-totals-without-a-saved-batch) with no personal preset and no controller selected. The suggestion lasts for this session. With [one material for both products](#refilling-a-shared-material), the two recipes use a single pool of ingots.
 
 1. Put a steel plate in receiving chest C. Leave buffer A clear of plates and wire. Place **one steel ingot and two copper ingots** in separate stacks in A. Right-click the center of the lid with the LV Configuration Tool. Set targets of two steel plates and three single copper wires. Review and approve the load.
 2. Wait for the machines to empty into buffer A, then take the new plate and four wires. Reopen the empty inlet A with the tool. The left rows count finished goods in buffer A and C. The right rows show the total input quantities, what you carry and what you still need to fetch. For this repeat bring one steel ingot and two copper ingots. The three missing wires require two cycles, leaving one extra wire.
@@ -379,6 +379,27 @@ M1am shows the materials for your last confirmed pair when **both input stacks h
 If an ingredient is missing, the [list](images/m1am-compact.png) shows what to fetch. Bring the remainder and reopen A. Clear the cursor and check buffer space if the transfer is unavailable. The server checks the inventory and both sections again. A changed stack can invalidate the offer even when the total is the same. Reopen A for a fresh count.
 
 The list is a snapshot. Reopen it after changing stocks. It counts plain matching items in your main inventory and hotbar. Armor, renamed items, cursor stacks, ME storage and work in progress are excluded. No items move and no EU is reserved on opening. Both machines, their selectors and the receiving chest must still match the previous order. Check space in the output buffer before loading. Moving products to C remains a separate step.
+
+### Refilling a shared material
+
+Use the [two HV sections A and C](#setting-two-stock-totals-without-a-saved-batch) with no saved pair or selected controller. Keep the same player and session. Build both squares in one chunk at the same height. The table looks north. Numbers are GT circuit settings.
+
+| West | East |
+| --- | --- |
+| Single chest A | Wiremill A · 1 |
+| Bender A · 1 | Chest Buffer A |
+| Bender C · 2 | Single chest C |
+| Chest Buffer C | Wiremill C · 1 |
+
+Power the machines through GT. Enable automatic item output to each section's own buffer. Point both buffers down, leave air below A, allow side extraction towards C and put a collector below buffer C. Craft the [LV Configuration Tool](#content-001a) in the Assembler.
+
+1. Put **one copper plate** in inlet C. Leave buffer A clear of both products. Place **three copper ingots** in one stack in A. With the LV Configuration Tool, right-click the center of the lid of A. Enter targets of **two copper plates and three single copper wires**. Review and approve.
+2. Take the new plate and four wires from buffer A. Carry three copper ingots and open A with the tool. The [shared list](images/m1ao-after.png) adds the costs of one bending cycle and two drawing cycles. With two ingots in your bag you still need one. Fetch it and reopen A.
+3. Choose **Move 3 items from inventory to chest**. The transfer leaves both machines empty. Reopen A to [review the actual load](images/m1ao-review.png) and confirm separately. The fourth wire is batch surplus. Moving products to C remains a separate step.
+
+**Partial inlet.** Start with four ingots instead of three. After the same order and withdrawal, one ingot remains in A. Carry two more. The [refill screen](images/m1ap-after.png) now proposes only two. Both go into the original stack. [Edit](images/m1ap-edit.png) returns to the target fields without moving anything. If there is already enough material, the usual load review opens directly.
+
+Use one plain matching stack for this refill. The planner never counts the same ingot twice. It cannot combine an oversized batch into one slot. If permissions, products, selectors, source stacks or the inlet change, reopen A and review the new figures. Match client and server builds.
 
 ### Reusing a pair of HV recipes
 

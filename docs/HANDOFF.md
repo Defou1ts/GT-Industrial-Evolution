@@ -1462,16 +1462,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 
 - [M1am](qa.md#d00-m1am-materials-at-an-empty-inlet) complete under #15. Code d8a9a85, verified 20cd4d6. An empty HV inlet shows a [materials list](images/m1am-after.png) with carried quantities, missing inputs and EU instead of the [setup message](images/m1am-before.png). The optional lookup brought a known repeat from 7 to 11 actions including one approval each. [Compact](images/m1am-compact.png) correctly identified one copper ingot to fetch.
 - M1an complete under #15 on 52d2531. [Deposit listed inputs](images/m1am-deposit.png) transfers exactly one steel and two copper ingots into A. [Only copper](images/m1am-single.png) moves when both plates are covered. New review required. Matched 854 × 480 repeat fell from 7 to 5 actions including two approvals, same output and 8,576 EU. Stale stock, changed slots, access, replay and rollback checked.
-- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 75 then 76 tests and both JARs passed. Display tag 154 needs matching builds. No new save format. Push and PR CI pending for the new head.
+- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 75 then 76 tests and both JARs passed. Display tag 154 needs matching builds. No new save format. All three push and three PR workflows passed for a14bcab, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50941450370) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50941455761).
+
+## M1ao and M1ap · 22 December 2026 UTC
+
+- [M1ao and M1ap](qa.md#d00-m1ao-and-m1ap-shared-material) complete under #15. M1ao (6f6822d) counts carried ingots once across plates and wire. M1ap (4f45f2e) tops up one existing stack in place. [Empty](images/m1ao-after.png) and [partial](images/m1ap-after.png) repeats each went from 6 actions to 5 including two approvals. Same GT output for 8,960 EU. No automatic load.
+- Checked together on 4f45f2e. JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 76 tests and both JARs passed. Opening tag 155 requires matching builds. No save format change. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Last game checks](qa.md#d00-m1am-materials-at-an-empty-inlet) at 01:05 UTC on 52d2531. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 101 checks with a fake owner. Reduced clients used supplied items and EU. Restores matched 499 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
-- **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, links, readings and power recovery, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
+- **Partial.** [Last checks](qa.md#d00-m1ao-and-m1ap-shared-material) at 02:01 UTC on 4f45f2e. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 logged 103 GTIE pass markers with a fake owner, including rights, stale supplies, replay and rollback. Four reduced RU client runs used supplied inputs and EU. Restores matched 508 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism still lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, physical links, power loss and readings, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with a valid full session, verified backup and sourced materials and power. Otherwise take M1ao under #15. Support two products made from the same raw material at an empty inlet. Sum the actual costs of both recipes before subtracting carried stock once. Deposit one stack on approval and require a fresh review to load both machines. Compare the repeat against manual placement. Preserve [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
+Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and power. Otherwise take M1aq under #15. Let the player collect the two finished products of an HV batch from the local output buffer into inventory on explicit review. Respect GT extraction rules, ownership, actual output, room, surplus and intervening transfers. Recheck and roll back on refusal. Compare against manual collection. Preserve [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
 
 ## Batched QA queue
 
