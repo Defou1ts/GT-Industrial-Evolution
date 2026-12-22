@@ -602,7 +602,7 @@ final class BufferRoute {
         return result;
     }
 
-    private static final class Change {
+    static final class Change {
 
         final IInventory inventory;
         final int slot;
@@ -631,17 +631,21 @@ final class BufferRoute {
 
     // Disjoint slots in one loaded chunk. Restore every balance if a native inventory rejects a write.
     private boolean transfer(Change... changes) {
+        return applyChanges(this::markOutlets, changes);
+    }
+
+    static boolean applyChanges(Runnable mark, Change... changes) {
         boolean complete = false;
         try {
             for (Change change : changes) change.write(change.after);
-            markOutlets();
+            mark.run();
             for (Change change : changes) if (!change.matches()) return false;
             complete = true;
             return true;
         } finally {
             if (!complete) {
                 for (int i = changes.length - 1; i >= 0; i--) changes[i].write(changes[i].before);
-                markOutlets();
+                mark.run();
             }
         }
     }

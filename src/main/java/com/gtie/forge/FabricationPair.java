@@ -121,7 +121,9 @@ final class FabricationPair {
             SupplyPlan stock = route.materials(first.forecast, second.forecast);
             if (stock == null) return null;
             System.arraycopy(goals, 0, stock.required, 0, 2);
-            return MaterialList.count(section.owner, section.pos, stock, first, second);
+            MaterialList result = MaterialList.count(section.owner, section.pos, stock, first, second);
+            result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
+            return result;
         }
 
         FabricationPlan fromRemaining(FabricationPair section, BufferRoute route) {
@@ -234,6 +236,7 @@ final class FabricationPair {
                     if (page == null) {
                         materials = last.atEmptyInlet(this, candidate);
                         if (materials != null) {
+                            repeatTargets = last;
                             supplyRoute = candidate;
                             return null;
                         }
@@ -592,6 +595,21 @@ final class FabricationPair {
     FabricationPreset preset(FabricationPlan page) {
         FabricationPreset preset = FabricationPreset.offer(owner, page, ports);
         return suppliedPair != null && preset.matches(page, suppliedPair) ? preset.transferred() : preset;
+    }
+
+    boolean deposit(MaterialList shown) {
+        if (spent || shown == null || shown != materials) return false;
+        try {
+            if (!shown.deposit || !canViewMaterials(owner) || RECENT.get(owner) != repeatTargets) return false;
+            BaseMetaTileEntity host = outlet.host;
+            BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
+            MaterialList updated = repeatTargets.atEmptyInlet(this, live);
+            return shown.matches(updated) && updated.move(owner.inventory, buffer);
+        } catch (RuntimeException unavailable) {
+            return false;
+        } finally {
+            spent = true;
+        }
     }
 
     boolean confirm(FabricationPlan shown) {

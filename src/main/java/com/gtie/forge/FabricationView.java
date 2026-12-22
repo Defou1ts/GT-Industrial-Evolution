@@ -237,7 +237,7 @@ final class FabricationView {
         root.child(ButtonWidget.panelCloseButton());
     }
 
-    static void materials(ModularPanel root, MaterialList list) {
+    static void materials(ModularPanel root, MaterialList list, FabricationUI.Deposit deposit) {
         root.background(new Rectangle().color(CANVAS));
         class Checklist extends Widget<Checklist> {
 
@@ -247,8 +247,10 @@ final class FabricationView {
                 BatchReview.materialsLine(list, 0, 29);
                 BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
                 boolean enough = list.cycles(0) + list.cycles(1) == 0;
-                String hint = enough ? "satisfied" : list.exceedsStack() ? "layoutLimit" : "restock";
-                text(caption("gtie.batch." + hint), 8, 155, enough ? GOOD : WARN);
+                String hint = enough ? "satisfied"
+                    : deposit != null ? "depositHint"
+                        : list.exceedsStack() ? "layoutLimit" : list.complete() ? "checkRoom" : "restock";
+                text(caption("gtie.batch." + hint), 8, 155, enough ? GOOD : deposit != null ? INCOMING : WARN);
                 text(caption("gtie.batch.cycles", list.cycles(0), list.cycles(1)), 8, 169, TEXT);
                 alignRight((list.energy(0) + list.energy(1)) + " EU", 298, 169, TEXT);
             }
@@ -271,7 +273,11 @@ final class FabricationView {
                                 list.stock.destination.z));
                     }));
         }
-        root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
+        if (deposit != null) root.child(
+            button(() -> caption("gtie.batch.deposit", list.total()), () -> true, () -> true, deposit::confirm)
+                .pos(8, 184)
+                .size(292, 21));
+        else root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
             root.closeIfOpen();
             return true;
         }).pos(8, 184)

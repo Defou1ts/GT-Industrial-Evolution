@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
@@ -1481,6 +1482,7 @@ final class GatherRouteSmoke {
                         .quantity(0) == 1,
                 "materials covered");
             north.setInventorySlotContents(0, null);
+            checkDeposit(pos, chest, copper, steel, wires, bend);
             chest.setInventorySlotContents(0, GTUtility.copyAmount(1, steel));
             chest.setInventorySlotContents(1, GTUtility.copyAmount(2, copper));
             FabricationPair fresh = FabricationPair.bind(owner, pos, chest);
@@ -1504,6 +1506,79 @@ final class GatherRouteSmoke {
         }
         System.out.println(
             "GTIE PASS: M1am materials, rounded needs, bag, covered, packet, selector, rights, fresh approval");
+    }
+
+    private void checkDeposit(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack steel, ItemStack wires,
+        MTEBasicMachine bend) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        ItemStack one = bag[31], extra = bag[33], bars = bag[34];
+        ItemStack selector = bend.getStackInSlot(bend.getCircuitSlot());
+        try {
+            bag[33] = GTUtility.copyAmount(3, copper);
+            bag[34] = GTUtility.copyAmount(4, steel);
+            for (int n = 0; n <= 6; n++) {
+                FabricationPair empty = FabricationPair.bind(owner, pos, chest);
+                require(empty.openingPreview() == null && empty.materials().deposit, "deposit offer " + n);
+                MaterialList list = empty.materials();
+                if (n == 0) {
+                    // A rejected second credit must roll back the first and all debited slots.
+                    IInventory rejecting = new InventoryBasic("test", true, 2) {
+
+                        @Override
+                        public void setInventorySlotContents(int slot, ItemStack stack) {
+                            if (slot != 1 || stack == null) super.setInventorySlotContents(slot, stack);
+                        }
+                    };
+                    require(
+                        !list.move(owner.inventory, rejecting) && count(rejecting, null) == 0
+                            && bag[31].stackSize == 1
+                            && bag[33].stackSize == 3
+                            && bag[34].stackSize == 4,
+                        "deposit rollback");
+                    bag[31] = GTUtility.copyAmount(2, copper);
+                    bag[33] = GTUtility.copyAmount(2, copper);
+                }
+                if (n == 1) chest.setInventorySlotContents(5, steel.copy());
+                if (n == 2) bender.setOwnerUuid(UUID.randomUUID());
+                if (n == 3) north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (n == 4) bend.setInventorySlotContents(bend.getCircuitSlot(), GTUtility.getIntegratedCircuit(2));
+                if (n == 5) bag[33] = null;
+                require(empty.deposit(list) == (n == 6) && !empty.deposit(list), "deposit once " + n);
+                require(
+                    bag[32].stackSize == 2 && bag[32].hasTagCompound()
+                        && bend.getStackInSlot(bend.getInputSlot()) == null,
+                    "named reserve and machine unchanged");
+                if (n == 6) {
+                    require(
+                        bag[31] == null && bag[33].stackSize == 2
+                            && bag[34].stackSize == 3
+                            && count(chest, steel) == 1
+                            && count(chest, copper) == 2,
+                        "deposit exact split");
+                    break;
+                }
+                require(
+                    count(chest, null) == (n == 1 ? steel.stackSize : 0) && bag[31].stackSize == (n == 0 ? 2 : 1)
+                        && bag[34].stackSize == 4
+                        && (n == 5 ? bag[33] == null : bag[33].stackSize == (n == 0 ? 2 : 3)),
+                    "no deposit " + n);
+                bag[31] = one;
+                bag[33] = GTUtility.copyAmount(3, copper);
+                bender.setOwnerUuid(owner.getUniqueID());
+                north.setInventorySlotContents(0, null);
+                chest.setInventorySlotContents(5, null);
+                bend.setInventorySlotContents(bend.getCircuitSlot(), selector);
+            }
+        } finally {
+            bag[31] = one;
+            bag[33] = extra;
+            bag[34] = bars;
+            chest.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(1, null);
+            chest.setInventorySlotContents(5, null);
+        }
+        System.out
+            .println("GTIE PASS: M1an deposit, exact split, rollback, stock, access, selectors, stale bag and replay");
     }
 
     private void checkOneIngot(Pos pos, TileEntityChest chest, ItemStack plate, ItemStack wires, MTEBasicMachine bend,

@@ -170,8 +170,9 @@ final class FabricationUI implements UIFactory<GuiData> {
         if (display.materials != null) {
             ModularPanel panel = ModularPanel.defaultPanel("gtie_materials", 308, PAIR_HEIGHT);
             manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
-            // No Sync handler and no client-to-server command for a shopping list.
-            if (data.isClient()) FabricationView.materials(panel, display.materials);
+            Deposit deposit = display.materials.deposit ? new Deposit(display) : null;
+            if (deposit != null) manager.syncValue("deposit", 0, deposit);
+            if (data.isClient()) FabricationView.materials(panel, display.materials, deposit);
             return panel;
         }
         int height = page == null || !page.section() ? 190 : PAIR_HEIGHT;
@@ -228,6 +229,51 @@ final class FabricationUI implements UIFactory<GuiData> {
             FabricationPlan order = page.request(save ? id - 2 : id, revision, buf);
             return order == null ? null : new Command(order, save);
         }
+    }
+
+    // Separate from loading. Even a valid request cannot address a player slot or specify an item.
+    static final class Deposit extends SyncHandler<Deposit> {
+
+        private final Display display;
+        private final AtomicBoolean requested = new AtomicBoolean();
+        private boolean processed;
+
+        Deposit(Display display) {
+            this.display = display;
+            allowC2S();
+        }
+
+        static boolean accepts(int id, long revision, PacketBuffer buf) {
+            return id == 7 && buf.readableBytes() == 8 && buf.readLong() == revision;
+        }
+
+        @Override
+        public void readOnServer(int id, PacketBuffer buf) {
+            if (accepts(id, display.revision, buf)) requested.set(true);
+        }
+
+        @Override
+        public void detectAndSendChanges(boolean init) {
+            EntityPlayer player = display.getPlayer();
+            if (processed || !requested.get()
+                || player != getSyncManager().getPlayer()
+                || player.openContainer != getSyncManager().getContainer()) return;
+            processed = true;
+            if (INSTANCE.canInteractWith(player, display) && display.source.deposit(display.materials)) {
+                ServerInteractionItem.tell(player, "gtie.batch.deposited", display.materials.total());
+            } else ServerInteractionItem.tell(player, "gtie.pair.stale");
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean confirm() {
+            if (!requested.compareAndSet(false, true)) return false;
+            syncToServer(7, buf -> buf.writeLong(display.revision));
+            return true;
+        }
+
+        @Override
+        @SideOnly(Side.CLIENT)
+        public void readOnClient(int id, PacketBuffer buffer) {}
     }
 
     static final class Sync extends SyncHandler<Sync> {

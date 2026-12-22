@@ -1,6 +1,10 @@
 package com.gtie.forge;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
 
@@ -11,12 +15,16 @@ import com.gtie.forge.FabricationPlan.Lane;
 final class MaterialList {
 
     // Outside the preset mode range. Only used in the opening payload.
-    static final int TAG = 153;
+    static final int TAG = 154;
     private static final int POCKET_SLOTS = 36;
     final Pos inlet;
     final SupplyPlan stock;
     final Lane[] recipes;
     final int[] pocket = new int[2];
+
+    // Only the server fills this array. Keep exact slot balances out of the display packet.
+    private final ItemStack[] carried = new ItemStack[POCKET_SLOTS];
+    boolean deposit;
 
     private MaterialList(Pos inlet, SupplyPlan stock, Lane bend, Lane wire) {
         this.inlet = inlet;
@@ -30,8 +38,10 @@ final class MaterialList {
         for (int slot = 0; slot < POCKET_SLOTS; slot++) {
             ItemStack stack = owner.inventory.mainInventory[slot];
             if (!BendingRecipe.plain(stack)) continue;
-            if (stack.isItemEqual(bend.feed)) result.pocket[0] += stack.stackSize;
-            else if (stack.isItemEqual(wire.feed)) result.pocket[1] += stack.stackSize;
+            int lane = stack.isItemEqual(bend.feed) ? 0 : 1;
+            if (lane == 1 && !stack.isItemEqual(wire.feed)) continue;
+            result.pocket[lane] += stack.stackSize;
+            result.carried[slot] = stack.copy();
         }
         return result;
     }
@@ -65,8 +75,78 @@ final class MaterialList {
         return (long) cycles(i) * recipes[i].rate * recipes[i].ticks;
     }
 
+    int total() {
+        return quantity(0) + quantity(1);
+    }
+
+    boolean complete() {
+        return total() > 0 && !exceedsStack() && bring(0) == 0 && bring(1) == 0;
+    }
+
+    private ItemStack input(int i) {
+        if (quantity(i) == 0) return null;
+        ItemStack stack = recipes[i].feed.copy();
+        stack.stackSize = quantity(i);
+        return stack;
+    }
+
+    boolean fits(FabricationPair source) {
+        if (!complete()) return false;
+        FabricationPlan quote = cycles(0) == 0 ? source.delivery(1, 1, input(1))
+            : cycles(1) == 0 ? source.delivery(0, 0, input(0)) : source.pairedDelivery(0, 1, input(0), input(1));
+        if (quote == null) return false;
+        for (int i = 0; i < 2; i++) {
+            if (cycles(i) == 0) continue;
+            Lane actual = quote.lanes[i];
+            if (actual.cycles != cycles(i) || !recipes[i].same(actual.withCycles(1))) return false;
+        }
+        return true;
+    }
+
+    boolean matches(MaterialList live) {
+        if (!deposit || live == null || !live.deposit || !stock.same(live.stock) || !inlet.equals(live.inlet))
+            return false;
+        for (int i = 0; i < 2; i++) if (!recipes[i].same(live.recipes[i])) return false;
+        for (int slot = 0; slot < POCKET_SLOTS; slot++)
+            if (!ItemStack.areItemStacksEqual(carried[slot], live.carried[slot])) return false;
+        return true;
+    }
+
+    // Called only with the freshly verified server snapshot. Debits precede both credits.
+    boolean move(IInventory bag, IInventory chest) {
+        if (!deposit || !complete()) return false;
+        List<BufferRoute.Change> changes = new ArrayList<>();
+        int[] left = { quantity(0), quantity(1) };
+        // Use main inventory before hotbar. Never touch the cursor, tools or tagged items.
+        for (int n = 0; n < POCKET_SLOTS; n++) {
+            int slot = (n + 9) % POCKET_SLOTS;
+            ItemStack stack = carried[slot];
+            if (stack == null) continue;
+            if (!ItemStack.areItemStacksEqual(stack, bag.getStackInSlot(slot))) return false;
+            int i = stack.isItemEqual(recipes[0].feed) ? 0 : 1;
+            if (left[i] == 0) continue;
+            ItemStack rest = stack.copy();
+            int take = Math.min(rest.stackSize, left[i]);
+            rest.stackSize -= take;
+            left[i] -= take;
+            changes.add(new BufferRoute.Change(bag, slot, rest.stackSize == 0 ? null : rest));
+        }
+        for (int i = 0; i < 2; i++) {
+            if (left[i] != 0 || chest.getStackInSlot(i) != null) return false;
+            ItemStack stack = input(i);
+            if (stack == null) continue;
+            if (stack.stackSize > chest.getInventoryStackLimit() || !chest.isItemValidForSlot(i, stack)) return false;
+            changes.add(new BufferRoute.Change(chest, i, stack));
+        }
+        return BufferRoute.applyChanges(() -> {
+            bag.markDirty();
+            chest.markDirty();
+        }, changes.toArray(new BufferRoute.Change[0]));
+    }
+
     void write(PacketBuffer buf) {
         buf.writeByte(TAG)
+            .writeBoolean(deposit)
             .writeInt(inlet.x)
             .writeInt(inlet.y)
             .writeInt(inlet.z);
@@ -84,6 +164,8 @@ final class MaterialList {
     static MaterialList read(PacketBuffer buf, int dimension) {
         try {
             if (buf.readUnsignedByte() != TAG) return null;
+            int enabled = buf.readUnsignedByte();
+            if (enabled > 1) return null;
             Pos start = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             Lane[] rows = new Lane[2];
             for (int i = 0; i < 2; i++) {
@@ -104,6 +186,8 @@ final class MaterialList {
                     || stock.required[i] < 1
                     || stock.required[i] > 64) return null;
             }
+            result.deposit = enabled == 1;
+            if (result.deposit && !result.complete()) return null;
             return buf.isReadable() ? null : result;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;

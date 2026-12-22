@@ -16,6 +16,25 @@ import io.netty.buffer.Unpooled;
 public final class FabricationPlanTest {
 
     @Test
+    public void depositAcceptsOnlyTheQuotedRevision() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeLong(17);
+            assertFalse(FabricationUI.Deposit.accepts(6, 17, buf));
+            assertFalse(FabricationUI.Deposit.accepts(7, 18, buf));
+            buf.readerIndex(0);
+            assertTrue(FabricationUI.Deposit.accepts(7, 17, buf));
+            buf.setIndex(0, 7);
+            assertFalse(FabricationUI.Deposit.accepts(7, 17, buf));
+            buf.setIndex(0, 8);
+            buf.writeByte(1);
+            assertFalse(FabricationUI.Deposit.accepts(7, 17, buf));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void shoppingListUsesWholeCyclesAndRejectsIncompleteMessages() {
         assertEquals(0, MaterialList.runs(0, 2));
         assertEquals(1, MaterialList.runs(1, 2));
