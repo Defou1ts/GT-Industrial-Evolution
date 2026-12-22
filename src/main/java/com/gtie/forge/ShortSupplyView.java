@@ -22,6 +22,7 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
     private final BatchPower power;
     private final MaterialList refill;
     private final PortionReview review;
+    private final RefillPowerView forecast;
     private final int[] available = new int[2], needed = new int[2];
     private BatchPower.Sample producer, receiver;
     private StageWork possible;
@@ -36,6 +37,16 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
         setEnabledIf(w -> open);
         review = new PortionReview(route, sync);
         child(review.pos(0, 0));
+        forecast = refill == null ? null : new RefillPowerView(refill, power);
+        if (forecast != null) {
+            child(forecast.pos(0, 0));
+            child(button(() -> "EU", this::overview, () -> false, () -> {
+                forecast.open = true;
+                return true;
+            }).pos(127, 4)
+                .size(41, 18)
+                .setEnabledIf(w -> overview()));
+        }
         for (int i = 0; i < 2; i++) {
             int index = i;
             available[i] = route.remaining(i, false).stackSize;
@@ -43,7 +54,7 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
             child(
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
-                    .setEnabledIf(w -> !review.open)
+                    .setEnabledIf(w -> overview())
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(route.lanes[index].feed)));
                         t.addLine(IKey.str(BatchReview.name(route.lanes[index].forecast)));
@@ -53,29 +64,33 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
         child(
             button(() -> tr("short.review"), this::canReview, () -> transfer == null, review::preview).pos(174, 4)
                 .size(106, 18)
-                .setEnabledIf(w -> !review.open));
+                .setEnabledIf(w -> overview()));
         if (refill != null) child(
             button(
                 () -> tr("batch.deposit", refill.transferCount()),
-                () -> open && !review.open && transfer != null,
+                () -> overview() && transfer != null,
                 () -> true,
                 () -> transfer.confirm(false, false)).pos(8, 184)
                     .size(218, 21)
-                    .setEnabledIf(w -> !review.open));
-        child(button(() -> tr("batch.edit"), () -> open && !review.open, () -> false, () -> {
+                    .setEnabledIf(w -> overview()));
+        child(button(() -> tr("batch.edit"), this::overview, () -> false, () -> {
             open = false;
             return true;
         }).pos(232, 184)
             .size(68, 21)
-            .setEnabledIf(w -> !review.open));
+            .setEnabledIf(w -> overview()));
     }
 
     private static String tr(String key, Object... args) {
         return I18n.format("gtie." + key, args);
     }
 
+    private boolean overview() {
+        return open && !review.open && (forecast == null || !forecast.open);
+    }
+
     private boolean canReview() {
-        if (!open || review.open) return false;
+        if (!overview()) return false;
         BatchPower.Sample first = power.current(), second = power.receiver();
         if (producer != first || receiver != second) {
             producer = first;
@@ -88,7 +103,7 @@ final class ShortSupplyView extends ParentWidget<ShortSupplyView> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
-        if (!open || review.open) return;
+        if (!overview()) return;
         drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
         StageWork job = route.supply.processing;
         text(tr("short.full", job.bends, job.draws), 8, 9, TEXT);
