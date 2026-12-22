@@ -1129,6 +1129,38 @@ final class GatherRouteSmoke {
             "GTIE PASS: M1ab mixed buffers, two materials, held and shared, ordinary, stale, denied, packet and replay");
     }
 
+    private void checkReceivingCharge(FabricationPair source, StageWork job) {
+        long bendEU = bender.getStoredEU(), wireEU = mill.getStoredEU();
+        try {
+            require(bender.setStoredEU(21503) && mill.setStoredEU(CHARGE), "receiver one short");
+            BatchPower.Sample less = source.receiverPower(owner);
+            require(
+                less != null && less.press.stored == 21503
+                    && less.mill.stored == CHARGE
+                    && !job.coveredBy(less)
+                    && less.press.fundedCycles(job.bends, job.perCycle(0)) == 0,
+                "no pooled EU");
+            require(bender.setStoredEU(21504) && mill.setStoredEU(19199), "short final wire");
+            BatchPower.Sample partial = source.receiverPower(owner);
+            require(
+                partial != null && !job.coveredBy(partial)
+                    && partial.mill.fundedCycles(job.draws, job.perCycle(1)) == 2,
+                "two funded draws");
+            require(mill.setStoredEU(19200), "exact drawing charge");
+            BatchPower.Sample enough = source.receiverPower(owner);
+            require(
+                enough != null && job.coveredBy(enough)
+                    && bender.getStoredEU() == 21504
+                    && mill.getStoredEU() == 19200
+                    && count(inlet, null) == 0,
+                "live reserve without a load");
+            System.out.println("GTIE PASS: M1br receiving charge 21503/21504 and 19199/19200, no pooled EU");
+        } finally {
+            bender.setStoredEU(bendEU);
+            mill.setStoredEU(wireEU);
+        }
+    }
+
     // The real north producer has already emptied its machines. Reverse the ingot slots and
     // leave its output one plate short. No ticks elapse between a load and restoring this fixture.
     private void checkProduction() {
@@ -1192,6 +1224,7 @@ final class GatherRouteSmoke {
                     "whole upstream cycles");
                 if (test == 0) {
                     checkProductionPacket(page, route);
+                    checkReceivingCharge(source, route.supply.processing);
                     StageWork next = route.supply.processing;
                     StageWork first = new StageWork(order);
                     require(
@@ -1212,6 +1245,9 @@ final class GatherRouteSmoke {
                     receiver.setInventorySlotContents(receiver.getCircuitSlot(), GTUtility.getIntegratedCircuit(1));
                 if (test == 5) chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
                 try {
+                    if (test >= 2 && test <= 4)
+                        require(source.receiverPower(owner) == null, "withdraw receiver " + test);
+                    if (test == 6) require(source.receiverPower(owner) != null, "receiver restored");
                     require(source.confirm(order) == (test == 6) && !source.confirm(order), "recheck demand " + test);
                 } finally {
                     bender.setOwnerUuid(owner.getUniqueID());

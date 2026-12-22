@@ -175,6 +175,11 @@ final class BufferRoute {
     private FabricationPlan downstream;
     private SupplyPlan quoted;
 
+    BatchPower.Sample receiverPower(EntityPlayer viewer) {
+        if (viewer != owner || downstream == null || quoted == null || spent || !source.valid(viewer)) return null;
+        return primary.section.powerFor(viewer, downstream);
+    }
+
     boolean propose(FabricationPlan page) {
         downstream = receiver();
         if (downstream == null) return false;

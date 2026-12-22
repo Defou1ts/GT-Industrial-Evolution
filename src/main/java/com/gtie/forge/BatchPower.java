@@ -32,9 +32,11 @@ final class BatchPower extends SyncHandler<BatchPower> {
 
         // GT checks half the minimum reserve before EVERY start. The last cycle must also finish.
         long required(Lane lane) {
-            if (lane.cycles == 0) return 0;
-            long perCycle = (long) lane.rate * lane.ticks;
-            return perCycle * (lane.cycles - 1) + Math.max(perCycle, threshold);
+            return required(lane.cycles, (long) lane.rate * lane.ticks);
+        }
+
+        long required(int cycles, long perCycle) {
+            return cycles == 0 ? 0 : perCycle * (cycles - 1) + Math.max(perCycle, threshold);
         }
 
         long gap(Lane lane) {
@@ -42,11 +44,14 @@ final class BatchPower extends SyncHandler<BatchPower> {
         }
 
         int fundedCycles(Lane lane) {
-            if (lane.cycles == 0) return 0;
-            long perCycle = (long) lane.rate * lane.ticks;
+            return fundedCycles(lane.cycles, (long) lane.rate * lane.ticks);
+        }
+
+        int fundedCycles(int cycles, long perCycle) {
+            if (cycles == 0) return 0;
             long spare = stored - Math.max(perCycle, threshold);
             if (spare < 0 || perCycle <= 0) return 0;
-            return (int) Math.min(lane.cycles, 1 + spare / perCycle);
+            return (int) Math.min(cycles, 1 + spare / perCycle);
         }
 
         int fundedItems(Lane lane) {
@@ -103,21 +108,53 @@ final class BatchPower extends SyncHandler<BatchPower> {
         }
 
         static Sample read(PacketBuffer buf) {
-            return buf.readableBytes() == 12 ? pair(Charge.read(buf), Charge.read(buf)) : null;
+            return buf.readableBytes() == 12 ? decode(buf) : null;
+        }
+
+        private static Sample decode(PacketBuffer buf) {
+            return pair(Charge.read(buf), Charge.read(buf));
+        }
+    }
+
+    // Replace both readings together. A local-only update also withdraws a lost receiver.
+    static final class Reading {
+
+        final Sample local, receiver;
+
+        private Reading(Sample local, Sample receiver) {
+            this.local = local;
+            this.receiver = receiver;
+        }
+
+        static Reading read(int id, PacketBuffer buf) {
+            if (id != 1 && id != 2 || buf.readableBytes() != 12 * id) return null;
+            Sample local = Sample.decode(buf);
+            Sample receiver = id == 2 ? Sample.read(buf) : null;
+            return local == null || id == 2 && receiver == null ? null : new Reading(local, receiver);
         }
     }
 
     private final FabricationPair source;
     private long next;
-    private volatile Sample latest;
+    private volatile Reading latest;
 
     BatchPower(FabricationPair source) {
         this.source = source;
     }
 
+    private Reading fresh() {
+        Reading reading = latest;
+        return reading != null && System.nanoTime() - reading.local.received < 2500000000L ? reading : null;
+    }
+
     Sample current() {
-        Sample sample = latest;
-        return sample != null && System.nanoTime() - sample.received < 2500000000L ? sample : null;
+        Reading reading = fresh();
+        return reading == null ? null : reading.local;
+    }
+
+    Sample receiver() {
+        Reading reading = fresh();
+        return reading == null ? null : reading.receiver;
     }
 
     Charge current(int lane) {
@@ -134,8 +171,16 @@ final class BatchPower extends SyncHandler<BatchPower> {
         EntityPlayer viewer = getSyncManager().getPlayer();
         if (viewer.openContainer != getSyncManager().getContainer()) return;
         Sample sample = source.power(viewer);
-        if (sample != null) syncToClient(1, sample::write);
-        else syncToClient(0, buf -> {});
+        if (sample == null) {
+            syncToClient(0, buf -> {});
+            return;
+        }
+        Sample receiver = source.receiverPower(viewer);
+        if (receiver == null) syncToClient(1, sample::write);
+        else syncToClient(2, buf -> {
+            sample.write(buf);
+            receiver.write(buf);
+        });
     }
 
     @Override
@@ -144,6 +189,6 @@ final class BatchPower extends SyncHandler<BatchPower> {
     @Override
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer buf) {
-        latest = id == 1 ? Sample.read(buf) : null;
+        latest = Reading.read(id, buf);
     }
 }

@@ -41,6 +41,15 @@ final class StageWork {
         return Math.max(press(), mill());
     }
 
+    long perCycle(int lane) {
+        return lane == 0 ? (long) bendTicks * bendRate : (long) drawTicks * drawRate;
+    }
+
+    boolean coveredBy(BatchPower.Sample charge) {
+        return charge.press.required(bends, perCycle(0)) <= charge.press.stored
+            && charge.mill.required(draws, perCycle(1)) <= charge.mill.stored;
+    }
+
     long energy() {
         return press() * bendRate + mill() * drawRate;
     }

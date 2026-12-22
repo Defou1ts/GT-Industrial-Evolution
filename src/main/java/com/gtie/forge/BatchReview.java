@@ -27,6 +27,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
     private final FabricationPlan route, order;
     private final BatchPower power;
     private final BatchPowerView details;
+    private final StageWork processing;
     private final ChargeBatchView charge;
     private final BatchTimeView time;
     boolean open = true;
@@ -42,17 +43,19 @@ final class BatchReview extends ParentWidget<BatchReview> {
         setEnabledIf(w -> open);
         charge = route.recalled ? new ChargeBatchView(sync, false) : null;
         if (charge != null) child(charge.pos(0, 0));
+        processing = route.supply == null ? null : route.supply.processing;
         details = new BatchPowerView(
             this,
             single ? route.single : -1,
-            232,
+            processing == null ? 232 : 158,
             this::mainReview,
-            charge == null ? null : () -> charge.preview(order, false, route.supply));
+            charge == null ? null : () -> charge.preview(order, false, route.supply),
+            processing);
         time = new BatchTimeView(
             this,
             () -> details.open() || charge != null && charge.open() ? null : order,
             null,
-            route.supply == null ? null : route.supply.processing);
+            processing);
         if (route.single < 0 || single || route.regular != null) child(
             button(
                 () -> tr(route.recalled ? "newOrder" : topUp ? "manualPair" : "edit"),
@@ -66,15 +69,16 @@ final class BatchReview extends ParentWidget<BatchReview> {
                     .setEnabledIf(w -> mainReview() && !details.open()));
         child(
             button(
-                () -> topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
-                    : single
-                        ? EnumChatFormatting
-                            .getTextWithoutFormattingCodes(I18n.format("gtie.pair.feed", order.inputs()))
-                        : tr("load", order.inputs()),
+                () -> processing != null ? tr("approveTotals", order.inputs())
+                    : topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
+                        : single
+                            ? EnumChatFormatting.getTextWithoutFormattingCodes(
+                                I18n.format("gtie.pair.feed", order.inputs()))
+                            : tr("load", order.inputs()),
                 () -> mainReview() && !details.open(),
                 () -> true,
                 () -> sync.submit(alternate, order, false)).pos(8, height - 29)
-                    .size(218, 21)
+                    .size(processing == null ? 218 : 144, 21)
                     .setEnabledIf(w -> mainReview() && !details.open()));
         for (int i = 0; i < 2; i++) {
             if (!route.includes(i) && route.supply == null) continue;
@@ -155,6 +159,12 @@ final class BatchReview extends ParentWidget<BatchReview> {
         String cycles = lane < 0 ? tr("cycles", order.lanes[0].cycles, order.lanes[1].cycles)
             : tr("single", order.slot(lane) + 1, order.lanes[lane].cycles);
         if (!route.splitSupply()) text(cycles, 8, 169 - offset, TEXT);
+        if (processing != null) {
+            BatchPower.Sample second = power.receiver();
+            boolean ready = second != null && processing.coveredBy(second);
+            String status = second == null ? "unknown" : ready ? "enough" : "low";
+            text("2 · " + I18n.format("gtie.power." + status), 92, 169, second == null ? MUTED : ready ? GOOD : WARN);
+        }
         alignRight((energy(order.lanes[0]) + energy(order.lanes[1])) + " EU", 298, 169 - offset, TEXT);
     }
 

@@ -534,6 +534,21 @@ final class FabricationPair {
         return section() && valid(viewer) ? BatchPower.Sample.capture(hosts, machines) : null;
     }
 
+    BatchPower.Sample receiverPower(EntityPlayer viewer) {
+        return proposedRoute == null || supplyRoute == null || !valid(viewer) ? null
+            : supplyRoute.receiverPower(viewer);
+    }
+
+    // The quote already verified both recipes. Poll only the bound machines and their start conditions.
+    BatchPower.Sample powerFor(EntityPlayer viewer, FabricationPlan saved) {
+        if (!valid(viewer) || !saved.same(presetInputs())) return null;
+        for (int i = 0; i < 2; i++) {
+            Lane idle = lane(i, null);
+            if (idle == null || idle.selector != saved.lanes[i].selector) return null;
+        }
+        return BatchPower.Sample.capture(hosts, machines);
+    }
+
     SectionStatus.Snapshot status(EntityPlayer viewer) {
         if (!section() || single >= 0 || !valid(viewer)) return null;
         SectionStatus.Row press = SectionStatus.Row.sample(hosts[0], machines[0], outlet, ports[1]);
