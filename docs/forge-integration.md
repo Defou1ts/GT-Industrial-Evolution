@@ -458,6 +458,16 @@ Use the [LV Configuration Tool](#content-001a) and the [two HV squares](#refilli
 
 The targets belong to the last approved totals in this session. Keep one accessible route to the same receiving chest. If access or the route changes, check both sections and reopen A. After completion, close the monitor and reopen A for the [separate collection and refill step](#replacing-a-depleted-material). Carry four copper ingots to take all nine products and refill A. Open A once more to confirm the next load.
 
+### Checking cycle output and stored energy
+
+Open the [section monitor](#monitoring-a-working-hv-section) with the LV Configuration Tool while a machine is working. The machine view works with just one HV square. You do not need a previous order or a second chest to inspect a cycle.
+
+- **Per cycle** shows the product GregTech has already selected and the quantity for this cycle. Hover the row for the full name. **Needs** shows the machine's recipe rate after overclocking. A stopped machine can still have a pending product and a power requirement. The rate does not measure live consumption. An unsupported stack or missing rate stays unknown.
+- **EU reserve** compares each machine's own charge with what it needs. Before a recipe starts, the GT check threshold is the charge required to check the recipe. During a cycle, the remaining cost is the rate times the productive ticks left. If GT resets progress after a failed debit, the whole cycle must be paid again. Supply power to the machine with a shortfall. The estimate excludes future cycles, the other machine and incoming power.
+- **Machines** returns to progress. **Last targets** still counts only accessible physical products. A pending result never increases stock. The monitor cannot load items, spend energy or approve an order.
+
+Use matching client and server builds for the updated readings.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.

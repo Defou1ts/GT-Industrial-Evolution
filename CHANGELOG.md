@@ -1,6 +1,9 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1ba shows the product, quantity and required EU/t of the [current HV cycle](docs/forge-integration.md#checking-cycle-output-and-stored-energy), including interrupted work without a prior order.
+- M1bb adds **EU reserve**. Check which machine needs more charge to finish and distinguish that amount from the initial recipe check threshold.
+
 
 - M1ay adds a [live HV section monitor](docs/forge-integration.md#monitoring-a-working-hv-section). Use the inlet to check both machines, cycle progress, charge and reasons for waiting.
 - M1az tracks the [last approved targets](docs/images/m1az-partial.png) during production. Only accessible products in the buffer and receiving chest count.

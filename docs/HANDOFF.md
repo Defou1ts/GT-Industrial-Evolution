@@ -1492,16 +1492,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ay and M1az · 22 December 2026 UTC
 
 - [Both complete](qa.md#d00-m1ay-and-m1az-live-hv-section) under #15. M1ay (a53a087) identifies a [press waiting for power beside a running wiremill](images/m1ay-running.png). M1az (531ca39) shows [physical stock against the last targets](images/m1az-complete.png) as the products arrive. Matched repeat unchanged at four actions including two approvals.
-- 2c274db passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections after the translation argument fix (66cd9d6) and client-only EU width correction. Use matching builds for the new view. No save change. Push and PR CI pending for the new head.
+- 2c274db passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections after the translation argument fix (66cd9d6) and client-only EU width correction. Use matching builds for the new view. No save change. All six checks passed on 9e6e9e3 including [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50995530978) and [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50995535425).
+
+## M1ba and M1bb · 22 December 2026 UTC
+
+- [Both complete](qa.md#d00-m1ba-and-m1bb-hv-cycle-and-reserve) under #15. M1ba (5cc30fc) shows [pending output and EU/t](images/m1ba-cycle.png). M1bb (323cef8) shows the [5,120 EU gap before a retry](images/m1bb-retry.png). Matched repeat unchanged at four actions including two confirmations.
+- 323cef8 passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and JAR inspections. Match builds for live readings. No save changes. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1ay-and-m1az-live-hv-section) at 06:58 UTC on 2c274db. Reduced RU Survival at both sizes with supplied inputs and EU. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 on 66cd9d6 logged 118 passes with a fake owner. Restores matched 496 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1ba-and-m1bb-hv-cycle-and-reserve) at 07:53 UTC on 323cef8. Reduced RU Survival at both sizes with supplied inputs and EU. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 logged 120 passes with a fake owner. Restores matched 507 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and EU. Otherwise take M1ba under #15. Show which product each active machine is making, the output of this cycle and its current recipe EU/t even without a previous totals order. Use verified native recipe data, distinguish pending from held and unknown from zero, and test a stalled cycle and a change of recipe. Latest client copy holds four steel plates in slot 9, one copper plate in slot 10 and 23 wires in slot 6.
+Check push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full client, verified backup and sourced materials and power. Otherwise take M1bc under #15. When a finished item stays in a machine, show which stack is waiting and whether the buffer can accept it from that side. Distinguish disabled automatic output, blocked insertion and a full buffer. Verify that clearing the obstruction lets native GT finish the transfer exactly once. Keep checks local, authorized and read-only. Latest client copy holds five steel plates in slot 9, one copper plate in slot 10 and 31 wires in slot 6. Check scratch space before staging more worlds.
 
 ## Batched QA queue
 
