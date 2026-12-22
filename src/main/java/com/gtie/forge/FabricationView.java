@@ -19,6 +19,7 @@ import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.FabricationPlan.Lane;
 
 import cpw.mods.fml.relauncher.Side;
@@ -32,6 +33,11 @@ final class FabricationView {
     }
 
     private FabricationView() {}
+
+    // Keep every digit of both the destination and cost even at the world border.
+    static String inletLabel(Pos inlet, String source, String cost) {
+        return Scada.width(source) + 6 + Scada.width(cost) <= 291 ? source : inlet.x + " " + inlet.y + " " + inlet.z;
+    }
 
     private static String stack(ItemStack item) {
         if (item == null) return "–";
@@ -662,8 +668,10 @@ final class FabricationView {
                     text(title, 8, 9, TEXT);
                     drawRect(8, 25, 292, 1, RULE);
                     for (int i = 0; i < 2; i++) BatchReview.localLine(selected, i, 29 + i * FabricationUI.ROW_HEIGHT);
-                    text(caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z), 8, 153, MUTED);
-                    alignRight((selected.energy(0) + selected.energy(1)) + " EU", 299, 153, TEXT);
+                    String cost = (selected.energy(0) + selected.energy(1)) + " EU";
+                    String source = caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z);
+                    text(inletLabel(list.inlet, source, cost), 8, 153, MUTED);
+                    alignRight(cost, 299, 153, TEXT);
                     String hint = list.deposit ? "depositHint" : list.complete() ? "checkRoom" : "restock";
                     text(caption("gtie.batch." + hint), 8, 169, list.deposit ? INCOMING : WARN);
                     return;
