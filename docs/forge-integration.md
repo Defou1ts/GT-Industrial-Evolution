@@ -331,6 +331,17 @@ M1bt uses the same [two HV sections and saved 2 + 4 cycles](#splitting-a-saved-h
 
 The saved counts remain at 2 + 4. Remaining cycles describe the difference from the current proposal. There is no running queue. Recheck the next order before accepting. This shortcut needs two distinct compatible input stacks, enough for at least one complete cycle per receiving machine after counting stored materials. The [transfer time limits](#splitting-a-saved-hv-pair-by-stored-charge) still apply.
 
+### Refilling a depleted HV inlet from inventory
+
+M1bu starts with [two adjacent HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) and no controller selected on the Configuration Tool. Match client and server builds. The refill uses the receiving section's saved request. It works without a previous order at the producer.
+
+1. Use selector 1 on both machines at A. Set the Bender at C to 2 and its Wiremill to 1. Put two steel plates and four single copper wires in C. [Save one bend and four draws](#reusing-a-pair-of-hv-recipes) there. Clear C and leave room in both buffers.
+2. Leave **one steel ingot and no copper** in the inlet at A. Carry one steel ingot and two copper ingots. Right-click the center of the inlet lid without sneaking. If the remaining stack supports a manual split, use a side of the chest for the refill and the lid for the split.
+3. Check the [missing products and ingots](images/m1bu-after.png). Existing plates and wires in buffer A and inlet C count first. The right column shows the ingots to move, the inlet stock, the amount in your inventory and any shortage. If you [lack an ingot](images/m1bu-missing.png), get it and reopen. Confirm the deposit of three ingots. All four machines stay idle.
+4. Right-click the lid again and [approve loading A](images/m1bu-load.png). Both machines use the physical contents of the chest. After production, right-click buffer A, select **1 + 4** and approve the transfer. Within 600 server ticks of the transfer, open C with the tool in the same slot and confirm the load. The collector below C receives one double steel plate and sixteen fine copper wires.
+
+The refill supports an empty inlet or one plain stack. Both intermediate products must still be short. Each must map to a different GT ingot and pass the installed plate or single-wire recipe. No shared ingot, tagged substitute, split input stack in the chest or second destination is selected automatically. When two input stacks are present, use the existing [batch review](#running-a-saved-pair-with-fewer-ingots). Changed stock or equipment requires a fresh review. No background transfer or automatic order runs.
+
 ### Producing just one missing ingredient
 
 M1af uses the [same two HV sections and saved pair](#producing-the-missing-ingredients-of-a-saved-hv-pair). Keep both machines ready at A, with both input stacks and room in the buffer. The tool checks the two recipes before it offers to skip a machine. No new item or additional preset is needed.

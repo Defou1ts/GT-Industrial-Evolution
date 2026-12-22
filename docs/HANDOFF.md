@@ -1552,16 +1552,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bt · 22 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1bt-limited-raw-materials) on d49282c. With three steel ingots and one copper ingot the [material review](images/m1bt-after.png) offered 1 + 2 of the saved 2 + 4 cycles. Both routes delivered one double plate and eight fine wires for 46,656 EU. Matched order 11 → 8 inputs including three approvals. Preset unchanged.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. No new packet or save format. Use matching builds. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. No new packet or save format. Use matching builds. All six checks passed on c1632a6 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51141288877) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51141299064).
+
+## M1bu · 22 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1bu-ingots-from-inventory) on 64df2da. With one steel ingot left at A, the [refill](images/m1bu-after.png) brought one steel ingot and two copper ingots from the bag for C's 1 + 4 preset. Four idle machines after deposit. Matched order 13 → 9 actions including 3 → 4 approvals. Both runs delivered one double plate and sixteen fine wires for 61,056 EU.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new material list display flag. No save change. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bt-limited-raw-materials) on d49282c. Reduced RU Survival at 18:50 UTC with supplied power and staged preset, 74 files restored. GTNH 2.9.0 + GTNL 0.2.7 dedicated at 18:42 UTC with a fake owner, 135 passes and 515 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1bu-ingots-from-inventory) on 64df2da. Reduced RU Survival at 19:52 UTC with staged supplies and EU, 74 files restored. GTNH 2.9.0 + GTNL 0.2.7 dedicated at 19:44 UTC with a fake owner, 136 passes and 480 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events. Resume [S4](development-roadmap-2.0.md) when an authorized full client, backed-up copy, sourced materials and power are available. Otherwise take M1bu under #15. When the last copper ingot is gone, use the saved pair and verified GT recipes to show the missing raw materials and offer a confirmed refill from the player's own inventory. Keep loading separate. Check source and destination again before transfer. The latest copy has one steel ingot, no copper and no intermediates. Check disk space first.
+Check both CI events. Resume [S4](development-roadmap-2.0.md) when an authorized full client, backed-up save, sourced materials and power are available. Otherwise take M1bv under #15. When both ingot stacks remain but cannot cover a saved pair, offer to complete them from inventory for the full batch. Preserve M1bt partial processing and keep loading separate. Recheck both slots, inventory and receiver on approval. Check disk space before launch.
 
 ## Batched QA queue
 

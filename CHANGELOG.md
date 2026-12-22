@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1bu lets you refill an empty HV inlet or replace a missing ingot stack from your inventory. Review the exact deficit against a saved downstream pair and approve the deposit separately from loading. Match client and server builds. [Guide](docs/forge-integration.md#refilling-a-depleted-hv-inlet-from-inventory) · [Trials](docs/qa.md#d00-m1bu-ingots-from-inventory)
 - M1bt shows how many ingots a saved HV pair still needs and offers the smaller batch that current stocks and charge can cover. Loading, transfer and processing still need separate approvals. [Guide](docs/forge-integration.md#running-a-saved-pair-with-fewer-ingots) · [Trials](docs/qa.md#d00-m1bt-limited-raw-materials)
 - M1bs lets you size a saved two-stage HV batch to the charge of four machines. Review the smaller input load, transfer and final processing separately while keeping the original preset. Use matching builds. [Guide](docs/forge-integration.md#splitting-a-saved-hv-pair-by-stored-charge) · [Trials](docs/qa.md#d00-m1bs-partial-hv-batches)
 - M1br shows the charge, start reserve, funded cycles and missing EU of each receiving HV machine before you load the first section. Use matching client and server builds. [Guide](docs/forge-integration.md#checking-the-second-hv-section-before-loading) · [Trials](docs/qa.md#d00-m1br-receiving-hv-charge)
