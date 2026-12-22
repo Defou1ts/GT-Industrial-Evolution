@@ -270,6 +270,12 @@ final class FabricationView {
         class Checklist extends Widget<Checklist> {
 
             boolean exact;
+            final MaterialList full = list.pickup == null ? null : list.projection(list.pickup.counts);
+            final MaterialList limited = list.exact == null ? null : list.projection(list.exact.counts);
+
+            MaterialList next() {
+                return exact ? limited : full;
+            }
 
             BatchPickup selected() {
                 return list.choice(exact);
@@ -288,10 +294,19 @@ final class FabricationView {
                 return caption("gtie.batch.exchange", selected().total(), selected().exchange.refill.total());
             }
 
-            void raw(MaterialList next, int lane, int x, int right) {
-                String count = "× " + (next.shared() ? next.total() : next.quantity(lane));
-                text(fit(BatchReview.name(next.recipes[lane].feed), right - x - Scada.width(count) - 4), x, 169, TEXT);
-                alignRight(count, right, 169, ACTION);
+            void raw(int lane, int amount, int x, int right) {
+                String count = "× " + amount;
+                text(fit(BatchReview.name(list.recipes[lane].feed), right - x - Scada.width(count) - 4), x, 169, TEXT);
+                alignRight(count, right, 169, exchange() ? ACTION : WARN);
+            }
+
+            void materials(boolean missing) {
+                MaterialList next = next();
+                int first = missing ? next.bring(0) : next.shared() ? next.total() : next.quantity(0);
+                int second = missing ? next.bring(1) : next.shared() ? 0 : next.quantity(1);
+                text(caption(missing ? "gtie.batch.forSwap" : "gtie.batch.fromBag"), 8, 169, MUTED);
+                if (first > 0) raw(0, first, 87, second > 0 ? 189 : 300);
+                if (second > 0) raw(1, second, first > 0 ? 198 : 87, 300);
             }
 
             @Override
@@ -302,21 +317,28 @@ final class FabricationView {
                     BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT, selected());
                     String source = caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z);
                     if (exchange()) {
-                        MaterialList next = selected().exchange.refill;
                         String hint = caption(ready() ? "gtie.batch.loadLater" : "gtie.batch.freesSpace");
                         text(fit(source, 286 - Scada.width(hint)), 8, 153, MUTED);
                         alignRight(hint, 300, 153, ready() ? INCOMING : WARN);
-                        text(caption("gtie.batch.fromBag"), 8, 169, MUTED);
-                        raw(next, 0, 87, next.shared() ? 300 : 189);
-                        if (!next.shared()) raw(next, 1, 198, 300);
+                        materials(false);
                     } else {
                         String hint = !ready()
                             ? !exact && list.exact != null && (list.exact.ready || list.exact.exchange != null)
                                 ? "onlyExact"
                                 : "bagFull"
                             : list.canExchange() ? "changeAmount" : exact ? "leaveHint" : "pickupHint";
-                        text(caption("gtie.batch." + hint), 8, 155, !ready() || list.canExchange() ? WARN : INCOMING);
-                        text(source, 8, 169, MUTED);
+                        if (next() != null && (next().bring(0) > 0 || next().bring(1) > 0)) {
+                            if (ready() && !list.canExchange()) hint = "restock";
+                            text(caption("gtie.batch." + hint), 8, 153, WARN);
+                            materials(true);
+                        } else {
+                            text(
+                                caption("gtie.batch." + hint),
+                                8,
+                                155,
+                                !ready() || list.canExchange() ? WARN : INCOMING);
+                            text(source, 8, 169, MUTED);
+                        }
                     }
                     return;
                 }
@@ -348,14 +370,22 @@ final class FabricationView {
                 }).pos(183, 4)
                     .size(101, 18));
         for (int i = 0; i < 2; i++) {
-            Lane recipe = list.recipes[i];
+            int row = i;
+            Lane recipe = list.recipes[row];
             root.child(
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
                     .tooltipDynamic(t -> {
-                        if (list.pickup == null || review.exchange())
-                            t.addLine(IKey.str(BatchReview.name(recipe.feed)));
-                        if (review.exchange())
+                        t.addLine(IKey.str(BatchReview.name(recipe.feed)));
+                        if (review.next() != null && (!list.shared() || row == 0)) {
+                            t.addLine(IKey.lang("gtie.batch.pocket", review.next().pocket[row]));
+                            t.addLine(
+                                IKey.lang(
+                                    "gtie.batch.bring",
+                                    review.next()
+                                        .bring(row)));
+                        }
+                        if (list.pickup != null)
                             t.addLine(IKey.lang("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z));
                         t.addLine(IKey.str(BatchReview.name(recipe.forecast)));
                         if (list.pickup == null) t.addLine(IKey.lang("gtie.pair.cost", recipe.rate, recipe.ticks));

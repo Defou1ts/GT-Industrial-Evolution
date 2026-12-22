@@ -157,6 +157,7 @@ gtie.batch.pickupOnly=Nur abholen
 gtie.batch.exchange=%s holen und %s einlagern
 gtie.batch.exchanged=%s geholt und %s eingelagert. Zum Laden erneut öffnen.
 gtie.batch.noExchange=Kein Tausch
+gtie.batch.forSwap=Es fehlt
 gtie.batch.fromBag=In die Truhe
 gtie.batch.loadLater=Separat laden
 gtie.batch.freesSpace=Tausch gibt Platz

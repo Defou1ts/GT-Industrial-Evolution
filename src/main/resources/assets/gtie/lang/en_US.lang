@@ -157,6 +157,7 @@ gtie.batch.pickupOnly=Take only
 gtie.batch.exchange=Take %s and deposit %s
 gtie.batch.exchanged=Took %s and put %s in the inlet. Reopen to load.
 gtie.batch.noExchange=No exchange
+gtie.batch.forSwap=Missing
 gtie.batch.fromBag=Bag to chest
 gtie.batch.loadLater=Load separately
 gtie.batch.freesSpace=Swap frees space

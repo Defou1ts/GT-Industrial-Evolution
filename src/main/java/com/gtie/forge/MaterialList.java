@@ -41,6 +41,12 @@ final class MaterialList {
 
     // Recalculate shortages after the chosen withdrawal. The goods to collect never fund the next load.
     MaterialList afterPickup(int[] taken) {
+        MaterialList result = projection(taken);
+        return result != null && result.complete() ? result : null;
+    }
+
+    // The review also needs the incomplete list. A projection grants no transfer permission.
+    MaterialList projection(int[] taken) {
         SupplyPlan next = new SupplyPlan(stock.destination);
         for (int i = 0; i < 2; i++) {
             next.required[i] = stock.required[i];
@@ -51,7 +57,7 @@ final class MaterialList {
         MaterialList result = new MaterialList(inlet, next, recipes[0], recipes[1]);
         System.arraycopy(pocket, 0, result.pocket, 0, pocket.length);
         System.arraycopy(carried, 0, result.carried, 0, carried.length);
-        return result.complete() ? result : null;
+        return result;
     }
 
     private int inletSlot = -1;
