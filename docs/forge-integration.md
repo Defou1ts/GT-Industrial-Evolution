@@ -458,6 +458,14 @@ Use the [LV Configuration Tool](#content-001a) and the [two HV squares](#refilli
 
 The targets belong to the last approved totals in this session. Keep one accessible route to the same receiving chest. If access or the route changes, check both sections and reopen A. After completion, close the monitor and reopen A for the [separate collection and refill step](#replacing-a-depleted-material). Carry four copper ingots to take all nine products and refill A. Open A once more to confirm the next load.
 
+### Checking power before loading
+
+Use the [two-section setup](#monitoring-a-working-hv-section). Before loading, check each machine in the [review](images/m1bi-review.png). **Add** shows how many EU the machine lacks. **Power needed** means even a full tank cannot cover the batch. Keep the cable powered or edit the quantities. If a reading expires, check access and reopen the inlet.
+
+Select **EU reserve** for the [number of complete cycles and items](images/m1bj-budget.png) each machine can make with the charge it has now. Compare **Charge** with **Batch reserve**. GT checks the start limit before every cycle. Four cycles at 1,600 EU each consume 6,400 EU, but the Wiremill needs 4,096 EU left before the fourth start. With [8,895 EU](images/m1bj-limited.png) it can make six wires. At [8,896 EU](images/m1bj-exact.png) it can make eight.
+
+The estimate assumes continuous operation, no other drain and room for the products. It excludes incoming power and retries. It never reserves EU or changes the load. **Back** returns to the same quantities. Confirm loading separately when ready. Use matching builds.
+
 ### Checking cycle output and stored energy
 
 Open the [section monitor](#monitoring-a-working-hv-section) with the LV Configuration Tool while a machine is working. The machine view works with just one HV square. You do not need a previous order or a second chest to inspect a cycle.
