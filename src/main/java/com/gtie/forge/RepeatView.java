@@ -19,6 +19,7 @@ final class RepeatView extends Widget<RepeatView> {
     private final MaterialList list;
     final int batches;
     boolean open;
+    final OutputGoalView goals;
     int count = 1;
     MaterialList selected;
 
@@ -33,9 +34,10 @@ final class RepeatView extends Widget<RepeatView> {
     RepeatView(MaterialList list) {
         this.list = list;
         selected = list;
+        goals = new OutputGoalView(list, this);
         batches = Math.min(available(0) / list.quantity(0), available(1) / list.quantity(1));
         size(308, 180);
-        setEnabledIf(w -> open);
+        setEnabledIf(w -> open && !goals.open);
     }
 
     private int available(int lane) {

@@ -590,13 +590,22 @@ final class FabricationView {
         RepeatView repeat = list.local() ? new RepeatView(list) : null;
         if (repeat != null) {
             root.child(repeat.pos(0, 0));
+            root.child(repeat.goals.pos(0, 0));
+            root.child(
+                button(() -> caption("gtie.repeat.goal"), () -> repeat.open && !repeat.goals.open, () -> true, () -> {
+                    repeat.goals.open = true;
+                    return true;
+                }).pos(110, 184)
+                    .size(190, 21)
+                    .setEnabledIf(w -> repeat.open && !repeat.goals.open));
             root.child(
                 button(
                     () -> caption(repeat.open ? "gtie.power.back" : "gtie.repeat.view"),
                     () -> true,
-                    () -> repeat.open,
+                    () -> false,
                     () -> {
-                        repeat.open = !repeat.open;
+                        if (repeat.goals.open) repeat.goals.open = false;
+                        else repeat.open = !repeat.open;
                         return true;
                     }).pos(190, 4)
                         .size(90, 18));
@@ -731,6 +740,7 @@ final class FabricationView {
             root.child(
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
+                    .setEnabledIf(w -> repeat == null || !repeat.goals.open)
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(recipe.feed)));
                         if (list.pickup == null && !list.shared() && list.staged() > 0)
