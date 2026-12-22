@@ -87,6 +87,8 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        // ModularUI may draw once after Back, before it refreshes the enabled state.
+        if (!open()) return;
         drawRect(0, 0, 308, compact ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT, CANVAS);
         text(tr("title"), 8, 9, TEXT);
         drawRect(8, 23, 292, 1, RULE);
