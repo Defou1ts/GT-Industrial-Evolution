@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.common.tileentities.automation.MTEChestBuffer;
 
 /** The GT buffer and the two native auto-outputs own the entire delivery path. GTIE only checks admission. */
@@ -28,6 +29,10 @@ final class FabricationOutlet {
             && host.isUseableByPlayer(player)
             && host.isAllowedToWork()
             && host.getBackFacing() == ForgeDirection.DOWN;
+    }
+
+    SectionOutput inspect(MTEBasicMachine machine, ForgeDirection inlet) {
+        return SectionOutput.inspect(machine, buffer, inlet);
     }
 
     // One distinct physical slot per product. In a nearly full buffer offer only whole cycles that fit together.

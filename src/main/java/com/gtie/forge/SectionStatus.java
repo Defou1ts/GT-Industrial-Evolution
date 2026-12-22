@@ -3,6 +3,7 @@ package com.gtie.forge;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.value.sync.SyncHandler;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -33,9 +34,10 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         final long stored;
         final int rate;
         final ItemStack pending;
+        final SectionOutput delivery;
 
         private Row(State state, int progress, int duration, long stored, int startEU, int input, int output, int rate,
-            ItemStack pending) {
+            ItemStack pending, SectionOutput delivery) {
             this.state = state;
             this.progress = progress;
             this.duration = duration;
@@ -45,13 +47,15 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             this.output = output;
             this.rate = rate;
             this.pending = pending;
+            this.delivery = delivery;
         }
 
         private static int count(ItemStack stack) {
             return stack == null ? 0 : stack.stackSize;
         }
 
-        static Row sample(BaseMetaTileEntity host, MTEBasicMachineWithRecipe machine) {
+        static Row sample(BaseMetaTileEntity host, MTEBasicMachineWithRecipe machine, FabricationOutlet outlet,
+            ForgeDirection inlet) {
             if (!host.canAccessData() || machine.mInputSlotCount != 2 || machine.mOutputItems.length != 1) return null;
             Reading reading = GtTelemetryAdapter.sample(host, false);
             if (reading == null) return null;
@@ -80,7 +84,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 input,
                 output,
                 rate,
-                BendingRecipe.plain(product) ? product.copy() : null);
+                BendingRecipe.plain(product) ? product.copy() : null,
+                outlet.inspect(machine, inlet));
             return row.valid() ? row : null;
         }
 
@@ -105,6 +110,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 || input > 128
                 || output < 0
                 || output > 64) return false;
+            if (!delivery.valid(output)) return false;
             if (rate < 0 || rate > 512 || (pending != null && !BendingRecipe.plain(pending))) return false;
             if (duration == 0 && (rate != 0 || pending != null)) return false;
             if (state != State.CHARGE && startEU != 0) return false;
@@ -129,6 +135,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 .writeByte(output)
                 .writeShort(rate);
             PatternPage.writeStack(buf, pending);
+            delivery.write(buf);
         }
 
         private static Row read(PacketBuffer buf) {
@@ -143,7 +150,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 buf.readUnsignedByte(),
                 buf.readUnsignedByte(),
                 buf.readUnsignedShort(),
-                PatternPage.readStack(buf));
+                PatternPage.readStack(buf),
+                SectionOutput.read(buf));
             return row.valid() ? row : null;
         }
     }
@@ -203,6 +211,10 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             this.mill = mill;
         }
 
+        boolean hasOutput() {
+            return press.output > 0 || mill.output > 0;
+        }
+
         boolean idle() {
             return press.state == State.IDLE && mill.state == State.IDLE;
         }
@@ -215,8 +227,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         }
 
         static Snapshot read(PacketBuffer buf, int dimension) {
-            // Two 26-byte rows with up to six extra bytes each for the product, a flag and optional totals.
-            if (buf.readableBytes() < 53 || buf.readableBytes() > 107) return null;
+            // Two rows of 29–41 bytes, a presence flag and 42 optional bytes for the last order.
+            if (buf.readableBytes() < 59 || buf.readableBytes() > 125) return null;
             try {
                 Row press = Row.read(buf);
                 Row mill = Row.read(buf);

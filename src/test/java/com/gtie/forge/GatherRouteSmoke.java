@@ -4,11 +4,13 @@ import static com.gtie.forge.SectionSmoke.count;
 import static net.minecraftforge.common.util.ForgeDirection.EAST;
 import static net.minecraftforge.common.util.ForgeDirection.NORTH;
 import static net.minecraftforge.common.util.ForgeDirection.SOUTH;
+import static net.minecraftforge.common.util.ForgeDirection.UP;
 import static net.minecraftforge.common.util.ForgeDirection.WEST;
 
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.Blocks;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemStack;
@@ -1426,6 +1428,7 @@ final class GatherRouteSmoke {
                         .getStoredEU() == millEnergy
                     && ItemStack.areItemStacksEqual(copper, bend.getStackInSlot(bend.getOutputSlot())),
                 "no debit or pickup");
+            checkDelivery(pair, bend, steel, buf);
         } finally {
             buf.release();
             plateMachine.setOwnerUuid(owner.getUniqueID());
@@ -1442,6 +1445,82 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1ay section progress, retry, resume, output, rights, packet, unchanged EU");
         System.out.println("GTIE PASS: M1bb independent remaining EU, reset, resume, long cycle and unknown");
         System.out.println("GTIE PASS: M1ba cycle output, rate, retry, no targets, recipe change and unknown");
+    }
+
+    private void checkDelivery(FabricationPair pair, MTEBasicMachine bend, ItemStack plate, PacketBuffer buf) {
+        ItemStack[] before = new ItemStack[BufferOffer.SLOTS];
+        for (int i = 0; i < before.length; i++) before[i] = north.getStackInSlot(i);
+        int slot = bend.getOutputSlot();
+        boolean automatic = bend.mItemTransfer;
+        ItemStack finished = GTUtility.copyAmount(4, plate);
+        try {
+            bend.setInventorySlotContents(slot, finished.copy());
+            bend.mItemTransfer = false;
+            require(pair.status(owner).press.delivery.path == SectionOutput.Path.AUTO_OFF, "output switch");
+            bend.mItemTransfer = true;
+            plateMachine.setFrontFacing(NORTH);
+            require(pair.status(owner).press.delivery.path == SectionOutput.Path.FACING, "wrong machine side");
+            plateMachine.setFrontFacing(EAST);
+            north.setFrontFacing(EAST);
+            require(
+                new FabricationOutlet(north).inspect(bend, WEST).path == SectionOutput.Path.INSERTION
+                    && pair.status(owner) == null,
+                "buffer rejects its back and invalidates section");
+            north.setFrontFacing(UP);
+            north.setOwnerUuid(UUID.randomUUID());
+            require(pair.status(owner) == null, "revoked buffer owner");
+            north.setOwnerUuid(owner.getUniqueID());
+            for (int i = 0; i < before.length; i++) north.setInventorySlotContents(i, new ItemStack(Blocks.stone, 64));
+            require(pair.status(owner).press.delivery.path == SectionOutput.Path.FULL, "no configuration slot");
+            north.setInventorySlotContents(26, GTUtility.copyAmount(62, plate));
+            buf.clear();
+            pair.status(owner)
+                .write(buf);
+            int size = buf.writerIndex();
+            SectionStatus.Snapshot copy = SectionStatus.Snapshot.read(buf, owner.dimension);
+            require(
+                copy != null && copy.hasOutput()
+                    && copy.press.delivery.path == SectionOutput.Path.PARTIAL
+                    && copy.press.delivery.fits == 2
+                    && ItemStack.areItemStacksEqual(copy.press.delivery.product, finished)
+                    && copy.press.pending == null
+                    && copy.mill.pending != null
+                    && copy.mill.delivery.path == SectionOutput.Path.EMPTY
+                    && !buf.isReadable(),
+                "two of four fit next to the other live cycle");
+            // No press cycle, so the delivery tag starts just after the absent pending stack.
+            for (int i = 26; i <= 28; i++) {
+                buf.setIndex(0, size);
+                int original = buf.getUnsignedByte(i);
+                buf.setByte(i, i == 26 ? 255 : 5);
+                require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "invalid delivery byte " + i);
+                buf.setByte(i, original);
+            }
+            require(
+                north.getStackInSlot(26).stackSize == 62
+                    && ItemStack.areItemStacksEqual(finished, bend.getStackInSlot(slot)),
+                "no transfer while reading");
+            north.setInventorySlotContents(0, GTUtility.copyAmount(62, plate));
+            SectionOutput open = pair.status(owner).press.delivery;
+            require(
+                open.path == SectionOutput.Path.OPEN && open.fits == 4 && copy.press.delivery.fits == 2,
+                "two compatible slots");
+            bend.getStackInSlot(slot)
+                .setTagCompound(new NBTTagCompound());
+            SectionOutput unknown = pair.status(owner).press.delivery;
+            require(
+                unknown.path == SectionOutput.Path.UNKNOWN && unknown.product == null && !open.product.hasTagCompound(),
+                "no NBT in report");
+        } finally {
+            plateMachine.setFrontFacing(EAST);
+            north.setFrontFacing(UP);
+            north.setOwnerUuid(owner.getUniqueID());
+            bend.mItemTransfer = automatic;
+            bend.setInventorySlotContents(slot, null);
+            for (int i = 0; i < before.length; i++) north.setInventorySlotContents(i, before[i]);
+        }
+        System.out
+            .println("GTIE PASS: M1bc output switch, direction, sided input, full, partial, open, rights and packet");
     }
 
     private void checkCommonMaterial(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,

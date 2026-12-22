@@ -508,8 +508,8 @@ final class FabricationPair {
 
     SectionStatus.Snapshot status(EntityPlayer viewer) {
         if (!section() || single >= 0 || !valid(viewer)) return null;
-        SectionStatus.Row press = SectionStatus.Row.sample(hosts[0], machines[0]);
-        SectionStatus.Row mill = SectionStatus.Row.sample(hosts[1], machines[1]);
+        SectionStatus.Row press = SectionStatus.Row.sample(hosts[0], machines[0], outlet, ports[1]);
+        SectionStatus.Row mill = SectionStatus.Row.sample(hosts[1], machines[1], outlet, ports[0]);
         return press == null || mill == null ? null : new SectionStatus.Snapshot(press, mill, lastStock());
     }
 
