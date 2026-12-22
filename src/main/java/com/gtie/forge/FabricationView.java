@@ -349,9 +349,13 @@ final class FabricationView {
                 long value = row.startEU > 0 ? row.stored : row.progress;
                 int limit = row.startEU > 0 ? row.startEU : row.duration;
                 if (limit > 0) {
-                    String counts = value + " / " + limit;
-                    String label = counts + (row.startEU > 0 ? " EU" : " " + caption("gtie.line.ticks"));
-                    text(Scada.width(label) <= 151 ? label : counts, 9, y + 18, TEXT);
+                    if (row.state == SectionStatus.State.STALL || row.state == SectionStatus.State.DISABLED) {
+                        text(caption(key + ".action"), 9, y + 18, WARN);
+                    } else {
+                        String counts = value + " / " + limit;
+                        String label = counts + (row.startEU > 0 ? " EU" : " " + caption("gtie.line.ticks"));
+                        text(Scada.width(label) <= 151 ? label : counts, 9, y + 18, TEXT);
+                    }
                     drawRect(9, y + 32, bar, 4, RULE);
                     drawRect(9, y + 32, (int) (bar * value / limit), 4, color);
                 }
@@ -361,7 +365,21 @@ final class FabricationView {
                 text(caption("gtie.line.outlet"), split + 5, y + 16, MUTED);
                 alignRight(Integer.toString(row.output), 295, y + 16, TEXT);
                 alignRight(energy, 295, y + 28, INCOMING);
-                text(caption(key + ".hint"), 9, y + 47, TEXT);
+                if (row.duration > 0) {
+                    String rate = caption("gtie.line.rate") + " " + (row.rate == 0 ? "?" : row.rate) + " EU/t";
+                    String product = row.pending == null ? caption("gtie.line.unidentified") : stack(row.pending);
+                    text(fit(caption("gtie.line.cycle") + " " + product, 280 - Scada.width(rate)), 9, y + 47, INCOMING);
+                    alignRight(rate, 295, y + 47, TEXT);
+                } else {
+                    text(caption(key + ".hint"), 9, y + 47, TEXT);
+                }
+            }
+
+            ItemStack detail(int index) {
+                SectionStatus.Snapshot snapshot = status.current();
+                if (snapshot == null) return null;
+                if (goals) return snapshot.totals == null ? null : snapshot.totals.products[index];
+                return (index == 0 ? snapshot.press : snapshot.mill).pending;
             }
         }
         Monitor monitor = new Monitor();
@@ -370,12 +388,11 @@ final class FabricationView {
             int row = i;
             panel.child(
                 new Widget<>().pos(8, 27 + i * FabricationUI.ROW_HEIGHT)
-                    .size(292, 54)
-                    .setEnabledIf(widget -> monitor.goals && monitor.available())
+                    .size(292, 56 + i * (68 - FabricationUI.ROW_HEIGHT))
+                    .setEnabledIf(widget -> monitor.detail(row) != null)
                     .tooltipDynamic(t -> {
-                        SectionStatus.Snapshot snapshot = status.current();
-                        if (snapshot != null && snapshot.totals != null)
-                            t.addLine(IKey.str(BatchReview.name(snapshot.totals.products[row])));
+                        ItemStack product = monitor.detail(row);
+                        if (product != null) t.addLine(IKey.str(BatchReview.name(product)));
                     }));
         }
         panel.child(

@@ -1327,8 +1327,15 @@ final class GatherRouteSmoke {
             pair.status(owner)
                 .idle() && !new SectionStatus(pair).isAllowC2S(),
             "idle read-only section");
-        int oldRate = bend.mEUt;
+        int oldRate = bend.mEUt, oldMillRate = draw.mEUt;
+        ItemStack steel = GTUtility.copyAmount(1, FabricationSmoke.output(0)),
+            wires = GTUtility.copyAmount(2, FabricationSmoke.input(1));
+        require(bend.mOutputItems[0] == null && draw.mOutputItems[0] == null, "no native job");
+        FabricationPair.clearTotals();
         try {
+            bend.mOutputItems[0] = steel.copy();
+            draw.mOutputItems[0] = wires.copy();
+            draw.mEUt = 64;
             bend.mEUt = 384;
             bend.mProgresstime = -72;
             bend.mMaxProgresstime = 14;
@@ -1349,8 +1356,24 @@ final class GatherRouteSmoke {
                     && copy.mill.stored == millEnergy
                     && !buf.isReadable(),
                 "live wire format");
+            require(
+                copy.totals == null && copy.press.rate == 384
+                    && copy.mill.rate == 64
+                    && ItemStack.areItemStacksEqual(copy.press.pending, steel)
+                    && ItemStack.areItemStacksEqual(copy.mill.pending, wires)
+                    && copy.mill.output == 0
+                    && copy.press.output == 0,
+                "pending without targets");
             buf.setIndex(0, size - 1);
             require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "truncated reading");
+            buf.setIndex(0, size);
+            buf.setShort(23, 513);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "rate above HV");
+            buf.setIndex(0, size);
+            buf.setShort(23, 384);
+            buf.setByte(25, 65);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "oversized cycle product");
+            buf.setByte(25, steel.stackSize);
             buf.setIndex(0, size);
             buf.setInt(1, -1);
             require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "negative tick display");
@@ -1360,6 +1383,23 @@ final class GatherRouteSmoke {
             require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "unknown state");
             bend.mProgresstime = 2;
             require(pair.status(owner).press.state == SectionStatus.State.RUNNING, "progress resumed");
+            bend.mOutputItems[0].setTagCompound(new NBTTagCompound());
+            bend.mEUt = 0;
+            SectionStatus.Row unknown = pair.status(owner).press;
+            require(
+                unknown.pending == null && unknown.rate == 0
+                    && live.press.pending != null
+                    && !live.press.pending.hasTagCompound()
+                    && live.press.rate == 384,
+                "unknown and isolated snapshot");
+            bend.mOutputItems[0] = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Copper, 1);
+            bend.mEUt = 96;
+            SectionStatus.Row changed = pair.status(owner).press;
+            require(
+                changed.rate == 96 && changed.pending.isItemEqual(bend.mOutputItems[0])
+                    && !changed.pending.isItemEqual(steel)
+                    && ItemStack.areItemStacksEqual(wires, draw.mOutputItems[0]),
+                "new recipe replaces the old product");
             plateMachine.setOwnerUuid(UUID.randomUUID());
             require(pair.status(owner) == null, "access revoked");
             plateMachine.setOwnerUuid(owner.getUniqueID());
@@ -1368,6 +1408,8 @@ final class GatherRouteSmoke {
             SectionStatus.Row output = pair.status(owner).press;
             require(
                 output.state == SectionStatus.State.OUTPUT && output.output == copper.stackSize
+                    && output.pending == null
+                    && output.rate == 0
                     && plateMachine.getStoredEU() == energy
                     && draw.getBaseMetaTileEntity()
                         .getStoredEU() == millEnergy
@@ -1379,12 +1421,15 @@ final class GatherRouteSmoke {
             bend.setInventorySlotContents(bend.getOutputSlot(), null);
             bend.mProgresstime = bend.mMaxProgresstime = draw.mProgresstime = draw.mMaxProgresstime = 0;
             bend.mEUt = oldRate;
+            draw.mEUt = oldMillRate;
+            bend.mOutputItems[0] = draw.mOutputItems[0] = null;
         }
         require(
             pair.status(owner)
                 .idle(),
             "ready again");
         System.out.println("GTIE PASS: M1ay section progress, retry, resume, output, rights, packet, unchanged EU");
+        System.out.println("GTIE PASS: M1ba cycle output, rate, retry, no targets, recipe change and unknown");
     }
 
     private void checkCommonMaterial(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,

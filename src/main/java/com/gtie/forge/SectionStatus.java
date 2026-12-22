@@ -31,8 +31,11 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         final State state;
         final int progress, duration, startEU, input, output;
         final long stored;
+        final int rate;
+        final ItemStack pending;
 
-        private Row(State state, int progress, int duration, long stored, int startEU, int input, int output) {
+        private Row(State state, int progress, int duration, long stored, int startEU, int input, int output, int rate,
+            ItemStack pending) {
             this.state = state;
             this.progress = progress;
             this.duration = duration;
@@ -40,6 +43,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             this.startEU = startEU;
             this.input = input;
             this.output = output;
+            this.rate = rate;
+            this.pending = pending;
         }
 
         private static int count(ItemStack stack) {
@@ -62,6 +67,10 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             else if (output > 0) state = State.OUTPUT;
             else if (reading.recipeCheckEU > 0) state = State.CHARGE;
             else state = input > 0 ? State.WAITING : State.IDLE;
+            // GT rolls the result once at start, retains it through a retry and clears it at completion.
+            // Do not rerun the recipe or count this as an item in an output slot.
+            ItemStack product = duration > 0 ? machine.mOutputItems[0] : null;
+            int rate = duration > 0 && machine.mEUt > 0 && machine.mEUt <= 512 ? machine.mEUt : 0;
             Row row = new Row(
                 state,
                 Math.max(0, machine.mProgresstime),
@@ -69,7 +78,9 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 reading.storedEU,
                 state == State.CHARGE ? reading.recipeCheckEU : 0,
                 input,
-                output);
+                output,
+                rate,
+                BendingRecipe.plain(product) ? product.copy() : null);
             return row.valid() ? row : null;
         }
 
@@ -82,6 +93,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 || input > 128
                 || output < 0
                 || output > 64) return false;
+            if (rate < 0 || rate > 512 || (pending != null && !BendingRecipe.plain(pending))) return false;
+            if (duration == 0 && (rate != 0 || pending != null)) return false;
             if (state != State.CHARGE && startEU != 0) return false;
             if (state == State.RUNNING) return duration > 0;
             if (progress != 0) return false;
@@ -101,7 +114,9 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 .writeLong(stored)
                 .writeInt(startEU)
                 .writeByte(input)
-                .writeByte(output);
+                .writeByte(output)
+                .writeShort(rate);
+            PatternPage.writeStack(buf, pending);
         }
 
         private static Row read(PacketBuffer buf) {
@@ -114,7 +129,9 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 buf.readLong(),
                 buf.readInt(),
                 buf.readUnsignedByte(),
-                buf.readUnsignedByte());
+                buf.readUnsignedByte(),
+                buf.readUnsignedShort(),
+                PatternPage.readStack(buf));
             return row.valid() ? row : null;
         }
     }
@@ -186,8 +203,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         }
 
         static Snapshot read(PacketBuffer buf, int dimension) {
-            // Two 23-byte rows, presence flag and optional positions, products and quantities.
-            if (buf.readableBytes() != 47 && buf.readableBytes() != 89) return null;
+            // Two 26-byte rows with up to six extra bytes each for the product, a flag and optional totals.
+            if (buf.readableBytes() < 53 || buf.readableBytes() > 107) return null;
             try {
                 Row press = Row.read(buf);
                 Row mill = Row.read(buf);
