@@ -25,6 +25,12 @@ final class MaterialList {
     // Only the server fills this array. Keep exact slot balances out of the display packet.
     private final ItemStack[] carried = new ItemStack[POCKET_SLOTS];
     boolean deposit;
+    BatchPickup pickup;
+
+    boolean canTransfer() {
+        return pickup != null ? pickup.ready : deposit;
+    }
+
     private int inletSlot = -1;
     private int staged;
 
@@ -215,7 +221,7 @@ final class MaterialList {
 
     void write(PacketBuffer buf) {
         buf.writeByte(TAG)
-            .writeBoolean(deposit)
+            .writeByte(pickup == null ? (deposit ? 1 : 0) : (pickup.ready ? 3 : 2))
             .writeInt(inlet.x)
             .writeInt(inlet.y)
             .writeInt(inlet.z);
@@ -228,13 +234,15 @@ final class MaterialList {
         stock.writeStock(buf);
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
+        if (pickup != null) buf.writeByte(pickup.counts[0])
+            .writeByte(pickup.counts[1]);
     }
 
     static MaterialList read(PacketBuffer buf, int dimension) {
         try {
             if (buf.readUnsignedByte() != TAG) return null;
             int enabled = buf.readUnsignedByte();
-            if (enabled > 1) return null;
+            if (enabled > 3) return null;
             Pos start = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             Lane[] rows = new Lane[2];
             for (int i = 0; i < 2; i++) {
@@ -255,6 +263,11 @@ final class MaterialList {
                     || stock.required[i] > 64) return null;
             }
             if (result.shared() && result.pocket[1] != 0) return null;
+            if (enabled >= 2) {
+                result.pickup = BatchPickup
+                    .display(result, new int[] { buf.readUnsignedByte(), buf.readUnsignedByte() }, enabled == 3);
+                if (result.pickup == null) return null;
+            }
             result.deposit = enabled == 1;
             if (result.deposit && !result.complete()) return null;
             return buf.isReadable() ? null : result;

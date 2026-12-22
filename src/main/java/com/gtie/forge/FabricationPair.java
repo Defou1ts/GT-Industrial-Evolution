@@ -7,6 +7,7 @@ import static gregtech.api.recipe.RecipeMaps.benderRecipes;
 import static gregtech.api.recipe.RecipeMaps.wiremillRecipes;
 
 import java.lang.ref.WeakReference;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -95,7 +96,16 @@ final class FabricationPair {
         private final Lane bend, wire;
         private final int[] goals;
 
-        LastTotals(FabricationPair section, SupplyPlan accepted) {
+        private final int[] made = new int[2], expected = new int[2], held;
+        private boolean collected;
+
+        LastTotals(FabricationPair section, FabricationPlan load) {
+            SupplyPlan accepted = load.stock;
+            held = accepted.held.clone();
+            if (load.single < 0) for (int i = 0; i < 2; i++) {
+                made[i] = load.lanes[i].forecast.stackSize;
+                expected[i] = accepted.buffered[i] + made[i];
+            }
             station = new Station(section);
             recipient = new WeakReference<>(section.supplyRoute.receivingChest());
             bend = section.stockPage.lanes[0].withCycles(1);
@@ -127,6 +137,13 @@ final class FabricationPair {
             System.arraycopy(goals, 0, stock.required, 0, 2);
             MaterialList result = MaterialList.count(section.owner, section.pos, stock, first, second);
             if (partial && !result.includeInlet(slot, section.buffer.getStackInSlot(slot))) return null;
+            // Offer the rounded batch once. Stock in the receiving chest and earlier buffer contents stay put.
+            if (!partial && !collected
+                && made[0] > 0
+                && Arrays.equals(stock.buffered, expected)
+                && Arrays.equals(stock.held, held)) {
+                result.pickup = route.pickup(result, made);
+            }
             result.deposit = section.owner.inventory.getItemStack() == null && result.fits(section);
             return result;
         }
@@ -619,13 +636,26 @@ final class FabricationPair {
     }
 
     boolean deposit(MaterialList shown) {
+        return transfer(shown, false);
+    }
+
+    boolean collect(MaterialList shown) {
+        return transfer(shown, true);
+    }
+
+    private boolean transfer(MaterialList shown, boolean pickup) {
         if (spent || shown == null || shown != materials()) return false;
         try {
-            if (!shown.deposit || !canViewMaterials(owner) || RECENT.get(owner) != repeatTargets) return false;
+            if (!shown.canTransfer() || pickup != (shown.pickup != null)
+                || !canViewMaterials(owner)
+                || RECENT.get(owner) != repeatTargets) return false;
             BaseMetaTileEntity host = outlet.host;
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
             MaterialList updated = repeatTargets.atInlet(this, live, shown.staged() > 0);
-            return shown.matches(updated) && updated.move(owner.inventory, buffer);
+            if (!pickup) return shown.matches(updated) && updated.move(owner.inventory, buffer);
+            if (updated == null || !shown.stock.same(updated.stock) || !shown.pickup.move(updated.pickup)) return false;
+            repeatTargets.collected = true;
+            return true;
         } catch (RuntimeException unavailable) {
             return false;
         } finally {
@@ -692,7 +722,7 @@ final class FabricationPair {
                 RECENT.remove(owner);
                 return true;
             }
-            LastTotals next = shown.stock == null ? null : new LastTotals(this, shown.stock);
+            LastTotals next = shown.stock == null ? null : new LastTotals(this, shown);
             buffer.markDirty();
             for (int i = 0; i < 2; i++) if (shown.includes(i)) hosts[i].markDirty();
             boolean complete = false;

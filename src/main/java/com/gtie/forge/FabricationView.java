@@ -218,7 +218,7 @@ final class FabricationView {
     }
 
     static void populate(ModularPanel root, FabricationPlan plan, FabricationPreset preset, FabricationUI.Sync sync,
-        FabricationUI.Deposit deposit) {
+        FabricationUI.InventoryTransfer transfer) {
         if (plan == null) {
             root.child(ButtonWidget.panelCloseButton());
             return;
@@ -234,7 +234,7 @@ final class FabricationView {
                 view.pos(0, 0)
                     .size(308, FabricationUI.PAIR_HEIGHT)
                     .setEnabledIf(w -> view.open));
-            checklist(view, plan.refill, deposit, root);
+            checklist(view, plan.refill, transfer, root);
             view.child(button(() -> caption("gtie.batch.edit"), () -> view.open, () -> false, () -> {
                 view.open = false;
                 return true;
@@ -259,18 +259,30 @@ final class FabricationView {
         root.child(ButtonWidget.panelCloseButton());
     }
 
-    static void materials(ModularPanel root, MaterialList list, FabricationUI.Deposit deposit) {
+    static void materials(ModularPanel root, MaterialList list, FabricationUI.InventoryTransfer transfer) {
         root.background(new Rectangle().color(CANVAS));
-        checklist(root, list, deposit, root);
+        checklist(root, list, transfer, root);
         root.child(ButtonWidget.panelCloseButton());
     }
 
-    private static void checklist(ParentWidget<?> root, MaterialList list, FabricationUI.Deposit deposit,
+    private static void checklist(ParentWidget<?> root, MaterialList list, FabricationUI.InventoryTransfer transfer,
         ModularPanel panel) {
         class Checklist extends Widget<Checklist> {
 
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+                if (list.pickup != null) {
+                    text(caption("gtie.batch.pickup"), 8, 9, TEXT);
+                    BatchReview.materialsLine(list, 0, 29);
+                    BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
+                    text(
+                        caption(transfer == null ? "gtie.batch.bagFull" : "gtie.batch.pickupHint"),
+                        8,
+                        155,
+                        transfer == null ? WARN : INCOMING);
+                    text(caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z), 8, 169, MUTED);
+                    return;
+                }
                 String title = list.staged() > 0 ? caption("gtie.batch.refill", list.staged(), list.total())
                     : caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping");
                 text(title, 8, 9, TEXT);
@@ -279,9 +291,9 @@ final class FabricationView {
                 BatchReview.materialsLine(list, 1, 29 + FabricationUI.ROW_HEIGHT);
                 boolean enough = list.cycles(0) + list.cycles(1) == 0;
                 String hint = enough ? "satisfied"
-                    : deposit != null ? "depositHint"
+                    : transfer != null ? "depositHint"
                         : list.exceedsStack() ? "layoutLimit" : list.complete() ? "checkRoom" : "restock";
-                text(caption("gtie.batch." + hint), 8, 155, enough ? GOOD : deposit != null ? INCOMING : WARN);
+                text(caption("gtie.batch." + hint), 8, 155, enough ? GOOD : transfer != null ? INCOMING : WARN);
                 text(caption("gtie.batch.cycles", list.cycles(0), list.cycles(1)), 8, 169, TEXT);
                 alignRight((list.energy(0) + list.energy(1)) + " EU", 298, 169, TEXT);
             }
@@ -304,10 +316,14 @@ final class FabricationView {
                                 list.stock.destination.z));
                     }));
         }
-        if (deposit != null) root.child(
-            button(() -> caption("gtie.batch.deposit", list.transferCount()), () -> true, () -> true, deposit::confirm)
-                .pos(8, 184)
-                .size(292, 21));
+        if (transfer != null) root.child(
+            button(
+                () -> list.pickup != null ? caption("gtie.batch.collect", list.pickup.total())
+                    : caption("gtie.batch.deposit", list.transferCount()),
+                () -> true,
+                () -> true,
+                transfer::confirm).pos(8, 184)
+                    .size(292, 21));
         else root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
             panel.closeIfOpen();
             return true;

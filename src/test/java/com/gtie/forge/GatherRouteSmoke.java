@@ -1393,6 +1393,7 @@ final class GatherRouteSmoke {
             bend.setInventorySlotContents(bend.getInputSlot(), null);
             draw.setInventorySlotContents(draw.getInputSlot(), null);
             checkRefill(pos, chest, copper, bend, draw, buf);
+            checkPickup(pos, chest, copper, plate, wires, bend, draw, buf);
         } finally {
             buf.release();
             bag[31] = before;
@@ -1404,6 +1405,115 @@ final class GatherRouteSmoke {
         }
         System.out.println(
             "GTIE PASS: M1ao common material, combined need, limits, split bag, stale, access and separate approval");
+    }
+
+    private void checkPickup(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plate, ItemStack wires,
+        MTEBasicMachine bend, MTEBasicMachine draw, PacketBuffer buf) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        ItemStack[] original = bag.clone();
+        bend.setInventorySlotContents(bend.getInputSlot(), null);
+        draw.setInventorySlotContents(draw.getInputSlot(), null);
+        try {
+            // Begin with one plate at each location. The last order should only return the additional plate.
+            north.setInventorySlotContents(2, GTUtility.copyAmount(1, plate));
+            chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
+            FabricationPair load = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan page = load.openingPreview();
+            require(load.confirm(page.stock.topUp(page, 3, 3)), "pickup order");
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(2, GTUtility.copyAmount(2, plate));
+            north.setInventorySlotContents(5, GTUtility.copyAmount(2, wires));
+            FabricationPair waiting = FabricationPair.bind(owner, pos, chest);
+            require(waiting.openingPreview() == null && waiting.materials().pickup == null, "no forecast pickup");
+            north.setInventorySlotContents(6, GTUtility.copyAmount(2, wires));
+            for (int j = 0; j < bag.length; j++)
+                if (j != owner.inventory.currentItem) bag[j] = GTUtility.copyAmount(64, copper);
+            bag[9] = null;
+            for (int n = 0; n <= 7; n++) {
+                bag[10] = n == 0 ? GTUtility.copyAmount(64, copper) : null;
+                bag[31] = GTUtility.copyAmount(62, wires);
+                FabricationPair pair = FabricationPair.bind(owner, pos, chest);
+                require(pair.openingPreview() == null, "empty pickup inlet");
+                MaterialList list = pair.materials();
+                require(
+                    list.pickup != null && list.pickup.ready == (n != 0) && list.pickup.total() == 5 && !list.deposit,
+                    "pickup capacity " + n);
+                if (n == 1) {
+                    buf.clear();
+                    list.write(buf);
+                    int end = buf.writerIndex();
+                    MaterialList decoded = MaterialList.read(buf, owner.dimension);
+                    require(
+                        decoded != null && decoded.pickup.ready
+                            && decoded.pickup.counts[0] == 1
+                            && decoded.pickup.counts[1] == 4,
+                        "pickup offer");
+                    buf.setIndex(0, end - 1);
+                    require(MaterialList.read(buf, owner.dimension) == null, "truncated pickup");
+                    buf.setIndex(0, end);
+                    buf.setByte(end - 1, 6);
+                    require(MaterialList.read(buf, owner.dimension) == null, "inflated pickup");
+                    buf.readerIndex(0);
+                    buf.setByte(end - 1, 3);
+                    require(MaterialList.read(buf, owner.dimension) == null, "fractional cycle");
+                    IInventory rejecting = new InventoryBasic("test", true, 36) {
+
+                        @Override
+                        public void setInventorySlotContents(int slot, ItemStack stack) {
+                            if (slot != 10 || stack == null) super.setInventorySlotContents(slot, stack);
+                        }
+                    };
+                    BatchPickup rollback = BatchPickup
+                        .plan(list, list.pickup.counts, north, SOUTH.ordinal(), rejecting);
+                    require(
+                        rollback.ready && !rollback.move(rollback)
+                            && count(rejecting, null) == 0
+                            && count(north, plate) == 2
+                            && count(north, wires) == 4,
+                        "pickup rollback");
+                    bag[10] = GTUtility.copyAmount(1, copper);
+                }
+                if (n == 2) {
+                    north.setInventorySlotContents(7, north.getStackInSlot(6));
+                    north.setInventorySlotContents(6, null);
+                }
+                if (n == 3) north.setOwnerUuid(UUID.randomUUID());
+                if (n == 4) inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+                if (n == 5) bag[31] = GTUtility.copyAmount(63, wires);
+                boolean ok = n == 6 ? pair.deposit(list) : pair.collect(list);
+                require(ok == (n == 7) && !pair.collect(list), "pickup once " + n);
+                north.setOwnerUuid(owner.getUniqueID());
+                if (n == 2) {
+                    north.setInventorySlotContents(6, north.getStackInSlot(7));
+                    north.setInventorySlotContents(7, null);
+                }
+                if (n == 4) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+                if (n < 7) require(
+                    count(north, plate) == 2 && count(north, wires) == 4
+                        && bag[9] == null
+                        && bag[31].stackSize == (n == 5 ? 63 : 62)
+                        && (n == 0 || n == 1 || bag[10] == null),
+                    "pickup refusal " + n);
+            }
+            require(
+                count(north, plate) == 1 && count(north, wires) == 0
+                    && count(inlet, plate) == 1
+                    && bag[31].stackSize == 64
+                    && ItemStack.areItemStacksEqual(bag[9], GTUtility.copyAmount(1, plate))
+                    && ItemStack.areItemStacksEqual(bag[10], GTUtility.copyAmount(2, wires)),
+                "pickup conserved");
+            north.setInventorySlotContents(2, GTUtility.copyAmount(2, plate));
+            north.setInventorySlotContents(5, GTUtility.copyAmount(4, wires));
+            FabricationPair replay = FabricationPair.bind(owner, pos, chest);
+            require(replay.openingPreview() == null && replay.materials().pickup == null, "one receipt per batch");
+        } finally {
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            north.setOwnerUuid(owner.getUniqueID());
+            for (int slot : new int[] { 2, 5, 6, 7 }) north.setInventorySlotContents(slot, null);
+        }
+        System.out.println(
+            "GTIE PASS: M1aq pickup, prior stock, split, capacity, rollback, stale, access, packet and replay");
     }
 
     private void checkRefill(Pos pos, TileEntityChest chest, ItemStack copper, MTEBasicMachine bend,

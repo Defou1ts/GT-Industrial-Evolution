@@ -171,6 +171,16 @@ final class BatchReview extends ParentWidget<BatchReview> {
         drawRect(9, y + 15, 182, 4, RULE);
         drawRect(9, y + 15, 182 * Math.min(stock, need) / need, 4, ACTION);
         text(tr("stock", supply.buffered[i], supply.held[i]), 9, y + 24, MUTED);
+        if (list != null && list.pickup != null) {
+            int taken = list.pickup.counts[i];
+            text(stock > need ? tr("excess", stock - need) : tr("enough"), 9, y + 40, GOOD);
+            drawRect(8, y + 56, 292, 1, RULE);
+            drawRect(199, y, 101, 54, SURFACE);
+            text(tr("toBag"), 204, y + 5, MUTED);
+            alignRight("× " + taken, 295, y + 19, ACTION);
+            text(tr("afterPickup", supply.buffered[i] - taken), 204, y + 37, TEXT);
+            return;
+        }
         boolean common = list != null && list.shared();
         drawRect(8, y + 56, common ? 183 : 292, 1, RULE);
         if (missing == 0) text(tr("enough"), 9, y + 40, GOOD);

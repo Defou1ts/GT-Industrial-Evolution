@@ -16,19 +16,39 @@ import io.netty.buffer.Unpooled;
 public final class FabricationPlanTest {
 
     @Test
+    public void pickupRequiresItsOwnCommandAndExactRevision() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeLong(29);
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 8, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 7, 29, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 8, 30, buf));
+            buf.readerIndex(0);
+            assertTrue(FabricationUI.InventoryTransfer.accepts(true, 8, 29, buf));
+            buf.setIndex(0, 7);
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 8, 29, buf));
+            buf.setIndex(0, 8);
+            buf.writeByte(1);
+            assertFalse(FabricationUI.InventoryTransfer.accepts(true, 8, 29, buf));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void depositAcceptsOnlyTheQuotedRevision() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             buf.writeLong(17);
-            assertFalse(FabricationUI.Deposit.accepts(6, 17, buf));
-            assertFalse(FabricationUI.Deposit.accepts(7, 18, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 6, 17, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 7, 18, buf));
             buf.readerIndex(0);
-            assertTrue(FabricationUI.Deposit.accepts(7, 17, buf));
+            assertTrue(FabricationUI.InventoryTransfer.accepts(false, 7, 17, buf));
             buf.setIndex(0, 7);
-            assertFalse(FabricationUI.Deposit.accepts(7, 17, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 7, 17, buf));
             buf.setIndex(0, 8);
             buf.writeByte(1);
-            assertFalse(FabricationUI.Deposit.accepts(7, 17, buf));
+            assertFalse(FabricationUI.InventoryTransfer.accepts(false, 7, 17, buf));
         } finally {
             buf.release();
         }

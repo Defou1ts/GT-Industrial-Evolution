@@ -171,12 +171,13 @@ final class FabricationUI implements UIFactory<GuiData> {
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
         FabricationPlan page = display.page;
-        Deposit deposit = display.list() != null && display.list().deposit ? new Deposit(display) : null;
+        InventoryTransfer transfer = display.list() != null && display.list()
+            .canTransfer() ? new InventoryTransfer(display) : null;
         if (display.materials != null) {
             ModularPanel panel = ModularPanel.defaultPanel("gtie_materials", 308, PAIR_HEIGHT);
             manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
-            if (deposit != null) manager.syncValue("deposit", 0, deposit);
-            if (data.isClient()) FabricationView.materials(panel, display.materials, deposit);
+            if (transfer != null) manager.syncValue("deposit", 0, transfer);
+            if (data.isClient()) FabricationView.materials(panel, display.materials, transfer);
             return panel;
         }
         int height = page == null || !page.section() ? 190 : PAIR_HEIGHT;
@@ -186,8 +187,8 @@ final class FabricationUI implements UIFactory<GuiData> {
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("exchange", 0, sync);
-        if (deposit != null) manager.syncValue("deposit", 0, deposit);
-        if (data.isClient()) FabricationView.populate(panel, display.page, display.preset, sync, deposit);
+        if (transfer != null) manager.syncValue("deposit", 0, transfer);
+        if (data.isClient()) FabricationView.populate(panel, display.page, display.preset, sync, transfer);
         return panel;
     }
 
@@ -237,24 +238,28 @@ final class FabricationUI implements UIFactory<GuiData> {
     }
 
     // Separate from loading. Even a valid request cannot address a player slot or specify an item.
-    static final class Deposit extends SyncHandler<Deposit> {
+    static final class InventoryTransfer extends SyncHandler<InventoryTransfer> {
 
         private final Display display;
         private final AtomicBoolean requested = new AtomicBoolean();
         private boolean processed;
 
-        Deposit(Display display) {
+        InventoryTransfer(Display display) {
             this.display = display;
             allowC2S();
         }
 
-        static boolean accepts(int id, long revision, PacketBuffer buf) {
-            return id == 7 && buf.readableBytes() == 8 && buf.readLong() == revision;
+        private boolean pickup() {
+            return display.list().pickup != null;
+        }
+
+        static boolean accepts(boolean pickup, int id, long revision, PacketBuffer buf) {
+            return id == (pickup ? 8 : 7) && buf.readableBytes() == 8 && buf.readLong() == revision;
         }
 
         @Override
         public void readOnServer(int id, PacketBuffer buf) {
-            if (accepts(id, display.revision, buf)) requested.set(true);
+            if (accepts(pickup(), id, display.revision, buf)) requested.set(true);
         }
 
         @Override
@@ -264,19 +269,20 @@ final class FabricationUI implements UIFactory<GuiData> {
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
-            if (INSTANCE.canInteractWith(player, display) && display.source.deposit(display.list())) {
+            MaterialList list = display.list();
+            if (INSTANCE.canInteractWith(player, display)
+                && (pickup() ? display.source.collect(list) : display.source.deposit(list))) {
                 ServerInteractionItem.tell(
                     player,
-                    "gtie.batch.deposited",
-                    display.list()
-                        .transferCount());
+                    pickup() ? "gtie.batch.pickedUp" : "gtie.batch.deposited",
+                    pickup() ? list.pickup.total() : list.transferCount());
             } else ServerInteractionItem.tell(player, "gtie.pair.stale");
         }
 
         @SideOnly(Side.CLIENT)
         boolean confirm() {
             if (!requested.compareAndSet(false, true)) return false;
-            syncToServer(7, buf -> buf.writeLong(display.revision));
+            syncToServer(pickup() ? 8 : 7, buf -> buf.writeLong(display.revision));
             return true;
         }
 

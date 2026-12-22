@@ -258,6 +258,11 @@ final class BufferRoute {
         return false;
     }
 
+    BatchPickup pickup(MaterialList list, int[] counts) {
+        if (branch != null || !valid(owner) || owner.inventory.getItemStack() != null) return null;
+        return BatchPickup.plan(list, counts, outlet, primary.side, owner.inventory);
+    }
+
     private Row quote(int slot, Inlet port) {
         TileEntityChest inlet = port.chest;
         ItemStack item = outlet.getStackInSlot(slot);
