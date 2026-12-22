@@ -198,6 +198,8 @@ public final class AssetTest {
                     || key.equals("gtie.batch.load")
                     || key.equals("gtie.batch.approveTotals")
                     || key.equals("gtie.batch.short")
+                    || key.equals("gtie.batch.pocket")
+                    || key.equals("gtie.batch.bring")
                     || key.equals("gtie.batch.make")
                     || key.equals("gtie.batch.runs")
                     || key.equals("gtie.batch.left")
