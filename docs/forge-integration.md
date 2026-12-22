@@ -345,9 +345,25 @@ The inlet may be empty or contain at most one plain stack per input. The two inp
 
 ### Planning repeat batches from local supplies
 
-Choose **Batches** in the direct refill. M1by counts the items in the inlet and your bag once. The input that runs out first limits the number of complete orders. The bars compare available inputs to the requirement for **one more** batch. The right column and EU total cover only the complete batches. The calculation assumes separate approvals, output collection and power for each order. It does not reserve items, queue work or check future charging.
+Choose **Plan** in the direct refill. M1by counts the items in the inlet and your bag once. The input that runs out first limits the number of complete orders. The bars compare available inputs to the requirement for **one more** batch. The right column and EU total cover only the complete batches. The calculation assumes output collection and sufficient power for each load. It does not reserve items, queue work or check future charging.
 
-With [19 plates and 117 wires](images/m1by-batches.png), nine batches would make nine double plates and 144 fine wires for 423,936 EU. One plate and 81 wires would remain. Bring one more steel plate for batch ten. With [only three wires](images/m1by-zero.png), even the first batch needs one more wire. Use **Back** to return to the unchanged one-batch review. Reopen to refresh the snapshot.
+With [19 plates and 117 wires](images/m1by-batches.png), nine batches would make nine double plates and 144 fine wires for 423,936 EU. One plate and 81 wires would remain. Bring one more steel plate for batch ten. With [only three wires](images/m1by-zero.png), even the first batch needs one more wire. Use **Back** to return to the current batch selection. Reopen to refresh the snapshot.
+
+### Loading several saved pairs at once
+
+Use the [same direct inlet](#supplying-a-saved-pair-directly-at-its-own-inlet) and start with a shortage for at least one of the two inputs. Match client and server builds. The first number in the heading is the selected batch count. The second is the largest single load supported by this quote. The inventory forecast under **Plan** may cover more batches across several loads.
+
+1. Choose **+**, **−** or **Max** to change the number of whole batches. These controls appear when two or more fit. The server checks both supply stacks, GT recipes and distinct output slots. Keep room in the output buffer and supply power to both machines.
+2. For [two copies of a 1 + 4 preset](images/m1bz-after.png) the total requirement is four steel plates and eight single copper wires. Any inputs already in the chest count once. The deposit button shows how many items will leave your bag. Check the cost and output, then approve the deposit.
+3. Use the same tool slot on the center of the lid within 600 ticks. Check the [2 + 8 load](images/m1bz-load.png) and approve it separately. The machines consume 94,208 EU and produce two double plates and 32 fine wires. The initial charge may be insufficient. GT needs further power during this run. The saved pair stays at 1 + 4.
+
+### Calculating batches from requested outputs
+
+Choose **Plan** then **Plan by output** at the direct inlet. Fill one or both product targets on the right. Each is a minimum number of new items, up to 9,999. A blank or zero leaves that product unconstrained. Both machines keep the saved ratio, so the other product can still be made. The larger requirement determines the batch count. Check both surpluses, material totals and EU before choosing **Use batches**.
+
+- [Fifty fine wires](images/m1ca-goal.png) require four batches of sixteen. This also produces four double plates. With one steel plate already in the inlet, the [deposit review](images/m1ca-partial.png) calls for seven more plates and sixteen wires. **Use batches** only changes the review. Approve the deposit and machine load separately.
+- [Five double plates](images/m1ca-limit.png) would require eighty fine wires of output space. One stack fits 64. Reduce the target and plan the remainder after collection.
+- [Five double plates and 150 fine wires](images/m1ca-shopping.png) require ten whole batches, twenty plates and forty wires. With seventeen plates on hand, bring three more and reopen. A plan above the single-load limit remains a shopping list. Nothing is reserved or queued.
 
 ### Refilling a depleted HV inlet from inventory
 

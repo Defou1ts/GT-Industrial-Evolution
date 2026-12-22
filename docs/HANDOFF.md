@@ -1567,16 +1567,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bx and M1by · 22 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1bx-and-m1by-direct-hv-inputs-and-repeat-batches). M1bx (a580095) [staged two plates and four wires at C](images/m1bx-after.png) from inventory, A idle. Repeat order 9 → 4 actions including 1 → 2 approvals. Same double plate and sixteen fine wires for 47,104 EU. M1by (57c0537) [projected nine batches](images/m1by-batches.png) and the missing plate for the tenth. No unattended orders.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new material display mode. No save change. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 93 tests and both JAR inspections. Match builds for the new material display mode. No save change. All six checks passed on 9be3d03 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51180262916) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51180276051).
+
+## M1bz and M1ca · 22 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1bz-and-m1ca-whole-hv-batches). M1bz (e8efe35) [loaded two saved pairs together](images/m1bz-after.png). Same two double plates and 32 fine wires for 94,208 EU in 8 → 5 actions including 4 → 2 approvals. M1ca (6b3aa73, layout fix on 434c129) [rounded 50 fine wires to four batches](images/m1ca-goal.png). Confirmed output of 64 fine wires and four double plates. Preset unchanged.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 94 tests and both JAR inspections. Match builds for the batch limit and revised deposit protocol. No save change. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bx-and-m1by-direct-hv-inputs-and-repeat-batches) on 57c0537 in reduced RU Survival at 21:56 UTC, saved bag inputs and supplied EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on a580095 at 21:46 UTC with a fake owner, 138 passes and 505 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1bz-and-m1ca-whole-hv-batches) on 434c129 in reduced RU Survival at 23:05 UTC with saved inventory and supplied EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on e8efe35 at 22:48 UTC with a fake owner, 139 passes and 488 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events. Resume [S4](development-roadmap-2.0.md) once the isolated full client has an authorized profile, backed-up save, sourced materials and power. Otherwise take M1bz under #15. Let the player choose several whole repetitions of the saved pair for a single load. Credit the inlet once and take only the remaining inputs from the bag. Respect GT stack, cycle and buffer limits. Preview the exact input, charge and output totals before separate deposit and load approvals. Keep the original preset. No unattended repetitions. Check disk space first.
+Check both CI events and disk space. Resume [S4](development-roadmap-2.0.md) once the isolated full client has an authorized profile, backed-up save, sourced materials and power. Otherwise take M1cb under #15. Direct supply currently rejects a shared feed. Let the player refill a saved pair of two bending and three drawing cycles from a single stack of copper wires at the inlet. Count both lanes against the same stack once, keep both approvals and preserve the existing M1q buffer path. Verify surplus and replay.
 
 ## Batched QA queue
 
