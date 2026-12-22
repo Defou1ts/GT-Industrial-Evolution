@@ -29,8 +29,15 @@ final class SectionOutput {
     final Path path;
     final ItemStack product;
     final int fits;
+    // Server-only capacity of each slot for this product on this side. Never sync buffer contents.
+    private final int[] room;
 
     private SectionOutput(Path path, ItemStack product, int fits) {
+        this(path, product, fits, null);
+    }
+
+    private SectionOutput(Path path, ItemStack product, int fits, int[] room) {
+        this.room = room;
         this.path = path;
         this.product = product;
         this.fits = fits;
@@ -60,11 +67,12 @@ final class SectionOutput {
 
     private static SectionOutput space(MTEChestBuffer buffer, int side, ItemStack product) {
         BaseMetaTileEntity host = (BaseMetaTileEntity) buffer.getBaseMetaTileEntity();
-        if (!host.canAccessData() || host.getSizeInventory() != 28) return UNKNOWN;
+        if (!host.canAccessData() || host.getSizeInventory() != BufferOffer.SLOTS + 1) return UNKNOWN;
         int[] accessible = host.getAccessibleSlotsFromSide(side);
+        int[] slots = new int[BufferOffer.SLOTS];
         int fits = 0;
         boolean room = false;
-        for (int i = 0; i < host.getSizeInventory(); i++) {
+        for (int i = 0; i < slots.length; i++) {
             if (!buffer.isValidSlot(i)) continue;
             ItemStack held = host.getStackInSlot(i);
             if (held != null && (!BendingRecipe.plain(held) || !held.isItemEqual(product))) continue;
@@ -72,11 +80,31 @@ final class SectionOutput {
             if (free <= 0) continue;
             room = true;
             if (!contains(accessible, i) || !host.canInsertItem(i, product.copy(), side)) continue;
-            fits += Math.min(product.stackSize - fits, free);
-            if (fits == product.stackSize) return new SectionOutput(Path.OPEN, product, fits);
+            slots[i] = free;
+            fits += free;
         }
+        if (fits >= product.stackSize) return new SectionOutput(Path.OPEN, product, product.stackSize, slots);
         if (fits > 0) return new SectionOutput(Path.PARTIAL, product, fits);
         return new SectionOutput(room ? Path.INSERTION : Path.FULL, product, 0);
+    }
+
+    // Both sides fit independently. Can both stacks be placed without claiming the same space twice?
+    boolean competesWith(SectionOutput other) {
+        if (room == null || other.room == null) return false;
+        int capacity = 0, shared = 0, onlyHere = 0, onlyThere = 0;
+        for (int i = 0; i < room.length; i++) {
+            int a = room[i], b = other.room[i];
+            capacity += Math.max(a, b);
+            if (a > 0 && b > 0) shared++;
+            else {
+                onlyHere += a;
+                onlyThere += b;
+            }
+        }
+        // Equal products can merge. For distinct products a shared slot must be empty, and an empty
+        // HV Chest Buffer slot holds a whole legal stack. Two shared slots always suffice.
+        if (product.isItemEqual(other.product)) return capacity < fits + other.fits;
+        return shared == 1 && onlyHere < fits && onlyThere < other.fits;
     }
 
     boolean valid(int output) {

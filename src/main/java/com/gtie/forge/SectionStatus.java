@@ -202,10 +202,17 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
     static final class Snapshot {
 
         final Row press, mill;
+        private static final int HAS_TOTALS = 1, CONFLICT = 2;
         final Totals totals;
+        final boolean conflict;
         private final long received = System.nanoTime();
 
         Snapshot(Row press, Row mill, Totals totals) {
+            this(press, mill, totals, press.delivery.competesWith(mill.delivery));
+        }
+
+        private Snapshot(Row press, Row mill, Totals totals, boolean conflict) {
+            this.conflict = conflict;
             this.totals = totals;
             this.press = press;
             this.mill = mill;
@@ -222,22 +229,27 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         void write(PacketBuffer buf) {
             press.write(buf);
             mill.write(buf);
-            buf.writeBoolean(totals != null);
+            buf.writeByte((totals != null ? HAS_TOTALS : 0) | (conflict ? CONFLICT : 0));
             if (totals != null) totals.write(buf);
         }
 
         static Snapshot read(PacketBuffer buf, int dimension) {
-            // Two rows of 29–41 bytes, a presence flag and 42 optional bytes for the last order.
+            // Two rows of 29–41 bytes, one flags byte and 42 optional bytes for the last order.
             if (buf.readableBytes() < 59 || buf.readableBytes() > 125) return null;
             try {
                 Row press = Row.read(buf);
                 Row mill = Row.read(buf);
                 if (press == null || mill == null) return null;
-                int flag = buf.readUnsignedByte();
-                if (flag == 0 && !buf.isReadable()) return new Snapshot(press, mill, null);
-                if (flag != 1 || buf.readableBytes() != 42) return null;
-                Totals totals = Totals.read(buf, dimension);
-                return totals == null || buf.isReadable() ? null : new Snapshot(press, mill, totals);
+                int flags = buf.readUnsignedByte();
+                if ((flags & ~(HAS_TOTALS | CONFLICT)) != 0) return null;
+                boolean conflict = (flags & CONFLICT) != 0;
+                if (conflict && (press.delivery.path != SectionOutput.Path.OPEN
+                    || mill.delivery.path != SectionOutput.Path.OPEN)) return null;
+                boolean hasTotals = (flags & HAS_TOTALS) != 0;
+                if (buf.readableBytes() != (hasTotals ? 42 : 0)) return null;
+                Totals totals = hasTotals ? Totals.read(buf, dimension) : null;
+                if (hasTotals && totals == null || buf.isReadable()) return null;
+                return new Snapshot(press, mill, totals, conflict);
             } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) {
                 return null;
             }

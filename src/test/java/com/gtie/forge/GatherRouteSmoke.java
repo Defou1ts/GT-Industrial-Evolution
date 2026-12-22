@@ -1429,6 +1429,7 @@ final class GatherRouteSmoke {
                     && ItemStack.areItemStacksEqual(copper, bend.getStackInSlot(bend.getOutputSlot())),
                 "no debit or pickup");
             checkDelivery(pair, bend, steel, buf);
+            checkSharedSpace(pair, bend, draw, steel, wires, buf);
         } finally {
             buf.release();
             plateMachine.setOwnerUuid(owner.getUniqueID());
@@ -1445,6 +1446,72 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1ay section progress, retry, resume, output, rights, packet, unchanged EU");
         System.out.println("GTIE PASS: M1bb independent remaining EU, reset, resume, long cycle and unknown");
         System.out.println("GTIE PASS: M1ba cycle output, rate, retry, no targets, recipe change and unknown");
+    }
+
+    private void checkSharedSpace(FabricationPair pair, MTEBasicMachine bend, MTEBasicMachine draw, ItemStack steel,
+        ItemStack wires, PacketBuffer buf) {
+        ItemStack[] original = new ItemStack[BufferOffer.SLOTS];
+        for (int i = 0; i < original.length; i++) original[i] = north.getStackInSlot(i);
+        int progress = draw.mProgresstime, duration = draw.mMaxProgresstime;
+        boolean automatic = draw.mItemTransfer;
+        ItemStack plates = GTUtility.copyAmount(4, steel);
+        try {
+            draw.mProgresstime = draw.mMaxProgresstime = 0;
+            draw.mItemTransfer = true;
+            bend.setInventorySlotContents(bend.getOutputSlot(), plates.copy());
+            draw.setInventorySlotContents(draw.getOutputSlot(), wires.copy());
+            for (int i = 0; i < original.length; i++)
+                north.setInventorySlotContents(i, i == 8 ? null : new ItemStack(Blocks.stone, 64));
+            SectionStatus.Snapshot shared = pair.status(owner);
+            require(
+                shared.conflict && shared.press.delivery.fits == 4 && shared.mill.delivery.fits == 2,
+                "one shared slot");
+            buf.clear();
+            shared.write(buf);
+            int size = buf.writerIndex();
+            require(
+                SectionStatus.Snapshot.read(buf, owner.dimension).conflict && !buf.isReadable(),
+                "conflict without targets");
+            buf.setIndex(0, size);
+            buf.setByte(size - 1, 4);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "reserved section flags");
+            draw.mItemTransfer = false;
+            buf.clear();
+            SectionStatus.Snapshot disabled = pair.status(owner);
+            require(
+                !disabled.conflict && disabled.mill.delivery.path == SectionOutput.Path.AUTO_OFF,
+                "not a capacity issue");
+            disabled.write(buf);
+            buf.setByte(buf.writerIndex() - 1, 2);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "conflict needs two open paths");
+            draw.mItemTransfer = true;
+            north.setInventorySlotContents(26, GTUtility.copyAmount(61, steel));
+            require(pair.status(owner).conflict, "not enough compatible space");
+            north.setInventorySlotContents(26, GTUtility.copyAmount(60, steel));
+            require(!pair.status(owner).conflict, "one full merge frees the common slot");
+            north.setInventorySlotContents(26, null);
+            require(!pair.status(owner).conflict, "two distinct empty slots");
+            draw.setInventorySlotContents(draw.getOutputSlot(), GTUtility.copyAmount(2, steel));
+            north.setInventorySlotContents(8, GTUtility.copyAmount(61, steel));
+            north.setInventorySlotContents(26, GTUtility.copyAmount(62, steel));
+            require(pair.status(owner).conflict, "five spaces for six matching plates");
+            north.setInventorySlotContents(8, GTUtility.copyAmount(60, steel));
+            require(
+                !pair.status(owner).conflict && shared.conflict
+                    && north.getStackInSlot(26).stackSize == 62
+                    && north.getStackInSlot(8).stackSize == 60
+                    && ItemStack.areItemStacksEqual(plates, bend.getStackInSlot(bend.getOutputSlot()))
+                    && draw.getStackInSlot(draw.getOutputSlot()).stackSize == 2,
+                "exact fit and no transfer");
+        } finally {
+            draw.mProgresstime = progress;
+            draw.mMaxProgresstime = duration;
+            draw.mItemTransfer = automatic;
+            bend.setInventorySlotContents(bend.getOutputSlot(), null);
+            draw.setInventorySlotContents(draw.getOutputSlot(), null);
+            for (int i = 0; i < original.length; i++) north.setInventorySlotContents(i, original[i]);
+        }
+        System.out.println("GTIE PASS: M1be shared HV buffer, independent slots, merges, packet and no movement");
     }
 
     private void checkDelivery(FabricationPair pair, MTEBasicMachine bend, ItemStack plate, PacketBuffer buf) {

@@ -347,9 +347,13 @@ final class FabricationView {
                     return;
                 }
                 if (page == MonitorPage.OUTPUT) {
-                    delivery(snapshot.press, "press", 27);
-                    delivery(snapshot.mill, "mill", 95);
-                    text(caption("gtie.line.dispatch.scope"), 8, 167, MUTED);
+                    delivery(snapshot.press, "press", 27, snapshot.conflict);
+                    delivery(snapshot.mill, "mill", 95, snapshot.conflict);
+                    text(
+                        caption(snapshot.conflict ? "gtie.line.capacity.clear" : "gtie.line.dispatch.scope"),
+                        8,
+                        167,
+                        snapshot.conflict ? WARN : MUTED);
                     return;
                 }
                 if (page == MonitorPage.GOALS) {
@@ -359,7 +363,11 @@ final class FabricationView {
                 row(snapshot.press, "press", 27);
                 row(snapshot.mill, "mill", 95);
                 if (snapshot.hasOutput()) {
-                    text(caption("gtie.line.dispatch.check"), 8, 167, WARN);
+                    text(
+                        caption(snapshot.conflict ? "gtie.line.capacity.check" : "gtie.line.dispatch.check"),
+                        8,
+                        167,
+                        WARN);
                     return;
                 }
                 text(
@@ -371,25 +379,26 @@ final class FabricationView {
                     snapshot.idle() ? GOOD : MUTED);
             }
 
-            private void delivery(SectionStatus.Row row, String machine, int y) {
+            private void delivery(SectionStatus.Row row, String machine, int y, boolean conflict) {
                 SectionOutput delivery = row.delivery;
                 String key = "gtie.line.dispatch." + delivery.path.name()
                     .toLowerCase(java.util.Locale.ROOT);
-                int color = delivery.path == SectionOutput.Path.OPEN ? GOOD
-                    : delivery.path == SectionOutput.Path.EMPTY ? MUTED : WARN;
+                int color = conflict ? WARN
+                    : delivery.path == SectionOutput.Path.OPEN ? GOOD
+                        : delivery.path == SectionOutput.Path.EMPTY ? MUTED : WARN;
                 drawRect(8, y - 3, 292, 1, RULE);
                 text(caption("gtie.batch." + machine), 9, y + 4, TEXT);
-                alignRight(caption(key), 295, y + 4, color);
+                alignRight(caption(conflict ? "gtie.line.capacity.shared" : key), 295, y + 4, color);
                 if (delivery.path == SectionOutput.Path.EMPTY) return;
                 String item = delivery.product == null ? caption("gtie.line.unidentified") : stack(delivery.product);
                 text(fit(item, 177), 9, y + 19, TEXT);
                 drawRect(198, y + 15, 102, 26, SURFACE);
-                text(caption("gtie.line.dispatch.fits"), 203, y + 18, MUTED);
+                text(caption(conflict ? "gtie.line.capacity.alone" : "gtie.line.dispatch.fits"), 203, y + 18, MUTED);
                 boolean known = delivery.path != SectionOutput.Path.UNKNOWN;
                 alignRight((known ? delivery.fits : "?") + " / " + row.output, 295, y + 30, color);
                 drawRect(9, y + 34, 181, 4, RULE);
                 if (known) drawRect(9, y + 34, 181 * delivery.fits / row.output, 4, color);
-                text(caption(key + ".hint"), 9, y + 47, TEXT);
+                text(caption(conflict ? "gtie.line.capacity.hint" : key + ".hint"), 9, y + 47, TEXT);
             }
 
             private void reserve(SectionStatus.Row row, String machine, int y) {
