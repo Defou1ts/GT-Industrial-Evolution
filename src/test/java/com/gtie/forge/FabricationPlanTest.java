@@ -459,6 +459,27 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void chargeOrdersNeedTheMatchingSectionAndExactBody() {
+        FabricationPlan straight = new FabricationPlan(new Pos(0, 1, 64, 1));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int id : new int[] { FabricationUI.ON_CHARGE, FabricationUI.ALTERNATE_ON_CHARGE,
+                FabricationUI.TOTALS_ON_CHARGE }) {
+                buf.clear();
+                buf.writeLong(42);
+                assertNull(FabricationUI.Command.read(straight, id, 42, buf));
+                FabricationPlan single = new FabricationPlan(straight.pos, 1);
+                assertNull(FabricationUI.Command.read(single, id, 42, buf));
+                buf.writeByte(1)
+                    .writeByte(2);
+                assertNull(FabricationUI.Command.read(single, id, 42, buf));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void rejectTruncatedOrEmptyPair() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

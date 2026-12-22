@@ -90,7 +90,13 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
         drawRect(0, 0, 308, compact ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT, CANVAS);
         text(tr("title"), 8, 9, TEXT);
         drawRect(8, 23, 292, 1, RULE);
-        for (int i = 0; i < 2; i++) if (requested.includes(i)) row(i);
+        for (int i = 0; i < 2; i++) {
+            if (requested.includes(i)) row(i);
+            else if (!compact) {
+                text(I18n.format(i == 0 ? "gtie.batch.press" : "gtie.batch.mill"), 9, rowY(i) + 3, MUTED);
+                text(I18n.format("gtie.batch.enough"), 9, rowY(i) + 24, GOOD);
+            }
+        }
         String state = sync.power.current() == null ? "offline"
             : selected == null ? "none"
                 : !ready() ? "dropped" : selected.inputs() < requested.inputs() ? "partial" : "all";
@@ -130,7 +136,14 @@ final class ChargeBatchView extends ParentWidget<ChargeBatchView> {
         text(fit(BatchReview.name(load.feed), 177 - Scada.width(feed)), 9, y + 24, MUTED);
         alignRight(feed, 191, y + 24, TEXT);
         int deferred = want.forecast.stackSize - made;
-        text(tr("later") + "  " + deferred, 9, y + 40, deferred == 0 ? GOOD : WARN);
+        if (requested.stock == null) text(tr("later") + "  " + deferred, 9, y + 40, deferred == 0 ? GOOD : WARN);
+        else {
+            SupplyPlan stock = requested.stock;
+            int after = stock.held[index] + stock.buffered[index] + made;
+            int missing = Math.max(0, stock.required[index] - after);
+            text(tr("after") + "  " + after + " / " + stock.required[index], 9, y + 40, INCOMING);
+            alignRight(I18n.format("gtie.batch.short", missing), 191, y + 40, missing == 0 ? GOOD : WARN);
+        }
         alignRight("× " + load.cycles, 295, y + 5, MUTED);
         alignRight(BatchReview.energy(load) + " EU", 295, y + 20, TEXT);
         BatchReview.powerLine(charge, load, 295, y + 38);

@@ -90,7 +90,7 @@ final class BatchPower extends SyncHandler<BatchPower> {
 
         // Freeze only whole cycles. select rejects a zero share for either active machine.
         FabricationPlan fit(FabricationPlan requested) {
-            return requested.select(press.fundedCycles(requested.lanes[0]), mill.fundedCycles(requested.lanes[1]));
+            return requested.portion(press.fundedCycles(requested.lanes[0]), mill.fundedCycles(requested.lanes[1]));
         }
 
         boolean covers(FabricationPlan selected) {

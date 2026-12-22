@@ -23,15 +23,28 @@ final class BatchPowerView {
     private boolean open;
 
     BatchPowerView(ParentWidget<?> review, int single, int x, BooleanSupplier available) {
+        this(review, single, x, available, null);
+    }
+
+    BatchPowerView(ParentWidget<?> review, int single, int x, BooleanSupplier available, BooleanSupplier fit) {
         this.single = single;
+        if (fit != null) review.child(
+            button(() -> I18n.format("gtie.charge.plan"), () -> open && available.getAsBoolean(), () -> true, fit)
+                .pos(192, 4)
+                .size(88, 18)
+                .setEnabledIf(w -> open && available.getAsBoolean()));
         // Return at the same position. A double click can never approve the order.
         review.child(
-            button(() -> I18n.format(open ? "gtie.power.back" : "gtie.line.reserve"), available, () -> open, () -> {
-                open = !open;
-                return true;
-            }).pos(x, PAIR_HEIGHT - (single < 0 ? 0 : ROW_HEIGHT) - 29)
-                .size(68, 21)
-                .setEnabledIf(w -> available.getAsBoolean()));
+            button(
+                () -> I18n.format(open ? "gtie.power.back" : "gtie.line.reserve"),
+                available,
+                () -> open && fit == null,
+                () -> {
+                    open = !open;
+                    return true;
+                }).pos(x, PAIR_HEIGHT - (single < 0 ? 0 : ROW_HEIGHT) - 29)
+                    .size(68, 21)
+                    .setEnabledIf(w -> available.getAsBoolean()));
     }
 
     boolean open() {

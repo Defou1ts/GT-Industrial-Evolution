@@ -1256,6 +1256,7 @@ final class GatherRouteSmoke {
                         .inputs() == 3,
                 "two feeds without a preset");
             checkChargeBatch(pos, chest, bend, draw);
+            checkChargeTotals(pos, chest, bend, draw, wires);
             chest.setInventorySlotContents(1, null);
             for (int test = 0; test < 8; test++) {
                 chest.setInventorySlotContents(0, GTUtility.copyAmount(6, oldCopper));
@@ -1391,6 +1392,100 @@ final class GatherRouteSmoke {
             chest.setInventorySlotContents(1, copper);
         }
         System.out.println("GTIE PASS: M1bk manual 2+4 to 1+3, empty lane, stale charge, rights and replay");
+    }
+
+    private void checkChargeTotals(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack wires) {
+        ItemStack steel = chest.getStackInSlot(0)
+            .copy(),
+            copper = chest.getStackInSlot(1)
+                .copy(),
+            plate = north.getStackInSlot(0)
+                .copy(),
+            previous = north.getStackInSlot(1);
+        BaseMetaTileEntity mill = (BaseMetaTileEntity) draw.getBaseMetaTileEntity();
+        long oldPress = plateMachine.getStoredEU(), oldMill = mill.getStoredEU();
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            require(previous == null && plateMachine.setStoredEU(5376), "setup totals");
+            for (int test = 0; test < 3; test++) {
+                require(mill.setStoredEU(8895), "charge mill for three");
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingPreview();
+                FabricationPlan full = page.stock.topUp(page, 3, 7);
+                FabricationPlan part = source.power(owner)
+                    .fit(full);
+                require(
+                    part != null && part.inputs() == 4
+                        && part.stock.same(full.stock)
+                        && full.inputs() == 6
+                        && part.stock.missing(1) == 7,
+                    "retain both stock goals");
+                int id = FabricationUI.TOTALS_ON_CHARGE;
+                for (int[] invalid : new int[][] { { 0, 3 }, { 1, 0 }, { 3, 3 }, { 1, 5 } }) {
+                    buf.clear();
+                    buf.writeLong(12)
+                        .writeByte(3)
+                        .writeByte(7)
+                        .writeByte(invalid[0])
+                        .writeByte(invalid[1]);
+                    require(FabricationUI.Command.read(page, id, 12, buf) == null, "omit or enlarge a lane");
+                }
+                buf.clear();
+                buf.writeLong(12)
+                    .writeByte(3)
+                    .writeByte(7)
+                    .writeByte(1)
+                    .writeByte(3);
+                require(FabricationUI.Command.read(page, id, 13, buf) == null, "wrong totals revision");
+                buf.readerIndex(0);
+                FabricationUI.Command cmd = FabricationUI.Command.read(page, id, 12, buf);
+                require(
+                    cmd != null && cmd.onCharge
+                        && !cmd.saveOnly
+                        && part.same(cmd.order)
+                        && part.stock.same(cmd.order.stock)
+                        && !buf.isReadable(),
+                    "stock packet");
+                if (test == 0) north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+                if (test == 1) require(mill.setStoredEU(7295), "drop below next start");
+                require(
+                    source.submit(cmd.order, false, cmd.onCharge) == (test == 2) && !source.confirm(cmd.order),
+                    "stock and power rechecked once");
+                north.setInventorySlotContents(0, plate.copy());
+                require(
+                    count(chest, steel) + count(plateMachine, steel) == 2
+                        && count(chest, copper) + count(mill, copper) == 4
+                        && count(chest, null) == (test == 2 ? 2 : 6),
+                    "conserved charge totals");
+            }
+            // Model the two physical receipts, then inspect the next quote without submitting it.
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+            north.setInventorySlotContents(1, GTUtility.copyAmount(6, wires));
+            FabricationPlan rest = FabricationPair.bind(owner, pos, chest)
+                .openingPreview();
+            require(
+                rest != null && rest.previousTotals[0] == 3
+                    && rest.previousTotals[1] == 7
+                    && rest.stock.topUp(rest, 3, 7)
+                        .inputs() == 2
+                    && count(chest, null) == 2,
+                "only two remaining cycles");
+        } finally {
+            buf.release();
+            FabricationPair.clearTotals();
+            plateMachine.setStoredEU(oldPress);
+            mill.setStoredEU(oldMill);
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            chest.setInventorySlotContents(0, steel);
+            chest.setInventorySlotContents(1, copper);
+            north.setInventorySlotContents(0, plate);
+            north.setInventorySlotContents(1, previous);
+        }
+        System.out.println("GTIE PASS: M1bl targets 3/7, charged 1+3, remaining 1+1, stale stock, power and replay");
     }
 
     private void checkMonitor(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,

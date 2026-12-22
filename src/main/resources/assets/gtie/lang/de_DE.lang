@@ -682,6 +682,7 @@ gtie.charge.partial=Nur die gezeigte Menge wird geladen.
 gtie.charge.later=Später
 gtie.charge.all=Die Ladung reicht für alle Zyklen.
 gtie.charge.load=Nach Ladung beladen
+gtie.charge.after=Danach
 gtie.power.stored=Ladung
 gtie.power.threshold=Startgrenze
 gtie.power.required=Für Auftrag

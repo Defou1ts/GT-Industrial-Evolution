@@ -103,10 +103,12 @@ final class FabricationPair {
         LastTotals(FabricationPair section, FabricationPlan load) {
             SupplyPlan accepted = load.stock;
             held = accepted.held.clone();
-            if (load.single < 0) for (int i = 0; i < 2; i++) {
-                made[i] = load.lanes[i].forecast.stackSize;
-                expected[i] = accepted.buffered[i] + made[i];
-            }
+            // Until the two targets are covered, offer the remaining work ahead of collection.
+            if (load.single < 0 && load.lanes[0].forecast.stackSize >= accepted.missing(0)
+                && load.lanes[1].forecast.stackSize >= accepted.missing(1)) for (int i = 0; i < 2; i++) {
+                    made[i] = load.lanes[i].forecast.stackSize;
+                    expected[i] = accepted.buffered[i] + made[i];
+                }
             station = new Station(section);
             recipient = new WeakReference<>(section.supplyRoute.receivingChest());
             bend = section.stockPage.lanes[0].withCycles(1);
@@ -761,7 +763,8 @@ final class FabricationPair {
                     || preset(current) != FabricationPreset.EMPTY
                     || !supplyRoute.unchangedStock(stockPage)) return false;
                 int[] targets = shown.stock.required;
-                if (!shown.same(stockPage.stock.topUp(current, targets[0], targets[1]))) return false;
+                FabricationPlan full = stockPage.stock.topUp(current, targets[0], targets[1]);
+                if (full == null || !(onCharge ? full.permits(shown) : full.same(shown))) return false;
             } else if (!saveOnly && proposedRoute != null && proposedRoute.splitSupply()) {
                 // Edits may change cycle counts. Revalidate both the original demand and the edited split.
                 if (current == null || !current.permits(shown)

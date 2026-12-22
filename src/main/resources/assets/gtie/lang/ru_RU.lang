@@ -682,6 +682,7 @@ gtie.charge.partial=Загрузится только показанная ча�
 gtie.charge.later=Отложено
 gtie.charge.all=Все циклы помещаются в запас EU.
 gtie.charge.load=Загрузить по заряду
+gtie.charge.after=Будет
 gtie.power.stored=Заряд
 gtie.power.threshold=Порог пуска
 gtie.power.required=На партию

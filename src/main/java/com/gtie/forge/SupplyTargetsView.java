@@ -26,6 +26,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
     private final FabricationPlan page;
     private final BatchPower power;
     private final BatchPowerView details;
+    private final ChargeBatchView charge;
     private final TextFieldWidget[] fields = new TextFieldWidget[2];
     private FabricationPlan draft, review;
     private int bend = -1, wire = -1;
@@ -38,7 +39,14 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         if (previous != null) review = page.stock.topUp(page, previous[0], previous[1]);
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> !manual);
-        details = new BatchPowerView(this, -1, 157, () -> review != null);
+        charge = new ChargeBatchView(sync, false);
+        child(charge.pos(0, 0));
+        details = new BatchPowerView(
+            this,
+            -1,
+            157,
+            () -> review != null && !charge.open(),
+            () -> charge.preview(review, false));
         for (int i = 0; i < 2; i++) {
             int index = i;
             int y = 29 + i * FabricationUI.ROW_HEIGHT;
@@ -142,6 +150,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        if (charge.open()) return;
         if (details.open()) {
             details.draw(review, power);
             return;

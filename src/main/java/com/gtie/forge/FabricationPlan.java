@@ -257,6 +257,13 @@ final class FabricationPlan {
         return limits(bend, wire);
     }
 
+    // Limit the reviewed load, retaining the original stock totals for the next visit.
+    FabricationPlan portion(int bend, int wire) {
+        FabricationPlan part = select(bend, wire);
+        if (part != null) part.stock = stock;
+        return part;
+    }
+
     FabricationPlan limits(int bend, int wire) {
         if (!section()) return null;
         FabricationPlan order = new FabricationPlan(pos, single);

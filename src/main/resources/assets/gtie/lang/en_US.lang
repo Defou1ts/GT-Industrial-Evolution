@@ -682,6 +682,7 @@ gtie.charge.partial=Only the displayed batch will be loaded.
 gtie.charge.later=Deferred
 gtie.charge.all=Charge covers all cycles.
 gtie.charge.load=Load on stored EU
+gtie.charge.after=After
 gtie.power.stored=Charge
 gtie.power.threshold=Start limit
 gtie.power.required=Batch reserve

@@ -242,7 +242,7 @@ final class FabricationUI implements UIFactory<GuiData> {
     // A single producer at a paired inlet is entirely determined by the server's quotation.
     private static final int CONFIRM_TOP_UP = 5, CONFIRM_TOTALS = 6;
 
-    static final int ON_CHARGE = 12, ALTERNATE_ON_CHARGE = 13;
+    static final int ON_CHARGE = 12, ALTERNATE_ON_CHARGE = 13, TOTALS_ON_CHARGE = 14;
 
     static final class Command {
 
@@ -264,10 +264,13 @@ final class FabricationUI implements UIFactory<GuiData> {
                 page = page.regular;
                 if (page == null) return null;
             }
-            if (id == CONFIRM_TOTALS) {
-                if (page.stock == null || buf.readableBytes() != 10 || buf.readLong() != revision) return null;
+            if (id == CONFIRM_TOTALS || id == TOTALS_ON_CHARGE) {
+                boolean onCharge = id == TOTALS_ON_CHARGE;
+                if (page.stock == null || buf.readableBytes() != (onCharge ? 12 : 10) || buf.readLong() != revision)
+                    return null;
                 FabricationPlan order = page.stock.topUp(page, buf.readUnsignedByte(), buf.readUnsignedByte());
-                return order == null ? null : new Command(order, false);
+                if (onCharge && order != null) order = order.portion(buf.readUnsignedByte(), buf.readUnsignedByte());
+                return order == null ? null : new Command(order, false, onCharge);
             }
             if (page.oneAtATime()) return null;
             if (id == CONFIRM_TOP_UP) {
@@ -417,11 +420,13 @@ final class FabricationUI implements UIFactory<GuiData> {
             if (!submitted.compareAndSet(false, true)) return false;
             if (order.stock != null) {
                 if (saveOnly) return false;
-                syncToServer(
-                    CONFIRM_TOTALS,
-                    buf -> buf.writeLong(display.revision)
+                syncToServer(onCharge ? TOTALS_ON_CHARGE : CONFIRM_TOTALS, buf -> {
+                    buf.writeLong(display.revision)
                         .writeByte(order.stock.required[0])
-                        .writeByte(order.stock.required[1]));
+                        .writeByte(order.stock.required[1]);
+                    if (onCharge) buf.writeByte(order.lanes[0].cycles)
+                        .writeByte(order.lanes[1].cycles);
+                });
                 return true;
             }
             if (order.single >= 0 && (display.page.single < 0 || display.page.supply != null)) {
