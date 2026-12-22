@@ -308,6 +308,18 @@ Each bar counts whole cycles on that machine's current charge. GT checks the sta
 
 Charge the machine that lacks EU. If the required reserve exceeds its capacity, keep a powered GT cable connected. If [readings disappear](images/m1br-denied.png), check access, the selected recipes and the saved pair. Reopen the inlet after a change. Even [enough stored EU](images/m1br-exact.png) is a live estimate. The tool reserves nothing. Approve loading A, transferring the materials and loading C separately.
 
+### Splitting a saved HV pair by stored charge
+
+M1bs uses the [two adjacent sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) with two separate stacks of ingots at A. The inputs at A must cover all missing materials for the original quote. Leave room in both buffers. Use matching builds and keep the tool in the same slot.
+
+1. Set both selectors to 1 at A, and use 2 for the Bender and 1 for the Wiremill at C. With four steel plates and four single copper wires in C, [save **2 bending and 4 drawing cycles**](#reusing-a-pair-of-hv-recipes). Keep that preset and empty the inlet.
+2. Put six steel ingots and three copper ingots in A. Leave one steel plate in buffer A. In the measured example each machine at A held 32,768 EU. The Bender and Wiremill at C held 21,504 EU and 12,800 EU respectively. Without more power C could run one bend and two draws. Right-click the center of the lid of A with the unbound Configuration Tool, choose [Stage 2 EU](images/m1bs-after.png), then **Fit to charge**.
+3. Check [the smaller load](images/m1bs-portion.png). Each machine needs enough charge for its own starts and costs. A needs one steel ingot for the second plate and one copper ingot for two wires. The preview holds the quantities fixed. If [charge falls](images/m1bs-dropped.png), replenish it or go back and calculate again. Approve loading A.
+4. After production, open buffer A, choose the **1 + 2** proposal and confirm the four items. Right-click the center of the lid of C and approve the two plates and two wires. Expect one double steel plate and eight fine copper wires in the collector.
+5. Recharge C to the same levels and repeat for [the other half](images/m1bs-rest.png). A now needs two steel ingots and one copper ingot. Check the counts again if energy or stocks changed. The original 2 + 4 preset stays in place. There is no automatic queue or persistent balance.
+
+The transfer suggestion lasts for the quoted productive time of A plus 600 world ticks. After transfer, open C within 600 ticks. A missed suggestion leaves the actual goods in place. Review the physical stocks and use the manual controls. A shared input stack, a missing full quote or two entirely covered rows are outside this shortcut.
+
 ### Producing just one missing ingredient
 
 M1af uses the [same two HV sections and saved pair](#producing-the-missing-ingredients-of-a-saved-hv-pair). Keep both machines ready at A, with both input stacks and room in the buffer. The tool checks the two recipes before it offers to skip a machine. No new item or additional preset is needed.
