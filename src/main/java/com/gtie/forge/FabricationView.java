@@ -143,7 +143,9 @@ final class FabricationView {
             FabricationPlan current = order();
             if (current == null || targets[lane].getText()
                 .isEmpty()) return "";
-            return I18n.format("gtie.pair.surplus", current.lanes[lane].forecast.stackSize - number(targets[lane]));
+            int extra = current.lanes[lane].forecast.stackSize - number(targets[lane]);
+            String label = I18n.format("gtie.pair.surplus", extra);
+            return Scada.width(label) <= 35 ? label : "+" + extra;
         }
 
         void controls(ParentWidget<?> panel, int lane, int y) {
@@ -842,7 +844,19 @@ final class FabricationView {
             panel.child(TerminalView.label(IKey.dynamic(() -> editor.amount(index, false)), 160, itemsY, 137, TEXT));
             if (plan.section()) {
                 panel.child(TerminalView.label(IKey.dynamic(() -> editor.balance(index)), 11, y + 28, 151, GOOD));
-                panel.child(TerminalView.label(IKey.dynamic(() -> editor.surplus(index)), 166, y + 28, 131, WARN));
+                class Estimate extends Widget<Estimate> {
+
+                    @Override
+                    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+                        FabricationPlan order = editor.order();
+                        if (order == null) return;
+                        text(editor.surplus(index), 0, 0, WARN);
+                        BatchReview.powerLine(sync.power.current(index), order.lanes[index], 131, 0);
+                    }
+                }
+                panel.child(
+                    new Estimate().pos(166, y + 28)
+                        .size(131, 10));
                 editor.controls(panel, index, y + 42);
             } else panel.child(
                 TerminalView.label(IKey.lang("gtie.pair.return", i + 3, stack(lane.finished)), 11, y + 43, 285, GOOD));

@@ -665,6 +665,11 @@ betterquesting.quest.NKM9imeuU76UWNawObhPpg.desc=Verbinde acht unterschiedliche 
 betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w.name=Augen der Industrie
 betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w.desc=LV–MV
 
+gtie.power.unknown=EU unbekannt
+gtie.power.enough=EU reichen
+gtie.power.feed=Netz nötig
+gtie.power.add=Fehlt
+
 gtie.line.title=HV-Sektion
 gtie.line.live=Live
 gtie.line.unknown=Keine Daten. Zugriff prüfen und neu öffnen.

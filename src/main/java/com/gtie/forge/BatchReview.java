@@ -25,11 +25,13 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class BatchReview extends ParentWidget<BatchReview> {
 
     private final FabricationPlan route, order;
+    private final BatchPower power;
     boolean open = true;
 
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
         this.route = route;
         this.order = order;
+        this.power = sync.power;
         boolean single = route.single >= 0 && route.supply == null;
         boolean topUp = !single && order.single >= 0;
         int height = single ? PAIR_HEIGHT - ROW_HEIGHT : PAIR_HEIGHT;
@@ -132,8 +134,20 @@ final class BatchReview extends ParentWidget<BatchReview> {
         return route.single >= 0 && route.supply == null ? 29 : 29 + lane * ROW_HEIGHT;
     }
 
-    static void supplyLine(FabricationPlan route, int i, int y, Lane lane, SupplyPlan supply) {
+    static void powerLine(BatchPower.Charge charge, Lane lane, int x, int y) {
+        if (charge == null) {
+            alignRight(I18n.format("gtie.power.unknown"), x, y, MUTED);
+            return;
+        }
+        long gap = charge.gap(lane);
+        if (gap == 0) alignRight(I18n.format("gtie.power.enough"), x, y, GOOD);
+        else if (charge.required(lane) > charge.capacity) alignRight(I18n.format("gtie.power.feed"), x, y, WARN);
+        else alignRight(I18n.format("gtie.power.add") + " " + gap + " EU", x, y, WARN);
+    }
+
+    static void supplyLine(FabricationPlan route, int i, int y, Lane lane, SupplyPlan supply, BatchPower power) {
         supplyLine(supply.product(route, i), i, y, lane, supply, null, null);
+        if (supply.missing(i) != 0) powerLine(power.current(i), lane, 295, y + 42);
     }
 
     static void materialsLine(MaterialList list, int i, int y, BatchPickup pickup) {
@@ -217,20 +231,22 @@ final class BatchReview extends ParentWidget<BatchReview> {
         String used = "× " + (list == null ? lane.feed.stackSize : list.toDeposit(i));
         text(fit(name(lane.feed), 87 - Scada.width(used)), 204, y + 5, TEXT);
         alignRight(used, 295, y + 5, TEXT);
-        if (list == null) text(tr("runs", lane.cycles), 204, y + 20, MUTED);
-        else {
+        if (list == null) {
+            text(tr(i == 0 ? "press" : "mill"), 204, y + 16, MUTED);
+            alignRight("× " + lane.cycles, 295, y + 16, MUTED);
+        } else {
             text(refill ? tr("inletStock", list.staged(i)) : tr("pocket", list.pocket[i]), 204, y + 17, MUTED);
             text(tr("bring", list.bring(i)), 204, y + 29, list.bring(i) > 0 ? WARN : GOOD);
         }
         String cost = Long.toString(list == null ? energy(lane) : list.energy(i));
-        alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + (list == null ? 36 : 41), TEXT);
+        alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + (list == null ? 29 : 41), TEXT);
     }
 
     private void line(int i) {
         int y = rowY(i);
         Lane lane = order.lanes[i];
         if (route.supply != null) {
-            supplyLine(route, i, y, lane, route.supply);
+            supplyLine(route, i, y, lane, route.supply, power);
             return;
         }
         int available = order.remaining(i, false).stackSize;
@@ -254,11 +270,8 @@ final class BatchReview extends ParentWidget<BatchReview> {
         if (order.shared()) alignRight(tr("left", order.slot(i) + 1), 295, y + 19, MUTED);
         else alignRight(tr("remaining", available - used), 295, y + 19, GOOD);
         String cost = Long.toString(energy(lane));
-        if (Scada.width(cost + " EU") <= 91) alignRight(cost + " EU", 295, y + 36, TEXT);
-        else {
-            text("EU", 204, y + 31, MUTED);
-            alignRight(cost, 295, y + 42, TEXT);
-        }
+        alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + 30, TEXT);
+        powerLine(power.current(i), lane, 295, y + 42);
         drawRect(8, y + 56, 292, 1, RULE);
     }
 }

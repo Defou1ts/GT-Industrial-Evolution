@@ -24,6 +24,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
 
     private static final Pattern DIGITS = Pattern.compile("[0-9]{1,2}");
     private final FabricationPlan page;
+    private final BatchPower power;
     private final TextFieldWidget[] fields = new TextFieldWidget[2];
     private FabricationPlan draft, review;
     private int bend = -1, wire = -1;
@@ -31,6 +32,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
 
     SupplyTargetsView(FabricationPlan page, FabricationUI.Sync sync) {
         this.page = page;
+        power = sync.power;
         int[] previous = page.previousTotals;
         if (previous != null) review = page.stock.topUp(page, previous[0], previous[1]);
         size(308, FabricationUI.PAIR_HEIGHT);
@@ -163,7 +165,7 @@ final class SupplyTargetsView extends ParentWidget<SupplyTargetsView> {
         text(header, 8, 9, TEXT);
         showPrevious(review.stock.required[0], review.stock.required[1]);
         for (int i = 0; i < 2; i++)
-            BatchReview.supplyLine(page, i, 29 + i * FabricationUI.ROW_HEIGHT, review.lanes[i], review.stock);
+            BatchReview.supplyLine(page, i, 29 + i * FabricationUI.ROW_HEIGHT, review.lanes[i], review.stock, power);
         if (page.shared()) text(tr("remaining", page.remaining(0, false).stackSize - review.inputs()), 8, 169, GOOD);
         else text(tr("cycles", review.lanes[0].cycles, review.lanes[1].cycles), 8, 169, TEXT);
         alignRight((BatchReview.energy(review.lanes[0]) + BatchReview.energy(review.lanes[1])) + " EU", 298, 169, TEXT);

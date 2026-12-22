@@ -665,6 +665,11 @@ betterquesting.quest.NKM9imeuU76UWNawObhPpg.desc=Подключи восемь �
 betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w.name=Глаза промышленности
 betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w.desc=LV–MV
 
+gtie.power.unknown=Нет данных EU
+gtie.power.enough=Заряда хватит
+gtie.power.feed=Нужна сеть
+gtie.power.add=Ещё
+
 gtie.line.title=Секция HV
 gtie.line.live=Сейчас
 gtie.line.unknown=Нет свежих данных. Проверьте доступ и откройте снова.

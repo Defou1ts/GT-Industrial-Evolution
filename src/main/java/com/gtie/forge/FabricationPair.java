@@ -506,6 +506,10 @@ final class FabricationPair {
             pos.z - ports[0].offsetZ - ports[1].offsetZ) && outlet.ready(player);
     }
 
+    BatchPower.Sample power(EntityPlayer viewer) {
+        return section() && valid(viewer) ? BatchPower.Sample.capture(hosts, machines) : null;
+    }
+
     SectionStatus.Snapshot status(EntityPlayer viewer) {
         if (!section() || single >= 0 || !valid(viewer)) return null;
         SectionStatus.Row press = SectionStatus.Row.sample(hosts[0], machines[0], outlet, ports[1]);

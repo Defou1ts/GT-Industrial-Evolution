@@ -227,6 +227,7 @@ final class FabricationUI implements UIFactory<GuiData> {
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("exchange", 0, sync);
+        if (page != null && page.section()) manager.syncValue("power", 0, sync.power);
         if (transfer != null) manager.syncValue("deposit", 0, transfer);
         if (data.isClient()) FabricationView.populate(panel, display.page, display.preset, sync, transfer);
         return panel;
@@ -360,8 +361,11 @@ final class FabricationUI implements UIFactory<GuiData> {
         private final AtomicReference<Command> chosen = new AtomicReference<>();
         private boolean processed;
 
+        final BatchPower power;
+
         Sync(Display display) {
             this.display = display;
+            power = new BatchPower(display.source);
             allowC2S();
         }
 

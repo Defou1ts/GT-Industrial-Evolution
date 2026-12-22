@@ -665,6 +665,11 @@ betterquesting.quest.NKM9imeuU76UWNawObhPpg.desc=Connect eight distinct machine 
 betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w.name=Eyes of Industry
 betterquesting.questline.A_ICa0o8WB2kh69ADLiX2w.desc=LV–MV
 
+gtie.power.unknown=No EU data
+gtie.power.enough=Charge OK
+gtie.power.feed=Power needed
+gtie.power.add=Add
+
 gtie.line.title=HV section
 gtie.line.live=Live
 gtie.line.unknown=No fresh data. Check access and reopen.

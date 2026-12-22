@@ -1329,6 +1329,27 @@ final class GatherRouteSmoke {
             pair.status(owner)
                 .idle() && !new SectionStatus(pair).isAllowC2S(),
             "idle read-only section");
+        BatchPower.Sample power = pair.power(owner);
+        require(power != null && !new BatchPower(pair).isAllowC2S(), "read-only charge");
+        power.write(buf);
+        BatchPower.Sample received = BatchPower.Sample.read(buf);
+        require(
+            received != null && received.press.stored == energy
+                && received.mill.stored == millEnergy
+                && received.press.threshold == 4096
+                && received.mill.threshold == 4096
+                && received.press.capacity == 32768
+                && received.mill.capacity == 32768
+                && !buf.isReadable(),
+            "HV power packet");
+        buf.clear();
+        north.setOwnerUuid(UUID.randomUUID());
+        try {
+            require(pair.power(owner) == null, "no power reading after lost buffer access");
+        } finally {
+            north.setOwnerUuid(owner.getUniqueID());
+        }
+        System.out.println("GTIE PASS: M1bi live HV charge, two start thresholds, owner and one-way packet");
         int oldRate = bend.mEUt, oldMillRate = draw.mEUt;
         ItemStack steel = GTUtility.copyAmount(1, FabricationSmoke.output(0)),
             wires = GTUtility.copyAmount(2, FabricationSmoke.input(1));
@@ -1446,7 +1467,7 @@ final class GatherRouteSmoke {
                     && ItemStack.areItemStacksEqual(wires, draw.mOutputItems[0]),
                 "new recipe replaces the old product");
             plateMachine.setOwnerUuid(UUID.randomUUID());
-            require(pair.status(owner) == null, "access revoked");
+            require(pair.status(owner) == null && pair.power(owner) == null, "access revoked");
             plateMachine.setOwnerUuid(owner.getUniqueID());
             bend.mProgresstime = bend.mMaxProgresstime = 0;
             bend.setInventorySlotContents(bend.getOutputSlot(), copper.copy());
