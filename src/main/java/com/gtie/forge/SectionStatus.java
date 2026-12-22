@@ -34,10 +34,11 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         final long stored;
         final int rate;
         final ItemStack pending;
-        final SectionOutput delivery;
+        // A finished output always takes precedence over a simultaneous new cycle.
+        final SectionOutput delivery, route;
 
         private Row(State state, int progress, int duration, long stored, int startEU, int input, int output, int rate,
-            ItemStack pending, SectionOutput delivery) {
+            ItemStack pending, SectionOutput route) {
             this.state = state;
             this.progress = progress;
             this.duration = duration;
@@ -47,7 +48,20 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             this.output = output;
             this.rate = rate;
             this.pending = pending;
-            this.delivery = delivery;
+            this.route = route;
+            this.delivery = output == 0 ? SectionOutput.EMPTY : route;
+        }
+
+        boolean preview() {
+            return output == 0 && pending != null;
+        }
+
+        int routeCount() {
+            return preview() ? pending.stackSize : output;
+        }
+
+        boolean forecastBlocked() {
+            return preview() && route.path != SectionOutput.Path.OPEN;
         }
 
         private static int count(ItemStack stack) {
@@ -74,6 +88,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             // GT rolls the result once at start, retains it through a retry and clears it at completion.
             // Do not rerun the recipe or count this as an item in an output slot.
             ItemStack product = duration > 0 ? machine.mOutputItems[0] : null;
+            ItemStack pending = BendingRecipe.plain(product) ? product.copy() : null;
             int rate = duration > 0 && machine.mEUt > 0 && machine.mEUt <= 512 ? machine.mEUt : 0;
             Row row = new Row(
                 state,
@@ -84,8 +99,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 input,
                 output,
                 rate,
-                BendingRecipe.plain(product) ? product.copy() : null,
-                outlet.inspect(machine, inlet));
+                pending,
+                outlet.inspect(machine, inlet, pending));
             return row.valid() ? row : null;
         }
 
@@ -110,7 +125,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 || input > 128
                 || output < 0
                 || output > 64) return false;
-            if (!delivery.valid(output)) return false;
+            if (!route.valid(routeCount())) return false;
             if (rate < 0 || rate > 512 || (pending != null && !BendingRecipe.plain(pending))) return false;
             if (duration == 0 && (rate != 0 || pending != null)) return false;
             if (state != State.CHARGE && startEU != 0) return false;
@@ -135,23 +150,29 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 .writeByte(output)
                 .writeShort(rate);
             PatternPage.writeStack(buf, pending);
-            delivery.write(buf);
+            route.write(buf, preview());
         }
 
         private static Row read(PacketBuffer buf) {
             int tag = buf.readUnsignedByte();
             if (tag >= State.values().length) return null;
+            int progress = buf.readInt(), duration = buf.readInt();
+            long stored = buf.readLong();
+            int start = buf.readInt(), input = buf.readUnsignedByte(), output = buf.readUnsignedByte();
+            int rate = buf.readUnsignedShort();
+            ItemStack pending = PatternPage.readStack(buf);
+            SectionOutput route = SectionOutput.read(buf, output == 0 ? pending : null);
             Row row = new Row(
                 State.values()[tag],
-                buf.readInt(),
-                buf.readInt(),
-                buf.readLong(),
-                buf.readInt(),
-                buf.readUnsignedByte(),
-                buf.readUnsignedByte(),
-                buf.readUnsignedShort(),
-                PatternPage.readStack(buf),
-                SectionOutput.read(buf));
+                progress,
+                duration,
+                stored,
+                start,
+                input,
+                output,
+                rate,
+                pending,
+                route);
             return row.valid() ? row : null;
         }
     }
@@ -208,7 +229,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         private final long received = System.nanoTime();
 
         Snapshot(Row press, Row mill, Totals totals) {
-            this(press, mill, totals, press.delivery.competesWith(mill.delivery));
+            this(press, mill, totals, press.route.competesWith(mill.route));
         }
 
         private Snapshot(Row press, Row mill, Totals totals, boolean conflict) {
@@ -220,6 +241,10 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
 
         boolean hasOutput() {
             return press.output > 0 || mill.output > 0;
+        }
+
+        boolean checkRoute() {
+            return conflict || hasOutput() || press.forecastBlocked() || mill.forecastBlocked();
         }
 
         boolean idle() {
@@ -243,8 +268,9 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 int flags = buf.readUnsignedByte();
                 if ((flags & ~(HAS_TOTALS | CONFLICT)) != 0) return null;
                 boolean conflict = (flags & CONFLICT) != 0;
-                if (conflict && (press.delivery.path != SectionOutput.Path.OPEN
-                    || mill.delivery.path != SectionOutput.Path.OPEN)) return null;
+                if (conflict
+                    && (press.route.path != SectionOutput.Path.OPEN || mill.route.path != SectionOutput.Path.OPEN))
+                    return null;
                 boolean hasTotals = (flags & HAS_TOTALS) != 0;
                 if (buf.readableBytes() != (hasTotals ? 42 : 0)) return null;
                 Totals totals = hasTotals ? Totals.read(buf, dimension) : null;

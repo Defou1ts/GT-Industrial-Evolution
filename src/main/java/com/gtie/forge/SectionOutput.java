@@ -43,10 +43,12 @@ final class SectionOutput {
         this.fits = fits;
     }
 
-    static SectionOutput inspect(MTEBasicMachine machine, MTEChestBuffer buffer, ForgeDirection inlet) {
+    static SectionOutput inspect(MTEBasicMachine machine, MTEChestBuffer buffer, ForgeDirection inlet,
+        ItemStack pending) {
         int slot = machine.getOutputSlot();
         ItemStack stack = machine.getStackInSlot(slot);
-        if (stack == null || stack.stackSize == 0) return EMPTY;
+        if (stack == null || stack.stackSize == 0) stack = pending;
+        if (stack == null) return EMPTY;
         if (!BendingRecipe.plain(stack)) return UNKNOWN;
         ItemStack product = stack.copy();
         if (!machine.doesAutoOutput()) return new SectionOutput(Path.AUTO_OFF, product, 0);
@@ -116,15 +118,22 @@ final class SectionOutput {
         return fits == 0;
     }
 
-    void write(PacketBuffer buf) {
+    void write(PacketBuffer buf, boolean preview) {
         buf.writeByte(path.ordinal())
             .writeByte(fits);
-        PatternPage.writeStack(buf, product);
+        // The pending result is already in the row. Never send a second copy as physical output.
+        PatternPage.writeStack(buf, preview ? null : product);
     }
 
-    static SectionOutput read(PacketBuffer buf) {
+    static SectionOutput read(PacketBuffer buf, ItemStack preview) {
         int index = buf.readUnsignedByte(), fits = buf.readUnsignedByte();
         if (index >= Path.values().length) throw new IllegalArgumentException();
-        return new SectionOutput(Path.values()[index], PatternPage.readStack(buf), fits);
+        Path path = Path.values()[index];
+        ItemStack product = PatternPage.readStack(buf);
+        if (preview != null) {
+            if (product != null) throw new IllegalArgumentException();
+            if (path != Path.UNKNOWN) product = preview;
+        }
+        return new SectionOutput(path, product, fits);
     }
 }

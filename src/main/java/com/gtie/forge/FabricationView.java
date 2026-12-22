@@ -314,7 +314,7 @@ final class FabricationView {
             MonitorPage primary() {
                 if (page != MonitorPage.MACHINES) return page;
                 SectionStatus.Snapshot snapshot = status.current();
-                if (snapshot != null && snapshot.hasOutput()) return MonitorPage.OUTPUT;
+                if (snapshot != null && snapshot.checkRoute()) return MonitorPage.OUTPUT;
                 return available(MonitorPage.GOALS) ? MonitorPage.GOALS : MonitorPage.RESERVE;
             }
 
@@ -362,12 +362,10 @@ final class FabricationView {
                 }
                 row(snapshot.press, "press", 27);
                 row(snapshot.mill, "mill", 95);
-                if (snapshot.hasOutput()) {
-                    text(
-                        caption(snapshot.conflict ? "gtie.line.capacity.check" : "gtie.line.dispatch.check"),
-                        8,
-                        167,
-                        WARN);
+                if (snapshot.checkRoute()) {
+                    String warning = snapshot.conflict ? "gtie.line.capacity.check"
+                        : snapshot.hasOutput() ? "gtie.line.dispatch.check" : "gtie.line.preview.check";
+                    text(caption(warning), 8, 167, WARN);
                     return;
                 }
                 text(
@@ -380,9 +378,10 @@ final class FabricationView {
             }
 
             private void delivery(SectionStatus.Row row, String machine, int y, boolean conflict) {
-                SectionOutput delivery = row.delivery;
+                SectionOutput delivery = row.route;
                 String key = "gtie.line.dispatch." + delivery.path.name()
                     .toLowerCase(java.util.Locale.ROOT);
+                if (row.preview() && delivery.path == SectionOutput.Path.OPEN) key = "gtie.line.preview.open";
                 int color = conflict ? WARN
                     : delivery.path == SectionOutput.Path.OPEN ? GOOD
                         : delivery.path == SectionOutput.Path.EMPTY ? MUTED : WARN;
@@ -391,13 +390,14 @@ final class FabricationView {
                 alignRight(caption(conflict ? "gtie.line.capacity.shared" : key), 295, y + 4, color);
                 if (delivery.path == SectionOutput.Path.EMPTY) return;
                 String item = delivery.product == null ? caption("gtie.line.unidentified") : stack(delivery.product);
-                text(fit(item, 177), 9, y + 19, TEXT);
+                if (row.preview()) item = caption("gtie.line.preview") + " " + item;
+                text(fit(item, 177), 9, y + 19, row.preview() ? INCOMING : TEXT);
                 drawRect(198, y + 15, 102, 26, SURFACE);
                 text(caption(conflict ? "gtie.line.capacity.alone" : "gtie.line.dispatch.fits"), 203, y + 18, MUTED);
                 boolean known = delivery.path != SectionOutput.Path.UNKNOWN;
-                alignRight((known ? delivery.fits : "?") + " / " + row.output, 295, y + 30, color);
+                alignRight((known ? delivery.fits : "?") + " / " + row.routeCount(), 295, y + 30, color);
                 drawRect(9, y + 34, 181, 4, RULE);
-                if (known) drawRect(9, y + 34, 181 * delivery.fits / row.output, 4, color);
+                if (known) drawRect(9, y + 34, 181 * delivery.fits / row.routeCount(), 4, color);
                 text(caption(conflict ? "gtie.line.capacity.hint" : key + ".hint"), 9, y + 47, TEXT);
             }
 
@@ -532,7 +532,7 @@ final class FabricationView {
                 if (page == MonitorPage.RESERVE) return null;
                 if (page == MonitorPage.GOALS) return snapshot.totals == null ? null : snapshot.totals.products[index];
                 SectionStatus.Row row = index == 0 ? snapshot.press : snapshot.mill;
-                return page == MonitorPage.OUTPUT ? row.delivery.product : row.pending;
+                return page == MonitorPage.OUTPUT ? row.route.product : row.pending;
             }
         }
         Monitor monitor = new Monitor();

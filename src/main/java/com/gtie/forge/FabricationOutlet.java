@@ -31,8 +31,8 @@ final class FabricationOutlet {
             && host.getBackFacing() == ForgeDirection.DOWN;
     }
 
-    SectionOutput inspect(MTEBasicMachine machine, ForgeDirection inlet) {
-        return SectionOutput.inspect(machine, buffer, inlet);
+    SectionOutput inspect(MTEBasicMachine machine, ForgeDirection inlet, ItemStack pending) {
+        return SectionOutput.inspect(machine, buffer, inlet, pending);
     }
 
     // One distinct physical slot per product. In a nearly full buffer offer only whole cycles that fit together.

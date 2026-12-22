@@ -1454,6 +1454,7 @@ final class GatherRouteSmoke {
         for (int i = 0; i < original.length; i++) original[i] = north.getStackInSlot(i);
         int progress = draw.mProgresstime, duration = draw.mMaxProgresstime;
         boolean automatic = draw.mItemTransfer;
+        ItemStack oldCycle = bend.mOutputItems[0];
         ItemStack plates = GTUtility.copyAmount(4, steel);
         try {
             draw.mProgresstime = draw.mMaxProgresstime = 0;
@@ -1503,7 +1504,64 @@ final class GatherRouteSmoke {
                     && ItemStack.areItemStacksEqual(plates, bend.getStackInSlot(bend.getOutputSlot()))
                     && draw.getStackInSlot(draw.getOutputSlot()).stackSize == 2,
                 "exact fit and no transfer");
+            // Preview the two already rolled products before GT moves them into the output slots.
+            draw.mMaxProgresstime = duration;
+            bend.mMaxProgresstime = 14;
+            bend.mOutputItems[0] = steel.copy();
+            bend.setInventorySlotContents(bend.getOutputSlot(), null);
+            draw.setInventorySlotContents(draw.getOutputSlot(), null);
+            north.setInventorySlotContents(8, null);
+            north.setInventorySlotContents(26, new ItemStack(Blocks.stone, 64));
+            SectionStatus.Snapshot early = pair.status(owner);
+            require(
+                early.conflict && !early.hasOutput()
+                    && early.checkRoute()
+                    && early.press.preview()
+                    && early.mill.preview()
+                    && early.press.delivery.product == null
+                    && early.mill.delivery.product == null,
+                "pending collision without credit");
+            buf.clear();
+            early.write(buf);
+            int length = buf.writerIndex();
+            SectionStatus.Snapshot reading = SectionStatus.Snapshot.read(buf, owner.dimension);
+            require(
+                reading != null && reading.conflict
+                    && reading.mill.route.fits == 2
+                    && reading.press.route.fits == 1
+                    && ItemStack.areItemStacksEqual(reading.mill.route.product, wires)
+                    && !buf.isReadable(),
+                "preview packet");
+            buf.setIndex(0, length);
+            buf.setByte(33, 2);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "more room than cycle product");
+            north.setInventorySlotContents(8, new ItemStack(Blocks.stone, 64));
+            SectionStatus.Snapshot full = pair.status(owner);
+            require(
+                !full.hasOutput() && !full.conflict
+                    && full.checkRoute()
+                    && full.press.route.path == SectionOutput.Path.FULL,
+                "preflight full");
+            north.setInventorySlotContents(26, null);
+            bend.setInventorySlotContents(bend.getOutputSlot(), plates.copy());
+            SectionStatus.Snapshot mixed = pair.status(owner);
+            require(
+                mixed.conflict && mixed.press.routeCount() == 4
+                    && !mixed.press.preview()
+                    && mixed.press.pending.stackSize == 1
+                    && mixed.mill.preview()
+                    && mixed.mill.output == 0,
+                "finished stack before current cycle");
+            north.setInventorySlotContents(8, null);
+            require(
+                !pair.status(owner).conflict && north.getStackInSlot(26) == null
+                    && draw.getStackInSlot(draw.getOutputSlot()) == null,
+                "no reservation");
+            System.out
+                .println("GTIE PASS: M1bf preview two cycles, blocked before finish, real output first, no credit");
         } finally {
+            bend.mMaxProgresstime = 0;
+            bend.mOutputItems[0] = oldCycle;
             draw.mProgresstime = progress;
             draw.mMaxProgresstime = duration;
             draw.mItemTransfer = automatic;
@@ -1530,7 +1588,7 @@ final class GatherRouteSmoke {
             plateMachine.setFrontFacing(EAST);
             north.setFrontFacing(EAST);
             require(
-                new FabricationOutlet(north).inspect(bend, WEST).path == SectionOutput.Path.INSERTION
+                new FabricationOutlet(north).inspect(bend, WEST, null).path == SectionOutput.Path.INSERTION
                     && pair.status(owner) == null,
                 "buffer rejects its back and invalidates section");
             north.setFrontFacing(UP);
