@@ -57,7 +57,8 @@ final class FabricationPair {
     }
 
     boolean canViewMaterials(EntityPlayer actor) {
-        return materials() != null && valid(actor) && supplyRoute.valid(actor);
+        MaterialList list = materials();
+        return list != null && valid(actor) && (list.local() || supplyRoute != null && supplyRoute.valid(actor));
     }
 
     // No world or player is retained by a session hint. Replacing any part invalidates the match.
@@ -270,6 +271,16 @@ final class FabricationPair {
     // stack could run both machines. With no usable page, offer the same review on the lid.
     FabricationPlan openingForTool() {
         FabricationPlan page = openingPreview();
+        // A side click requests a full refill even when a smaller manual pair is possible on the lid.
+        if (section() && single < 0
+            && (page == null || preferRefill)
+            && materials() == null
+            && suppliedPair == null
+            && partialLoad == null
+            && valid(owner)) {
+            materials = PresetRefill.local(this, owner, buffer);
+            if (materials != null) return null;
+        }
         if (proposedRoute != null && proposedLoad == null) {
             pairedRefill = PresetRefill.shortage(this, owner, buffer, proposedRoute);
             page.refill = pairedRefill;
@@ -787,6 +798,16 @@ final class FabricationPair {
         try {
             boolean offered = choice == null ? shown.deposit : exchange ? choice.exchange != null : choice.ready;
             if (!offered || !canViewMaterials(owner)) return false;
+            if (shown.local()) {
+                if (choice != null) return false;
+                MaterialList current = PresetRefill.local(this, owner, buffer);
+                if (!shown.matches(current)) return false;
+                if (!shown.verifiedLoad.same(current.verifiedLoad)) return false;
+                Transfer receipt = new Transfer(this, current.verifiedLoad, 0, 0, true);
+                if (!current.move(owner.inventory, buffer)) return false;
+                FabricationUI.INSTANCE.remember(owner, receipt);
+                return true;
+            }
             BaseMetaTileEntity host = outlet.host;
             BufferRoute live = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);
             if (pairedRefill != null) {

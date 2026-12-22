@@ -26,6 +26,8 @@ final class MaterialList {
     // Only the server fills this array. Keep exact slot balances out of the display packet.
     private final ItemStack[] carried = new ItemStack[POCKET_SLOTS];
     boolean deposit, fromPreset;
+    // Only the server needs this to offer a separate load on the next interaction.
+    FabricationPlan verifiedLoad;
     BatchPickup pickup, exact;
 
     BatchPickup choice(boolean leaveSurplus) {
@@ -72,6 +74,26 @@ final class MaterialList {
 
     int staged(int i) {
         return staged[i];
+    }
+
+    // A local request describes the output of this inlet's own preset. There is no upstream buffer.
+    boolean local() {
+        return inlet.equals(stock.destination);
+    }
+
+    // Two distinct stacks at most. Keep the occupied slot even when the other recipe normally uses it.
+    FabricationPlan localLoad(FabricationPair source) {
+        if (!local() || shared() || transferCount() == 0) return null;
+        if (oneFeedLeft()) {
+            int empty = staged[0] == 0 ? 0 : 1;
+            inletSlots[empty] = inletSlots[1 - empty] == 0 ? 1 : 0;
+        }
+        FabricationPlan pair = source.pairedDelivery(
+            inletSlots[0] < 0 ? 0 : inletSlots[0],
+            inletSlots[1] < 0 ? 1 : inletSlots[1],
+            input(0),
+            input(1));
+        return pair == null ? null : stock.order(pair);
     }
 
     boolean needsPair() {
@@ -315,7 +337,7 @@ final class MaterialList {
     private static final int VIEW = 0, DEPOSIT = 1, NO_ROOM = 2, FULL = 3, EXACT_ONLY = 4;
 
     // These flags authorize independent previews. The counts are derived from the same two stock rows.
-    private static final int SWAP_FULL = 8, SWAP_EXACT = 16, ONE_FEED = 32, PRESET = 64;
+    private static final int SWAP_FULL = 8, SWAP_EXACT = 16, ONE_FEED = 32, PRESET = 64, LOCAL = 128;
 
     private int mode() {
         if (pickup == null) return deposit ? DEPOSIT : VIEW;
@@ -327,7 +349,7 @@ final class MaterialList {
 
     void write(PacketBuffer buf) {
         buf.writeByte(TAG)
-            .writeByte(mode() | (oneFeedLeft() ? ONE_FEED : 0) | (fromPreset ? PRESET : 0))
+            .writeByte(local() ? LOCAL | mode() : mode() | (oneFeedLeft() ? ONE_FEED : 0) | (fromPreset ? PRESET : 0))
             .writeInt(inlet.x)
             .writeInt(inlet.y)
             .writeInt(inlet.z);
@@ -337,10 +359,12 @@ final class MaterialList {
             buf.writeInt(recipe.rate)
                 .writeInt(recipe.ticks);
         }
-        stock.writeStock(buf);
+        if (local()) buf.writeByte(staged[0])
+            .writeByte(staged[1]);
+        else stock.writeStock(buf);
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
-        if (oneFeedLeft()) buf.writeByte(staged[0])
+        if (!local() && oneFeedLeft()) buf.writeByte(staged[0])
             .writeByte(staged[1]);
         writePickup(buf);
     }
@@ -380,15 +404,31 @@ final class MaterialList {
                     return null;
                 rows[i] = new Lane(0, feed, product, rate, ticks, null, null, 1);
             }
-            SupplyPlan stock = SupplyPlan.readStock(buf, start, rows[0].forecast, rows[1].forecast);
+            boolean local = (mode & LOCAL) != 0;
+            if (local && mode != LOCAL && mode != (LOCAL | DEPOSIT)) return null;
+            SupplyPlan stock = local ? new SupplyPlan(start)
+                : SupplyPlan.readStock(buf, start, rows[0].forecast, rows[1].forecast);
             if (stock == null) return null;
             MaterialList result = new MaterialList(start, stock, rows[0], rows[1]);
+            if (local) {
+                if (result.shared()) return null;
+                for (int i = 0; i < 2; i++) {
+                    result.staged[i] = buf.readUnsignedByte();
+                    if (result.staged[i] > Math.min(64, rows[i].feed.getMaxStackSize())) return null;
+                }
+            }
             for (int i = 0; i < 2; i++) {
                 result.pocket[i] = buf.readUnsignedShort();
                 stock.required[i] = buf.readUnsignedByte();
                 if (result.pocket[i] > POCKET_SLOTS * Math.min(64, rows[i].feed.getMaxStackSize())
                     || stock.required[i] < 1
                     || stock.required[i] > 64) return null;
+            }
+            if (local) {
+                for (int i = 0; i < 2; i++) if (stock.required[i] % rows[i].forecast.stackSize != 0) return null;
+                if (result.exceedsStack() || result.transferCount() == 0 || !result.readOffer(buf, mode & ~LOCAL))
+                    return null;
+                return buf.isReadable() ? null : result;
             }
             if (result.shared() && result.pocket[1] != 0) return null;
             boolean partial = (mode & ONE_FEED) != 0;

@@ -314,6 +314,106 @@ final class GatherRouteSmoke {
         }
     }
 
+    private void checkLocalRefill(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
+        ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
+        NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            inlet.setInventorySlotContents(1, null);
+            for (int test = 0; test <= 12; test++) {
+                int steel = test == 11 ? 4 : test == 12 ? 2 : test == 10 ? 1 : 0;
+                int copper = test == 9 ? 0 : 1;
+                inlet.setInventorySlotContents(0, copper == 0 ? null : GTUtility.copyAmount(copper, wires));
+                inlet.setInventorySlotContents(7, steel == 0 ? null : GTUtility.copyAmount(steel, plates));
+                bag[9] = GTUtility.copyAmount(1, plates);
+                bag[10] = GTUtility.copyAmount(3, plates);
+                bag[11] = GTUtility.copyAmount(test == 0 ? 1 : 6, wires);
+                FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+                if (test == 12)
+                    require(pair.openingForTool() != null && pair.materials() == null, "keep smaller editor");
+                pair.preferRefill = true;
+                require(pair.openingForTool() == null && pair.canViewMaterials(owner), "local refill " + test);
+                MaterialList list = pair.materials();
+                require(
+                    list.local() && list.deposit == (test != 0)
+                        && list.toDeposit(0) == Math.max(0, 2 - steel)
+                        && list.toDeposit(1) == 3 - copper,
+                    "saved pair shortfall");
+                packet.clear();
+                list.write(packet);
+                MaterialList display = MaterialList.read(packet, owner.dimension);
+                require(
+                    display != null && display.local()
+                        && display.deposit == list.deposit
+                        && display.pocket[0] == 4
+                        && display.staged(0) == steel
+                        && display.staged(1) == copper
+                        && display.transferCount() == list.transferCount()
+                        && display.energy(0) == list.energy(0),
+                    "local quote round trip");
+                if (test == 0) {
+                    packet.readerIndex(0);
+                    packet.setByte(1, packet.getUnsignedByte(1) | 1);
+                    require(MaterialList.read(packet, owner.dimension) == null, "no unfunded approval");
+                    packet.clear();
+                    list.write(packet);
+                    packet.writerIndex(packet.writerIndex() - 1);
+                    require(MaterialList.read(packet, owner.dimension) == null, "truncated local quote");
+                }
+                if (test == 1) personal.removeTag(FabricationPreset.KEY);
+                if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 3) bag[10] = GTUtility.copyAmount(4, plates);
+                if (test == 4) inlet.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+                if (test == 5) inlet.setInventorySlotContents(7, GTUtility.copyAmount(1, wires));
+                if (test == 6) bag[11] = GTUtility.copyAmount(5, wires);
+                if (test == 7) owner.inventory.setItemStack(wires.copy());
+                if (test == 8) inlet.setInventorySlotContents(7, GTUtility.copyAmount(1, plates));
+                int before = count(owner.inventory, plates), wireCount = count(owner.inventory, wires);
+                int held = count(inlet, plates), stored = count(inlet, wires);
+                boolean accept = test >= 9;
+                require(pair.deposit(list) == accept && !pair.deposit(list), "local recheck and replay " + test);
+                int add = accept ? list.toDeposit(0) : 0, extra = accept ? list.toDeposit(1) : 0;
+                require(
+                    count(owner.inventory, plates) == before - add && count(owner.inventory, wires) == wireCount - extra
+                        && count(inlet, plates) == held + add
+                        && count(inlet, wires) == stored + extra
+                        && count(north, plates) == 2
+                        && count(east, wires) == 6,
+                    "local conservation");
+                FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+                require((receipt != null) == accept, "local receipt");
+                if (accept) {
+                    FabricationPair next = FabricationPair.bind(owner, origin, inlet);
+                    next.transfer = receipt;
+                    FabricationPlan page = next.openingForTool();
+                    FabricationPreset preset = next.preset(page);
+                    require(preset.fromTransfer() && preset.bend == 1 && preset.wire == 3, "separate local load");
+                    personal.removeTag(FabricationPreset.KEY);
+                    require(
+                        !next.confirm(
+                            preset.route(page)
+                                .select(1, 3))
+                            && count(inlet, null) == held + stored + add + extra,
+                        "preset revoked after deposit");
+                }
+                inlet.setInventorySlotContents(1, null);
+                owner.inventory.setItemStack(null);
+                bender.setOwnerUuid(owner.getUniqueID());
+                personal.setTag(FabricationPreset.KEY, saved);
+            }
+            System.out
+                .println("GTIE PASS: M1bx local refill, empty, reversed, spare, split bag, rights, packet and replay");
+        } finally {
+            packet.release();
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            owner.inventory.setItemStack(null);
+            personal.setTag(FabricationPreset.KEY, saved);
+            bender.setOwnerUuid(owner.getUniqueID());
+            for (int slot : new int[] { 0, 1, 7 }) inlet.setInventorySlotContents(slot, null);
+        }
+    }
+
     private void checkPreset() {
         ItemStack plates = north.getStackInSlot(0)
             .copy(),
@@ -332,6 +432,7 @@ final class GatherRouteSmoke {
                         .select(1, 3),
                     true),
                 "save pair");
+            checkLocalRefill(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
             inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
             NBTTagCompound personal = root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG);

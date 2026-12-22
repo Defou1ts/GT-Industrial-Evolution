@@ -10,10 +10,29 @@ import gregtech.api.enums.OrePrefixes;
 import gregtech.api.objects.ItemData;
 import gregtech.api.util.GTOreDictUnificator;
 
-/** A downstream preset describes intermediate products. Use GT associations only to find candidate ingots. */
+/** Recheck installed recipes for direct inputs and for upstream production of a saved pair. */
 final class PresetRefill {
 
     private PresetRefill() {}
+
+    // No source buffer or GT material substitution. The saved stacks define exact quantities and variants.
+    static MaterialList local(FabricationPair section, EntityPlayer owner, TileEntityChest inlet) {
+        FabricationPlan saved = section.presetInputs();
+        if (saved == null || saved.lanes[0].feed.isItemEqual(saved.lanes[1].feed)) return null;
+        SupplyPlan demand = new SupplyPlan(saved.pos);
+        for (int i = 0; i < 2; i++) demand.required[i] = saved.lanes[i].forecast.stackSize;
+        MaterialList list = MaterialList
+            .count(owner, saved.pos, demand, saved.lanes[0].withCycles(1), saved.lanes[1].withCycles(1));
+        for (int slot = 0; slot < inlet.getSizeInventory(); slot++) {
+            ItemStack stack = inlet.getStackInSlot(slot);
+            if (stack != null && !list.includeInlet(slot, stack)) return null;
+        }
+        FabricationPlan load = list.localLoad(section);
+        if (load == null || !saved.lanes[0].same(load.lanes[0]) || !saved.lanes[1].same(load.lanes[1])) return null;
+        list.verifiedLoad = load;
+        list.deposit = owner.inventory.getItemStack() == null && list.complete();
+        return list;
+    }
 
     // Both slots already have recipes. Keep the real feed variants, assignment and any surplus.
     static MaterialList shortage(FabricationPair producer, EntityPlayer owner, TileEntityChest inlet,

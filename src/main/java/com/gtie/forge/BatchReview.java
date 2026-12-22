@@ -197,6 +197,27 @@ final class BatchReview extends ParentWidget<BatchReview> {
         if (supply.missing(i) != 0) powerLine(power.current(i), lane, 295, y + 42);
     }
 
+    // At the receiving inlet, the carried items themselves are the inputs. Never credit finished stock here.
+    static void localLine(MaterialList list, int i, int y) {
+        Lane recipe = list.recipes[i];
+        int held = list.staged(i), target = list.quantity(i), add = list.toDeposit(i);
+        String balance = held + " / " + target;
+        text(fit(name(recipe.feed), 177 - Scada.width(balance)), 9, y + 3, TEXT);
+        alignRight(balance, 191, y + 3, TEXT);
+        drawRect(9, y + 15, 182, 4, RULE);
+        drawRect(9, y + 15, 182 * Math.min(held, target) / target, 4, ACTION);
+        text(add == 0 ? tr("enough") : tr("short", add), 9, y + 25, add == 0 ? GOOD : WARN);
+        alignRight(tr("pocket", list.pocket[i]), 191, y + 25, list.bring(i) > 0 ? WARN : INCOMING);
+        text(tr("fromBag") + "  × " + add, 9, y + 41, MUTED);
+        if (list.bring(i) > 0) alignRight(tr("bring", list.bring(i)), 191, y + 41, BLOCKED);
+        drawRect(199, y, 101, 54, SURFACE);
+        text(fit(name(recipe.forecast), 91), 204, y + 5, TEXT);
+        text(tr("make", list.stock.required[i]), 204, y + 21, INCOMING);
+        String cost = Long.toString(list.energy(i));
+        alignRight(Scada.width(cost + " EU") <= 91 ? cost + " EU" : cost, 295, y + 37, TEXT);
+        drawRect(8, y + 56, 292, 1, RULE);
+    }
+
     static void materialsLine(MaterialList list, int i, int y, BatchPickup pickup) {
         Lane recipe = list.recipes[i];
         supplyLine(recipe.forecast, i, y, recipe, list.stock, list, pickup);

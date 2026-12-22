@@ -631,6 +631,16 @@ final class FabricationView {
 
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+                if (list.local()) {
+                    text(caption("gtie.batch.presetFeed"), 8, 9, TEXT);
+                    drawRect(8, 25, 292, 1, RULE);
+                    for (int i = 0; i < 2; i++) BatchReview.localLine(list, i, 29 + i * FabricationUI.ROW_HEIGHT);
+                    text(caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z), 8, 153, MUTED);
+                    alignRight(caption("gtie.batch.cycles", list.cycles(0), list.cycles(1)), 299, 153, TEXT);
+                    String hint = list.deposit ? "depositHint" : list.complete() ? "checkRoom" : "restock";
+                    text(caption("gtie.batch." + hint), 8, 169, list.deposit ? INCOMING : WARN);
+                    return;
+                }
                 if (list.pickup != null) {
                     String title = list.staged() == 0 ? caption("gtie.batch.pickup")
                         : list.shared() ? caption("gtie.batch.inletStock", list.staged())
@@ -740,16 +750,16 @@ final class FabricationView {
                 button(review::exchangeLabel, review::exchange, () -> true, () -> transfer.confirm(review.exact, true))
                     .pos(111, 184)
                     .size(189, 21));
-        } else if (transfer != null) root.child(
+        } else if (transfer != null || list.local()) root.child(
             button(
                 () -> list.pickup != null ? caption(
                     "gtie.batch.collect",
                     review.selected()
                         .total())
                     : caption("gtie.batch.deposit", list.transferCount()),
-                review::ready,
+                () -> transfer != null && review.ready(),
                 () -> true,
-                () -> transfer.confirm(review.exact, false)).pos(8, 184)
+                () -> transfer != null && transfer.confirm(review.exact, false)).pos(8, 184)
                     .size(292, 21));
         else root.child(button(() -> caption("gtie.batch.dismiss"), () -> true, () -> true, () -> {
             panel.closeIfOpen();
