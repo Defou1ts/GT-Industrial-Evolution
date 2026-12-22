@@ -797,9 +797,14 @@ final class FabricationView {
             int height = single ? FabricationUI.SINGLE_HEIGHT : FabricationUI.PAIR_HEIGHT;
             ChargeBatchView review = new ChargeBatchView(sync, single);
             panel.child(review.pos(0, 0));
+            BatchTimeView timing = single ? null
+                : new BatchTimeView(
+                    panel,
+                    () -> review.open() ? null : editor.order(),
+                    selected -> editor.choose(editor.route, selected.lanes[0].cycles, selected.lanes[1].cycles));
             ParentWidget<?> manual = new ParentWidget<>().pos(0, 0)
                 .size(308, height)
-                .setEnabledIf(w -> !review.open());
+                .setEnabledIf(w -> !review.open() && (timing == null || !timing.open()));
             panel.child(manual);
             panel = manual;
             panel.child(
@@ -810,22 +815,24 @@ final class FabricationView {
                     () -> review.preview(editor.order(), editor.route != plan)).pos(192, 4)
                         .size(88, 18));
         }
-        panel.child(
-            TerminalView.label(
-                plan.shared()
-                    ? IKey.lang(
-                        transferred ? "gtie.pair.transferred" : "gtie.pair.shared",
-                        plan.slot(0) + 1,
-                        plan.remaining(0, false).stackSize)
-                    : IKey.lang(
-                        single ? "gtie.pair.single" : plan.section() ? "gtie.pair.section" : "gtie.pair.title",
-                        plan.pos.x,
-                        plan.pos.y,
-                        plan.pos.z),
-                9,
-                8,
-                plan.section() ? 178 : 275,
-                TEXT));
+        IKey title = plan.shared()
+            ? IKey.lang(
+                transferred ? "gtie.pair.transferred" : "gtie.pair.shared",
+                plan.slot(0) + 1,
+                plan.remaining(0, false).stackSize)
+            : IKey.lang(
+                single ? "gtie.pair.single" : plan.section() ? "gtie.pair.section" : "gtie.pair.title",
+                plan.pos.x,
+                plan.pos.y,
+                plan.pos.z);
+        if (plan.section() && !single) {
+            String heading = plan.shared()
+                ? caption("gtie.timing.stack", plan.slot(0) + 1, plan.remaining(0, false).stackSize)
+                : "HV   " + plan.pos.x + "  " + plan.pos.y + "  " + plan.pos.z;
+            panel.child(
+                TerminalView.label(IKey.str(fit(heading, 109)), 9, 8, 109, TEXT)
+                    .tooltipDynamic(t -> t.addLine(title)));
+        } else panel.child(TerminalView.label(title, 9, 8, plan.section() ? 178 : 275, TEXT));
         if (plan.alternate != null) panel.child(
             button(() -> caption(single ? "gtie.pair.source" : "gtie.pair.swap"), () -> true, () -> false, () -> {
                 FabricationPlan next = editor.route == plan ? plan.alternate : plan;

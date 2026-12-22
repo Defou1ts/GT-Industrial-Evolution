@@ -247,6 +247,17 @@ final class FabricationPlan {
         return workTicks(1) == workTicks(0) ? -1 : workTicks(1) > workTicks(0) ? 1 : 0;
     }
 
+    int cyclesWithin(int index, long ticks) {
+        Lane lane = lanes[index];
+        return lane.ticks <= 0 || ticks <= 0 ? 0 : (int) Math.min(ticks / lane.ticks, lane.cycles);
+    }
+
+    // Only narrow a manual pair. Reuse the normal selection checks, including the combined stack limit.
+    FabricationPlan within(long ticks) {
+        if (single >= 0 || stock != null || ticks >= parallelTicks()) return null;
+        return select(cyclesWithin(0, ticks), cyclesWithin(1, ticks));
+    }
+
     int inputs() {
         return Lane.size(lanes[0].feed) + Lane.size(lanes[1].feed);
     }

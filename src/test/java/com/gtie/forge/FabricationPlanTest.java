@@ -36,6 +36,20 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void workLimitKeepsWholeRequestedCyclesAndNeverExpandsALoad() {
+        FabricationPlan order = timed(2, 14, 4, 25);
+        assertEquals(0, order.cyclesWithin(0, -1));
+        assertEquals(0, order.cyclesWithin(1, 24));
+        assertEquals(1, order.cyclesWithin(0, 25));
+        assertEquals(1, order.cyclesWithin(1, 25));
+        assertEquals(2, order.cyclesWithin(0, 75));
+        assertEquals(3, order.cyclesWithin(1, 75));
+        assertEquals(4, order.cyclesWithin(1, Long.MAX_VALUE));
+        assertNull(order.within(100));
+        assertEquals(100, order.parallelTicks());
+    }
+
+    @Test
     public void singleRemainderRequiresTheOtherDeliveredProduct() {
         for (int working = 0; working < 2; working++) {
             SupplyPlan stock = new SupplyPlan(new Pos(0, 2, 64, 1));
