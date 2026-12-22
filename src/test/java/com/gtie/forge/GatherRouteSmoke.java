@@ -1190,7 +1190,20 @@ final class GatherRouteSmoke {
                 require(
                     order != null && order.inputs() == 3 && order.lanes[1].forecast.stackSize == 4,
                     "whole upstream cycles");
-                if (test == 0) checkProductionPacket(page, route);
+                if (test == 0) {
+                    checkProductionPacket(page, route);
+                    StageWork next = route.supply.processing;
+                    StageWork first = new StageWork(order);
+                    require(
+                        next.bends == 1 && next.draws == 3
+                            && first.duration() == 50
+                            && next.press() == 56
+                            && next.mill() == 150
+                            && first.through(next) == 200
+                            && first.energy() + next.energy() == 49280,
+                        "saved stages use the installed recipes");
+                    System.out.println("GTIE PASS: M1bq saved stages 50 + 150 ticks, 49280 EU");
+                }
                 if (test == 0) north.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
                 if (test == 1) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
                 if (test == 2) root.removeTag(FabricationPreset.KEY);
@@ -3692,6 +3705,13 @@ final class GatherRouteSmoke {
             require(
                 copy != null && copy.goalRoute() != null && page.goalRoute().supply.same(copy.goalRoute().supply),
                 "one producer packet");
+            StageWork saved = page.goalRoute().supply.processing;
+            StageWork actual = copy.goalRoute().supply.processing;
+            require(
+                actual != null && actual.press() == saved.press()
+                    && actual.mill() == saved.mill()
+                    && actual.energy() == saved.energy(),
+                "receiving work round trip");
             buf.setIndex(0, end - 1);
             require(FabricationPlan.read(buf, owner.dimension) == null, "short display");
             buf.setIndex(0, end);
@@ -3734,6 +3754,13 @@ final class GatherRouteSmoke {
             require(
                 decoded != null && decoded.goalRoute() != null && route.supply.same(decoded.goalRoute().supply),
                 "production display");
+            StageWork saved = page.goalRoute().supply.processing;
+            StageWork actual = decoded.goalRoute().supply.processing;
+            require(
+                actual != null && actual.press() == saved.press()
+                    && actual.mill() == saved.mill()
+                    && actual.energy() == saved.energy(),
+                "receiving work round trip");
             buf.setIndex(0, end - 1);
             require(FabricationPlan.read(buf, owner.dimension) == null, "missing inlet stock");
             buf.setIndex(0, end);
@@ -3742,6 +3769,14 @@ final class GatherRouteSmoke {
             buf.setIndex(0, end);
             buf.setByte(end - 1, 255);
             require(FabricationPlan.read(buf, owner.dimension) == null, "impossible stock");
+            buf.clear();
+            page.write(buf);
+            buf.setByte(13, 1);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "missing receiving work tag");
+            buf.clear();
+            page.write(buf);
+            buf.setByte(14, 0);
+            require(FabricationPlan.read(buf, owner.dimension) == null, "empty receiving recipe");
             buf.clear();
             buf.writeLong(7)
                 .writeByte(1)

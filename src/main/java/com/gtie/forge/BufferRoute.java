@@ -104,6 +104,7 @@ final class BufferRoute {
                 else return null;
             }
         }
+        result.processing = new StageWork(saved);
         return measure(route, result);
     }
 

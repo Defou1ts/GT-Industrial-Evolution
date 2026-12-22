@@ -1,0 +1,74 @@
+package com.gtie.forge;
+
+import net.minecraft.network.PacketBuffer;
+
+import com.gtie.forge.FabricationPlan.Lane;
+
+/** Productive work of two parallel GT machines. Display data only, with no item or authority fields. */
+final class StageWork {
+
+    // Above the largest selector, so a mismatched client cannot mistake this for a recipe.
+    private static final int TAG = 157;
+    final int bends, draws;
+    private final int bendTicks, drawTicks, bendRate, drawRate;
+
+    StageWork(FabricationPlan load) {
+        this(load.lanes[0], load.lanes[1]);
+    }
+
+    private StageWork(Lane bend, Lane draw) {
+        this(bend.cycles, bend.ticks, bend.rate, draw.cycles, draw.ticks, draw.rate);
+    }
+
+    private StageWork(int bends, int bendTicks, int bendRate, int draws, int drawTicks, int drawRate) {
+        this.bends = bends;
+        this.bendTicks = bendTicks;
+        this.bendRate = bendRate;
+        this.draws = draws;
+        this.drawTicks = drawTicks;
+        this.drawRate = drawRate;
+    }
+
+    long press() {
+        return (long) bends * bendTicks;
+    }
+
+    long mill() {
+        return (long) draws * drawTicks;
+    }
+
+    long duration() {
+        return Math.max(press(), mill());
+    }
+
+    long energy() {
+        return press() * bendRate + mill() * drawRate;
+    }
+
+    // The receiving pair starts only after production and a separately approved transfer.
+    long through(StageWork next) {
+        return duration() + next.duration();
+    }
+
+    void write(PacketBuffer buf) {
+        buf.writeByte(TAG)
+            .writeByte(bends)
+            .writeInt(bendTicks)
+            .writeShort(bendRate)
+            .writeByte(draws)
+            .writeInt(drawTicks)
+            .writeShort(drawRate);
+    }
+
+    static StageWork read(PacketBuffer buf) {
+        if (buf.readableBytes() < 15 || buf.readUnsignedByte() != TAG) return null;
+        int bends = buf.readUnsignedByte(), bendTicks = buf.readInt(), bendRate = buf.readUnsignedShort();
+        int draws = buf.readUnsignedByte(), drawTicks = buf.readInt(), drawRate = buf.readUnsignedShort();
+        if (!valid(bends, bendTicks, bendRate) || !valid(draws, drawTicks, drawRate)) return null;
+        return new StageWork(bends, bendTicks, bendRate, draws, drawTicks, drawRate);
+    }
+
+    private static boolean valid(int cycles, int ticks, int rate) {
+        return cycles >= 1 && cycles <= 64 && ticks > 0 && rate >= 1 && rate <= 512;
+    }
+}

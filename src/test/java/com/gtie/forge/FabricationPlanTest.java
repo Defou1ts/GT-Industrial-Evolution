@@ -24,6 +24,63 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void supplyAndProcessingRunInSequenceWithParallelMachinesInsideEachStage() {
+        StageWork supply = new StageWork(timed(1, 14, 2, 25));
+        FabricationPlan downstream = timed(1, 56, 3, 50);
+        downstream.lanes[1] = new FabricationPlan.Lane(1, null, null, 128, 50, null, null, 3);
+        StageWork processing = new StageWork(downstream);
+        assertEquals(50, supply.duration());
+        assertEquals(150, processing.duration());
+        assertEquals(200, supply.through(processing));
+        assertEquals(49280, supply.energy() + processing.energy());
+        FabricationPlan topUp = new FabricationPlan(downstream.pos, 1);
+        topUp.lanes[1] = timed(1, 14, 1, 25).lanes[1];
+        StageWork single = new StageWork(topUp);
+        assertEquals(175, single.through(processing));
+        assertEquals(1600, single.energy());
+    }
+
+    @Test
+    public void receivingWorkRequiresTwoBoundedRecipesAndPreservesLongTotals() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            StageWork work = new StageWork(timed(64, Integer.MAX_VALUE, 64, Integer.MAX_VALUE));
+            work.write(buf);
+            int end = buf.writerIndex();
+            assertEquals(15, end);
+            for (int i = 0; i < end; i++) {
+                buf.setIndex(0, i);
+                assertNull(StageWork.read(buf));
+            }
+            buf.setIndex(0, end);
+            StageWork copy = StageWork.read(buf);
+            assertEquals(128L * Integer.MAX_VALUE, work.through(copy));
+            assertEquals(448L * 64 * Integer.MAX_VALUE, copy.energy());
+            assertFalse(buf.isReadable());
+            for (int offset : new int[] { 1, 8 }) {
+                for (int invalid : new int[] { 0, 65, 255 }) {
+                    buf.clear();
+                    work.write(buf);
+                    buf.setByte(offset, invalid);
+                    assertNull(StageWork.read(buf));
+                }
+                buf.clear();
+                work.write(buf);
+                buf.setInt(offset + 1, 0);
+                assertNull(StageWork.read(buf));
+                for (int rate : new int[] { 0, 513 }) {
+                    buf.clear();
+                    work.write(buf);
+                    buf.setShort(offset + 5, rate);
+                    assertNull(StageWork.read(buf));
+                }
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void parallelWorkCountsProductiveTicksOnTheSlowerMachine() {
         FabricationPlan full = timed(1, 14, 4, 25);
         assertEquals(14, full.workTicks(0));

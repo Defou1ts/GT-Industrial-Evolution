@@ -48,7 +48,11 @@ final class BatchReview extends ParentWidget<BatchReview> {
             232,
             this::mainReview,
             charge == null ? null : () -> charge.preview(order, false, route.supply));
-        time = new BatchTimeView(this, () -> details.open() || charge != null && charge.open() ? null : order);
+        time = new BatchTimeView(
+            this,
+            () -> details.open() || charge != null && charge.open() ? null : order,
+            null,
+            route.supply == null ? null : route.supply.processing);
         if (route.single < 0 || single || route.regular != null) child(
             button(
                 () -> tr(route.recalled ? "newOrder" : topUp ? "manualPair" : "edit"),
@@ -129,7 +133,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
                 order.lanes[1].feed.stackSize,
                 order.remaining(0, false).stackSize)
             : tr(route.recalled ? "previousTotals" : route.supply == null ? "title" : "supply");
-        text(fit(heading, order.single < 0 ? 110 : 184), 8, 9, TEXT);
+        text(fit(heading, order.single < 0 || route.supply != null ? 110 : 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) if (route.includes(i) || route.supply != null) line(i);
         String source = tr("source", order.pos.x, order.pos.y, order.pos.z);

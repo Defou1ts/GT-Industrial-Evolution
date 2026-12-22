@@ -380,6 +380,7 @@ final class FabricationPlan {
         } else if (goals != null)
             buf.writeByte(alternate == null ? PAIR_GOALS : goals == this ? DIRECT_GOALS : REVERSE_GOALS);
         else if (section()) buf.writeByte(alternate == null ? SECTION : TWO_ROUTES);
+        if (goals != null && goals.supply != null && !recalled) goals.supply.processing.write(buf);
         writeRows(buf);
         if (alternate != null) alternate.writeRows(buf);
         if (stock != null) {
@@ -465,6 +466,9 @@ final class FabricationPlan {
             if (active > 1) return null;
             int single = tag == SINGLE_TOP_UP ? active : one ? buf.readUnsignedByte() : -1;
             if (single > 1) return null;
+            boolean saved = (topUp || supply) && !recalled;
+            StageWork processing = saved ? StageWork.read(buf) : null;
+            if (saved && processing == null) return null;
             FabricationPlan plan = readRows(buf, pos, section, single);
             if (plan == null || plan.shared() != shared) return null;
             if (plan.shared() && (!ItemStack.areItemStacksEqual(plan.remaining(0, false), plan.remaining(1, false))
@@ -515,6 +519,7 @@ final class FabricationPlan {
                 FabricationPlan route = tag == REVERSE_SUPPLY || tag == REVERSE_TOP_UP ? plan.alternate : plan;
                 if (recalled) route.recalled = true;
                 if (!SupplyPlan.read(buf, route, topUp, active)) return null;
+                route.supply.processing = processing;
                 if (recalled && !route.readRegular(buf)) return null;
             } else if (tag == PAIR_GOALS || tag == DIRECT_GOALS || tag == REVERSE_GOALS) {
                 FabricationPlan route = tag == REVERSE_GOALS ? plan.alternate : plan;

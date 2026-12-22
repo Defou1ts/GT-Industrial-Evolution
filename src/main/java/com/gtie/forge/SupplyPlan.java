@@ -11,6 +11,8 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 final class SupplyPlan {
 
     final Pos destination;
+    // Only a validated receiving preset has a second production stage. Stock targets never do.
+    StageWork processing;
     final int[] required = new int[2], buffered = new int[2], held = new int[2];
 
     // With one raw stack the idle recipe may be absent or make a different product.

@@ -29,12 +29,21 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
     private final TextFieldWidget budget;
     private FabricationPlan order, candidate;
     private long limit = -1;
+    private final StageWork processing;
+    private StageWork production;
+    private boolean stages;
 
     BatchTimeView(ParentWidget<?> parent, Supplier<FabricationPlan> current) {
         this(parent, current, null);
     }
 
     BatchTimeView(ParentWidget<?> parent, Supplier<FabricationPlan> current, Consumer<FabricationPlan> apply) {
+        this(parent, current, apply, null);
+    }
+
+    BatchTimeView(ParentWidget<?> parent, Supplier<FabricationPlan> current, Consumer<FabricationPlan> apply,
+        StageWork processing) {
+        this.processing = processing;
         budget = apply == null ? null
             : new TextFieldWidget().setMaxLength(13)
                 .setPattern(Pattern.compile("[0-9]*"))
@@ -45,14 +54,16 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
         parent.child(
             button(
                 () -> open() ? I18n.format("gtie.power.back") : label(current.get()),
-                () -> open() || paired(current.get()),
+                () -> open() || available(current.get()),
                 () -> open() && budget == null,
                 () -> {
                     if (open()) closeView();
                     else {
                         FabricationPlan quote = current.get();
-                        if (!paired(quote)) return false;
+                        if (!available(quote)) return false;
                         order = quote;
+                        stages = processing != null;
+                        if (stages) production = new StageWork(quote);
                         if (budget != null) {
                             budget.getStringValue()
                                 .setStringValue("");
@@ -62,7 +73,16 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
                     return true;
                 }).pos(122, 4)
                     .size(66, 18)
-                    .setEnabledIf(w -> open() || paired(current.get())));
+                    .setEnabledIf(w -> open() || available(current.get())));
+        if (processing != null) {
+            child(
+                button(() -> tr(stages ? "machines" : "stages"), () -> open() && order.single < 0, () -> false, () -> {
+                    stages = !stages;
+                    return true;
+                }).pos(192, 4)
+                    .size(88, 18)
+                    .setEnabledIf(w -> open() && order.single < 0));
+        }
         if (budget != null) {
             budget.setTextColor(TEXT);
             child(
@@ -83,6 +103,7 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
             child(
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
+                    .setEnabledIf(w -> open() && !stages)
                     .tooltipDynamic(
                         t -> { if (open()) t.addLine(IKey.str(BatchReview.name(order.lanes[index].forecast))); }));
         }
@@ -107,8 +128,8 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
         return candidate;
     }
 
-    private static boolean paired(FabricationPlan plan) {
-        return plan != null && plan.single < 0;
+    private boolean available(FabricationPlan plan) {
+        return plan != null && (plan.single < 0 || processing != null);
     }
 
     boolean open() {
@@ -119,10 +140,11 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
         return I18n.format("gtie.timing." + key);
     }
 
-    private static String label(FabricationPlan plan) {
-        String shortLabel = tr("button");
-        if (!paired(plan)) return shortLabel;
-        String value = shortLabel + "  " + ticks(plan.parallelTicks());
+    private String label(FabricationPlan plan) {
+        String shortLabel = tr(processing == null ? "button" : "stages");
+        if (!available(plan)) return shortLabel;
+        String value = shortLabel + "  "
+            + ticks(plan.parallelTicks() + (processing == null ? 0 : processing.duration()));
         return Scada.width(value) <= 60 ? value : shortLabel;
     }
 
@@ -134,6 +156,10 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         if (!open()) return;
         drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
+        if (stages) {
+            stages();
+            return;
+        }
         text(tr("title"), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         FabricationPlan proposal = preview();
@@ -157,6 +183,41 @@ final class BatchTimeView extends ParentWidget<BatchTimeView> {
             else text(tr("minimum") + " " + ticks(Math.max(order.lanes[0].ticks, order.lanes[1].ticks)), 8, 177, WARN);
         }
         text(tr("exclude"), 8, 193, MUTED);
+    }
+
+    private void stages() {
+        text(tr("chain"), 8, 9, TEXT);
+        drawRect(8, 25, 292, 1, RULE);
+        stage(29, tr("prepare"), production, processing);
+        stage(29 + FabricationUI.ROW_HEIGHT, tr("process"), processing, production);
+        text(tr("total"), 8, 155, TEXT);
+        alignRight(ticks(production.through(processing)), 176, 155, ACTION);
+        alignRight((production.energy() + processing.energy()) + " EU", 298, 155, TEXT);
+        text(tr("parallel"), 8, 170, MUTED);
+        text(tr("wait"), 8, 182, MUTED);
+        text(tr("confirm"), 8, 196, INCOMING);
+    }
+
+    private void stage(int y, String title, StageWork work, StageWork other) {
+        long time = work.duration(), longest = Math.max(time, other.duration());
+        boolean tie = time == other.duration();
+        int color = tie ? GOOD : time == longest ? WARN : INCOMING;
+        text(title, 9, y + 3, TEXT);
+        alignRight(ticks(time), 191, y + 3, TEXT);
+        drawRect(9, y + 15, 182, 4, RULE);
+        drawRect(9, y + 15, (int) Math.max(1, 182 * time / longest), 4, color);
+        machine("press", work.bends, work.press(), y + 25);
+        machine("mill", work.draws, work.mill(), y + 40);
+        drawRect(199, y, 101, 54, SURFACE);
+        text(tr(tie ? "tie" : time == longest ? "longer" : "shorter"), 204, y + 7, color);
+        text(tr("cost"), 204, y + 22, MUTED);
+        alignRight(Long.toString(work.energy()), 295, y + 38, TEXT);
+        drawRect(8, y + 56, 292, 1, RULE);
+    }
+
+    private static void machine(String key, int cycles, long work, int y) {
+        text(I18n.format("gtie.batch." + key), 9, y, MUTED);
+        alignRight(cycles == 0 ? tr("idle") : cycles + " × " + ticks(work / cycles), 191, y, TEXT);
     }
 
     private void row(FabricationPlan shown, int index) {
