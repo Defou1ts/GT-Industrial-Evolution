@@ -466,6 +466,15 @@ Select **EU reserve** for the [number of complete cycles and items](images/m1bj-
 
 The estimate assumes continuous operation, no other drain and room for the products. It excludes incoming power and retries. It never reserves EU or changes the load. **Back** returns to the same quantities. Confirm loading separately when ready. Use matching builds.
 
+### Loading a batch on stored energy
+
+Use the [two HV squares](#refilling-a-shared-material) in one chunk. Put two steel ingots and four copper ingots in separate stacks in A, one steel plate in C and no products in buffer A. With the LV Configuration Tool in normal mode and no selected controller or preset, right-click the center of lid A.
+
+- **By cycles** opens the [manual editor](images/m1bk-start.png). Choose **Fit to charge** to [review a smaller batch](images/m1bk-fit.png). With 5,376 EU in the Bender and 8,895 EU in the Wiremill you can make one plate and six wires. The bars compare the proposed output with the requested batch. **Back** keeps your edits. Only **Load on stored EU** moves the four ingots. One of each remains in A.
+- **For stock targets**, stay on the first screen. Enter three plates and seven wires. Choose **Review load**, [EU reserve](images/m1bl-review.png) and **Fit to charge**. Check the [projected stock](images/m1bl-part.png) including the plate already in C. Confirm the four ingots. Wait for both products to arrive and keep them in place. With 5,376 and 4,096 EU available, reopen A in the same session and [approve the two remaining ingots](images/m1bl-rest.png). The last drawing cycle produces two wires, so the result is three plates and eight wires. Collection is separate.
+
+Each active machine needs enough charge for at least one cycle. If the [charge drops](images/m1bk-drop.png), restore power or go back and recalculate. The quantities on screen stay fixed. The usual load still works with incoming cable power. A partial load never queues the rest. Use matching builds.
+
 ### Checking cycle output and stored energy
 
 Open the [section monitor](#monitoring-a-working-hv-section) with the LV Configuration Tool while a machine is working. The machine view works with just one HV square. You do not need a previous order or a second chest to inspect a cycle.

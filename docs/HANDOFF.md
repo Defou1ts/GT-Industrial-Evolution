@@ -1517,16 +1517,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1bi and M1bj · 22 December 2026 UTC
 
 - [Both complete](qa.md#d00-m1bi-and-m1bj-hv-batch-power) under #15. M1bi (2398d77) shows the [charge shortage](images/m1bi-short.png) before approval. M1bj (51faebd) estimates [whole cycles and products](images/m1bj-limited.png). The Wiremill stopped at six wires with 4,095 EU left. One more EU and another GT check finished eight. Four repeat actions including two confirmations on both builds.
-- 51faebd passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 81 tests and both JAR inspections. Match builds for the new read-only sample. No save changes. Push and PR CI pending for the new head.
+- 51faebd passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 81 tests and both JAR inspections. Match builds for the new read-only sample. No save changes. Five of six checks passed on 40f88fe. [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51050839671) timed out fetching the Thaumcraft 1.7.10-4.2.3.5 POM from gregtech.overminddl1.com. [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51050852019) passed.
+
+## M1bk and M1bl · 22 December 2026 UTC
+
+- [Both complete](qa.md#d00-m1bk-and-m1bl-hv-loads-on-stored-energy) under #15. M1bk (0cc04cc) took two actions instead of five from the same editor for one plate and six wires. M1bl (fd938e3) retained both targets through [partial delivery](images/m1bl-part.png). A second approval covered [only the remainder](images/m1bl-rest.png). No automatic load. The normal repeat still took four actions including two confirmations.
+- d6bbcca passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 82 tests and both JAR inspections. Match builds for commands 12–14. No save changes. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1bi-and-m1bj-hv-batch-power) at 11:53 UTC on 51faebd. Both reduced RU Survival layouts passed with test supplies and EU. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated logged 127 passes with a fake owner. Restores matched 516 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1bk-and-m1bl-hv-loads-on-stored-energy) at 12:59 UTC on d6bbcca. Both reduced RU Survival layouts passed with test supplies and EU. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on fd938e3 logged 129 passes with a fake owner. Restores matched 495 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI. Resume [S4](development-roadmap-2.0.md) on an authorized full client with a verified backup, sourced materials and power. Otherwise take M1bk under #15. Let the player adjust a manual batch to whole cycles covered by current charge, then review the changed quantities before explicit approval. Preserve the original goals and never silently drop a lane. Latest copy has nine steel plates in slot 9, one copper plate in slot 10 and 63 wires in slot 6. Account for stack overflow on pickup and check scratch space before staging.
+Check both CI events. Resume [S4](development-roadmap-2.0.md) on an authorized full client with a verified backup, sourced materials and power. Otherwise take M1bm under #15. Offer one explicit pickup for both deliveries of a split order in the same session. Exclude earlier stock and reject an ambiguous or changed receipt. The latest copy has ten steel plates in slot 9, one copper plate in slot 10 and 64 plus seven wires in slots 6 and 11. Check inventory and scratch space before staging.
 
 ## Batched QA queue
 
