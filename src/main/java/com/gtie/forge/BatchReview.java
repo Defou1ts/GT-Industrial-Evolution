@@ -201,7 +201,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
     // One balance and two physical consumers, with a separate product card for each machine.
     static void split(MaterialList list, int batches, int y) {
         int bend = list.quantity(0) * batches, wire = list.quantity(1) * batches;
-        text(tr("split"), 9, y + 3, TEXT);
+        text(tr("sharedFeed"), 9, y + 3, TEXT);
         drawRect(9, y + 15, 182, 4, RULE);
         if (batches > 0) {
             int width = 181 * bend / (bend + wire);
