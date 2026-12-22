@@ -2,6 +2,9 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1ax lets you take a mixed batch first and [return with ingredients](docs/images/m1ax-deposit.png) in the same session. The bill shows what to move and what to fetch for each product.
+- M1aw lets you [collect both products and replace a depleted ingredient](docs/forge-integration.md#replacing-a-depleted-material) in its original HV inlet slot. Machine loading still requires separate approval.
+
 - M1av credits steel and copper independently when [both inputs remain](docs/images/m1av-exchange.png). An extra steel ingot never covers a copper shortage.
 - M1au lets you [collect a finished HV batch and top up the existing shared stack](docs/forge-integration.md#collecting-a-batch-with-materials-still-in-a). Review the amount taken from your bag and approve the machine load separately.
 

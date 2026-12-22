@@ -1482,16 +1482,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1au and M1av · 22 December 2026 UTC
 
 - [M1au and M1av](qa.md#d00-m1au-and-m1av-inlet-reserves) completed under #15. M1au (657637c) tops up a shared stack while collecting both products. [Matched repeat](images/m1au-exchange.png) went from ten actions to four, still two approvals. M1av (2031fda) credits [two distinct materials](images/m1av-exchange.png) independently. Loading requires a fresh approval.
-- Both builds passed JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 78 tests and both JAR inspections. Match builds for the extended opening payload. Save format unchanged. Push and PR CI pending for the new head.
+- Both builds passed JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 78 tests and both JAR inspections. Match builds for the extended opening payload. Save format unchanged. All six workflows passed on 86fe628, including [Forge push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50976542645) and [Forge PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50976547189).
+
+## M1aw and M1ax · 22 December 2026 UTC
+
+- [Both complete](qa.md#d00-m1aw-and-m1ax-depleted-inputs) under #15. M1aw (9abd501) [replaces the depleted feed](images/m1aw-exchange.png) when taking a mixed batch. Matched repeat 11 → 4 actions, 1 → 2 approvals. M1ax (0312831) supports [returning with the missing ingredients](images/m1ax-deposit.png) after withdrawal. Loading remains separate.
+- Combined build passed Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 78 tests and both JAR inspections. Match builds for the opening data. Save format unchanged. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Latest trials](qa.md#d00-m1au-and-m1av-inlet-reserves) at 04:56 UTC on 2031fda. Reduced RU Survival repeated copper and steel/copper orders with supplied materials and EU. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 passed 110 checks with a fake owner, including rollback and replay. Restores matched 488 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest trials](qa.md#d00-m1aw-and-m1ax-depleted-inputs) at 06:01 UTC on 0312831. Reduced RU Survival with supplied inputs and EU verified both repeats. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 logged 116 passes with a fake owner. Restores matched 475 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup, sourced materials and power. Otherwise take M1aw under #15. When one of two distinct ingredients has run out, let the owner collect the pair and supply the missing material without losing the existing one-product repeat or manual controls. Verify denied writes, rollback and a new load approval. Keep [Industrial SCADA](ui-design-system-1.0.md). Check free space before staging. The latest client save retains two steel plates in slot 9, a copper plate in slot 10 and eleven wires in slot 6.
+Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and power. Otherwise take M1ay under #15. Opening A while the machines are busy should show which machine is working or blocked, actual progress and what to do next. Use a read-only [Industrial SCADA](ui-design-system-1.0.md) view, recheck access, never force chunks and preserve existing order controls. Test with one lane stalled and one running. Latest client copy retains three steel plates in slot 9, a copper plate in slot 10 and fifteen wires in slot 6.
 
 ## Batched QA queue
 

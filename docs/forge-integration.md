@@ -436,7 +436,17 @@ Use [sections A and C](#refilling-a-shared-material) in the same chunk. Keep the
 - **Shared input.** Carry two copper ingots. [Take 5 and deposit 2](images/m1au-exchange.png) puts the new plate and four wires in your inventory. The two ingots join the one left in A. If you [lack one ingot](images/m1au-short.png), choose **Keep surplus**. [Take 4 and deposit 1](images/m1au-exact.png) leaves one wire in the buffer.
 - **Separate inputs.** Carry one copper ingot. The [two rows](images/m1av-exchange.png) show the reserves for the press and the wiremill. Take five products and add just that ingot. Alternatively, **Keep surplus** leaves one wire and [the existing inputs suffice](images/m1av-covered.png). Choose **Take only** to leave A untouched.
 
-Changing the preview moves nothing. Choose **Edit** for different targets. After a withdrawal, reopen A, check the new quantities and EU, then approve loading separately. If the stock changes, reopen for a fresh offer. The exchange needs one shared stack or both distinct matching stacks, with no other items in A. If only one of two different ingredients remains, use the ordinary buffer and supply the missing material manually. Use matching client and server builds.
+Changing the preview moves nothing. Choose **Edit** for different targets. After a withdrawal, reopen A, check the new quantities and EU, then approve loading separately. If the stock changes, reopen for a fresh offer. Keep unrelated items out of A. If one ingredient has run out, [refill it in the original slot](#replacing-a-depleted-material). Use matching client and server builds.
+
+### Replacing a depleted material
+
+Use [HV sections A and C](#producing-the-missing-ingredients-of-a-saved-hv-pair) in one chunk, with only one route from buffer A to inlet C. Keep the space below buffer A clear. Set the Bender and Wiremill selectors to 1 and 1 at A, 2 and 1 at C. Stay in the same play session. Use the LV Configuration Tool without a saved pair or controller selection. For two steel plates and three single copper wires, leave a steel plate in C. Use separate stacks in A. Set the targets, review, approve and wait for the new plate and four wires in buffer A.
+
+- **Collect and refill.** Start with two steel and two copper ingots in A. One steel ingot remains. Carry two copper ingots and right-click the center of lid A. Check the two reserves, then [take five and add two](images/m1aw-exchange.png). The copper goes back into its original empty slot. **Keep surplus** leaves a wire in the buffer and needs one less copper ingot. If the remaining stack supports a new pair, **Edit** still leads to its regular controls.
+- **Refill later.** Start with one steel and three copper ingots instead. One copper ingot remains. [Collect the products](images/m1ax-pickup.png) without restocking. Reopen A. The left side shows each product shortage. The right side lists how many ingots to move, how many are already in A and how many to fetch. With only one copper in your bag, [fetch one steel](images/m1ax-short.png). Reopen A and [deposit one of each](images/m1ax-deposit.png). The original copper stays in place.
+- **Start separately.** Reopen A to check the costs and confirm machine loading. If only one product is short and the remaining feed covers it, the single-machine review takes precedence.
+
+The reminder uses the last approved order in this session. Leave the surviving stack in its original slot and keep unrelated items out of A. If you move it, put it back or supply the inputs manually. Changing a preview never moves materials.
 
 ### Reusing a pair of HV recipes
 
