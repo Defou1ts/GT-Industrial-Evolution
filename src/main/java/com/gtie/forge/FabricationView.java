@@ -264,22 +264,62 @@ final class FabricationView {
         panel.background(new Rectangle().color(CANVAS));
         class Monitor extends Widget<Monitor> {
 
+            boolean goals;
+
+            boolean available() {
+                SectionStatus.Snapshot snapshot = status.current();
+                return snapshot != null && snapshot.totals != null;
+            }
+
             @Override
             public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
                 SectionStatus.Snapshot snapshot = status.current();
-                text(caption("gtie.line.title"), 8, 9, TEXT);
+                text(caption(goals ? "gtie.line.goals" : "gtie.line.title"), 8, 9, TEXT);
                 if (snapshot == null) {
                     text(caption("gtie.line.unknown"), 8, 38, WARN);
                     return;
                 }
                 alignRight(caption("gtie.line.live"), 281, 9, GOOD);
+                if (goals) {
+                    targets(snapshot.totals);
+                    return;
+                }
                 row(snapshot.press, "press", 27);
                 row(snapshot.mill, "mill", 95);
                 text(
-                    caption(snapshot.idle() ? "gtie.line.again" : "gtie.line.readOnly"),
+                    caption(
+                        snapshot.totals == null ? "gtie.line.noOrder"
+                            : snapshot.idle() ? "gtie.line.again" : "gtie.line.readOnly"),
                     8,
                     167,
                     snapshot.idle() ? GOOD : MUTED);
+            }
+
+            private void targets(SectionStatus.Totals totals) {
+                if (totals == null) {
+                    text(caption("gtie.line.lost"), 8, 38, WARN);
+                    text(caption("gtie.line.reconnect"), 8, 54, TEXT);
+                    return;
+                }
+                SupplyPlan stock = totals.stock;
+                for (int i = 0; i < 2; i++) {
+                    int y = 27 + i * FabricationUI.ROW_HEIGHT;
+                    int count = stock.held[i] + stock.buffered[i], goal = stock.required[i];
+                    int missing = stock.missing(i);
+                    BatchReview.stockLine(totals.products[i], i, y, stock);
+                    text(caption(i == 0 ? "gtie.batch.press" : "gtie.batch.mill"), 9, y + 40, MUTED);
+                    drawRect(199, y, 101, 54, SURFACE);
+                    String label = missing > 0 ? caption("gtie.batch.short", missing)
+                        : count > goal ? caption("gtie.line.extra", count - goal) : caption("gtie.batch.enough");
+                    alignRight(label, 295, y + 20, missing > 0 ? WARN : GOOD);
+                    drawRect(8, y + 56, 292, 1, RULE);
+                }
+                text(
+                    caption("gtie.batch.source", stock.destination.x, stock.destination.y, stock.destination.z),
+                    8,
+                    151,
+                    MUTED);
+                text(caption("gtie.line.physical"), 8, 167, INCOMING);
             }
 
             private void row(SectionStatus.Row row, String name, int y) {
@@ -306,11 +346,9 @@ final class FabricationView {
                 long value = row.startEU > 0 ? row.stored : row.progress;
                 int limit = row.startEU > 0 ? row.startEU : row.duration;
                 if (limit > 0) {
-                    text(
-                        value + " / " + limit + (row.startEU > 0 ? " EU" : " " + caption("gtie.line.ticks")),
-                        9,
-                        y + 18,
-                        TEXT);
+                    String counts = value + " / " + limit;
+                    String label = counts + (row.startEU > 0 ? " EU" : " " + caption("gtie.line.ticks"));
+                    text(Scada.width(label) <= 151 ? label : counts, 9, y + 18, TEXT);
                     drawRect(9, y + 32, 151, 4, RULE);
                     drawRect(9, y + 32, (int) (151L * value / limit), 4, color);
                 }
@@ -323,12 +361,36 @@ final class FabricationView {
                 text(caption(key + ".hint"), 9, y + 47, TEXT);
             }
         }
-        panel.child(new Monitor().size(308, 180));
-        panel.child(button(() -> caption("gtie.line.close"), () -> true, () -> true, () -> {
-            panel.closeIfOpen();
-            return true;
-        }).pos(8, 184)
-            .size(292, 21));
+        Monitor monitor = new Monitor();
+        panel.child(monitor.size(308, 180));
+        for (int i = 0; i < 2; i++) {
+            int row = i;
+            panel.child(
+                new Widget<>().pos(8, 27 + i * FabricationUI.ROW_HEIGHT)
+                    .size(292, 54)
+                    .setEnabledIf(widget -> monitor.goals && monitor.available())
+                    .tooltipDynamic(t -> {
+                        SectionStatus.Snapshot snapshot = status.current();
+                        if (snapshot != null && snapshot.totals != null)
+                            t.addLine(IKey.str(BatchReview.name(snapshot.totals.products[row])));
+                    }));
+        }
+        panel.child(
+            button(() -> caption("gtie.line.close"), () -> true, () -> !monitor.goals && !monitor.available(), () -> {
+                panel.closeIfOpen();
+                return true;
+            }).pos(8, 184)
+                .size(143, 21));
+        panel.child(
+            button(
+                () -> caption(monitor.goals ? "gtie.line.machines" : "gtie.line.goals"),
+                () -> monitor.goals || monitor.available(),
+                () -> true,
+                () -> {
+                    monitor.goals = !monitor.goals;
+                    return true;
+                }).pos(157, 184)
+                    .size(143, 21));
         panel.child(ButtonWidget.panelCloseButton());
     }
 

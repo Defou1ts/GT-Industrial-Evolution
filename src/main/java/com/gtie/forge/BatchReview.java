@@ -162,16 +162,21 @@ final class BatchReview extends ParentWidget<BatchReview> {
         }
     }
 
-    private static void supplyLine(ItemStack product, int i, int y, Lane lane, SupplyPlan supply, MaterialList list,
-        BatchPickup pickup) {
+    static void stockLine(ItemStack product, int i, int y, SupplyPlan supply) {
         int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
-        int missing = supply.missing(i);
         String amounts = stock + " / " + need;
         text(fit(name(product), 177 - Scada.width(amounts)), 9, y + 3, TEXT);
         alignRight(amounts, 191, y + 3, TEXT);
         drawRect(9, y + 15, 182, 4, RULE);
         drawRect(9, y + 15, 182 * Math.min(stock, need) / need, 4, ACTION);
         text(tr("stock", supply.buffered[i], supply.held[i]), 9, y + 24, MUTED);
+    }
+
+    private static void supplyLine(ItemStack product, int i, int y, Lane lane, SupplyPlan supply, MaterialList list,
+        BatchPickup pickup) {
+        int stock = supply.held[i] + supply.buffered[i], need = supply.required[i];
+        int missing = supply.missing(i);
+        stockLine(product, i, y, supply);
         if (pickup != null) {
             int taken = pickup.counts[i];
             String status = stock > need ? tr("excess", stock - need) : tr("enough");

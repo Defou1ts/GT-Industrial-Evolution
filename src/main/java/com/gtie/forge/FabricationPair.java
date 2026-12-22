@@ -510,7 +510,21 @@ final class FabricationPair {
         if (!section() || single >= 0 || !valid(viewer)) return null;
         SectionStatus.Row press = SectionStatus.Row.sample(hosts[0], machines[0]);
         SectionStatus.Row mill = SectionStatus.Row.sample(hosts[1], machines[1]);
-        return press == null || mill == null ? null : new SectionStatus.Snapshot(press, mill);
+        return press == null || mill == null ? null : new SectionStatus.Snapshot(press, mill, lastStock());
+    }
+
+    private SectionStatus.Totals lastStock() {
+        LastTotals last = RECENT.get(owner);
+        if (last == null || !last.station.matches(this)) return null;
+        BaseMetaTileEntity host = outlet.host;
+        BufferRoute route = BufferRoute
+            .bind(owner, new Pos(pos.dimension, host.xCoord, host.yCoord, host.zCoord), host);
+        if (!last.matches(this, route)) return null;
+        ItemStack bend = last.bend.forecast, wire = last.wire.forecast;
+        SupplyPlan stock = route.materials(bend, wire);
+        if (stock == null) return null;
+        System.arraycopy(last.goals, 0, stock.required, 0, 2);
+        return new SectionStatus.Totals(pos, stock, bend, wire);
     }
 
     boolean outputsTo(TileEntity tile) {

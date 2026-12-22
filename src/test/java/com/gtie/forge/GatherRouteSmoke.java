@@ -1342,7 +1342,7 @@ final class GatherRouteSmoke {
                 "retry and running");
             live.write(buf);
             int size = buf.writerIndex();
-            SectionStatus.Snapshot copy = SectionStatus.Snapshot.read(buf);
+            SectionStatus.Snapshot copy = SectionStatus.Snapshot.read(buf, owner.dimension);
             require(
                 copy.press.duration == 14 && copy.mill.duration == 25
                     && copy.mill.progress == 7
@@ -1350,14 +1350,14 @@ final class GatherRouteSmoke {
                     && !buf.isReadable(),
                 "live wire format");
             buf.setIndex(0, size - 1);
-            require(SectionStatus.Snapshot.read(buf) == null, "truncated reading");
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "truncated reading");
             buf.setIndex(0, size);
             buf.setInt(1, -1);
-            require(SectionStatus.Snapshot.read(buf) == null, "negative tick display");
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "negative tick display");
             buf.clear();
             live.write(buf);
             buf.setByte(0, 255);
-            require(SectionStatus.Snapshot.read(buf) == null, "unknown state");
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "unknown state");
             bend.mProgresstime = 2;
             require(pair.status(owner).press.state == SectionStatus.State.RUNNING, "progress resumed");
             plateMachine.setOwnerUuid(UUID.randomUUID());
@@ -1898,6 +1898,54 @@ final class GatherRouteSmoke {
         }
     }
 
+    private void checkLiveStock(Pos pos, TileEntityChest chest, ItemStack plate, ItemStack wires, PacketBuffer buf) {
+        FabricationPair source = FabricationPair.bind(owner, pos, chest);
+        SectionStatus.Snapshot active = source.status(owner);
+        require(
+            !active.idle() && active.totals.stock.missing(0) == 1 && active.totals.stock.missing(1) == 3,
+            "loaded inputs are not held products");
+        try {
+            north.setInventorySlotContents(5, GTUtility.copyAmount(2, wires));
+            SectionStatus.Snapshot partial = source.status(owner);
+            require(partial.totals.stock.missing(1) == 1, "partly filled buffer");
+            buf.clear();
+            partial.write(buf);
+            int size = buf.writerIndex();
+            SectionStatus.Snapshot decoded = SectionStatus.Snapshot.read(buf, owner.dimension);
+            require(
+                decoded.totals.stock.same(partial.totals.stock) && decoded.totals.products[0].isItemEqual(plate)
+                    && decoded.totals.products[1].isItemEqual(wires),
+                "live targets and products");
+            buf.setIndex(0, size - 1);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "cut off totals");
+            buf.setIndex(0, size);
+            buf.setShort(size - 3, 65535);
+            require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "oversized buffer");
+            bender.setOwnerUuid(UUID.randomUUID());
+            SectionStatus.Snapshot denied = source.status(owner);
+            require(denied != null && denied.totals == null, "hide remote stock on denial");
+            bender.setOwnerUuid(owner.getUniqueID());
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));
+            north.setInventorySlotContents(5, GTUtility.copyAmount(4, wires));
+            SupplyPlan result = source.status(owner).totals.stock;
+            require(
+                result.missing(0) == 0 && result.missing(1) == 0
+                    && result.held[0] == 1
+                    && result.buffered[0] == 1
+                    && result.buffered[1] == 4
+                    && result.required[1] == 3
+                    && count(inlet, null) == 1
+                    && count(north, null) == 5,
+                "actual stock and extra wire, no transfer");
+        } finally {
+            bender.setOwnerUuid(owner.getUniqueID());
+            north.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(5, null);
+            buf.clear();
+        }
+        System.out.println("GTIE PASS: M1az live targets, partial, denied, restored, surplus and no movement");
+    }
+
     private void checkDepleted(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
         ItemStack copper, ItemStack wires, int left, boolean later) {
         ItemStack steel = FabricationSmoke.input(0), plate = FabricationSmoke.output(0);
@@ -1920,6 +1968,7 @@ final class GatherRouteSmoke {
                     && count(chest, steel) == 1 - addSteel
                     && chest.getStackInSlot(empty) == null,
                 "one feed exhausted");
+            if (!later && left == 0) checkLiveStock(pos, chest, plate, wires, buf);
             bend.setInventorySlotContents(bend.getInputSlot(), null);
             draw.setInventorySlotContents(draw.getInputSlot(), null);
             north.setInventorySlotContents(0, GTUtility.copyAmount(1, plate));

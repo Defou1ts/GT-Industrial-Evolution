@@ -5,6 +5,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
 
 import com.cleanroommc.modularui.value.sync.SyncHandler;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.domain.IndustrialNetwork.Reading;
 
 import cpw.mods.fml.relauncher.Side;
@@ -118,12 +119,57 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         }
     }
 
+    /** Latest approved targets and physical stock, with no credit for inputs or work in progress. */
+    static final class Totals {
+
+        final Pos inlet;
+        final SupplyPlan stock;
+        final ItemStack[] products;
+
+        Totals(Pos inlet, SupplyPlan stock, ItemStack bend, ItemStack wire) {
+            this.inlet = inlet;
+            this.stock = stock;
+            products = new ItemStack[] { bend, wire };
+        }
+
+        private void write(PacketBuffer buf) {
+            buf.writeInt(inlet.x)
+                .writeInt(inlet.y)
+                .writeInt(inlet.z);
+            for (int i = 0; i < 2; i++) {
+                PatternPage.writeStack(buf, products[i]);
+                buf.writeByte(stock.required[i]);
+            }
+            stock.writeStock(buf);
+        }
+
+        private static Totals read(PacketBuffer buf, int dimension) {
+            Pos inlet = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
+            ItemStack bend = PatternPage.readStack(buf);
+            int plates = buf.readUnsignedByte();
+            ItemStack wire = PatternPage.readStack(buf);
+            int wires = buf.readUnsignedByte();
+            if (!BendingRecipe.plain(bend) || !BendingRecipe.plain(wire)
+                || plates < 1
+                || plates > 64
+                || wires < 1
+                || wires > 64) return null;
+            SupplyPlan stock = SupplyPlan.readStock(buf, inlet, bend, wire);
+            if (stock == null) return null;
+            stock.required[0] = plates;
+            stock.required[1] = wires;
+            return new Totals(inlet, stock, bend, wire);
+        }
+    }
+
     static final class Snapshot {
 
         final Row press, mill;
+        final Totals totals;
         private final long received = System.nanoTime();
 
-        Snapshot(Row press, Row mill) {
+        Snapshot(Row press, Row mill, Totals totals) {
+            this.totals = totals;
             this.press = press;
             this.mill = mill;
         }
@@ -135,13 +181,25 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         void write(PacketBuffer buf) {
             press.write(buf);
             mill.write(buf);
+            buf.writeBoolean(totals != null);
+            if (totals != null) totals.write(buf);
         }
 
-        static Snapshot read(PacketBuffer buf) {
-            if (buf.readableBytes() != 46) return null;
-            Row press = Row.read(buf);
-            Row mill = Row.read(buf);
-            return press == null || mill == null ? null : new Snapshot(press, mill);
+        static Snapshot read(PacketBuffer buf, int dimension) {
+            // Two 23-byte rows, presence flag and optional positions, products and quantities.
+            if (buf.readableBytes() != 47 && buf.readableBytes() != 89) return null;
+            try {
+                Row press = Row.read(buf);
+                Row mill = Row.read(buf);
+                if (press == null || mill == null) return null;
+                int flag = buf.readUnsignedByte();
+                if (flag == 0 && !buf.isReadable()) return new Snapshot(press, mill, null);
+                if (flag != 1 || buf.readableBytes() != 42) return null;
+                Totals totals = Totals.read(buf, dimension);
+                return totals == null || buf.isReadable() ? null : new Snapshot(press, mill, totals);
+            } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) {
+                return null;
+            }
         }
     }
 
@@ -170,7 +228,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
     @Override
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer buf) {
-        latest = id == 1 ? Snapshot.read(buf) : null;
+        latest = id == 1 ? Snapshot.read(buf, getSyncManager().getPlayer().dimension) : null;
     }
 
     Snapshot current() {
