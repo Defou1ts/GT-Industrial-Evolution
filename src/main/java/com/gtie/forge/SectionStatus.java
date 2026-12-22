@@ -36,9 +36,11 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         final ItemStack pending;
         // A finished output always takes precedence over a simultaneous new cycle.
         final SectionOutput delivery, route;
+        private static final int OUTPUT_PERIOD = 600;
+        private final int checkTicks;
 
         private Row(State state, int progress, int duration, long stored, int startEU, int input, int output, int rate,
-            ItemStack pending, SectionOutput route) {
+            ItemStack pending, SectionOutput route, int checkTicks) {
             this.state = state;
             this.progress = progress;
             this.duration = duration;
@@ -49,7 +51,18 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             this.rate = rate;
             this.pending = pending;
             this.route = route;
+            this.checkTicks = checkTicks;
             this.delivery = output == 0 ? SectionOutput.EMPTY : route;
+        }
+
+        // GT5 MTEBasicMachine.onPostTick also tries on completion, inventory change or blocked output.
+        // Only report the unconditional periodic check, never a promised time of receipt.
+        static int nextCheck(long timer) {
+            return OUTPUT_PERIOD - (int) (timer % OUTPUT_PERIOD);
+        }
+
+        int outputCheck(boolean conflict) {
+            return conflict ? 0 : checkTicks;
         }
 
         boolean preview() {
@@ -90,6 +103,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
             ItemStack product = duration > 0 ? machine.mOutputItems[0] : null;
             ItemStack pending = BendingRecipe.plain(product) ? product.copy() : null;
             int rate = duration > 0 && machine.mEUt > 0 && machine.mEUt <= 512 ? machine.mEUt : 0;
+            SectionOutput route = outlet.inspect(machine, inlet, pending);
+            boolean waiting = output > 0 && route.path == SectionOutput.Path.OPEN;
             Row row = new Row(
                 state,
                 Math.max(0, machine.mProgresstime),
@@ -100,7 +115,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 output,
                 rate,
                 pending,
-                outlet.inspect(machine, inlet, pending));
+                route,
+                waiting ? nextCheck(host.getTimer()) : 0);
             return row.valid() ? row : null;
         }
 
@@ -126,6 +142,9 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 || output < 0
                 || output > 64) return false;
             if (!route.valid(routeCount())) return false;
+            if (delivery.path == SectionOutput.Path.OPEN) {
+                if (checkTicks < 1 || checkTicks > OUTPUT_PERIOD) return false;
+            } else if (checkTicks != 0) return false;
             if (rate < 0 || rate > 512 || (pending != null && !BendingRecipe.plain(pending))) return false;
             if (duration == 0 && (rate != 0 || pending != null)) return false;
             if (state != State.CHARGE && startEU != 0) return false;
@@ -151,6 +170,7 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 .writeShort(rate);
             PatternPage.writeStack(buf, pending);
             route.write(buf, preview());
+            buf.writeShort(checkTicks);
         }
 
         private static Row read(PacketBuffer buf) {
@@ -172,7 +192,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
                 output,
                 rate,
                 pending,
-                route);
+                route,
+                buf.readUnsignedShort());
             return row.valid() ? row : null;
         }
     }
@@ -259,8 +280,8 @@ final class SectionStatus extends SyncHandler<SectionStatus> {
         }
 
         static Snapshot read(PacketBuffer buf, int dimension) {
-            // Two rows of 29–41 bytes, one flags byte and 42 optional bytes for the last order.
-            if (buf.readableBytes() < 59 || buf.readableBytes() > 125) return null;
+            // Two rows of 31–43 bytes, one flags byte and 42 optional bytes for the last order.
+            if (buf.readableBytes() < 63 || buf.readableBytes() > 129) return null;
             try {
                 Row press = Row.read(buf);
                 Row mill = Row.read(buf);

@@ -349,8 +349,12 @@ final class FabricationView {
                 if (page == MonitorPage.OUTPUT) {
                     delivery(snapshot.press, "press", 27, snapshot.conflict);
                     delivery(snapshot.mill, "mill", 95, snapshot.conflict);
+                    boolean scheduled = snapshot.press.outputCheck(snapshot.conflict) > 0
+                        || snapshot.mill.outputCheck(snapshot.conflict) > 0;
                     text(
-                        caption(snapshot.conflict ? "gtie.line.capacity.clear" : "gtie.line.dispatch.scope"),
+                        caption(
+                            snapshot.conflict ? "gtie.line.capacity.clear"
+                                : scheduled ? "gtie.line.early" : "gtie.line.dispatch.scope"),
                         8,
                         167,
                         snapshot.conflict ? WARN : MUTED);
@@ -399,6 +403,8 @@ final class FabricationView {
                 drawRect(9, y + 34, 181, 4, RULE);
                 if (known) drawRect(9, y + 34, 181 * delivery.fits / row.routeCount(), 4, color);
                 text(caption(conflict ? "gtie.line.capacity.hint" : key + ".hint"), 9, y + 47, TEXT);
+                int ticks = row.outputCheck(conflict);
+                if (ticks > 0) alignRight(Integer.toString(ticks), 295, y + 47, INCOMING);
             }
 
             private void reserve(SectionStatus.Row row, String machine, int y) {

@@ -1465,7 +1465,10 @@ final class GatherRouteSmoke {
                 north.setInventorySlotContents(i, i == 8 ? null : new ItemStack(Blocks.stone, 64));
             SectionStatus.Snapshot shared = pair.status(owner);
             require(
-                shared.conflict && shared.press.delivery.fits == 4 && shared.mill.delivery.fits == 2,
+                shared.conflict && shared.press.delivery.fits == 4
+                    && shared.mill.delivery.fits == 2
+                    && shared.press.outputCheck(shared.conflict) == 0
+                    && shared.mill.outputCheck(shared.conflict) == 0,
                 "one shared slot");
             buf.clear();
             shared.write(buf);
@@ -1491,7 +1494,28 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(26, GTUtility.copyAmount(60, steel));
             require(!pair.status(owner).conflict, "one full merge frees the common slot");
             north.setInventorySlotContents(26, null);
-            require(!pair.status(owner).conflict, "two distinct empty slots");
+            SectionStatus.Snapshot free = pair.status(owner);
+            require(!free.conflict, "two distinct empty slots");
+            require(
+                SectionStatus.Row.nextCheck(599) == 1 && SectionStatus.Row.nextCheck(600) == 600
+                    && SectionStatus.Row.nextCheck(1202) == 598,
+                "GT check boundary");
+            buf.clear();
+            free.write(buf);
+            int bytes = buf.writerIndex();
+            SectionStatus.Snapshot timed = SectionStatus.Snapshot.read(buf, owner.dimension);
+            require(
+                timed != null && timed.press.outputCheck(timed.conflict) == 600 - plateMachine.getTimer() % 600
+                    && timed.mill.outputCheck(timed.conflict) == 600 - draw.getBaseMetaTileEntity()
+                        .getTimer() % 600
+                    && !buf.isReadable(),
+                "independent GT clocks");
+            // Mill countdown precedes the flags byte in this orderless reading.
+            for (int invalid : new int[] { 0, 601 }) {
+                buf.setIndex(0, bytes);
+                buf.setShort(bytes - 3, invalid);
+                require(SectionStatus.Snapshot.read(buf, owner.dimension) == null, "impossible GT check");
+            }
             draw.setInventorySlotContents(draw.getOutputSlot(), GTUtility.copyAmount(2, steel));
             north.setInventorySlotContents(8, GTUtility.copyAmount(61, steel));
             north.setInventorySlotContents(26, GTUtility.copyAmount(62, steel));
@@ -1518,6 +1542,7 @@ final class GatherRouteSmoke {
                     && early.checkRoute()
                     && early.press.preview()
                     && early.mill.preview()
+                    && early.press.outputCheck(false) == 0
                     && early.press.delivery.product == null
                     && early.mill.delivery.product == null,
                 "pending collision without credit");
@@ -1569,6 +1594,7 @@ final class GatherRouteSmoke {
             draw.setInventorySlotContents(draw.getOutputSlot(), null);
             for (int i = 0; i < original.length; i++) north.setInventorySlotContents(i, original[i]);
         }
+        System.out.println("GTIE PASS: M1bg periodic checks, both clocks, wrap, blocked and invalid readings");
         System.out.println("GTIE PASS: M1be shared HV buffer, independent slots, merges, packet and no movement");
     }
 
@@ -1606,6 +1632,7 @@ final class GatherRouteSmoke {
             require(
                 copy != null && copy.hasOutput()
                     && copy.press.delivery.path == SectionOutput.Path.PARTIAL
+                    && copy.press.outputCheck(false) == 0
                     && copy.press.delivery.fits == 2
                     && ItemStack.areItemStacksEqual(copy.press.delivery.product, finished)
                     && copy.press.pending == null
