@@ -1467,16 +1467,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ao and M1ap · 22 December 2026 UTC
 
 - [M1ao and M1ap](qa.md#d00-m1ao-and-m1ap-shared-material) complete under #15. M1ao (6f6822d) counts carried ingots once across plates and wire. M1ap (4f45f2e) tops up one existing stack in place. [Empty](images/m1ao-after.png) and [partial](images/m1ap-after.png) repeats each went from 6 actions to 5 including two approvals. Same GT output for 8,960 EU. No automatic load.
-- Checked together on 4f45f2e. JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 76 tests and both JARs passed. Opening tag 155 requires matching builds. No save format change. Push and PR CI pending for the new head.
+- Checked together on 4f45f2e. JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 76 tests and both JARs passed. Opening tag 155 requires matching builds. No save format change. All three push and three PR workflows passed for cd90b35, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50950215560) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/50950223589).
+
+## M1aq and M1ar · 22 December 2026 UTC
+
+- [M1aq and M1ar](qa.md#d00-m1aq-and-m1ar-batch-pickup) complete under #15. M1aq (6218536) collects the last two products from buffer A. [Full batch](images/m1aq-after.png) took 10 → 6 actions through acceptance of the next order. M1ar (8bb9c97) can [leave surplus](images/m1ar-after.png) for the next cycle. Same exact withdrawal took 12 → 7 actions. Both paths include three explicit approvals after the change.
+- Verified together on 8bb9c97. JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 77 tests and both JARs passed. Match builds for the new pickup commands. No save schema change. Push and PR CI pending for the new head.
 
 ## Owner readiness · 22 December 2026 UTC
 
-- **Partial.** [Last checks](qa.md#d00-m1ao-and-m1ap-shared-material) at 02:01 UTC on 4f45f2e. Full dedicated GTNH 2.9.0 + GTNL 0.2.7 logged 103 GTIE pass markers with a fake owner, including rights, stale supplies, replay and rollback. Four reduced RU client runs used supplied inputs and EU. Restores matched 508 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
-- **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. Isolated Prism still lacks an authorized Java Edition profile after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, physical links, power loss and readings, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
+- **Partial.** [Last checks](qa.md#d00-m1aq-and-m1ar-batch-pickup) at 03:01 UTC on 8bb9c97. Dedicated GTNH 2.9.0 + GTNL 0.2.7 logged 105 GTIE pass markers with a fake owner, including rights, rollback, replay and stock conservation. Four reduced RU client runs used supplied inputs and EU. Restores matched 485 server and 74 client files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java Edition profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client, login, sourced MV crafting, physical links, power loss and readings, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and power. Otherwise take M1aq under #15. Let the player collect the two finished products of an HV batch from the local output buffer into inventory on explicit review. Respect GT extraction rules, ownership, actual output, room, surplus and intervening transfers. Recheck and roll back on refusal. Compare against manual collection. Preserve [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
+Verify push and PR CI. Resume [S4](development-roadmap-2.0.md) with an authorized full session, verified backup and sourced materials and power. Otherwise take M1as under #15. Let the player exchange finished output for the next batch of carried raw materials in one reviewed transaction. Account for space freed by the exchange. Require fresh, separate approval for machine loading. Verify changed stock, permissions, rejection, rollback and repeat cost against separate pickup and refill. Preserve the new plate and three extra wires in the populated client backup. Check free space before staging. The last run used isolated RAM storage for builds and worlds due to low disk space. Preserve [Industrial SCADA](ui-design-system-1.0.md) and QA-001b.
 
 ## Batched QA queue
 

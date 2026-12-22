@@ -2,6 +2,8 @@
 
 ## D00 experiments outside the 0.1 release
 
+- M1ar adds **Keep surplus** to the [HV pickup review](docs/forge-integration.md#collecting-the-last-hv-batch). Take just the original shortages and leave rounded output for the next batch.
+- M1aq lets you [collect both finished products](docs/forge-integration.md#collecting-the-last-hv-batch) from the local HV buffer into inventory. One approval moves the reviewed amounts together. No machine starts.
 - M1ap lets you [refill a short shared stack](docs/forge-integration.md#refilling-a-shared-material) for the last two targets. Check the remainder, add only what is missing or return to editing.
 - M1ao adds a [combined materials list](docs/forge-integration.md#refilling-a-shared-material) for two products from one raw material. Check the split and put one exact stack into an empty HV inlet. Review and approve loading separately.
 - M1an lets you [deposit the exact materials](docs/forge-integration.md#checking-materials-at-an-empty-hv-inlet) from your inventory into A. Reopen the chest with the tool and approve the machine load separately.

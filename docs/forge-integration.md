@@ -401,6 +401,16 @@ Power the machines through GT. Enable automatic item output to each section's ow
 
 Use one plain matching stack for this refill. The planner never counts the same ingot twice. It cannot combine an oversized batch into one slot. If permissions, products, selectors, source stacks or the inlet change, reopen A and review the new figures. Match client and server builds.
 
+### Collecting the last HV batch
+
+Use the [two squares and LV Configuration Tool](#refilling-a-shared-material) above. Start with three copper ingots in A and one copper plate in C. Keep the tool in hand. Set totals of two plates and three single wires. Approve the load and wait for both machines to finish. Leave the inlet A empty.
+
+1. Right-click the center of the lid of A again. [Finished batch](images/m1aq-after.png) shows one new plate and four wires. The right column shows what will enter your inventory and what will remain in buffer A. The plate in C stays there.
+2. Choose **Take 5 items from buffer** for the complete batch, or select [Keep surplus](images/m1ar-after.png) and confirm four items to take one plate and three wires. Changing the selection moves nothing. **Take all** restores the full preview.
+3. For the next order, carry three copper ingots after taking everything, or two if one wire remains. Reopen A, approve the [material transfer](images/m1ar-deposit.png), then reopen and [approve the machine load](images/m1ar-review.png).
+
+The offer belongs to the last confirmed two-product stock order of this session. Both products must be present in the expected amounts. The tool checks the increase over the original stock. It cannot tell identical items apart. It leaves the original quantities untouched. Keep your cursor clear and allow extraction on the side toward C. If space is tight, try **Keep surplus** or free inventory space and reopen. If you have already moved part of the batch or changed the setup, use the normal GT buffer. No automatic pickup or reorder.
+
 ### Reusing a pair of HV recipes
 
 Use the [two-machine square](#d00-experimental-hv-section) and the LV Configuration Tool. M1k gives each player **one personal preset**. It records the inlet location, the two machine positions relative to the inlet, the recipes and the requested number of cycles. Saving at a different section replaces that one preset. No item or EU is stored in it.
