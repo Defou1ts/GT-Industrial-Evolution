@@ -124,6 +124,12 @@ final class PatternView extends Widget<PatternView> {
                             t.addLine(IKey.str(name(row.input)));
                             t.addLine(IKey.str(name(row.output)));
                             t.addLine(IKey.str(cost(row)));
+                            if (row.state == State.ALTERNATIVE) {
+                                t.addLine(IKey.str(existing(row)));
+                                ItemStack output = row.output.copy();
+                                output.stackSize = row.existingYield;
+                                t.addLine(IKey.str("→ " + name(output)));
+                            }
                         }
                         t.addLine(IKey.str(view.status(row)));
                     })
@@ -154,6 +160,19 @@ final class PatternView extends Widget<PatternView> {
 
     private static String cost(Row row) {
         return row.rate + " EU/t × " + row.ticks + " t = " + (long) row.rate * row.ticks + " EU";
+    }
+
+    private static String existing(Row row) {
+        return tr("me_input", name(row.existingInput));
+    }
+
+    private String comparisonHelp(String fallback) {
+        String help = fallback;
+        for (Row row : page.rows) {
+            if (row.state == State.AMBIGUOUS) return "fix_ambiguous";
+            if (row.state == State.ALTERNATIVE) help = "fix_alternative";
+        }
+        return help;
     }
 
     private String status(Row row) {
@@ -249,13 +268,20 @@ final class PatternView extends Widget<PatternView> {
             }
             text(fit(name(row.input), 168), 26, y + 3, TEXT);
             text(fit("→ " + name(row.output), 168), 26, y + 14, TEXT);
-            text(fit(cost(row), 168), 26, y + 25, INCOMING);
+            boolean compare = row.state == State.ALTERNATIVE;
+            text(fit(compare ? existing(row) : cost(row), 168), 26, y + 25, INCOMING);
             drawRect(199, y + 4, 1, 28, RULE);
-            text(page.toSecond(i) ? "B" : "A", 207, y + 7, ACTION);
-            text(fit(status(row), 89), 207, y + 21, tone);
+            String site = page.toSecond(i) ? "B" : "A";
+            if (row.state == State.CONFLICT || compare) {
+                String location = row.existingSlot < 0 ? tr("on_grid")
+                    : tr("location", row.existingSlot < 36 ? "A" : "B", row.existingSlot % 36 + 1);
+                text(fit(location, 89), 207, y + (compare ? 3 : 7), ACTION);
+            } else text(site, 207, y + 7, ACTION);
+            text(fit(status(row), 89), 207, y + (compare ? 14 : 21), tone);
+            if (compare) text(fit(tr("me_yield", row.existingYield), 89), 207, y + 25, INCOMING);
         }
         if (plates) {
-            String help = goals ? (ready() ? "target_help" : "fix_conflict") : "plate_help";
+            String help = goals ? comparisonHelp(ready() ? "target_help" : "fix_conflict") : "plate_help";
             for (Row row : page.rows) {
                 if (row.state == State.NO_INGOT) help = "fix_no_ingot";
                 if (row.state == State.MISSING) help = "fix_missing";
@@ -282,6 +308,6 @@ final class PatternView extends Widget<PatternView> {
             return;
         }
         boolean mixed = page.second != null && page.wiremill != page.secondWiremill;
-        text(fit(tr(mixed ? "mixed" : "help"), 292), 8, 181, MUTED);
+        text(fit(tr(comparisonHelp(mixed ? "mixed" : "help")), 292), 8, 181, MUTED);
     }
 }

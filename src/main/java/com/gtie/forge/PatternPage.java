@@ -16,7 +16,10 @@ final class PatternPage {
         FULL,
         MISSING,
         READY,
-        NO_INGOT
+        NO_INGOT,
+        ALTERNATIVE,
+        AMBIGUOUS,
+        REPEATED
     }
 
     static final class Row {
@@ -25,8 +28,20 @@ final class PatternPage {
         final int rate, ticks;
         final State state;
         final int slot;
+        final ItemStack existingInput;
+        final int existingYield;
+        // Read-only location, separate from the writable slot. 0..35 in A, 36..71 in paired B, -1 grid only.
+        final int existingSlot;
 
         Row(ItemStack input, ItemStack output, int rate, int ticks, State state, int slot) {
+            this(input, output, rate, ticks, state, slot, null, 0, -1);
+        }
+
+        private Row(ItemStack input, ItemStack output, int rate, int ticks, State state, int slot,
+            ItemStack existingInput, int existingYield, int existingSlot) {
+            this.existingSlot = existingSlot;
+            this.existingInput = existingInput;
+            this.existingYield = existingYield;
             this.input = input;
             this.output = output;
             this.rate = rate;
@@ -39,10 +54,27 @@ final class PatternPage {
             return new Row(input, output, rate, ticks, status, target);
         }
 
+        Row existing(ItemStack ingredient, int amount, int location) {
+            boolean same = ItemStack.areItemStacksEqual(input, ingredient) && amount == output.stackSize;
+            return new Row(
+                input,
+                output,
+                rate,
+                ticks,
+                same ? State.CONFLICT : State.ALTERNATIVE,
+                -1,
+                same ? null : ingredient,
+                same ? 0 : amount,
+                location);
+        }
+
         boolean same(Row other) {
             return state == other.state && slot == other.slot
                 && ticks == other.ticks
                 && rate == other.rate
+                && existingYield == other.existingYield
+                && existingSlot == other.existingSlot
+                && ItemStack.areItemStacksEqual(existingInput, other.existingInput)
                 && ItemStack.areItemStacksEqual(input, other.input)
                 && ItemStack.areItemStacksEqual(output, other.output);
         }
@@ -128,6 +160,11 @@ final class PatternPage {
                 .writeInt(row.ticks);
             writeStack(buf, row.input);
             writeStack(buf, row.output);
+            if (row.state == State.CONFLICT || row.state == State.ALTERNATIVE) buf.writeByte(row.existingSlot);
+            if (row.state == State.ALTERNATIVE) {
+                writeStack(buf, row.existingInput);
+                buf.writeByte(row.existingYield);
+            }
         }
     }
 
@@ -195,7 +232,20 @@ final class PatternPage {
                     for (int j = 0; j < i; j++)
                         if (page.toSecond(i) == page.toSecond(j) && page.rows[j].slot == slot) return null;
                 }
-                page.rows[i] = new Row(input, output, rate, ticks, state, slot);
+                Row row = new Row(input, output, rate, ticks, state, slot);
+                if (state == State.CONFLICT || state == State.ALTERNATIVE) {
+                    int location = buf.readByte();
+                    if (location < -1 || location >= (page.second == null ? 36 : 72)) return null;
+                    ItemStack ingredient = state == State.CONFLICT ? input : readStack(buf);
+                    int amount = state == State.CONFLICT ? output.stackSize : buf.readUnsignedByte();
+                    if (ingredient == null || ingredient.stackSize > ingredient.getMaxStackSize()
+                        || amount < 1
+                        || amount > 64
+                        || amount > output.getMaxStackSize()) return null;
+                    row = row.existing(ingredient, amount, location);
+                    if (row.state != state) return null;
+                }
+                page.rows[i] = row;
             }
             return left >= 0 && right >= 0 ? page : null;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {

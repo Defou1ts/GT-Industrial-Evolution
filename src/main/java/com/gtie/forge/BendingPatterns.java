@@ -3,7 +3,6 @@ package com.gtie.forge;
 import static gregtech.api.recipe.RecipeMaps.benderRecipes;
 import static gregtech.api.recipe.RecipeMaps.wiremillRecipes;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -178,9 +177,7 @@ final class BendingPatterns implements PatternUI.Offer {
         return ((ICraftingPatternItem) stack.getItem()).getPatternForItem(stack.copy(), actor.worldObj);
     }
 
-    // The grid may still be rebuilding its pattern map. Check this interface's actual slots as well.
-    private List<ItemStack> localOutputs() {
-        List<ItemStack> outputs = new ArrayList<>();
+    private boolean readSlots(PatternMatches matches, int offset) {
         for (int i = 0; i < patterns.getSizeInventory(); i++) {
             ItemStack stack = patterns.getStackInSlot(i);
             if (stack == null) continue;
@@ -188,15 +185,9 @@ final class BendingPatterns implements PatternUI.Offer {
                 .definitions()
                 .items()
                 .encodedPattern()
-                .isSameAs(stack)) return null;
-            ICraftingPatternDetails details = decode(stack);
-            if (details == null) return null;
-            IAEStack<?>[] items = details.getCondensedAEOutputs();
-            if (items == null || items.length > 64) return null;
-            for (IAEStack<?> output : items)
-                if (output instanceof IAEItemStack) outputs.add(MeStock.item((IAEItemStack) output));
+                .isSameAs(stack) || !matches.add(decode(stack), offset < 0 ? -1 : offset + i)) return false;
         }
-        return outputs;
+        return true;
     }
 
     // Never pick an arbitrary neighbour, or bind a replacement while the window is open.
@@ -254,24 +245,20 @@ final class BendingPatterns implements PatternUI.Offer {
                 : 0;
         }
 
-        Row price(ItemStack sample, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
+        Row price(ItemStack sample, PatternMatches matches) {
             Row row = BendingRecipe
                 .preview(host, direction.getOpposite(), sample, selector, machine.getRecipeMap(), 128);
-            return reserve(row, published, outputs);
+            return reserve(row, matches, false);
         }
 
-        Row reserve(Row row, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
+        Row reserve(Row row, PatternMatches matches, boolean skipExisting) {
             if (row.output == null) return row;
-            IAEItemStack key = AEApi.instance()
-                .storage()
-                .createItemStack(row.output.copy());
-            if (key == null) throw new IllegalStateException("Missing AE2 pattern output");
-            if (published.containsKey(key) || contains(outputs, row.output)) return row.with(State.CONFLICT, -1);
+            row = matches.check(row, skipExisting);
             if (row.state != State.READY) return row;
             while (slot < limit && patterns.getStackInSlot(slot) != null) slot++;
             if (slot >= limit) return row.with(State.FULL, -1);
             if (available <= 0) return row.with(State.MISSING, -1);
-            outputs.add(row.output);
+            matches.reserve(row.output);
             available--;
             return row.with(State.READY, slot++);
         }
@@ -306,14 +293,16 @@ final class BendingPatterns implements PatternUI.Offer {
         if (choice != null && (paired || choice.selector != a.selector || choice.wiremill != wiremill)) return null;
         ICraftingGrid crafting = grid.getCache(ICraftingGrid.class);
         if (crafting == null) return null;
-        Map<IAEStack<?>, ?> published = crafting.getCraftingMultiPatterns();
-        List<ItemStack> outputs = localOutputs();
-        if (published == null || outputs == null) return null;
-        if (partner != null && (paired || partner.valid(actor))) {
-            List<ItemStack> adjacent = partner.localOutputs();
-            if (adjacent == null && paired) return null;
-            if (adjacent != null) outputs.addAll(adjacent);
+        Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> published = crafting.getCraftingMultiPatterns();
+        if (published == null) return null;
+        // Discard an unreadable optional neighbour as a unit. A paired quote requires both sites.
+        PatternMatches adjacent = new PatternMatches(published);
+        if (partner != null && (paired || partner.valid(actor)) && !partner.readSlots(adjacent, paired ? 36 : -1)) {
+            if (paired) return null;
+            adjacent = new PatternMatches(published);
         }
+        PatternMatches matches = adjacent;
+        if (!readSlots(matches, 0)) return null;
         PatternPage page = paired
             ? new PatternPage(
                 pos,
@@ -338,11 +327,11 @@ final class BendingPatterns implements PatternUI.Offer {
                 host,
                 direction.getOpposite(),
                 goals,
-                row -> a.reserve(row, published, outputs));
+                row -> a.reserve(row, matches, source == Source.INGOTS));
         }
         // An NEI review never includes unrelated hotbar items. Only the server's resolved row can be installed.
         if (choice != null) {
-            page.rows[0] = a.price(choice.input, published, outputs);
+            page.rows[0] = a.price(choice.input, matches);
             for (int i = 1; i < page.rows.length; i++) page.rows[i] = new Row(null, null, 0, 0, State.EMPTY, -1);
             return choice.matches(page) ? page : null;
         }
@@ -350,10 +339,10 @@ final class BendingPatterns implements PatternUI.Offer {
         for (int i = start; i < page.rows.length; i++) {
             boolean useB = paired && i % 2 == 1;
             ItemStack sample = actor.inventory.getStackInSlot(i);
-            Row row = (useB ? b : a).price(sample, published, outputs);
+            Row row = (useB ? b : a).price(sample, matches);
             // In a mixed pair a fallback can turn the same copper wire into a spring instead of fine wire.
             if (paired && wiremill == partner.wiremill && row.state != State.READY && row.state != State.EMPTY) {
-                Row alternate = (useB ? a : b).price(sample, published, outputs);
+                Row alternate = (useB ? a : b).price(sample, matches);
                 if (alternate.state == State.READY || row.state == State.UNSUPPORTED && alternate.output != null) {
                     row = alternate;
                     useB = !useB;
@@ -363,11 +352,6 @@ final class BendingPatterns implements PatternUI.Offer {
             page.rows[i] = row;
         }
         return page;
-    }
-
-    private static boolean contains(List<ItemStack> items, ItemStack wanted) {
-        for (ItemStack item : items) if (StockTargets.matches(item, wanted)) return true;
-        return false;
     }
 
     private static NBTTagList one(ItemStack stack) {

@@ -7,6 +7,8 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
@@ -28,6 +30,7 @@ import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.tile.misc.TileInterface;
+import appeng.util.Platform;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
@@ -169,12 +172,110 @@ final class PatternSmoke {
             exerciseChoice();
             exercisePlates();
             exerciseTargets();
-        }
+        } else exerciseMatches();
         System.out.println(
             second != null
                 ? "GTIE PASS: P1b two interfaces, published split, stale blanks, changed circuit, revoked owner, replay"
                 : "GTIE PASS: P1 two real blanks, two published Bender patterns, stale, denied, duplicate, interrupted and replay");
         return true;
+    }
+
+    // Deliberately conflicting native processing patterns. The fixture never submits them to a CPU.
+    private ItemStack variant(Materials material, int quantity, int yieldSize) {
+        ItemStack encoded = patterns.getStackInSlot(0)
+            .copy();
+        ItemStack input = ingot(material), output = plate(Materials.Tin);
+        input.stackSize = quantity;
+        output.stackSize = yieldSize;
+        NBTTagList in = new NBTTagList(), out = new NBTTagList();
+        in.appendTag(Platform.writeItemStackToNBT(input, new NBTTagCompound()));
+        out.appendTag(Platform.writeItemStackToNBT(output, new NBTTagCompound()));
+        encoded.getTagCompound()
+            .setTag("in", in);
+        encoded.getTagCompound()
+            .setTag("out", out);
+        return encoded;
+    }
+
+    private void exerciseMatches() {
+        IInventory other = second.getInventoryByName("patterns");
+        ItemStack steel = patterns.getStackInSlot(0)
+            .copy(),
+            copper = other.getStackInSlot(0)
+                .copy();
+        ItemStack alt = variant(Materials.Iron, 2, 3);
+        other.setInventorySlotContents(1, alt.copy());
+        storage.setInventorySlotContents(0, blank.copy());
+        player.inventory.mainInventory[1] = ingot(Materials.Tin);
+        player.inventory.mainInventory[2] = ingot(Materials.Silver);
+        PatternUI.Offer stale = offer();
+        stale.preview();
+        PatternPage page = stale.pairedPreview();
+        PatternPage.Row different = page.rows[1];
+        require(
+            page.count() == 1 && page.rows[0].state == State.CONFLICT
+                && page.rows[0].existingSlot == 0
+                && different.state == State.ALTERNATIVE
+                && different.existingSlot == 37
+                && different.slot == -1
+                && different.existingInput.isItemEqual(ingot(Materials.Iron))
+                && different.existingInput.stackSize == 2
+                && different.existingYield == 3
+                && page.rows[2].slot == 1,
+            "A exact, B other input and yield, silver only");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int bytes = buf.readableBytes();
+            require(page.same(PatternPage.read(buf, player.dimension)), "compared pattern packet");
+            for (int i = 0; i < bytes; i++) {
+                buf.setIndex(0, i);
+                require(PatternPage.read(buf, player.dimension) == null, "truncated comparison");
+            }
+            // 29 byte pair header, 25 byte exact row, 24 byte recipe, location, input and yield.
+            for (int offset : new int[] { 53, 78, 79, 86 }) {
+                buf.setIndex(0, bytes);
+                int old = buf.getUnsignedByte(offset);
+                buf.setByte(offset, 99);
+                require(PatternPage.read(buf, player.dimension) == null, "bad comparison field " + offset);
+                buf.setByte(offset, old);
+            }
+        } finally {
+            buf.release();
+        }
+        other.setInventorySlotContents(1, variant(Materials.Iron, 3, 3));
+        require(
+            stale.confirm(page) == 0 && ItemStack.areItemStacksEqual(blank, storage.getStackInSlot(0))
+                && patterns.getStackInSlot(1) == null,
+            "changed alternative blocks paid sibling");
+        other.setInventorySlotContents(1, alt.copy());
+        ItemStack substitute = alt.copy();
+        substitute.getTagCompound()
+            .setBoolean("substitute", true);
+        for (ItemStack extra : new ItemStack[] { variant(Materials.Tin, 1, 1), substitute,
+            variant(Materials.Iron, 2, 4) }) {
+            other.setInventorySlotContents(2, extra);
+            PatternPage blocked = offer().preview();
+            require(
+                blocked.rows[1].state == State.AMBIGUOUS && blocked.rows[1].existingInput == null
+                    && blocked.rows[1].slot == -1
+                    && blocked.count() == 1,
+                "no arbitrary alternative");
+        }
+        other.setInventorySlotContents(2, null);
+        PatternUI.Offer paid = offer();
+        paid.preview();
+        PatternPage fresh = paid.pairedPreview();
+        require(
+            page.same(fresh) && paid.confirm(fresh) == 1
+                && paid.confirm(fresh) == 0
+                && storage.getStackInSlot(0) == null
+                && patterns.getStackInSlot(1) != null
+                && ItemStack.areItemStacksEqual(steel, patterns.getStackInSlot(0))
+                && ItemStack.areItemStacksEqual(copper, other.getStackInSlot(0))
+                && ItemStack.areItemStacksEqual(alt, other.getStackInSlot(1)),
+            "one new pattern, prior items preserved");
+        System.out.println("GTIE PASS: P1g exact, alternative, ambiguous, stale, paired slots, one debit and replay");
     }
 
     private void exercisePlates() {
@@ -492,7 +593,7 @@ final class PatternSmoke {
         require(
             page.count() == 2 && !page.toSecond(0)
                 && page.toSecond(1)
-                && page.rows[2].state == State.CONFLICT
+                && page.rows[2].state == State.REPEATED
                 && page.rows[0].slot == 0
                 && page.rows[1].slot == 0,
             "split and local conflict");
@@ -589,7 +690,7 @@ final class PatternSmoke {
         PatternPage page = first.preview();
         require(
             page != null && page.count() == 2
-                && page.rows[2].state == State.CONFLICT
+                && page.rows[2].state == State.REPEATED
                 && page.rows[0].ticks == 28
                 && page.rows[0].rate == 96,
             "quote");
