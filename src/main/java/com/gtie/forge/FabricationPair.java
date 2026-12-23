@@ -592,6 +592,13 @@ final class FabricationPair {
 
     BatchPower.Sample power(EntityPlayer viewer) {
         if (!section() || !valid(viewer)) return null;
+        if (refillPreset != null) {
+            if (!canViewMaterials(viewer)) return null;
+            for (int i = 0; i < 2; i++) {
+                Lane idle = lane(i, null);
+                if (idle == null || idle.selector != materials.recipes[i].selector) return null;
+            }
+        }
         if (materials != null && materials.local()) {
             // Only compare recipe identities here. Refill slots can differ from the original sample.
             FabricationPlan saved = presetInputs();
@@ -606,8 +613,9 @@ final class FabricationPair {
     }
 
     BatchPower.Sample receiverPower(EntityPlayer viewer) {
-        return proposedRoute == null || supplyRoute == null || !valid(viewer) ? null
-            : supplyRoute.receiverPower(viewer);
+        if (supplyRoute == null || !valid(viewer)) return null;
+        if (refillPreset != null) return supplyRoute.refillPower(viewer, refillPreset);
+        return proposedRoute == null ? null : supplyRoute.receiverPower(viewer);
     }
 
     // The quote already verified both recipes. Poll only the bound machines and their start conditions.

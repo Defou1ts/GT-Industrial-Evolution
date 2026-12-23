@@ -185,6 +185,11 @@ final class BufferRoute {
         return primary.section.powerFor(viewer, downstream);
     }
 
+    // A refill has a receiving preset but no approved producer load yet.
+    BatchPower.Sample refillPower(EntityPlayer viewer, FabricationPlan saved) {
+        return viewer == owner && branch == null && valid(viewer) ? primary.section.powerFor(viewer, saved) : null;
+    }
+
     boolean propose(FabricationPlan page) {
         downstream = receiver();
         if (downstream == null) return false;

@@ -1628,7 +1628,10 @@ final class GatherRouteSmoke {
                 if (test == 2) chest.setInventorySlotContents(1, steel.copy());
                 if (test == 3) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
                 if (test == 4) bender.setOwnerUuid(UUID.randomUUID());
-                if (test == 5) root.removeTag(FabricationPreset.KEY);
+                if (test == 5) {
+                    root.removeTag(FabricationPreset.KEY);
+                    require(source.receiverPower(owner) == null, "withdraw power for removed preset");
+                }
                 if (test == 6) north.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
                 if (test == 7) chest.setInventorySlotContents(5, GTUtility.copyAmount(1, copper));
                 int carried = count(owner.inventory, copper), held = count(chest, copper), raw = count(chest, steel);
@@ -4217,6 +4220,7 @@ final class GatherRouteSmoke {
                             && copy.energy(1 - lane) == 0
                             && copy.transferCount() == 2 - staged,
                         "covered product costs nothing");
+                    if (!shared && lane == 1 && !stale && staged == 0) checkRefillCharge(source, copy, packet);
                     if (stale) north.setInventorySlotContents(0, null);
                     require(source.deposit(list) != stale && !source.deposit(list), "single recheck");
                     int moved = stale ? 0 : 2 - staged;
@@ -4243,6 +4247,42 @@ final class GatherRouteSmoke {
         inlet.setInventorySlotContents(0, null);
         if (shared) System.out
             .println("GTIE PASS: M1cf covered wire or plate, both funded, stale stock, exact refill and replay");
+    }
+
+    private void checkRefillCharge(FabricationPair source, MaterialList copy, PacketBuffer packet) {
+        StageWork job = copy.stock.processing;
+        require(
+            job != null && job.bends == 1
+                && job.draws == 3
+                && job.energy() == 40704
+                && copy.energy(0) == 0
+                && copy.energy(1) == 3200
+                && source.power(owner) != null,
+            "both stages before deposit");
+        // This empty inlet has no staged counts. Two draws cannot consume the three saved wires evenly.
+        int draws = packet.writerIndex() - 6 - 7;
+        require(packet.getUnsignedByte(draws) == 3, "encoded draw count");
+        packet.readerIndex(0);
+        packet.setByte(draws, 2);
+        require(MaterialList.read(packet, owner.dimension) == null, "fractional receiving cycle");
+        long charge = mill.getStoredEU();
+        try {
+            require(mill.setStoredEU(19199), "set one EU short");
+            BatchPower.Sample low = source.receiverPower(owner);
+            require(
+                low != null && low.mill.required(job.draws, job.perCycle(1)) - low.mill.stored == 1
+                    && low.mill.fundedCycles(job.draws, job.perCycle(1)) == 2,
+                "third draw unfunded");
+            require(
+                mill.setStoredEU(19200) && source.receiverPower(owner).mill.stored == 19200,
+                "refill live recovery");
+            bender.setOwnerUuid(UUID.randomUUID());
+            require(source.power(owner) == null && source.receiverPower(owner) == null, "refill power access revoked");
+        } finally {
+            bender.setOwnerUuid(owner.getUniqueID());
+            mill.setStoredEU(charge);
+        }
+        System.out.println("GTIE PASS: M1ch both sections before deposit, 43904 EU, final draw, ownership and packet");
     }
 
     // A leftover ingot for the idle machine must survive both the top-up and the proposed load.

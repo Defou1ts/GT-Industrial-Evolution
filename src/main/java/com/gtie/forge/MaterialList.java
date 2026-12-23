@@ -447,7 +447,10 @@ final class MaterialList {
         if (local()) buf.writeByte(staged[0])
             .writeByte(staged[1])
             .writeByte(batchLimit);
-        else stock.writeStock(buf);
+        else {
+            stock.writeStock(buf);
+            if (fromPreset) stock.processing.write(buf);
+        }
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
         if (!local() && singleInletStack()) buf.writeByte(staged[0])
@@ -496,6 +499,11 @@ final class MaterialList {
                 : SupplyPlan.readStock(buf, start, rows[0].forecast, rows[1].forecast);
             if (stock == null) return null;
             MaterialList result = new MaterialList(start, stock, rows[0], rows[1]);
+            result.fromPreset = (mode & PRESET) != 0;
+            if (result.fromPreset) {
+                stock.processing = StageWork.read(buf);
+                if (stock.processing == null) return null;
+            }
             if (local) {
                 for (int i = 0; i < 2; i++) {
                     result.staged[i] = buf.readUnsignedByte();
@@ -523,7 +531,6 @@ final class MaterialList {
                 return buf.isReadable() ? null : result;
             }
             if (result.shared() && result.pocket[1] != 0) return null;
-            result.fromPreset = (mode & PRESET) != 0;
             boolean partial = (mode & ONE_FEED) != 0;
             if (partial) {
                 for (int i = 0; i < 2; i++) {
@@ -534,7 +541,11 @@ final class MaterialList {
             }
             if (!result.readOffer(buf, mode & ~(ONE_FEED | PRESET))) return null;
             if (result.fromPreset) {
-                if (result.pickup != null || result.transferCount() == 0) return null;
+                StageWork work = stock.processing;
+                int bend = work.reversed ? 1 : 0;
+                if (result.pickup != null || result.transferCount() == 0
+                    || stock.required[bend] % work.bends != 0
+                    || stock.required[1 - bend] % work.draws != 0) return null;
             } else if (partial && result.pickup == null && (!result.needsPair() || result.transferCount() == 0))
                 return null;
             return buf.isReadable() ? null : result;

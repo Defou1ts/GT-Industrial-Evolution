@@ -217,7 +217,9 @@ final class FabricationUI implements UIFactory<GuiData> {
             ModularPanel panel = ModularPanel.defaultPanel("gtie_materials", 308, PAIR_HEIGHT);
             manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
             if (transfer != null) manager.syncValue("deposit", 0, transfer);
-            BatchPower power = display.materials.local() ? new BatchPower(display.source) : null;
+            BatchPower power = display.materials.local() || display.materials.fromPreset
+                ? new BatchPower(display.source)
+                : null;
             if (power != null) manager.syncValue("power", 0, power);
             if (data.isClient()) FabricationView.materials(panel, display.materials, transfer, power);
             return panel;

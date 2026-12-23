@@ -105,6 +105,7 @@ final class PresetRefill {
             }
             // Finished stock may cover either lane. Only quote a real deficit after counting the inlet.
             if (list.transferCount() == 0) return null;
+            stock.processing = new StageWork(saved, i != 0);
             list.fromPreset = true;
             list.deposit = owner.inventory.getItemStack() == null && list.fits(producer);
             return list;

@@ -588,7 +588,21 @@ final class FabricationView {
     static void materials(ModularPanel root, MaterialList list, FabricationUI.InventoryTransfer transfer,
         BatchPower power) {
         root.background(new Rectangle().color(CANVAS));
-        checklist(root, list, transfer, root, power);
+        ParentWidget<?> review = root;
+        if (list.fromPreset) {
+            RefillPowerView forecast = new RefillPowerView(list, power);
+            root.child(forecast.pos(0, 0));
+            review = new ParentWidget<>().pos(0, 0)
+                .size(308, FabricationUI.PAIR_HEIGHT)
+                .setEnabledIf(w -> !forecast.open);
+            root.child(review);
+            review.child(button(() -> "EU", () -> !forecast.open, () -> false, () -> {
+                forecast.open = true;
+                return true;
+            }).pos(248, 4)
+                .size(32, 18));
+        }
+        checklist(review, list, transfer, root, power);
         root.child(ButtonWidget.panelCloseButton());
     }
 
