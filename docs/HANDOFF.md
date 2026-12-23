@@ -1647,16 +1647,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## F1b · 23 December 2026 UTC
 
 - [Complete under #19](qa.md#d00-f1b-water-already-in-the-bath). c9a803b counts the bath input once. With 500 + 750 mB, wait untouched or explicitly approve ten. With 2,000 mB inside, loading 16 took two actions including confirmation, down from eight ordinary manual actions without confirmation. [RU demo](demo-ru.md#энергия-и-производство). Match builds for the packet change. No recipe, save or 0.1 scope changes.
-- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 99 tests and JAR inspections. 968afab shortens the three localized rejection messages. Push and PR CI pending for this iteration.
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 99 tests and JAR inspections. 968afab shortens the three localized rejection messages. All six checks passed on 7fc30e0 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51349480115) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51349488754).
+
+## F1c · 23 December 2026 UTC
+
+- [Complete under #19](qa.md#d00-f1c-repeat-bath-batches). 5bfe8e4 lets an idle MV bath accept 16 on top of 48 matching products. At 49, free one and reopen or explicitly permit and confirm 15. Changed outputs invalidate the review. [RU demo](demo-ru.md#энергия-и-производство). Match both builds for the packet change. No recipe, save or 0.1 scope changes.
+- Gradle 9.3.1 with JDK 25 passed Spotless, Checkstyle, 100 tests and JAR inspections. Matched HUD to GT input with 48 prior products took eight ordinary manual actions without confirmation and two tool actions including confirmation. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [F1b](qa.md#d00-f1b-water-already-in-the-bath) on c9a803b. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 13:46 UTC, fake owners, 161 pass markers and 510 files restored. Reduced RU integrated Survival through 13:54 UTC with supplied hardware, inputs and EU. The partial lot of ten survived cold reopen, 26 outputs verified and 74 files restored. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [F1c](qa.md#d00-f1c-repeat-bath-batches) on 5bfe8e4. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 14:41 UTC, fake owners, 162 pass markers and 485 files restored. Reduced RU integrated Survival through 14:49 UTC with supplied hardware, inputs and EU. After cold reopen, 48 + 16 and then 49 + 15 reached 64 with one dust and 125 mB left. Restored 74 files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events, free space and the two backup hashes. Resume S4 and QA-001b at authorized full login once a profile is available. While blocked, address the next F1 obstacle under #19. An idle bath with even one prior product rejects a repeat lot. Check native GT output stacking and respect recipes requiring empty outputs. For 16 coal dust and enough water, verify 48 compatible outputs can reach 64, while 49, a changed stack or revoked access blocks a full load without debit. Confirm again after freeing space and compare all balances on restart. Keep #15 hardware behind MV and D01.
+Verify both CI events, disk space and backup hashes. Resume S4 and QA-001b with an authorized full client when the Java profile becomes available. In the meantime, address the wire pattern gap for the combined stock order under #19. BendingPatterns currently only accepts MV Benders. Check the pinned MV Wiremill recipe with selector 1 for one single copper wire to four fine wires. Require a confirmed native ME pattern, one blank debit, no duplicate after restart and an exact output yield in the stock review. Keep #15 hardware behind MV and D01.
 
 ## Batched QA queue
 
