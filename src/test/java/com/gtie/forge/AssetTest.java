@@ -249,6 +249,7 @@ public final class AssetTest {
                     || key.equals("gtie.batch.exchange")
                     || key.equals("gtie.batch.exchanged")
                     || key.equals("gtie.batch.refill")
+                    || key.equals("gtie.batch.sharedPreset")
                     || key.equals("gtie.batch.cycles")
                     || key.equals("gtie.batch.goal")
                     || key.equals("gtie.batch.stock")
