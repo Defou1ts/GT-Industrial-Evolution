@@ -237,6 +237,16 @@ M1cp and M1cq use the [three HV squares](#collecting-two-materials-from-two-hv-b
 
 One stack of each distinct material must cover the shortages. The limit also respects the 64-item transfer cap and the receiving buffer. Swapping the producers keeps the cycles associated with the correct machines. With one plate and two wires already in C, [three orders need five more plates and seven more wires](images/m1cp-reverse.png). The saved pair stays at 1 + 3.
 
+### Sizing two-buffer transfers on stored EU
+
+Use the [Configuration Tool and three powered HV squares](#collecting-two-materials-from-two-hv-buffers). Set Bender C to 2, the other selectors to 1. Save [one bending and three drawing cycles](#collecting-several-orders-and-choosing-a-work-limit) at C. Keep the two input types in different supplier buffers.
+
+1. Right-click a straight top edge of inlet C. Choose the desired batch count. **EU 1/3** means the machines can finish one of three selected batches without more power. **?** means the reading is unavailable. Check permissions, the saved pair and both selectors, then reopen.
+2. Press **EU**. Read the [stored and required EU](images/m1cr-charge.png) for each machine. GT checks for enough EU to start every cycle. A full Bender cannot cover a Wiremill shortfall. The right column shows what the pair can make together and how much would wait. If the requirement exceeds capacity, keep supplying power and use the ordinary transfer.
+3. **To editor** selects only whole batches covered by both machines. Check the debits in the [revised transfer](images/m1cr-transfer.png). Approve the transfer, then right-click the center of C's lid with the same tool in the same slot within 600 server ticks and [approve loading](images/m1cr-load.png). Each approval checks the charge again. If it falls before loading, the materials stay in C. Recharge and reopen. **Manual mode** returns to ordinary planning before the transfer.
+
+No EU is reserved or moved by the tool. The count assumes no other drain. A change in charge never increases an order automatically.
+
 ### Planning a batch from two buffers
 
 Use [the same three HV squares](#collecting-two-materials-from-two-hv-buffers). For this example leave one steel plate and one single copper wire in inlet C. Stock buffer A to the north with four steel plates and buffer B to the east with six single copper wires.

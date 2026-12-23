@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1cr shows [how many full batches each machine can run on stored EU](docs/forge-integration.md#sizing-two-buffer-transfers-on-stored-eu) before collecting from two HV buffers. Applying the estimate edits the count. The server checks each machine again on transfer and loading. Use matching builds. [Survival comparison](docs/qa.md#d00-m1cr-two-buffer-orders-on-stored-eu)
 - M1cp gathers several saved orders from two HV buffers in one confirmed transfer. M1cq lets you [choose whole orders by working ticks](docs/forge-integration.md#collecting-several-orders-and-choosing-a-work-limit) before moving stock. Loading remains separate. Match client and server builds. [Measurements](docs/qa.md#d00-m1cp-and-m1cq-two-buffer-orders)
 - M1co lets you [transfer several saved orders](docs/forge-integration.md#transferring-several-saved-hv-orders-together) from one HV buffer. Review the combined amounts, then approve loading separately at the receiving chest. Use matching client and server builds. [Before and after](docs/qa.md#d00-m1co-grouped-hv-transfer)
 - M1cm lets you add just the extra ingots for more saved orders from the side of an HV inlet. Use the lid to load. M1cn shows the four machine reserves and total EU for the selected series before refill or loading. [Guide](docs/forge-integration.md#extending-a-funded-hv-order) · [Trials](docs/qa.md#d00-m1cm-and-m1cn-funded-inlets-and-series-power)

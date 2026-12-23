@@ -1617,16 +1617,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1cp and M1cq · 23 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1cp-and-m1cq-two-buffer-orders). 5b3ad86 gathers two 1 + 3 orders from two buffers into C with separate loading, 8 → 5 inputs including 4 → 2 approvals. 20d9c43 sizes whole orders by working ticks before transfer. No save changes. Match builds for the new collection offer.
-- Both builds passed Spotless, Checkstyle, 96 tests and JAR inspections on Gradle 9.3.1 and JDK 25. Push and PR CI pending for this iteration.
+- Both builds passed Spotless, Checkstyle, 96 tests and JAR inspections on Gradle 9.3.1 and JDK 25. All six checks passed on 74640f7, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51281129095) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51281135822) after one PR retry for a Thaumcraft connection timeout.
+
+## M1cr · 23 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu). 341ceae sizes collections from two HV buffers by the receiving machines' charge. Rechecks EU at both approvals. One copper pair used 43,392 EU with no refill. The optional check took six inputs versus four, including two approvals in each. Match builds for command 14. No save change.
+- JDK 25, Gradle 9.3.1, Spotless, Checkstyle, 96 tests and both JAR checks passed. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest evidence](qa.md#d00-m1cp-and-m1cq-two-buffer-orders). Reduced RU Survival on 20d9c43 at 07:54 UTC with supplied materials and EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on 5b3ad86 at 07:42 UTC with a fake owner, 155 passes and 509 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest tests](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Reduced RU integrated Survival at 08:51 UTC, supplied materials and charge, 74 files verified. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 08:43 UTC with a fake owner, 156 passes and 515 restored files. At 08:56 the same production JAR without the smoke mod loaded 4,019 quests in 50 lines on a separate copy. Verified definitions after shutdown, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check CI, disk space and the latest verified backup. Keep the rigs dry. Resume S4 with an authenticated full client, sourced materials and GT power. Otherwise take M1cr under #15. Before collecting from A and B, show how many complete orders each machine at C can start and finish on its own stored EU. Check the last start threshold, drop stale readings on lost access and leave both approvals explicit.
+Check CI, free storage and the latest verified backup before staging. Keep the rigs dry. Resume S4 with an authenticated full client, sourced materials and GT power. Otherwise take M1cs under #15. When a saved pair at C lacks one ingredient from the two suppliers, let the player see the missing intermediate and amount to produce before a complete transfer is possible. Count C once, distinguish inaccessible buffers from empty ones and keep movement behind confirmation.
 
 ## Batched QA queue
 
