@@ -139,7 +139,7 @@ final class InletReview extends ParentWidget<InletReview> {
                     .setEnabledIf(w -> !editing));
         for (int i = 0; i < 2; i++) {
             final int lane = i;
-            if (page.pool != null
+            if (page.pool != null && page.pool.local()
                 && (page.pool.lots.size() > 2 || page.pairedLots() && page.secondPool.lots.size() > 2)) {
                 child(
                     button(
@@ -348,6 +348,12 @@ final class InletReview extends ParentWidget<InletReview> {
         text(tr("source") + " " + lot.stack.stackSize + " → " + (lot.stack.stackSize - debit), 204, y + 11, TEXT);
     }
 
+    private void balance(Pos pos, int stock, int debit, int y) {
+        text(direction(pos), 204, y, MUTED);
+        alignRight("+" + debit, 295, y, debit > 0 ? ACTION : TEXT);
+        text(stock + " → " + (stock - debit), 204, y + 11, TEXT);
+    }
+
     private void line(int lane, Row row, int wanted, int move) {
         int y = 24 + lane * 60;
         FabricationPlan.Lane recipe = row.recipes[lane].lanes[lane];
@@ -388,7 +394,13 @@ final class InletReview extends ParentWidget<InletReview> {
         } else if (page.pool != null && !row.inletOnly()) {
             if (page.sharedPool()) move = order.count;
             BufferOffer.Pool pool = page.sourcePool(row);
-            if (pool.lots.size() > 2) {
+            if (page.pairedLots() && !pool.local()) {
+                int first = pool.stock(true);
+                int debit = Math.min(move, first);
+                balance(pool.first, first, debit, y + 3);
+                drawRect(204, y + 26, 91, 1, RULE);
+                balance(pool.second, pool.stock(false), move - debit, y + 30);
+            } else if (pool.lots.size() > 2) {
                 int index = lotIndex[lane];
                 lot(pool.first, pool.lots.get(index), pool.debit(index, move), y + 3);
             } else {

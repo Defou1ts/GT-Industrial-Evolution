@@ -467,6 +467,15 @@ final class BufferRoute {
                 }
                 prepare(offer, saved);
                 if (offer.preset != null) gatheringPreset = saved;
+                else if (saved != null && occupiedSlots() <= 2) {
+                    FabricationPlan.Lane bend = saved.lanes[0], wire = saved.lanes[1];
+                    BufferOffer pair = offer.gatherPair(bend.feed, wire.feed);
+                    if (pair != null) {
+                        quoteRecipes(pair.rows);
+                        if (pair.savedGatherPair(bend.cycles, wire.cycles) && pairedLoad(pair, pair.preset) != null)
+                            offer.combinations.add(0, pair);
+                    }
+                }
                 offer.offerSeries();
             } else if (!distinct) return null;
         } else {
@@ -676,7 +685,7 @@ final class BufferRoute {
 
     private boolean supplyBoth(BufferOffer quote, Selection order, boolean onCharge) {
         if (quote.emptyInlet != emptyInlet()) return false;
-        if (partner != null && (order.orders > 1 || onCharge)) {
+        if (partner != null && (order.orders > 1 || onCharge || quote.pairedLots())) {
             // A new branch or a replaced outlet invalidates the two-source review.
             BufferRoute live = gather(owner, primary.pos, primary.chest);
             if (live == null || live.outlet != outlet || live.partner.outlet != partner.outlet) return false;
@@ -733,9 +742,11 @@ final class BufferRoute {
             || !primary.chest.isItemValidForSlot(target, amount(pool.a.stack, total))) return false;
         int remaining = total;
         int previous = -1;
-        for (Row row : pool.lots) {
-            BufferRoute route = pool.local() || row == pool.a ? this : partner;
-            if (pool.local() && row.from <= previous || !route.unchanged(route.primary, row)) return false;
+        for (int i = 0; i < pool.lots.size(); i++) {
+            Row row = pool.lots.get(i);
+            if (i == pool.firstCount) previous = -1;
+            BufferRoute route = i < pool.firstCount ? this : partner;
+            if (row.from <= previous || !route.unchanged(route.primary, row)) return false;
             previous = row.from;
             int take = Math.min(remaining, row.limit());
             if (take == 0) continue;

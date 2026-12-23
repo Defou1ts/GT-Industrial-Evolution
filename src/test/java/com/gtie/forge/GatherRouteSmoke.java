@@ -583,6 +583,87 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1cs missing stock, two sources, single inlet credit, rights, fresh quote");
     }
 
+    private void checkFragmented(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
+        NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
+        ItemStack first = inlet.getStackInSlot(0), second = inlet.getStackInSlot(1);
+        long pressEU = bender.getStoredEU(), wireEU = mill.getStoredEU();
+        try {
+            // Each supplier alone is insufficient. Material identity cannot be inferred from the slot number.
+            for (int test = 0; test < 10; test++) {
+                boolean credit = test == 9;
+                inlet.setInventorySlotContents(0, credit ? GTUtility.copyAmount(1, plates) : null);
+                inlet.setInventorySlotContents(1, null);
+                north.setInventorySlotContents(0, GTUtility.copyAmount(1, credit ? wires : plates));
+                north.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+                east.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+                east.setInventorySlotContents(1, GTUtility.copyAmount(2, wires));
+                BufferRoute route = open();
+                BufferOffer page = route.preview();
+                require(
+                    page.preset == null && !page.combinations.isEmpty()
+                        && page.combinations.get(0)
+                            .pairedLots()
+                        && route.watch() == null,
+                    "fragmented proposal " + test);
+                Selection order = test == 8 ? mixedRequest(page, 0, 0, 1, 12) : mixedRequest(page, 0, -1, 0, 0);
+                require(order.count == (credit ? 1 : 2) && order.extra == 3, "exact split");
+                if (test == 0) north.setOwnerUuid(UUID.randomUUID());
+                if (test == 1) east.setOwnerUuid(UUID.randomUUID());
+                if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 3) east.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+                if (test == 4) north.setInventorySlotContents(1, null);
+                if (test == 5) inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, plates));
+                if (test == 6) personal.removeTag(FabricationPreset.KEY);
+                int a = count(north, null), b = count(east, null), c = count(inlet, null);
+                boolean ok = test >= 7;
+                require(route.confirm(order) == ok && !route.confirm(order), "fragmented approval " + test);
+                require(
+                    count(north, null) == a - (ok ? 2 : 0) && count(east, null) == b - (ok ? credit ? 2 : 3 : 0)
+                        && count(inlet, null) == (ok ? 5 : c)
+                        && bender.getStoredEU() == pressEU
+                        && mill.getStoredEU() == wireEU,
+                    "all or nothing across both buffers " + test);
+                FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+                require((receipt != null) == ok, "no receipt on rejection");
+                if (ok) {
+                    require(
+                        count(inlet, plates) == 2 && count(inlet, wires) == 3 && count(east, wires) == (credit ? 1 : 0),
+                        "credited once and exact surplus");
+                    FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+                    receiver.transfer = receipt;
+                    FabricationPlan next = receiver.openingForTool();
+                    if (test == 8) {
+                        FabricationPlan goals = next.goalRoute();
+                        require(
+                            goals != null && goals.target(0) == 1 && goals.target(1) == 12,
+                            "manual product targets need approval");
+                    } else {
+                        FabricationPreset proposal = receiver.preset(next);
+                        require(
+                            proposal.fromTransfer() && proposal.bend == 1 && proposal.wire == 3,
+                            "fresh preset load requires approval " + test);
+                    }
+                }
+                north.setOwnerUuid(owner.getUniqueID());
+                east.setOwnerUuid(owner.getUniqueID());
+                bender.setOwnerUuid(owner.getUniqueID());
+                personal.setTag(FabricationPreset.KEY, saved);
+            }
+        } finally {
+            north.setOwnerUuid(owner.getUniqueID());
+            east.setOwnerUuid(owner.getUniqueID());
+            bender.setOwnerUuid(owner.getUniqueID());
+            personal.setTag(FabricationPreset.KEY, saved);
+            inlet.setInventorySlotContents(0, first);
+            inlet.setInventorySlotContents(1, second);
+            north.setInventorySlotContents(0, plates.copy());
+            north.setInventorySlotContents(1, null);
+            east.setInventorySlotContents(0, wires.copy());
+            east.setInventorySlotContents(1, null);
+        }
+        System.out.println("GTIE PASS: M1ct fragmented 2+3, partial inlet, manual, rights, stale slots and replay");
+    }
+
     private void checkGatherPower(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
@@ -793,6 +874,7 @@ final class GatherRouteSmoke {
             checkGatherSeries(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             checkGatherPower(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             checkGatherStock(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
+            checkFragmented(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             checkLocalRefill(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
             inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));

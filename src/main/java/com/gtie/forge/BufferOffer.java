@@ -14,6 +14,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 final class BufferOffer {
 
     private static final int LOCAL_PAIR = 240, LOCAL_LOTS = 241, MIXED = 242;
+    private static final int GATHER_PAIR = 237;
     private static final int GATHER_SERIES = 238, WITH_SERIES = 239;
     static final int COMBINE = 12, SERIES = 13, ON_CHARGE = 14;
     private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
@@ -69,7 +70,7 @@ final class BufferOffer {
     // Never include this read-only credit in rows or branchRows.
     private Row held;
 
-    // One recipe row can draw on several slots in one buffer, or on one slot in each of two buffers.
+    // Physical order is all slots from the first buffer, then all slots from the second.
     static final class Pool {
 
         final Pos first, second;
@@ -77,7 +78,14 @@ final class BufferOffer {
 
         final List<Row> lots;
 
+        final int firstCount;
+
         private Pool(Pos first, Pos second, List<Row> lots) {
+            this(first, second, lots, second == null ? lots.size() : 1);
+        }
+
+        private Pool(Pos first, Pos second, List<Row> lots, int firstCount) {
+            this.firstCount = firstCount;
             this.first = first;
             this.second = second;
             this.lots = lots;
@@ -103,11 +111,18 @@ final class BufferOffer {
         int firstDebit(int total) {
             return Math.min(total, a.limit());
         }
+
+        int stock(boolean fromFirst) {
+            int amount = 0;
+            for (int i = fromFirst ? 0 : firstCount; i < (fromFirst ? firstCount : lots.size()); i++)
+                amount += lots.get(i).stack.stackSize;
+            return amount;
+        }
     }
 
     Pool pool, secondPool;
 
-    // Two distinct materials from one buffer. Their rows always follow the physical groups,
+    // Two distinct materials from one or both buffers. Their rows always follow the physical groups,
     // even when the player reverses the assignment to machines.
     boolean pairedLots() {
         return secondPool != null;
@@ -209,8 +224,34 @@ final class BufferOffer {
         return pool == group || secondPool == group;
     }
 
+    // Rebuild both source groups from the original physical rows, never from a client slot list.
+    BufferOffer gatherPair(ItemStack bend, ItemStack wire) {
+        if (!gathering() || bend.isItemEqual(wire)) return null;
+        BufferOffer a = gatherMaterial(bend), b = gatherMaterial(wire);
+        if (a == null || b == null || a.pool.b == null && b.pool.b == null) return null;
+        BufferOffer option = pair(a, b);
+        return option.secondSlot(option.rows.get(0), option.rows.get(1)) < 0 ? null : option;
+    }
+
+    private BufferOffer gatherMaterial(ItemStack sample) {
+        List<Row> lots = new ArrayList<>();
+        for (Row row : rows) if (sample.isItemEqual(row.stack)) lots.add(row);
+        int first = lots.size();
+        for (Row row : branchRows) if (sample.isItemEqual(row.stack)) lots.add(row);
+        if (lots.isEmpty()) return null;
+        Row head = lots.get(0);
+        for (Row row : lots) if (row.to != head.to || row.stored != head.stored) return null;
+        return combine(new Pool(firstSource, branch, lots, first));
+    }
+
+    boolean savedGatherPair(int bend, int wire) {
+        if (!suggestPair(rows.get(0), rows.get(1), bend, wire) || !accepts(preset)) return false;
+        int fromFirst = Math.min(pool.stock(true), preset.count) + Math.min(secondPool.stock(true), preset.extra);
+        return fromFirst > 0 && fromFirst < preset.total();
+    }
+
     private BufferOffer pair(BufferOffer a, BufferOffer b) {
-        BufferOffer result = new BufferOffer(target, true);
+        BufferOffer result = new BufferOffer(target, emptyInlet);
         result.pool = a.pool;
         result.secondPool = b.pool;
         // Keep a separate identity for quoteFor even when a group also offers a shared-input plan.
@@ -396,7 +437,8 @@ final class BufferOffer {
     }
 
     private boolean sameSlot(Row first, Row second) {
-        return !gathering() && first.from == second.from;
+        // Distinct pooled materials may start at the same slot number in opposite buffers.
+        return !gathering() && !(pairedLots() && !pool.local()) && first.from == second.from;
     }
 
     static final class Row {
@@ -799,6 +841,13 @@ final class BufferOffer {
         if (gathering() && !combinations.isEmpty()) {
             packet.writeByte(combinations.size());
             for (BufferOffer option : combinations) {
+                if (option.pairedLots()) {
+                    packet.writeByte(GATHER_PAIR)
+                        .writeByte(sourceIndex(option.pool))
+                        .writeByte(sourceIndex(option.secondPool));
+                    option.writePairRecipes(packet);
+                    continue;
+                }
                 packet.writeByte(rows.indexOf(option.pool.a))
                     .writeByte(branchRows.indexOf(option.pool.b))
                     .writeByte(option.sharedPool() ? SHARED_POOL : POOLED);
@@ -836,9 +885,7 @@ final class BufferOffer {
                     packet.writeByte(LOCAL_PAIR)
                         .writeByte(rows.indexOf(option.pool.a))
                         .writeByte(rows.indexOf(option.secondPool.a));
-                    for (Row row : option.rows) writeRecipes(packet, row);
-                    packet.writeByte(option.preset == null ? 0 : option.preset.cycles(0))
-                        .writeByte(option.preset == null ? 0 : option.preset.cycles(1));
+                    option.writePairRecipes(packet);
                     continue;
                 }
                 packet.writeByte(rows.indexOf(option.pool.a))
@@ -846,6 +893,16 @@ final class BufferOffer {
                 option.writePoolRecipes(packet);
             }
         }
+    }
+
+    private int sourceIndex(Pool group) {
+        return group.firstCount > 0 ? rows.indexOf(group.a) : rows.size() + branchRows.indexOf(group.a);
+    }
+
+    private void writePairRecipes(PacketBuffer packet) {
+        for (Row row : rows) writeRecipes(packet, row);
+        packet.writeByte(preset == null ? 0 : preset.cycles(0))
+            .writeByte(preset == null ? 0 : preset.cycles(1));
     }
 
     private void writePoolRecipes(PacketBuffer packet) {
@@ -1021,9 +1078,31 @@ final class BufferOffer {
         return true;
     }
 
+    private Row sourceRow(int index) {
+        return index < rows.size() ? rows.get(index) : branchRows.get(index - rows.size());
+    }
+
+    private boolean readGatherPair(PacketBuffer packet) {
+        int left = packet.readUnsignedByte(), right = packet.readUnsignedByte();
+        if (Math.max(left, right) >= rows.size() + branchRows.size()) return false;
+        BufferOffer option = gatherPair(sourceRow(left).stack, sourceRow(right).stack);
+        if (option == null || sourceIndex(option.pool) != left
+            || sourceIndex(option.secondPool) != right
+            || !option.readRecipes(packet, option.rows, true)
+            || !option.savedGatherPair(packet.readUnsignedByte(), packet.readUnsignedByte())) return false;
+        combinations.add(option);
+        return true;
+    }
+
     private boolean readCombinations(PacketBuffer packet) {
         int count = packet.readUnsignedByte();
-        if (count == 0 || count > Math.min(rows.size(), branchRows.size())) return false;
+        if (count == 0) return false;
+        if (packet.getUnsignedByte(packet.readerIndex()) == GATHER_PAIR) {
+            packet.readUnsignedByte();
+            if (!readGatherPair(packet)) return false;
+            count--;
+        }
+        if (count > Math.min(rows.size(), branchRows.size())) return false;
         int previous = -1;
         for (int i = 0; i < count; i++) {
             int a = packet.readUnsignedByte(), b = packet.readUnsignedByte(), kind = packet.readUnsignedByte();
