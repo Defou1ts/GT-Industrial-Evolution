@@ -1587,16 +1587,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ce and M1cf · 23 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1ce-and-m1cf-shared-ingot-refill). 9daeca9 and 2fcbafd let the tool [deposit four copper ingots](images/m1ce-refill.png) for a saved 1 + 3 at C. One wire stayed in A. From the HUD to C acceptance, 12 actions became 9, including 3 and 4 approvals. d847533 used [one staged and one carried ingot](images/m1cf-refill.png) with three wires already made. The idle Wiremill saved 3,200 EU. Both produced one double plate and twelve fine wires.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match builds. Save unchanged. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match builds. Save unchanged. All six checks passed on 67f1831 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51223891231) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51223899397).
+
+## M1cg and M1ch · 23 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1cg-and-m1ch-mixed-metals-and-power). 2fe8bca added single-metal refills. On 5b9a56c the tool [offered two copper ingots](images/m1cg-refill.png) with two steel plates in buffer A. The Bender at A used zero EU. One extra wire remained after transfer. 5b9a56c showed [four machine balances](images/m1ch-ready.png) before any deposit, including live recovery of the last wire cycle. HUD to C acceptance took 12 actions before and 11 including the new EU check, with 3 and 4 approvals respectively.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match builds for the new opening packet. Save unchanged. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest tests](qa.md#d00-m1ce-and-m1cf-shared-ingot-refill) on d847533. Reduced RU Survival at 02:00 UTC on a populated copy with supplied materials and EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 01:51 UTC with a fake owner, 146 passes and 506 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest tests](qa.md#d00-m1cg-and-m1ch-mixed-metals-and-power) on 5b9a56c. Reduced RU Survival at 03:01 UTC on a populated copy with supplied materials and EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 02:46 UTC with a fake owner, 148 passes and 470 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check CI and free space before staging another copy. Resume [S4](development-roadmap-2.0.md) with an authorized isolated full client, backup, sourced inputs and power. Otherwise take M1cg under #15. For two different raw materials, supply only the missing product of a saved pair. With two steel plates in buffer A, an empty inlet and a 1 + 3 request at C, bring only two copper ingots. Run the Wiremill alone, keep the fourth wire and verify both outputs. Keep each approval explicit.
+Check CI and free space before staging another isolated copy. Keep the exposed test rigs dry. Use the verified post-test archive. Resume [S4](development-roadmap-2.0.md) with an authorized full client, backup, sourced inputs and power. Otherwise take M1ci under #15. Prepare intermediates for two repeats of a saved downstream pair in one upstream run. With two steel plates in A and no wires, two 1 + 3 requests need two steel and three copper ingots after rounding the combined deficit. Keep the original preset and approve each transfer and load explicitly.
 
 ## Batched QA queue
 

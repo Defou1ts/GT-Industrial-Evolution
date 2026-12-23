@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1cg refills just the missing metal when plates or wires already cover one side of a saved HV order. M1ch shows the cost and live EU gaps for both sections before moving ingots. Match client and server builds. [Guide](docs/forge-integration.md#making-only-the-missing-metal-for-a-saved-pair) · [Trials](docs/qa.md#d00-m1cg-and-m1ch-mixed-metals-and-power)
 - M1ce supplies a saved downstream HV order from one kind of ingot in your inventory. M1cf skips production of an intermediate you already have. Review the exact top-up, then approve loading separately. Match client and server builds. [Guide](docs/forge-integration.md#refilling-two-hv-recipes-from-one-kind-of-ingot) · [Trials](docs/qa.md#d00-m1ce-and-m1cf-shared-ingot-refill)
 - M1cd fits direct HV refills to whole batches on stored EU. See each machine's limit before moving items. A protected order checks charge again on both approvals. Manual planning remains available for continuous power. Match builds. [Guide](docs/forge-integration.md#sizing-a-direct-refill-on-stored-eu) · [Trials](docs/qa.md#d00-m1cd-direct-hv-refill-on-stored-eu)
 - M1cb supplies two saved HV recipes from one stack and shows their split. M1cc expands an order already covered by the inlet. Approve only the extra inputs, then approve loading separately. Match client and server builds. [Guide](docs/forge-integration.md#feeding-two-machines-from-one-stack) · [Trials](docs/qa.md#d00-m1cb-and-m1cc-shared-hv-inlet)
