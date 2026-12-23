@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1cd fits direct HV refills to whole batches on stored EU. See each machine's limit before moving items. A protected order checks charge again on both approvals. Manual planning remains available for continuous power. Match builds. [Guide](docs/forge-integration.md#sizing-a-direct-refill-on-stored-eu) · [Trials](docs/qa.md#d00-m1cd-direct-hv-refill-on-stored-eu)
 - M1cb supplies two saved HV recipes from one stack and shows their split. M1cc expands an order already covered by the inlet. Approve only the extra inputs, then approve loading separately. Match client and server builds. [Guide](docs/forge-integration.md#feeding-two-machines-from-one-stack) · [Trials](docs/qa.md#d00-m1cb-and-m1cc-shared-hv-inlet)
 - M1bz loads several whole copies of a saved HV pair with separate deposit and load approvals. M1ca calculates batches, surplus, shopping needs and EU from one or two output targets. Match client and server builds. [Guide](docs/forge-integration.md#loading-several-saved-pairs-at-once) · [Trials](docs/qa.md#d00-m1bz-and-m1ca-whole-hv-batches)
 - M1bx lets you supply a saved HV pair from your bag directly at its own inlet, leaving excess materials with you. M1by calculates complete batches, total output, EU cost and the shortfall for the next batch before any transfer. Match client and server builds. [Guide](docs/forge-integration.md#supplying-a-saved-pair-directly-at-its-own-inlet) · [Trials](docs/qa.md#d00-m1bx-and-m1by-direct-hv-inputs-and-repeat-batches)

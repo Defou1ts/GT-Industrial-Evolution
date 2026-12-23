@@ -1,4 +1,4 @@
-# Codex handoff — 2026-12-22
+# Codex handoff — 2026-12-23
 
 Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 2.0 first. Retain the 1.0 release criteria. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
@@ -1577,16 +1577,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1cb and M1cc · 22 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1cb-and-m1cc-shared-hv-inlet). M1cb (5e2cb42) [split five copper wires](images/m1cb-after.png) into four small springs and twelve fine wires for 25,600 EU. Required actions 8 → 4 including 1 → 2 approvals. M1cc (f86ff1e) [added eight to seven staged wires](images/m1cc-after.png) and ran three batches, keeping the 2 + 3 preset.
-- Fixed a duplicate localization key in ac5f5b6. Spotless, Checkstyle, Gradle 9.3.1 on JDK 25, 94 tests and both JAR inspections passed. Match client and server. No save change. Push and PR CI pending for this iteration.
+- Fixed a duplicate localization key in ac5f5b6. Spotless, Checkstyle, Gradle 9.3.1 on JDK 25, 94 tests and both JAR inspections passed. Match client and server. No save change. All six checks passed on b70710f including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51202695644) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51202702805).
 
-## Owner readiness · 22 December 2026 UTC
+## M1cd · 23 December 2026 UTC
 
-- **Partial.** [Latest tests](qa.md#d00-m1cb-and-m1cc-shared-hv-inlet) on ac5f5b6. Reduced RU Survival at 23:54 UTC, saved inventory and supplied EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 23:46 UTC with a fake owner, 142 passes and 508 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- [Complete under #15](qa.md#d00-m1cd-direct-hv-refill-on-stored-eu). [Stored charge](images/m1cd-power.png) sized three material-ready pairs down to one. Five wires made four small springs and twelve fine wires for 25,600 EU. Seven actions including two approvals both ways. A shortfall of one EU blocked each protected step.
+- 949cd98 added the calculation and both server guards. ecab2a6 fixed the manual caption collision. cd33780 isolated the second test stack. e4d3928 and b200f92 fitted the counts and the English cable hint. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match builds. Save unchanged. Push and PR CI pending for this iteration.
+
+## Owner readiness · 23 December 2026 UTC
+
+- **Partial.** [Latest tests](qa.md#d00-m1cd-direct-hv-refill-on-stored-eu). Reduced RU Survival on b200f92 at 01:04 UTC on a populated copy with supplied power, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on cd33780 at 00:49 UTC with a fake owner, 144 passes and 530 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events and disk space. Resume [S4](development-roadmap-2.0.md) once the isolated full client has an authorized profile, backed-up save, sourced materials and power. Otherwise take M1cd under #15. Before depositing a direct refill, let the owner size a whole load to the actual charge of each GT machine. Distinguish unknown charge from zero and preserve both approvals. Check one charged 2 + 3 pair versus three material-ready batches with only enough EU for one. Keep the four-machine M1bw preview intact.
+Check CI and disk space. Resume [S4](development-roadmap-2.0.md) with an authorized isolated full client, backup, sourced inputs and power. Otherwise take M1ce under #15. Supply a saved downstream pair from one kind of ingot in the player's inventory. [M1ah](forge-integration.md#splitting-one-raw-stack-for-a-saved-pair) can process staged copper. M1bu still rejects a shared raw feed. With both sections empty, quote and deposit exactly four copper ingots for two plates and four single wires. Transfer only three wires to C, leave the extra one at A and verify the final products. Keep every load and transfer explicit.
 
 ## Batched QA queue
 

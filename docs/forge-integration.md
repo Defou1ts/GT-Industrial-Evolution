@@ -373,6 +373,16 @@ Use the [direct inlet](#supplying-a-saved-pair-directly-at-its-own-inlet). If it
 2. For [two copies of a 1 + 4 preset](images/m1bz-after.png) the total requirement is four steel plates and eight single copper wires. Any inputs already in the chest count once. The deposit button shows how many items will leave your bag. Check the cost and output, then approve the deposit.
 3. Use the same tool slot on the center of the lid within 600 ticks. Check the [2 + 8 load](images/m1bz-load.png) and approve it separately. The machines consume 94,208 EU and produce two double plates and 32 fine wires. The initial charge may be insufficient. GT needs further power during this run. The saved pair stays at 1 + 4.
 
+### Sizing a direct refill on stored EU
+
+M1cd adds a live **EU** button to the [direct refill](#supplying-a-saved-pair-directly-at-its-own-inlet). Use matching builds. Keep the LV Configuration Tool unbound and supply each machine individually. The two numbers show how many of the selected whole batches can finish on the current charge and how many you selected.
+
+1. Set up the [shared 2 + 3 pair](#feeding-two-machines-from-one-stack) once. Empty the inlet and carry 15 single copper wires. Open the lid and choose **Max**. With 32,768 EU at each machine the [quote shows 1 / 3](images/m1cd-three.png).
+2. Choose **EU**. The [left bars](images/m1cd-power.png) show the independent limits for bending and drawing. The amounts show stored EU against the requirement for the entire selection, including GT's last start threshold. The Wiremill needs 57,600 EU for all nine draws. A cable would have to keep supplying it. On stored charge alone, one whole pair yields four small springs and twelve fine wires. Eight springs and 24 fine wires remain outside this order.
+3. Choose **Use batches on charge**. Check the [reduced deposit](images/m1cd-one.png) and approve moving five wires. Reopen the same lid with the same tool slot within 600 ticks and [approve loading](images/m1cd-load.png) separately. Only the approved load consumes power. The original preset remains unchanged.
+
+A charge drop blocks the [deposit](images/m1cd-dropped.png) or [loading](images/m1cd-wait.png) of the protected pair. Recharge and review again. Deposited inputs remain in the chest. [Unavailable readings](images/m1cd-unknown.png) require a check of access and the saved preset. A [known shortage](images/m1cd-short.png) shows the actual gap. If the smaller order fits entirely in the chest, open the lid for a normal load. **Manual mode** returns to ordinary planning for continuous power. There is no reservation or automatic follow-up.
+
 ### Calculating batches from requested outputs
 
 Choose **Plan** then **Plan by output** at the direct inlet. Fill one or both product targets on the right. Each is a minimum number of new items, up to 9,999. A blank or zero leaves that product unconstrained. Both machines keep the saved ratio, so the other product can still be made. The larger requirement determines the batch count. Check both surpluses, material totals and EU before choosing **Use batches**.
