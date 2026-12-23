@@ -1602,16 +1602,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ck and M1cl · 23 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1ck-and-m1cl-shared-production-and-shortages). b28e2d4 [split seven copper ingots](images/m1ck-load.png) into four Bender and three Wiremill cycles. Two saved 1 + 3 orders from the HUD through final acceptance at C took 18 actions before and 16 after, including 8 and 6 approvals. Both produced two double copper plates and 24 fine wires for 114,624 EU. 1bed51f [priced an unfunded third order](images/m1cl-shortage.png) and blocked transfer until the missing ingot was supplied and the list reopened.
-- 94690a5 registered the new format argument in AssetTest. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Save and wire formats unchanged. Push and PR CI pending for this iteration.
+- 94690a5 registered the new format argument in AssetTest. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Save and wire formats unchanged. All six checks passed on e3c8e85 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51251842625) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51251847759).
+
+## M1cm and M1cn · 23 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1cm-and-m1cn-funded-inlets-and-series-power). 7bdae09 extends the four ingots in A by [three from inventory](images/m1cm-extra.png). Two 1 + 3 copper orders took 16 actions before and 15 after, including 7 and 6 approvals. 69dd98f [calculated both stages](images/m1cn-two.png) at 114,624 EU for two orders and 165,376 EU for three with stock credit. Both matched measured GT consumption.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Same save and packet fields. Match client and server for the new funded offer. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest tests](qa.md#d00-m1ck-and-m1cl-shared-production-and-shortages) on 94690a5. Reduced RU Survival at 04:57 UTC with supplied materials and power, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 04:46 UTC with a fake owner, 152 passes and 500 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest tests](qa.md#d00-m1cm-and-m1cn-funded-inlets-and-series-power) on 8518426. Reduced RU Survival at 05:58 UTC with supplied stock and EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 05:47 UTC with a fake owner, 153 passes and 477 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check CI, disk space and the verified backup. Keep exposed rigs dry. Resume [S4](development-roadmap-2.0.md) with an authorized full client, sourced inputs and GT power. Otherwise take M1cm under #15. Let a side click top up a shared inlet already funded for one saved order. With four copper ingots staged and three carried, add only three for two 1 + 3 orders. Keep the lid review for one order and require a separate load approval.
+Check CI, free space and the latest verified backup. Keep exposed rigs dry. Resume S4 with an authorized full client, sourced stock and GT power. Otherwise take M1co under #15. Offer a single reviewed transfer of four plates and six wires from A for two saved 1 + 3 orders at C. Revalidate both inventories, capacity, access and the original preset. Require separate approval before processing and keep single transfers available.
 
 ## Batched QA queue
 

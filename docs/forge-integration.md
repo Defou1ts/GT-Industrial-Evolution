@@ -435,6 +435,22 @@ M1ci and M1cj use the same [two HV sections](#producing-the-missing-ingredients-
 
 The tool multiplies the requested products, counts matching stock in buffer A and inlet C once, then rounds the shortage to whole GT cycles. Each product total is limited to 64. The server checks the recipes, slots, capacity, stock, access and original preset again. A grouped deposit needs an eligible refill for one order, zero or one occupied inlet slot and enough material for the selected orders. You can open the estimate even when short of ingots. See [one common ingot](#sharing-one-ingot-stack-across-several-orders) and [planning before restocking](#checking-missing-ingots-before-a-grouped-refill). If the option is absent, check the inputs and output space or use the ordinary single-order review. Supply power separately. Neither review reserves items, changes the preset or schedules a later transfer.
 
+### Extending a funded HV order
+
+M1cm uses the [two HV sections and 1 + 3 copper preset](#sharing-one-ingot-stack-across-several-orders). Start with four copper ingots in the single inlet chest at A, three in your inventory, no copper products in buffer A and an empty inlet at C.
+
+1. Right-click **the side of A's inlet** with the unbound Configuration Tool. The [refill](images/m1cm-extra.png) opens on the first order count that needs more ingots. Check the four already staged and approve adding three for two orders. The four machines stay idle. A stack of seven already covers two orders, so the next refill starts at three orders and needs four more ingots.
+2. Right-click **the center of the lid** to use the staged stock. The lid still offers [one order](images/m1cm-lid.png). Choose **Multiple batches**, check [four bending and three drawing cycles](images/m1cm-load.png) and approve the load. Wait for four plates and six wires.
+3. For each order, open buffer A, choose **1 + 3**, approve the [transfer](images/m1cm-transfer.png) and open C within 600 server ticks to [approve processing](images/m1cm-receiver.png). Supply power throughout. Collect two double copper plates and 24 fine copper wires.
+
+A shared refill needs one plain stack and a preset that still needs both products for its first order. If one plate and one wire are in buffer A and six ingots are staged, three orders need another three ingots. With only two in your bag the [review](images/m1cm-short.png) shows one missing. Bring it and reopen the side. If the group cannot fit a stack, use the lid to process a smaller quantity.
+
+### Checking power for the whole series
+
+M1cn adds **EU** to both the grouped refill and grouped machine load. Open it after selecting the order count. [Stage 1](images/m1cn-two.png) covers only the missing products. Stage 2 covers every requested order. Each row compares the machine's own charge to the reserve needed through its final start and shows how many cycles that charge funds. The bottom line totals recipe consumption. Startup reserves can exceed consumption.
+
+For two copper orders, 32,768 EU in each machine covers both machines at A. At C the Bender still needs 15,616 EU and the Wiremill needs 5,632 EU. Supply GT power during processing when the required reserve exceeds tank capacity. You can also check [three orders](images/m1cn-three.png) before finding the last ingot and [check again before loading](images/m1cn-load.png). **Back** keeps the selected quantity. Viewing EU spends nothing and schedules no work.
+
 ### Sharing one ingot stack across several orders
 
 Build [two adjacent HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) in one chunk. Power all four machines. Use the LV Configuration Tool with no controller selected. Keep the GT machines under cover. Set the Bender and Wiremill selectors to 1 and 1 at A, 2 and 1 at C. Enable automatic output to each section's HV Chest Buffer. Allow extraction from buffer A towards inlet C. Leave air under A's buffer and put a collector under C's buffer.
@@ -445,7 +461,7 @@ Build [two adjacent HV sections](#producing-the-missing-ingredients-of-a-saved-h
 2. Reopen A, select **Multiple batches** again and [approve loading seven](images/m1ck-load.png). Wait for all ten intermediates in buffer A. The saved order at C is unchanged.
 3. Use the tool on buffer A, select **1 + 3** and [transfer two plates and three wires](images/m1ck-transfer.png). Open the center of C's lid within 600 server ticks and approve processing. Once C finishes, repeat this step for the second order. Collect two double copper plates and 24 fine copper wires.
 
-M1ck uses one empty inlet or one plain stack of matching ingots. For a shared refill, the original order must need both products. If the lid shows a manual split, use the side to check a refill. If the chest already holds the first order's inputs, use the load review or finish that order first.
+M1ck uses one empty inlet or one plain stack of matching ingots. For a shared refill, the original order must need both products. If the lid shows a manual split, use the side to check a refill. If the chest already holds enough for the first order, use the lid to load it or the [side to extend the order](#extending-a-funded-hv-order).
 
 ### Checking missing ingots before a grouped refill
 
