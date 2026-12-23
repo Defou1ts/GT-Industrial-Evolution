@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- F1b uses [fluid already in an idle MV Chemical Bath](docs/forge-integration.md#d00-experimental-fluid-batches). Review both stores and draw only the remainder on confirmation. A smaller lot still needs explicit permission. Use matching builds. [Comparison and restart](docs/qa.md#d00-f1b-water-already-in-the-bath) · [Демо](docs/demo-ru.md#энергия-и-производство)
 - P1b installs [MV bending patterns across two adjacent ME Interfaces](docs/forge-integration.md#installing-on-two-me-interfaces) with one approval. Review each destination and its own blanks before paying. The original single-interface mode remains the default. Use matching client and server builds. [Before and after](docs/qa.md#d00-p1b-two-me-interfaces) · [Демо и установка](docs/demo-ru.md)
 - E1b measures [two adjacent MV cables](docs/forge-integration.md#measuring-two-adjacent-mv-cables) from either end. See GT source overhead and the loss on each cable separately. Keep sources and machines on opposite ends. Unsupported branches report unknown.
 - M1ct collects [a saved pair from two mixed HV buffers](docs/forge-integration.md#collecting-a-saved-pair-from-mixed-hv-buffers) in one approved transfer. Check the amounts and balances by direction. Loading still requires a second approval. Match client and server builds.
