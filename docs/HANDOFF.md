@@ -1658,16 +1658,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## P1c · 23 December 2026 UTC
 
 - [Complete under #19](qa.md#d00-p1c-wiremill-patterns). f8488ca installs plate and fine wire patterns in the same confirmed review. One blank per interface. Mixed assignments stay fixed. Match client and server builds. No recipe, save format or 0.1 scope changes. [RU demo](demo-ru.md#тонкая-проволока).
-- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 101 tests and JAR inspection. Four setup actions including confirmation. Same repeat order took two actions including one confirmation on each version. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 101 tests and JAR inspection. Four setup actions including confirmation. Same repeat order took two actions including one confirmation on each version. All six checks passed on 061f9d3, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51378084693) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51378096487).
+
+## P1d · 23 December 2026 UTC
+
+- [Complete under #19](qa.md#d00-p1d-nei-recipes). d852914 installs one NEI Bender or Wiremill recipe without an input sample. Seven commands from the focused recipe, including one explicit installation. One local blank. Use matching builds. No save format, recipe or 0.1 scope change. [RU demo](demo-ru.md#рецепт-из-nei)
+- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 102 tests and JAR inspection. Rejected altered recipes, stale selector, lost access, replay and duplicates. Verified both native patterns on restart. Repeat order took two actions including one confirmation on both builds. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [P1c and S4](qa.md#d00-p1c-wiremill-patterns) on f8488ca. GTNH 2.9.0 + GTNL 0.2.7 dedicated through 15:47 UTC with fake owners, 163 pass markers and 480 files restored. Reduced RU integrated Survival through 16:09 UTC with supplied hardware, inputs and EU. After cold reopen, eight fine wires delivered, eight withdrawn, eight more delivered, no pending job or duplicate. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
+- **Partial.** [P1d and S4](qa.md#d00-p1d-nei-recipes) on d852914. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 16:45 UTC, fake owners, 164 pass markers and 492 files restored. Reduced RU integrated Survival through 17:02 UTC with supplied hardware, resources and charged battery. After restart the NEI pattern delivered eight fine gold wires twice through a cable-powered MV Wiremill, eight withdrawn and eight in ME, zero pending. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI, free space and archive hashes. Resume QA-001b and S4 when an authorized full client is available. Prove a paid order, withdrawal and repeat across reconnect. While blocked, address P1d under [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) using the DI-19 design. The current tool needs a physical hotbar sample to propose a plate. Select a Bender recipe in NEI without carrying the ingot. Verify the route in NEI 2.8.160 without overriding other ModularUI screens sharing the same wrapper. Re-resolve it against the owned machine and current selector on the server, reject forged or stale choices and charge one local blank only on explicit installation. Keep #15 hardware behind MV and D01.
+Check push and PR CI, free space and archive hashes. Resume QA-001b and S4 with an authorized full client. Verify a paid delivery, withdrawal and repeat across reconnect. While blocked, use [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) DI-20/21 for the next D00 plate workflow. Currently each new material needs a separate sample or NEI lookup. With a Bender on program 1, let the owner review newly eligible plate recipes together. Prove actual machine filtering, an existing product skipped, zero blank use on discovery and one blank per explicitly approved addition. Keep full D04 integration and #15 hardware behind their prerequisites.
 
 ## Batched QA queue
 

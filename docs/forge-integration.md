@@ -101,7 +101,7 @@ All sources must feed one cable and all consumers must connect to the other. Wit
 
 1. Aim a powered **full block ME Interface** at an accessible item input of your adjacent MV Bender or [MV Wiremill](#mv-wiremill-and-plate-patterns-on-one-grid). Leave the correct reusable circuit in the Bender (1–24). For steel and copper ingots to plates use circuit 1. Leave the interface without a Crafting Card.
 2. Configure the first stock slot to maintain ordinary blank patterns. Supply the blanks in ME and wait until they are physically present in the interface. The tool only uses that local stock. AE2 can refill it from storage.
-3. Put up to three input samples in hotbar slots 1–3. Hold the [Configuration Tool](#content-001a) in another slot and sneak-right-click the interface. Verify its coordinates, selector, exact quantities, EU per operation and proposed pattern slots. The first eligible sample for an output wins. Outputs already advertised in ME or installed here are conflicts. Rows with missing blanks, a closed input or no free slot are skipped.
+3. Put up to three input samples in hotbar slots 1–3 or [choose one recipe in NEI](#choosing-a-recipe-in-nei). Hold the [Configuration Tool](#content-001a) in another slot and sneak-right-click the interface. Verify its coordinates, selector, exact quantities, EU per operation and proposed pattern slots. The first eligible sample for an output wins. Outputs already advertised in ME or installed here are conflicts. Rows with missing blanks, a closed input or no free slot are skipped.
 4. Close to cancel or confirm the displayed ready rows together. Each installation exchanges one blank for one ordinary AE2 processing pattern in the same block. The samples and selector stay in place. Check the reported count and reopen for a fresh review after interruptions. Ordering, output return and power for processing are separate.
 
 This experiment supports plain deterministic item recipes with one consumable and one fixed selector. The server queries GT5 and computes overclocked costs for the MV machine. It requires both sites loaded and editable, machine ownership and AE2 BUILD, CRAFT, EXTRACT and INJECT. A quote expires after 600 ticks. The server matches the open window, revision, tool, grid, node, target and fresh plan before paying. Each subsequent write checks the next row and remaining blanks again. It only uses free slots within installed pattern capacity. A notification failure triggers a readback of both native inventories. An uncommitted debit is reversed, a written pattern stays paid. There is no GTIE pattern store, automatic submission or retry.
@@ -114,7 +114,7 @@ Place two full ME Interfaces side by side on the same powered grid, with each ou
 2. Select **Use A + B** to review both. Rows prefer A, B and A in that order. A row can use the other machine if its preferred destination cannot take it and both machines are the same type. Mixed pairs keep fixed assignments. Check the assigned letter, item counts, processing EU and slot on every ready row. In this example the repeated steel plate is excluded. **A only** restores the original review. Switching or closing spends nothing. See the [paired review](images/p1b-split.png).
 3. **Encode and install** approves the visible ready rows. The server prices the same destinations again, including both physical pattern inventories while grid publication catches up. A change before acceptance invalidates the plan. After a successful write the next row must still match its original assignment and both blank balances. If a later operation fails, already installed patterns stay paid. Reopen before deciding what to do with the remainder.
 
-Use matching builds on both sides. The extra review travels from server to client. Only the choice of scope and window revision return. The server never takes destination coordinates, quantities or pattern data from the client. [Client comparison and restart](qa.md#d00-p1b-two-me-interfaces).
+Use matching builds on both sides. For hotbar samples the extra review travels from server to client. Only the choice of scope and window revision return. The server determines destinations, quantities and pattern data. [Client comparison and restart](qa.md#d00-p1b-two-me-interfaces).
 
 ### MV Wiremill and plate patterns on one grid
 
@@ -125,6 +125,16 @@ GT5 5.09.54.265 registers the Advanced Wiremill at MV. The workbench rows are mo
 For [both products together](images/p1c-mixed.png), point interface A at an MV Bender and B at an MV Wiremill. Set both selectors to 1. Supply one blank to each. Put a steel ingot in slot 1 and a bare copper wire in slot 2. Sneak-right-click A with the tool, select A + B and confirm. The same item can produce different outputs in these machines. In a mixed pair slots 1 and 3 always target the clicked interface, slot 2 targets its neighbour. Missing blanks or a blocked slot never redirect a recipe to the other type.
 
 Check the output on an ME Drive with a fine copper wire target. At zero held and incoming, [five missing rounds to eight](images/p1c-lot.png). This is a preview. To manufacture, provide inputs, GT power, a return path and an available crafting CPU, then review and confirm the order separately. [Evidence and limits](qa.md#d00-p1c-wiremill-patterns)
+
+### Choosing a recipe in NEI
+
+Keep the Configuration Tool selected. Open the GT Bender or Wiremill recipe in NEI and hover over its output. Press **Ctrl + P**. A chat message identifies the product and circuit. You can leave the ingot or wire in storage.
+
+1. Within 1,200 player ticks, sneak-right-click the powered full ME Interface aimed at the matching MV machine. The first screen still shows hotbar samples. Select **NEI → A** to replace them with the one recipe. A always means the interface you clicked.
+2. Check the input, output, MV cost, circuit and destination slot returned by the server. For circuit 1, try one iron ingot for one plate on a Bender or one bare 1× gold wire for four fine wires on a Wiremill. If the recipe fails validation, check the machine, circuit and access, then pick the recipe again. For a duplicate, check existing patterns in ME.
+3. **Encode and install** spends one local blank. Closing the review spends nothing. The fixed circuit stays in the machine. Manufacturing requires materials, power and a separate confirmed order.
+
+The choice is consumed on requesting a review. The client supplies an untrusted search key containing the machine type, selector and exact item identities and counts. A fresh server quote has its own confirmation ticket. Server checks run again on installation. The hotbar and adjoining machine are excluded from this review. Only plain single-input, single-output deterministic recipes with one reusable circuit qualify. [Checks](qa.md#d00-p1d-nei-recipes)
 
 ## D00 experimental fluid batches
 
