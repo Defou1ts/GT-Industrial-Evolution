@@ -119,7 +119,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
 
     private String chargeLabel() {
         if (power.current() == null) return I18n.format("gtie.power.unknown");
-        if (!funded()) return I18n.format("gtie.inlet.wait");
+        if (!funded()) return I18n.format("gtie.inlet.eu.wait");
         return I18n.format("gtie.charge.load") + "  × " + order.inputs();
     }
 

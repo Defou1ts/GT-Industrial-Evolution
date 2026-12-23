@@ -606,7 +606,7 @@ final class FabricationView {
                 }).pos(125, 4)
                     .size(61, 18)
                     .setEnabledIf(w -> !repeat.open));
-                root.child(button(() -> caption("gtie.inlet.manual"), () -> true, () -> false, () -> {
+                root.child(button(() -> caption("gtie.inlet.eu.manual"), () -> true, () -> false, () -> {
                     repeat.charge.guarded = false;
                     return true;
                 }).pos(8, 184)

@@ -28,7 +28,7 @@ final class InletPowerView extends ParentWidget<InletPowerView> {
         this.power = power;
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> open);
-        child(button(() -> tr("inlet.fit") + "   " + amount(), this::canFit, () -> true, () -> {
+        child(button(() -> tr("inlet.eu.fit") + "   " + amount(), this::canFit, () -> true, () -> {
             int count = ready();
             if (count < list.firstDeposit()) return false;
             open = review.open = false;
@@ -67,14 +67,14 @@ final class InletPowerView extends ParentWidget<InletPowerView> {
 
     void hint() {
         int count = ready();
-        String key = count < 0 ? "charge.offline" : count < review.count ? "inlet.fell" : "inlet.active";
+        String key = count < 0 ? "charge.offline" : count < review.count ? "inlet.eu.fell" : "inlet.eu.active";
         text(tr(key), 8, 169, count < 0 ? MUTED : count < review.count ? WARN : GOOD);
     }
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         BatchPower.Sample sample = power.current();
-        text(tr("inlet.title"), 8, 9, TEXT);
+        text(tr("inlet.eu.title"), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         int count = sample == null ? -1 : Math.min(review.count, sample.batches(list));
         for (int i = 0; i < 2; i++) {
@@ -106,9 +106,9 @@ final class InletPowerView extends ParentWidget<InletPowerView> {
             text(tr("charge.later"), 204, y + 37, MUTED);
             alignRight("× " + (review.selected.stock.required[i] - output), 295, y + 37, MUTED);
         }
-        text(tr("inlet.balance"), 8, 153, MUTED);
+        text(tr("inlet.eu.balance"), 8, 153, MUTED);
         String hint = sample == null ? "power.reopen"
-            : count == 0 ? "power.hint" : count < list.firstDeposit() ? "repeat.staged" : "inlet.check";
+            : count == 0 ? "power.hint" : count < list.firstDeposit() ? "repeat.staged" : "inlet.eu.check";
         text(tr(hint), 8, 169, sample == null ? MUTED : count < list.firstDeposit() ? WARN : INCOMING);
         text(tr("repeat.lots") + "  " + review.count, 8, 190, TEXT);
     }
