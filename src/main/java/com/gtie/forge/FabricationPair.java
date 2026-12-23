@@ -246,6 +246,12 @@ final class FabricationPair {
             station = new Station(section);
         }
 
+        boolean requireCharge(BatchPower.Sample sample) {
+            if (sample == null || !sample.covers(load)) return false;
+            onCharge = true;
+            return true;
+        }
+
         static boolean current(long age) {
             return age >= 0 && age <= 600;
         }
@@ -858,11 +864,7 @@ final class FabricationPair {
                         return false;
                 }
                 Transfer receipt = new Transfer(this, load, 0, 0, true);
-                if (onCharge) {
-                    BatchPower.Sample charge = power(owner);
-                    if (charge == null || !charge.covers(load)) return false;
-                    receipt.onCharge = true;
-                }
+                if (onCharge && !receipt.requireCharge(power(owner))) return false;
                 receipt.presetBatches = batches;
                 if (!selected.move(owner.inventory, buffer)) return false;
                 FabricationUI.INSTANCE.remember(owner, receipt);

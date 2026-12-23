@@ -78,38 +78,48 @@ final class InletPowerView extends ParentWidget<InletPowerView> {
         drawRect(8, 25, 292, 1, RULE);
         int count = sample == null ? -1 : Math.min(review.count, sample.batches(list));
         for (int i = 0; i < 2; i++) {
-            int y = 29 + i * FabricationUI.ROW_HEIGHT;
-            drawRect(199, y, 101, 54, SURFACE);
-            drawRect(8, y + 56, 292, 1, RULE);
-            text(tr(i == 0 ? "batch.press" : "batch.mill"), 9, y + 3, TEXT);
-            text(fit(BatchReview.name(list.recipes[i].forecast), 91), 204, y + 5, TEXT);
-            if (sample == null) {
-                text(tr("power.unknown"), 9, y + 25, MUTED);
-                continue;
-            }
-            BatchPower.Charge charge = i == 0 ? sample.press : sample.mill;
-            int lane = Math.min(review.count, list.funded(i, charge));
-            int color = lane == review.count ? GOOD : WARN;
-            alignRight(tr("repeat.lots") + "  " + lane + " / " + review.count, 191, y + 3, color);
-            drawRect(9, y + 15, 182, 4, RULE);
-            drawRect(9, y + 15, 182 * lane / review.count, 4, ACTION);
-            long required = charge
-                .required(review.selected.cycles(i), (long) list.recipes[i].rate * list.recipes[i].ticks);
-            text(charge.stored + " / " + required + " EU", 9, y + 25, MUTED);
-            if (required > charge.stored) {
-                text(tr(required > charge.capacity ? "power.feed" : "power.recharge"), 9, y + 41, WARN);
-                alignRight("+" + (required - charge.stored) + " EU", 191, y + 41, WARN);
-            } else text(tr("power.enough"), 9, y + 41, GOOD);
-            int output = list.stock.required[i] * count;
-            text(tr("charge.after"), 204, y + 21, INCOMING);
-            alignRight("× " + output, 295, y + 21, INCOMING);
-            text(tr("charge.later"), 204, y + 37, MUTED);
-            alignRight("× " + (review.selected.stock.required[i] - output), 295, y + 37, MUTED);
+            drawLane(
+                i,
+                sample,
+                list.recipes[i],
+                review.count,
+                review.selected.cycles(i),
+                sample == null ? 0 : Math.min(review.count, list.funded(i, i == 0 ? sample.press : sample.mill)),
+                list.stock.required[i] * count,
+                review.selected.stock.required[i]);
         }
         text(tr("inlet.eu.balance"), 8, 153, MUTED);
         String hint = sample == null ? "power.reopen"
             : count == 0 ? "power.hint" : count < list.firstDeposit() ? "repeat.staged" : "inlet.eu.check";
         text(tr(hint), 8, 169, sample == null ? MUTED : count < list.firstDeposit() ? WARN : INCOMING);
         text(tr("repeat.lots") + "  " + review.count, 8, 190, TEXT);
+    }
+
+    static void drawLane(int i, BatchPower.Sample sample, FabricationPlan.Lane recipe, int selected, int cycles,
+        int lane, int items, int total) {
+        int y = 29 + i * FabricationUI.ROW_HEIGHT;
+        drawRect(199, y, 101, 54, SURFACE);
+        drawRect(8, y + 56, 292, 1, RULE);
+        text(tr(i == 0 ? "batch.press" : "batch.mill"), 9, y + 3, TEXT);
+        text(fit(BatchReview.name(recipe.forecast), 91), 204, y + 5, TEXT);
+        if (sample == null) {
+            text(tr("power.unknown"), 9, y + 25, MUTED);
+            return;
+        }
+        BatchPower.Charge charge = i == 0 ? sample.press : sample.mill;
+        int color = lane == selected ? GOOD : WARN;
+        alignRight(tr("repeat.lots") + "  " + lane + " / " + selected, 191, y + 3, color);
+        drawRect(9, y + 15, 182, 4, RULE);
+        drawRect(9, y + 15, 182 * lane / selected, 4, ACTION);
+        long required = charge.required(cycles, (long) recipe.rate * recipe.ticks);
+        text(charge.stored + " / " + required + " EU", 9, y + 25, MUTED);
+        if (required > charge.stored) {
+            text(tr(required > charge.capacity ? "power.feed" : "power.recharge"), 9, y + 41, WARN);
+            alignRight("+" + (required - charge.stored) + " EU", 191, y + 41, WARN);
+        } else text(tr("power.enough"), 9, y + 41, GOOD);
+        text(tr("charge.after"), 204, y + 21, INCOMING);
+        alignRight("× " + items, 295, y + 21, INCOMING);
+        text(tr("charge.later"), 204, y + 37, MUTED);
+        alignRight("× " + (total - items), 295, y + 37, MUTED);
     }
 }

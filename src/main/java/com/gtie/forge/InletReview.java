@@ -31,6 +31,8 @@ final class InletReview extends ParentWidget<InletReview> {
     private final TextFieldWidget[] goals = { BufferRouteView.goalField(), BufferRouteView.goalField() };
     private Selection order;
     final GatherTimeView timing;
+    final GatherPowerView power;
+    private boolean guarded;
     private boolean editing;
     private final int[] lotIndex = new int[2];
     boolean open;
@@ -48,7 +50,22 @@ final class InletReview extends ParentWidget<InletReview> {
             begin(page.rows.get(0), page.branchRows.get(0));
         size(308, 209);
         timing = page.gathering() && page.seriesLimit() > 1 ? new GatherTimeView(page, this::batches) : null;
-        setEnabledIf(w -> open && (timing == null || !timing.open));
+        power = page.gathering() && page.preset != null ? new GatherPowerView(page.preset, sync, count -> {
+            if (!batches(count)) return false;
+            guarded = true;
+            return true;
+        }) : null;
+        setEnabledIf(w -> open && (timing == null || !timing.open) && (power == null || !power.open));
+        if (power != null) {
+            child(
+                button(
+                    () -> "EU " + power.amount(order.orders),
+                    this::savedOrder,
+                    () -> false,
+                    () -> power.show(order.orders)).pos(142, 2)
+                        .size(62, 18)
+                        .setEnabledIf(w -> savedOrder()));
+        }
         if (page.pool != null) {
             child(button(() -> editing ? tr("saved") : plain("gtie.batch.edit"), () -> open, () -> false, () -> {
                 if (editing) showPreset();
@@ -60,12 +77,14 @@ final class InletReview extends ParentWidget<InletReview> {
                 .setEnabledIf(w -> !editing || page.preset != null));
         } else child(
             button(
-                () -> editing ? (page.gathering() ? tr("manual") : plain("gtie.supply.back"))
-                    : savedOrder() ? tr("manual") : plain("gtie.batch.edit"),
+                () -> guarded ? tr("eu.manual")
+                    : editing ? (page.gathering() ? tr("manual") : plain("gtie.supply.back"))
+                        : savedOrder() ? tr("manual") : plain("gtie.batch.edit"),
                 () -> open,
                 () -> false,
                 () -> {
-                    if (editing || savedOrder()) open = false;
+                    if (guarded) guarded = false;
+                    else if (editing || savedOrder()) open = false;
                     else editing = true;
                     return true;
                 }).pos(8, 149)
@@ -111,10 +130,11 @@ final class InletReview extends ParentWidget<InletReview> {
                     .setEnabledIf(w -> editing && canSwap()));
         child(
             button(
-                () -> ready() ? tr("move") + " " + order.total() : tr("covered"),
+                () -> guarded && !ready() ? plain("gtie.charge.plan")
+                    : ready() ? tr("move") + " " + order.total() : tr("covered"),
                 () -> !editing && ready(),
                 () -> true,
-                () -> sync.confirm(order)).pos(110, 179)
+                () -> ready() && sync.confirm(order, guarded)).pos(110, 179)
                     .size(190, 21)
                     .setEnabledIf(w -> !editing));
         for (int i = 0; i < 2; i++) {
@@ -252,7 +272,7 @@ final class InletReview extends ParentWidget<InletReview> {
     }
 
     private boolean ready() {
-        return open && page.accepts(order);
+        return open && page.accepts(order) && (!guarded || power.ready(order.orders) == order.orders);
     }
 
     private static String tr(String key) {
@@ -280,7 +300,12 @@ final class InletReview extends ParentWidget<InletReview> {
                     page.target.x,
                     page.target.y,
                     page.target.z);
-        text(fit(heading, timing != null && savedOrder() ? 194 : 270), 8, 8, TEXT);
+        if (power != null && savedOrder()) {
+            String source = I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z);
+            if (Scada.width(heading) > 129) heading = Scada.width(source) <= 129 ? source
+                : page.target.x + "  " + page.target.y + "  " + page.target.z;
+        }
+        text(fit(heading, power != null && savedOrder() ? 129 : 270), 8, 8, TEXT);
         drawRect(8, 21, 292, 1, RULE);
         if (editing) order = page.sharedPool() ? Selection.shared(order.row, goal(0), goal(1))
             : Selection.supply(order.row, order.machine, goal(order.machine), order.second, goal(1 - order.machine));
@@ -311,7 +336,10 @@ final class InletReview extends ParentWidget<InletReview> {
             text("HV", 8, 182, MUTED);
             text(cycles, 8, 193, TEXT);
         }
-        text(tr("load"), 110, 166, MUTED);
+        if (guarded) {
+            String key = ready ? "guard" : power.ready(order.orders) < 0 ? "unknown" : "low";
+            text(plain("gtie.gather.eu." + key), 110, 166, ready ? GOOD : WARN);
+        } else text(tr("load"), 110, 166, MUTED);
     }
 
     private void lot(Pos pos, Row lot, int debit, int y) {

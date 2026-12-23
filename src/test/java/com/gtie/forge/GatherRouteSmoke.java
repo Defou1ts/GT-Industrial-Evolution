@@ -490,6 +490,100 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1bz saved multiples, outlet, packet, ownership, inventory and replay");
     }
 
+    private void checkGatherPower(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
+        long bendEU = bender.getStoredEU(), wireEU = mill.getStoredEU();
+        ItemStack first = inlet.getStackInSlot(0), second = inlet.getStackInSlot(1);
+        try {
+            for (int test = 0; test < 8; test++) {
+                boolean reverse = test == 7;
+                inlet.setInventorySlotContents(0, null);
+                inlet.setInventorySlotContents(1, null);
+                north.setInventorySlotContents(
+                    0,
+                    reverse ? GTUtility.copyAmount(6, wires) : GTUtility.copyAmount(4, plates));
+                east.setInventorySlotContents(
+                    0,
+                    reverse ? GTUtility.copyAmount(4, plates) : GTUtility.copyAmount(6, wires));
+                require(bender.setStoredEU(CHARGE) && mill.setStoredEU(CHARGE), "charged receiver");
+                BufferRoute route = open();
+                BufferOffer page = route.preview();
+                BatchPower.Sample sample = route.gatherPower(owner);
+                require(
+                    sample != null && sample.press.stored == CHARGE
+                        && sample.mill.stored == CHARGE
+                        && sample.mill.required(3, 1600) == 7296
+                        && sample.mill.batches(3, 6400, 2) == 1,
+                    "separate reserves and last GT start");
+                packet.clear();
+                packet.writeLong(29)
+                    .writeByte(1);
+                require(page.request(BufferOffer.ON_CHARGE, 30, packet) == null, "old energy quote");
+                packet.setIndex(0, 9);
+                packet.writeByte(1);
+                require(page.request(BufferOffer.ON_CHARGE, 29, packet) == null, "extra energy field");
+                packet.setIndex(0, 8);
+                packet.writeByte(test == 2 ? 2 : 1);
+                Selection chosen = page.request(BufferOffer.ON_CHARGE, 29, packet);
+                require(chosen != null && chosen.orders == (test == 2 ? 2 : 1), "server-sized whole orders");
+                require(
+                    bender.setStoredEU(test == 0 ? 21503 : 21504) && mill.setStoredEU(test == 1 ? 19199 : 19200),
+                    "start boundary");
+                if (test == 3) north.setOwnerUuid(UUID.randomUUID());
+                if (test == 4) east.setOwnerUuid(UUID.randomUUID());
+                if (test == 5) personal.removeTag(FabricationPreset.KEY);
+                if (test >= 3 && test <= 5) require(route.gatherPower(owner) == null, "withdraw gathering sample");
+                boolean accepted = test >= 6;
+                require(
+                    route.confirm(chosen, true) == accepted && !route.confirm(chosen, true)
+                        && route.gatherPower(owner) == null,
+                    "spent or low collection " + test);
+                require(
+                    count(inlet, null) == (accepted ? 5 : 0)
+                        && count(north, null) == (reverse ? 6 : 4) - (accepted ? chosen.count : 0)
+                        && count(east, null) == (reverse ? 4 : 6) - (accepted ? chosen.extra : 0),
+                    "exact paired debits " + test);
+                north.setOwnerUuid(owner.getUniqueID());
+                east.setOwnerUuid(owner.getUniqueID());
+                personal.setTag(FabricationPreset.KEY, saved);
+                FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+                require((receipt != null) == accepted, "guarded receipt only on success");
+                if (!accepted) continue;
+                FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+                receiver.transfer = receipt;
+                FabricationPlan next = receiver.openingForTool();
+                FabricationPreset proposal = receiver.preset(next);
+                require(
+                    proposal.guarded() && proposal.fromTransfer() && mill.setStoredEU(19199),
+                    "lost one EU before loading");
+                require(
+                    !receiver.submit(
+                        proposal.route(next)
+                            .select(1, 3),
+                        false,
+                        false) && count(inlet, plates) == 2
+                        && count(inlet, wires) == 3
+                        && bender.getStoredEU() == 21504
+                        && mill.getStoredEU() == 19199,
+                    "ordinary loading still checks charge");
+            }
+        } finally {
+            packet.release();
+            north.setOwnerUuid(owner.getUniqueID());
+            east.setOwnerUuid(owner.getUniqueID());
+            personal.setTag(FabricationPreset.KEY, saved);
+            bender.setStoredEU(bendEU);
+            mill.setStoredEU(wireEU);
+            inlet.setInventorySlotContents(0, first);
+            inlet.setInventorySlotContents(1, second);
+            north.setInventorySlotContents(0, plates.copy());
+            east.setInventorySlotContents(0, wires.copy());
+        }
+        System.out
+            .println("GTIE PASS: M1cr two buffers, charge at transfer and load, lost access, reversal and replay");
+    }
+
     private void checkGatherSeries(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
@@ -533,7 +627,10 @@ final class GatherRouteSmoke {
                 if (test == 3) east.setInventorySlotContents(0, GTUtility.copyAmount(5, wires));
                 if (test == 4) inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
                 if (test == 5) personal.removeTag(FabricationPreset.KEY);
-                if (test == 6) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 6) {
+                    bender.setOwnerUuid(UUID.randomUUID());
+                    require(route.gatherPower(owner) == null, "receiver access lost");
+                }
                 int before = count(inlet, null), a = count(north, left), b = count(east, right);
                 boolean ok = test >= 7;
                 require(
@@ -601,6 +698,7 @@ final class GatherRouteSmoke {
                     true),
                 "save pair");
             checkGatherSeries(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
+            checkGatherPower(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             checkLocalRefill(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
             inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));

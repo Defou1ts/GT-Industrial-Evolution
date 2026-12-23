@@ -15,7 +15,7 @@ final class BufferOffer {
 
     private static final int LOCAL_PAIR = 240, LOCAL_LOTS = 241, MIXED = 242;
     private static final int GATHER_SERIES = 238, WITH_SERIES = 239;
-    static final int COMBINE = 12, SERIES = 13;
+    static final int COMBINE = 12, SERIES = 13, ON_CHARGE = 14;
     private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
@@ -679,9 +679,11 @@ final class BufferOffer {
                 .request(action, revision, packet);
         }
         if (pool != null && id != 9 && id != (pairedLots() ? 7 : singleStack ? 8 : 10)) return null;
-        if (id == SERIES) {
+        if (id == SERIES || id == ON_CHARGE) {
             if (packet.readableBytes() != 9 || packet.readLong() != revision) return null;
-            Selection order = series(packet.readUnsignedByte());
+            if (id == ON_CHARGE && (!gathering() || preset == null)) return null;
+            int count = packet.readUnsignedByte();
+            Selection order = id == ON_CHARGE && count == 1 ? preset : series(count);
             return order != null && accepts(order) ? order : null;
         }
         // Only the server's quoted preset can be approved, once, for this revision.

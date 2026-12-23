@@ -79,6 +79,10 @@ final class BatchPower extends SyncHandler<BatchPower> {
         final Charge press, mill;
         private final long received = System.nanoTime();
 
+        boolean fresh() {
+            return System.nanoTime() - received < 2500000000L;
+        }
+
         private Sample(Charge press, Charge mill) {
             this.press = press;
             this.mill = mill;
@@ -153,7 +157,7 @@ final class BatchPower extends SyncHandler<BatchPower> {
 
     private Reading fresh() {
         Reading reading = latest;
-        return reading != null && System.nanoTime() - reading.local.received < 2500000000L ? reading : null;
+        return reading != null && reading.local.fresh() ? reading : null;
     }
 
     Sample current() {

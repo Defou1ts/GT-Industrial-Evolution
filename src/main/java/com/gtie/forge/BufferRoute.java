@@ -177,6 +177,14 @@ final class BufferRoute {
         return load != null && saved.lanes[0].same(load.lanes[0]) && saved.lanes[1].same(load.lanes[1]) ? saved : null;
     }
 
+    private FabricationPlan gatheringPreset;
+
+    // Only the bound receiving machines supply EU. Keep both producers in the access check.
+    BatchPower.Sample gatherPower(EntityPlayer viewer) {
+        if (viewer != owner || gatheringPreset == null || !valid(viewer)) return null;
+        return primary.section.powerFor(viewer, gatheringPreset);
+    }
+
     private FabricationPlan downstream;
     private SupplyPlan quoted;
 
@@ -406,6 +414,7 @@ final class BufferRoute {
                     return page;
                 }
                 prepare(offer, saved);
+                if (offer.preset != null) gatheringPreset = saved;
                 offer.offerSeries();
             } else if (!distinct) return null;
         } else {
@@ -513,14 +522,20 @@ final class BufferRoute {
     }
 
     boolean confirm(Selection selected) {
+        return confirm(selected, false);
+    }
+
+    boolean confirm(Selection selected, boolean onCharge) {
         if (spent) return false;
         boolean allowed = valid(owner);
         spent = true;
         if (!allowed || page == null || selected == null) return false;
         BufferOffer quote = page.quoteFor(selected);
         if (!quote.accepts(selected)) return false;
+        if (onCharge && (gatheringPreset == null || quote != page || selected != page.preset && selected.orders == 1))
+            return false;
         if (selected.shared()) return supplyShared(quote, selected);
-        if (selected.joint()) return supplyBoth(quote, selected);
+        if (selected.joint()) return supplyBoth(quote, selected, onCharge);
         if (selected.machine >= 0) return supplySingle(selected);
         Change first = credit(primary, selected.row, selected.count, selected.row.to);
         if (first == null) return false;
@@ -607,9 +622,9 @@ final class BufferRoute {
         return load;
     }
 
-    private boolean supplyBoth(BufferOffer quote, Selection order) {
+    private boolean supplyBoth(BufferOffer quote, Selection order, boolean onCharge) {
         if (quote.emptyInlet != emptyInlet()) return false;
-        if (partner != null && order.orders > 1) {
+        if (partner != null && (order.orders > 1 || onCharge)) {
             // A new branch or a replaced outlet invalidates the two-source review.
             BufferRoute live = gather(owner, primary.pos, primary.chest);
             if (live == null || live.outlet != outlet || live.partner.outlet != partner.outlet) return false;
@@ -627,6 +642,7 @@ final class BufferRoute {
             order.target(1),
             (order == quote.preset || order.orders > 1) && portion == null);
         if (order.orders > 1) receipt.presetBatches = order.orders;
+        if (onCharge && !receipt.requireCharge(primary.section.powerFor(owner, gatheringPreset))) return false;
         if (order == quote.preset && portion != null) {
             BatchPower.Sample charge = primary.section.power(owner);
             if (charge == null || !charge.covers(load)) return false;

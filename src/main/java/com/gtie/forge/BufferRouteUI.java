@@ -134,7 +134,21 @@ final class BufferRouteUI implements UIFactory<GuiData> {
 
         private final Display display;
         private final AtomicBoolean submitted = new AtomicBoolean();
-        private final AtomicReference<BufferOffer.Selection> chosen = new AtomicReference<>();
+
+        private static final class Approval {
+
+            final BufferOffer.Selection order;
+            final boolean onCharge;
+
+            Approval(BufferOffer.Selection order, boolean onCharge) {
+                this.order = order;
+                this.onCharge = onCharge;
+            }
+        }
+
+        private final AtomicReference<Approval> chosen = new AtomicReference<>();
+        private volatile BatchPower.Sample charge;
+        private long nextReading;
         private boolean processed;
 
         Sync(Display display) {
@@ -145,19 +159,33 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.route == null || display.page == null || chosen.get() != null) return;
-            chosen.compareAndSet(null, display.page.request(id, display.revision, buffer));
+            BufferOffer.Selection order = display.page.request(id, display.revision, buffer);
+            if (order != null) chosen.compareAndSet(null, new Approval(order, id == BufferOffer.ON_CHARGE));
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
             EntityPlayer player = display.getPlayer();
-            BufferOffer.Selection selection = chosen.get();
-            if (selection == null || processed
+            if (processed || display.route == null
+                || display.page == null
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
+            Approval request = chosen.get();
+            if (request == null) {
+                if (display.page.gathering() && display.page.preset != null) {
+                    long tick = GtieMod.TELEMETRY.tick();
+                    if (tick < nextReading) return;
+                    nextReading = tick + 5;
+                    BatchPower.Sample sample = display.route.gatherPower(player);
+                    if (sample == null) syncToClient(0, buf -> {});
+                    else syncToClient(1, sample::write);
+                }
+                return;
+            }
             processed = true;
+            BufferOffer.Selection selection = request.order;
             BufferOffer quote = display.page.quoteFor(selection);
-            if (!INSTANCE.canInteractWith(player, display) || !display.route.confirm(selection))
+            if (!INSTANCE.canInteractWith(player, display) || !display.route.confirm(selection, request.onCharge))
                 ServerInteractionItem.tell(player, "gtie.route.stale");
             else if (selection.shared()) ServerInteractionItem
                 .tell(player, "gtie.supply.shared.done", selection.count, selection.cycles(0), selection.cycles(1));
@@ -173,7 +201,19 @@ final class BufferRouteUI implements UIFactory<GuiData> {
 
         @SideOnly(Side.CLIENT)
         boolean confirm(BufferOffer.Selection choice) {
+            return confirm(choice, false);
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean confirm(BufferOffer.Selection choice, boolean onCharge) {
             if (!submitted.compareAndSet(false, true)) return false;
+            if (onCharge) {
+                syncToServer(
+                    BufferOffer.ON_CHARGE,
+                    buf -> buf.writeLong(display.revision)
+                        .writeByte(choice.orders));
+                return true;
+            }
             int id;
             if (display.page.quoteFor(choice) != display.page) {
                 syncToServer(BufferOffer.COMBINE, buf -> display.page.writeCombination(buf, display.revision, choice));
@@ -240,6 +280,13 @@ final class BufferRouteUI implements UIFactory<GuiData> {
 
         @Override
         @SideOnly(Side.CLIENT)
-        public void readOnClient(int id, PacketBuffer buffer) {}
+        public void readOnClient(int id, PacketBuffer buffer) {
+            charge = id == 1 ? BatchPower.Sample.read(buffer) : null;
+        }
+
+        BatchPower.Sample current() {
+            BatchPower.Sample sample = charge;
+            return sample != null && sample.fresh() ? sample : null;
+        }
     }
 }

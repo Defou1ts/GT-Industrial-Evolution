@@ -213,6 +213,7 @@ final class BufferSplitView {
         if (review != null) {
             ordinary.child(review.pos(0, 0));
             if (review.timing != null) ordinary.child(review.timing.pos(0, 0));
+            if (review.power != null) ordinary.child(review.power.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, 209)
                 .setEnabledIf(w -> !review.open);
