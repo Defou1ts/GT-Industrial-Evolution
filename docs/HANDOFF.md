@@ -1652,16 +1652,22 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## F1c · 23 December 2026 UTC
 
 - [Complete under #19](qa.md#d00-f1c-repeat-bath-batches). 5bfe8e4 lets an idle MV bath accept 16 on top of 48 matching products. At 49, free one and reopen or explicitly permit and confirm 15. Changed outputs invalidate the review. [RU demo](demo-ru.md#энергия-и-производство). Match both builds for the packet change. No recipe, save or 0.1 scope changes.
-- Gradle 9.3.1 with JDK 25 passed Spotless, Checkstyle, 100 tests and JAR inspections. Matched HUD to GT input with 48 prior products took eight ordinary manual actions without confirmation and two tool actions including confirmation. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 with JDK 25 passed Spotless, Checkstyle, 100 tests and JAR inspections. Matched HUD to GT input with 48 prior products took eight ordinary manual actions without confirmation and two tool actions including confirmation. All six checks passed on 187758b including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51360955352) after a dependency timeout and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51360976806).
+- Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 14:41 UTC, fake owners, 162 pass markers and 485 files restored. Reduced RU integrated Survival through 14:49 UTC with supplied hardware, inputs and EU. After cold reopen, 48 + 16 and then 49 + 15 reached 64 with one dust and 125 mB left. Restored 74 files.
+
+## P1c · 23 December 2026 UTC
+
+- [Complete under #19](qa.md#d00-p1c-wiremill-patterns). f8488ca installs plate and fine wire patterns in the same confirmed review. One blank per interface. Mixed assignments stay fixed. Match client and server builds. No recipe, save format or 0.1 scope changes. [RU demo](demo-ru.md#тонкая-проволока).
+- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 101 tests and JAR inspection. Four setup actions including confirmation. Same repeat order took two actions including one confirmation on each version. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [F1c](qa.md#d00-f1c-repeat-bath-batches) on 5bfe8e4. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 14:41 UTC, fake owners, 162 pass markers and 485 files restored. Reduced RU integrated Survival through 14:49 UTC with supplied hardware, inputs and EU. After cold reopen, 48 + 16 and then 49 + 15 reached 64 with one dust and 125 mB left. Restored 74 files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [P1c and S4](qa.md#d00-p1c-wiremill-patterns) on f8488ca. GTNH 2.9.0 + GTNL 0.2.7 dedicated through 15:47 UTC with fake owners, 163 pass markers and 480 files restored. Reduced RU integrated Survival through 16:09 UTC with supplied hardware, inputs and EU. After cold reopen, eight fine wires delivered, eight withdrawn, eight more delivered, no pending job or duplicate. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify both CI events, disk space and backup hashes. Resume S4 and QA-001b with an authorized full client when the Java profile becomes available. In the meantime, address the wire pattern gap for the combined stock order under #19. BendingPatterns currently only accepts MV Benders. Check the pinned MV Wiremill recipe with selector 1 for one single copper wire to four fine wires. Require a confirmed native ME pattern, one blank debit, no duplicate after restart and an exact output yield in the stock review. Keep #15 hardware behind MV and D01.
+Check push and PR CI, free space and archive hashes. Resume QA-001b and S4 when an authorized full client is available. Prove a paid order, withdrawal and repeat across reconnect. While blocked, address P1d under [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) using the DI-19 design. The current tool needs a physical hotbar sample to propose a plate. Select a Bender recipe in NEI without carrying the ingot. Verify the route in NEI 2.8.160 without overriding other ModularUI screens sharing the same wrapper. Re-resolve it against the owned machine and current selector on the server, reject forged or stale choices and charge one local blank only on explicit installation. Keep #15 hardware behind MV and D01.
 
 ## Batched QA queue
 
