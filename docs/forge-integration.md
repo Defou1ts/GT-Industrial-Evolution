@@ -155,6 +155,17 @@ Only canonical GT ingots with a deterministic one-to-one plate recipe on this ma
 3. Check the slot and cost. Existing outputs and missing ingots use no blank or slot. Add a missing ingot to ME or refill the first blank slot, then reopen. Close to cancel. **Encode and install** applies to every ready row in this review. A changed target list requires a fresh review.
 4. Check the installed patterns before retrying a partial result. Production requires a separate order in Stock Manager. [Checks](qa.md#d00-p1f-saved-plate-goals)
 
+### Tracking unseen plates
+
+Use the [single MV Bender setup](#discovering-plates-from-me-stock). The clicked ME Interface is A, even when it was the second interface in a paired review. Use matching builds.
+
+1. Open **ME plates** on a program 1 Bender. Choose **Track plates at A** to remember the displayed materials, up to three. You can start with an empty list. **Move watch to A** replaces the previous selection and its history. Neither action installs a pattern.
+2. Sneak-right-click the selected interface again with the Configuration Tool. Opening checks live storage and the Bender input. **Unseen plates** offers up to three eligible materials you have yet to review, even if earlier proposals still occupy the normal list. Closing the initial window leaves them unread.
+3. Opening the new proposals remembers those rows. With no further unseen materials, **Last review** checks the most recent group again against current stock, recipes and slots. A restock of a reviewed metal does not prompt again. **ME plates** still works independently. Choose **Stop tracking** there to clear the history.
+4. Check each ready row and choose **Encode and install** to pay one local blank per pattern. For production, place a separate confirmed order in Stock Manager.
+
+One selection per player, bound to the dimension, interface, input direction and AE2 storage number. Replacing or splitting a grid may require selecting the destination again. No background scan, automatic craft or change to the three stock goals. [Checks](qa.md#d00-p1i-plate-watch)
+
 ### Installing saved goals across two Benders
 
 Use the [two-interface setup](#installing-on-two-me-interfaces) with two MV Benders on program 1. Both full ME Interfaces need to be on the same powered grid, each aimed at a different Bender you own. Keep each blank in stock slot 1 of the interface that will pay for the pattern. The ingots stay in ME. Use matching client and server builds.
