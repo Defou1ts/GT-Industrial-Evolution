@@ -591,13 +591,13 @@ final class FabricationView {
         ParentWidget<?> review = root;
         boolean grouped = list.estimate(2) != null;
         if (list.fromPreset) {
-            RefillPowerView forecast = new RefillPowerView(list, power);
-            ProductionView production = grouped ? new ProductionView(list, transfer) : null;
+            ProductionView production = grouped ? new ProductionView(list, transfer, power) : null;
             if (production != null) root.child(production.pos(0, 0));
             if (production != null && production.open) {
                 root.child(ButtonWidget.panelCloseButton());
                 return;
             }
+            RefillPowerView forecast = new RefillPowerView(list, power);
             root.child(forecast.pos(0, 0));
             review = new ParentWidget<>().pos(0, 0)
                 .size(308, FabricationUI.PAIR_HEIGHT)

@@ -8,6 +8,7 @@ import net.minecraft.client.resources.I18n;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.gtie.forge.FabricationPlan.Lane;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -17,16 +18,22 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class RefillPowerView extends ParentWidget<RefillPowerView> {
 
     private final BatchPower power;
-    private final int[] cycles;
+    private final StageWork receiver;
+    private final int[] cycles = new int[4];
+    private int orders;
     private final long[] perCycle;
     boolean open;
 
     RefillPowerView(MaterialList list, BatchPower power) {
+        this(list.recipes, list.stock.processing, power);
+        project(list.cycles(0), list.cycles(1), 1);
+    }
+
+    RefillPowerView(Lane[] recipes, StageWork job, BatchPower power) {
         this.power = power;
-        StageWork job = list.stock.processing;
-        cycles = new int[] { list.cycles(0), list.cycles(1), job.bends, job.draws };
-        perCycle = new long[] { (long) list.recipes[0].rate * list.recipes[0].ticks,
-            (long) list.recipes[1].rate * list.recipes[1].ticks, job.perCycle(0), job.perCycle(1) };
+        receiver = job;
+        perCycle = new long[] { (long) recipes[0].rate * recipes[0].ticks, (long) recipes[1].rate * recipes[1].ticks,
+            job.perCycle(0), job.perCycle(1) };
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> open);
         child(button(() -> tr("power.back"), () -> open, () -> true, () -> {
@@ -38,6 +45,15 @@ final class RefillPowerView extends ParentWidget<RefillPowerView> {
 
     private static String tr(String key) {
         return I18n.format("gtie." + key);
+    }
+
+    // The producer covers only the combined deficit. The receiver runs the full preset each time.
+    void project(int bend, int draw, int orders) {
+        this.orders = orders;
+        cycles[0] = bend;
+        cycles[1] = draw;
+        cycles[2] = receiver.bends * orders;
+        cycles[3] = receiver.draws * orders;
     }
 
     long consumption() {
@@ -54,7 +70,8 @@ final class RefillPowerView extends ParentWidget<RefillPowerView> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         if (!open) return;
         drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
-        text(tr("short.reserve"), 8, 9, TEXT);
+        text(tr(orders == 1 ? "short.reserve" : "series.power"), 8, 9, TEXT);
+        if (orders > 1) alignRight("× " + orders, 200, 9, ACTION);
         drawRect(8, 25, 292, 1, RULE);
         boolean unknown = false, shortfall = false;
         BatchPower.Sample first = power.current(), second = power.receiver();
