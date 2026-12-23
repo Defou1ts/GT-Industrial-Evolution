@@ -1612,16 +1612,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1co · 23 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1co-grouped-hv-transfer). 0d031c0 moves [four plates and six wires](images/m1co-transfer.png) in one reviewed transfer. Loading C needs a separate approval. Two saved 1 + 3 orders from the HUD through acceptance fell from 15 actions to 10, including 6 and 4 approvals, for the same two double plates, 24 fine wires and 114,624 EU.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. No save changes. Match client and server for the new buffer offer and approval. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. No save changes. Match client and server for the new buffer offer and approval. All six checks passed on d575400 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51271295884) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51271303035) after retrying a Thaumcraft POM timeout on PR.
+
+## M1cp and M1cq · 23 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1cp-and-m1cq-two-buffer-orders). 5b3ad86 gathers two 1 + 3 orders from two buffers into C with separate loading, 8 → 5 inputs including 4 → 2 approvals. 20d9c43 sizes whole orders by working ticks before transfer. No save changes. Match builds for the new collection offer.
+- Both builds passed Spotless, Checkstyle, 96 tests and JAR inspections on Gradle 9.3.1 and JDK 25. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest tests](qa.md#d00-m1co-grouped-hv-transfer) on 0d031c0. Reduced RU Survival at 06:58 UTC with supplied stock and EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 06:49 UTC with a fake owner, 154 passes and 500 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest evidence](qa.md#d00-m1cp-and-m1cq-two-buffer-orders). Reduced RU Survival on 20d9c43 at 07:54 UTC with supplied materials and EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated on 5b3ad86 at 07:42 UTC with a fake owner, 155 passes and 509 restored files. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check CI, available storage and the last verified backup. Keep machines dry. Resume S4 when an authenticated full client, sourced inputs and GT power are available. Otherwise take M1cp under #15. Extend the grouped transfer to two adjacent suppliers feeding C. With four plates in A and six wires in B, review both debits for two 1 + 3 orders and approve loading separately. Recheck both owners, both routes, capacity, preset and replay. Preserve individual transfers.
+Check CI, disk space and the latest verified backup. Keep the rigs dry. Resume S4 with an authenticated full client, sourced materials and GT power. Otherwise take M1cr under #15. Before collecting from A and B, show how many complete orders each machine at C can start and finish on its own stored EU. Check the last start threshold, drop stale readings on lost access and leave both approvals explicit.
 
 ## Batched QA queue
 

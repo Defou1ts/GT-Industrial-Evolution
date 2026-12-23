@@ -225,6 +225,18 @@ M1j supplies one production line from two others. Use the [LV Configuration Tool
 
 Each source must have C as its only neighboring receiving section. For manual transfer choose different plain materials, at least one of each and at most 64 items in total. Both must fit among the first two active stacks of C. The preview prefers existing stacks. If either balance, permission or port fails revalidation, neither delivery proceeds. There is no scheduled transfer or automatic order. Use matching client and server builds for this preview.
 
+### Collecting several orders and choosing a work limit
+
+M1cp and M1cq use the [three HV squares](#collecting-two-materials-from-two-hv-buffers). Keep all three in one loaded chunk, under cover. Give A and B a clear extraction side towards the single inlet C. Keep air below both supplier buffers, point the output of C into a collector and power each working machine. No MK I is required.
+
+1. Set the receiving Bender to circuit 2 and the Wiremill to 1. At C [save the pair](#reusing-a-pair-of-hv-recipes) with two copper plates and three single copper wires, one bending cycle and three drawing cycles. Saving replaces your personal preset. Remove the samples.
+2. For two orders, prepare four copper plates in A and six single copper wires in B. With selector 1, bend four copper ingots at A and draw three at B. Enable automatic output to each local HV Chest Buffer.
+3. Use the unbound [Configuration Tool](#content-001a) on a straight edge of C's lid. The first review still offers one order. Use **+** to [review two orders](images/m1cp-transfer.png). Check both directions, projected buffer balances and receiving cycles. The striped part of a bar is the amount to move. Solid fill is already in C. Hover for full names and source coordinates.
+4. Optionally choose **Work** to [enter a working tick limit](images/m1cq-time.png). The slower machine determines the time for each complete order. For this pair one order takes 150 productive ticks. A limit of 299 allows one, 300 allows two if the stock and output space suffice. [Below 150](images/m1cq-blocked.png), increase the limit or go back. **To editor** changes only the review. This estimates productive ticks and recipe EU. Allow extra time for startup, power interruptions and transfers.
+5. Approve the transfer once. Leave the tool in the same slot and right-click the center of the lid within 600 server ticks. [Approve loading separately](images/m1cp-load.png). Keep power connected. Collect two double copper plates and 24 fine wires. To change a stale transfer, reopen the edge and review a fresh offer.
+
+One stack of each distinct material must cover the shortages. The limit also respects the 64-item transfer cap and the receiving buffer. Swapping the producers keeps the cycles associated with the correct machines. With one plate and two wires already in C, [three orders need five more plates and seven more wires](images/m1cp-reverse.png). The saved pair stays at 1 + 3.
+
 ### Planning a batch from two buffers
 
 Use [the same three HV squares](#collecting-two-materials-from-two-hv-buffers). For this example leave one steel plate and one single copper wire in inlet C. Stock buffer A to the north with four steel plates and buffer B to the east with six single copper wires.
