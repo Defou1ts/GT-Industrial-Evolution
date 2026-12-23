@@ -30,6 +30,7 @@ final class InletReview extends ParentWidget<InletReview> {
     private static final Pattern NUMBER = Pattern.compile("[0-9]{1,2}");
     private final TextFieldWidget[] goals = { BufferRouteView.goalField(), BufferRouteView.goalField() };
     private Selection order;
+    final GatherTimeView timing;
     private boolean editing;
     private final int[] lotIndex = new int[2];
     boolean open;
@@ -46,7 +47,8 @@ final class InletReview extends ParentWidget<InletReview> {
         else if (page.gathering() && page.rows.size() == 1 && page.branchRows.size() == 1)
             begin(page.rows.get(0), page.branchRows.get(0));
         size(308, 209);
-        setEnabledIf(w -> open);
+        timing = page.gathering() && page.seriesLimit() > 1 ? new GatherTimeView(page, this::batches) : null;
+        setEnabledIf(w -> open && (timing == null || !timing.open));
         if (page.pool != null) {
             child(button(() -> editing ? tr("saved") : plain("gtie.batch.edit"), () -> open, () -> false, () -> {
                 if (editing) showPreset();
@@ -68,7 +70,11 @@ final class InletReview extends ParentWidget<InletReview> {
                     return true;
                 }).pos(8, 149)
                     .size(96, 20));
-        if (page.gathering() && page.seriesLimit() > 1) {
+        if (timing != null) {
+            child(
+                button(() -> timing.label(order.orders), this::savedOrder, () -> false, timing::show).pos(207, 2)
+                    .size(73, 18)
+                    .setEnabledIf(w -> savedOrder()));
             child(
                 button(() -> "-", () -> order.orders > 1, () -> false, () -> batches(order.orders - 1)).pos(8, 179)
                     .size(22, 21)
@@ -274,7 +280,7 @@ final class InletReview extends ParentWidget<InletReview> {
                     page.target.x,
                     page.target.y,
                     page.target.z);
-        text(fit(heading, 270), 8, 8, TEXT);
+        text(fit(heading, timing != null && savedOrder() ? 194 : 270), 8, 8, TEXT);
         drawRect(8, 21, 292, 1, RULE);
         if (editing) order = page.sharedPool() ? Selection.shared(order.row, goal(0), goal(1))
             : Selection.supply(order.row, order.machine, goal(order.machine), order.second, goal(1 - order.machine));
@@ -296,7 +302,7 @@ final class InletReview extends ParentWidget<InletReview> {
             return;
         }
         String cycles = order.cycles(0) + " + " + order.cycles(1) + " " + tr("cycles");
-        if (page.gathering() && savedOrder() && page.seriesLimit() > 1) {
+        if (timing != null && savedOrder()) {
             text(plain("gtie.repeat.lots") + "   " + order.orders + " / " + page.seriesLimit(), 110, 153, ACTION);
             alignRight(cycles, 298, 153, TEXT);
         } else {
@@ -333,7 +339,7 @@ final class InletReview extends ParentWidget<InletReview> {
         drawRect(9, y + 28, 183, 4, RULE);
         int fill = need > 0 ? Math.min(held, need) * 183 / need : 0;
         if (fill > 0) drawRect(9, y + 28, fill, 4, ACTION);
-        if (page.gathering() && savedOrder() && page.seriesLimit() > 1 && move > 0) {
+        if (timing != null && savedOrder() && move > 0) {
             for (int x = fill; x < 183; x += 4) drawRect(9 + x, y + 28, Math.min(2, 183 - x), 4, INCOMING);
         }
         int output = order.cycles(lane) * (recipe.forecast.stackSize / recipe.cycles);

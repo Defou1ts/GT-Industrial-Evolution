@@ -212,6 +212,7 @@ final class BufferSplitView {
         InletReview review = page.gathering() ? new InletReview(page, sync) : null;
         if (review != null) {
             ordinary.child(review.pos(0, 0));
+            if (review.timing != null) ordinary.child(review.timing.pos(0, 0));
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, 209)
                 .setEnabledIf(w -> !review.open);
