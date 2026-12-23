@@ -406,6 +406,7 @@ final class BufferRoute {
                     return page;
                 }
                 prepare(offer, saved);
+                offer.offerSeries();
             } else if (!distinct) return null;
         } else {
             FabricationPlan saved = primary.section.presetInputs();
@@ -608,6 +609,11 @@ final class BufferRoute {
 
     private boolean supplyBoth(BufferOffer quote, Selection order) {
         if (quote.emptyInlet != emptyInlet()) return false;
+        if (partner != null && order.orders > 1) {
+            // A new branch or a replaced outlet invalidates the two-source review.
+            BufferRoute live = gather(owner, primary.pos, primary.chest);
+            if (live == null || live.outlet != outlet || live.partner.outlet != partner.outlet) return false;
+        }
         Row a = order.row, b = order.second;
         int i = order.machine;
         FabricationPlan first = delivery(a, i), second = delivery(b, 1 - i);

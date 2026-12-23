@@ -14,7 +14,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 final class BufferOffer {
 
     private static final int LOCAL_PAIR = 240, LOCAL_LOTS = 241, MIXED = 242;
-    private static final int WITH_SERIES = 239;
+    private static final int GATHER_SERIES = 238, WITH_SERIES = 239;
     static final int COMBINE = 12, SERIES = 13;
     private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
@@ -37,10 +37,9 @@ final class BufferOffer {
     // Check only the quoted rows and output limits here. No additional GT recipe scan per order.
     boolean offerSeries() {
         if (preset == null || !preset.joint()
-            || branch != null
+            || branch != null && !gathering()
             || pool != null
             || usesInletStock()
-            || preset.machine != 0
             || !accepts(preset)) return false;
         while (seriesLimit < BATCH && fitsJoint(scaled(seriesLimit + 1))) seriesLimit++;
         return seriesLimit > 1;
@@ -48,8 +47,18 @@ final class BufferOffer {
 
     private Selection scaled(int orders) {
         Row a = preset.row, b = preset.second;
-        int bend = preset.wanted * orders, wire = preset.otherWanted * orders;
-        return new Selection(a, a.shortfall(0, bend), b, b.shortfall(1, wire), 0, bend, wire, orders);
+        // Keep debits in source order even when the first buffer feeds the Wiremill.
+        int first = preset.wanted * orders, second = preset.otherWanted * orders;
+        int lane = preset.machine;
+        return new Selection(
+            a,
+            a.shortfall(lane, first),
+            b,
+            b.shortfall(1 - lane, second),
+            lane,
+            first,
+            second,
+            orders);
     }
 
     Selection series(int orders) {
@@ -602,7 +611,8 @@ final class BufferOffer {
     }
 
     boolean accepts(Selection choice) {
-        if (choice.orders > 1 && (choice.orders > seriesLimit || choice.row != preset.row
+        if (choice.orders > 1 && (choice.orders > seriesLimit || choice.machine != preset.machine
+            || choice.row != preset.row
             || choice.second != preset.second
             || choice.wanted != preset.wanted * choice.orders
             || choice.otherWanted != preset.otherWanted * choice.orders)) return false;
@@ -794,7 +804,7 @@ final class BufferOffer {
             }
         }
         if (gathering() && hasRecipes(rows) && hasRecipes(branchRows)) {
-            packet.writeByte(preset == null ? GATHER_RECIPES : GATHER_PRESET);
+            packet.writeByte(preset == null ? GATHER_RECIPES : seriesLimit > 1 ? GATHER_SERIES : GATHER_PRESET);
             for (Row row : rows) writeRecipes(packet, row);
             for (Row row : branchRows) writeRecipes(packet, row);
         } else if (gathering() && !combinations.isEmpty()) packet.writeByte(0);
@@ -1123,9 +1133,10 @@ final class BufferOffer {
                 if (page.gathering() && packet.isReadable()) {
                     int kind = packet.readUnsignedByte();
                     if (mixed && kind == 0) return packet.isReadable() ? null : page;
-                    if (kind != GATHER_RECIPES && kind != GATHER_PRESET || !page.readRecipes(packet, page.rows, true)
+                    if (kind != GATHER_RECIPES && kind != GATHER_PRESET && kind != GATHER_SERIES
+                        || !page.readRecipes(packet, page.rows, true)
                         || !page.readRecipes(packet, page.branchRows, true)) return null;
-                    if (kind == GATHER_PRESET) {
+                    if (kind == GATHER_PRESET || kind == GATHER_SERIES) {
                         int a = packet.readUnsignedByte(), b = packet.readUnsignedByte();
                         if (a >= page.rows.size() || b >= page.branchRows.size()
                             || !page.suggestGather(
@@ -1135,6 +1146,7 @@ final class BufferOffer {
                                 packet.readUnsignedByte(),
                                 packet.readUnsignedByte()))
                             return null;
+                        if (kind == GATHER_SERIES && !page.offerSeries()) return null;
                     }
                 }
             }

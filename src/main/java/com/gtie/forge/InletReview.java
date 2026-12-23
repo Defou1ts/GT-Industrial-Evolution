@@ -59,15 +59,34 @@ final class InletReview extends ParentWidget<InletReview> {
         } else child(
             button(
                 () -> editing ? (page.gathering() ? tr("manual") : plain("gtie.supply.back"))
-                    : order == page.preset ? tr("manual") : plain("gtie.batch.edit"),
+                    : savedOrder() ? tr("manual") : plain("gtie.batch.edit"),
                 () -> open,
                 () -> false,
                 () -> {
-                    if (editing || order == page.preset) open = false;
+                    if (editing || savedOrder()) open = false;
                     else editing = true;
                     return true;
                 }).pos(8, 149)
                     .size(96, 20));
+        if (page.gathering() && page.seriesLimit() > 1) {
+            child(
+                button(() -> "-", () -> order.orders > 1, () -> false, () -> batches(order.orders - 1)).pos(8, 179)
+                    .size(22, 21)
+                    .setEnabledIf(w -> savedOrder()));
+            child(
+                button(() -> "+", () -> order.orders < page.seriesLimit(), () -> false, () -> batches(order.orders + 1))
+                    .pos(34, 179)
+                    .size(22, 21)
+                    .setEnabledIf(w -> savedOrder()));
+            child(
+                button(
+                    () -> plain("gtie.repeat.max"),
+                    () -> order.orders < page.seriesLimit(),
+                    () -> false,
+                    () -> batches(page.seriesLimit())).pos(60, 179)
+                        .size(44, 21)
+                        .setEnabledIf(w -> savedOrder()));
+        }
         // Reviewing, changing lanes and sending must never share the same click position.
         child(button(() -> tr("review"), () -> editing && ready(), () -> true, () -> {
             lotIndex[0] = lotIndex[1] = 0;
@@ -143,6 +162,17 @@ final class InletReview extends ParentWidget<InletReview> {
 
     private static String plain(String key) {
         return EnumChatFormatting.getTextWithoutFormattingCodes(I18n.format(key));
+    }
+
+    private boolean savedOrder() {
+        return !editing && order != null && (order == page.preset || order.orders > 1);
+    }
+
+    private boolean batches(int count) {
+        Selection next = count == 1 ? page.preset : page.series(count);
+        if (!savedOrder() || next == null || !page.accepts(next)) return false;
+        order = next;
+        return true;
     }
 
     void showPreset() {
@@ -236,7 +266,7 @@ final class InletReview extends ParentWidget<InletReview> {
             ? (order == page.preset ? tr("saved") + "   /   " : "") + tr(page.pool.local() ? "slots" : "pool")
                 + "   "
                 + I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z)
-            : page.gathering() && order == page.preset
+            : page.gathering() && savedOrder()
                 ? tr("saved") + "   /   "
                     + I18n.format("gtie.batch.source", page.target.x, page.target.y, page.target.z)
                 : I18n.format(
@@ -265,10 +295,16 @@ final class InletReview extends ParentWidget<InletReview> {
             text(fit(hint, 300 - x), x, 185, ready ? MUTED : WARN);
             return;
         }
-        text(page.gathering() || page.pool != null ? tr("combined") : tr("total"), 110, 154, MUTED);
-        alignRight("+" + order.total(), 298, 154, ready ? ACTION : GOOD);
-        text("HV", 8, 182, MUTED);
-        text(order.cycles(0) + " + " + order.cycles(1) + " " + tr("cycles"), 8, 193, TEXT);
+        String cycles = order.cycles(0) + " + " + order.cycles(1) + " " + tr("cycles");
+        if (page.gathering() && savedOrder() && page.seriesLimit() > 1) {
+            text(plain("gtie.repeat.lots") + "   " + order.orders + " / " + page.seriesLimit(), 110, 153, ACTION);
+            alignRight(cycles, 298, 153, TEXT);
+        } else {
+            text(page.gathering() || page.pool != null ? tr("combined") : tr("total"), 110, 154, MUTED);
+            alignRight("+" + order.total(), 298, 154, ready ? ACTION : GOOD);
+            text("HV", 8, 182, MUTED);
+            text(cycles, 8, 193, TEXT);
+        }
         text(tr("load"), 110, 166, MUTED);
     }
 
@@ -297,6 +333,9 @@ final class InletReview extends ParentWidget<InletReview> {
         drawRect(9, y + 28, 183, 4, RULE);
         int fill = need > 0 ? Math.min(held, need) * 183 / need : 0;
         if (fill > 0) drawRect(9, y + 28, fill, 4, ACTION);
+        if (page.gathering() && savedOrder() && page.seriesLimit() > 1 && move > 0) {
+            for (int x = fill; x < 183; x += 4) drawRect(9 + x, y + 28, Math.min(2, 183 - x), 4, INCOMING);
+        }
         int output = order.cycles(lane) * (recipe.forecast.stackSize / recipe.cycles);
         String product = output == 0 ? "—"
             : output == wanted ? "× " + wanted : wanted + " → " + output + " (+" + (output - wanted) + ")";

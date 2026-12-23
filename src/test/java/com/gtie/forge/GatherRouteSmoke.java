@@ -490,6 +490,98 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1bz saved multiples, outlet, packet, ownership, inventory and replay");
     }
 
+    private void checkGatherSeries(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
+        ItemStack first = ItemStack.copyItemStack(inlet.getStackInSlot(0));
+        ItemStack second = ItemStack.copyItemStack(inlet.getStackInSlot(1));
+        try {
+            for (int test = 0; test < 9; test++) {
+                boolean reverse = test == 8;
+                ItemStack left = reverse ? wires : plates, right = reverse ? plates : wires;
+                north.setInventorySlotContents(0, GTUtility.copyAmount(reverse ? 6 : 4, left));
+                east.setInventorySlotContents(0, GTUtility.copyAmount(reverse ? 4 : 6, right));
+                inlet.setInventorySlotContents(0, reverse ? GTUtility.copyAmount(1, plates) : null);
+                inlet.setInventorySlotContents(1, reverse ? GTUtility.copyAmount(2, wires) : null);
+                BufferRoute route = open();
+                BufferOffer page = route.preview();
+                checkPresetPacket(page);
+                packet.clear();
+                page.write(packet);
+                require(packet.readableBytes() <= 16384, "bounded collection");
+                BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+                require(
+                    copy != null && copy.seriesLimit() == 2
+                        && copy.series(3) == null
+                        && copy.series(2).machine == (reverse ? 1 : 0)
+                        && copy.series(2).count == 4
+                        && copy.series(2).extra == (reverse ? 3 : 6),
+                    "two debits in physical order " + test);
+                packet.clear();
+                packet.writeLong(43)
+                    .writeByte(3);
+                require(page.request(BufferOffer.SERIES, 43, packet) == null, "unavailable third order");
+                packet.setIndex(0, 8);
+                packet.writeByte(2);
+                require(page.request(BufferOffer.SERIES, 44, packet) == null, "expired series");
+                packet.readerIndex(0);
+                Selection order = page.request(BufferOffer.SERIES, 43, packet);
+                require(order != null && order.cycles(0) == 2 && order.cycles(1) == 6, "two whole orders");
+                if (test == 0) north.setOwnerUuid(UUID.randomUUID());
+                if (test == 1) east.setOwnerUuid(UUID.randomUUID());
+                if (test == 2) north.setInventorySlotContents(0, GTUtility.copyAmount(3, plates));
+                if (test == 3) east.setInventorySlotContents(0, GTUtility.copyAmount(5, wires));
+                if (test == 4) inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+                if (test == 5) personal.removeTag(FabricationPreset.KEY);
+                if (test == 6) bender.setOwnerUuid(UUID.randomUUID());
+                int before = count(inlet, null), a = count(north, left), b = count(east, right);
+                boolean ok = test >= 7;
+                require(
+                    route.confirm(order) == ok && !route.confirm(order) && !route.confirm(page.preset),
+                    "one reviewed collection " + test);
+                require(
+                    count(inlet, null) == (ok ? 10 : before) && count(north, left) == a - (ok ? order.count : 0)
+                        && count(east, right) == b - (ok ? order.extra : 0)
+                        && bender.getStoredEU() == 0
+                        && mill.getStoredEU() == 0,
+                    "no partial collection or load " + test);
+                north.setOwnerUuid(owner.getUniqueID());
+                east.setOwnerUuid(owner.getUniqueID());
+                bender.setOwnerUuid(owner.getUniqueID());
+                personal.setTag(FabricationPreset.KEY, saved);
+                FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+                require((receipt != null) == ok, "only a completed transfer proposes loading");
+                if (ok) {
+                    FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+                    receiver.transfer = receipt;
+                    FabricationPlan next = receiver.openingForTool();
+                    FabricationPreset proposal = receiver.preset(next);
+                    require(
+                        proposal.fromTransfer() && proposal.bend == 2
+                            && proposal.wire == 6
+                            && count(inlet, plates) == 4
+                            && count(inlet, wires) == 6,
+                        "separate load for two");
+                    personal.removeTag(FabricationPreset.KEY);
+                    require(
+                        !receiver.confirm(
+                            proposal.route(next)
+                                .select(2, 6))
+                            && count(inlet, null) == 10,
+                        "saved pair removed before approval");
+                    personal.setTag(FabricationPreset.KEY, saved);
+                }
+            }
+        } finally {
+            packet.release();
+            inlet.setInventorySlotContents(0, first);
+            inlet.setInventorySlotContents(1, second);
+            north.setInventorySlotContents(0, plates.copy());
+            east.setInventorySlotContents(0, wires.copy());
+        }
+        System.out.println("GTIE PASS: M1cp two buffers, 4+6, reversed credit, both owners, stale, preset and replay");
+    }
+
     private void checkPreset() {
         ItemStack plates = north.getStackInSlot(0)
             .copy(),
@@ -508,6 +600,7 @@ final class GatherRouteSmoke {
                         .select(1, 3),
                     true),
                 "save pair");
+            checkGatherSeries(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             checkLocalRefill(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
             inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
