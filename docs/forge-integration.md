@@ -400,7 +400,20 @@ M1bu starts with [two adjacent HV sections](#producing-the-missing-ingredients-o
 3. Check the [missing products and ingots](images/m1bu-after.png). Existing plates and wires in buffer A and inlet C count first. The right column shows the ingots to move, the inlet stock, the amount in your inventory and any shortage. If you [lack an ingot](images/m1bu-missing.png), get it and reopen. Confirm the deposit of three ingots. All four machines stay idle.
 4. Right-click the lid again and [approve loading A](images/m1bu-load.png). Both machines use the physical contents of the chest. After production, right-click buffer A, select **1 + 4** and approve the transfer. Within 600 server ticks of the transfer, open C with the tool in the same slot and confirm the load. The collector below C receives one double steel plate and sixteen fine copper wires.
 
-The refill supports an empty inlet or one plain stack. Both intermediate products must still be short. Each must map to a different GT ingot and pass the installed plate or single-wire recipe. No shared ingot, tagged substitute, split input stack in the chest or second destination is selected automatically. When two input stacks are present, use the [two-stack refill](#completing-two-staged-hv-inputs-from-inventory). Changed stock or equipment requires a fresh review. No background transfer or automatic order runs.
+The refill supports an empty inlet or one plain stack. For different GT ingots both intermediate products must still be short. For [one common ingot](#refilling-two-hv-recipes-from-one-kind-of-ingot) either or both can be short. The installed plate and single-wire recipes must match. The tool excludes tagged substitutes, split stacks of the same ingot in the chest and ambiguous destinations. When two input stacks are present, use the [two-stack refill](#completing-two-staged-hv-inputs-from-inventory). Changed stock or equipment requires a fresh review. No background transfer or automatic order runs.
+
+### Refilling two HV recipes from one kind of ingot
+
+M1ce uses the [same two HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair). Use matching builds and an unbound [Configuration Tool](#content-001a). Enable item output to each section's own HV Chest Buffer. Buffer A needs side extraction towards inlet C and empty space below. Put the collector below buffer C.
+
+1. Set the Bender and Wiremill selectors to **1 / 1** at A and **2 / 1** at C. At C put two copper plates and three single copper wires into the inlet. Right-click the center of its lid with the tool and [save **1 + 3** cycles](#reusing-a-pair-of-hv-recipes). This replaces any previous personal preset. Finish that order or remove the samples.
+2. Carry four copper ingots. With both inlets empty and no intermediate stock, right-click the center of inlet A's lid with the tool. The [review](images/m1ce-refill.png) counts finished stock in buffer A and inlet C first. Two ingots make two plates. Two more make four wires, one extra.
+3. Confirm moving four ingots to A. The machines stay idle. Reopen the lid and [approve loading A](images/m1ce-load.png). Wait for its machines to finish.
+4. Use the tool on buffer A, select the saved **1 + 3** and [approve the transfer](images/m1ce-transfer.png). One single copper wire stays in A. Within 600 server ticks open the center of C's lid with the tool in the same slot. [Approve loading C](images/m1ce-processing.png) to make a double copper plate and twelve fine copper wires.
+
+M1cf also handles **one missing product** when both recipes use the same ingot. For example, leave three finished single copper wires in buffer A and one copper ingot at inlet A. The [shortage](images/m1cf-missing.png) now amounts to one ingot. Bring it, reopen and [approve that ingot](images/m1cf-refill.png). Reopen the inlet to [load the Bender alone](images/m1cf-load.png). The Wiremill stays idle. Transfer the two plates and the three existing wires, then approve C as above.
+
+One plain matching stack in A reduces the deposit. If the stack already supports a smaller manual split, use the side for refill and the lid for the editor. A changed order, inventory or access requires another review. No order continues on its own.
 
 ### Completing two staged HV inputs from inventory
 
