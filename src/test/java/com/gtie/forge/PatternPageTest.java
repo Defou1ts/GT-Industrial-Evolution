@@ -35,6 +35,34 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void pairedReviewBindsBothSitesAndRejectsTruncationAndInvalidRoutes() {
+        PatternPage a = new PatternPage(new Pos(0, 8, 70, -4), 1, 4, new Pos(0, 8, 70, -3), 24, 64);
+        for (int i = 0; i < 3; i++) a.rows[i] = new Row(null, null, 0, 0, State.EMPTY, -1);
+        assertFalse(a.same(page(8, 1, 4)));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            a.write(buf);
+            int bytes = buf.readableBytes();
+            PatternPage b = PatternPage.read(buf, 0);
+            assertTrue(a.same(b));
+            b.routeToSecond(1);
+            assertFalse(a.same(b));
+            for (int n = 0; n < bytes; n++) {
+                buf.setIndex(0, n);
+                assertNull(PatternPage.read(buf, 0));
+            }
+            for (int offset : new int[] { 17, 21, 25, 26, 27, 28 }) {
+                buf.clear();
+                a.write(buf);
+                buf.setByte(offset, 99);
+                assertNull(PatternPage.read(buf, 0));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void rejectMalformedAndPartialQuotes() {
         PatternPage a = page(8, 1, 4);
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());

@@ -3,7 +3,7 @@ package com.gtie.forge;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -11,6 +11,7 @@ import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 
 import com.cleanroommc.modularui.api.UIFactory;
+import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.factory.GuiData;
 import com.cleanroommc.modularui.factory.GuiManager;
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -36,17 +37,24 @@ final class PatternUI implements UIFactory<GuiData> {
 
         PatternPage preview();
 
+        PatternPage pairedPreview();
+
         int confirm(PatternPage page);
     }
 
     static final class Display extends GuiData {
 
         final Offer source;
-        final PatternPage page;
+        final PatternPage page, pair;
         final long revision;
 
         Display(EntityPlayer actor, Offer source, PatternPage page, long revision) {
+            this(actor, source, page, null, revision);
+        }
+
+        Display(EntityPlayer actor, Offer source, PatternPage page, PatternPage pair, long revision) {
             super(actor);
+            this.pair = pair;
             this.source = source;
             this.page = page;
             this.revision = revision;
@@ -77,6 +85,7 @@ final class PatternUI implements UIFactory<GuiData> {
                     player,
                     offer,
                     page,
+                    offer.pairedPreview(),
                     UUID.randomUUID()
                         .getLeastSignificantBits()),
                 player);
@@ -106,6 +115,7 @@ final class PatternUI implements UIFactory<GuiData> {
         if (display.source != null && canInteractWith(display.getPlayer(), display)) {
             buffer.writeLong(display.revision);
             display.page.write(buffer);
+            if (display.pair != null) display.pair.write(buffer);
         }
     }
 
@@ -114,17 +124,23 @@ final class PatternUI implements UIFactory<GuiData> {
         if (!player.worldObj.isRemote || buffer == null || buffer.readableBytes() < 8)
             return new Display(player, null, null, 0);
         long revision = buffer.readLong();
-        return new Display(player, null, PatternPage.read(buffer, player.dimension), revision);
+        PatternPage page = PatternPage.readOne(buffer, player.dimension);
+        boolean extra = buffer.isReadable();
+        PatternPage pair = extra ? PatternPage.read(buffer, player.dimension) : null;
+        if (page == null || page.second != null || extra && (!page.samePrimary(pair) || pair.second == null))
+            return new Display(player, null, null, 0);
+        return new Display(player, null, page, pair, revision);
     }
 
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display display = (Display) data;
-        ModularPanel panel = ModularPanel.defaultPanel("gtie_bending", 310, 194);
+        ModularPanel panel = ModularPanel.defaultPanel("gtie_bending", 308, 226)
+            .background(IDrawable.NONE);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("install", 0, sync);
-        if (data.isClient()) PatternView.populate(panel, display.page, sync);
+        if (data.isClient()) PatternView.populate(panel, display, sync);
         return panel;
     }
 
@@ -137,7 +153,7 @@ final class PatternUI implements UIFactory<GuiData> {
     static final class Sync extends SyncHandler<Sync> {
 
         private final Display display;
-        private final AtomicBoolean submitted = new AtomicBoolean();
+        private final AtomicInteger submitted = new AtomicInteger();
         private boolean processed;
 
         Sync(Display display) {
@@ -147,30 +163,33 @@ final class PatternUI implements UIFactory<GuiData> {
 
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
-            if (id == 1 && display.source != null
-                && display.page != null
-                && display.page.count() > 0
+            PatternPage selected = id == 1 ? display.page : id == 2 ? display.pair : null;
+            if (display.source != null && selected != null
+                && selected.count() > 0
                 && buffer.readableBytes() == 8
-                && buffer.readLong() == display.revision) submitted.set(true);
+                && buffer.readLong() == display.revision) submitted.compareAndSet(0, id);
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
             EntityPlayer player = display.getPlayer();
-            if (!submitted.get() || processed
+            int id = submitted.get();
+            if (id == 0 || processed
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
-            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(display.page) : 0;
+            PatternPage selected = id == 1 ? display.page : display.pair;
+            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected) : 0;
             if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
-            else ServerInteractionItem.tell(player, "gtie.pattern.result", done, display.page.count());
+            else ServerInteractionItem.tell(player, "gtie.pattern.result", done, selected.count());
             // source.valid() expires after one attempt. Vanilla closes the container on its next tick.
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm() {
-            if (!submitted.compareAndSet(false, true)) return false;
-            syncToServer(1, buf -> buf.writeLong(display.revision));
+        boolean confirm(boolean paired) {
+            int id = paired ? 2 : 1;
+            if (!submitted.compareAndSet(0, id)) return false;
+            syncToServer(id, buf -> buf.writeLong(display.revision));
             return true;
         }
 

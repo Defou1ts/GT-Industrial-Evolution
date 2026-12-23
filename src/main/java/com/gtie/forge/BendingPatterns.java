@@ -38,7 +38,10 @@ import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 
-/** Optional AE2 bridge for a single selected, directed ME Interface. No network extraction or crafting jobs. */
+/**
+ * Optional AE2 bridge for one selected ME Interface and an optional adjacent partner. No network extraction or crafting
+ * jobs.
+ */
 final class BendingPatterns implements PatternUI.Offer {
 
     private final EntityPlayer actor;
@@ -54,6 +57,8 @@ final class BendingPatterns implements PatternUI.Offer {
     private final IInventory patterns, storage;
     private final ItemStack blank;
     private boolean spent;
+    private BendingPatterns partner;
+    private boolean searched;
 
     static boolean supported(TileEntity tile) {
         return tile != null && tile.getClass() == TileInterface.class;
@@ -74,7 +79,7 @@ final class BendingPatterns implements PatternUI.Offer {
             && tile.zCoord == site.z ? tile : null;
     }
 
-    static PatternUI.Offer bind(EntityPlayer player, Pos pos, TileEntity tile) {
+    static BendingPatterns bind(EntityPlayer player, Pos pos, TileEntity tile) {
         if (!supported(tile) || access(player, pos) != tile) return null;
         TileInterface iface = (TileInterface) tile;
         EnumSet<ForgeDirection> directions = iface.getTargets();
@@ -183,40 +188,107 @@ final class BendingPatterns implements PatternUI.Offer {
         return outputs;
     }
 
+    // Never pick an arbitrary neighbour, or bind a replacement while the window is open.
+    private BendingPatterns findPartner() {
+        BendingPatterns found = null;
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            Pos next = new Pos(pos.dimension, pos.x + side.offsetX, pos.y + side.offsetY, pos.z + side.offsetZ);
+            if (next.equals(target) || !actor.worldObj.blockExists(next.x, next.y, next.z)) continue;
+            BendingPatterns other = bind(actor, next, access(actor, next));
+            if (other == null || other.grid != grid
+                || other.host == host
+                || !other.valid(actor)
+                || BendingRecipe.selector(other.machine) < 1) continue;
+            if (found != null) return null;
+            found = other;
+        }
+        return found;
+    }
+
     @Override
     public PatternPage preview() {
         if (!valid(actor)) return null;
-        int selector = BendingRecipe.selector(machine);
-        if (selector < 1) return null;
+        if (!searched) {
+            searched = true;
+            try {
+                partner = findPartner();
+            } catch (RuntimeException unavailable) {
+                // An optional neighbour cannot prevent a single-interface review.
+                partner = null;
+            }
+        }
+        return quote(false, 0);
+    }
+
+    @Override
+    public PatternPage pairedPreview() {
+        if (partner == null) return null;
+        try {
+            return quote(true, 0);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private final class Destination {
+
+        final int selector = BendingRecipe.selector(machine);
+        final int limit = 9 * (1 + Math.min(3, iface.getInstalledUpgrades(Upgrades.PATTERN_CAPACITY)));
+        int available, slot;
+
+        Destination() {
+            ItemStack stock = storage.getStackInSlot(0);
+            available = StockTargets.matches(blank, stock) && stock.stackSize <= blank.getMaxStackSize()
+                ? stock.stackSize
+                : 0;
+        }
+
+        Row price(int i, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
+            Row row = BendingRecipe.preview(host, direction.getOpposite(), actor.inventory.getStackInSlot(i), selector);
+            if (row.output == null) return row;
+            IAEItemStack key = AEApi.instance()
+                .storage()
+                .createItemStack(row.output.copy());
+            if (key == null) throw new IllegalStateException("Missing AE2 pattern output");
+            if (published.containsKey(key) || contains(outputs, row.output)) return row.with(State.CONFLICT, -1);
+            while (slot < limit && patterns.getStackInSlot(slot) != null) slot++;
+            if (slot >= limit) return row.with(State.FULL, -1);
+            if (available <= 0) return row.with(State.MISSING, -1);
+            outputs.add(row.output);
+            available--;
+            return row.with(State.READY, slot++);
+        }
+    }
+
+    private PatternPage quote(boolean paired, int start) {
+        if (!valid(actor) || paired && (partner == null || !partner.valid(actor))) return null;
+        Destination a = new Destination();
+        Destination b = paired ? partner.new Destination() : null;
+        if (a.selector < 1 || paired && b.selector < 1) return null;
         ICraftingGrid crafting = grid.getCache(ICraftingGrid.class);
         if (crafting == null) return null;
         Map<IAEStack<?>, ?> published = crafting.getCraftingMultiPatterns();
         List<ItemStack> outputs = localOutputs();
         if (published == null || outputs == null) return null;
-        ItemStack stock = storage.getStackInSlot(0);
-        int available = StockTargets.matches(blank, stock) && stock.stackSize <= blank.getMaxStackSize()
-            ? stock.stackSize
-            : 0;
-        PatternPage page = new PatternPage(pos, selector, available);
-        int limit = 9 * (1 + Math.min(3, iface.getInstalledUpgrades(Upgrades.PATTERN_CAPACITY)));
-        int slot = 0;
-        for (int i = 0; i < page.rows.length; i++) {
-            Row row = BendingRecipe.preview(host, direction.getOpposite(), actor.inventory.getStackInSlot(i), selector);
-            if (row.output != null) {
-                IAEItemStack key = AEApi.instance()
-                    .storage()
-                    .createItemStack(row.output.copy());
-                if (key == null) return null;
-                while (slot < limit && patterns.getStackInSlot(slot) != null) slot++;
-                if (published.containsKey(key) || contains(outputs, row.output)) row = row.with(State.CONFLICT, -1);
-                else if (slot >= limit) row = row.with(State.FULL, -1);
-                else if (available <= 0) row = row.with(State.MISSING, -1);
-                else {
-                    outputs.add(row.output);
-                    row = row.with(State.READY, slot++);
-                    available--;
+        if (partner != null && (paired || partner.valid(actor))) {
+            List<ItemStack> adjacent = partner.localOutputs();
+            if (adjacent == null && paired) return null;
+            if (adjacent != null) outputs.addAll(adjacent);
+        }
+        PatternPage page = paired ? new PatternPage(pos, a.selector, a.available, partner.pos, b.selector, b.available)
+            : new PatternPage(pos, a.selector, a.available);
+        // Alternate destinations in hotbar order. Only a READY row reserves a slot and blank.
+        for (int i = start; i < page.rows.length; i++) {
+            boolean useB = paired && i % 2 == 1;
+            Row row = (useB ? b : a).price(i, published, outputs);
+            if (paired && row.state != State.READY && row.state != State.EMPTY) {
+                Row alternate = (useB ? a : b).price(i, published, outputs);
+                if (alternate.state == State.READY || row.state == State.UNSUPPORTED && alternate.output != null) {
+                    row = alternate;
+                    useB = !useB;
                 }
             }
+            if (useB) page.routeToSecond(i);
             page.rows[i] = row;
         }
         return page;
@@ -267,22 +339,33 @@ final class BendingPatterns implements PatternUI.Offer {
     public int confirm(PatternPage shown) {
         int done = 0;
         try {
-            if (shown == null || shown.count() == 0 || !shown.same(preview())) return 0;
+            if (shown == null || shown.count() == 0) return 0;
+            boolean paired = shown.second != null;
+            if (!shown.same(quote(paired, 0))) return 0;
+            int left = shown.blanks, right = shown.secondBlanks;
             for (int i = 0; i < shown.rows.length; i++) {
                 Row row = shown.rows[i];
                 if (row.state != State.READY) continue;
                 if (done > 0) {
-                    PatternPage next = preview();
+                    // Do not reserve another recipe for a sample already committed on the other machine.
+                    PatternPage next = quote(paired, i);
                     if (next == null || next.selector != shown.selector
-                        || next.blanks != shown.blanks - done
+                        || next.secondSelector != shown.secondSelector
+                        || next.blanks != left
+                        || next.secondBlanks != right
+                        || next.toSecond(i) != shown.toSecond(i)
                         || !row.same(next.rows[i])) break;
                 }
                 ItemStack encoded = encode(row);
-                if (encoded == null || !valid(actor)) break;
-                iface.markDirty();
+                if (encoded == null || !valid(actor) || paired && !partner.valid(actor)) break;
+                boolean useB = shown.toSecond(i);
+                BendingPatterns site = useB ? partner : this;
+                site.iface.markDirty();
                 PatternExchange.Result result = PatternExchange
-                    .install(storage, patterns, row.slot, blank, shown.blanks - done, encoded);
+                    .install(site.storage, site.patterns, row.slot, site.blank, useB ? right : left, encoded);
                 if (result == PatternExchange.Result.REJECTED) break;
+                if (useB) right--;
+                else left--;
                 done++;
                 if (result == PatternExchange.Result.INSTALLED_BEFORE_INTERRUPT) break;
             }

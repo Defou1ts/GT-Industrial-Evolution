@@ -228,6 +228,7 @@ public final class AssetTest {
                     || key.equals("gtie.pair.loaded")
                     || key.equals("gtie.pair.bend")
                     || key.equals("gtie.pair.wire")
+                    || key.equals("gtie.pattern.stock")
                     || key.equals("gtie.pattern.title")
                     || key.equals("gtie.pattern.ready")
                     || key.equals("gtie.pattern.blanks")

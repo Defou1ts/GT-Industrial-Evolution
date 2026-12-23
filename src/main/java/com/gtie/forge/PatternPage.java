@@ -50,8 +50,26 @@ final class PatternPage {
     final Row[] rows = new Row[3];
     final Pos pos;
     final int selector, blanks;
+    final Pos second;
+    final int secondSelector, secondBlanks;
+    private int routes;
+
+    boolean toSecond(int row) {
+        return (routes & (1 << row)) != 0;
+    }
+
+    void routeToSecond(int row) {
+        routes |= 1 << row;
+    }
 
     PatternPage(Pos pos, int selector, int blanks) {
+        this(pos, selector, blanks, null, 0, 0);
+    }
+
+    PatternPage(Pos pos, int selector, int blanks, Pos second, int secondSelector, int secondBlanks) {
+        this.second = second;
+        this.secondSelector = secondSelector;
+        this.secondBlanks = secondBlanks;
         this.pos = pos;
         this.selector = selector;
         this.blanks = blanks;
@@ -63,9 +81,15 @@ final class PatternPage {
         return ready;
     }
 
+    boolean samePrimary(PatternPage other) {
+        return other != null && pos.equals(other.pos) && selector == other.selector && blanks == other.blanks;
+    }
+
     boolean same(PatternPage other) {
-        if (other == null || !pos.equals(other.pos) || selector != other.selector || blanks != other.blanks)
-            return false;
+        if (!samePrimary(other) || !java.util.Objects.equals(second, other.second)
+            || secondSelector != other.secondSelector
+            || secondBlanks != other.secondBlanks
+            || routes != other.routes) return false;
         for (int i = 0; i < rows.length; i++) if (!rows[i].same(other.rows[i])) return false;
         return true;
     }
@@ -74,8 +98,14 @@ final class PatternPage {
         buf.writeInt(pos.x)
             .writeInt(pos.y)
             .writeInt(pos.z)
-            .writeByte(selector)
+            .writeByte(second == null ? selector : selector | 128)
             .writeByte(blanks);
+        if (second != null) buf.writeInt(second.x)
+            .writeInt(second.y)
+            .writeInt(second.z)
+            .writeByte(secondSelector)
+            .writeByte(secondBlanks)
+            .writeByte(routes);
         for (Row row : rows) {
             buf.writeByte(row.state.ordinal())
                 .writeByte(row.slot)
@@ -103,9 +133,26 @@ final class PatternPage {
     }
 
     static PatternPage read(PacketBuffer buf, int dimension) {
+        PatternPage page = readOne(buf, dimension);
+        return buf.isReadable() ? null : page;
+    }
+
+    static PatternPage readOne(PacketBuffer buf, int dimension) {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
-            PatternPage page = new PatternPage(pos, buf.readUnsignedByte(), buf.readUnsignedByte());
+            int tag = buf.readUnsignedByte(), blanks = buf.readUnsignedByte();
+            PatternPage page;
+            if ((tag & 128) == 0) page = new PatternPage(pos, tag, blanks);
+            else {
+                Pos second = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
+                if (Math.abs((long) second.x - pos.x) + Math.abs((long) second.y - pos.y)
+                    + Math.abs((long) second.z - pos.z) != 1) return null;
+                page = new PatternPage(pos, tag & 127, blanks, second, buf.readUnsignedByte(), buf.readUnsignedByte());
+                page.routes = buf.readUnsignedByte();
+                if (page.secondSelector < 1 || page.secondSelector > 24 || page.secondBlanks > 64 || page.routes > 7)
+                    return null;
+            }
+            int left = page.blanks, right = page.secondBlanks;
             if (page.selector < 1 || page.selector > 24 || page.blanks > 64) return null;
             for (int i = 0; i < page.rows.length; i++) {
                 State state = State.values()[buf.readUnsignedByte()];
@@ -116,9 +163,15 @@ final class PatternPage {
                 if (state == State.EMPTY || state == State.UNSUPPORTED) {
                     if (input != null || output != null || rate != 0 || ticks != 0) return null;
                 } else if (input == null || output == null || ticks <= 0 || rate <= 0 || rate > 128) return null;
+                if (state == State.READY) {
+                    if (page.toSecond(i)) right--;
+                    else left--;
+                    for (int j = 0; j < i; j++)
+                        if (page.toSecond(i) == page.toSecond(j) && page.rows[j].slot == slot) return null;
+                }
                 page.rows[i] = new Row(input, output, rate, ticks, state, slot);
             }
-            return !buf.isReadable() && page.count() <= page.blanks ? page : null;
+            return left >= 0 && right >= 0 ? page : null;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;
         }

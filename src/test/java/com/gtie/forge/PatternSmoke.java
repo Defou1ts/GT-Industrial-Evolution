@@ -35,19 +35,19 @@ import io.netty.buffer.Unpooled;
 final class PatternSmoke {
 
     private final Pos pos;
-    private final TileInterface iface;
+    private final TileInterface iface, second;
     private final BaseMetaTileEntity host;
     private final ToolSmoke.Tester player;
     private final ItemStack blank;
     private final IInventory storage, patterns;
     private int ticks;
 
-    PatternSmoke(WorldServer world, int x, int y, int z) {
+    PatternSmoke(WorldServer world, int x, int y, int z, boolean pair) {
         x = (x & ~15) + 7;
         z = (z & ~15) + 7;
         pos = new Pos(world.provider.dimensionId, x, y, z);
         MeStockSmoke.place(world, x - 1, y, z);
-        player = new ToolSmoke.Tester(world, "P1");
+        player = new ToolSmoke.Tester(world, pair ? "P1b" : "P1");
         player.setPosition(x + .5, y + 1, z + .5);
         ItemStack[] bar = player.inventory.mainInventory;
         bar[4] = bar[0];
@@ -55,12 +55,26 @@ final class PatternSmoke {
         bar[0] = ingot(Materials.Steel);
         bar[1] = ingot(Materials.Copper);
         bar[2] = bar[0].copy();
+        iface = place(world, x, y, z);
+        host = (BaseMetaTileEntity) world.getTileEntity(x + 1, y, z);
+        second = pair ? place(world, x, y, z + 1) : null;
+        storage = iface.getInventoryByName("storage");
+        patterns = iface.getInventoryByName("patterns");
+        blank = AEApi.instance()
+            .definitions()
+            .materials()
+            .blankPattern()
+            .maybeStack(1)
+            .get();
+    }
+
+    private TileInterface place(WorldServer world, int x, int y, int z) {
         ItemStack stack = ItemList.Machine_MV_Bender.get(1);
         require(
             world.isAirBlock(x + 1, y, z)
                 && ((ItemBlock) stack.getItem()).placeBlockAt(stack, player, world, x + 1, y, z, 1, .5F, .5F, .5F, 0),
             "bender");
-        host = (BaseMetaTileEntity) world.getTileEntity(x + 1, y, z);
+        BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(x + 1, y, z);
         MTEBasicMachine machine = (MTEBasicMachine) host.getMetaTileEntity();
         require(machine.setMainFacing(ForgeDirection.SOUTH), "main face");
         host.setFrontFacing(ForgeDirection.NORTH);
@@ -81,20 +95,13 @@ final class PatternSmoke {
                     .getItemDamage(),
                 3),
             "interface");
-        iface = (TileInterface) world.getTileEntity(x, y, z);
+        TileInterface iface = (TileInterface) world.getTileEntity(x, y, z);
         iface.setSide(ForgeDirection.WEST);
         require(
             iface.getTargets()
                 .equals(EnumSet.of(ForgeDirection.EAST)),
             "direction");
-        storage = iface.getInventoryByName("storage");
-        patterns = iface.getInventoryByName("patterns");
-        blank = AEApi.instance()
-            .definitions()
-            .materials()
-            .blankPattern()
-            .maybeStack(1)
-            .get();
+        return iface;
     }
 
     private static ItemStack ingot(Materials material) {
@@ -109,9 +116,13 @@ final class PatternSmoke {
 
     boolean tick() {
         ++ticks;
-        if (ticks == 40) exercise();
+        if (ticks == 40) {
+            if (second == null) exercise();
+            else exercisePair();
+        }
         if (ticks < 75) return false;
-        verify(iface);
+        if (second == null) verify(iface);
+        else verifyPair(iface, second);
         ICraftingGrid crafting = iface.getGridNode(ForgeDirection.UNKNOWN)
             .getGrid()
             .getCache(ICraftingGrid.class);
@@ -131,8 +142,85 @@ final class PatternSmoke {
                 .count() == 0,
             "no duplicate after publication");
         System.out.println(
-            "GTIE PASS: P1 two real blanks, two published Bender patterns, stale, denied, duplicate, interrupted and replay");
+            second != null
+                ? "GTIE PASS: P1b two interfaces, published split, stale blanks, changed circuit, revoked owner, replay"
+                : "GTIE PASS: P1 two real blanks, two published Bender patterns, stale, denied, duplicate, interrupted and replay");
         return true;
+    }
+
+    private PatternUI.Offer paired() {
+        PatternUI.Offer offer = offer();
+        require(
+            offer.preview()
+                .count() == 1,
+            "single scope");
+        require(offer.pairedPreview() != null, "adjacent grid");
+        return offer;
+    }
+
+    private void exercisePair() {
+        IInventory other = second.getInventoryByName("storage");
+        for (TileInterface site : new TileInterface[] { iface, second }) {
+            site.getInventoryByName("config")
+                .setInventorySlotContents(0, blank.copy());
+            site.getInventoryByName("storage")
+                .setInventorySlotContents(0, blank.copy());
+        }
+        PatternUI.Offer stale = paired();
+        PatternPage page = stale.pairedPreview();
+        require(
+            page.count() == 2 && !page.toSecond(0)
+                && page.toSecond(1)
+                && page.rows[2].state == State.CONFLICT
+                && page.rows[0].slot == 0
+                && page.rows[1].slot == 0,
+            "split and local conflict");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            require(page.same(PatternPage.read(buf, player.dimension)), "split round trip");
+            buf.clear();
+            page.write(buf);
+            buf.setByte(28, 0);
+            require(PatternPage.read(buf, player.dimension) == null, "overspend A");
+            buf.clear();
+            page.write(buf);
+            buf.setByte(27, 0);
+            require(PatternPage.read(buf, player.dimension) == null, "overspend B");
+        } finally {
+            buf.release();
+        }
+        other.setInventorySlotContents(0, null);
+        require(stale.confirm(page) == 0, "stale B blank");
+        other.setInventorySlotContents(0, blank.copy());
+        BaseMetaTileEntity b = (BaseMetaTileEntity) player.worldObj.getTileEntity(pos.x + 1, pos.y, pos.z + 1);
+        PatternUI.Offer revoked = paired();
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(
+            revoked.confirm(page) == 0 && offer().preview()
+                .count() == 1,
+            "revoked B owner");
+        b.setOwnerUuid(player.getUniqueID());
+        PatternUI.Offer changed = paired();
+        int circuit = ((MTEBasicMachine) b.getMetaTileEntity()).getCircuitSlot();
+        b.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(2));
+        require(changed.confirm(page) == 0, "changed B circuit");
+        b.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(1));
+        require(
+            ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blank)
+                && ItemStack.areItemStacksEqual(other.getStackInSlot(0), blank)
+                && patterns.getStackInSlot(0) == null
+                && second.getInventoryByName("patterns")
+                    .getStackInSlot(0) == null,
+            "no partial stale writes");
+        PatternUI.Offer install = paired();
+        require(install.confirm(page) == 2 && install.confirm(page) == 0, "paired commit once");
+        verifyPair(iface, second);
+        PatternUI.Offer again = offer();
+        require(
+            again.preview().rows[1].state == State.CONFLICT && again.pairedPreview()
+                .count() == 0,
+            "both physical inventories before grid refresh");
     }
 
     private void exercise() {
@@ -258,14 +346,29 @@ final class PatternSmoke {
                     .blankPattern()
                     .isSameAs(remaining),
             "one blank left");
+        verifyContents(iface, 0, 2);
+    }
+
+    static void verifyPair(TileInterface a, TileInterface b) {
+        require(
+            a.getInventoryByName("storage")
+                .getStackInSlot(0) == null
+                && b.getInventoryByName("storage")
+                    .getStackInSlot(0) == null,
+            "both blanks consumed");
+        verifyContents(a, 0, 1);
+        verifyContents(b, 1, 1);
+    }
+
+    private static void verifyContents(TileInterface iface, int first, int count) {
         IInventory patterns = iface.getInventoryByName("patterns");
         for (int i = 0; i < patterns.getSizeInventory(); i++) {
             ItemStack encoded = patterns.getStackInSlot(i);
-            if (i >= 2) {
+            if (i >= count) {
                 require(encoded == null, "surplus pattern");
                 continue;
             }
-            Materials metal = i == 0 ? Materials.Steel : Materials.Copper;
+            Materials metal = i + first == 0 ? Materials.Steel : Materials.Copper;
             require(
                 encoded != null && encoded.stackSize == 1 && encoded.getItem() instanceof ICraftingPatternItem,
                 "encoded");

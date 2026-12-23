@@ -1,5 +1,8 @@
 package com.gtie.forge;
 
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+import static com.gtie.forge.Scada.*;
+
 import java.util.Locale;
 
 import net.minecraft.client.resources.I18n;
@@ -7,21 +10,34 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
-import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
-import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.Widget;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.Row;
 import com.gtie.forge.PatternPage.State;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
+/** The scope switch only changes the local review. Both quotes originate on the server. */
 @SideOnly(Side.CLIENT)
-final class PatternView {
+final class PatternView extends Widget<PatternView> {
 
-    private static final int INK = 0xff192936, CYAN = 0xff71e7ef, TEXT = 0xffe1edf3;
+    private final PatternUI.Display display;
+    private PatternPage page;
+    private boolean sent;
 
-    private PatternView() {}
+    private PatternView(PatternUI.Display display) {
+        this.display = display;
+        page = display.page;
+        size(308, 226);
+    }
+
+    private static String tr(String key, Object... args) {
+        return I18n.format("gtie.pattern." + key, args);
+    }
 
     private static String name(ItemStack stack) {
         return stack.stackSize + " × "
@@ -30,58 +46,97 @@ final class PatternView {
                 .replace('\r', ' ');
     }
 
-    static void populate(ModularPanel panel, PatternPage page, PatternUI.Sync sync) {
-        panel.child(ButtonWidget.panelCloseButton());
-        if (page == null) return;
-        panel.child(TerminalView.label(IKey.lang("gtie.pattern.title", page.selector), 9, 7, 275, INK));
-        panel.child(
-            TerminalView.label(IKey.lang("gtie.pattern.target", page.pos.x, page.pos.y, page.pos.z), 9, 21, 292, INK));
-        for (int i = 0; i < page.rows.length; i++) {
-            Row row = page.rows[i];
-            int y = 36 + i * 34;
+    static void populate(ModularPanel panel, PatternUI.Display display, PatternUI.Sync sync) {
+        PatternView view = new PatternView(display);
+        panel.child(view);
+        panel.child(button(() -> "×", () -> true, () -> false, () -> {
+            panel.closeIfOpen();
+            return true;
+        }).pos(281, 3)
+            .size(19, 17));
+        if (view.page == null) return;
+        for (int i = 0; i < 3; i++) {
+            int index = i;
             panel.child(
-                new Rectangle().color(i % 2 == 0 ? 0xff0c1c25 : 0xff172f3b)
-                    .asWidget()
-                    .pos(6, y)
-                    .size(298, 34));
-            panel.child(TerminalView.label(IKey.str("#" + (i + 1)), 11, y + 6, 20, CYAN));
-            if (row.output == null) {
-                panel.child(TerminalView.label(IKey.lang(key(row)), 34, y + 6, 263, TEXT));
-                continue;
-            }
-            panel.child(TerminalView.label(IKey.str(name(row.input)), 34, y + 6, 119, TEXT));
-            panel.child(TerminalView.label(IKey.str("→"), 156, y + 6, 13, CYAN));
-            panel.child(TerminalView.label(IKey.str(name(row.output)), 171, y + 6, 126, TEXT));
-            panel.child(
-                TerminalView.label(
-                    IKey.str(row.rate + " EU/t × " + row.ticks + " t = " + (long) row.rate * row.ticks + " EU"),
-                    11,
-                    y + 20,
-                    169,
-                    CYAN));
-            boolean ready = row.state == State.READY;
-            panel.child(
-                TerminalView.label(
-                    ready ? IKey.lang(key(row), row.slot + 1) : IKey.lang(key(row)),
-                    182,
-                    y + 20,
-                    115,
-                    ready ? 0xff9debab : 0xffffce78));
+                new Widget<>().pos(8, 58 + 39 * i)
+                    .size(292, 36)
+                    .tooltipDynamic(t -> {
+                        Row row = view.page.rows[index];
+                        if (row.output != null) {
+                            t.addLine(IKey.str(name(row.input)));
+                            t.addLine(IKey.str(name(row.output)));
+                            t.addLine(IKey.str(cost(row)));
+                        }
+                        t.addLine(IKey.str(status(row)));
+                    }));
         }
-        panel.child(TerminalView.label(IKey.lang("gtie.pattern.help"), 9, 144, 291, INK));
-        panel.child(TerminalView.label(IKey.lang("gtie.pattern.blanks", page.blanks), 9, 159, 292, INK));
+        boolean choice = display.pair != null;
+        if (choice) panel.child(
+            button(() -> fit(tr(view.page == display.page ? "add" : "solo"), 86), () -> !view.sent, () -> false, () -> {
+                view.page = view.page == display.page ? display.pair : display.page;
+                return true;
+            }).pos(8, 198)
+                .size(96, 21));
+        int width = choice ? 190 : 292;
         panel.child(
-            new ButtonWidget<>().pos(8, 172)
-                .size(294, 17)
-                .overlay(
-                    IKey.str(
-                        page.count() > 0 ? "§0" + I18n.format("gtie.pattern.confirm", page.count())
-                            : "§8" + I18n.format("gtie.pattern.none")))
-                .onMousePressed(button -> button == 0 && page.count() > 0 && sync.confirm()));
+            button(
+                () -> fit(view.page.count() > 0 ? tr("confirm", view.page.count()) : tr("none"), width - 8),
+                () -> !view.sent && view.page.count() > 0,
+                () -> true,
+                () -> view.sent = sync.confirm(view.page.second != null)).pos(300 - width, 198)
+                    .size(width, 21));
     }
 
-    private static String key(Row row) {
-        return "gtie.pattern." + row.state.name()
-            .toLowerCase(Locale.ROOT);
+    private static String cost(Row row) {
+        return row.rate + " EU/t × " + row.ticks + " t = " + (long) row.rate * row.ticks + " EU";
+    }
+
+    private static String status(Row row) {
+        return row.state == State.READY ? tr("ready", row.slot + 1)
+            : tr(
+                row.state.name()
+                    .toLowerCase(Locale.ROOT));
+    }
+
+    private static void site(String id, Pos pos, int selector, int blanks, int y, boolean active) {
+        text(id, 10, y, active ? ACTION : MUTED);
+        text(pos.x + "  " + pos.y + "  " + pos.z, 25, y, active ? TEXT : MUTED);
+        text("#" + selector, 166, y, active ? INCOMING : MUTED);
+        alignRight(fit(tr("stock", blanks), 103), 298, y, !active ? MUTED : blanks == 0 ? WARN : TEXT);
+    }
+
+    @Override
+    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        drawRect(0, 0, 308, 226, CANVAS);
+        if (page == null) {
+            text(fit(tr("stale"), 265), 8, 8, WARN);
+            return;
+        }
+        text(fit(tr("heading"), 219), 8, 7, TEXT);
+        alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
+        drawRect(8, 21, 292, 1, RULE);
+        site("A", page.pos, page.selector, page.blanks, 26, true);
+        PatternPage pair = display.pair;
+        if (pair != null) site("B", pair.second, pair.secondSelector, pair.secondBlanks, 41, page == pair);
+        else text(fit(tr("blanks", page.blanks), 289), 10, 41, MUTED);
+        for (int i = 0; i < page.rows.length; i++) {
+            Row row = page.rows[i];
+            int y = 58 + i * 39;
+            int tone = row.state == State.READY ? GOOD : row.state == State.EMPTY ? MUTED : WARN;
+            drawRect(8, y, 292, 36, SURFACE);
+            drawRect(8, y, 2, 36, tone);
+            text("" + (i + 1), 14, y + 6, MUTED);
+            if (row.output == null) {
+                text(fit(status(row), 264), 26, y + 6, tone);
+                continue;
+            }
+            text(fit(name(row.input), 168), 26, y + 3, TEXT);
+            text(fit("→ " + name(row.output), 168), 26, y + 14, TEXT);
+            text(fit(cost(row), 168), 26, y + 25, INCOMING);
+            drawRect(199, y + 4, 1, 28, RULE);
+            text(page.toSecond(i) ? "B" : "A", 207, y + 7, ACTION);
+            text(fit(status(row), 89), 207, y + 21, tone);
+        }
+        text(fit(tr("help"), 292), 8, 181, MUTED);
     }
 }

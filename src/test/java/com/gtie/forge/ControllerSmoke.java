@@ -47,7 +47,7 @@ public final class ControllerSmoke {
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
     private LineMeterSmoke meter, twoCables;
-    private PatternSmoke patterns;
+    private PatternSmoke patterns, pairedPatterns;
     private BathSmoke bath;
     private FabricationSmoke pair;
     private SectionSmoke section;
@@ -117,7 +117,8 @@ public final class ControllerSmoke {
             && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")) {
             MeStockSmoke.place(world, x, y + 38, z);
             orders = new MeOrderSmoke(world, x, y + 44, z);
-            patterns = new PatternSmoke(world, x, y + 66, z);
+            patterns = new PatternSmoke(world, x, y + 66, z, false);
+            pairedPatterns = new PatternSmoke(world, x, y + 69, z, true);
         }
         if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("Forestry"))
             // Keep sky access clear of the GT and ME fixtures even when spawn is at the chunk center.
@@ -187,6 +188,8 @@ public final class ControllerSmoke {
         if (event.phase == TickEvent.Phase.END && meter != null && meter.tick()) meter = null;
         if (event.phase == TickEvent.Phase.END && twoCables != null && twoCables.tick()) twoCables = null;
         if (event.phase == TickEvent.Phase.END && patterns != null && patterns.tick()) patterns = null;
+        if (event.phase == TickEvent.Phase.END && pairedPatterns != null && pairedPatterns.tick())
+            pairedPatterns = null;
         if (event.phase == TickEvent.Phase.END && bath != null && bath.tick()) bath = null;
         if (event.phase == TickEvent.Phase.END && pair != null && pair.tick()) pair = null;
         if (event.phase == TickEvent.Phase.END && section != null && section.tick()) section = null;
@@ -209,6 +212,7 @@ public final class ControllerSmoke {
             if (recovery.tick()) {
                 require(meter == null && twoCables == null, "E1 meter timeout");
                 require(patterns == null, "P1 timeout");
+                require(pairedPatterns == null, "P1b timeout");
                 require(bath == null, "F1 timeout");
                 require(pair == null, "M1a timeout");
                 require(section == null, "M1b timeout");
