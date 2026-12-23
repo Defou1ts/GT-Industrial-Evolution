@@ -148,22 +148,74 @@ final class BufferRoute {
     }
 
     private SupplyPlan measure(SupplyPlan result, ItemStack bend, ItemStack wire) {
+        return inletBalances(bend, wire, result.held) && bufferBalances(bend, wire, result.buffered) ? result : null;
+    }
+
+    private boolean inletBalances(ItemStack bend, ItemStack wire, int[] held) {
         for (int slot = 0; slot < primary.chest.getSizeInventory(); slot++) {
             ItemStack stack = primary.chest.getStackInSlot(slot);
             if (stack == null) continue;
             int i = stack.isItemEqual(bend) ? 0 : 1;
-            if (!BendingRecipe.plain(stack) || result.held[i] != 0 || i == 1 && !stack.isItemEqual(wire)) return null;
-            result.held[i] = stack.stackSize;
+            if (!BendingRecipe.plain(stack) || held[i] != 0 || i == 1 && !stack.isItemEqual(wire)) return false;
+            held[i] = stack.stackSize;
         }
+        return true;
+    }
+
+    private boolean bufferBalances(ItemStack bend, ItemStack wire, int[] totals) {
         for (int slot = 0; slot < BufferOffer.SLOTS; slot++) {
             ItemStack stack = outlet.getStackInSlot(slot);
             if (!BendingRecipe.plain(stack)) continue;
             int i = stack.isItemEqual(bend) ? 0 : 1;
             if (i == 1 && !stack.isItemEqual(wire)) continue;
-            if (!accessible(slot, primary) || !outlet.canExtractItem(slot, stack.copy(), primary.side)) return null;
-            result.buffered[i] += stack.stackSize;
+            if (!accessible(slot, primary) || !outlet.canExtractItem(slot, stack.copy(), primary.side)) return false;
+            totals[i] += stack.stackSize;
         }
-        return result;
+        return true;
+    }
+
+    private FabricationPlan watched;
+    private boolean manual;
+
+    // Resolve both GT recipes once. The monitor has no order, even when its last sample is sufficient.
+    GatherStock watch() {
+        if (partner == null || watched != null || page != null && page.preset != null) return null;
+        manual = page != null;
+        watched = receiver();
+        GatherStock stock = sample(owner);
+        if (stock != null && (stock.shortOfStock() || page == null)) {
+            page = null;
+            return stock;
+        }
+        watched = null;
+        return null;
+    }
+
+    private boolean exposed() {
+        if (!outlet.canAccessData() || outlet.getSizeInventory() != BufferOffer.SLOTS + 1) return false;
+        for (int slot : outlet.getAccessibleSlotsFromSide(primary.side))
+            if (slot >= 0 && slot < BufferOffer.SLOTS) return true;
+        return false;
+    }
+
+    GatherStock sample(EntityPlayer viewer) {
+        if (watched == null || viewer != owner
+            || !valid(viewer)
+            || !exposed()
+            || !partner.exposed()
+            || primary.section.powerFor(viewer, watched) == null) return null;
+        ItemStack a = watched.lanes[0].feed, b = watched.lanes[1].feed;
+        GatherStock stock = new GatherStock(a, b, primary.side, partner.primary.side, manual);
+        // Both paths terminate at the same chest. Only the two output buffers are independent.
+        return inletBalances(a, b, stock.held) && bufferBalances(a, b, stock.first)
+            && partner.bufferBalances(a, b, stock.second) ? stock : null;
+    }
+
+    // Never promote a reading to an approval. Rebind both outlets and quote real slots from scratch.
+    BufferRoute review(EntityPlayer viewer) {
+        if (sample(viewer) == null) return null;
+        BufferRoute fresh = gather(viewer, primary.pos, primary.chest);
+        return fresh != null && fresh.outlet == outlet && fresh.partner.outlet == partner.outlet ? fresh : null;
     }
 
     FabricationPlan receiver() {
@@ -390,7 +442,7 @@ final class BufferRoute {
     }
 
     BufferOffer preview() {
-        if (!valid(owner)) return null;
+        if (watched != null || !valid(owner)) return null;
         if (page != null) return page;
         BufferOffer offer = partner == null
             ? new BufferOffer(primary.pos, emptyInlet(), branch == null ? null : branch.pos)

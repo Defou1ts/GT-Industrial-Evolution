@@ -490,6 +490,99 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1bz saved multiples, outlet, packet, ownership, inventory and replay");
     }
 
+    private void checkGatherStock(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
+        long pressEU = bender.getStoredEU(), millEU = mill.getStoredEU();
+        ItemStack a = inlet.getStackInSlot(0), b = inlet.getStackInSlot(1);
+        try {
+            inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, plates));
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            east.setInventorySlotContents(0, null);
+            BufferRoute route = BufferRoute.gather(owner, origin, inlet);
+            require(route != null && route.preview() == null, "empty second supplier");
+            GatherStock stock = route.watch();
+            require(
+                stock != null && !stock.manual
+                    && stock.missing(0) == 1
+                    && stock.missing(1) == 1
+                    && stock.held[0] == 1
+                    && stock.first[1] == 1
+                    && stock.second[0] == 0,
+                "inlet counted once even with an empty supplier");
+            stock.write(packet);
+            GatherStock copy = GatherStock.read(packet);
+            require(
+                copy != null && !packet.isReadable()
+                    && copy.missing(1) == 1
+                    && copy.sides[0] == SOUTH.ordinal()
+                    && copy.sides[1] == WEST.ordinal(),
+                "stock codec");
+            packet.setIndex(0, 26);
+            require(GatherStock.read(packet) == null, "short stock reading");
+            packet.setIndex(0, 27);
+            packet.setShort(18, 1729);
+            require(GatherStock.read(packet) == null, "oversized stock reading");
+            for (BaseMetaTileEntity host : new BaseMetaTileEntity[] { north, east, bender }) {
+                host.setOwnerUuid(UUID.randomUUID());
+                require(route.sample(owner) == null && route.review(owner) == null, "revoked stock access");
+                host.setOwnerUuid(owner.getUniqueID());
+            }
+            personal.removeTag(FabricationPreset.KEY);
+            require(route.sample(owner) == null && route.review(owner) == null, "missing pair");
+            personal.setTag(FabricationPreset.KEY, saved);
+            inlet.setInventorySlotContents(2, plates.copy());
+            require(route.sample(owner) == null, "duplicate inlet material is ambiguous");
+            inlet.setInventorySlotContents(2, null);
+            east.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
+            east.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));
+            stock = route.sample(owner);
+            require(
+                stock != null && !stock.shortOfStock() && stock.total(1) == 3 && stock.total(0) == 2,
+                "both producers counted, no missing material even when fragmented");
+            east.setInventorySlotContents(1, null);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, wires));
+            BufferRoute fresh = route.review(owner);
+            require(
+                fresh != null && fresh.preview().preset != null
+                    && fresh.watch() == null
+                    && route.preview() == null
+                    && !route.confirm(fresh.preview().preset)
+                    && count(inlet, null) == 2
+                    && count(north, null) == 2
+                    && count(east, null) == 1
+                    && bender.getStoredEU() == pressEU
+                    && mill.getStoredEU() == millEU,
+                "restock needs a new review, monitor cannot spend");
+            north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            require(!fresh.confirm(fresh.preview().preset) && count(inlet, null) == 2, "stale replacement quote");
+            BufferRoute partial = open();
+            stock = partial.watch();
+            require(
+                stock != null && stock.manual
+                    && stock.missing(0) == 0
+                    && stock.missing(1) == 1
+                    && partial.review(owner)
+                        .preview()
+                        .suggested() != null,
+                "manual alternative survives shortage");
+        } finally {
+            packet.release();
+            north.setOwnerUuid(owner.getUniqueID());
+            east.setOwnerUuid(owner.getUniqueID());
+            bender.setOwnerUuid(owner.getUniqueID());
+            personal.setTag(FabricationPreset.KEY, saved);
+            inlet.setInventorySlotContents(0, a);
+            inlet.setInventorySlotContents(1, b);
+            inlet.setInventorySlotContents(2, null);
+            north.setInventorySlotContents(0, plates.copy());
+            east.setInventorySlotContents(0, wires.copy());
+            east.setInventorySlotContents(1, null);
+        }
+        System.out.println("GTIE PASS: M1cs missing stock, two sources, single inlet credit, rights, fresh quote");
+    }
+
     private void checkGatherPower(ItemStack plates, ItemStack wires, NBTTagCompound personal) {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
@@ -699,6 +792,7 @@ final class GatherRouteSmoke {
                 "save pair");
             checkGatherSeries(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             checkGatherPower(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
+            checkGatherStock(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             checkLocalRefill(plates, wires, root.getCompoundTag(EntityPlayerMP.PERSISTED_NBT_TAG));
             inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, plates));
             inlet.setInventorySlotContents(1, GTUtility.copyAmount(1, wires));

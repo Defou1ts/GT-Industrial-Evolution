@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 
@@ -28,18 +29,20 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class BufferRouteUI implements UIFactory<GuiData> {
 
     static final BufferRouteUI INSTANCE = new BufferRouteUI();
-    private final Map<EntityPlayerMP, BufferRoute> pending = new HashMap<>();
+    private final Map<EntityPlayerMP, Runnable> pending = new HashMap<>();
 
     private static final class Display extends GuiData {
 
         final BufferRoute route;
         final BufferOffer page;
         final long revision;
+        final GatherStock stock;
 
-        Display(EntityPlayer player, BufferRoute route, BufferOffer page, long revision) {
+        Display(EntityPlayer player, BufferRoute route, BufferOffer page, GatherStock stock, long revision) {
             super(player);
             this.route = route;
             this.page = page;
+            this.stock = stock;
             this.revision = revision;
         }
     }
@@ -48,26 +51,30 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         pending.remove(player);
         BufferRoute route = edge ? BufferRoute.gather(player, pos, tile) : BufferRoute.bind(player, pos, tile);
         if (route == null) return false;
-        pending.put(player, route);
+        pending.put(
+            player,
+            () -> {
+                if (player.openContainer == player.inventoryContainer && !player.isDead) show(player, route, true);
+            });
         return true;
     }
 
+    private void show(EntityPlayerMP player, BufferRoute route, boolean inspect) {
+        BufferOffer offer = route == null ? null : route.preview();
+        GatherStock stock = inspect ? route.watch() : null;
+        if (offer == null && stock == null) {
+            if (!inspect) player.closeScreen();
+            ServerInteractionItem.tell(player, "gtie.route.blocked");
+            return;
+        }
+        long revision = UUID.randomUUID()
+            .getLeastSignificantBits();
+        GuiManager.open(this, new Display(player, route, stock == null ? offer : null, stock, revision), player);
+    }
+
     void finishTick() {
-        if (pending.isEmpty()) return;
-        pending.forEach((player, route) -> {
-            if (player.openContainer != player.inventoryContainer || player.isDead) return;
-            BufferOffer offer = route.preview();
-            if (offer == null) ServerInteractionItem.tell(player, "gtie.route.blocked");
-            else GuiManager.open(
-                this,
-                new Display(
-                    player,
-                    route,
-                    offer,
-                    UUID.randomUUID()
-                        .getLeastSignificantBits()),
-                player);
-        });
+        pending.values()
+            .forEach(Runnable::run);
         clear();
     }
 
@@ -84,24 +91,35 @@ final class BufferRouteUI implements UIFactory<GuiData> {
     public boolean canInteractWith(EntityPlayer player, GuiData data) {
         if (!(data instanceof Display) || data.getPlayer() != player) return false;
         Display display = (Display) data;
-        return display.page != null && (data.isClient() || display.route != null && display.route.valid(player));
+        return (display.page != null || display.stock != null)
+            && (data.isClient() || display.route != null && display.route.valid(player));
     }
 
     @Override
     public void writeGuiData(GuiData data, PacketBuffer buffer) {
         Display display = (Display) data;
         if (display.route != null && canInteractWith(display.getPlayer(), display)) {
-            buffer.writeLong(display.revision);
-            display.page.write(buffer);
+            // UUID v4 least-significant bits include the variant, so a normal revision can never be zero.
+            if (display.stock != null) {
+                buffer.writeLong(0L)
+                    .writeLong(display.revision);
+                display.stock.write(buffer);
+            } else {
+                buffer.writeLong(display.revision);
+                display.page.write(buffer);
+            }
         }
     }
 
     @Override
     public GuiData readGuiData(EntityPlayer player, PacketBuffer buffer) {
         if (!player.worldObj.isRemote || buffer == null || buffer.readableBytes() < 8)
-            return new Display(player, null, null, 0);
+            return new Display(player, null, null, null, 0);
         long revision = buffer.readLong();
-        return new Display(player, null, BufferOffer.read(buffer, player.dimension), revision);
+        if (revision != 0) return new Display(player, null, BufferOffer.read(buffer, player.dimension), null, revision);
+        if (buffer.readableBytes() < 8) return new Display(player, null, null, null, 0);
+        revision = buffer.readLong();
+        return new Display(player, null, null, revision == 0 ? null : GatherStock.read(buffer), revision);
     }
 
     @Override
@@ -110,14 +128,16 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         ModularPanel panel = ModularPanel.defaultPanel(
             "gtie_buffer_route",
             308,
-            display.page == null ? 131
-                : !display.page.combinations.isEmpty() ? 234
-                    : display.page.branch != null ? 212
-                        : display.page.rows.size() > 1 || display.page.hasRecipes() ? 209 : 131);
+            display.stock != null ? 212
+                : display.page == null ? 131
+                    : !display.page.combinations.isEmpty() ? 234
+                        : display.page.branch != null ? 212
+                            : display.page.rows.size() > 1 || display.page.hasRecipes() ? 209 : 131);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(display);
         manager.syncValue("transfer", 0, sync);
-        if (data.isClient() && display.page != null) {
+        if (data.isClient() && display.stock != null) GatherStockView.populate(panel, sync);
+        else if (data.isClient() && display.page != null) {
             if (display.page.branch == null) BufferRouteView.populate(panel, display.page, sync);
             else BufferSplitView.populate(panel, display.page, sync);
         }
@@ -147,18 +167,28 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         }
 
         private final AtomicReference<Approval> chosen = new AtomicReference<>();
+        private static final int REVIEW = 15;
+        private final AtomicBoolean review = new AtomicBoolean();
+        private volatile GatherStock reading;
         private volatile BatchPower.Sample charge;
         private long nextReading;
         private boolean processed;
 
         Sync(Display display) {
             this.display = display;
+            reading = display.stock;
             allowC2S();
         }
 
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
-            if (display.route == null || display.page == null || chosen.get() != null) return;
+            if (display.route == null) return;
+            if (display.stock != null) {
+                if (id == REVIEW && buffer.readableBytes() == 8 && buffer.readLong() == display.revision)
+                    review.set(true);
+                return;
+            }
+            if (display.page == null || chosen.get() != null) return;
             BufferOffer.Selection order = display.page.request(id, display.revision, buffer);
             if (order != null) chosen.compareAndSet(null, new Approval(order, id == BufferOffer.ON_CHARGE));
         }
@@ -167,9 +197,32 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         public void detectAndSendChanges(boolean init) {
             EntityPlayer player = display.getPlayer();
             if (processed || display.route == null
-                || display.page == null
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
+            if (display.stock != null) {
+                if (review.get()) {
+                    processed = true;
+                    if (!display.route.valid(player)) return;
+                    EntityPlayerMP owner = (EntityPlayerMP) player;
+                    // GuiManager replaces the container itself. A vanilla close packet can close the new window.
+                    Container monitor = owner.openContainer;
+                    INSTANCE.pending.put(
+                        owner,
+                        () -> {
+                            if (owner.openContainer == monitor && !owner.isDead)
+                                INSTANCE.show(owner, display.route.review(owner), false);
+                        });
+                    return;
+                }
+                long tick = GtieMod.TELEMETRY.tick();
+                if (tick < nextReading) return;
+                nextReading = tick + 10;
+                GatherStock stock = display.route.sample(player);
+                if (stock == null) syncToClient(0, buf -> {});
+                else syncToClient(2, stock::write);
+                return;
+            }
+            if (display.page == null) return;
             Approval request = chosen.get();
             if (request == null) {
                 if (display.page.gathering() && display.page.preset != null) {
@@ -281,7 +334,20 @@ final class BufferRouteUI implements UIFactory<GuiData> {
         @Override
         @SideOnly(Side.CLIENT)
         public void readOnClient(int id, PacketBuffer buffer) {
-            charge = id == 1 ? BatchPower.Sample.read(buffer) : null;
+            if (display.stock != null) reading = id == 2 ? GatherStock.read(buffer) : null;
+            else charge = id == 1 ? BatchPower.Sample.read(buffer) : null;
+        }
+
+        GatherStock stock() {
+            GatherStock sample = reading;
+            return sample != null && sample.fresh() ? sample : null;
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean review() {
+            if (stock() == null || !submitted.compareAndSet(false, true)) return false;
+            syncToServer(REVIEW, buf -> buf.writeLong(display.revision));
+            return true;
         }
 
         BatchPower.Sample current() {
