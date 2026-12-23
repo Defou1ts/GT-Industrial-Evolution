@@ -13,35 +13,49 @@ public final class BathQuoteTest {
 
     @Test
     public void completeByDefaultAndPartialOnlyForTheReviewedShortage() {
-        assertEquals(0, BathQuote.operations(16, 1250, 125, false));
-        assertEquals(10, BathQuote.operations(16, 1250, 125, true));
-        assertEquals(16, BathQuote.operations(16, 2000, 125, false));
-        assertEquals(0, BathQuote.operations(16, 2000, 125, true));
-        assertEquals(0, BathQuote.operations(8, 1500, 250, false));
-        assertEquals(6, BathQuote.operations(8, 1500, 250, true));
-        assertEquals(0, BathQuote.operations(8, 249, 250, true));
-        assertEquals(6, BathQuote.operations(8, 1749, 250, true));
+        assertEquals(0, BathQuote.operations(16, 1250, 125, 64, false));
+        assertEquals(10, BathQuote.operations(16, 1250, 125, 64, true));
+        assertEquals(16, BathQuote.operations(16, 2000, 125, 64, false));
+        assertEquals(0, BathQuote.operations(16, 2000, 125, 64, true));
+        assertEquals(0, BathQuote.operations(8, 1500, 250, 64, false));
+        assertEquals(6, BathQuote.operations(8, 1500, 250, 64, true));
+        assertEquals(0, BathQuote.operations(8, 249, 250, 64, true));
+        assertEquals(6, BathQuote.operations(8, 1749, 250, 64, true));
     }
 
     @Test
     public void existingFluidCoversWholeOperationsBeforeAnyTopUp() {
-        assertEquals(0, BathQuote.operations(16, 500L + 750, 125, false));
-        assertEquals(10, BathQuote.operations(16, 500L + 750, 125, true));
+        assertEquals(0, BathQuote.operations(16, 500L + 750, 125, 64, false));
+        assertEquals(10, BathQuote.operations(16, 500L + 750, 125, 64, true));
         assertEquals(750, BathQuote.draw(10, 125, 500));
         assertEquals(1500, BathQuote.draw(16, 125, 500));
         assertEquals(0, BathQuote.draw(16, 125, 2100));
         assertEquals(1, BathQuote.draw(8, 250, 1999));
-        assertEquals(16, BathQuote.operations(16, (long) Integer.MAX_VALUE + 500, 125, false));
+        assertEquals(16, BathQuote.operations(16, (long) Integer.MAX_VALUE + 500, 125, 64, false));
+    }
+
+    @Test
+    public void outputAndWaterLimitTheSameLotWithoutImplicitSplitting() {
+        assertEquals(16, BathQuote.operations(16, 2000, 125, 16, false));
+        assertEquals(0, BathQuote.operations(16, 2000, 125, 16, true));
+        assertEquals(0, BathQuote.operations(16, 2000, 125, 15, false));
+        assertEquals(15, BathQuote.operations(16, 2000, 125, 15, true));
+        assertEquals(10, BathQuote.operations(16, 1250, 125, 15, true));
+        assertEquals(7, BathQuote.operations(16, 1250, 125, 7, true));
+        for (int room : new int[] { -1, 0, 65 }) {
+            assertEquals(0, BathQuote.operations(16, 2000, 125, room, false));
+            assertEquals(0, BathQuote.operations(16, 2000, 125, room, true));
+        }
     }
 
     @Test
     public void invalidCapacityAndOverflowFailClosed() {
         for (boolean partial : new boolean[] { true, false }) {
-            assertEquals(0, BathQuote.operations(65, 10000, 125, partial));
-            assertEquals(0, BathQuote.operations(1, 0, 100, partial));
-            assertEquals(0, BathQuote.operations(1, 1000, 0, partial));
-            assertEquals(0, BathQuote.operations(64, Integer.MAX_VALUE, Integer.MAX_VALUE, partial));
-            assertEquals(0, BathQuote.operations(33, 30000, 1000, partial));
+            assertEquals(0, BathQuote.operations(65, 10000, 125, 64, partial));
+            assertEquals(0, BathQuote.operations(1, 0, 100, 64, partial));
+            assertEquals(0, BathQuote.operations(1, 1000, 0, 64, partial));
+            assertEquals(0, BathQuote.operations(64, Integer.MAX_VALUE, Integer.MAX_VALUE, 64, partial));
+            assertEquals(0, BathQuote.operations(33, 30000, 1000, 64, partial));
         }
     }
 

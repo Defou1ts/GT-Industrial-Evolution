@@ -22,6 +22,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachineWithRecipe;
+import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipe;
 import gregtech.common.tileentities.storage.MTESuperTank;
 
@@ -151,9 +152,11 @@ final class BathBatch {
             || bath.getStackInSlot(bath.getInputSlot()) != null
             || bath.getStackInSlot(bath.getSpecialSlotIndex()) != null
             || bath.getStackInSlot(bath.getCircuitSlot()) != null) return false;
+        // GT checks a single product against the first output. Never pool space across other slots.
         for (int i = 0; i < bath.mOutputItems.length; i++)
-            if (bath.mOutputItems[i] != null || bath.getStackInSlot(bath.getOutputSlot() + i) != null) return false;
-        return true;
+            if (bath.mOutputItems[i] != null || (i > 0 && bath.getStackInSlot(bath.getOutputSlot() + i) != null))
+                return false;
+        return bath.mOutputItems.length > 0;
     }
 
     private static boolean validFluid(FluidStack stack, int capacity) {
@@ -210,7 +213,23 @@ final class BathBatch {
         int per = recipe.mFluidInputs[0].amount;
         if (per <= 0 || (long) per * input.stackSize > bath.getCapacity() || (long) per * input.stackSize > 32000)
             return null;
-        BathQuote quote = new BathQuote(base, input, recipe.mOutputs[0], stock, per, held == null ? 0 : held.amount);
+        ItemStack product = recipe.mOutputs[0];
+        ItemStack prior = bath.getStackInSlot(bath.getOutputSlot());
+        int capacity = Math.min(64, Math.min(machine.getInventoryStackLimit(), product.getMaxStackSize()));
+        if (capacity < input.stackSize || (recipe.mNeedsEmptyOutput && (prior != null || input.stackSize > 1)))
+            return null;
+        // The recipe check uses the raw output, but GT unifies it before inserting it into the slot.
+        if (!ItemStack.areItemStacksEqual(product, GTOreDictUnificator.get(true, product.copy()))) return null;
+        if (prior != null && (!plain(prior) || !product.isItemEqual(prior) || prior.stackSize > capacity)) return null;
+        BathQuote quote = new BathQuote(
+            base,
+            input,
+            product,
+            stock,
+            per,
+            held == null ? 0 : held.amount,
+            prior == null ? 0 : prior.stackSize,
+            capacity);
         int draw = quote.draw(quote.available());
         if (draw > 0 && (!quote.fluid(draw)
             .isFluidStackIdentical(source.drain(UP, draw, false))

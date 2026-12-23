@@ -17,23 +17,30 @@ final class BathQuote {
     final ItemStack input, output;
     // One verified fluid identity. stock.amount belongs to the Super Tank alone (zero if empty).
     final FluidStack stock;
-    final int perItem, inBath;
+    final int perItem, inBath, produced, capacity;
 
-    BathQuote(Pos tank, ItemStack input, ItemStack output, FluidStack stock, int perItem, int inBath) {
+    BathQuote(Pos tank, ItemStack input, ItemStack output, FluidStack stock, int perItem, int inBath, int produced,
+        int capacity) {
         this.tank = tank;
         this.input = input.copy();
         this.output = output.copy();
         this.stock = stock.copy();
         this.perItem = perItem;
         this.inBath = inBath;
+        this.produced = produced;
+        this.capacity = capacity;
     }
 
     int required() {
         return input.stackSize * perItem;
     }
 
+    int toRemove() {
+        return Math.max(0, produced + input.stackSize - capacity);
+    }
+
     int available() {
-        return (int) Math.min(input.stackSize, ((long) stock.amount + inBath) / perItem);
+        return supported(input.stackSize, (long) stock.amount + inBath, perItem, capacity - produced);
     }
 
     int draw(int count) {
@@ -57,20 +64,31 @@ final class BathQuote {
     }
 
     int dispatch(boolean partial) {
-        return operations(input.stackSize, (long) stock.amount + inBath, perItem, partial);
+        return operations(input.stackSize, (long) stock.amount + inBath, perItem, capacity - produced, partial);
     }
 
-    static int operations(int requested, long amount, int cost, boolean partial) {
-        if (requested < 1 || requested > 64 || amount < 1 || cost < 1 || (long) cost * requested > 32000) return 0;
-        long supported = amount / cost;
-        if (partial) return supported < requested ? (int) supported : 0;
-        return supported >= requested ? requested : 0;
+    private static int supported(int requested, long amount, int cost, int room) {
+        if (requested < 1 || requested > 64
+            || room < 1
+            || room > 64
+            || amount < 1
+            || cost < 1
+            || (long) cost * requested > 32000) return 0;
+        return (int) Math.min(Math.min(requested, room), amount / cost);
+    }
+
+    static int operations(int requested, long amount, int cost, int room, boolean partial) {
+        int count = supported(requested, amount, cost, room);
+        if (partial) return count < requested ? count : 0;
+        return count == requested ? count : 0;
     }
 
     boolean same(BathQuote other) {
         return other != null && tank.equals(other.tank)
             && perItem == other.perItem
             && inBath == other.inBath
+            && produced == other.produced
+            && capacity == other.capacity
             && stock.isFluidStackIdentical(other.stock)
             && ItemStack.areItemStacksEqual(input, other.input)
             && ItemStack.areItemStacksEqual(output, other.output);
@@ -89,7 +107,9 @@ final class BathQuote {
             .writeBytes(name);
         PatternPage.writeStack(buf, input);
         PatternPage.writeStack(buf, output);
-        buf.writeInt(inBath);
+        buf.writeByte(produced)
+            .writeByte(capacity)
+            .writeInt(inBath);
     }
 
     static BathQuote read(PacketBuffer buf, int dimension) {
@@ -101,6 +121,7 @@ final class BathQuote {
             buf.readBytes(name);
             Fluid fluid = FluidRegistry.getFluid(new String(name, StandardCharsets.UTF_8));
             ItemStack input = PatternPage.readStack(buf), output = PatternPage.readStack(buf);
+            int produced = buf.readUnsignedByte(), capacity = buf.readUnsignedByte();
             int held = buf.readInt();
             if (buf.isReadable() || fluid == null
                 || held < 0
@@ -109,8 +130,12 @@ final class BathQuote {
                 || input == null
                 || output == null
                 || output.stackSize != 1
+                || capacity < input.stackSize
+                || capacity > 64
+                || capacity > output.getMaxStackSize()
+                || produced > capacity
                 || (long) cost * input.stackSize > 32000) return null;
-            return new BathQuote(pos, input, output, new FluidStack(fluid, amount), cost, held);
+            return new BathQuote(pos, input, output, new FluidStack(fluid, amount), cost, held, produced, capacity);
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;
         }

@@ -73,7 +73,8 @@ final class BathView extends Widget<BathView> {
 
     private String action() {
         int count = quote.dispatch(sync.partial());
-        return fit(count == 0 ? tr("wait") : tr("confirm", count, quote.draw(count)), 246);
+        if (count > 0) return fit(tr("confirm", count, quote.draw(count)), 246);
+        return fit(tr(quote.toRemove() > 0 ? "clear" : "wait"), 246);
     }
 
     private static void stock(String key, int amount, int y, int color) {
@@ -118,8 +119,11 @@ final class BathView extends Widget<BathView> {
             fit(tr("balance", q.available(), q.input.stackSize, q.shortage()), 292),
             8,
             131,
-            q.shortage() == 0 ? GOOD : WARN);
-        text(fit(tr("scope"), 292), 8, 146, MUTED);
+            q.available() == q.input.stackSize ? GOOD : WARN);
+        boolean blocked = !sync.partial() && q.toRemove() > 0;
+        String status = blocked ? tr("free", q.produced, q.capacity, q.toRemove())
+            : tr("output", q.produced, count, q.capacity);
+        text(fit(status, 292), 8, 146, blocked ? WARN : MUTED);
         if (sync.partial()) text(fit(tr("allowed", q.input.stackSize - count), 258), 42, 169, GOOD);
         else if (!q.canSplit()) text(fit(tr("full"), 258), 42, 169, TEXT);
     }

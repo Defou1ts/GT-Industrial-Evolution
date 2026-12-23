@@ -107,6 +107,8 @@ public final class AssetTest {
                     || key.equals("gtie.stock.scope")
                     || key.equals("gtie.bath.title")
                     || key.equals("gtie.bath.balance")
+                    || key.equals("gtie.bath.output")
+                    || key.equals("gtie.bath.free")
                     || key.equals("gtie.bath.result")
                     || key.equals("gtie.pair.single")
                     || key.equals("gtie.gather.source")

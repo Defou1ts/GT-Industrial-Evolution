@@ -106,6 +106,16 @@ final class BathSmoke {
             BathUI.Display display = new BathUI.Display(player, offer, quote, 71);
             BathUI.INSTANCE.writeGuiData(display, buf);
             require(buf.readLong() == 71 && quote.same(BathQuote.read(buf, player.dimension)), "round trip");
+            for (int invalid : new int[] { 0, 65, 255 }) {
+                buf.clear();
+                quote.write(buf);
+                buf.setByte(buf.writerIndex() - 5, invalid);
+                require(BathQuote.read(buf, player.dimension) == null, "invalid output capacity");
+            }
+            buf.clear();
+            quote.write(buf);
+            buf.setByte(buf.writerIndex() - 6, quote.capacity + 1);
+            require(BathQuote.read(buf, player.dimension) == null, "excess output count");
             for (int invalid : new int[] { -1, 32001 }) {
                 buf.clear();
                 quote.write(buf);
@@ -260,6 +270,99 @@ final class BathSmoke {
             "no zero drain");
     }
 
+    private void repeat() {
+        int slot = bath.getOutputSlot();
+        require(machine.setStoredEU(0), "stop before repeat");
+        chest.setInventorySlotContents(0, coal(16));
+        require(source.fill(ForgeDirection.WEST, Materials.Water.getFluid(2000), true) == 2000, "repeat water");
+
+        machine.setInventorySlotContents(slot, coal(48));
+        require(batch().preview() == null, "different product");
+        ItemStack tagged = product(48);
+        tagged.setTagCompound(new NBTTagCompound());
+        machine.setInventorySlotContents(slot, tagged);
+        require(batch().preview() == null, "tagged product");
+        machine.setInventorySlotContents(slot, product(64));
+        BathQuote filled = batch().preview();
+        require(
+            filled != null && filled.available() == 0
+                && !filled.canSplit()
+                && filled.dispatch(false) == 0
+                && filled.dispatch(true) == 0,
+            "no output space");
+
+        machine.setInventorySlotContents(slot, product(49));
+        BathBatch blocked = batch();
+        BathQuote limited = blocked.preview();
+        require(
+            limited != null && limited.available() == 15
+                && limited.toRemove() == 1
+                && limited.shortage() == 0
+                && blocked.confirm(limited, false) == 0,
+            "no implicit smaller repeat");
+        controls(batch(), limited);
+        balance(16, 2000, 0);
+        require(ItemStack.areItemStacksEqual(product(49), bath.getStackInSlot(slot)), "no debit at 49");
+
+        BathBatch stale = batch();
+        chest.setInventorySlotContents(1, machine.decrStackSize(slot, 1));
+        require(stale.confirm(limited, true) == 0, "more room needs review");
+        BathBatch denied = batch();
+        BathQuote full = denied.preview();
+        require(full != null && full.produced == 48 && full.dispatch(false) == 16, "48 plus 16");
+        player.capabilities.allowEdit = false;
+        require(denied.confirm(full, false) == 0, "revoked before repeat");
+        player.capabilities.allowEdit = true;
+        BathBatch changed = batch();
+        machine.setInventorySlotContents(slot, product(47));
+        require(changed.confirm(full, false) == 0, "changed but still fits");
+        machine.setInventorySlotContents(slot, product(48));
+        balance(16, 2000, 0);
+        BathBatch fresh = batch();
+        require(fresh.confirm(full, false) == 16 && fresh.confirm(full, false) == 0, "repeat once");
+        balance(0, 0, 16);
+        require(
+            ItemStack.areItemStacksEqual(product(48), bath.getStackInSlot(slot)) && machine.setStoredEU(8192),
+            "existing product intact");
+        started = 16;
+    }
+
+    private boolean repeatDone() {
+        int slot = bath.getOutputSlot();
+        require(ItemStack.areItemStacksEqual(product(64), bath.getStackInSlot(slot)), "merged output");
+        for (int i = 1; i < bath.mOutputItems.length; i++) require(bath.getStackInSlot(slot + i) == null, "no spill");
+        long paid = 8192 - machine.getStoredEU();
+        require(paid * 16 == firstCost * started, "normal repeat cost");
+        if (started == 16) {
+            balance(0, 0, 0);
+            chest.setInventorySlotContents(2, machine.decrStackSize(slot, 15));
+            chest.setInventorySlotContents(0, coal(16));
+            require(
+                source.fill(ForgeDirection.WEST, Materials.Water.getFluid(2000), true) == 2000
+                    && machine.setStoredEU(8192),
+                "partial repeat setup");
+            BathBatch next = batch();
+            BathQuote quote = next.preview();
+            require(
+                quote != null && next.confirm(quote, true) == 15 && next.confirm(quote, true) == 0,
+                "explicit output-limited repeat once");
+            balance(1, 125, 15);
+            started = 15;
+            return false;
+        }
+        balance(1, 125, 0);
+        require(
+            ItemStack.areItemStacksEqual(product(1), chest.getStackInSlot(1))
+                && ItemStack.areItemStacksEqual(product(15), chest.getStackInSlot(2)),
+            "all withdrawals accounted for");
+        System.out.println(
+            "GTIE PASS: F1c 48+16 and 49+15, 64 in slot one, 16 withdrawn, 1 dust and 125 mB left, " + firstCost
+                + "+"
+                + paid
+                + " EU");
+        return true;
+    }
+
     boolean tick() {
         if (++ticks == 30) {
             if (primed) exercisePrimed();
@@ -267,6 +370,7 @@ final class BathSmoke {
         }
         if (started == 0 || bath.mMaxProgresstime != 0 || bath.getStackInSlot(bath.getInputSlot()) != null)
             return false;
+        if (completed == 26) return repeatDone();
         require(
             ItemStack.areItemStacksEqual(product(started), bath.getStackInSlot(bath.getOutputSlot())),
             "real output " + started);
@@ -299,7 +403,9 @@ final class BathSmoke {
                 + "+"
                 + paid
                 + " EU");
-        return true;
+        if (primed) return true;
+        repeat();
+        return false;
     }
 
     private static void require(boolean ok, String why) {
