@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
@@ -170,12 +171,22 @@ final class MaterialList {
         return next;
     }
 
-    // Demand grows monotonically. Find the largest combined debit that fits before querying GT.
+    // The staged quantity can already cover several orders. Do not multiply rounded per-order costs.
+    int firstGroup() {
+        return transferCount() > 0 ? 2 : groupLimit(next -> next.transferCount() == 0) + 1;
+    }
+
     int groupLimit(boolean requireStock) {
+        return groupLimit(next -> !requireStock || next.bring(0) == 0 && next.bring(1) == 0);
+    }
+
+    // Each bound is monotone, unlike "can deposit" which excludes already funded quantities.
+    private int groupLimit(Predicate<MaterialList> fits) {
         int low = 1, high = 64;
         while (low < high) {
             int mid = (low + high + 1) / 2;
-            if ((requireStock ? upstream(mid) : estimate(mid)) == null) high = mid - 1;
+            MaterialList next = estimate(mid);
+            if (next == null || !fits.test(next)) high = mid - 1;
             else low = mid;
         }
         return low;
@@ -194,7 +205,7 @@ final class MaterialList {
 
     // Bound the offer by the real input stacks and the actual producer output space.
     void offerProduction(FabricationPair section) {
-        if (upstream(2) == null) return;
+        if (!deposit || estimate(2) == null) return;
         int limit = shared() ? groupLimit(true) : separateLimit();
         MaterialList largest = upstream(limit);
         if (largest == null) return;
@@ -206,7 +217,7 @@ final class MaterialList {
             int supplied = stock.held[i] + stock.buffered[i] + row.forecast.stackSize;
             limit = Math.min(limit, supplied / stock.required[i]);
         }
-        if (limit >= 2) batchLimit = limit;
+        if (limit >= firstGroup()) batchLimit = limit;
     }
 
     MaterialList batches(int count) {
@@ -546,7 +557,8 @@ final class MaterialList {
             if ((mode & SWAP_EXACT) != 0 && (exact == null || !exact.showExchange(this))) return false;
         }
         deposit = enabled == DEPOSIT;
-        if (deposit && !complete()) return false;
+        if (deposit && !complete() && !(fromPreset && transferCount() == 0 && upstream(batchLimit) != null))
+            return false;
         return true;
     }
 
@@ -613,12 +625,15 @@ final class MaterialList {
             }
             if (!result.readOffer(buf, mode & ~(ONE_FEED | PRESET))) return null;
             if (result.fromPreset) {
-                if (result.batchLimit > 1 && (result.upstream(2) == null || result.upstream(result.batchLimit) == null))
+                int first = result.firstGroup();
+                if (result.transferCount() == 0
+                    && (!partial || !result.shared() || !result.needsPair() || result.estimate(first) == null))
                     return null;
+                if (result.batchLimit > 1
+                    && (result.upstream(first) == null || result.upstream(result.batchLimit) == null)) return null;
                 StageWork work = stock.processing;
                 int bend = work.reversed ? 1 : 0;
-                if (result.pickup != null || result.transferCount() == 0
-                    || stock.required[bend] % work.bends != 0
+                if (result.pickup != null || stock.required[bend] % work.bends != 0
                     || stock.required[1 - bend] % work.draws != 0) return null;
             } else if (partial && result.pickup == null && (!result.needsPair() || result.transferCount() == 0))
                 return null;

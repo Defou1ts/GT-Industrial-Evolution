@@ -23,7 +23,7 @@ final class ProductionView extends ParentWidget<ProductionView> {
     private final MaterialList materials;
     private final FabricationUI.InventoryTransfer transfer;
     private MaterialList refill;
-    private final int limit;
+    private final int first, limit;
     private FabricationPlan load;
     private int count;
     boolean open;
@@ -47,17 +47,19 @@ final class ProductionView extends ParentWidget<ProductionView> {
             while (last < 64 && route.supply.production(route, last + 1) != null) last++;
             limit = last;
         } else limit = materials.groupLimit(false);
-        choose(2);
+        first = materials == null ? 2 : materials.firstGroup();
+        choose(first);
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> open);
-        child(button(() -> I18n.format("gtie.power.back"), () -> open, () -> !allowed(), () -> {
+        if (materials != null && materials.transferCount() == 0) open = true;
+        else child(button(() -> I18n.format("gtie.power.back"), () -> open, () -> !allowed(), () -> {
             open = false;
             return true;
         }).pos(212, 4)
             .size(68, 18));
-        if (limit > 2) {
+        if (limit > first) {
             child(
-                button(() -> "-", () -> open && count > 2, () -> false, () -> choose(count - 1)).pos(8, 184)
+                button(() -> "-", () -> open && count > first, () -> false, () -> choose(count - 1)).pos(8, 184)
                     .size(22, 21));
             child(
                 button(() -> "+", () -> open && count < limit, () -> false, () -> choose(count + 1)).pos(34, 184)
@@ -99,7 +101,7 @@ final class ProductionView extends ParentWidget<ProductionView> {
     }
 
     boolean preview() {
-        open = choose(2);
+        open = choose(first);
         return open;
     }
 
@@ -108,7 +110,7 @@ final class ProductionView extends ParentWidget<ProductionView> {
     }
 
     private boolean choose(int next) {
-        if (next < 2 || next > limit) return false;
+        if (next < first || next > limit) return false;
         if (materials == null) load = route.supply.production(route, next);
         else {
             refill = materials.batches(next);

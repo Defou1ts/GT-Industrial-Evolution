@@ -4432,6 +4432,78 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1cl unfunded shared estimate, one missing, stack limit and no transfer");
     }
 
+    private void checkFundedSeries(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack wires,
+        PacketBuffer packet) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        for (int test = 0; test <= 8; test++) {
+            int staged = test == 8 ? 7 : 4;
+            int carried = test == 0 ? 2 : test == 8 ? 4 : 3;
+            int first = test == 8 ? 3 : 2;
+            chest.setInventorySlotContents(7, GTUtility.copyAmount(staged, copper));
+            bag[9] = GTUtility.copyAmount(1, copper);
+            bag[10] = GTUtility.copyAmount(carried - 1, copper);
+            FabricationPair source = FabricationPair.bind(owner, pos, chest);
+            FabricationPlan lid = source.openingForTool();
+            require(
+                lid.splitSupply() && lid.supply.order(lid)
+                    .inputs() == 4,
+                "funded lid keeps one order");
+            source.preferRefill = true;
+            require(source.openingForTool() == null && source.canViewMaterials(owner), "side extends funded pair");
+            MaterialList list = source.materials();
+            packet.clear();
+            list.write(packet);
+            MaterialList copy = MaterialList.read(packet, owner.dimension);
+            require(
+                copy != null && copy.firstGroup() == first
+                    && copy.batches(first - 1) == null
+                    && copy.batchLimit == (test == 0 ? 1 : first)
+                    && copy.batches(first + 1) == null,
+                "start above all funded orders");
+            if (test == 0) {
+                require(
+                    !copy.canTransfer() && copy.estimate(first)
+                        .bring(0) == 1,
+                    "short by one, review only");
+                packet.readerIndex(0);
+                packet.setByte(1, packet.getUnsignedByte(1) | 1);
+                require(MaterialList.read(packet, owner.dimension) == null, "no forged funded deposit");
+            } else require(
+                copy.batches(first)
+                    .transferCount() == carried,
+                "credit staged stack exactly once");
+            if (test == 2) chest.setInventorySlotContents(7, GTUtility.copyAmount(5, copper));
+            if (test == 3) bag[10].stackSize--;
+            if (test == 4) north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            if (test == 5) bender.setOwnerUuid(UUID.randomUUID());
+            if (test == 6) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            int held = count(chest, copper), pocket = count(owner.inventory, copper);
+            boolean accepted = test >= 7;
+            require(
+                source.deposit(list, test == 1 ? 1 : first) == accepted && !source.deposit(list, first),
+                "extension revalidation and replay " + test);
+            require(
+                count(chest, copper) == held + (accepted ? carried : 0)
+                    && count(owner.inventory, copper) + count(chest, copper) == held + pocket,
+                "funded refill conservation");
+            if (accepted) {
+                FabricationPlan next = FabricationPair.bind(owner, pos, chest)
+                    .openingForTool();
+                require(
+                    next.splitSupply() && next.slot(0) == 7
+                        && next.supply.production(next, first)
+                            .inputs() == staged + carried,
+                    "separate load after extending");
+            }
+            bender.setOwnerUuid(owner.getUniqueID());
+            inlet.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(7, null);
+        }
+        bag[9] = bag[10] = null;
+        System.out.println("GTIE PASS: M1cm funded side, 4+3, 7+4, stale stocks, access, replay and lid");
+    }
+
     private void checkCommonLoad(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
         ItemStack copper, ItemStack wires) {
         try {
@@ -4478,6 +4550,7 @@ final class GatherRouteSmoke {
             checkCoveredRefill(pos, chest, new ItemStack[] { copper, copper }, plates, wires, packet);
             chest.setInventorySlotContents(0, null);
             checkCommonSeries(pos, chest, copper, wires, packet);
+            checkFundedSeries(pos, chest, copper, wires, packet);
             for (int test = 0; test <= 10; test++) {
                 int staged = test == 7 ? 0 : test == 8 ? 1 : 2;
                 boolean stocked = test == 10;

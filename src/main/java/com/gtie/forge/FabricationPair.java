@@ -300,7 +300,7 @@ final class FabricationPair {
         if (!section() || single >= 0
             || materials() != null
             || FabricationPreset.absent(owner)
-            || page != null && !(preferRefill && page.shared() && page.goalRoute() == null)
+            || page != null && !(preferRefill && page.shared() && (page.goalRoute() == null || page.splitSupply()))
             || !valid(owner)) return page;
         BaseMetaTileEntity host = outlet.host;
         BufferRoute candidate = BufferRoute.bind(owner, new Pos(pos.dimension, host.xCoord, pos.y, host.zCoord), host);

@@ -103,12 +103,16 @@ final class PresetRefill {
                         return null;
                 }
             }
-            // Finished stock may cover either lane. Only quote a real deficit after counting the inlet.
-            if (list.transferCount() == 0) return null;
             stock.processing = new StageWork(saved, i != 0);
             list.fromPreset = true;
-            list.deposit = owner.inventory.getItemStack() == null && list.fits(producer);
+            // The lid still loads the funded pair. Only the side offers to extend it.
+            boolean extend = list.transferCount() == 0;
+            if (extend
+                && (!producer.preferRefill || !shared || !list.needsPair() || list.estimate(list.firstGroup()) == null))
+                return null;
+            list.deposit = owner.inventory.getItemStack() == null && (extend || list.fits(producer));
             list.offerProduction(producer);
+            if (extend && list.batchLimit == 1) list.deposit = false;
             return list;
         }
         return null;

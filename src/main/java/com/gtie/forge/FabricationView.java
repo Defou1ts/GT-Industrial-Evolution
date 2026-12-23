@@ -594,6 +594,10 @@ final class FabricationView {
             RefillPowerView forecast = new RefillPowerView(list, power);
             ProductionView production = grouped ? new ProductionView(list, transfer) : null;
             if (production != null) root.child(production.pos(0, 0));
+            if (production != null && production.open) {
+                root.child(ButtonWidget.panelCloseButton());
+                return;
+            }
             root.child(forecast.pos(0, 0));
             review = new ParentWidget<>().pos(0, 0)
                 .size(308, FabricationUI.PAIR_HEIGHT)
