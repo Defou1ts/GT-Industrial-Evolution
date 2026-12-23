@@ -153,11 +153,6 @@ final class MaterialList {
         return stock.missing(0) > 0 && stock.missing(1) > 0;
     }
 
-    // When both recipes use the same ingot, a covered product needs no second input slot.
-    boolean needsPresetFeed() {
-        return needsPair() || shared() && stock.oneMachine();
-    }
-
     boolean oneFeedLeft() {
         return !shared() && ((staged[0] == 0) != (staged[1] == 0));
     }
@@ -279,25 +274,33 @@ final class MaterialList {
         return transferCount() > 0 && !exceedsStack() && bring(0) == 0 && bring(1) == 0;
     }
 
+    private int inletSlot(int i) {
+        return inletSlots[i] >= 0 ? inletSlots[i] : i;
+    }
+
+    // Reopening sees the whole stack, even when a covered product leaves that feed untouched.
     private ItemStack input(int i) {
-        if (inletAmount(i) == 0) return null;
+        int amount = Math.max(staged[i], inletAmount(i));
+        if (amount == 0) return null;
         ItemStack stack = recipes[i].feed.copy();
-        stack.stackSize = Math.max(staged[i], inletAmount(i));
+        stack.stackSize = amount;
         return stack;
     }
 
     boolean fits(FabricationPair source) {
         if (!complete()) return false;
-        if (shared() || staged() > 0) {
-            FabricationPlan pair = shared() ? source.sharedRefill(input(0))
-                : source.pairedDelivery(inletSlots[0], inletSlots[1], input(0), input(1));
+        ItemStack bend = input(0), wire = input(1);
+        if (shared() || staged() > 0 && bend != null && wire != null) {
+            FabricationPlan pair = shared() ? source.sharedRefill(bend)
+                : source.pairedDelivery(inletSlots[0], inletSlots[1], bend, wire);
             if (pair == null) return false;
             for (int i = 0; i < 2; i++) if (!recipes[i].same(pair.lanes[i].withCycles(1))) return false;
             FabricationPlan load = stock.order(pair);
             return load != null && load.inputs() == total();
         }
-        FabricationPlan quote = cycles(0) == 0 ? source.delivery(1, 1, input(1))
-            : cycles(1) == 0 ? source.delivery(0, 0, input(0)) : source.pairedDelivery(0, 1, input(0), input(1));
+        // One missing product can use a single slot, including a partially filled stack.
+        FabricationPlan quote = bend == null ? source.delivery(1, inletSlot(1), wire)
+            : wire == null ? source.delivery(0, inletSlot(0), bend) : source.pairedDelivery(0, 1, bend, wire);
         if (quote == null) return false;
         for (int i = 0; i < 2; i++) {
             if (cycles(i) == 0) continue;
@@ -350,7 +353,7 @@ final class MaterialList {
         }
         if (left[0] != 0 || left[1] != 0) return null;
         for (int i = 0; i < (shared() ? 1 : 2); i++) {
-            int slot = inletSlots[i] >= 0 ? inletSlots[i] : i;
+            int slot = inletSlot(i);
             ItemStack current = chest.getStackInSlot(slot);
             if (staged[i] == 0 ? current != null
                 : !BendingRecipe.plain(current) || current.stackSize != staged[i]
@@ -531,7 +534,7 @@ final class MaterialList {
             }
             if (!result.readOffer(buf, mode & ~(ONE_FEED | PRESET))) return null;
             if (result.fromPreset) {
-                if (result.pickup != null || !result.needsPresetFeed() || result.transferCount() == 0) return null;
+                if (result.pickup != null || result.transferCount() == 0) return null;
             } else if (partial && result.pickup == null && (!result.needsPair() || result.transferCount() == 0))
                 return null;
             return buf.isReadable() ? null : result;

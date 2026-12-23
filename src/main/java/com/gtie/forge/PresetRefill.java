@@ -95,15 +95,16 @@ final class PresetRefill {
             stock.required[1] = cable.stackSize;
             if (stock.required[0] + stock.required[1] - stock.held[0] - stock.held[1] > 64) return null;
             MaterialList list = MaterialList.count(owner, sample.pos, stock, bend, wire);
-            if (!list.needsPresetFeed()) return null;
             if (slot >= 0) {
                 if (!list.includeInlet(slot, inlet.getStackInSlot(slot))) return null;
                 if (!shared) {
                     int free = slot == 0 ? 1 : 0;
                     if (!list.restoreEmptySlot(list.staged(0) > 0 ? slot : free, list.staged(1) > 0 ? slot : free))
                         return null;
-                } else if (list.transferCount() == 0) return null;
+                }
             }
+            // Finished stock may cover either lane. Only quote a real deficit after counting the inlet.
+            if (list.transferCount() == 0) return null;
             list.fromPreset = true;
             list.deposit = owner.inventory.getItemStack() == null && list.fits(producer);
             return list;
