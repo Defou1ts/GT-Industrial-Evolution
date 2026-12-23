@@ -68,16 +68,18 @@ final class PatternView extends Widget<PatternView> {
                             t.addLine(IKey.str(cost(row)));
                         }
                         t.addLine(IKey.str(status(row)));
-                    }));
+                    })
+                    .tooltipAutoUpdate(true));
         }
         boolean choice = display.pair != null;
+        // Keep the lower-left inventory controls clear at 320 x 240 GUI units.
         if (choice) panel.child(
-            button(() -> fit(tr(view.page == display.page ? "add" : "solo"), 86), () -> !view.sent, () -> false, () -> {
+            button(() -> fit(tr(view.page == display.page ? "add" : "solo"), 74), () -> !view.sent, () -> false, () -> {
                 view.page = view.page == display.page ? display.pair : display.page;
                 return true;
-            }).pos(8, 198)
-                .size(96, 21));
-        int width = choice ? 190 : 292;
+            }).pos(42, 198)
+                .size(82, 21));
+        int width = choice ? 170 : 292;
         panel.child(
             button(
                 () -> fit(view.page.count() > 0 ? tr("confirm", view.page.count()) : tr("none"), width - 8),
