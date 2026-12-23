@@ -1688,16 +1688,26 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## P1i · 23 December 2026 UTC
 
 - [P1i under #19](qa.md#d00-p1i-plate-watch). 763246e adds an opt-in index for one MV Bender per player. Opening a new proposal records the material without spending a blank. The last group stays reviewable. Match builds for the new GUI request and opening data. Optional player tag v1. [RU demo](demo-ru.md#новые-пластины)
-- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 107 tests and JAR inspection. Push and PR CI pending for this iteration.
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 107 tests and JAR inspection. All six checks passed on 5ff2256, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51448656193) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51448668051).
+
+## P1j · 23 December 2026 UTC
+
+- [P1j under #19](qa.md#d00-p1j-multiple-me-patterns). 472da92 compares multiple fixed input/yield pairs for a product. Exact quantities come first. Repeated publications share a recipe number and local copies keep their slots. No install from the comparison. Match builds for the new review row. No save or recipe changes. [RU demo](demo-ru.md#несколько-рецептов-одной-пластины)
+- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 108 tests and JAR inspection. Full dedicated with fake owners and reduced Survival delivery checks passed.
+
+## P1k · 23 December 2026 UTC
+
+- [P1k under #19](qa.md#d00-p1k-one-plate). 825471e gives one plate priority at a single Bender. A fresh server quote must still match before spending one local blank. No automatic order or new save format. [RU demo](demo-ru.md#одна-заготовка-на-выбор-из-трёх-пластин)
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 109 tests and JAR inspection. Dedicated rejected invalid rows, lost access, changed goals and repeat. Integrated Survival retained zinc and the other fourteen patterns after restart. Push and PR CI pending for both commits.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [P1i and S4](qa.md#d00-p1i-plate-watch) on 763246e. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 21:46 UTC with fake owners, 169 pass markers and 500 files restored. Reduced RU integrated Survival through 22:00 UTC with supplied gear, materials and charge. Silver surfaced once past the first three materials. Restart retained the review. One blank paid after confirmation. Two orders of two via cable-powered MV Bender, two actions each on both builds. Two withdrawn, two in ME, zero pending. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
+- **Partial.** [P1k](qa.md#d00-p1k-one-plate) on 825471e. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 23:03 UTC, fake owners, 171 pass markers, 507 files restored. Reduced RU integrated Survival through 23:10 UTC with supplied gear and materials. One of three plates selected, one blank paid after approval, zinc retained in A6 after restart. Restored 74 files. [P1j and S4](qa.md#d00-p1j-multiple-me-patterns) on 472da92 compared two recipes and nine slots. Two orders of two silver plates via cable-powered MV Bender, two actions each on both builds. Two withdrawn, two in ME, none pending. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI, free space and the latest backup hashes. Resume S4 and QA-001b on an authorized full client for delivery, withdrawal and repeat across reconnect. For [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) DI-22, the P1g ambiguity fixture still hides whether a matching processing pattern exists among distinct variants. Identify an exact input/output match alongside a second fixed recipe and show the differing quantities and known destinations. Verify with two real slots, repeated AE2 publication and a changed input. Preserve both patterns, block unsafe writes and keep unknown remote machine settings explicit. Full DH04, migration and #15 hardware still need earlier milestones.
+Check push and PR CI, remaining disk and backup hashes. Resume owner S4 and QA-001b when an authorized full client can join. Verify delivery, withdrawal and repeat across reconnect. For [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) P1 / DI-23, paired goals still fill A before B. Let the owner direct a saved plate to B even when A has space. Show B’s slot and local cost, confirm one native pattern at B with no debit at A. Occupy B’s reviewed slot or revoke access before approval and verify zero writes and no fallback to A. Full DH04, migration and #15 hardware still need earlier milestones.
 
 ## Batched QA queue
 

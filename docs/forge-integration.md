@@ -142,7 +142,7 @@ Use a powered full ME Interface pointing into an owned MV Bender on program 1. C
 
 1. Leave the ingots in ME. With the Configuration Tool selected, sneak-right-click the interface and select **ME plates**. A is always the clicked interface. This review ignores hotbar samples, staged NEI choices and new placements on B.
 2. Check the input, output, EU and destination slot on each row. The server looks up physical stock in GT material ID order. It skips outputs already advertised in ME or found in the local pattern slots. It proposes up to three new recipes. A missing blank or slot blocks the affected row.
-3. Close to cancel or use **Encode and install** once for all ready rows. Each installed pattern costs one local blank. If the eligible list changes before acceptance, reopen and review it. After a partial result check the slots first. Reopen to find the next group.
+3. Close to cancel, [choose one plate](#choosing-one-plate), or use **Encode and install** once for all ready rows. Each installed pattern costs one local blank. If the eligible list changes before acceptance, reopen and review it. After a partial result check the slots first. Reopen to find the next group.
 
 Only canonical GT ingots with a deterministic one-to-one plate recipe on this machine qualify. Craftable-only entries, fluids and tagged stacks do not supply an ingot. Discovery and installation leave ingots in ME. Manufacturing still needs a separate confirmed order. [Measured checks](qa.md#d00-p1e-plates-from-me-stock)
 
@@ -152,8 +152,16 @@ Only canonical GT ingots with a deterministic one-to-one plate recipe on this ma
 
 1. In Stock Manager, save the desired plate as a target using its hotbar sample. The sample stays with you. Leave the corresponding plain ingot in ME.
 2. Sneak-right-click A with the Configuration Tool and choose **By goal** (**Goals A** when paired placement is available). The server reads your saved targets in order. Only exact, untagged GT plates with supported recipes on this machine appear. Wires and circuits remain in the stock list. The goal amount is for later ordering. A single pattern covers any quantity.
-3. Check the slot and cost. Existing outputs and missing ingots use no blank or slot. Add a missing ingot to ME or refill the first blank slot, then reopen. Close to cancel. **Encode and install** applies to every ready row in this review. A changed target list requires a fresh review.
+3. Check the slot and cost. Existing outputs and missing ingots use no blank or slot. Add a missing ingot to ME or refill the first blank slot, then reopen. Close to cancel. The default confirmation applies to every ready row. [Choose one](#choosing-one-plate) to give that plate priority. A changed target list requires a fresh review.
 4. Check the installed patterns before retrying a partial result. Production requires a separate order in Stock Manager. [Checks](qa.md#d00-p1f-saved-plate-goals)
+
+### Choosing one plate
+
+With one blank or just one remaining slot, use **Only this** to give a later row priority. The button also lets you buy one pattern when several are ready. This works with **ME plates**, **By goal** on A and the [plate watch](#tracking-unseen-plates) on the clicked program 1 MV Bender.
+
+1. Check the plate, its ingot and the first available slot on A in the single-pattern preview. Other rows reserve nothing here. If there is no blank or slot at all, supply one first. Missing ingredients and existing recipes still block installation.
+2. **Back to list** restores the batch preview at no cost. Closing cancels. Confirming the single preview uses one blank and leaves the ingot in ME. Order production separately.
+3. If the server rejects a changed plan, reopen the interface. Paired goals, NEI picks and hotbar samples keep their existing controls. [Checks](qa.md#d00-p1k-one-plate)
 
 ### Tracking unseen plates
 
@@ -182,9 +190,10 @@ Open a hotbar, NEI or [saved goal](#installing-plates-by-stock-goal) review. Unf
 
 - **Same in/out** means the plain ingredient, product and their quantities match the proposed processing pattern. The circuit and EU cost refer to the proposed machine. AE2 does not certify the machine or program behind a remote pattern.
 - **Other recipe** shows the proposed input and output on the left. The ME line gives the existing ingredient and quantity. The right side gives its yield for that same product. Hover for full names and the proposal cost.
-- A local match identifies its slot in A or in paired B. **On ME grid** means the window has no unique visible slot. **Check patterns** means the comparison cannot identify a single fixed recipe. Inspect the ME patterns for multiple variants, substitutions or unsupported inputs. **In plan** means a previous row already proposes this output.
+- **Compare** opens the fixed recipes for one product, including the same recipe in several visible slots. The first row shows the proposal. An exact input/output pair comes first in the ME list. Check the ingredient, count, yield and location of each entry. The same recipe number in several slots identifies physical copies. Grid publication alone adds no extra copy. Use the arrows for more locations and **Back to list** to return to the reviewed plan.
+- A local match identifies its slot in A or in paired B. **On ME grid** means the window has no visible slot for this recipe. **Check patterns** remains for unsupported or uncertain inputs, substitutions and unbounded lists. Inspect those patterns in AE2. **In plan** means a previous row already proposes this output.
 
-All four cases leave existing patterns in place. Only ready rows consume blanks after confirmation. If the comparison changes, reopen and review again. Installation never submits a job. [Checks](qa.md#d00-p1g-pattern-comparison)
+Comparing cannot select an execution route or replace an existing recipe. Only ready rows consume blanks after confirmation. If the comparison changes, reopen and review again. Installation never submits a job. [Single recipe checks](qa.md#d00-p1g-pattern-comparison) · [Multiple recipes](qa.md#d00-p1j-multiple-me-patterns)
 
 ## D00 experimental fluid batches
 
