@@ -54,6 +54,11 @@ final class BatchPower extends SyncHandler<BatchPower> {
             return (int) Math.min(cycles, 1 + spare / perCycle);
         }
 
+        // Each machine must cover its own share of every complete preset, including the last start.
+        int batches(int cyclesPerBatch, long perCycle, int limit) {
+            return fundedCycles(cyclesPerBatch * limit, perCycle) / cyclesPerBatch;
+        }
+
         int fundedItems(Lane lane) {
             return lane.cycles == 0 ? 0 : lane.forecast.stackSize / lane.cycles * fundedCycles(lane);
         }
@@ -96,6 +101,10 @@ final class BatchPower extends SyncHandler<BatchPower> {
         // Freeze only whole cycles. select rejects a zero share for either active machine.
         FabricationPlan fit(FabricationPlan requested) {
             return requested.portion(press.fundedCycles(requested.lanes[0]), mill.fundedCycles(requested.lanes[1]));
+        }
+
+        int batches(MaterialList list) {
+            return Math.min(list.funded(0, press), list.funded(1, mill));
         }
 
         boolean covers(FabricationPlan selected) {

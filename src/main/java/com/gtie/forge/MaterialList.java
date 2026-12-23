@@ -258,6 +258,10 @@ final class MaterialList {
         return false;
     }
 
+    int funded(int i, BatchPower.Charge charge) {
+        return charge.batches(cycles(i), (long) recipes[i].rate * recipes[i].ticks, batchLimit);
+    }
+
     long energy(int i) {
         return (long) cycles(i) * recipes[i].rate * recipes[i].ticks;
     }

@@ -45,6 +45,7 @@ final class FabricationPair {
     Transfer transfer;
     private FabricationPlan suppliedPair, partialLoad, partialPreset;
     private int suppliedBatches = 1;
+    private boolean suppliedOnCharge;
     private BufferRoute supplyRoute;
     private FabricationPlan proposedRoute, proposedLoad, stockPage, repeatPage;
     private LastTotals repeatTargets;
@@ -233,6 +234,7 @@ final class FabricationPair {
         private final boolean fromPreset;
         FabricationPlan partialPreset;
         private int localBatches;
+        private boolean onCharge;
 
         Transfer(FabricationPair section, FabricationPlan load, int bendTarget, int wireTarget, boolean fromPreset) {
             this.fromPreset = fromPreset;
@@ -262,6 +264,7 @@ final class FabricationPair {
                     .matches(page, load)) {
                     section.suppliedPair = load;
                     section.suppliedBatches = batches;
+                    section.suppliedOnCharge = onCharge;
                 }
             } else {
                 FabricationPlan route = page.matchingRoute(load);
@@ -318,6 +321,7 @@ final class FabricationPair {
         transfer = null;
         suppliedPair = partialLoad = partialPreset = null;
         suppliedBatches = 1;
+        suppliedOnCharge = false;
         FabricationPlan page = preview();
         if (previous != null) previous.suggest(this, page);
         supplyRoute = null;
@@ -587,7 +591,18 @@ final class FabricationPair {
     }
 
     BatchPower.Sample power(EntityPlayer viewer) {
-        return section() && valid(viewer) ? BatchPower.Sample.capture(hosts, machines) : null;
+        if (!section() || !valid(viewer)) return null;
+        if (materials != null && materials.local()) {
+            // Only compare recipe identities here. Refill slots can differ from the original sample.
+            FabricationPlan saved = presetInputs();
+            if (saved == null) return null;
+            for (int i = 0; i < 2; i++) {
+                Lane idle = lane(i, null);
+                if (idle == null || idle.selector != saved.lanes[i].selector
+                    || !saved.lanes[i].same(materials.verifiedLoad.lanes[i])) return null;
+            }
+        }
+        return BatchPower.Sample.capture(hosts, machines);
     }
 
     BatchPower.Sample receiverPower(EntityPlayer viewer) {
@@ -787,7 +802,7 @@ final class FabricationPair {
         FabricationPreset preset = FabricationPreset.offer(owner, page, ports);
         if (suppliedPair == null) return preset;
         FabricationPreset proposed = preset.repeated(suppliedBatches);
-        return proposed.matches(page, suppliedPair) ? proposed.transferred() : preset;
+        return proposed.matches(page, suppliedPair) ? proposed.transferred(suppliedOnCharge) : preset;
     }
 
     boolean deposit(MaterialList shown) {
@@ -795,23 +810,27 @@ final class FabricationPair {
     }
 
     boolean deposit(MaterialList shown, int batches) {
-        return transfer(shown, null, false, batches);
+        return deposit(shown, batches, false);
+    }
+
+    boolean deposit(MaterialList shown, int batches, boolean onCharge) {
+        return transfer(shown, null, false, batches, onCharge);
     }
 
     boolean collect(MaterialList shown, boolean leaveSurplus) {
         BatchPickup choice = shown == null ? null : shown.choice(leaveSurplus);
-        return choice != null && transfer(shown, choice, false, 1);
+        return choice != null && transfer(shown, choice, false, 1, false);
     }
 
     boolean exchange(MaterialList shown, boolean leaveSurplus) {
         BatchPickup choice = shown == null ? null : shown.choice(leaveSurplus);
-        return choice != null && transfer(shown, choice, true, 1);
+        return choice != null && transfer(shown, choice, true, 1, false);
     }
 
-    private boolean transfer(MaterialList shown, BatchPickup choice, boolean exchange, int batches) {
+    private boolean transfer(MaterialList shown, BatchPickup choice, boolean exchange, int batches, boolean onCharge) {
         if (spent || shown == null || shown != materials()) return false;
         try {
-            if (batches < 1 || batches > shown.batchLimit || batches > 1 && !shown.local()) return false;
+            if (batches < 1 || batches > shown.batchLimit || (onCharge || batches > 1) && !shown.local()) return false;
             boolean offered = choice == null ? shown.deposit : exchange ? choice.exchange != null : choice.ready;
             if (!offered || !canViewMaterials(owner)) return false;
             if (shown.local()) {
@@ -830,6 +849,11 @@ final class FabricationPair {
                         return false;
                 }
                 Transfer receipt = new Transfer(this, load, 0, 0, true);
+                if (onCharge) {
+                    BatchPower.Sample charge = power(owner);
+                    if (charge == null || !charge.covers(load)) return false;
+                    receipt.onCharge = true;
+                }
                 receipt.localBatches = batches;
                 if (!selected.move(owner.inventory, buffer)) return false;
                 FabricationUI.INSTANCE.remember(owner, receipt);
@@ -939,7 +963,8 @@ final class FabricationPair {
             }
             boolean delivered = !saveOnly && shown.same(partialLoad);
             if (delivered && !partialPreset.same(presetInputs())) return false;
-            if (onCharge || delivered) {
+            // The server receipt keeps the guard even if the client sends the ordinary approval.
+            if (onCharge || delivered || !saveOnly && suppliedOnCharge && shown.same(suppliedPair)) {
                 BatchPower.Sample charge = power(owner);
                 if (saveOnly || charge == null || !charge.covers(shown)) return false;
             }

@@ -20,6 +20,7 @@ final class RepeatView extends Widget<RepeatView> {
     final int batches;
     boolean open;
     final OutputGoalView goals;
+    final InletPowerView charge;
     int count;
     MaterialList selected;
 
@@ -31,14 +32,15 @@ final class RepeatView extends Widget<RepeatView> {
         return true;
     }
 
-    RepeatView(MaterialList list) {
+    RepeatView(MaterialList list, BatchPower power) {
         this.list = list;
         count = list.firstDeposit();
         selected = list.batches(count);
         goals = new OutputGoalView(list, this);
+        charge = new InletPowerView(list, this, power);
         batches = list.coverage();
         size(308, 180);
-        setEnabledIf(w -> open && !goals.open);
+        setEnabledIf(w -> open && !goals.open && !charge.open);
     }
 
     int remaining(int lane) {

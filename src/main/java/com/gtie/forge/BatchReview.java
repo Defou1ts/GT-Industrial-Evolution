@@ -34,6 +34,11 @@ final class BatchReview extends ParentWidget<BatchReview> {
     boolean open = true;
 
     BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync) {
+        this(route, order, alternate, sync, false);
+    }
+
+    BatchReview(FabricationPlan route, FabricationPlan order, boolean alternate, FabricationUI.Sync sync,
+        boolean guarded) {
         this.route = route;
         this.order = order;
         this.power = sync.power;
@@ -73,15 +78,16 @@ final class BatchReview extends ParentWidget<BatchReview> {
                     .setEnabledIf(w -> mainReview() && !details.open()));
         child(
             button(
-                () -> processing != null ? tr("approveTotals", order.inputs())
-                    : topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
-                        : single
-                            ? EnumChatFormatting.getTextWithoutFormattingCodes(
-                                I18n.format("gtie.pair.feed", order.inputs()))
-                            : tr("load", order.inputs()),
-                () -> mainReview() && !details.open(),
+                () -> guarded ? chargeLabel()
+                    : processing != null ? tr("approveTotals", order.inputs())
+                        : topUp ? tr(order.single == 0 ? "onlyPress" : "onlyMill", order.inputs())
+                            : single
+                                ? EnumChatFormatting.getTextWithoutFormattingCodes(
+                                    I18n.format("gtie.pair.feed", order.inputs()))
+                                : tr("load", order.inputs()),
+                () -> mainReview() && !details.open() && (!guarded || funded()),
                 () -> true,
-                () -> sync.submit(alternate, order, false)).pos(8, height - 29)
+                () -> sync.submit(alternate, order, false, guarded)).pos(8, height - 29)
                     .size(processing == null ? 218 : 144, 21)
                     .setEnabledIf(w -> mainReview() && !details.open()));
         for (int i = 0; i < 2; i++) {
@@ -104,6 +110,17 @@ final class BatchReview extends ParentWidget<BatchReview> {
                         t.addLine(IKey.lang("gtie.pair.cost", lane.rate, lane.ticks));
                     }));
         }
+    }
+
+    private boolean funded() {
+        BatchPower.Sample sample = power.current();
+        return sample != null && sample.covers(order);
+    }
+
+    private String chargeLabel() {
+        if (power.current() == null) return I18n.format("gtie.power.unknown");
+        if (!funded()) return I18n.format("gtie.inlet.wait");
+        return I18n.format("gtie.charge.load") + "  × " + order.inputs();
     }
 
     private boolean mainReview() {

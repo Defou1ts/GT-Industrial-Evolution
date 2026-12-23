@@ -402,6 +402,7 @@ final class GatherRouteSmoke {
                 bender.setOwnerUuid(owner.getUniqueID());
                 personal.setTag(FabricationPreset.KEY, saved);
             }
+            checkGuardedDeposit(wires, plates, personal, packet);
             checkMultiples(plates, wires, personal, saved, packet);
             inlet.setInventorySlotContents(0, GTUtility.copyAmount(7, wires));
             inlet.setInventorySlotContents(7, GTUtility.copyAmount(4, plates));
@@ -806,6 +807,91 @@ final class GatherRouteSmoke {
         }
     }
 
+    private void checkGuardedDeposit(ItemStack wires, ItemStack plates, NBTTagCompound personal, PacketBuffer buf) {
+        ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
+        long bendEU = bender.getStoredEU(), wireEU = mill.getStoredEU();
+        NBTTagCompound saved = personal.getCompoundTag(FabricationPreset.KEY);
+        boolean shared = plates == null;
+        int threshold = shared ? 7296 : 21504;
+        try {
+            for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
+            for (int test = 0; test < 8; test++) {
+                inlet.setInventorySlotContents(0, null);
+                inlet.setInventorySlotContents(7, null);
+                bag[9] = GTUtility.copyAmount(shared ? 15 : 9, wires);
+                bag[10] = shared ? null : GTUtility.copyAmount(6, plates);
+                require(bender.setStoredEU(CHARGE) && mill.setStoredEU(CHARGE), "charge both");
+                FabricationPair pair = FabricationPair.bind(owner, origin, inlet);
+                require(pair.openingForTool() == null && pair.canViewMaterials(owner), "direct energy offer");
+                MaterialList list = pair.materials();
+                buf.clear();
+                list.write(buf);
+                MaterialList copy = MaterialList.read(buf, owner.dimension);
+                BatchPower.Sample charge = pair.power(owner);
+                require(
+                    copy != null && copy.batchLimit == 3 && charge != null && charge.batches(copy) == 1,
+                    "one powered pair of three");
+                require(
+                    bender.setStoredEU(test == 0 ? threshold - 1 : threshold)
+                        && mill.setStoredEU(test == 1 ? 19199 : 19200),
+                    "exact or short");
+                if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 3) personal.removeTag(FabricationPreset.KEY);
+                if (test == 4) bag[9].stackSize--;
+                charge = pair.power(owner);
+                if (test == 2 || test == 3) require(charge == null, "withdraw lost access or preset");
+                else require(charge != null && charge.batches(copy) == (test < 2 ? 0 : 1), "whole charge only");
+                int before = count(owner.inventory, wires);
+                boolean accepted = test >= 6;
+                require(
+                    pair.deposit(list, test == 5 ? 2 : 1, true) == accepted && !pair.deposit(list),
+                    "guarded transfer recheck and replay " + test);
+                bender.setOwnerUuid(owner.getUniqueID());
+                personal.setTag(FabricationPreset.KEY, saved);
+                int moved = accepted ? 5 : 0;
+                require(
+                    count(inlet, null) == moved
+                        && count(owner.inventory, wires) == before - (accepted ? shared ? 5 : 3 : 0)
+                        && (shared || count(owner.inventory, plates) == (accepted ? 4 : 6)),
+                    "guarded balances");
+                FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+                require((receipt != null) == accepted, "guarded hint");
+                if (!accepted) continue;
+                FabricationPair next = FabricationPair.bind(owner, origin, inlet);
+                next.transfer = receipt;
+                FabricationPlan page = next.openingForTool();
+                FabricationPreset preset = next.preset(page);
+                buf.clear();
+                preset.write(buf);
+                page.write(buf);
+                FabricationPreset hint = FabricationPreset.read(buf);
+                require(
+                    hint != null && hint.guarded()
+                        && hint.fromTransfer()
+                        && hint.validFor(FabricationPlan.read(buf, owner.dimension)),
+                    "guarded receipt round trip");
+                FabricationPlan load = preset.route(page)
+                    .select(preset.bend, preset.wire);
+                require(mill.setStoredEU(19199), "lost charge after transfer");
+                require(
+                    !next.submit(load, false, test == 7) && count(inlet, null) == 5
+                        && bender.getStoredEU() == threshold
+                        && mill.getStoredEU() == 19199,
+                    "keep staged goods even on ordinary approval");
+            }
+        } finally {
+            System.arraycopy(original, 0, bag, 0, bag.length);
+            bender.setOwnerUuid(owner.getUniqueID());
+            bender.setStoredEU(bendEU);
+            mill.setStoredEU(wireEU);
+            personal.setTag(FabricationPreset.KEY, saved);
+            inlet.setInventorySlotContents(0, null);
+            inlet.setInventorySlotContents(1, null);
+            inlet.setInventorySlotContents(7, null);
+        }
+        System.out.println("GTIE PASS: M1cd guarded inlet, shared=" + shared + ", both approvals recheck EU");
+    }
+
     private void checkExtension(ItemStack wires, boolean shared, PacketBuffer buf) {
         // 7 wires cover one shared 2+3 pair, or two distinct 1+3 pairs with four steel plates.
         int first = shared ? 2 : 3;
@@ -862,6 +948,7 @@ final class GatherRouteSmoke {
         try {
             for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
             inlet.setInventorySlotContents(0, null);
+            checkGuardedDeposit(wires, null, personal, buf);
             for (int test = 0; test <= 7; test++) {
                 int held = test == 6 ? 0 : 2;
                 inlet.setInventorySlotContents(7, held == 0 ? null : GTUtility.copyAmount(held, wires));

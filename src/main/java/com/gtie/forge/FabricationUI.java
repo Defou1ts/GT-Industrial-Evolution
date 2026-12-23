@@ -217,7 +217,9 @@ final class FabricationUI implements UIFactory<GuiData> {
             ModularPanel panel = ModularPanel.defaultPanel("gtie_materials", 308, PAIR_HEIGHT);
             manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
             if (transfer != null) manager.syncValue("deposit", 0, transfer);
-            if (data.isClient()) FabricationView.materials(panel, display.materials, transfer);
+            BatchPower power = display.materials.local() ? new BatchPower(display.source) : null;
+            if (power != null) manager.syncValue("power", 0, power);
+            if (data.isClient()) FabricationView.materials(panel, display.materials, transfer, power);
             return panel;
         }
         int height = page == null || !page.section() ? 190 : PAIR_HEIGHT;
@@ -319,7 +321,7 @@ final class FabricationUI implements UIFactory<GuiData> {
 
         private final Display display;
         private static final int DEPOSIT = 7, COLLECT = 8, LEAVE_SURPLUS = 9, EXCHANGE = 10, EXCHANGE_EXACT = 11;
-        private static final int REPEAT = 12;
+        private static final int REPEAT = 12, CHARGED = 13;
 
         private static final class Request {
 
@@ -350,18 +352,22 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         static int readBatches(int limit, long revision, PacketBuffer buf) {
+            return readBatches(limit, revision, buf, false);
+        }
+
+        static int readBatches(int limit, long revision, PacketBuffer buf, boolean guarded) {
             if (buf.readableBytes() != 9 || buf.readLong() != revision) return 0;
             int count = buf.readUnsignedByte();
-            return count >= 2 && count <= limit && limit <= 64 ? count : 0;
+            return count >= (guarded ? 1 : 2) && count <= limit && limit <= 64 ? count : 0;
         }
 
         @Override
         public void readOnServer(int id, PacketBuffer buf) {
             MaterialList list = display.list();
-            if (id == REPEAT) {
-                int count = readBatches(list.batchLimit, display.revision, buf);
-                if (count > 0 && list.local() && list.deposit)
-                    requested.compareAndSet(null, new Request(DEPOSIT, count));
+            if (id == REPEAT || id == CHARGED) {
+                int count = readBatches(list.batchLimit, display.revision, buf, id == CHARGED);
+                if (list.local() && list.deposit && count >= list.firstDeposit())
+                    requested.compareAndSet(null, new Request(id == CHARGED ? CHARGED : DEPOSIT, count));
                 return;
             }
             boolean valid = id == EXCHANGE || id == EXCHANGE_EXACT
@@ -388,11 +394,12 @@ final class FabricationUI implements UIFactory<GuiData> {
             int command = request.command;
             boolean exchange = command == EXCHANGE || command == EXCHANGE_EXACT;
             boolean exact = command == LEAVE_SURPLUS || command == EXCHANGE_EXACT;
+            boolean deposit = command == DEPOSIT || command == CHARGED;
             boolean ok = INSTANCE.canInteractWith(player, display) && (exchange ? display.source.exchange(list, exact)
-                : command == DEPOSIT ? display.source.deposit(list, request.batches)
+                : deposit ? display.source.deposit(list, request.batches, command == CHARGED)
                     : display.source.collect(list, exact));
             if (!ok) ServerInteractionItem.tell(player, "gtie.pair.stale");
-            else if (command == DEPOSIT) ServerInteractionItem.tell(
+            else if (deposit) ServerInteractionItem.tell(
                 player,
                 "gtie.batch.deposited",
                 request.batches == 1 ? list.transferCount()
@@ -407,14 +414,14 @@ final class FabricationUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        boolean deposit(int count) {
-            if (count == 1) return confirm(false, false);
+        boolean deposit(int count, boolean guarded) {
+            if (count == 1 && !guarded) return confirm(false, false);
             MaterialList selected = display.list()
                 .batches(count);
-            if (selected == null || !selected.deposit || !requested.compareAndSet(null, new Request(DEPOSIT, count)))
-                return false;
+            if (selected == null || !selected.deposit
+                || !requested.compareAndSet(null, new Request(guarded ? CHARGED : DEPOSIT, count))) return false;
             syncToServer(
-                REPEAT,
+                guarded ? CHARGED : REPEAT,
                 buf -> buf.writeLong(display.revision)
                     .writeByte(count));
             return true;

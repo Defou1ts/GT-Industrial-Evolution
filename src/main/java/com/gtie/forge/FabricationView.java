@@ -243,7 +243,7 @@ final class FabricationView {
                 view.pos(0, 0)
                     .size(308, FabricationUI.PAIR_HEIGHT)
                     .setEnabledIf(w -> view.open));
-            checklist(view, plan.refill, transfer, root);
+            checklist(view, plan.refill, transfer, root, sync.power);
             view.child(button(() -> caption("gtie.batch.edit"), () -> view.open, () -> false, () -> {
                 view.open = false;
                 return true;
@@ -585,25 +585,45 @@ final class FabricationView {
         panel.child(ButtonWidget.panelCloseButton());
     }
 
-    static void materials(ModularPanel root, MaterialList list, FabricationUI.InventoryTransfer transfer) {
+    static void materials(ModularPanel root, MaterialList list, FabricationUI.InventoryTransfer transfer,
+        BatchPower power) {
         root.background(new Rectangle().color(CANVAS));
-        checklist(root, list, transfer, root);
+        checklist(root, list, transfer, root, power);
         root.child(ButtonWidget.panelCloseButton());
     }
 
     private static void checklist(ParentWidget<?> root, MaterialList list, FabricationUI.InventoryTransfer transfer,
-        ModularPanel panel) {
-        RepeatView repeat = list.local() ? new RepeatView(list) : null;
+        ModularPanel panel, BatchPower power) {
+        RepeatView repeat = list.local() ? new RepeatView(list, power) : null;
         if (repeat != null) {
             root.child(repeat.pos(0, 0));
             root.child(repeat.goals.pos(0, 0));
-            root.child(
-                button(() -> caption("gtie.repeat.goal"), () -> repeat.open && !repeat.goals.open, () -> true, () -> {
-                    repeat.goals.open = true;
+            root.child(repeat.charge.pos(0, 0));
+            if (list.deposit) {
+                root.child(button(repeat.charge::label, () -> !repeat.open, () -> false, () -> {
+                    repeat.open = repeat.charge.open = true;
                     return true;
-                }).pos(110, 184)
-                    .size(190, 21)
-                    .setEnabledIf(w -> repeat.open && !repeat.goals.open));
+                }).pos(125, 4)
+                    .size(61, 18)
+                    .setEnabledIf(w -> !repeat.open));
+                root.child(button(() -> caption("gtie.inlet.manual"), () -> true, () -> false, () -> {
+                    repeat.charge.guarded = false;
+                    return true;
+                }).pos(8, 184)
+                    .size(96, 21)
+                    .setEnabledIf(w -> !repeat.open && repeat.charge.guarded));
+            }
+            root.child(
+                button(
+                    () -> caption("gtie.repeat.goal"),
+                    () -> repeat.open && !repeat.goals.open && !repeat.charge.open,
+                    () -> true,
+                    () -> {
+                        repeat.goals.open = true;
+                        return true;
+                    }).pos(110, 184)
+                        .size(190, 21)
+                        .setEnabledIf(w -> repeat.open && !repeat.goals.open && !repeat.charge.open));
             root.child(
                 button(
                     () -> caption(repeat.open ? "gtie.power.back" : "gtie.repeat.view"),
@@ -611,7 +631,10 @@ final class FabricationView {
                     () -> false,
                     () -> {
                         if (repeat.goals.open) repeat.goals.open = false;
-                        else repeat.open = !repeat.open;
+                        else {
+                            repeat.charge.open = false;
+                            repeat.open = !repeat.open;
+                        }
                         return true;
                     }).pos(190, 4)
                         .size(90, 18));
@@ -664,7 +687,10 @@ final class FabricationView {
                     if (repeat.open) return;
                     MaterialList selected = repeat.selected;
                     String title = caption("gtie.repeat.inlet");
-                    if (list.deposit) title += "   " + repeat.count + " / " + list.batchLimit;
+                    if (list.deposit) {
+                        String ratio = "  " + repeat.count + " / " + list.batchLimit;
+                        title = fit(title, 112 - Scada.width(ratio)) + ratio;
+                    }
                     text(title, 8, 9, TEXT);
                     drawRect(8, 25, 292, 1, RULE);
                     for (int i = 0; i < 2; i++) BatchReview.localLine(selected, i, 29 + i * FabricationUI.ROW_HEIGHT);
@@ -672,6 +698,10 @@ final class FabricationView {
                     String source = caption("gtie.batch.source", list.inlet.x, list.inlet.y, list.inlet.z);
                     text(inletLabel(list.inlet, source, cost), 8, 153, MUTED);
                     alignRight(cost, 299, 153, TEXT);
+                    if (repeat.charge.guarded) {
+                        repeat.charge.hint();
+                        return;
+                    }
                     String hint = list.deposit ? "depositHint" : list.complete() ? "checkRoom" : "restock";
                     text(caption("gtie.batch." + hint), 8, 169, list.deposit ? INCOMING : WARN);
                     return;
@@ -748,7 +778,7 @@ final class FabricationView {
             root.child(
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
-                    .setEnabledIf(w -> repeat == null || !repeat.goals.open)
+                    .setEnabledIf(w -> repeat == null || !repeat.goals.open && !repeat.charge.open)
                     .tooltipDynamic(t -> {
                         t.addLine(IKey.str(BatchReview.name(recipe.feed)));
                         if (list.pickup == null && !list.shared() && list.staged() > 0)
@@ -786,7 +816,7 @@ final class FabricationView {
                 button(review::exchangeLabel, review::exchange, () -> true, () -> transfer.confirm(review.exact, true))
                     .pos(111, 184)
                     .size(189, 21));
-        } else if (repeat != null && transfer != null && list.batchLimit > 1) {
+        } else if (repeat != null && transfer != null) {
             root.child(
                 button(
                     () -> "-",
@@ -794,7 +824,7 @@ final class FabricationView {
                     () -> false,
                     () -> repeat.choose(repeat.count - 1)).pos(8, 184)
                         .size(22, 21)
-                        .setEnabledIf(w -> !repeat.open));
+                        .setEnabledIf(w -> !repeat.open && list.batchLimit > 1 && !repeat.charge.guarded));
             root.child(
                 button(
                     () -> "+",
@@ -802,7 +832,7 @@ final class FabricationView {
                     () -> false,
                     () -> repeat.choose(repeat.count + 1)).pos(34, 184)
                         .size(22, 21)
-                        .setEnabledIf(w -> !repeat.open));
+                        .setEnabledIf(w -> !repeat.open && list.batchLimit > 1 && !repeat.charge.guarded));
             root.child(
                 button(
                     () -> caption("gtie.repeat.max"),
@@ -810,13 +840,13 @@ final class FabricationView {
                     () -> false,
                     () -> repeat.choose(list.batchLimit)).pos(60, 184)
                         .size(44, 21)
-                        .setEnabledIf(w -> !repeat.open));
+                        .setEnabledIf(w -> !repeat.open && list.batchLimit > 1 && !repeat.charge.guarded));
             root.child(
                 button(
                     () -> caption("gtie.repeat.move") + "   " + repeat.selected.transferCount(),
-                    () -> !repeat.open && repeat.selected.deposit,
+                    repeat.charge::canDeposit,
                     () -> true,
-                    () -> transfer.deposit(repeat.count)).pos(110, 184)
+                    () -> transfer.deposit(repeat.count, repeat.charge.guarded)).pos(110, 184)
                         .size(190, 21)
                         .setEnabledIf(w -> !repeat.open));
         } else if (transfer != null || list.local()) root.child(
@@ -869,7 +899,7 @@ final class FabricationView {
                 panel.setEnabledIf(w -> !shortage.open);
                 order = route;
             } else {
-                BatchReview review = new BatchReview(route, order, route != plan, sync);
+                BatchReview review = new BatchReview(route, order, route != plan, sync, preset.guarded());
                 root.child(review.pos(0, 0));
                 if (single && route.supply != null) return;
                 panel.setEnabledIf(w -> !review.open);

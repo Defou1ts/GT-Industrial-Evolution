@@ -62,6 +62,31 @@ public final class BatchPowerTest {
         assertEquals(0, full.fundedCycles(load(512, Integer.MAX_VALUE, 64)));
     }
 
+    @Test
+    public void wholeBatchesRespectLastStartAndRecipeCost() {
+        BatchPower.Charge full = BatchPower.Charge.of(32768, 32768, 4096);
+        assertEquals(4, full.batches(2, 3200, 5));
+        assertEquals(3, full.batches(2, 3200, 3));
+        assertEquals(1, full.batches(3, 6400, 3));
+        assertEquals(0, full.batches(1, 512L * Integer.MAX_VALUE, 64));
+        assertEquals(
+            0,
+            BatchPower.Charge.of(7295, 32768, 4096)
+                .batches(2, 3200, 3));
+        assertEquals(
+            1,
+            BatchPower.Charge.of(7296, 32768, 4096)
+                .batches(2, 3200, 3));
+        assertEquals(
+            0,
+            BatchPower.Charge.of(19199, 32768, 4096)
+                .batches(3, 6400, 3));
+        assertEquals(
+            1,
+            BatchPower.Charge.of(19200, 32768, 4096)
+                .batches(3, 6400, 3));
+    }
+
     private static void charge(PacketBuffer buf, int stored) {
         buf.writeShort(stored)
             .writeShort(32768)

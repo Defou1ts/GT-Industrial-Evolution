@@ -48,6 +48,39 @@ public final class FabricationPlanTest {
     }
 
     @Test
+    public void guardedRefillStillRequiresAWholeBoundedQuote() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int count = 0; count <= 255; count++) {
+                buf.clear();
+                buf.writeLong(93)
+                    .writeByte(count);
+                assertEquals(0, FabricationUI.InventoryTransfer.readBatches(3, 92, buf, true));
+                buf.setIndex(0, 9);
+                assertEquals(
+                    count >= 1 && count <= 3 ? count : 0,
+                    FabricationUI.InventoryTransfer.readBatches(3, 93, buf, true));
+                buf.setIndex(0, 9);
+                assertEquals(0, FabricationUI.InventoryTransfer.readBatches(65, 93, buf, true));
+                buf.setIndex(0, 8);
+                assertEquals(0, FabricationUI.InventoryTransfer.readBatches(3, 93, buf, true));
+                buf.setIndex(0, 9);
+                buf.writeByte(0);
+                assertEquals(0, FabricationUI.InventoryTransfer.readBatches(3, 93, buf, true));
+            }
+            for (int mode : new int[] { 67, 68 }) {
+                buf.clear();
+                buf.writeByte(mode)
+                    .writeByte(2)
+                    .writeByte(3);
+                assertNull(FabricationPreset.read(buf));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void fullFeedRequirementRoundsOnlyTheOutstandingUnits() {
         assertEquals(0, SupplyPlan.requiredFeed(0, 2, 3));
         assertEquals(2, SupplyPlan.requiredFeed(3, 1, 2));
@@ -622,11 +655,12 @@ public final class FabricationPlanTest {
                     .writeByte(1)
                     .writeByte(3);
                 FabricationPreset preset = FabricationPreset.read(buf);
-                if (mode != 131 && mode != 132) {
+                if (mode != 131 && mode != 132 && mode != 195 && mode != 196) {
                     assertNull(preset);
                     continue;
                 }
                 assertTrue(preset.fromTransfer());
+                assertEquals(mode == 195 || mode == 196, preset.guarded());
                 assertEquals(1, preset.bend);
                 assertEquals(3, preset.wire);
                 assertFalse(preset.validFor(new FabricationPlan(new Pos(0, 1, 64, 1))));

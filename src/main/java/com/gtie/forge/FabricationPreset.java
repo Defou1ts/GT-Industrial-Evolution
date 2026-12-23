@@ -16,7 +16,7 @@ final class FabricationPreset {
     static final FabricationPreset EMPTY = new FabricationPreset(0, 0, 0);
     static final FabricationPreset BLOCKED = new FabricationPreset(1, 0, 0);
     static final FabricationPreset INVALID = new FabricationPreset(2, 0, 0);
-    private static final int DIRECT = 3, REVERSE = 4, TRANSFERRED = 128;
+    private static final int DIRECT = 3, REVERSE = 4, GUARDED = 64, TRANSFERRED = 128;
 
     private final int mode;
     final int bend, wire;
@@ -29,7 +29,7 @@ final class FabricationPreset {
 
     FabricationPlan route(FabricationPlan page) {
         if (page == null || !page.section() || page.single >= 0) return null;
-        int direction = mode & ~TRANSFERRED;
+        int direction = mode & ~(TRANSFERRED | GUARDED);
         return direction == DIRECT ? page : direction == REVERSE ? page.alternate : null;
     }
 
@@ -44,9 +44,13 @@ final class FabricationPreset {
         return new FabricationPreset(mode, bend * count, wire * count);
     }
 
-    // Server-to-client display hint only. The stored NBT and client commands never carry this bit.
-    FabricationPreset transferred() {
-        return new FabricationPreset(mode | TRANSFERRED, bend, wire);
+    // Receipt flags only describe this review. Never persist them in the personal preset.
+    FabricationPreset transferred(boolean onCharge) {
+        return new FabricationPreset(mode | TRANSFERRED | (onCharge ? GUARDED : 0), bend, wire);
+    }
+
+    boolean guarded() {
+        return (mode & GUARDED) != 0;
     }
 
     boolean fromTransfer() {
@@ -66,7 +70,8 @@ final class FabricationPreset {
         if (mode == 0) return EMPTY;
         if (mode == 1) return BLOCKED;
         if (mode == 2) return INVALID;
-        int direction = mode & ~TRANSFERRED;
+        if ((mode & GUARDED) != 0 && (mode & TRANSFERRED) == 0) return null;
+        int direction = mode & ~(TRANSFERRED | GUARDED);
         if (direction < DIRECT || direction > REVERSE || buf.readableBytes() < 2) return null;
         int bend = buf.readUnsignedByte(), wire = buf.readUnsignedByte();
         if (bend < 1 || bend > 64 || wire < 1 || wire > 64) return null;
@@ -79,7 +84,7 @@ final class FabricationPreset {
         FabricationPlan route = route(page);
         if (route == null) return false;
         FabricationPlan selected = route.select(bend, wire);
-        if (selected == null) return false;
+        if (selected == null || guarded() && (route.supply != null || route.stock != null)) return false;
         // A local deposit tops up one physical stack exactly. Never combine its multiplier with buffer goals.
         return !fromTransfer() || !route.shared()
             || route.target(0) == 0 && route.stock == null
