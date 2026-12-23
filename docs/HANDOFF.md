@@ -1678,16 +1678,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## P1g · 23 December 2026 UTC
 
 - [P1g under #19](qa.md#d00-p1g-pattern-comparison). 6540afa distinguishes matching ME processing stacks, one different recipe and unresolved variants. Shows known local slots and protects existing patterns. The paired test rejected a changed ingredient count before debit. Remote machine equivalence remains unknown. Match builds. [RU demo](demo-ru.md#сравнение-шаблонов)
-- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 105 tests and JAR inspection. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 105 tests and JAR inspection. All six checks passed on 6729859, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51425429070) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51425442622) after a Thaumcraft repository timeout.
+
+## P1h · 23 December 2026 UTC
+
+- [P1h under #19](qa.md#d00-p1h-paired-plate-goals). e940d22 lets saved goals use a second MV Bender by explicit choice. One blank from B when A is full. The server rejects a changed slot, owner, circuit or goal without redirecting. [RU demo](demo-ru.md#цели-на-двух-станках)
+- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 106 tests and JAR inspection. Push and PR CI pending for this iteration. Match builds. No save, recipe or release scope change.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [P1g and S4](qa.md#d00-p1g-pattern-comparison) on 6540afa. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 19:44 UTC with fake owners, 167 pass markers and 496 files restored. Reduced RU integrated Survival through 19:57 UTC with supplied equipment, materials and charge. Two nickel orders of two via cable-powered MV Bender, two actions each on both builds. Two plates withdrawn, two in ME, zero pending. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
+- **Partial.** [P1h and S4](qa.md#d00-p1h-paired-plate-goals) on e940d22. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 20:45 UTC with fake owners, 168 pass markers and 500 files restored. Reduced RU integrated Survival through 20:57 UTC with supplied gear, inputs and charge. From full A to B2 in four commands, down from eight. Two nickel orders of two via cable-powered B, two actions each on both builds. Two withdrawn, two in ME, zero pending. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI, disk space and archive hashes. Resume QA-001b and S4 on an authorized full client with delivery, withdrawal and repeat across reconnect. Meanwhile [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) DI-23 has a placement gap. Saved plate goals are limited to A even if A is full and an authorized Bender B has room. Offer an explicit paired review. Prove a goal lands in B for one local blank, reject stale slots, permissions and selectors without redirecting or charging A. Keep the full generator, migration and #15 hardware behind their prerequisites.
+Check push and PR CI, free space and archive hashes. Resume QA-001b and S4 with an authorized full client for delivery, withdrawal and repeat across reconnect. For [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) DI-21, ME discovery still repeats the first three proposals and has no saved material rule. Let the owner opt into tracking eligible plates on a selected Bender. Show a newly eligible ingot once across reopen and restart. Verify no blank spent on detection, no unchanged prompt and no cross-grid disclosure. Keep explicit installation and order approvals. Full DH04, migration and #15 hardware depend on earlier milestones.
 
 ## Batched QA queue
 

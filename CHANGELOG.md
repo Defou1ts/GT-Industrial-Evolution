@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- P1h [places saved plate goals across two MV Benders](docs/forge-integration.md#installing-saved-goals-across-two-benders). Choose A alone or allow B to take overflow. Review the exact slots and blank cost at each interface before confirming. Use matching builds. [Checks](docs/qa.md#d00-p1h-paired-plate-goals) · [Демо](docs/demo-ru.md#цели-на-двух-станках)
 - P1g [compares ME processing patterns](docs/forge-integration.md#comparing-existing-patterns) with proposed recipes. See a different ingredient, quantity, yield and known slot before spending a blank. Ambiguous matches stay protected. Match client and server. [Checks](docs/qa.md#d00-p1g-pattern-comparison) · [Демо](docs/demo-ru.md#сравнение-шаблонов)
 - P1f uses [saved stock goals](docs/forge-integration.md#installing-plates-by-stock-goal) to install only the wanted MV plate patterns, including those beyond the first three ME materials. Existing outputs and missing ingots cost no blank. Match client and server. [Checks](docs/qa.md#d00-p1f-saved-plate-goals) · [Демо](docs/demo-ru.md#пластины-по-целям)
 - P1e finds [new MV plate recipes from ingots stored in ME](docs/forge-integration.md#discovering-plates-from-me-stock). Review up to three together on a program 1 Bender. Confirm once to install the ready patterns, one local blank each. Use matching builds. [Checks](docs/qa.md#d00-p1e-plates-from-me-stock) · [Демо](docs/demo-ru.md#пластины-из-запасов-мэ)

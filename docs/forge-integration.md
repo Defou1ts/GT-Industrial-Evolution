@@ -151,9 +151,19 @@ Only canonical GT ingots with a deterministic one-to-one plate recipe on this ma
 **By goal** reaches plates beyond the first three stored materials. Use the same MV Bender and interface setup as [ME plates](#discovering-plates-from-me-stock).
 
 1. In Stock Manager, save the desired plate as a target using its hotbar sample. The sample stays with you. Leave the corresponding plain ingot in ME.
-2. Sneak-right-click A with the Configuration Tool and choose **By goal**. The server reads your saved targets in order. Only exact, untagged GT plates with supported recipes on this machine appear. Wires and circuits remain in the stock list. The goal amount is for later ordering. A single pattern covers any quantity.
+2. Sneak-right-click A with the Configuration Tool and choose **By goal** (**Goals A** when paired placement is available). The server reads your saved targets in order. Only exact, untagged GT plates with supported recipes on this machine appear. Wires and circuits remain in the stock list. The goal amount is for later ordering. A single pattern covers any quantity.
 3. Check the slot and cost. Existing outputs and missing ingots use no blank or slot. Add a missing ingot to ME or refill the first blank slot, then reopen. Close to cancel. **Encode and install** applies to every ready row in this review. A changed target list requires a fresh review.
 4. Check the installed patterns before retrying a partial result. Production requires a separate order in Stock Manager. [Checks](qa.md#d00-p1f-saved-plate-goals)
+
+### Installing saved goals across two Benders
+
+Use the [two-interface setup](#installing-on-two-me-interfaces) with two MV Benders on program 1. Both full ME Interfaces need to be on the same powered grid, each aimed at a different Bender you own. Keep each blank in stock slot 1 of the interface that will pay for the pattern. The ingots stay in ME. Use matching client and server builds.
+
+GT5 5.09.54.265 registers the MV Bender workbench recipe in MTERecipeLoader.registerBendingMachine. The rows are piston, wrench, piston / circuit, hull, circuit / motor, cable, motor. GTModHandler.addMachineCraftingRecipe resolves the parts at tier 2 to MV and the cable to 1× insulated copper.
+
+1. Save up to three plate goals. Sneak-right-click A with the Configuration Tool. Choose **Goals A** for local placement or **Goals A+B** to allow both destinations. The latter requires exactly one eligible neighbour. The lower **Use A + B** control is for hotbar samples.
+2. Check the blank cost per site, addresses and numbered slots. Saved goals use A first. When A is full, out of blanks or cannot accept a specific ingredient, the paired review checks B's own input. Existing products stay protected. A Wiremill or another program cannot receive a saved plate goal.
+3. Confirm the ready rows once. Each new pattern costs one blank from its shown interface. Changes to the reviewed plan require a new review. After an interruption inspect both inventories before retrying. Manufacturing still needs a separate confirmed order. [Checks](qa.md#d00-p1h-paired-plate-goals)
 
 ### Comparing existing patterns
 
