@@ -247,6 +247,17 @@ Use the [Configuration Tool and three powered HV squares](#collecting-two-materi
 
 No EU is reserved or moved by the tool. The count assumes no other drain. A change in charge never increases an order automatically.
 
+### Checking missing materials across two HV buffers
+
+M1cs uses the [three HV squares](#collecting-two-materials-from-two-hv-buffers) and one [saved pair](#reusing-a-pair-of-hv-recipes) with two distinct inputs. Use the same build on both sides. The display needs access to both suppliers and an idle receiver with the saved selectors.
+
+1. Save one bending cycle for two copper plates and three drawing cycles for three single copper wires at C. Remove the samples. Leave two plates in buffer A and one single wire in B.
+2. With the unbound Configuration Tool, right-click a straight edge of the top of C's inlet. The [stock view](images/m1cs-missing.png) shows two more wires to make. The two directions identify the suppliers. The inlet counts once, even when [one supplier has no matching items](images/m1cs-compact.png).
+3. With selector 1 in Wiremill B, one copper ingot yields the missing two wires. If production is already running, leave the view open. The amounts refresh every ten server ticks. [Unknown stock](images/m1cs-unknown.png) blocks review. Check permissions and the saved pair, then reopen.
+4. When the [stock is sufficient](images/m1cs-ready.png), choose **Review transfer**. The server checks the actual slots again. [Approve the transfer](images/m1cs-transfer.png), then right-click the center of C's lid with the same tool and [approve loading](images/m1cs-load.png) within 600 server ticks. Collect one double copper plate and twelve fine wires below C.
+
+The view sums accessible stacks. Split stock can cover the total without fitting a transfer. Consolidate each ingredient in its own supplier if needed. If C already holds both amounts, use the center of its lid. **Manual transfer** opens the editor when an alternative is available. Watching, waiting and opening the editor spend nothing. A ready saved pair still opens directly in the regular review.
+
 ### Planning a batch from two buffers
 
 Use [the same three HV squares](#collecting-two-materials-from-two-hv-buffers). For this example leave one steel plate and one single copper wire in inlet C. Stock buffer A to the north with four steel plates and buffer B to the east with six single copper wires.
