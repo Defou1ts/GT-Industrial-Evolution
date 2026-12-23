@@ -23,6 +23,23 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void rejectMalformedRecipeReferencesBeforeLookup() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeZero(PatternChoice.BYTES + 1);
+            for (int n = 0; n <= PatternChoice.BYTES + 1; n++) {
+                buf.setIndex(0, n);
+                assertNull(PatternChoice.read(buf));
+            }
+            buf.setIndex(0, PatternChoice.BYTES);
+            buf.setByte(0, 2);
+            assertNull(PatternChoice.read(buf));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void reviewIncludesTargetCircuitStockAndEveryRow() {
         PatternPage a = page(8, 1, 4);
         assertTrue(a.same(page(8, 1, 4)));

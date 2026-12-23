@@ -226,14 +226,14 @@ final class BendingPatterns implements PatternUI.Offer {
                 partner = null;
             }
         }
-        return quote(false, 0);
+        return quote(false, 0, null);
     }
 
     @Override
     public PatternPage pairedPreview() {
         if (partner == null) return null;
         try {
-            return quote(true, 0);
+            return quote(true, 0, null);
         } catch (RuntimeException unavailable) {
             return null;
         }
@@ -252,14 +252,9 @@ final class BendingPatterns implements PatternUI.Offer {
                 : 0;
         }
 
-        Row price(int i, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
-            Row row = BendingRecipe.preview(
-                host,
-                direction.getOpposite(),
-                actor.inventory.getStackInSlot(i),
-                selector,
-                machine.getRecipeMap(),
-                128);
+        Row price(ItemStack sample, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
+            Row row = BendingRecipe
+                .preview(host, direction.getOpposite(), sample, selector, machine.getRecipeMap(), 128);
             if (row.output == null) return row;
             IAEItemStack key = AEApi.instance()
                 .storage()
@@ -275,11 +270,18 @@ final class BendingPatterns implements PatternUI.Offer {
         }
     }
 
-    private PatternPage quote(boolean paired, int start) {
+    @Override
+    public PatternPage preview(PatternChoice choice) {
+        if (choice == null || choice.wiremill != wiremill) return null;
+        return quote(false, 0, choice);
+    }
+
+    private PatternPage quote(boolean paired, int start, PatternChoice choice) {
         if (!valid(actor) || paired && (partner == null || !partner.valid(actor))) return null;
         Destination a = new Destination();
         Destination b = paired ? partner.new Destination() : null;
         if (a.selector < 1 || paired && b.selector < 1) return null;
+        if (choice != null && (paired || choice.selector != a.selector || choice.wiremill != wiremill)) return null;
         ICraftingGrid crafting = grid.getCache(ICraftingGrid.class);
         if (crafting == null) return null;
         Map<IAEStack<?>, ?> published = crafting.getCraftingMultiPatterns();
@@ -301,13 +303,20 @@ final class BendingPatterns implements PatternUI.Offer {
                 b.available,
                 partner.wiremill)
             : new PatternPage(pos, a.selector, a.available, wiremill);
+        // An NEI review never includes unrelated hotbar items. Only the server's resolved row can be installed.
+        if (choice != null) {
+            page.rows[0] = a.price(choice.input, published, outputs);
+            for (int i = 1; i < page.rows.length; i++) page.rows[i] = new Row(null, null, 0, 0, State.EMPTY, -1);
+            return choice.matches(page) ? page : null;
+        }
         // Alternate destinations in hotbar order. Only a READY row reserves a slot and blank.
         for (int i = start; i < page.rows.length; i++) {
             boolean useB = paired && i % 2 == 1;
-            Row row = (useB ? b : a).price(i, published, outputs);
+            ItemStack sample = actor.inventory.getStackInSlot(i);
+            Row row = (useB ? b : a).price(sample, published, outputs);
             // In a mixed pair a fallback can turn the same copper wire into a spring instead of fine wire.
             if (paired && wiremill == partner.wiremill && row.state != State.READY && row.state != State.EMPTY) {
-                Row alternate = (useB ? a : b).price(i, published, outputs);
+                Row alternate = (useB ? a : b).price(sample, published, outputs);
                 if (alternate.state == State.READY || row.state == State.UNSUPPORTED && alternate.output != null) {
                     row = alternate;
                     useB = !useB;
@@ -361,19 +370,19 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
-    public int confirm(PatternPage shown) {
+    public int confirm(PatternPage shown, PatternChoice choice) {
         int done = 0;
         try {
             if (shown == null || shown.count() == 0) return 0;
             boolean paired = shown.second != null;
-            if (!shown.same(quote(paired, 0))) return 0;
+            if (!shown.same(quote(paired, 0, choice))) return 0;
             int left = shown.blanks, right = shown.secondBlanks;
             for (int i = 0; i < shown.rows.length; i++) {
                 Row row = shown.rows[i];
                 if (row.state != State.READY) continue;
                 if (done > 0) {
                     // Do not reserve another recipe for a sample already committed on the other machine.
-                    PatternPage next = quote(paired, i);
+                    PatternPage next = quote(paired, i, null);
                     if (next == null || next.selector != shown.selector
                         || next.secondSelector != shown.secondSelector
                         || next.blanks != left

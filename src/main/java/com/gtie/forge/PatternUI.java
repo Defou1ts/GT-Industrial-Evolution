@@ -3,7 +3,7 @@ package com.gtie.forge;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -24,8 +24,9 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import io.netty.buffer.Unpooled;
 
-/** One immutable quote per interaction. Closing the window discards it without touching either inventory. */
+/** An optional NEI review supersedes both hotbar quotes. Only a separate confirmation can spend a blank. */
 final class PatternUI implements UIFactory<GuiData> {
 
     static final PatternUI INSTANCE = new PatternUI();
@@ -39,7 +40,13 @@ final class PatternUI implements UIFactory<GuiData> {
 
         PatternPage pairedPreview();
 
-        int confirm(PatternPage page);
+        PatternPage preview(PatternChoice choice);
+
+        default int confirm(PatternPage page) {
+            return confirm(page, null);
+        }
+
+        int confirm(PatternPage page, PatternChoice choice);
     }
 
     static final class Display extends GuiData {
@@ -152,9 +159,28 @@ final class PatternUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
+        private static final int REQUEST = 3, INSTALL = 4;
         private final Display display;
-        private final AtomicInteger submitted = new AtomicInteger();
+        private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
+        private PatternChoice choice;
+        private long ticket;
+        private PatternPage imported;
+        private boolean reviewing;
+
+        private static final class Command {
+
+            final int id;
+            final long revision;
+            final byte[] key;
+
+            Command(int id, PacketBuffer buf) {
+                this.id = id;
+                revision = buf.readLong();
+                key = new byte[buf.readableBytes()];
+                buf.readBytes(key);
+            }
+        }
 
         Sync(Display display) {
             this.display = display;
@@ -163,38 +189,98 @@ final class PatternUI implements UIFactory<GuiData> {
 
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
-            PatternPage selected = id == 1 ? display.page : id == 2 ? display.pair : null;
-            if (display.source != null && selected != null
-                && selected.count() > 0
-                && buffer.readableBytes() == 8
-                && buffer.readLong() == display.revision) submitted.compareAndSet(0, id);
+            if (display.source == null || id < 1
+                || id > INSTALL
+                || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
+            Command command = new Command(id, buffer);
+            if (id == INSTALL || command.revision == display.revision) pending.compareAndSet(null, command);
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
+            Command command = pending.getAndSet(null);
+            if (command == null || processed) return;
             EntityPlayer player = display.getPlayer();
-            int id = submitted.get();
-            if (id == 0 || processed
-                || player != getSyncManager().getPlayer()
-                || player.openContainer != getSyncManager().getContainer()) return;
+            if (player != getSyncManager().getPlayer() || player.openContainer != getSyncManager().getContainer())
+                return;
+            if (command.id == REQUEST && !reviewing) {
+                reviewing = true;
+                review(command.key);
+                return;
+            }
+            PatternPage selected;
+            if (reviewing) {
+                if (command.id != INSTALL || command.revision != ticket) return;
+                selected = imported;
+            } else selected = command.id == 1 ? display.page : command.id == 2 ? display.pair : null;
+            if (selected == null || selected.count() == 0) return;
             processed = true;
-            PatternPage selected = id == 1 ? display.page : display.pair;
-            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected) : 0;
+            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected, choice) : 0;
             if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
             else ServerInteractionItem.tell(player, "gtie.pattern.result", done, selected.count());
-            // source.valid() expires after one attempt. Vanilla closes the container on its next tick.
+        }
+
+        private void review(byte[] key) {
+            // Decode and resolve on the server tick, once per window. Never fall back to a hotbar confirmation.
+            PacketBuffer buf = new PacketBuffer(Unpooled.wrappedBuffer(key));
+            try {
+                choice = PatternChoice.read(buf);
+                if (choice != null && INSTANCE.canInteractWith(display.getPlayer(), display)) {
+                    PatternPage fresh = display.source.preview(choice);
+                    if (display.page.samePrimary(fresh)) imported = fresh;
+                }
+            } catch (RuntimeException unavailable) {
+                imported = null;
+            } finally {
+                buf.release();
+            }
+            ticket = UUID.randomUUID()
+                .getLeastSignificantBits();
+            syncToClient(REQUEST, reply -> {
+                reply.writeLong(display.revision)
+                    .writeLong(ticket);
+                if (imported != null) imported.write(reply);
+            });
+        }
+
+        @SideOnly(Side.CLIENT)
+        void request(PatternChoice selected) {
+            choice = selected;
+            syncToServer(REQUEST, buf -> {
+                buf.writeLong(display.revision);
+                selected.write(buf);
+            });
         }
 
         @SideOnly(Side.CLIENT)
         boolean confirm(boolean paired) {
-            int id = paired ? 2 : 1;
-            if (!submitted.compareAndSet(0, id)) return false;
-            syncToServer(id, buf -> buf.writeLong(display.revision));
+            if (choice != null && imported == null) return false;
+            int id = choice != null ? INSTALL : paired ? 2 : 1;
+            syncToServer(id, buf -> buf.writeLong(id == INSTALL ? ticket : display.revision));
             return true;
         }
 
         @Override
         @SideOnly(Side.CLIENT)
-        public void readOnClient(int id, PacketBuffer buffer) {}
+        public void readOnClient(int id, PacketBuffer buffer) {
+            if (id != REQUEST || choice == null
+                || reviewing
+                || buffer.readableBytes() < 16
+                || buffer.readLong() != display.revision) return;
+            ticket = buffer.readLong();
+            PatternPage fresh = buffer.isReadable() ? PatternPage.read(buffer, display.getPlayer().dimension) : null;
+            if (display.page.samePrimary(fresh) && choice.matches(fresh)) imported = fresh;
+            reviewing = true;
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean answered() {
+            return reviewing;
+        }
+
+        @SideOnly(Side.CLIENT)
+        PatternPage result() {
+            return imported;
+        }
     }
 }

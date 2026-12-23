@@ -159,11 +159,72 @@ final class PatternSmoke {
             offer().preview()
                 .count() == 0,
             "no duplicate after publication");
+        if (second == null) exerciseChoice();
         System.out.println(
             second != null
                 ? "GTIE PASS: P1b two interfaces, published split, stale blanks, changed circuit, revoked owner, replay"
                 : "GTIE PASS: P1 two real blanks, two published Bender patterns, stale, denied, duplicate, interrupted and replay");
         return true;
+    }
+
+    private void exerciseChoice() {
+        ItemStack input = ingot(Materials.Iron);
+        ItemStack output = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Iron, 1);
+        PatternChoice choice = PatternChoice.of(false, 1, input, output);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            choice.write(buf);
+            require(buf.readableBytes() == PatternChoice.BYTES, "fixed NEI reference");
+            choice = PatternChoice.read(buf);
+        } finally {
+            buf.release();
+        }
+        player.inventory.mainInventory[0] = null;
+        player.inventory.mainInventory[1] = ingot(Materials.Tin);
+        player.inventory.mainInventory[2] = null;
+        PatternUI.Offer check = offer();
+        PatternPage shown = check.preview(choice);
+        require(
+            shown != null && shown.count() == 1 && shown.rows[0].slot == 2 && choice.matches(shown),
+            "one exact iron recipe without an iron sample");
+        ItemStack doubled = output.copy();
+        doubled.stackSize = 2;
+        require(
+            check.preview(PatternChoice.of(true, 1, input, output)) == null
+                && check.preview(PatternChoice.of(false, 2, input, output)) == null
+                && check.preview(PatternChoice.of(false, 1, input, doubled)) == null
+                && check.preview(PatternChoice.of(false, 1, input, ingot(Materials.Gold))) == null,
+            "wrong machine, circuit or forged NEI output");
+        ItemStack forged = input.copy();
+        forged.stackSize = 2;
+        require(check.preview(PatternChoice.of(false, 1, forged, output)) == null, "forged input amount");
+        int slot = ((MTEBasicMachine) host.getMetaTileEntity()).getCircuitSlot();
+        host.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(2));
+        require(check.confirm(shown, choice) == 0, "stale NEI circuit");
+        host.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(1));
+        PatternUI.Offer denied = offer();
+        player.capabilities.allowEdit = false;
+        require(denied.confirm(shown, choice) == 0, "lost NEI access");
+        player.capabilities.allowEdit = true;
+        require(
+            ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blank) && patterns.getStackInSlot(2) == null,
+            "no debit on rejected references");
+        PatternUI.Offer install = offer();
+        require(install.confirm(shown, choice) == 1 && install.confirm(shown, choice) == 0, "NEI commit once");
+        ItemStack encoded = patterns.getStackInSlot(2);
+        ICraftingPatternDetails details = ((ICraftingPatternItem) encoded.getItem())
+            .getPatternForItem(encoded, iface.getWorldObj());
+        require(
+            storage.getStackInSlot(0) == null && patterns.getStackInSlot(3) == null
+                && details != null
+                && !details.isCraftable()
+                && ItemStack.areItemStacksEqual(details.getCondensedInputs()[0].getItemStack(), input)
+                && ItemStack.areItemStacksEqual(details.getCondensedOutputs()[0].getItemStack(), output)
+                && ItemStack.areItemStacksEqual(player.inventory.mainInventory[1], ingot(Materials.Tin))
+                && offer().preview(choice).rows[0].state == State.CONFLICT,
+            "paid native NEI pattern and no duplicate");
+        System.out
+            .println("GTIE PASS: P1d exact NEI reference, forged amounts, selector, access, single debit and replay");
     }
 
     private void verifyWireStock() {

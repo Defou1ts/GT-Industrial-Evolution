@@ -6,6 +6,7 @@ import net.minecraft.item.ItemStack;
 
 import codechicken.nei.api.API;
 import codechicken.nei.api.IConfigureNEI;
+import codechicken.nei.guihook.GuiContainerManager;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
@@ -16,6 +17,9 @@ public final class NEIGtieConfig implements IConfigureNEI {
 
     @Override
     public void loadConfig() {
+        NEIPatternPicker picker = new NEIPatternPicker();
+        GuiContainerManager.addInputHandler(picker);
+        GuiContainerManager.addTooltipHandler(picker);
         API.addSubset(
             "gtie.lv",
             Arrays.asList(

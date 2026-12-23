@@ -3,9 +3,11 @@ package com.gtie.forge;
 import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
 import static com.gtie.forge.Scada.*;
 
+import java.lang.ref.WeakReference;
 import java.util.Locale;
 
 import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 
@@ -21,15 +23,32 @@ import com.gtie.forge.PatternPage.State;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** The scope switch only changes the local review. Both quotes originate on the server. */
+/** A staged NEI choice is local to this player. The actual review always comes from the server. */
 @SideOnly(Side.CLIENT)
 final class PatternView extends Widget<PatternView> {
 
+    private static WeakReference<EntityPlayer> owner = new WeakReference<>(null);
+    private static int pickedAt;
+    private static PatternChoice staged;
+
+    static void remember(EntityPlayer actor, PatternChoice choice) {
+        owner = new WeakReference<>(actor);
+        pickedAt = actor.ticksExisted;
+        staged = choice;
+    }
+
     private final PatternUI.Display display;
+    private final PatternUI.Sync sync;
+    private final PatternChoice candidate;
+    private boolean requested;
     private PatternPage page;
     private boolean sent;
 
-    private PatternView(PatternUI.Display display) {
+    private PatternView(PatternUI.Display display, PatternUI.Sync sync) {
+        this.sync = sync;
+        int age = display.getPlayer().ticksExisted - pickedAt;
+        if (owner.get() != display.getPlayer() || age < 0 || age > 1200) staged = null;
+        candidate = staged;
         this.display = display;
         page = display.page;
         size(308, 226);
@@ -47,7 +66,7 @@ final class PatternView extends Widget<PatternView> {
     }
 
     static void populate(ModularPanel panel, PatternUI.Display display, PatternUI.Sync sync) {
-        PatternView view = new PatternView(display);
+        PatternView view = new PatternView(display, sync);
         panel.child(view);
         panel.child(button(() -> "×", () -> true, () -> false, () -> {
             panel.closeIfOpen();
@@ -55,12 +74,22 @@ final class PatternView extends Widget<PatternView> {
         }).pos(281, 3)
             .size(19, 17));
         if (view.page == null) return;
+        if (view.candidate != null)
+            panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
+                view.requested = true;
+                staged = null;
+                sync.request(view.candidate);
+                return true;
+            }).pos(180, 2)
+                .size(59, 18)
+                .setEnabledIf(w -> !view.requested));
         for (int i = 0; i < 3; i++) {
             int index = i;
             panel.child(
                 new Widget<>().pos(8, 58 + 39 * i)
                     .size(292, 36)
                     .tooltipDynamic(t -> {
+                        if (view.requested && (index != 0 || view.page != sync.result())) return;
                         Row row = view.page.rows[index];
                         if (row.output != null) {
                             t.addLine(IKey.str(name(row.input)));
@@ -78,15 +107,20 @@ final class PatternView extends Widget<PatternView> {
                 view.page = view.page == display.page ? display.pair : display.page;
                 return true;
             }).pos(42, 198)
-                .size(82, 21));
+                .size(82, 21)
+                .setEnabledIf(w -> !view.requested));
         int width = choice ? 170 : 292;
         panel.child(
             button(
-                () -> fit(view.page.count() > 0 ? tr("confirm", view.page.count()) : tr("none"), width - 8),
-                () -> !view.sent && view.page.count() > 0,
+                () -> fit(view.ready() ? tr("confirm", view.page.count()) : tr("none"), width - 8),
+                () -> !view.sent && view.ready(),
                 () -> true,
                 () -> view.sent = sync.confirm(view.page.second != null)).pos(300 - width, 198)
                     .size(width, 21));
+    }
+
+    private boolean ready() {
+        return (!requested || page == sync.result()) && page.count() > 0;
     }
 
     private static String cost(Row row) {
@@ -115,15 +149,39 @@ final class PatternView extends Widget<PatternView> {
             text(fit(tr("stale"), 265), 8, 8, WARN);
             return;
         }
-        text(fit(tr("heading"), 219), 8, 7, TEXT);
+        if (requested) {
+            if (sync.result() == null) {
+                text("NEI → A", 10, 7, ACTION);
+                site(
+                    "A",
+                    display.page.pos,
+                    display.page.wiremill,
+                    display.page.selector,
+                    display.page.blanks,
+                    26,
+                    true);
+                text(fit(name(candidate.input), 287), 10, 63, TEXT);
+                text(fit("→ " + name(candidate.output), 287), 10, 78, TEXT);
+                text(
+                    fit(tr(candidate.wiremill ? "wiremill" : "bender") + "  #" + candidate.selector, 287),
+                    10,
+                    93,
+                    INCOMING);
+                text(fit(tr(sync.answered() ? "invalid" : "checking"), 287), 10, 125, WARN);
+                if (sync.answered()) text(fit(tr("retry"), 287), 10, 142, MUTED);
+                return;
+            }
+            page = sync.result();
+        }
+        text(fit(requested ? tr("review") : tr("heading"), !requested && candidate != null ? 168 : 219), 8, 7, TEXT);
         alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
         drawRect(8, 21, 292, 1, RULE);
         site("A", page.pos, page.wiremill, page.selector, page.blanks, 26, true);
-        PatternPage pair = display.pair;
+        PatternPage pair = requested ? null : display.pair;
         if (pair != null)
             site("B", pair.second, pair.secondWiremill, pair.secondSelector, pair.secondBlanks, 41, page == pair);
         else text(fit(tr("blanks", page.blanks), 289), 10, 41, MUTED);
-        for (int i = 0; i < page.rows.length; i++) {
+        for (int i = 0; i < (requested ? 1 : page.rows.length); i++) {
             Row row = page.rows[i];
             int y = 58 + i * 39;
             int tone = row.state == State.READY ? GOOD : row.state == State.EMPTY ? MUTED : WARN;
@@ -140,6 +198,23 @@ final class PatternView extends Widget<PatternView> {
             drawRect(199, y + 4, 1, 28, RULE);
             text(page.toSecond(i) ? "B" : "A", 207, y + 7, ACTION);
             text(fit(status(row), 89), 207, y + 21, tone);
+        }
+        if (requested) {
+            Row row = page.rows[0];
+            drawRect(8, 104, 292, 50, SURFACE);
+            text(fit(tr("scope"), 270), 14, 111, MUTED);
+            text(
+                fit(
+                    tr(
+                        "fix_" + row.state.name()
+                            .toLowerCase(Locale.ROOT)),
+                    278),
+                14,
+                126,
+                ready() ? GOOD : WARN);
+            text(fit(tr(ready() ? "keep" : "retry"), 278), 14, 141, MUTED);
+            text(fit(tr("isolated"), 286), 10, 181, MUTED);
+            return;
         }
         boolean mixed = page.second != null && page.wiremill != page.secondWiremill;
         text(fit(tr(mixed ? "mixed" : "help"), 292), 8, 181, MUTED);
