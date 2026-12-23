@@ -717,6 +717,62 @@ final class PatternSmoke {
             "recheck exact saved order across an existing plate");
         original.save(player);
         System.out.println("GTIE PASS: P1f saved fourth plate, stale goals, access, stock, replay and mixed batch");
+        exerciseSingle(drive, first.rows[2].output);
+    }
+
+    private void exerciseSingle(TileEntity drive, ItemStack unencoded) {
+        StockTargets original = StockTargets.read(player), goals = new StockTargets();
+        require(goals.set(plate(Materials.Bronze), 1) && goals.set(unencoded, 2), "single targets");
+        goals.save(player);
+        MeStockSmoke.put(player, drive, ingot(Materials.Bronze), 1);
+        storage.setInventorySlotContents(0, blank.copy());
+        Source source = Source.TARGETS;
+        PatternUI.Offer full = offer();
+        PatternPage blocked = full.previewPlates(source);
+        require(blocked.only(1) == null && full.confirm(blocked, null, source, 1) == 0, "no free slot");
+
+        // Take one old pattern out of service, leaving just its slot free for the chosen plate.
+        require(player.inventory.getStackInSlot(20) == null, "spare inventory slot");
+        ItemStack previous = patterns.getStackInSlot(8)
+            .copy();
+        player.inventory.setInventorySlotContents(20, patterns.decrStackSize(8, 1));
+        require(ItemStack.areItemStacksEqual(previous, player.inventory.getStackInSlot(20)), "previous pattern safe");
+        PatternUI.Offer lost = offer();
+        PatternPage page = lost.previewPlates(source);
+        require(
+            page.count() == 1 && page.rows[0].slot == 8
+                && page.rows[1].state == State.FULL
+                && page.only(1).slot == 8
+                && ItemStack.areItemStacksEqual(page.only(1).output, unencoded),
+            "use the batch slot only after releasing the first row");
+        player.capabilities.allowEdit = false;
+        require(lost.confirm(page, null, source, 1) == 0, "single revoked");
+        player.capabilities.allowEdit = true;
+        PatternUI.Offer stale = offer();
+        page = stale.previewPlates(source);
+        original.save(player);
+        require(stale.confirm(page, null, source, 1) == 0, "stale single selection");
+        goals.save(player);
+        for (int invalid : new int[] { -2, 2, 3 }) {
+            PatternUI.Offer forged = offer();
+            require(forged.confirm(forged.previewPlates(source), null, source, invalid) == 0, "invalid single row");
+        }
+        require(
+            patterns.getStackInSlot(8) == null && ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blank),
+            "rejections did not spend");
+        PatternUI.Offer paid = offer();
+        page = paid.previewPlates(source);
+        require(
+            paid.confirm(page, null, source, 1) == 1 && paid.confirm(page, null, source, 1) == 0
+                && storage.getStackInSlot(0) == null
+                && goals.same(StockTargets.read(player))
+                && ItemStack.areItemStacksEqual(previous, player.inventory.getStackInSlot(20))
+                && ItemStack.areItemStacksEqual(
+                    details(patterns.getStackInSlot(8)).getCondensedOutputs()[0].getItemStack(),
+                    unencoded),
+            "only selected pattern, one debit, no replay");
+        original.save(player);
+        System.out.println("GTIE PASS: P1k one last slot, second target, revoked, invalid, stale, one debit, replay");
     }
 
     private void exerciseChoice() {

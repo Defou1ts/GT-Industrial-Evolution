@@ -446,15 +446,20 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
-    public int confirm(PatternPage shown, PatternChoice choice, Source source) {
+    public int confirm(PatternPage shown, PatternChoice choice, Source source, int only) {
         int done = 0;
         try {
-            if (shown == null || shown.count() == 0) return 0;
+            if (shown == null || shown.count() == 0 || only < -1) return 0;
             boolean paired = shown.second != null;
-            if (!shown.same(quote(paired, 0, choice, source))) return 0;
+            PatternPage fresh = quote(paired, 0, choice, source);
+            if (!shown.same(fresh)) return 0;
+            // The request identifies a reviewed row, never a stack, quantity or destination.
+            Row single = only < 0 ? null : fresh.only(only);
+            if (only >= 0 && (!source.singleSitePlates() || single == null)) return 0;
             int left = shown.blanks, right = shown.secondBlanks;
             for (int i = 0; i < shown.rows.length; i++) {
-                Row row = shown.rows[i];
+                if (only >= 0 && only != i) continue;
+                Row row = single == null ? shown.rows[i] : single;
                 if (row.state != State.READY) continue;
                 if (done > 0) {
                     // A paid row becomes a conflict. Reprice the next exact entry before spending another blank.

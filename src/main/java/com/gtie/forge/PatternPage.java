@@ -138,6 +138,17 @@ final class PatternPage {
         return second != null && !wiremill && !secondWiremill && selector == 1 && secondSelector == 1;
     }
 
+    // At one site earlier rows can reserve the last slot or blank. Releasing them makes the
+    // first ready slot available to any otherwise eligible plate in the same review.
+    Row only(int index) {
+        if (!canFindPlates() || blanks < 1 || index < 0 || index >= rows.length) return null;
+        Row row = rows[index];
+        if (row.state != State.READY && row.state != State.MISSING && row.state != State.FULL) return null;
+        if (row.state == State.READY && count() == 1) return null;
+        for (Row reserved : rows) if (reserved.state == State.READY) return row.with(State.READY, reserved.slot);
+        return null;
+    }
+
     int count() {
         int ready = 0;
         for (Row row : rows) if (row.state == State.READY) ready++;

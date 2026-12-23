@@ -35,11 +35,16 @@ final class PatternUI implements UIFactory<GuiData> {
     private final Map<EntityPlayerMP, Offer> pending = new HashMap<>();
 
     enum Source {
+
         ITEMS,
         INGOTS,
         TARGETS,
         PAIRED_TARGETS,
-        WATCHED
+        WATCHED;
+
+        boolean singleSitePlates() {
+            return this == INGOTS || this == TARGETS || this == WATCHED;
+        }
     }
 
     enum WatchMode {
@@ -79,7 +84,11 @@ final class PatternUI implements UIFactory<GuiData> {
             return confirm(page, choice, Source.ITEMS);
         }
 
-        int confirm(PatternPage page, PatternChoice choice, Source source);
+        default int confirm(PatternPage page, PatternChoice choice, Source source) {
+            return confirm(page, choice, source, -1);
+        }
+
+        int confirm(PatternPage page, PatternChoice choice, Source source, int only);
     }
 
     static final class Display extends GuiData {
@@ -203,7 +212,7 @@ final class PatternUI implements UIFactory<GuiData> {
     static final class Sync extends SyncHandler<Sync> {
 
         private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6, PAIRED_TARGETS = 7, WATCHED = 8,
-            TOGGLE = 9;
+            TOGGLE = 9, FIRST_SINGLE = 10, LAST_SINGLE = FIRST_SINGLE + 2;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
@@ -252,10 +261,10 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || id < 1
-                || id > TOGGLE
+                || id > LAST_SINGLE
                 || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
             Command command = new Command(id, buffer);
-            if (id == INSTALL || id == TOGGLE || command.revision == display.revision)
+            if (id == INSTALL || id >= TOGGLE || command.revision == display.revision)
                 pending.compareAndSet(null, command);
         }
 
@@ -292,15 +301,22 @@ final class PatternUI implements UIFactory<GuiData> {
                 return;
             }
             PatternPage selected;
+            int only = -1;
             if (reviewing) {
-                if (command.id != INSTALL || command.revision != ticket) return;
+                if (command.revision != ticket || imported == null) return;
+                if (command.id >= FIRST_SINGLE) {
+                    only = command.id - FIRST_SINGLE;
+                    if (!source.singleSitePlates() || imported.only(only) == null) return;
+                } else if (command.id != INSTALL) return;
                 selected = imported;
             } else selected = command.id == 1 ? display.page : command.id == 2 ? display.pair : null;
             if (selected == null || selected.count() == 0) return;
             processed = true;
-            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected, choice, source) : 0;
+            int done = INSTANCE.canInteractWith(player, display)
+                ? display.source.confirm(selected, choice, source, only)
+                : 0;
             if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
-            else ServerInteractionItem.tell(player, "gtie.pattern.result", done, selected.count());
+            else ServerInteractionItem.tell(player, "gtie.pattern.result", done, only < 0 ? selected.count() : 1);
         }
 
         private void review(byte[] key) {
@@ -350,7 +366,13 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm(boolean paired) {
+        boolean confirm(boolean paired, int only) {
+            if (only >= 0) {
+                if (paired || !source.singleSitePlates() || imported == null || imported.only(only) == null)
+                    return false;
+                syncToServer(FIRST_SINGLE + only, buf -> buf.writeLong(ticket));
+                return true;
+            }
             boolean custom = source != Source.ITEMS || choice != null;
             if (custom && imported == null) return false;
             int id = custom ? INSTALL : paired ? 2 : 1;

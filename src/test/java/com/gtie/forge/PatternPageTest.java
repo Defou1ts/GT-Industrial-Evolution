@@ -115,6 +115,33 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void chooseOneReleasesOnlySameSiteBatchReservations() {
+        PatternPage a = page(8, 1, 1);
+        a.rows[0] = a.rows[0].with(State.READY, 4);
+        for (State state : State.values()) {
+            a.rows[1] = a.rows[1].with(state, state == State.READY ? 5 : -1);
+            if (state == State.READY || state == State.MISSING || state == State.FULL)
+                assertTrue(a.only(1).slot == 4 && a.only(1).state == State.READY);
+            else assertNull(a.only(1));
+            assertTrue(a.rows[1].state == state && a.rows[0].slot == 4);
+        }
+        assertNull(a.only(-1));
+        assertNull(a.only(3));
+        assertNull(a.only(0));
+        a.rows[2] = a.rows[2].with(State.MISSING, -1);
+        for (PatternPage invalid : new PatternPage[] { page(8, 1, 0), page(8, 2, 1), new PatternPage(a.pos, 1, 1, true),
+            new PatternPage(a.pos, 1, 1, false, new Pos(0, 9, 70, -4), 1, 1, false) }) {
+            System.arraycopy(a.rows, 0, invalid.rows, 0, 3);
+            assertNull(invalid.only(2));
+        }
+        assertFalse(PatternUI.Source.ITEMS.singleSitePlates());
+        assertFalse(PatternUI.Source.PAIRED_TARGETS.singleSitePlates());
+        assertTrue(
+            PatternUI.Source.INGOTS.singleSitePlates() && PatternUI.Source.WATCHED.singleSitePlates()
+                && PatternUI.Source.TARGETS.singleSitePlates());
+    }
+
+    @Test
     public void variantCountsAreBoundedAndNeverAuthorizeAWrite() {
         PatternPage page = page(8, 1, 1);
         Row row = page.rows[0].with(State.VARIANTS, -1);

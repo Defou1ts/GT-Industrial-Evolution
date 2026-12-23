@@ -46,6 +46,7 @@ final class PatternView extends Widget<PatternView> {
     private Source source = Source.ITEMS;
     private PatternPage page;
     private boolean sent;
+    private int only = -1;
     private final PatternComparison comparison = new PatternComparison();
 
     private PatternView(PatternUI.Display display, PatternUI.Sync sync) {
@@ -138,7 +139,10 @@ final class PatternView extends Widget<PatternView> {
                 () -> false,
                 () -> view.sent = sync.toggleWatch()).pos(151, 2)
                     .size(124, 18)
-                    .setEnabledIf(w -> !compare.open() && view.source == Source.INGOTS && sync.result() != null));
+                    .setEnabledIf(
+                        w -> !compare.open() && view.only < 0
+                            && view.source == Source.INGOTS
+                            && sync.result() != null));
         if (view.candidate != null)
             panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
                 view.requested = true;
@@ -171,7 +175,13 @@ final class PatternView extends Widget<PatternView> {
                         t.addLine(IKey.str(view.status(row)));
                     })
                     .tooltipAutoUpdate(true)
-                    .setEnabledIf(w -> !compare.open()));
+                    .setEnabledIf(w -> !compare.open() && view.only < 0));
+            panel.child(button(() -> fit(tr("only"), 86), () -> view.canPick(index), () -> false, () -> {
+                view.only = index;
+                return true;
+            }).pos(203, 74 + i * 39)
+                .size(94, 19)
+                .setEnabledIf(w -> view.canPick(index)));
             panel.child(
                 button(
                     () -> fit(tr("compare"), 86),
@@ -181,6 +191,23 @@ final class PatternView extends Widget<PatternView> {
                         .size(94, 19)
                         .setEnabledIf(w -> view.comparable(index)));
         }
+        panel.child(button(() -> fit(tr("return_review"), 116), () -> !view.sent && view.only >= 0, () -> false, () -> {
+            view.only = -1;
+            return true;
+        }).pos(151, 2)
+            .size(124, 18)
+            .setEnabledIf(w -> view.only >= 0));
+        panel.child(
+            new Widget<>().pos(8, 58)
+                .size(292, 80)
+                .tooltipDynamic(t -> {
+                    if (view.only < 0) return;
+                    Row row = view.page.rows[view.only];
+                    t.addLine(IKey.str(name(row.input)));
+                    t.addLine(IKey.str(name(row.output)));
+                })
+                .tooltipAutoUpdate(true)
+                .setEnabledIf(w -> view.only >= 0));
         boolean choice = display.pair != null;
         // Keep the lower-left inventory controls clear at 320 x 240 GUI units.
         if (choice) panel.child(
@@ -193,16 +220,25 @@ final class PatternView extends Widget<PatternView> {
         int width = choice ? 170 : 292;
         panel.child(
             button(
-                () -> fit(view.ready() ? tr("confirm", view.page.count()) : tr("none"), width - 8),
+                () -> fit(view.ready() ? tr("confirm", view.only < 0 ? view.page.count() : 1) : tr("none"), width - 8),
                 () -> !compare.open() && !view.sent && view.ready(),
                 () -> true,
-                () -> view.sent = sync.confirm(view.page.second != null)).pos(300 - width, 198)
+                () -> view.sent = sync.confirm(view.page.second != null, view.only)).pos(300 - width, 198)
                     .size(width, 21)
                     .setEnabledIf(w -> !compare.open()));
     }
 
+    private boolean canPick(int index) {
+        return only < 0 && !sent
+            && !comparison.open()
+            && source.singleSitePlates()
+            && page == sync.result()
+            && page.only(index) != null;
+    }
+
     private boolean comparable(int index) {
         return !sent && !comparison.open()
+            && only < 0
             && (!requested || page == sync.result())
             && page.rows[index].variants != null;
     }
@@ -245,6 +281,21 @@ final class PatternView extends Widget<PatternView> {
         text("#" + selector, 86, y, active ? INCOMING : MUTED);
         text(pos.x + " " + pos.y + " " + pos.z, 110, y, active ? TEXT : MUTED);
         alignRight(fit(tr("stock", blanks), 56), 298, y, !active ? MUTED : blanks == 0 ? WARN : TEXT);
+    }
+
+    private void drawSingle() {
+        Row row = page.only(only);
+        text(fit(tr("pick_title"), 135), 8, 7, TEXT);
+        drawRect(8, 21, 292, 1, RULE);
+        site("A", page.pos, false, page.selector, page.blanks, 26, true);
+        text(fit(tr("plate_cost", 1), 289), 10, 41, INCOMING);
+        drawRect(8, 58, 292, 80, SURFACE);
+        drawRect(8, 58, 2, 80, GOOD);
+        text(fit(name(row.input), 276), 16, 65, TEXT);
+        text(fit("→ " + name(row.output), 276), 16, 83, TEXT);
+        text(fit(cost(row), 276), 16, 101, INCOMING);
+        text("A   " + tr("ready", row.slot + 1), 16, 119, GOOD);
+        text(fit(tr("pick_note"), 286), 10, 153, MUTED);
     }
 
     @Override
@@ -305,6 +356,10 @@ final class PatternView extends Widget<PatternView> {
             }
             page = sync.result();
         }
+        if (only >= 0) {
+            drawSingle();
+            return;
+        }
         if (!requested && display.page.canFindPlates()) {
             if (!pairedGoalsAvailable()) text(fit(tr("plate_title"), 70), 8, 7, TEXT);
         } else if (discovery) {
@@ -353,6 +408,10 @@ final class PatternView extends Widget<PatternView> {
             text(fit(compare ? existing(row) : cost(row), 168), 26, y + 25, INCOMING);
             drawRect(199, y + 4, 1, 28, RULE);
             String site = page.toSecond(i) ? "B" : "A";
+            if (canPick(i)) {
+                text(fit(row.state == State.READY ? status(row) : tr("excluded"), 89), 207, y + 4, tone);
+                continue;
+            }
             if (row.variants != null) {
                 text(fit(status(row), 89), 207, y + 4, tone);
                 continue;
@@ -371,6 +430,10 @@ final class PatternView extends Widget<PatternView> {
             if (discovery) help = display.watch.active() ? "watch_on" : "watch_hint";
             for (Row row : page.rows) {
                 if (row.state == State.NO_INGOT) help = "fix_no_ingot";
+                if (source.singleSitePlates() && (row.state == State.MISSING || row.state == State.FULL) && ready()) {
+                    help = "pick_help";
+                    break;
+                }
                 if (row.state == State.MISSING) help = "fix_missing";
                 if (row.state == State.FULL) help = paired ? "fix_pair_full" : "fix_full";
             }
