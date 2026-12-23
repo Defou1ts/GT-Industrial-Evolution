@@ -20,17 +20,33 @@ final class ProductionView extends ParentWidget<ProductionView> {
 
     private final FabricationPlan route;
     private final FabricationUI.Sync sync;
+    private final MaterialList materials;
+    private final FabricationUI.InventoryTransfer transfer;
+    private MaterialList refill;
     private final int limit;
     private FabricationPlan load;
     private int count;
     boolean open;
 
     ProductionView(FabricationPlan route, FabricationUI.Sync sync) {
+        this(route, sync, null, null);
+    }
+
+    ProductionView(MaterialList list, FabricationUI.InventoryTransfer transfer) {
+        this(null, null, list, transfer);
+    }
+
+    private ProductionView(FabricationPlan route, FabricationUI.Sync sync, MaterialList materials,
+        FabricationUI.InventoryTransfer transfer) {
         this.route = route;
         this.sync = sync;
-        int last = 2;
-        while (last < 64 && route.supply.production(route, last + 1) != null) last++;
-        limit = last;
+        this.materials = materials;
+        this.transfer = transfer;
+        if (materials == null) {
+            int last = 2;
+            while (last < 64 && route.supply.production(route, last + 1) != null) last++;
+            limit = last;
+        } else limit = materials.batchLimit;
         choose(2);
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> open);
@@ -56,10 +72,12 @@ final class ProductionView extends ParentWidget<ProductionView> {
         }
         child(
             button(
-                () -> I18n.format("gtie.batch.approveTotals", load.inputs()),
+                () -> materials == null ? I18n.format("gtie.batch.approveTotals", load.inputs())
+                    : I18n.format("gtie.repeat.move") + "   " + refill.transferCount(),
                 () -> open,
                 () -> true,
-                () -> sync.submit(false, load, false)).pos(110, 184)
+                () -> materials == null ? sync.submit(false, load, false) : transfer.deposit(count, false))
+                    .pos(110, 184)
                     .size(190, 21));
         for (int i = 0; i < 2; i++) {
             int lane = i;
@@ -67,6 +85,11 @@ final class ProductionView extends ParentWidget<ProductionView> {
                 new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
                     .size(292, 54)
                     .tooltipDynamic(t -> {
+                        if (materials != null) {
+                            t.addLine(IKey.str(BatchReview.name(materials.recipes[lane].forecast)));
+                            t.addLine(IKey.str(BatchReview.name(materials.recipes[lane].feed)));
+                            return;
+                        }
                         t.addLine(IKey.str(BatchReview.name(route.lanes[lane].forecast)));
                         if (load.includes(lane)) t.addLine(IKey.str(BatchReview.name(load.lanes[lane].feed)));
                     }));
@@ -80,9 +103,10 @@ final class ProductionView extends ParentWidget<ProductionView> {
 
     private boolean choose(int next) {
         if (next < 2 || next > limit) return false;
-        load = route.supply.production(route, next);
+        if (materials == null) load = route.supply.production(route, next);
+        else refill = materials.batches(next);
         count = next;
-        return load != null;
+        return materials == null ? load != null : refill != null;
     }
 
     @Override
@@ -91,6 +115,13 @@ final class ProductionView extends ParentWidget<ProductionView> {
         text(I18n.format("gtie.series.load"), 8, 9, TEXT);
         alignRight(count + " / " + limit, 191, 9, ACTION);
         drawRect(8, 25, 292, 1, RULE);
+        if (materials != null) {
+            for (int i = 0; i < 2; i++) BatchReview.materialsLine(refill, i, 29 + i * FabricationUI.ROW_HEIGHT, null);
+            text(I18n.format("gtie.batch.depositHint"), 8, 155, INCOMING);
+            text(I18n.format("gtie.batch.cycles", refill.cycles(0), refill.cycles(1)), 8, 169, TEXT);
+            alignRight((refill.energy(0) + refill.energy(1)) + " EU", 298, 169, TEXT);
+            return;
+        }
         for (int i = 0; i < 2; i++) {
             BatchReview.supplyLine(route, i, 29 + i * FabricationUI.ROW_HEIGHT, load.lanes[i], load.supply, sync.power);
         }

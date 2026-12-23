@@ -150,6 +150,7 @@ gtie.inlet.eu.wait=Vor dem Beladen aufladen
 gtie.series.open=Mehrere Chargen
 gtie.series.load=Material für Chargen
 gtie.series.hint=In den Puffer. Jede Charge einzeln übertragen.
+gtie.series.chest=HV · In die Truhe
 gtie.repeat.inlet=HV · Chargen
 gtie.repeat.goal=Nach Ausgabe
 gtie.repeat.want=Ziel

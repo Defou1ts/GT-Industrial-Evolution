@@ -591,11 +591,20 @@ final class FabricationView {
         ParentWidget<?> review = root;
         if (list.fromPreset) {
             RefillPowerView forecast = new RefillPowerView(list, power);
+            ProductionView production = list.batchLimit > 1 ? new ProductionView(list, transfer) : null;
+            if (production != null) root.child(production.pos(0, 0));
             root.child(forecast.pos(0, 0));
             review = new ParentWidget<>().pos(0, 0)
                 .size(308, FabricationUI.PAIR_HEIGHT)
-                .setEnabledIf(w -> !forecast.open);
+                .setEnabledIf(w -> !forecast.open && (production == null || !production.open));
             root.child(review);
+            if (production != null) review.child(
+                button(
+                    () -> caption("gtie.series.open"),
+                    () -> !production.open && !forecast.open,
+                    () -> false,
+                    production::preview).pos(134, 4)
+                        .size(106, 18));
             review.child(button(() -> "EU", () -> !forecast.open, () -> false, () -> {
                 forecast.open = true;
                 return true;
@@ -687,6 +696,7 @@ final class FabricationView {
             }
 
             private String materialTitle() {
+                if (list.fromPreset && list.batchLimit > 1) return caption("gtie.series.chest");
                 if (list.fromPreset)
                     return list.shared() ? caption("gtie.batch.sharedPreset", list.staged(), list.total())
                         : caption("gtie.batch.presetFeed");

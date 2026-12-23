@@ -375,7 +375,8 @@ final class FabricationUI implements UIFactory<GuiData> {
             MaterialList list = display.list();
             if (id == REPEAT || id == CHARGED) {
                 int count = readBatches(list.batchLimit, display.revision, buf, id == CHARGED);
-                if (list.local() && list.deposit && count >= list.firstDeposit())
+                if (list.deposit
+                    && (list.local() ? count >= list.firstDeposit() : id == REPEAT && count >= 2 && list.fromPreset))
                     requested.compareAndSet(null, new Request(id == CHARGED ? CHARGED : DEPOSIT, count));
                 return;
             }

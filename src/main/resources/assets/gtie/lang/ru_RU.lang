@@ -150,6 +150,7 @@ gtie.inlet.eu.wait=Зарядите для загрузки
 gtie.series.open=Несколько партий
 gtie.series.load=Сырьё для партий
 gtie.series.hint=В буфер. Передавайте каждую партию отдельно.
+gtie.series.chest=Шаблон HV · В сундук
 gtie.repeat.inlet=Вход HV · Партии
 gtie.repeat.goal=По выпуску, шт.
 gtie.repeat.want=Цель

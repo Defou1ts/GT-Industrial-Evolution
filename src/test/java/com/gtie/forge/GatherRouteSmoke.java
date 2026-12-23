@@ -1587,6 +1587,7 @@ final class GatherRouteSmoke {
                 GTUtility.copyAmount(2, stocked),
                 wires,
                 packet);
+            checkSeriesRefill(pos, chest, steel, copper, stocked, packet);
             north.setInventorySlotContents(0, stocked);
             bag[9] = null;
             System.out.println("GTIE PASS: M1cg mixed metals, each machine alone, empty or staged, stale and replay");
@@ -4248,6 +4249,63 @@ final class GatherRouteSmoke {
         inlet.setInventorySlotContents(0, null);
         if (shared) System.out
             .println("GTIE PASS: M1cf covered wire or plate, both funded, stale stock, exact refill and replay");
+    }
+
+    private void checkSeriesRefill(Pos pos, TileEntityChest chest, ItemStack steel, ItemStack copper, ItemStack plate,
+        PacketBuffer packet) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        for (int test = 0; test < 6; test++) {
+            bag[9] = GTUtility.copyAmount(2, steel);
+            bag[10] = GTUtility.copyAmount(3, copper);
+            north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+            FabricationPair producer = FabricationPair.bind(owner, pos, chest);
+            require(producer.openingForTool() == null, "empty upstream inlet");
+            MaterialList offer = producer.materials();
+            require(
+                offer.batchLimit == 2 && offer.transferCount() == 2 && offer.batches(3) == null,
+                "one order needs copper, two also need steel");
+            packet.clear();
+            offer.write(packet);
+            MaterialList copy = MaterialList.read(packet, owner.dimension);
+            MaterialList expanded = copy.batches(2);
+            require(
+                expanded.toDeposit(0) == 2 && expanded.toDeposit(1) == 3
+                    && expanded.transferCount() == 5
+                    && expanded.energy(0) + expanded.energy(1) == 15552,
+                "one combined production quote");
+            int limit = packet.writerIndex() - 6 - 15 - 1;
+            require(packet.getUnsignedByte(limit) == 2, "encoded batch ceiling");
+            packet.readerIndex(0);
+            packet.setByte(limit, 3);
+            require(MaterialList.read(packet, owner.dimension) == null, "reject inflated limit");
+            if (test == 0) north.setInventorySlotContents(0, plate);
+            if (test == 1) bag[9] = GTUtility.copyAmount(1, steel);
+            if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+            boolean ok = test == 5;
+            try {
+                require(
+                    producer.deposit(offer, test == 3 ? 3 : 2, test == 4) == ok && !producer.deposit(offer, 2),
+                    "series deposit is exact and single-use");
+                require(
+                    count(chest, steel) == (ok ? 2 : 0) && count(chest, copper) == (ok ? 3 : 0)
+                        && count(owner.inventory, steel) == (ok ? 0 : test == 1 ? 1 : 2)
+                        && count(owner.inventory, copper) == (ok ? 0 : 3),
+                    "series conservation");
+            } finally {
+                bender.setOwnerUuid(owner.getUniqueID());
+            }
+        }
+        FabricationPlan route = FabricationPair.bind(owner, pos, chest)
+            .openingForTool()
+            .goalRoute();
+        require(
+            route.supply.production(route, 2)
+                .inputs() == 5,
+            "reopen with real inputs");
+        chest.setInventorySlotContents(0, null);
+        chest.setInventorySlotContents(1, null);
+        bag[9] = bag[10] = null;
+        System.out.println("GTIE PASS: M1cj two upstream batches, pocket, changed stock, access, replay");
     }
 
     private void checkRefillCharge(FabricationPair source, MaterialList copy, PacketBuffer packet) {

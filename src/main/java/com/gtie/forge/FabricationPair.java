@@ -838,7 +838,8 @@ final class FabricationPair {
     private boolean transfer(MaterialList shown, BatchPickup choice, boolean exchange, int batches, boolean onCharge) {
         if (spent || shown == null || shown != materials()) return false;
         try {
-            if (batches < 1 || batches > shown.batchLimit || (onCharge || batches > 1) && !shown.local()) return false;
+            if (batches < 1 || batches > shown.batchLimit
+                || !shown.local() && (onCharge || batches > 1 && refillPreset == null)) return false;
             boolean offered = choice == null ? shown.deposit : exchange ? choice.exchange != null : choice.ready;
             if (!offered || !canViewMaterials(owner)) return false;
             if (shown.local()) {
@@ -885,7 +886,10 @@ final class FabricationPair {
                     || live.receivingChest() != supplyRoute.receivingChest()
                     || !refillPreset.same(live.receiver())) return false;
                 MaterialList current = PresetRefill.quote(this, owner, buffer, live, refillPreset);
-                return shown.matches(current) && current.move(owner.inventory, buffer);
+                if (!shown.matches(current)) return false;
+                if (batches == 1) return current.move(owner.inventory, buffer);
+                MaterialList selected = current.batches(batches);
+                return selected != null && selected.fits(this) && selected.move(owner.inventory, buffer);
             }
             if (repeatTargets == null || RECENT.get(owner) != repeatTargets) return false;
             MaterialList updated = repeatTargets.atInlet(this, live, shown.staged() > 0);

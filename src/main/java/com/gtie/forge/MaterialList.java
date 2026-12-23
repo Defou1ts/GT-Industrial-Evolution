@@ -59,6 +59,10 @@ final class MaterialList {
             next.buffered[i] = stock.buffered[i] - taken[i];
             if (next.buffered[i] < 0) return null;
         }
+        return copyWith(next);
+    }
+
+    private MaterialList copyWith(SupplyPlan next) {
         MaterialList result = new MaterialList(inlet, next, recipes[0], recipes[1]);
         System.arraycopy(inletSlots, 0, result.inletSlots, 0, 2);
         System.arraycopy(staged, 0, result.staged, 0, 2);
@@ -144,8 +148,45 @@ final class MaterialList {
         return next;
     }
 
+    // For a downstream preset the first order can already have enough of one product.
+    // Scale the finished goods, never the rounded ingot counts or the physical stock.
+    private MaterialList upstream(int count) {
+        if (!fromPreset || !deposit || shared()) return null;
+        SupplyPlan demand = stock.repeated(count);
+        if (demand == null || demand.oneMachine()) return null;
+        MaterialList next = copyWith(demand);
+        if (!next.complete()) return null;
+        next.deposit = next.fromPreset = true;
+        return next;
+    }
+
+    // Bound the offer by both real input stacks and the actual producer output space.
+    void offerProduction(FabricationPair section) {
+        if (upstream(2) == null) return;
+        int limit = 64;
+        for (int i = 0; i < 2; i++) {
+            Lane recipe = recipes[i];
+            int cycles = Math.min(available(i), Math.min(64, recipe.feed.getMaxStackSize())) / recipe.feed.stackSize;
+            int output = Math.min(Math.min(64, recipe.forecast.getMaxStackSize()), cycles * recipe.forecast.stackSize);
+            limit = Math.min(limit, Math.min(64, stock.held[i] + stock.buffered[i] + output) / stock.required[i]);
+        }
+        MaterialList largest = upstream(limit);
+        if (largest == null) return;
+        FabricationPlan route = section.pairedDelivery(inletSlot(0), inletSlot(1), largest.input(0), largest.input(1));
+        if (route == null) return;
+        for (int i = 0; i < 2; i++) {
+            Lane row = route.lanes[i];
+            if (!recipes[i].same(row.withCycles(1))) return;
+            int supplied = stock.held[i] + stock.buffered[i] + row.forecast.stackSize;
+            limit = Math.min(limit, supplied / stock.required[i]);
+        }
+        if (limit >= 2) batchLimit = limit;
+    }
+
     MaterialList batches(int count) {
-        if (!local() || count < firstDeposit() || count > batchLimit) return null;
+        if (count > batchLimit) return null;
+        if (!local()) return upstream(count);
+        if (count < firstDeposit()) return null;
         return count == 1 ? this : scaled(count);
     }
 
@@ -449,7 +490,10 @@ final class MaterialList {
             .writeByte(batchLimit);
         else {
             stock.writeStock(buf);
-            if (fromPreset) stock.processing.write(buf);
+            if (fromPreset) {
+                buf.writeByte(batchLimit);
+                stock.processing.write(buf);
+            }
         }
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
@@ -501,6 +545,8 @@ final class MaterialList {
             MaterialList result = new MaterialList(start, stock, rows[0], rows[1]);
             result.fromPreset = (mode & PRESET) != 0;
             if (result.fromPreset) {
+                result.batchLimit = buf.readUnsignedByte();
+                if (result.batchLimit < 1 || result.batchLimit > 64) return null;
                 stock.processing = StageWork.read(buf);
                 if (stock.processing == null) return null;
             }
@@ -541,6 +587,8 @@ final class MaterialList {
             }
             if (!result.readOffer(buf, mode & ~(ONE_FEED | PRESET))) return null;
             if (result.fromPreset) {
+                if (result.batchLimit > 1 && (result.upstream(2) == null || result.upstream(result.batchLimit) == null))
+                    return null;
                 StageWork work = stock.processing;
                 int bend = work.reversed ? 1 : 0;
                 if (result.pickup != null || result.transferCount() == 0

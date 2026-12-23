@@ -108,6 +108,7 @@ final class PresetRefill {
             stock.processing = new StageWork(saved, i != 0);
             list.fromPreset = true;
             list.deposit = owner.inventory.getItemStack() == null && list.fits(producer);
+            list.offerProduction(producer);
             return list;
         }
         return null;
