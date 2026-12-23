@@ -18,11 +18,21 @@ import appeng.api.storage.data.IAEStack;
 /** Per review. AE2 identifies the processing stacks, not the remote machine or its circuit. */
 final class PatternMatches {
 
-    private static final int LIMIT = 64;
     private final Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> published;
-    private final Map<IAEStack<?>, List<ICraftingPatternDetails>> local = new HashMap<>();
-    private final Map<IAEStack<?>, Integer> locations = new HashMap<>();
+    private final Map<IAEStack<?>, List<Local>> local = new HashMap<>();
+
     private final List<ItemStack> planned = new ArrayList<>();
+
+    private static final class Local {
+
+        final ICraftingPatternDetails pattern;
+        final int slot;
+
+        Local(ICraftingPatternDetails pattern, int slot) {
+            this.pattern = pattern;
+            this.slot = slot;
+        }
+    }
 
     PatternMatches(Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> published) {
         this.published = published;
@@ -32,13 +42,12 @@ final class PatternMatches {
     boolean add(ICraftingPatternDetails pattern, int location) {
         if (pattern == null) return false;
         IAEStack<?>[] outputs = pattern.getCondensedAEOutputs();
-        if (outputs == null || outputs.length > LIMIT) return false;
+        if (outputs == null || outputs.length > PatternVariants.LIMIT) return false;
         for (IAEStack<?> output : outputs) {
             if (output == null) return false;
             if (output instanceof IAEItemStack) {
                 local.computeIfAbsent(output, key -> new ArrayList<>())
-                    .add(pattern);
-                locations.merge(output, location, (first, next) -> -1);
+                    .add(new Local(pattern, location));
             }
         }
         return true;
@@ -55,13 +64,27 @@ final class PatternMatches {
         if (key == null) throw new IllegalStateException("Missing AE2 pattern output");
         for (ItemStack output : planned)
             if (StockTargets.matches(output, row.output)) return row.with(State.REPEATED, -1);
-        List<ICraftingPatternDetails> grid = published.get(key), slots = local.get(key);
+        List<ICraftingPatternDetails> grid = published.get(key);
+        List<Local> slots = local.get(key);
         if (grid == null && slots == null) return row;
         // Unfiltered discovery skips all occupied outputs without resolving every recipe in the material table.
         if (skipExisting) return row.with(State.CONFLICT, -1);
-        Match match = new Match(row.output);
-        if (!match.include(slots) || !match.include(grid)) return row.with(State.AMBIGUOUS, -1);
-        return row.existing(match.input, match.amount, locations.getOrDefault(key, -1));
+        PatternVariants variants = new PatternVariants();
+        if (slots != null) {
+            if (slots.size() > PatternVariants.LIMIT) return row.with(State.AMBIGUOUS, -1);
+            for (Local slot : slots)
+                if (!include(variants, row.output, slot.pattern, slot.slot)) return row.with(State.AMBIGUOUS, -1);
+        }
+        if (grid != null) {
+            if (grid.isEmpty() || grid.size() > PatternVariants.LIMIT) return row.with(State.AMBIGUOUS, -1);
+            for (ICraftingPatternDetails pattern : grid)
+                if (!include(variants, row.output, pattern, -1)) return row.with(State.AMBIGUOUS, -1);
+        }
+        PatternVariants.Recipe only = variants.get(0);
+        if (variants.size() == 1 && only.slots.cardinality() <= 1)
+            return row.existing(only.input, only.amount, only.slots.nextSetBit(0));
+        variants.sort(row);
+        return row.compared(variants);
     }
 
     private static ItemStack single(IAEStack<?>[] stacks) {
@@ -74,33 +97,16 @@ final class PatternMatches {
         return BendingRecipe.plain(item) ? item : null;
     }
 
-    private static final class Match {
-
-        final ItemStack output;
-        ItemStack input;
-        int amount;
-
-        Match(ItemStack output) {
-            this.output = output;
-        }
-
-        boolean include(List<ICraftingPatternDetails> patterns) {
-            if (patterns == null) return true;
-            if (patterns.isEmpty() || patterns.size() > LIMIT) return false;
-            for (ICraftingPatternDetails pattern : patterns) {
-                if (pattern == null || pattern.isCraftable()
-                    || pattern.isInputOnly()
-                    || pattern.canSubstitute()
-                    || pattern.canBeSubstitute()) return false;
-                ItemStack ingredient = single(pattern.getCondensedAEInputs());
-                ItemStack result = single(pattern.getCondensedAEOutputs());
-                if (ingredient == null || !StockTargets.matches(output, result)) return false;
-                if (input != null && (amount != result.stackSize || !ItemStack.areItemStacksEqual(input, ingredient)))
-                    return false;
-                input = ingredient;
-                amount = result.stackSize;
-            }
-            return true;
-        }
+    private static boolean include(PatternVariants variants, ItemStack output, ICraftingPatternDetails pattern,
+        int slot) {
+        if (pattern == null || pattern.isCraftable()
+            || pattern.isInputOnly()
+            || pattern.canSubstitute()
+            || pattern.canBeSubstitute()) return false;
+        ItemStack ingredient = single(pattern.getCondensedAEInputs());
+        ItemStack result = single(pattern.getCondensedAEOutputs());
+        if (ingredient == null || !StockTargets.matches(output, result)) return false;
+        variants.add(ingredient, result.stackSize, slot);
+        return true;
     }
 }

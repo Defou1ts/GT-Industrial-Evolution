@@ -19,7 +19,8 @@ final class PatternPage {
         NO_INGOT,
         ALTERNATIVE,
         AMBIGUOUS,
-        REPEATED
+        REPEATED,
+        VARIANTS
     }
 
     static final class Row {
@@ -30,15 +31,17 @@ final class PatternPage {
         final int slot;
         final ItemStack existingInput;
         final int existingYield;
+        final PatternVariants variants;
         // Read-only location, separate from the writable slot. 0..35 in A, 36..71 in paired B, -1 grid only.
         final int existingSlot;
 
         Row(ItemStack input, ItemStack output, int rate, int ticks, State state, int slot) {
-            this(input, output, rate, ticks, state, slot, null, 0, -1);
+            this(input, output, rate, ticks, state, slot, null, 0, -1, null);
         }
 
         private Row(ItemStack input, ItemStack output, int rate, int ticks, State state, int slot,
-            ItemStack existingInput, int existingYield, int existingSlot) {
+            ItemStack existingInput, int existingYield, int existingSlot, PatternVariants variants) {
+            this.variants = variants;
             this.existingSlot = existingSlot;
             this.existingInput = existingInput;
             this.existingYield = existingYield;
@@ -65,13 +68,24 @@ final class PatternPage {
                 -1,
                 same ? null : ingredient,
                 same ? 0 : amount,
-                location);
+                location,
+                null);
+        }
+
+        Row compared(PatternVariants options) {
+            return new Row(input, output, rate, ticks, State.VARIANTS, -1, null, 0, -1, options);
+        }
+
+        boolean hasMatch() {
+            return state == State.CONFLICT || variants != null && variants.get(0)
+                .matches(this);
         }
 
         boolean same(Row other) {
             return state == other.state && slot == other.slot
                 && ticks == other.ticks
                 && rate == other.rate
+                && (variants == null ? other.variants == null : variants.same(other.variants))
                 && existingYield == other.existingYield
                 && existingSlot == other.existingSlot
                 && ItemStack.areItemStacksEqual(existingInput, other.existingInput)
@@ -169,6 +183,7 @@ final class PatternPage {
                 .writeInt(row.ticks);
             writeStack(buf, row.input);
             writeStack(buf, row.output);
+            if (row.variants != null) row.variants.write(buf);
             if (row.state == State.CONFLICT || row.state == State.ALTERNATIVE) buf.writeByte(row.existingSlot);
             if (row.state == State.ALTERNATIVE) {
                 writeStack(buf, row.existingInput);
@@ -253,6 +268,11 @@ final class PatternPage {
                         || amount > output.getMaxStackSize()) return null;
                     row = row.existing(ingredient, amount, location);
                     if (row.state != state) return null;
+                }
+                if (state == State.VARIANTS) {
+                    PatternVariants variants = PatternVariants.read(buf, row, page.second == null ? 36 : 72);
+                    if (variants == null) return null;
+                    row = row.compared(variants);
                 }
                 page.rows[i] = row;
             }

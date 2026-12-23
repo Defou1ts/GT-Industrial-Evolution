@@ -46,6 +46,7 @@ final class PatternView extends Widget<PatternView> {
     private Source source = Source.ITEMS;
     private PatternPage page;
     private boolean sent;
+    private final PatternComparison comparison = new PatternComparison();
 
     private PatternView(PatternUI.Display display, PatternUI.Sync sync) {
         this.sync = sync;
@@ -57,11 +58,11 @@ final class PatternView extends Widget<PatternView> {
         size(308, 226);
     }
 
-    private static String tr(String key, Object... args) {
+    static String tr(String key, Object... args) {
         return I18n.format("gtie.pattern." + key, args);
     }
 
-    private static String name(ItemStack stack) {
+    static String name(ItemStack stack) {
         return stack.stackSize + " × "
             + EnumChatFormatting.getTextWithoutFormattingCodes(stack.getDisplayName())
                 .replace('\n', ' ')
@@ -88,6 +89,8 @@ final class PatternView extends Widget<PatternView> {
         }).pos(281, 3)
             .size(19, 17));
         if (view.page == null) return;
+        PatternComparison compare = view.comparison;
+        compare.populate(panel);
         boolean discovery = view.page.canFindPlates();
         if (discovery) {
             boolean both = view.pairedGoalsAvailable();
@@ -98,7 +101,7 @@ final class PatternView extends Widget<PatternView> {
                     () -> !view.ready() && display.watch != WatchMode.NEW,
                     () -> view.review(Source.INGOTS)).pos(both ? 8 : 82, 2)
                         .size(80, 18)
-                        .setEnabledIf(w -> !view.requested));
+                        .setEnabledIf(w -> !compare.open() && !view.requested));
             panel.child(
                 button(
                     () -> fit(tr(both ? "targets_a" : "targets"), 50),
@@ -106,7 +109,7 @@ final class PatternView extends Widget<PatternView> {
                     () -> false,
                     () -> view.review(Source.TARGETS)).pos(both ? 92 : 166, 2)
                         .size(57, 18)
-                        .setEnabledIf(w -> !view.requested));
+                        .setEnabledIf(w -> !compare.open() && !view.requested));
             if (both) panel.child(
                 button(
                     () -> fit(tr("targets_ab"), 62),
@@ -114,7 +117,7 @@ final class PatternView extends Widget<PatternView> {
                     () -> false,
                     () -> view.review(Source.PAIRED_TARGETS)).pos(153, 2)
                         .size(70, 18)
-                        .setEnabledIf(w -> !view.requested));
+                        .setEnabledIf(w -> !compare.open() && !view.requested));
         }
         if (display.watch.active()) panel.child(
             button(
@@ -123,7 +126,7 @@ final class PatternView extends Widget<PatternView> {
                 () -> display.watch == WatchMode.NEW && !view.ready(),
                 () -> view.review(Source.WATCHED)).pos(198, 177)
                     .size(102, 18)
-                    .setEnabledIf(w -> !view.requested));
+                    .setEnabledIf(w -> !compare.open() && !view.requested));
         if (display.watch != WatchMode.HIDDEN) panel.child(
             button(
                 () -> fit(
@@ -135,7 +138,7 @@ final class PatternView extends Widget<PatternView> {
                 () -> false,
                 () -> view.sent = sync.toggleWatch()).pos(151, 2)
                     .size(124, 18)
-                    .setEnabledIf(w -> view.source == Source.INGOTS && sync.result() != null));
+                    .setEnabledIf(w -> !compare.open() && view.source == Source.INGOTS && sync.result() != null));
         if (view.candidate != null)
             panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
                 view.requested = true;
@@ -144,7 +147,7 @@ final class PatternView extends Widget<PatternView> {
                 return true;
             }).pos(discovery ? 227 : 180, 2)
                 .size(discovery ? 50 : 59, 18)
-                .setEnabledIf(w -> !view.requested));
+                .setEnabledIf(w -> !compare.open() && !view.requested));
         for (int i = 0; i < 3; i++) {
             int index = i;
             panel.child(
@@ -167,7 +170,16 @@ final class PatternView extends Widget<PatternView> {
                         }
                         t.addLine(IKey.str(view.status(row)));
                     })
-                    .tooltipAutoUpdate(true));
+                    .tooltipAutoUpdate(true)
+                    .setEnabledIf(w -> !compare.open()));
+            panel.child(
+                button(
+                    () -> fit(tr("compare"), 86),
+                    () -> view.comparable(index),
+                    () -> false,
+                    () -> compare.show(view.page.rows[index])).pos(203, 74 + i * 39)
+                        .size(94, 19)
+                        .setEnabledIf(w -> view.comparable(index)));
         }
         boolean choice = display.pair != null;
         // Keep the lower-left inventory controls clear at 320 x 240 GUI units.
@@ -177,22 +189,29 @@ final class PatternView extends Widget<PatternView> {
                 return true;
             }).pos(42, 198)
                 .size(82, 21)
-                .setEnabledIf(w -> !view.requested));
+                .setEnabledIf(w -> !compare.open() && !view.requested));
         int width = choice ? 170 : 292;
         panel.child(
             button(
                 () -> fit(view.ready() ? tr("confirm", view.page.count()) : tr("none"), width - 8),
-                () -> !view.sent && view.ready(),
+                () -> !compare.open() && !view.sent && view.ready(),
                 () -> true,
                 () -> view.sent = sync.confirm(view.page.second != null)).pos(300 - width, 198)
-                    .size(width, 21));
+                    .size(width, 21)
+                    .setEnabledIf(w -> !compare.open()));
+    }
+
+    private boolean comparable(int index) {
+        return !sent && !comparison.open()
+            && (!requested || page == sync.result())
+            && page.rows[index].variants != null;
     }
 
     private boolean ready() {
         return (!requested || page == sync.result()) && page.count() > 0;
     }
 
-    private static String cost(Row row) {
+    static String cost(Row row) {
         return row.rate + " EU/t × " + row.ticks + " t = " + (long) row.rate * row.ticks + " EU";
     }
 
@@ -204,12 +223,14 @@ final class PatternView extends Widget<PatternView> {
         String help = fallback;
         for (Row row : page.rows) {
             if (row.state == State.AMBIGUOUS) return "fix_ambiguous";
+            if (row.variants != null) return "fix_variants";
             if (row.state == State.ALTERNATIVE) help = "fix_alternative";
         }
         return help;
     }
 
     private String status(Row row) {
+        if (row.variants != null) return tr(row.hasMatch() ? "conflict" : "alternative");
         if ((source == Source.TARGETS || source == Source.PAIRED_TARGETS) && row.state == State.CONFLICT)
             return tr("installed");
         return row.state == State.READY ? tr("ready", row.slot + 1)
@@ -231,6 +252,10 @@ final class PatternView extends Widget<PatternView> {
         drawRect(0, 0, 308, 226, CANVAS);
         if (page == null) {
             text(fit(tr("stale"), 265), 8, 8, WARN);
+            return;
+        }
+        if (comparison.open()) {
+            comparison.draw();
             return;
         }
         boolean discovery = source == Source.INGOTS && display.watch != WatchMode.HIDDEN;
@@ -328,6 +353,10 @@ final class PatternView extends Widget<PatternView> {
             text(fit(compare ? existing(row) : cost(row), 168), 26, y + 25, INCOMING);
             drawRect(199, y + 4, 1, 28, RULE);
             String site = page.toSecond(i) ? "B" : "A";
+            if (row.variants != null) {
+                text(fit(status(row), 89), 207, y + 4, tone);
+                continue;
+            }
             if (row.state == State.CONFLICT || compare) {
                 String location = row.existingSlot < 0 ? tr("on_grid")
                     : tr("location", row.existingSlot < 36 ? "A" : "B", row.existingSlot % 36 + 1);

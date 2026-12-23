@@ -115,6 +115,24 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void variantCountsAreBoundedAndNeverAuthorizeAWrite() {
+        PatternPage page = page(8, 1, 1);
+        Row row = page.rows[0].with(State.VARIANTS, -1);
+        page.rows[0] = row;
+        assertTrue(page.count() == 0);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int count : new int[] { 0, 129, 255 }) {
+                buf.clear();
+                buf.writeByte(count);
+                assertNull(PatternVariants.read(buf, row, 36));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void rejectMalformedRecipeReferencesBeforeLookup() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

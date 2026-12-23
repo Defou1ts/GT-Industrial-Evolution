@@ -259,16 +259,14 @@ final class PatternSmoke {
         ItemStack substitute = alt.copy();
         substitute.getTagCompound()
             .setBoolean("substitute", true);
-        for (ItemStack extra : new ItemStack[] { variant(Materials.Tin, 1, 1), substitute,
-            variant(Materials.Iron, 2, 4) }) {
-            other.setInventorySlotContents(2, extra);
-            PatternPage blocked = offer().preview();
-            require(
-                blocked.rows[1].state == State.AMBIGUOUS && blocked.rows[1].existingInput == null
-                    && blocked.rows[1].slot == -1
-                    && blocked.count() == 1,
-                "no arbitrary alternative");
-        }
+        other.setInventorySlotContents(2, substitute);
+        PatternPage blocked = offer().preview();
+        require(
+            blocked.rows[1].state == State.AMBIGUOUS && blocked.rows[1].existingInput == null
+                && blocked.rows[1].slot == -1
+                && blocked.count() == 1,
+            "substitution remains ambiguous");
+        exerciseVariants(other, alt);
         other.setInventorySlotContents(2, null);
         PatternUI.Offer paid = offer();
         paid.preview();
@@ -283,6 +281,89 @@ final class PatternSmoke {
                 && ItemStack.areItemStacksEqual(alt, other.getStackInSlot(1)),
             "one new pattern, prior items preserved");
         System.out.println("GTIE PASS: P1g exact, alternative, ambiguous, stale, paired slots, one debit and replay");
+    }
+
+    private ICraftingPatternDetails details(ItemStack stack) {
+        return ((ICraftingPatternItem) stack.getItem()).getPatternForItem(stack, player.worldObj);
+    }
+
+    private void exerciseVariants(IInventory other, ItemStack alt) {
+        ItemStack exact = variant(Materials.Tin, 1, 1);
+        other.setInventorySlotContents(2, exact.copy());
+        PatternUI.Offer stale = offer();
+        PatternPage solo = stale.preview();
+        PatternPage page = stale.pairedPreview();
+        PatternPage.Row row = page.rows[1];
+        PatternVariants variants = row.variants;
+        require(
+            solo.rows[1].variants.get(0).slots.isEmpty() && solo.rows[1].variants.get(1).slots.isEmpty()
+                && variants.size() == 2
+                && row.hasMatch()
+                && variants.get(0).slots.get(38)
+                && variants.get(1).slots.get(37)
+                && variants.get(1).input.stackSize == 2
+                && variants.get(1).amount == 3
+                && row.slot == -1
+                && page.count() == 1,
+            "one match and one alternative");
+
+        // AE2 may also publish both local patterns, in either order and from more than one provider.
+        PatternMatches repeated = new PatternMatches(
+            java.util.Collections.singletonMap(
+                AEApi.instance()
+                    .storage()
+                    .createItemStack(row.output),
+                java.util.Arrays.asList(details(alt), details(exact), details(alt))));
+        require(
+            repeated.add(details(alt), 37) && repeated.add(details(exact), 38)
+                && repeated.check(row, false)
+                    .same(row)
+                && repeated.check(row, true).state == State.CONFLICT,
+            "deduplicate published copies, keep discovery protected");
+        require(repeated.add(details(exact), 1), "local twin");
+        PatternVariants copies = repeated.check(row, false).variants;
+        require(
+            copies.size() == 2 && copies.get(0).slots.get(1) && copies.get(0).slots.get(38) && !copies.same(variants),
+            "preserve both exact destinations");
+
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int bytes = buf.readableBytes();
+            require(page.same(PatternPage.read(buf, player.dimension)), "variant packet");
+            for (int i = 0; i < bytes; i++) {
+                buf.setIndex(0, i);
+                require(PatternPage.read(buf, player.dimension) == null, "truncated variants");
+            }
+            // Pair header, first exact row and second recipe precede the variant count.
+            int start = 29 + 25 + 24;
+            for (int offset : new int[] { 0, 1, 8, 9, 10, 20 }) {
+                buf.setIndex(0, bytes);
+                int old = buf.getUnsignedByte(start + offset);
+                buf.setByte(start + offset, offset == 20 ? 38 : 255);
+                require(PatternPage.read(buf, player.dimension) == null, "bad variant field " + offset);
+                buf.setByte(start + offset, old);
+            }
+        } finally {
+            buf.release();
+        }
+        other.setInventorySlotContents(1, variant(Materials.Iron, 3, 3));
+        require(
+            stale.confirm(page) == 0 && patterns.getStackInSlot(1) == null
+                && ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blank)
+                && ItemStack.areItemStacksEqual(other.getStackInSlot(2), exact),
+            "variant changed before debit");
+        other.setInventorySlotContents(1, alt.copy());
+        other.setInventorySlotContents(2, variant(Materials.Iron, 2, 4));
+        PatternPage.Row yields = offer().preview().rows[1];
+        require(
+            yields.state == State.VARIANTS && yields.slot == -1
+                && yields.variants.size() == 2
+                && !yields.hasMatch()
+                && yields.variants.get(0).amount == 3
+                && yields.variants.get(1).amount == 4,
+            "different yields are alternatives, no arbitrary selection");
+        System.out.println("GTIE PASS: P1j paired variants, repeated publication, slots, wire, stale input, no debit");
     }
 
     private PatternUI.Offer goalPair() {

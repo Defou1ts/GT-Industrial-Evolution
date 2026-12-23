@@ -71,7 +71,7 @@ final class PlateStock {
             ItemStack plate = GTOreDictUnificator.get(OrePrefixes.plate, material, 1);
             if (!BendingRecipe.plain(plate)) continue;
             Row quoted = placement.quote(next, ingot, plate, missing);
-            if (quoted == null || goals == null && quoted.state == State.CONFLICT) continue;
+            if (quoted == null || goals == null && quoted.hasMatch()) continue;
             if (goals == null) page.materials[next] = id;
             page.rows[next++] = quoted;
             if (next == page.rows.length) break;
