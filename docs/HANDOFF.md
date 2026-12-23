@@ -1673,16 +1673,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## P1f · 23 December 2026 UTC
 
 - [P1f under #19](qa.md#d00-p1f-saved-plate-goals). 701845c installs a saved plate goal beyond the first three ME materials. One blank for silver alone. Missing bronze, existing steel, changed goals, lost rights and replay spent nothing. No automatic order or recipe, save or release scope change. [RU demo](demo-ru.md#пластины-по-целям)
-- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 104 tests and JAR inspection. Push and PR CI pending for this iteration.
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 104 tests and JAR inspection. All six checks passed on 1ba5c3a, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51414313117) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51414325148).
+
+## P1g · 23 December 2026 UTC
+
+- [P1g under #19](qa.md#d00-p1g-pattern-comparison). 6540afa distinguishes matching ME processing stacks, one different recipe and unresolved variants. Shows known local slots and protects existing patterns. The paired test rejected a changed ingredient count before debit. Remote machine equivalence remains unknown. Match builds. [RU demo](demo-ru.md#сравнение-шаблонов)
+- Gradle 9.3.1 and JDK 25 passed Spotless, Checkstyle, 105 tests and JAR inspection. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [P1f and S4](qa.md#d00-p1f-saved-plate-goals) on 701845c. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 18:47 UTC with fake owners, 166 pass markers and 493 files restored. Reduced RU integrated Survival through 19:04 UTC with supplied equipment, materials and charge. Saved silver target survived restart. Two orders of two via cable-powered MV Bender, two actions each on both builds. Two plates withdrawn, two in ME, zero pending. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
+- **Partial.** [P1g and S4](qa.md#d00-p1g-pattern-comparison) on 6540afa. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 19:44 UTC with fake owners, 167 pass markers and 496 files restored. Reduced RU integrated Survival through 19:57 UTC with supplied equipment, materials and charge. Two nickel orders of two via cable-powered MV Bender, two actions each on both builds. Two plates withdrawn, two in ME, zero pending. Restored 74 client files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI, free space and archive hashes first. Resume QA-001b and S4 with an authorized full client. Verify delivery, withdrawal and repeat across reconnect. Meanwhile [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) DI-22 needs to distinguish an exact installed recipe from another pattern for the same output. Verify both input signatures on one grid, show ambiguity if unresolved and preserve both without spending a blank. Recheck a changed review and one unique paid row. The full DI-21 generator and #15 hardware still depend on earlier milestones.
+Check push and PR CI, disk space and archive hashes. Resume QA-001b and S4 on an authorized full client with delivery, withdrawal and repeat across reconnect. Meanwhile [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) DI-23 has a placement gap. Saved plate goals are limited to A even if A is full and an authorized Bender B has room. Offer an explicit paired review. Prove a goal lands in B for one local blank, reject stale slots, permissions and selectors without redirecting or charging A. Keep the full generator, migration and #15 hardware behind their prerequisites.
 
 ## Batched QA queue
 

@@ -155,6 +155,16 @@ Only canonical GT ingots with a deterministic one-to-one plate recipe on this ma
 3. Check the slot and cost. Existing outputs and missing ingots use no blank or slot. Add a missing ingot to ME or refill the first blank slot, then reopen. Close to cancel. **Encode and install** applies to every ready row in this review. A changed target list requires a fresh review.
 4. Check the installed patterns before retrying a partial result. Production requires a separate order in Stock Manager. [Checks](qa.md#d00-p1f-saved-plate-goals)
 
+### Comparing existing patterns
+
+Open a hotbar, NEI or [saved goal](#installing-plates-by-stock-goal) review. Unfiltered **ME plates** continues to skip occupied outputs. Use matching client and server builds for the new review fields.
+
+- **Same in/out** means the plain ingredient, product and their quantities match the proposed processing pattern. The circuit and EU cost refer to the proposed machine. AE2 does not certify the machine or program behind a remote pattern.
+- **Other recipe** shows the proposed input and output on the left. The ME line gives the existing ingredient and quantity. The right side gives its yield for that same product. Hover for full names and the proposal cost.
+- A local match identifies its slot in A or in paired B. **On ME grid** means the window has no unique visible slot. **Check patterns** means the comparison cannot identify a single fixed recipe. Inspect the ME patterns for multiple variants, substitutions or unsupported inputs. **In plan** means a previous row already proposes this output.
+
+All four cases leave existing patterns in place. Only ready rows consume blanks after confirmation. If the comparison changes, reopen and review again. Installation never submits a job. [Checks](qa.md#d00-p1g-pattern-comparison)
+
 ## D00 experimental fluid batches
 
 Use the [Configuration Tool](#content-001a) for one local Chemical Bath recipe. No controller or ME order is required. The GTNH Core 2.9.99 assembler recipe for Super Tank I takes four LV circuits, two aluminium plates, one MV electric pump, one pulsating iron plate and one Hermetic Casing I at 30 EU/t for 100 ticks. This setup needs MV components.
