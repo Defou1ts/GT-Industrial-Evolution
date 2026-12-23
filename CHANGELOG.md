@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- E1b measures [two adjacent MV cables](docs/forge-integration.md#measuring-two-adjacent-mv-cables) from either end. See GT source overhead and the loss on each cable separately. Keep sources and machines on opposite ends. Unsupported branches report unknown.
 - M1ct collects [a saved pair from two mixed HV buffers](docs/forge-integration.md#collecting-a-saved-pair-from-mixed-hv-buffers) in one approved transfer. Check the amounts and balances by direction. Loading still requires a second approval. Match client and server builds.
 - M1cs shows [what to produce for a saved pair](docs/forge-integration.md#checking-missing-materials-across-two-hv-buffers) across both HV buffers and the receiving chest. Watch deliveries arrive, then request a fresh transfer review. Transfer and loading still require separate approvals. Match client and server builds. [Comparison](docs/qa.md#d00-m1cs-live-shortages-across-two-hv-buffers)
 - M1cr shows [how many full batches each machine can run on stored EU](docs/forge-integration.md#sizing-two-buffer-transfers-on-stored-eu) before collecting from two HV buffers. Applying the estimate edits the count. The server checks each machine again on transfer and loading. Use matching builds. [Survival comparison](docs/qa.md#d00-m1cr-two-buffer-orders-on-stored-eu)

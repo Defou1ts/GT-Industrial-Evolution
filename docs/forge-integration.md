@@ -79,7 +79,23 @@ E1 measures **one GT MV cable** with direct connections. Face the output of an M
 
 The first server tick end sets the baseline. The next 20 complete ticks give EU totals for this junction. Generation includes fuel converted to EU retained inside the generator. Consumption counts paid recipe steps, even when running on a machine's own reserve. Deficit is the positive part of recipe use plus delivery losses minus generation. It describes the completed interval, without predicting demand from stalled recipes. Battery output is the debit at the buffer, excluding conversion inside the buffer. Positive internal reserve means net EU drawn from the generators and machines, negative means net charging.
 
-GT5 5.09.54.265 exposes rounded averages. The read-only adapter checks the raw five-slot I/O counters and cursor continuity, including transfers on either side of each device tick. Every delivered MV amp must reconcile the 130 EU source debit with 128 EU minus the cable loss at the loads. A load's input minus its raw storage change must match its paid progress. A connection bit left by GT placement is treated as an open end only while the accessible neighbor remains air. Another connected cable, unsupported equipment, unexplained flows, a missing counter, a changed connection or loss of access returns unknown. The meter never follows unloaded branches or extrapolates a base total.
+GT5 5.09.54.265 exposes rounded averages. The read-only adapter checks the raw five-slot I/O counters and cursor continuity, including transfers on either side of each device tick. Every delivered MV amp must reconcile the 130 EU source debit with 128 EU minus the cable loss at the loads. A load's input minus its raw storage change must match its paid progress. A connection bit left by GT placement is treated as an open end only while the accessible neighbor remains air. The meter reports unknown for unsupported equipment, unexplained flows, missing counters, changed connections or lost access. A second cable is supported in the layout below. The meter never follows unloaded branches or extrapolates a base total.
+
+### Measuring two adjacent MV cables
+
+E1b extends the same tool gesture to a short line with separate supply and load ends. For example, build this layout at one height. The arrows show EU flow.
+
+| West | Center | East |
+| --- | --- | --- |
+| | | MV Bender ↑ |
+| MV steam turbine → | 4× copper cable → | 4× copper cable |
+| | MV battery buffer ↑ | MV Wiremill ↓ |
+
+1. Connect the two insulated GT cables to each other. Face the output of the turbine east and the optional battery buffer north into the first cable. On the second cable, connect the Bender to the north and the Wiremill to the south, with both machine fronts facing away. Leave the machine input faces clear and the machines' battery slots empty. Set both selectors to 1. Feed a steel ingot to the Bender and one bare copper wire to the Wiremill.
+2. Use the [LV Configuration Tool](#content-001a) in normal mode. Hold sneak and right-click **either cable**. Keep the tool selected and stay within eight blocks for 20 full ticks. No confirmation is needed. The meter reads existing operation and never starts a recipe.
+3. Read the extra losses row in EU. The source spends 130 EU for every 128 EU sent. Each of these two copper cables loses 2 EU per amp, so the load receives 124 EU. The three amounts already form part of the reported loss. The source end is always listed first, even if you clicked the other end.
+
+All sources must feed one cable and all consumers must connect to the other. With a local tap, a third connected cable, a broken link, missing access or inconsistent packets, the tool reports unknown. Check both ends and start a new reading.
 
 ## D00 experimental bending patterns
 
