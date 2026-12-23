@@ -54,7 +54,7 @@ final class InletPowerView extends ParentWidget<InletPowerView> {
     }
 
     String label() {
-        return "EU  " + amount() + " / " + review.count;
+        return "EU " + amount() + "/" + review.count;
     }
 
     private boolean canFit() {
