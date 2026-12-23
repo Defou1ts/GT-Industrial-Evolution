@@ -233,7 +233,7 @@ final class FabricationPair {
 
         private final boolean fromPreset;
         FabricationPlan partialPreset;
-        private int localBatches;
+        int presetBatches;
         private boolean onCharge;
 
         Transfer(FabricationPair section, FabricationPlan load, int bendTarget, int wireTarget, boolean fromPreset) {
@@ -254,11 +254,11 @@ final class FabricationPair {
             if (page == null || !station.matches(section)
                 || section.slot != slot
                 || !current(section.world.getTotalWorldTime() - tick)) return;
-            // Shared buffer transfers carry product targets. Local transfers carry only a preset multiplier.
-            if (load.shared() && localBatches == 0) {
+            // A shared buffer transfer uses product targets. Repeated presets carry their original multiplier.
+            if (load.shared() && presetBatches == 0) {
                 if (page.permits(load)) page.suggest(bendTarget, wireTarget);
             } else if (fromPreset) {
-                int batches = Math.max(1, localBatches);
+                int batches = Math.max(1, presetBatches);
                 if (section.preset(page)
                     .repeated(batches)
                     .matches(page, load)) {
@@ -863,7 +863,7 @@ final class FabricationPair {
                     if (charge == null || !charge.covers(load)) return false;
                     receipt.onCharge = true;
                 }
-                receipt.localBatches = batches;
+                receipt.presetBatches = batches;
                 if (!selected.move(owner.inventory, buffer)) return false;
                 FabricationUI.INSTANCE.remember(owner, receipt);
                 return true;

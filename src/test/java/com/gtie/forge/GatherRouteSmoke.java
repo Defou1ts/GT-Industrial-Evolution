@@ -4505,6 +4505,102 @@ final class GatherRouteSmoke {
         System.out.println("GTIE PASS: M1cm funded side, 4+3, 7+4, stale stocks, access, replay and lid");
     }
 
+    private void checkSeriesTransfer(ItemStack plates, ItemStack wires, NBTTagCompound root, PacketBuffer packet) {
+        NBTTagCompound saved = root.getCompoundTag(FabricationPreset.KEY);
+        Pos pos = new Pos(owner.dimension, north.xCoord, north.yCoord, north.zCoord);
+        IInventory output = (IInventory) owner.worldObj.getTileEntity(origin.x - 1, origin.y, origin.z + 1);
+        require(count(output, null) == 0 && count(inlet, null) == 0 && count(north, null) == 0, "empty route");
+        for (int test = 0; test < 8; test++) {
+            boolean staged = test == 6;
+            if (staged) {
+                inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                inlet.setInventorySlotContents(7, GTUtility.copyAmount(1, plates));
+            }
+            north.setInventorySlotContents(0, GTUtility.copyAmount(test == 7 ? 12 : 4, plates));
+            north.setInventorySlotContents(1, GTUtility.copyAmount(test == 7 ? 18 : 6, wires));
+            BufferRoute route = BufferRoute.bind(owner, pos, north);
+            BufferOffer page = route.preview();
+            int limit = test == 7 ? 5 : 2;
+            require(page.seriesLimit() == limit && page.series(limit + 1) == null, "series output ceiling");
+            packet.clear();
+            page.write(packet);
+            require(packet.readableBytes() <= 16384, "bounded quote");
+            BufferOffer copy = BufferOffer.read(packet, owner.dimension);
+            require(
+                copy != null && copy.seriesLimit() == limit
+                    && copy.series(2).count == (staged ? 3 : 4)
+                    && copy.series(2).extra == (staged ? 5 : 6),
+                "series inlet credit " + test);
+            packet.clear();
+            packet.writeLong(91);
+            require(page.request(9, 91, packet) == page.preset, "one order still available");
+            for (int invalid : new int[] { 0, 1, limit + 1, 255 }) {
+                packet.clear();
+                packet.writeLong(91)
+                    .writeByte(invalid);
+                require(page.request(BufferOffer.SERIES, 91, packet) == null, "unquoted order count");
+            }
+            packet.clear();
+            packet.writeLong(91)
+                .writeByte(2);
+            require(page.request(BufferOffer.SERIES, 92, packet) == null, "wrong revision");
+            packet.readerIndex(0);
+            packet.writeByte(0);
+            require(page.request(BufferOffer.SERIES, 91, packet) == null, "trailing data");
+            packet.clear();
+            packet.writeLong(91)
+                .writeByte(limit);
+            Selection request = page.request(BufferOffer.SERIES, 91, packet);
+            require(request != null && request.cycles(0) == limit && request.cycles(1) == 3 * limit, "whole jobs");
+            if (test == 0) north.setInventorySlotContents(1, GTUtility.copyAmount(5, wires));
+            if (test == 1) inlet.setInventorySlotContents(0, plates.copy());
+            if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+            if (test == 3) root.removeTag(FabricationPreset.KEY);
+            if (test == 4) for (int i = 1; i < BufferOffer.SLOTS; i++)
+                output.setInventorySlotContents(i, GTUtility.copyAmount(52, FabricationSmoke.output(1)));
+            int before = count(inlet, null), left = count(north, plates), right = count(north, wires);
+            boolean ok = test >= 5;
+            require(
+                route.confirm(request) == ok && !route.confirm(request) && !route.confirm(page.preset),
+                "validate once " + test);
+            require(
+                count(inlet, null) == (ok ? 5 * limit : before)
+                    && count(north, plates) == left - (ok ? request.count : 0)
+                    && count(north, wires) == right - (ok ? request.extra : 0),
+                "series balances " + test);
+            bender.setOwnerUuid(owner.getUniqueID());
+            root.setTag(FabricationPreset.KEY, saved);
+            if (test == 4) for (int i = 1; i < BufferOffer.SLOTS; i++) output.setInventorySlotContents(i, null);
+            FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
+            require((receipt != null) == ok, "only a real transfer offers processing");
+            if (ok) {
+                FabricationPair receiver = FabricationPair.bind(owner, origin, inlet);
+                receiver.transfer = receipt;
+                FabricationPlan next = receiver.openingForTool();
+                FabricationPreset proposal = receiver.preset(next);
+                require(
+                    proposal.fromTransfer() && proposal.bend == limit
+                        && proposal.wire == limit * 3
+                        && count(inlet, plates) == 2 * limit
+                        && count(inlet, wires) == 3 * limit,
+                    "scaled receipt");
+                root.removeTag(FabricationPreset.KEY);
+                require(
+                    !receiver.confirm(
+                        proposal.route(next)
+                            .select(limit, 3 * limit))
+                        && count(inlet, null) == limit * 5,
+                    "preset revoked before processing");
+                root.setTag(FabricationPreset.KEY, saved);
+            }
+            for (int slot : new int[] { 0, 1, 7 }) inlet.setInventorySlotContents(slot, null);
+            north.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(1, null);
+        }
+        System.out
+            .println("GTIE PASS: M1co grouped transfer, 4+6, staged credit, output cap, stale, permissions and replay");
+    }
+
     private void checkCommonLoad(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
         ItemStack copper, ItemStack wires) {
         try {
@@ -4552,6 +4648,7 @@ final class GatherRouteSmoke {
             chest.setInventorySlotContents(0, null);
             checkCommonSeries(pos, chest, copper, wires, packet);
             checkFundedSeries(pos, chest, copper, wires, packet);
+            checkSeriesTransfer(plates, wires, root, packet);
             for (int test = 0; test <= 10; test++) {
                 int staged = test == 7 ? 0 : test == 8 ? 1 : 2;
                 boolean stocked = test == 10;

@@ -27,6 +27,7 @@ final class BufferRouteView {
     private final BufferRouteView first;
     private boolean paired, sharing, usingPreset;
     private InletReview inletReview;
+    private SeriesTransferView series;
     private int index;
     private int machine = -1;
     private final TextFieldWidget goal = goalField(), pairGoal = goalField();
@@ -156,9 +157,15 @@ final class BufferRouteView {
         if (page.usesInletStock() || page.held() != null) {
             main.inletReview = new InletReview(page, sync);
             ordinary.child(main.inletReview.pos(0, 0));
+        }
+        if (page.seriesLimit() > 1) {
+            main.series = new SeriesTransferView(page, sync);
+            ordinary.child(main.series.pos(0, 0));
+        }
+        if (main.inletReview != null || main.series != null) {
             panel = new ParentWidget<>().pos(0, 0)
                 .size(308, 209)
-                .setEnabledIf(w -> !main.inletReview.open);
+                .setEnabledIf(w -> main.editing());
             ordinary.child(panel);
         }
         root.child(ButtonWidget.panelCloseButton());
@@ -214,10 +221,14 @@ final class BufferRouteView {
                 .setEnabledIf(w -> main.paired || main.planning()));
     }
 
+    private boolean editing() {
+        return (inletReview == null || !inletReview.open) && (series == null || !series.open);
+    }
+
     private ButtonWidget<?> approval(BufferRouteView other, BufferRouteUI.Sync sync) {
         return Scada.button(
             () -> EnumChatFormatting.getTextWithoutFormattingCodes(caption(other)),
-            () -> (inletReview == null || !inletReview.open) && page.accepts(selection(other)),
+            () -> editing() && page.accepts(selection(other)),
             () -> true,
             () -> submit(other, sync));
     }
@@ -294,7 +305,26 @@ final class BufferRouteView {
                 .pos(8, 136)
                 .size(292, 20)
                 .setEnabledIf(w -> !paired && !planning() && page.withHeld(row()) >= 0));
-        if (page.preset != null) panel.child(
+        if (series != null) {
+            panel.child(
+                Scada
+                    .button(
+                        () -> I18n.format("gtie.series.single") + "   "
+                            + page.preset.cycles(0)
+                            + " + "
+                            + page.preset.cycles(1),
+                        this::editing,
+                        () -> false,
+                        () -> series.begin(1))
+                    .pos(8, 158)
+                    .size(144, 18)
+                    .setEnabledIf(w -> !paired && !planning()));
+            panel.child(
+                Scada.button(() -> I18n.format("gtie.series.open"), this::editing, () -> false, () -> series.begin(2))
+                    .pos(156, 158)
+                    .size(144, 18)
+                    .setEnabledIf(w -> !paired && !planning()));
+        } else if (page.preset != null) panel.child(
             new ButtonWidget<>().pos(8, 158)
                 .size(292, 18)
                 .setEnabledIf(w -> !paired && !planning())

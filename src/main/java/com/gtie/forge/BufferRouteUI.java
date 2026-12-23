@@ -179,6 +179,13 @@ final class BufferRouteUI implements UIFactory<GuiData> {
                 syncToServer(BufferOffer.COMBINE, buf -> display.page.writeCombination(buf, display.revision, choice));
                 return true;
             }
+            if (choice.orders > 1) {
+                syncToServer(
+                    BufferOffer.SERIES,
+                    buf -> buf.writeLong(display.revision)
+                        .writeByte(choice.orders));
+                return true;
+            }
             if (choice == display.page.preset) {
                 syncToServer(9, buf -> buf.writeLong(display.revision));
                 return true;

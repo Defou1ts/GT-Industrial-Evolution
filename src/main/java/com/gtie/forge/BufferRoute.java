@@ -415,6 +415,8 @@ final class BufferRoute {
                 saved = last.part;
             }
             prepare(offer, saved);
+            // A charge-limited portion is a single proposal, never a new repeatable preset.
+            if (portion == null) offer.offerSeries();
             List<BufferOffer> groups = offer.localLots(address());
             for (BufferOffer option : groups) {
                 if (option.pool.b != null && prepare(option, saved)) offer.combinations.add(option);
@@ -580,7 +582,8 @@ final class BufferRoute {
                 && portion.part.lanes[0].same(load.lanes[0])
                 && portion.part.lanes[1].same(load.lanes[1]);
         }
-        FabricationPreset current = primary.section.preset(load);
+        FabricationPreset current = primary.section.preset(load)
+            .repeated(order.orders);
         return current.route(load) == load && current.bend == order.cycles(0) && current.wire == order.cycles(1);
     }
 
@@ -595,7 +598,7 @@ final class BufferRoute {
             ? primary.section.pairedDelivery(a.to, second, firstInput, secondInput)
             : primary.section.pairedDelivery(second, a.to, secondInput, firstInput);
         FabricationPlan load = pair == null ? null : pair.select(order.cycles(0), order.cycles(1));
-        if (load == null || order == offer.preset && !currentPreset(load, order)) return null;
+        if (load == null || (order == offer.preset || order.orders > 1) && !currentPreset(load, order)) return null;
         for (int lane = 0; lane < 2; lane++) {
             Row source = lane == order.machine ? a : b;
             if (!source.matches(lane, load.lanes[lane])) return null;
@@ -616,7 +619,8 @@ final class BufferRoute {
             load,
             order.target(0),
             order.target(1),
-            order == quote.preset && portion == null);
+            (order == quote.preset || order.orders > 1) && portion == null);
+        if (order.orders > 1) receipt.presetBatches = order.orders;
         if (order == quote.preset && portion != null) {
             BatchPower.Sample charge = primary.section.power(owner);
             if (charge == null || !charge.covers(load)) return false;

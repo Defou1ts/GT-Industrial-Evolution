@@ -14,7 +14,8 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 final class BufferOffer {
 
     private static final int LOCAL_PAIR = 240, LOCAL_LOTS = 241, MIXED = 242;
-    static final int COMBINE = 12;
+    private static final int WITH_SERIES = 239;
+    static final int COMBINE = 12, SERIES = 13;
     private static final int SHARED_POOL = 243, POOLED = 244, GATHER_PRESET = 245, GATHER_RECIPES = 246;
     private static final int WITH_HELD = 247, WITH_INLET_PRESET = 248, WITH_PAIRED_PRESET = 249;
     private static final int WITH_PRESET = 250, WITH_SHARED = 251, WITH_OUTLETS = 252, WITH_RECIPES = 253;
@@ -26,6 +27,35 @@ final class BufferOffer {
     // Only a single occupied inlet slot (or an empty chest) can feed both machines from one stack.
     boolean singleStack;
     Selection preset;
+    private int seriesLimit = 1;
+
+    int seriesLimit() {
+        return seriesLimit;
+    }
+
+    // Multiply the saved whole-cycle yields, then subtract each physical inlet balance once.
+    // Check only the quoted rows and output limits here. No additional GT recipe scan per order.
+    boolean offerSeries() {
+        if (preset == null || !preset.joint()
+            || branch != null
+            || pool != null
+            || usesInletStock()
+            || preset.machine != 0
+            || !accepts(preset)) return false;
+        while (seriesLimit < BATCH && fitsJoint(scaled(seriesLimit + 1))) seriesLimit++;
+        return seriesLimit > 1;
+    }
+
+    private Selection scaled(int orders) {
+        Row a = preset.row, b = preset.second;
+        int bend = preset.wanted * orders, wire = preset.otherWanted * orders;
+        return new Selection(a, a.shortfall(0, bend), b, b.shortfall(1, wire), 0, bend, wire, orders);
+    }
+
+    Selection series(int orders) {
+        return orders < 2 || orders > seriesLimit ? null : scaled(orders);
+    }
+
     // At most one of the first two occupied slots can be missing from the buffer when a transfer fits.
     // Never include this read-only credit in rows or branchRows.
     private Row held;
@@ -437,7 +467,7 @@ final class BufferOffer {
 
         final Row second;
         final int extra;
-        final int machine, wanted, otherWanted;
+        final int machine, wanted, otherWanted, orders;
 
         static Selection shared(Row row, int bend, int wire) {
             return new Selection(row, row.combined(bend, wire), null, 0, 0, bend, wire);
@@ -495,6 +525,12 @@ final class BufferOffer {
         }
 
         private Selection(Row row, int count, Row second, int extra, int machine, int wanted, int otherWanted) {
+            this(row, count, second, extra, machine, wanted, otherWanted, 1);
+        }
+
+        private Selection(Row row, int count, Row second, int extra, int machine, int wanted, int otherWanted,
+            int orders) {
+            this.orders = orders;
             this.otherWanted = otherWanted;
             this.machine = machine;
             this.wanted = wanted;
@@ -566,6 +602,10 @@ final class BufferOffer {
     }
 
     boolean accepts(Selection choice) {
+        if (choice.orders > 1 && (choice.orders > seriesLimit || choice.row != preset.row
+            || choice.second != preset.second
+            || choice.wanted != preset.wanted * choice.orders
+            || choice.otherWanted != preset.otherWanted * choice.orders)) return false;
         if (sharedPool() && !choice.shared()) return false;
         if (pairedLots()) return choice.joint() && canGather(choice.row, choice.second, choice.machine)
             && choice.count > 0
@@ -629,6 +669,11 @@ final class BufferOffer {
                 .request(action, revision, packet);
         }
         if (pool != null && id != 9 && id != (pairedLots() ? 7 : singleStack ? 8 : 10)) return null;
+        if (id == SERIES) {
+            if (packet.readableBytes() != 9 || packet.readLong() != revision) return null;
+            Selection order = series(packet.readUnsignedByte());
+            return order != null && accepts(order) ? order : null;
+        }
         // Only the server's quoted preset can be approved, once, for this revision.
         if (id == 9)
             return preset != null && packet.readableBytes() == 8 && packet.readLong() == revision && accepts(preset)
@@ -726,6 +771,7 @@ final class BufferOffer {
             if (held != null) packet.writeByte(WITH_HELD);
             if (preset == null) packet.writeByte(singleStack ? WITH_SHARED : WITH_OUTLETS);
             else if (usesInletStock()) packet.writeByte(WITH_INLET_PRESET);
+            else if (seriesLimit > 1) packet.writeByte(WITH_SERIES);
             else packet.writeByte(preset.joint() ? WITH_PAIRED_PRESET : WITH_PRESET);
         }
         if (gathering()) packet.writeByte(combinations.isEmpty() ? 254 : MIXED)
@@ -1016,7 +1062,8 @@ final class BufferOffer {
                 local = new Pos(dimension, packet.readInt(), packet.readInt(), packet.readInt());
                 if (!adjacent(local, target)) return null;
                 length = packet.readUnsignedByte();
-                if (length > SLOTS && (length < WITH_HELD || length > WITH_RECIPES)) return null;
+                if (length > SLOTS && length != WITH_SERIES && (length < WITH_HELD || length > WITH_RECIPES))
+                    return null;
             }
             Pos branch = null, first = null;
             boolean mixed = length == MIXED;
@@ -1035,8 +1082,10 @@ final class BufferOffer {
             if (withHeld) {
                 if (empty || branch != null) return null;
                 length = packet.readUnsignedByte();
-                if (length < WITH_INLET_PRESET || length > WITH_OUTLETS) return null;
+                if (length != WITH_SERIES && (length < WITH_INLET_PRESET || length > WITH_OUTLETS)) return null;
             }
+            boolean grouped = length == WITH_SERIES;
+            if (grouped) length = WITH_PAIRED_PRESET;
             if ((length == WITH_RECIPES || length == WITH_OUTLETS
                 || length == WITH_SHARED
                 || length == WITH_PRESET
@@ -1056,6 +1105,7 @@ final class BufferOffer {
                         || !page.suggestPair(bend, wire, packet.readUnsignedByte(), packet.readUnsignedByte()))
                         return null;
                     page.singleStack = bend.stored == 0 || wire.stored == 0;
+                    if (grouped && !page.offerSeries()) return null;
                 } else if (length == WITH_PRESET) {
                     int index = packet.readUnsignedByte();
                     if (index >= page.rows.size() || !page
