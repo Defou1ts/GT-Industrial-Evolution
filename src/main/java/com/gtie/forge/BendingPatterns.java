@@ -255,11 +255,16 @@ final class BendingPatterns implements PatternUI.Offer {
             return reserve(row, matches, false);
         }
 
-        Row plate(ItemStack ingot, ItemStack plate, boolean missing, PatternMatches matches, boolean skipExisting) {
+        int firstFree() {
+            if (available > 0) for (int i = 0; i < limit; i++) if (patterns.getStackInSlot(i) == null) return i;
+            return -1;
+        }
+
+        Row plate(ItemStack ingot, ItemStack plate, boolean missing) {
             Row row = BendingRecipe.preview(host, direction.getOpposite(), ingot, selector, benderRecipes, 128);
             if (!ItemStack.areItemStacksEqual(row.input, ingot) || !ItemStack.areItemStacksEqual(row.output, plate))
                 return null;
-            return reserve(missing ? row.with(State.NO_INGOT, -1) : row, matches, skipExisting);
+            return missing ? row.with(State.NO_INGOT, -1) : row;
         }
 
         Row reserve(Row row, PatternMatches matches, boolean skipExisting) {
@@ -374,14 +379,25 @@ final class BendingPatterns implements PatternUI.Offer {
             PlateWatch filter = source == Source.WATCHED ? watch : null;
             if (source == Source.WATCHED && (filter == null || !filter.active || !filter.current(actor, node)))
                 return null;
+            int freeA = paired ? a.firstFree() : -1, freeB = paired ? b.firstFree() : -1;
             return PlateStock.fill(page, start, grid, goals, filter, recent, (index, ingot, plate, missing) -> {
-                // Prefer A in saved order. Only an explicit paired review may plan overflow on B.
-                Row first = a.plate(ingot, plate, missing, matches, source == Source.INGOTS);
-                if (!paired || first != null && first.state != State.FULL && first.state != State.MISSING) return first;
-                Row other = b.plate(ingot, plate, missing, matches, false);
-                if (other == null) return first;
-                page.routeToSecond(index);
-                return other;
+                Row left = a.plate(ingot, plate, missing);
+                Row row = left == null ? null : a.reserve(left, matches, source == Source.INGOTS);
+                if (!paired || row != null && !row.canReserve()) return row;
+
+                // Price both input faces independently. Keep the original A-first batch.
+                Row right = b.plate(ingot, plate, missing);
+                if (right != null && (row == null || row.state != State.READY)) {
+                    page.routeToSecond(index);
+                    row = b.reserve(right, matches, false);
+                }
+                if (row != null && row.canReserve()) {
+                    Row recipe = row.with(State.READY, -1);
+                    int slotA = left != null && left.same(recipe) ? freeA : -1;
+                    int slotB = right != null && right.same(recipe) ? freeB : -1;
+                    if (slotA >= 0 || slotB >= 0) page.offerSites(index, slotA, slotB);
+                }
+                return row;
             });
         }
         // An NEI review never includes unrelated hotbar items. Only the server's resolved row can be installed.
@@ -446,16 +462,16 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
-    public int confirm(PatternPage shown, PatternChoice choice, Source source, int only) {
+    public int confirm(PatternPage shown, PatternChoice choice, Source source, int only, boolean atB) {
         int done = 0;
         try {
-            if (shown == null || shown.count() == 0 || only < -1) return 0;
+            if (shown == null || shown.count() == 0 || only < -1 || only < 0 && atB) return 0;
             boolean paired = shown.second != null;
             PatternPage fresh = quote(paired, 0, choice, source);
             if (!shown.same(fresh)) return 0;
-            // The request identifies a reviewed row, never a stack, quantity or destination.
-            Row single = only < 0 ? null : fresh.only(only);
-            if (only >= 0 && (!source.singleSitePlates() || single == null)) return 0;
+            // Clients select a reviewed row and site, never an inventory slot or stack.
+            Row single = only < 0 ? null : source.selection(fresh, only, atB);
+            if (only >= 0 && single == null) return 0;
             int left = shown.blanks, right = shown.secondBlanks;
             for (int i = 0; i < shown.rows.length; i++) {
                 if (only >= 0 && only != i) continue;
@@ -473,7 +489,7 @@ final class BendingPatterns implements PatternUI.Offer {
                 }
                 ItemStack encoded = encode(row);
                 if (encoded == null || !valid(actor) || paired && !partner.valid(actor)) break;
-                boolean useB = shown.toSecond(i);
+                boolean useB = single == null ? shown.toSecond(i) : atB;
                 BendingPatterns site = useB ? partner : this;
                 site.iface.markDirty();
                 PatternExchange.Result result = PatternExchange

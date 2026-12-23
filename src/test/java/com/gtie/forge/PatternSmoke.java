@@ -472,6 +472,98 @@ final class PatternSmoke {
             "paid prefix across both interfaces");
         original.save(player);
         System.out.println("GTIE PASS: P1h full A to B, changed slot, owner, selector, goals, replay and split batch");
+        exercisePlacement(drive, b, stock, other);
+    }
+
+    private void exercisePlacement(TileEntity drive, BaseMetaTileEntity b, IInventory stock, IInventory other) {
+        StockTargets original = StockTargets.read(player), goals = new StockTargets();
+        require(goals.set(plate(Materials.Aluminium), 1) && goals.set(plate(Materials.Copper), 2), "direct goals");
+        goals.save(player);
+        MeStockSmoke.put(player, drive, ingot(Materials.Aluminium), 1);
+        ItemStack previous = patterns.decrStackSize(7, 1);
+        require(previous != null && other.getStackInSlot(4) == null, "available A8 B5");
+        storage.setInventorySlotContents(0, blank.copy());
+        stock.setInventorySlotContents(0, blank.copy());
+        Source pair = Source.PAIRED_TARGETS;
+        PatternUI.Offer stale = goalPair();
+        PatternPage page = stale.previewPlates(pair);
+        require(
+            page.count() == 1 && !page.toSecond(0)
+                && page.rows[0].slot == 7
+                && page.atSite(0, false).slot == 7
+                && page.atSite(0, true).slot == 4
+                && page.atSite(1, true) == null,
+            "A first, B available, copper protected");
+
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            int length = buf.readableBytes();
+            require(page.same(PatternPage.read(buf, player.dimension)), "independent placements round trip");
+            for (int n = 0; n < length; n++) {
+                buf.setIndex(0, n);
+                require(PatternPage.read(buf, player.dimension) == null, "partial placement page");
+            }
+            // Header ends at 29. Pairs of signed A/B slot bytes follow.
+            for (int[] edit : new int[][] { { 29, -1 }, { 30, 36 }, { 30, -2 }, { 32, 4 }, { 27, 0 } }) {
+                buf.clear();
+                page.write(buf);
+                buf.setByte(edit[0], edit[1]);
+                require(PatternPage.read(buf, player.dimension) == null, "invalid site or slot");
+            }
+        } finally {
+            buf.release();
+        }
+
+        // Only B's unused slot changes. A's default batch is identical.
+        other.setInventorySlotContents(4, previous);
+        PatternPage moved = goalPair().previewPlates(pair);
+        require(
+            moved.rows[0].same(page.rows[0]) && moved.atSite(0, true).slot == 5
+                && stale.confirm(page, null, pair, 0, true) == 0
+                && other.getStackInSlot(5) == null
+                && ItemStack.areItemStacksEqual(previous, other.getStackInSlot(4)),
+            "no fallback or overwrite");
+        previous = other.decrStackSize(4, 1);
+        PatternUI.Offer denied = goalPair();
+        require(page.same(denied.previewPlates(pair)), "restored pair");
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(denied.confirm(page, null, pair, 0, true) == 0, "lost access to B");
+        b.setOwnerUuid(player.getUniqueID());
+        for (int invalid : new int[] { -1, 1, 3 }) {
+            PatternUI.Offer forged = goalPair();
+            require(
+                forged.confirm(forged.previewPlates(pair), null, pair, invalid, true) == 0,
+                "no blocked or forged B");
+        }
+        require(ItemStack.areItemStacksEqual(stock.getStackInSlot(0), blank), "rejections left B untouched");
+        ItemStack withdrawn = stock.decrStackSize(0, 1);
+        PatternUI.Offer empty = goalPair();
+        PatternPage noBlank = empty.previewPlates(pair);
+        require(
+            noBlank.atSite(0, true) == null && empty.confirm(noBlank, null, pair, 0, true) == 0,
+            "cannot use A blank at B");
+        stock.setInventorySlotContents(0, withdrawn);
+        require(
+            patterns.getStackInSlot(7) == null && other.getStackInSlot(4) == null
+                && ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blank),
+            "rejections left A untouched");
+        PatternUI.Offer paid = goalPair();
+        require(
+            page.same(paid.previewPlates(pair)) && paid.confirm(page, null, pair, 0, true) == 1
+                && paid.confirm(page, null, pair, 0, true) == 0
+                && stock.getStackInSlot(0) == null
+                && ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blank)
+                && patterns.getStackInSlot(7) == null
+                && other.getStackInSlot(5) == null
+                && ItemStack.areItemStacksEqual(
+                    details(other.getStackInSlot(4)).getCondensedOutputs()[0].getItemStack(),
+                    plate(Materials.Aluminium))
+                && goals.same(StockTargets.read(player)),
+            "only one B debit and native B5 output");
+        patterns.setInventorySlotContents(7, previous);
+        original.save(player);
+        System.out.println("GTIE PASS: P1l choose B5 over A8, changed B slot, denied, forged, one local blank, replay");
     }
 
     private void exercisePlates() {

@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import java.util.Arrays;
+
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
@@ -76,6 +78,10 @@ final class PatternPage {
             return new Row(input, output, rate, ticks, State.VARIANTS, -1, null, 0, -1, options);
         }
 
+        boolean canReserve() {
+            return state == State.READY || state == State.MISSING || state == State.FULL;
+        }
+
         boolean hasMatch() {
             return state == State.CONFLICT || variants != null && variants.get(0)
                 .matches(this);
@@ -105,6 +111,49 @@ final class PatternPage {
     final Pos second;
     final int secondSelector, secondBlanks;
     private int routes;
+
+    // Optional paired-goal preview. Each pair is mutually exclusive: one plate at A or B,
+    // with all reservations in the default batch released. Never sent by the client.
+    private static final int PLACEMENTS = 128;
+    private byte[] placements;
+
+    void offerSites(int index, int a, int b) {
+        if (placements == null) {
+            placements = new byte[2 * rows.length];
+            Arrays.fill(placements, (byte) -1);
+        }
+        placements[2 * index] = (byte) a;
+        placements[2 * index + 1] = (byte) b;
+    }
+
+    private int siteSlot(int index, boolean atB) {
+        return placements == null ? -1 : placements[2 * index + (atB ? 1 : 0)];
+    }
+
+    Row atSite(int index, boolean atB) {
+        if (!canPairGoals() || index < 0 || index >= rows.length || (atB ? secondBlanks : blanks) < 1) return null;
+        int slot = siteSlot(index, atB);
+        if (slot < 0 || slot >= 36 || !rows[index].canReserve()) return null;
+        return rows[index].with(State.READY, slot);
+    }
+
+    private boolean validPlacements() {
+        if (!canPairGoals() || count() == 0) return false;
+        for (int i = 0; i < rows.length; i++) {
+            for (int side = 0; side < 2; side++) {
+                boolean atB = side == 1;
+                int slot = siteSlot(i, atB);
+                if (slot != -1 && atSite(i, atB) == null) return false;
+                if (rows[i].state == State.READY && toSecond(i) == atB && (slot < 0 || slot > rows[i].slot))
+                    return false;
+                for (int j = 0; j < i; j++) {
+                    int other = siteSlot(j, atB);
+                    if (slot >= 0 && other >= 0 && slot != other) return false;
+                }
+            }
+        }
+        return true;
+    }
 
     boolean toSecond(int row) {
         return (routes & (1 << row)) != 0;
@@ -143,7 +192,7 @@ final class PatternPage {
     Row only(int index) {
         if (!canFindPlates() || blanks < 1 || index < 0 || index >= rows.length) return null;
         Row row = rows[index];
-        if (row.state != State.READY && row.state != State.MISSING && row.state != State.FULL) return null;
+        if (!row.canReserve()) return null;
         if (row.state == State.READY && count() == 1) return null;
         for (Row reserved : rows) if (reserved.state == State.READY) return row.with(State.READY, reserved.slot);
         return null;
@@ -170,7 +219,7 @@ final class PatternPage {
     }
 
     boolean same(PatternPage other) {
-        if (!sameSites(other) || routes != other.routes) return false;
+        if (!sameSites(other) || routes != other.routes || !Arrays.equals(placements, other.placements)) return false;
         for (int i = 0; i < rows.length; i++) if (!rows[i].same(other.rows[i])) return false;
         return true;
     }
@@ -186,7 +235,8 @@ final class PatternPage {
             .writeInt(second.z)
             .writeByte(secondSelector | (secondWiremill ? WIREMILL : 0))
             .writeByte(secondBlanks)
-            .writeByte(routes);
+            .writeByte(routes | (placements == null ? 0 : PLACEMENTS));
+        if (placements != null) buf.writeBytes(placements);
         for (Row row : rows) {
             buf.writeByte(row.state.ordinal())
                 .writeByte(row.slot)
@@ -246,7 +296,12 @@ final class PatternPage {
                     other & ~WIREMILL,
                     buf.readUnsignedByte(),
                     (other & WIREMILL) != 0);
-                page.routes = buf.readUnsignedByte();
+                int routing = buf.readUnsignedByte();
+                page.routes = routing & ~PLACEMENTS;
+                if ((routing & PLACEMENTS) != 0) {
+                    page.placements = new byte[2 * page.rows.length];
+                    buf.readBytes(page.placements);
+                }
                 if (page.secondSelector < 1 || page.secondSelector > 24 || page.secondBlanks > 64 || page.routes > 7)
                     return null;
             }
@@ -287,6 +342,7 @@ final class PatternPage {
                 }
                 page.rows[i] = row;
             }
+            if (page.placements != null && !page.validPlacements()) return null;
             return left >= 0 && right >= 0 ? page : null;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;

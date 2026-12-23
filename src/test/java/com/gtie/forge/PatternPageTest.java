@@ -142,6 +142,35 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void directPlateChoicesStayInsideTheReviewedPair() {
+        PatternPage a = page(8, 1, 1);
+        PatternPage pair = new PatternPage(a.pos, 1, 1, false, new Pos(0, 9, 70, -4), 1, 1, false);
+        System.arraycopy(a.rows, 0, pair.rows, 0, 3);
+        pair.rows[0] = pair.rows[0].with(State.READY, 4);
+        pair.offerSites(0, 4, 8);
+        pair.offerSites(1, -1, 8);
+        for (State state : State.values()) {
+            pair.rows[1] = pair.rows[1].with(state, -1);
+            if (state == State.READY || state == State.MISSING || state == State.FULL)
+                assertTrue(pair.atSite(1, true).slot == 8);
+            else assertNull(pair.atSite(1, true));
+            assertNull(pair.atSite(1, false));
+        }
+        assertTrue(PatternUI.Source.PAIRED_TARGETS.selection(pair, 0, true).slot == 8);
+        assertTrue(PatternUI.Source.PAIRED_TARGETS.selection(pair, 0, false).slot == 4);
+        assertNull(pair.atSite(-1, true));
+        assertNull(pair.atSite(3, false));
+        assertNull(pair.only(0));
+        for (PatternUI.Source source : PatternUI.Source.values()) {
+            if (source != PatternUI.Source.PAIRED_TARGETS) assertNull(source.selection(pair, 0, true));
+            assertNull(source.selection(a, 0, true));
+        }
+        pair.offerSites(0, 4, 36);
+        assertNull(pair.atSite(0, true));
+        assertTrue(pair.rows[0].slot == 4 && !pair.toSecond(0));
+    }
+
+    @Test
     public void variantCountsAreBoundedAndNeverAuthorizeAWrite() {
         PatternPage page = page(8, 1, 1);
         Row row = page.rows[0].with(State.VARIANTS, -1);

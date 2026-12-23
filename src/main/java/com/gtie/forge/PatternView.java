@@ -47,6 +47,7 @@ final class PatternView extends Widget<PatternView> {
     private PatternPage page;
     private boolean sent;
     private int only = -1;
+    private boolean atB;
     private final PatternComparison comparison = new PatternComparison();
 
     private PatternView(PatternUI.Display display, PatternUI.Sync sync) {
@@ -182,6 +183,20 @@ final class PatternView extends Widget<PatternView> {
             }).pos(203, 74 + i * 39)
                 .size(94, 19)
                 .setEnabledIf(w -> view.canPick(index)));
+            for (boolean second : new boolean[] { false, true }) {
+                panel.child(
+                    button(
+                        () -> fit(tr("place_at", second ? "B" : "A"), 37),
+                        () -> view.canPlace(index, second),
+                        () -> false,
+                        () -> {
+                            view.only = index;
+                            view.atB = second;
+                            return true;
+                        }).pos(second ? 252 : 203, 74 + i * 39)
+                            .size(45, 19)
+                            .setEnabledIf(w -> view.canPlace(index, second)));
+            }
             panel.child(
                 button(
                     () -> fit(tr("compare"), 86),
@@ -193,6 +208,7 @@ final class PatternView extends Widget<PatternView> {
         }
         panel.child(button(() -> fit(tr("return_review"), 116), () -> !view.sent && view.only >= 0, () -> false, () -> {
             view.only = -1;
+            view.atB = false;
             return true;
         }).pos(151, 2)
             .size(124, 18)
@@ -223,7 +239,7 @@ final class PatternView extends Widget<PatternView> {
                 () -> fit(view.ready() ? tr("confirm", view.only < 0 ? view.page.count() : 1) : tr("none"), width - 8),
                 () -> !compare.open() && !view.sent && view.ready(),
                 () -> true,
-                () -> view.sent = sync.confirm(view.page.second != null, view.only)).pos(300 - width, 198)
+                () -> view.sent = sync.confirm(view.page.second != null, view.only, view.atB)).pos(300 - width, 198)
                     .size(width, 21)
                     .setEnabledIf(w -> !compare.open()));
     }
@@ -234,6 +250,14 @@ final class PatternView extends Widget<PatternView> {
             && source.singleSitePlates()
             && page == sync.result()
             && page.only(index) != null;
+    }
+
+    private boolean canPlace(int index, boolean second) {
+        return only < 0 && !sent
+            && !comparison.open()
+            && source == Source.PAIRED_TARGETS
+            && page == sync.result()
+            && page.atSite(index, second) != null;
     }
 
     private boolean comparable(int index) {
@@ -284,18 +308,25 @@ final class PatternView extends Widget<PatternView> {
     }
 
     private void drawSingle() {
-        Row row = page.only(only);
+        Row row = source.selection(page, only, atB);
+        String id = atB ? "B" : "A";
         text(fit(tr("pick_title"), 135), 8, 7, TEXT);
         drawRect(8, 21, 292, 1, RULE);
-        site("A", page.pos, false, page.selector, page.blanks, 26, true);
-        text(fit(tr("plate_cost", 1), 289), 10, 41, INCOMING);
+        if (atB) site(id, page.second, false, page.secondSelector, page.secondBlanks, 26, true);
+        else site(id, page.pos, false, page.selector, page.blanks, 26, true);
+        String payment = page.second == null ? tr("plate_cost", 1) : tr("pair_cost", atB ? 0 : 1, atB ? 1 : 0);
+        text(fit(payment, 289), 10, 41, INCOMING);
         drawRect(8, 58, 292, 80, SURFACE);
         drawRect(8, 58, 2, 80, GOOD);
         text(fit(name(row.input), 276), 16, 65, TEXT);
         text(fit("→ " + name(row.output), 276), 16, 83, TEXT);
         text(fit(cost(row), 276), 16, 101, INCOMING);
-        text("A   " + tr("ready", row.slot + 1), 16, 119, GOOD);
+        text(id + "   " + tr("ready", row.slot + 1), 16, 119, GOOD);
         text(fit(tr("pick_note"), 286), 10, 153, MUTED);
+        if (page.second != null && page.atSite(only, !atB) == null) {
+            boolean empty = (atB ? page.blanks : page.secondBlanks) == 0;
+            text(fit(tr(empty ? "supply_site" : "check_site", atB ? "A" : "B"), 286), 10, 173, WARN);
+        }
     }
 
     @Override
@@ -408,8 +439,9 @@ final class PatternView extends Widget<PatternView> {
             text(fit(compare ? existing(row) : cost(row), 168), 26, y + 25, INCOMING);
             drawRect(199, y + 4, 1, 28, RULE);
             String site = page.toSecond(i) ? "B" : "A";
-            if (canPick(i)) {
-                text(fit(row.state == State.READY ? status(row) : tr("excluded"), 89), 207, y + 4, tone);
+            if (canPick(i) || canPlace(i, false) || canPlace(i, true)) {
+                String target = paired ? site + "  " : "";
+                text(fit(row.state == State.READY ? target + status(row) : tr("excluded"), 89), 207, y + 4, tone);
                 continue;
             }
             if (row.variants != null) {
@@ -426,10 +458,12 @@ final class PatternView extends Widget<PatternView> {
         }
         if (plates) {
             String help = goals ? comparisonHelp(ready() ? "target_help" : "fix_conflict") : "plate_help";
+            if (paired && ready()) help = "place_help";
             if (tracked) help = "watch_review";
             if (discovery) help = display.watch.active() ? "watch_on" : "watch_hint";
             for (Row row : page.rows) {
                 if (row.state == State.NO_INGOT) help = "fix_no_ingot";
+                if (paired && ready() && (row.state == State.MISSING || row.state == State.FULL)) continue;
                 if (source.singleSitePlates() && (row.state == State.MISSING || row.state == State.FULL) && ready()) {
                     help = "pick_help";
                     break;

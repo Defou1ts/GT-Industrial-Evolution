@@ -42,6 +42,11 @@ final class PatternUI implements UIFactory<GuiData> {
         PAIRED_TARGETS,
         WATCHED;
 
+        PatternPage.Row selection(PatternPage page, int index, boolean atB) {
+            if (this == PAIRED_TARGETS) return page.atSite(index, atB);
+            return singleSitePlates() && !atB ? page.only(index) : null;
+        }
+
         boolean singleSitePlates() {
             return this == INGOTS || this == TARGETS || this == WATCHED;
         }
@@ -88,7 +93,11 @@ final class PatternUI implements UIFactory<GuiData> {
             return confirm(page, choice, source, -1);
         }
 
-        int confirm(PatternPage page, PatternChoice choice, Source source, int only);
+        default int confirm(PatternPage page, PatternChoice choice, Source source, int only) {
+            return confirm(page, choice, source, only, false);
+        }
+
+        int confirm(PatternPage page, PatternChoice choice, Source source, int only, boolean atB);
     }
 
     static final class Display extends GuiData {
@@ -212,7 +221,7 @@ final class PatternUI implements UIFactory<GuiData> {
     static final class Sync extends SyncHandler<Sync> {
 
         private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6, PAIRED_TARGETS = 7, WATCHED = 8,
-            TOGGLE = 9, FIRST_SINGLE = 10, LAST_SINGLE = FIRST_SINGLE + 2;
+            TOGGLE = 9, FIRST_SINGLE = 10, FIRST_B = FIRST_SINGLE + 3, LAST_SINGLE = FIRST_B + 2;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
@@ -302,18 +311,19 @@ final class PatternUI implements UIFactory<GuiData> {
             }
             PatternPage selected;
             int only = -1;
+            boolean atB = command.id >= FIRST_B;
             if (reviewing) {
                 if (command.revision != ticket || imported == null) return;
                 if (command.id >= FIRST_SINGLE) {
-                    only = command.id - FIRST_SINGLE;
-                    if (!source.singleSitePlates() || imported.only(only) == null) return;
+                    only = command.id - (atB ? FIRST_B : FIRST_SINGLE);
+                    if (source.selection(imported, only, atB) == null) return;
                 } else if (command.id != INSTALL) return;
                 selected = imported;
             } else selected = command.id == 1 ? display.page : command.id == 2 ? display.pair : null;
             if (selected == null || selected.count() == 0) return;
             processed = true;
             int done = INSTANCE.canInteractWith(player, display)
-                ? display.source.confirm(selected, choice, source, only)
+                ? display.source.confirm(selected, choice, source, only, atB)
                 : 0;
             if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
             else ServerInteractionItem.tell(player, "gtie.pattern.result", done, only < 0 ? selected.count() : 1);
@@ -366,11 +376,10 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        boolean confirm(boolean paired, int only) {
+        boolean confirm(boolean paired, int only, boolean atB) {
             if (only >= 0) {
-                if (paired || !source.singleSitePlates() || imported == null || imported.only(only) == null)
-                    return false;
-                syncToServer(FIRST_SINGLE + only, buf -> buf.writeLong(ticket));
+                if (imported == null || source.selection(imported, only, atB) == null) return false;
+                syncToServer((atB ? FIRST_B : FIRST_SINGLE) + only, buf -> buf.writeLong(ticket));
                 return true;
             }
             boolean custom = source != Source.ITEMS || choice != null;
