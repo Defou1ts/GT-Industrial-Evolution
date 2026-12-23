@@ -4177,6 +4177,56 @@ final class GatherRouteSmoke {
         }
     }
 
+    private void checkCoveredRefill(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plates, ItemStack wires,
+        PacketBuffer packet) {
+        // Each direction with and without a staged ingot. A withdrawal invalidates even a fully priced refill.
+        for (int lane = 0; lane < 2; lane++) {
+            for (int staged = 0; staged <= 1; staged++) {
+                ItemStack covered = lane == 0 ? GTUtility.copyAmount(3, wires) : plates.copy();
+                north.setInventorySlotContents(0, covered.copy());
+                chest.setInventorySlotContents(0, null);
+                chest.setInventorySlotContents(7, staged == 0 ? null : GTUtility.copyAmount(1, copper));
+                for (boolean stale : new boolean[] { true, false }) {
+                    owner.inventory.mainInventory[9] = GTUtility.copyAmount(4, copper);
+                    FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                    require(source.openingForTool() == null && source.canViewMaterials(owner), "single refill view");
+                    MaterialList list = source.materials();
+                    packet.clear();
+                    list.write(packet);
+                    MaterialList copy = MaterialList.read(packet, owner.dimension);
+                    require(
+                        copy != null && copy.deposit
+                            && copy.fromPreset
+                            && copy.shared()
+                            && copy.quantity(lane) == 2
+                            && copy.energy(1 - lane) == 0
+                            && copy.transferCount() == 2 - staged,
+                        "covered product costs nothing");
+                    if (stale) north.setInventorySlotContents(0, null);
+                    require(source.deposit(list) != stale && !source.deposit(list), "single recheck");
+                    int moved = stale ? 0 : 2 - staged;
+                    require(
+                        count(owner.inventory, copper) == 4 - moved && count(chest, copper) == staged + moved,
+                        "exact deficit only");
+                    if (stale) north.setInventorySlotContents(0, covered.copy());
+                }
+                FabricationPlan page = FabricationPair.bind(owner, pos, chest)
+                    .openingForTool();
+                require(
+                    page.supply.active == lane && page.supply.order(page)
+                        .inputs() == 2 && ItemStack.areItemStacksEqual(north.getStackInSlot(0), covered),
+                    "only uncovered machine");
+            }
+        }
+        chest.setInventorySlotContents(7, null);
+        inlet.setInventorySlotContents(0, GTUtility.copyAmount(3, wires));
+        FabricationPair covered = FabricationPair.bind(owner, pos, chest);
+        require(covered.openingForTool() == null && covered.materials() == null, "no deposit when both covered");
+        north.setInventorySlotContents(0, null);
+        inlet.setInventorySlotContents(0, null);
+        System.out.println("GTIE PASS: M1cf covered wire or plate, both funded, stale stock, exact refill and replay");
+    }
+
     // Same downstream request as the staged split below. Never spend a shared ingot twice.
     private void checkSharedPresetRefill(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plates,
         ItemStack wires, NBTTagCompound root) {
@@ -4185,6 +4235,7 @@ final class GatherRouteSmoke {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {
             for (int slot = 0; slot < bag.length; slot++) if (slot != owner.inventory.currentItem) bag[slot] = null;
+            checkCoveredRefill(pos, chest, copper, plates, wires, packet);
             for (int test = 0; test <= 10; test++) {
                 int staged = test == 7 ? 0 : test == 8 ? 1 : 2;
                 boolean stocked = test == 10;

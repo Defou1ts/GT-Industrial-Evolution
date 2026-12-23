@@ -153,6 +153,11 @@ final class MaterialList {
         return stock.missing(0) > 0 && stock.missing(1) > 0;
     }
 
+    // When both recipes use the same ingot, a covered product needs no second input slot.
+    boolean needsPresetFeed() {
+        return needsPair() || shared() && stock.oneMachine();
+    }
+
     boolean oneFeedLeft() {
         return !shared() && ((staged[0] == 0) != (staged[1] == 0));
     }
@@ -525,9 +530,10 @@ final class MaterialList {
                 if (!result.singleInletStack()) return null;
             }
             if (!result.readOffer(buf, mode & ~(ONE_FEED | PRESET))) return null;
-            if (result.fromPreset && (result.pickup != null || !result.needsPair() || result.transferCount() == 0))
+            if (result.fromPreset) {
+                if (result.pickup != null || !result.needsPresetFeed() || result.transferCount() == 0) return null;
+            } else if (partial && result.pickup == null && (!result.needsPair() || result.transferCount() == 0))
                 return null;
-            if (partial && result.pickup == null && (!result.needsPair() || result.transferCount() == 0)) return null;
             return buf.isReadable() ? null : result;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;

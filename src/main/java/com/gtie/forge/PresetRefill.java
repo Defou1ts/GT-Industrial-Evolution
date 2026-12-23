@@ -95,7 +95,7 @@ final class PresetRefill {
             stock.required[1] = cable.stackSize;
             if (stock.required[0] + stock.required[1] - stock.held[0] - stock.held[1] > 64) return null;
             MaterialList list = MaterialList.count(owner, sample.pos, stock, bend, wire);
-            if (!list.needsPair()) return null;
+            if (!list.needsPresetFeed()) return null;
             if (slot >= 0) {
                 if (!list.includeInlet(slot, inlet.getStackInSlot(slot))) return null;
                 if (!shared) {
