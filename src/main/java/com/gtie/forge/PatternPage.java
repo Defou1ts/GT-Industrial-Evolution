@@ -47,6 +47,9 @@ final class PatternPage {
         }
     }
 
+    // Keep the Bender layout. Bits 7 and 6 are outside the supported selector range (1–24).
+    private static final int PAIRED = 128, WIREMILL = 64;
+    final boolean wiremill, secondWiremill;
     final Row[] rows = new Row[3];
     final Pos pos;
     final int selector, blanks;
@@ -62,11 +65,14 @@ final class PatternPage {
         routes |= 1 << row;
     }
 
-    PatternPage(Pos pos, int selector, int blanks) {
-        this(pos, selector, blanks, null, 0, 0);
+    PatternPage(Pos pos, int selector, int blanks, boolean wiremill) {
+        this(pos, selector, blanks, wiremill, null, 0, 0, false);
     }
 
-    PatternPage(Pos pos, int selector, int blanks, Pos second, int secondSelector, int secondBlanks) {
+    PatternPage(Pos pos, int selector, int blanks, boolean wiremill, Pos second, int secondSelector, int secondBlanks,
+        boolean secondWiremill) {
+        this.wiremill = wiremill;
+        this.secondWiremill = secondWiremill;
         this.second = second;
         this.secondSelector = secondSelector;
         this.secondBlanks = secondBlanks;
@@ -82,11 +88,15 @@ final class PatternPage {
     }
 
     boolean samePrimary(PatternPage other) {
-        return other != null && pos.equals(other.pos) && selector == other.selector && blanks == other.blanks;
+        return other != null && pos.equals(other.pos)
+            && wiremill == other.wiremill
+            && selector == other.selector
+            && blanks == other.blanks;
     }
 
     boolean same(PatternPage other) {
         if (!samePrimary(other) || !java.util.Objects.equals(second, other.second)
+            || secondWiremill != other.secondWiremill
             || secondSelector != other.secondSelector
             || secondBlanks != other.secondBlanks
             || routes != other.routes) return false;
@@ -98,12 +108,12 @@ final class PatternPage {
         buf.writeInt(pos.x)
             .writeInt(pos.y)
             .writeInt(pos.z)
-            .writeByte(second == null ? selector : selector | 128)
+            .writeByte(selector | (second == null ? 0 : PAIRED) | (wiremill ? WIREMILL : 0))
             .writeByte(blanks);
         if (second != null) buf.writeInt(second.x)
             .writeInt(second.y)
             .writeInt(second.z)
-            .writeByte(secondSelector)
+            .writeByte(secondSelector | (secondWiremill ? WIREMILL : 0))
             .writeByte(secondBlanks)
             .writeByte(routes);
         for (Row row : rows) {
@@ -142,12 +152,23 @@ final class PatternPage {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int tag = buf.readUnsignedByte(), blanks = buf.readUnsignedByte();
             PatternPage page;
-            if ((tag & 128) == 0) page = new PatternPage(pos, tag, blanks);
+            boolean wiremill = (tag & WIREMILL) != 0;
+            int selector = tag & ~(PAIRED | WIREMILL);
+            if ((tag & PAIRED) == 0) page = new PatternPage(pos, selector, blanks, wiremill);
             else {
                 Pos second = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
                 if (Math.abs((long) second.x - pos.x) + Math.abs((long) second.y - pos.y)
                     + Math.abs((long) second.z - pos.z) != 1) return null;
-                page = new PatternPage(pos, tag & 127, blanks, second, buf.readUnsignedByte(), buf.readUnsignedByte());
+                int other = buf.readUnsignedByte();
+                page = new PatternPage(
+                    pos,
+                    selector,
+                    blanks,
+                    wiremill,
+                    second,
+                    other & ~WIREMILL,
+                    buf.readUnsignedByte(),
+                    (other & WIREMILL) != 0);
                 page.routes = buf.readUnsignedByte();
                 if (page.secondSelector < 1 || page.secondSelector > 24 || page.secondBlanks > 64 || page.routes > 7)
                     return null;

@@ -47,7 +47,7 @@ public final class ControllerSmoke {
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
     private LineMeterSmoke meter, twoCables;
-    private PatternSmoke patterns, pairedPatterns;
+    private PatternSmoke patterns, pairedPatterns, wirePatterns;
     private BathSmoke bath, primedBath;
     private FabricationSmoke pair;
     private SectionSmoke section;
@@ -119,6 +119,7 @@ public final class ControllerSmoke {
             orders = new MeOrderSmoke(world, x, y + 44, z);
             patterns = new PatternSmoke(world, x, y + 66, z, false);
             pairedPatterns = new PatternSmoke(world, x, y + 69, z, true);
+            wirePatterns = new PatternSmoke(world, x, y + 76, z, true, true);
         }
         if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("Forestry"))
             // Keep sky access clear of the GT and ME fixtures even when spawn is at the chunk center.
@@ -193,6 +194,7 @@ public final class ControllerSmoke {
         if (event.phase == TickEvent.Phase.END && patterns != null && patterns.tick()) patterns = null;
         if (event.phase == TickEvent.Phase.END && pairedPatterns != null && pairedPatterns.tick())
             pairedPatterns = null;
+        if (event.phase == TickEvent.Phase.END && wirePatterns != null && wirePatterns.tick()) wirePatterns = null;
         if (event.phase == TickEvent.Phase.END && bath != null && bath.tick()) bath = null;
         if (event.phase == TickEvent.Phase.END && primedBath != null && primedBath.tick()) primedBath = null;
         if (event.phase == TickEvent.Phase.END && pair != null && pair.tick()) pair = null;
@@ -217,6 +219,7 @@ public final class ControllerSmoke {
                 require(meter == null && twoCables == null, "E1 meter timeout");
                 require(patterns == null, "P1 timeout");
                 require(pairedPatterns == null, "P1b timeout");
+                require(wirePatterns == null, "P1c timeout");
                 require(bath == null, "F1 timeout");
                 require(primedBath == null, "F1b timeout");
                 require(pair == null, "M1a timeout");

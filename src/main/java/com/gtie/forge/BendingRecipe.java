@@ -1,6 +1,5 @@
 package com.gtie.forge;
 
-import static gregtech.api.recipe.RecipeMaps.benderRecipes;
 import static gregtech.api.util.GTRecipeConstants.COMPRESSION_TIER;
 import static gregtech.api.util.GTRecipeConstants.EXPLODE;
 import static gregtech.api.util.GTRecipeConstants.ON_FIRE;
@@ -38,10 +37,6 @@ final class BendingRecipe {
             && stack.stackSize > 0
             && stack.stackSize <= 64
             && stack.stackSize <= stack.getMaxStackSize();
-    }
-
-    static Row preview(BaseMetaTileEntity host, ForgeDirection face, ItemStack sample, int selector) {
-        return preview(host, face, sample, selector, benderRecipes, 128);
     }
 
     static Row preview(BaseMetaTileEntity host, ForgeDirection face, ItemStack sample, int selector, RecipeMap<?> map,

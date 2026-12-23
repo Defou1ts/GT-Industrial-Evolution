@@ -40,20 +40,26 @@ final class PatternSmoke {
     private final ToolSmoke.Tester player;
     private final ItemStack blank;
     private final IInventory storage, patterns;
+    private final boolean mixed;
     private int ticks;
 
     PatternSmoke(WorldServer world, int x, int y, int z, boolean pair) {
+        this(world, x, y, z, pair, false);
+    }
+
+    PatternSmoke(WorldServer world, int x, int y, int z, boolean pair, boolean mixed) {
+        this.mixed = mixed;
         x = (x & ~15) + 7;
         z = (z & ~15) + 7;
         pos = new Pos(world.provider.dimensionId, x, y, z);
         MeStockSmoke.place(world, x - 1, y, z);
-        player = new ToolSmoke.Tester(world, pair ? "P1b" : "P1");
+        player = new ToolSmoke.Tester(world, mixed ? "P1c" : pair ? "P1b" : "P1");
         player.setPosition(x + .5, y + 1, z + .5);
         ItemStack[] bar = player.inventory.mainInventory;
         bar[4] = bar[0];
         player.inventory.currentItem = 4;
         bar[0] = ingot(Materials.Steel);
-        bar[1] = ingot(Materials.Copper);
+        bar[1] = mixed ? wire(false) : ingot(Materials.Copper);
         bar[2] = bar[0].copy();
         iface = place(world, x, y, z);
         host = (BaseMetaTileEntity) world.getTileEntity(x + 1, y, z);
@@ -69,11 +75,12 @@ final class PatternSmoke {
     }
 
     private TileInterface place(WorldServer world, int x, int y, int z) {
-        ItemStack stack = ItemList.Machine_MV_Bender.get(1);
+        boolean mill = mixed && z != pos.z;
+        ItemStack stack = (mill ? ItemList.Machine_MV_Wiremill : ItemList.Machine_MV_Bender).get(1);
         require(
             world.isAirBlock(x + 1, y, z)
                 && ((ItemBlock) stack.getItem()).placeBlockAt(stack, player, world, x + 1, y, z, 1, .5F, .5F, .5F, 0),
-            "bender");
+            "place MV machine");
         BaseMetaTileEntity host = (BaseMetaTileEntity) world.getTileEntity(x + 1, y, z);
         MTEBasicMachine machine = (MTEBasicMachine) host.getMetaTileEntity();
         require(machine.setMainFacing(ForgeDirection.SOUTH), "main face");
@@ -108,6 +115,11 @@ final class PatternSmoke {
         return GTOreDictUnificator.get(OrePrefixes.ingot, material, 1);
     }
 
+    private static ItemStack wire(boolean fine) {
+        return GTOreDictUnificator
+            .get(fine ? OrePrefixes.wireFine : OrePrefixes.wireGt01, Materials.Copper, fine ? 4 : 1);
+    }
+
     private PatternUI.Offer offer() {
         PatternUI.Offer offer = BendingPatterns.bind(player, pos, iface);
         require(offer != null && offer.valid(player), "live grid and owner");
@@ -122,7 +134,13 @@ final class PatternSmoke {
         }
         if (ticks < 75) return false;
         if (second == null) verify(iface);
-        else verifyPair(iface, second);
+        else if (mixed) {
+            verifyMixed(iface, second);
+            verifyWireStock();
+            System.out
+                .println("GTIE PASS: P1c MV Bender + Wiremill, 1 copper wire to 4 fine, ME shortage 5 rounds to 8");
+            return true;
+        } else verifyPair(iface, second);
         ICraftingGrid crafting = iface.getGridNode(ForgeDirection.UNKNOWN)
             .getGrid()
             .getCache(ICraftingGrid.class);
@@ -148,6 +166,34 @@ final class PatternSmoke {
         return true;
     }
 
+    private void verifyWireStock() {
+        Pos site = new Pos(pos.dimension, pos.x - 1, pos.y, pos.z);
+        player.inventory.mainInventory[3] = wire(true);
+        StockUI.Opening view = new StockUI.Opening(
+            player,
+            site,
+            player.worldObj.getTileEntity(site.x, site.y, site.z),
+            1);
+        require(view.edit(view.revision, 3, 5), "fine wire target");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            view.write(buf);
+            require(buf.readableBytes() == 62 && buf.readLong() == view.revision, "ME wire quote");
+            buf.skipBytes(12);
+            require(buf.readUnsignedByte() == 1 && !buf.readBoolean(), "one target without CPU");
+            buf.skipBytes(13);
+            StockPlan plan = new StockPlan(buf.readLong(), buf.readLong(), buf.readLong());
+            require(
+                plan.held == 0 && plan.incoming == 0 && plan.batch == 4 && plan.rounded(5) == 8,
+                "published wire yield");
+        } finally {
+            buf.release();
+        }
+        PatternUI.Offer again = offer();
+        again.preview();
+        require(again.pairedPreview().rows[1].state == State.CONFLICT, "duplicate after publication");
+    }
+
     private PatternUI.Offer paired() {
         PatternUI.Offer offer = offer();
         require(
@@ -166,6 +212,27 @@ final class PatternSmoke {
             site.getInventoryByName("storage")
                 .setInventorySlotContents(0, blank.copy());
         }
+        if (mixed) {
+            Pos site = new Pos(pos.dimension, pos.x, pos.y, pos.z + 1);
+            PatternUI.Offer solo = BendingPatterns.bind(player, site, second);
+            PatternPage wire = solo.preview();
+            require(wire.wiremill && wire.second == null && wire.selector == 1, "solo Wiremill");
+            // A single ingot can also become wire. Isolate the desired sample for a solo review.
+            ItemStack steel = player.inventory.mainInventory[0];
+            player.inventory.mainInventory[0] = player.inventory.mainInventory[2] = null;
+            wire = solo.preview();
+            require(
+                wire.count() == 1 && wire.rows[1].state == State.READY
+                    && ItemStack.areItemStacksEqual(wire.rows[1].input, wire(false))
+                    && ItemStack.areItemStacksEqual(wire.rows[1].output, wire(true)),
+                "solo exact wire");
+            checkWindow(solo, wire, second, 1);
+            player.inventory.mainInventory[1] = null;
+            player.inventory.mainInventory[0] = steel;
+            player.inventory.mainInventory[2] = steel.copy();
+            require(solo.confirm(wire) == 0, "changed samples");
+            player.inventory.mainInventory[1] = wire(false);
+        }
         PatternUI.Offer stale = paired();
         PatternPage page = stale.pairedPreview();
         require(
@@ -175,6 +242,7 @@ final class PatternSmoke {
                 && page.rows[0].slot == 0
                 && page.rows[1].slot == 0,
             "split and local conflict");
+        require(!page.wiremill && page.secondWiremill == mixed, "destination types");
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             page.write(buf);
@@ -192,6 +260,20 @@ final class PatternSmoke {
         }
         other.setInventorySlotContents(0, null);
         require(stale.confirm(page) == 0, "stale B blank");
+        if (mixed) {
+            ItemStack two = blank.copy();
+            two.stackSize = 2;
+            storage.setInventorySlotContents(0, two);
+            PatternUI.Offer blocked = offer();
+            blocked.preview();
+            PatternPage current = blocked.pairedPreview();
+            require(
+                current.count() == 1 && current.toSecond(1)
+                    && current.rows[1].state == State.MISSING
+                    && ItemStack.areItemStacksEqual(current.rows[1].output, wire(true)),
+                "no silent fallback to Bender");
+            storage.setInventorySlotContents(0, blank.copy());
+        }
         other.setInventorySlotContents(0, blank.copy());
         BaseMetaTileEntity b = (BaseMetaTileEntity) player.worldObj.getTileEntity(pos.x + 1, pos.y, pos.z + 1);
         PatternUI.Offer revoked = paired();
@@ -215,10 +297,17 @@ final class PatternSmoke {
             "no partial stale writes");
         PatternUI.Offer install = paired();
         require(install.confirm(page) == 2 && install.confirm(page) == 0, "paired commit once");
-        verifyPair(iface, second);
+        if (mixed) {
+            verifyMixed(iface, second);
+            require(
+                ItemStack.areItemStacksEqual(player.inventory.mainInventory[1], wire(false))
+                    && BendingRecipe.selector((MTEBasicMachine) b.getMetaTileEntity()) == 1
+                    && b.getStoredEU() == 0,
+                "sample, circuit and charge unchanged");
+        } else verifyPair(iface, second);
         PatternUI.Offer again = offer();
         require(
-            again.preview().rows[1].state == State.CONFLICT && again.pairedPreview()
+            (mixed ? again.preview() != null : again.preview().rows[1].state == State.CONFLICT) && again.pairedPreview()
                 .count() == 0,
             "both physical inventories before grid refresh");
     }
@@ -250,7 +339,7 @@ final class PatternSmoke {
                 && page.rows[0].ticks == 28
                 && page.rows[0].rate == 96,
             "quote");
-        checkWindow(first, page);
+        checkWindow(first, page, iface, 3);
         player.inventory.mainInventory[1] = null;
         require(first.confirm(page) == 0, "changed sample");
         player.inventory.mainInventory[1] = ingot(Materials.Copper);
@@ -288,7 +377,7 @@ final class PatternSmoke {
         interrupted(true);
     }
 
-    private void checkWindow(PatternUI.Offer offer, PatternPage page) {
+    private void checkWindow(PatternUI.Offer offer, PatternPage page, TileInterface site, int blanks) {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             page.write(buf);
@@ -308,7 +397,11 @@ final class PatternSmoke {
             buf.writeLong(76);
             sync.readOnServer(1, buf);
             sync.detectAndSendChanges(false);
-            require(storage.getStackInSlot(0).stackSize == 3 && patterns.getStackInSlot(0) == null, "stale revision");
+            require(
+                site.getInventoryByName("storage")
+                    .getStackInSlot(0).stackSize == blanks && site.getInventoryByName("patterns")
+                        .getStackInSlot(0) == null,
+                "stale revision");
         } finally {
             buf.release();
         }
@@ -360,7 +453,22 @@ final class PatternSmoke {
         verifyContents(b, 1, 1);
     }
 
+    static void verifyMixed(TileInterface a, TileInterface b) {
+        require(
+            a.getInventoryByName("storage")
+                .getStackInSlot(0) == null
+                && b.getInventoryByName("storage")
+                    .getStackInSlot(0) == null,
+            "mixed blanks");
+        verifyContents(a, 0, 1);
+        verifyContents(b, 1, 1, true);
+    }
+
     private static void verifyContents(TileInterface iface, int first, int count) {
+        verifyContents(iface, first, count, false);
+    }
+
+    private static void verifyContents(TileInterface iface, int first, int count, boolean mill) {
         IInventory patterns = iface.getInventoryByName("patterns");
         for (int i = 0; i < patterns.getSizeInventory(); i++) {
             ItemStack encoded = patterns.getStackInSlot(i);
@@ -379,10 +487,12 @@ final class PatternSmoke {
                     && !details.canSubstitute()
                     && details.getCondensedAEInputs().length == 1
                     && details.getCondensedAEOutputs().length == 1
-                    && ItemStack.areItemStacksEqual(details.getCondensedInputs()[0].getItemStack(), ingot(metal))
+                    && ItemStack.areItemStacksEqual(
+                        details.getCondensedInputs()[0].getItemStack(),
+                        mill ? wire(false) : ingot(metal))
                     && ItemStack.areItemStacksEqual(
                         details.getCondensedOutputs()[0].getItemStack(),
-                        GTOreDictUnificator.get(OrePrefixes.plate, metal, 1)),
+                        mill ? wire(true) : GTOreDictUnificator.get(OrePrefixes.plate, metal, 1)),
                 "exact IO " + i);
         }
     }

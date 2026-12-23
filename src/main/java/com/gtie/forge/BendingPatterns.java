@@ -1,5 +1,8 @@
 package com.gtie.forge;
 
+import static gregtech.api.recipe.RecipeMaps.benderRecipes;
+import static gregtech.api.recipe.RecipeMaps.wiremillRecipes;
+
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -54,6 +57,7 @@ final class BendingPatterns implements PatternUI.Offer {
     private final IGrid grid;
     private final BaseMetaTileEntity host;
     private final MTEBasicMachine machine;
+    private final boolean wiremill;
     private final IInventory patterns, storage;
     private final ItemStack blank;
     private boolean spent;
@@ -90,8 +94,10 @@ final class BendingPatterns implements PatternUI.Offer {
         TileEntity neighbor = access(player, target);
         if (!(neighbor instanceof BaseMetaTileEntity)) return null;
         BaseMetaTileEntity host = (BaseMetaTileEntity) neighbor;
-        if (host.getMetaTileID() != MetaTileEntityIDs.BENDING_MACHINE_MV.ID
-            || !(host.getMetaTileEntity() instanceof MTEBasicMachine)) return null;
+        if (!(host.getMetaTileEntity() instanceof MTEBasicMachine)
+            || host.getMetaTileID() != MetaTileEntityIDs.BENDING_MACHINE_MV.ID
+                && host.getMetaTileID() != MetaTileEntityIDs.WIREMILL_MV.ID)
+            return null;
         return new BendingPatterns(player, pos, iface, target, host, face);
     }
 
@@ -104,6 +110,7 @@ final class BendingPatterns implements PatternUI.Offer {
         this.host = host;
         direction = face;
         machine = (MTEBasicMachine) host.getMetaTileEntity();
+        wiremill = host.getMetaTileID() == MetaTileEntityIDs.WIREMILL_MV.ID;
         toolSlot = actor.inventory.currentItem;
         started = actor.worldObj.getTotalWorldTime();
         node = iface.getGridNode(ForgeDirection.UNKNOWN);
@@ -143,7 +150,9 @@ final class BendingPatterns implements PatternUI.Offer {
             || host.isDead()
             || host.getMetaTileEntity() != machine
             || machine.getBaseMetaTileEntity() != host
-            || host.getMetaTileID() != MetaTileEntityIDs.BENDING_MACHINE_MV.ID
+            || host.getMetaTileID()
+                != (wiremill ? MetaTileEntityIDs.WIREMILL_MV.ID : MetaTileEntityIDs.BENDING_MACHINE_MV.ID)
+            || machine.getRecipeMap() != (wiremill ? wiremillRecipes : benderRecipes)
             || !iface.getTargets()
                 .equals(EnumSet.of(direction))
             || grid == null
@@ -244,7 +253,13 @@ final class BendingPatterns implements PatternUI.Offer {
         }
 
         Row price(int i, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
-            Row row = BendingRecipe.preview(host, direction.getOpposite(), actor.inventory.getStackInSlot(i), selector);
+            Row row = BendingRecipe.preview(
+                host,
+                direction.getOpposite(),
+                actor.inventory.getStackInSlot(i),
+                selector,
+                machine.getRecipeMap(),
+                128);
             if (row.output == null) return row;
             IAEItemStack key = AEApi.instance()
                 .storage()
@@ -275,13 +290,23 @@ final class BendingPatterns implements PatternUI.Offer {
             if (adjacent == null && paired) return null;
             if (adjacent != null) outputs.addAll(adjacent);
         }
-        PatternPage page = paired ? new PatternPage(pos, a.selector, a.available, partner.pos, b.selector, b.available)
-            : new PatternPage(pos, a.selector, a.available);
+        PatternPage page = paired
+            ? new PatternPage(
+                pos,
+                a.selector,
+                a.available,
+                wiremill,
+                partner.pos,
+                b.selector,
+                b.available,
+                partner.wiremill)
+            : new PatternPage(pos, a.selector, a.available, wiremill);
         // Alternate destinations in hotbar order. Only a READY row reserves a slot and blank.
         for (int i = start; i < page.rows.length; i++) {
             boolean useB = paired && i % 2 == 1;
             Row row = (useB ? b : a).price(i, published, outputs);
-            if (paired && row.state != State.READY && row.state != State.EMPTY) {
+            // In a mixed pair a fallback can turn the same copper wire into a spring instead of fine wire.
+            if (paired && wiremill == partner.wiremill && row.state != State.READY && row.state != State.EMPTY) {
                 Row alternate = (useB ? a : b).price(i, published, outputs);
                 if (alternate.state == State.READY || row.state == State.UNSUPPORTED && alternate.output != null) {
                     row = alternate;

@@ -17,7 +17,7 @@ import io.netty.buffer.Unpooled;
 public final class PatternPageTest {
 
     private static PatternPage page(int x, int selector, int blanks) {
-        PatternPage page = new PatternPage(new Pos(0, x, 70, -4), selector, blanks);
+        PatternPage page = new PatternPage(new Pos(0, x, 70, -4), selector, blanks, false);
         for (int i = 0; i < page.rows.length; i++) page.rows[i] = new Row(null, null, 0, 0, State.EMPTY, -1);
         return page;
     }
@@ -36,7 +36,7 @@ public final class PatternPageTest {
 
     @Test
     public void pairedReviewBindsBothSitesAndRejectsTruncationAndInvalidRoutes() {
-        PatternPage a = new PatternPage(new Pos(0, 8, 70, -4), 1, 4, new Pos(0, 8, 70, -3), 24, 64);
+        PatternPage a = new PatternPage(new Pos(0, 8, 70, -4), 1, 4, false, new Pos(0, 8, 70, -3), 24, 64, false);
         for (int i = 0; i < 3; i++) a.rows[i] = new Row(null, null, 0, 0, State.EMPTY, -1);
         assertFalse(a.same(page(8, 1, 4)));
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
@@ -56,6 +56,32 @@ public final class PatternPageTest {
                 a.write(buf);
                 buf.setByte(offset, 99);
                 assertNull(PatternPage.read(buf, 0));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    public void machineIdentityBelongsToEachQuotedInterface() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            PatternPage single = page(8, 1, 4);
+            for (boolean second : new boolean[] { true, false }) {
+                PatternPage mixed = new PatternPage(single.pos, 1, 4, true, new Pos(0, 8, 70, -3), 24, 64, second);
+                System.arraycopy(single.rows, 0, mixed.rows, 0, 3);
+                buf.clear();
+                mixed.write(buf);
+                assertTrue(mixed.same(PatternPage.read(buf, 0)));
+                assertFalse(single.samePrimary(mixed));
+                buf.readerIndex(0);
+                buf.setByte(26, second ? 24 : 64 | 24);
+                assertFalse(mixed.same(PatternPage.read(buf, 0)));
+                for (int tag : new int[] { 64, 89, 129, 193 }) {
+                    buf.readerIndex(0);
+                    buf.setByte(26, tag);
+                    assertNull(PatternPage.read(buf, 0));
+                }
             }
         } finally {
             buf.release();

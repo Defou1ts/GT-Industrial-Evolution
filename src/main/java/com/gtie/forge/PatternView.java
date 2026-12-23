@@ -100,11 +100,12 @@ final class PatternView extends Widget<PatternView> {
                     .toLowerCase(Locale.ROOT));
     }
 
-    private static void site(String id, Pos pos, int selector, int blanks, int y, boolean active) {
+    private static void site(String id, Pos pos, boolean wiremill, int selector, int blanks, int y, boolean active) {
         text(id, 10, y, active ? ACTION : MUTED);
-        text(pos.x + "  " + pos.y + "  " + pos.z, 25, y, active ? TEXT : MUTED);
-        text("#" + selector, 166, y, active ? INCOMING : MUTED);
-        alignRight(fit(tr("stock", blanks), 103), 298, y, !active ? MUTED : blanks == 0 ? WARN : TEXT);
+        text(fit(tr(wiremill ? "wiremill" : "bender"), 60), 22, y, active ? TEXT : MUTED);
+        text("#" + selector, 86, y, active ? INCOMING : MUTED);
+        text(pos.x + " " + pos.y + " " + pos.z, 110, y, active ? TEXT : MUTED);
+        alignRight(fit(tr("stock", blanks), 56), 298, y, !active ? MUTED : blanks == 0 ? WARN : TEXT);
     }
 
     @Override
@@ -117,9 +118,10 @@ final class PatternView extends Widget<PatternView> {
         text(fit(tr("heading"), 219), 8, 7, TEXT);
         alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
         drawRect(8, 21, 292, 1, RULE);
-        site("A", page.pos, page.selector, page.blanks, 26, true);
+        site("A", page.pos, page.wiremill, page.selector, page.blanks, 26, true);
         PatternPage pair = display.pair;
-        if (pair != null) site("B", pair.second, pair.secondSelector, pair.secondBlanks, 41, page == pair);
+        if (pair != null)
+            site("B", pair.second, pair.secondWiremill, pair.secondSelector, pair.secondBlanks, 41, page == pair);
         else text(fit(tr("blanks", page.blanks), 289), 10, 41, MUTED);
         for (int i = 0; i < page.rows.length; i++) {
             Row row = page.rows[i];
@@ -139,6 +141,7 @@ final class PatternView extends Widget<PatternView> {
             text(page.toSecond(i) ? "B" : "A", 207, y + 7, ACTION);
             text(fit(status(row), 89), 207, y + 21, tone);
         }
-        text(fit(tr("help"), 292), 8, 181, MUTED);
+        boolean mixed = page.second != null && page.wiremill != page.secondWiremill;
+        text(fit(tr(mixed ? "mixed" : "help"), 292), 8, 181, MUTED);
     }
 }
