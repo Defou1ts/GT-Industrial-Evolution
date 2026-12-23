@@ -136,6 +136,16 @@ Keep the Configuration Tool selected. Open the GT Bender or Wiremill recipe in N
 
 The choice is consumed on requesting a review. The client supplies an untrusted search key containing the machine type, selector and exact item identities and counts. A fresh server quote has its own confirmation ticket. Server checks run again on installation. The hotbar and adjoining machine are excluded from this review. Only plain single-input, single-output deterministic recipes with one reusable circuit qualify. [Checks](qa.md#d00-p1d-nei-recipes)
 
+### Discovering plates from ME stock
+
+Use a powered full ME Interface pointing into an owned MV Bender on program 1. Check that the input side accepts ingots. Leave the interface without a Crafting Card and configure its first stock slot for up to three blank patterns. Supply that many in ME and wait for them to arrive locally.
+
+1. Leave the ingots in ME. With the Configuration Tool selected, sneak-right-click the interface and select **ME plates**. A is always the clicked interface. This review ignores hotbar samples, staged NEI choices and new placements on B.
+2. Check the input, output, EU and destination slot on each row. The server looks up physical stock in GT material ID order. It skips outputs already advertised in ME or found in the local pattern slots. It proposes up to three new recipes. A missing blank or slot blocks the affected row.
+3. Close to cancel or use **Encode and install** once for all ready rows. Each installed pattern costs one local blank. If the eligible list changes before acceptance, reopen and review it. After a partial result check the slots first. Reopen to find the next group.
+
+Only canonical GT ingots with a deterministic one-to-one plate recipe on this machine qualify. Craftable-only entries, fluids and tagged stacks do not supply an ingot. Discovery and installation leave ingots in ME. Manufacturing still needs a separate confirmed order. [Measured checks](qa.md#d00-p1e-plates-from-me-stock)
+
 ## D00 experimental fluid batches
 
 Use the [Configuration Tool](#content-001a) for one local Chemical Bath recipe. No controller or ME order is required. The GTNH Core 2.9.99 assembler recipe for Super Tank I takes four LV circuits, two aluminium plates, one MV electric pump, one pulsating iron plate and one Hermetic Casing I at 30 EU/t for 100 ticks. This setup needs MV components.
