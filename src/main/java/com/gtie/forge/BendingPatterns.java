@@ -21,6 +21,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.Row;
 import com.gtie.forge.PatternPage.State;
 import com.gtie.forge.PatternUI.Source;
+import com.gtie.forge.PatternUI.WatchMode;
 
 import appeng.api.AEApi;
 import appeng.api.config.SecurityPermissions;
@@ -62,6 +63,9 @@ final class BendingPatterns implements PatternUI.Offer {
     private final ItemStack blank;
     private boolean spent;
     private StockTargets reviewedTargets;
+    private PlateWatch watch;
+    private PatternPage unseen;
+    private boolean recent;
     private BendingPatterns partner;
     private boolean searched;
 
@@ -278,8 +282,47 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
+    public WatchMode watchMode(PatternPage primary) {
+        if (!primary.canFindPlates()) return WatchMode.HIDDEN;
+        try {
+            if (!valid(actor)) return WatchMode.HIDDEN;
+            watch = PlateWatch.open(actor, node, pos, direction.ordinal());
+            if (watch == null) return WatchMode.HIDDEN;
+            if (!watch.active) return watch.replacing() ? WatchMode.REPLACE : WatchMode.OFF;
+            unseen = quote(false, 0, null, Source.WATCHED);
+            if (!primary.sameSites(unseen)) return WatchMode.HIDDEN;
+            recent = unseen.rows[0].state == State.EMPTY;
+            return recent ? WatchMode.RECENT : WatchMode.NEW;
+        } catch (RuntimeException unavailable) {
+            // An unavailable index must not block normal pattern work.
+            watch = null;
+            return WatchMode.HIDDEN;
+        }
+    }
+
+    @Override
+    public boolean toggleWatch(PatternPage shown) {
+        try {
+            if (watch == null || !valid(actor) || !shown.same(quote(false, 0, null, Source.INGOTS))) return false;
+            return watch.save(actor, node, watch.active ? null : shown);
+        } catch (RuntimeException unavailable) {
+            return false;
+        } finally {
+            spent = true;
+        }
+    }
+
+    @Override
     public PatternPage previewPlates(Source source) {
         if (source == Source.ITEMS) return null;
+        if (source == Source.WATCHED) {
+            if (unseen == null) return null;
+            PatternPage fresh = quote(false, 0, null, source);
+            if (!unseen.sameSites(fresh)) return null;
+            if (!recent && (!unseen.same(fresh) || !watch.save(actor, node, fresh))) return null;
+            unseen = null;
+            return fresh;
+        }
         if (source == Source.TARGETS || source == Source.PAIRED_TARGETS) {
             reviewedTargets = StockTargets.read(actor);
             if (reviewedTargets == null) return null;
@@ -328,7 +371,10 @@ final class BendingPatterns implements PatternUI.Offer {
                 if (reviewedTargets == null || !reviewedTargets.same(StockTargets.read(actor))) return null;
                 goals = reviewedTargets;
             }
-            return PlateStock.fill(page, start, grid, goals, (index, ingot, plate, missing) -> {
+            PlateWatch filter = source == Source.WATCHED ? watch : null;
+            if (source == Source.WATCHED && (filter == null || !filter.active || !filter.current(actor, node)))
+                return null;
+            return PlateStock.fill(page, start, grid, goals, filter, recent, (index, ingot, plate, missing) -> {
                 // Prefer A in saved order. Only an explicit paired review may plan overflow on B.
                 Row first = a.plate(ingot, plate, missing, matches, source == Source.INGOTS);
                 if (!paired || first != null && first.state != State.FULL && first.state != State.MISSING) return first;

@@ -17,6 +17,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.State;
 import com.gtie.forge.PatternUI.Source;
+import com.gtie.forge.PatternUI.WatchMode;
 
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
@@ -478,6 +479,67 @@ final class PatternSmoke {
         return GTOreDictUnificator.get(OrePrefixes.plate, material, 1);
     }
 
+    private void exerciseWatch(TileEntity drive, ItemStack blanks) {
+        PatternUI.Offer enable = offer();
+        require(enable.watchMode(enable.preview()) == WatchMode.OFF, "opt in only");
+        PatternPage first = enable.previewPlates(Source.INGOTS);
+        require(first.count() == 3 && enable.toggleWatch(first) && !enable.toggleWatch(first), "remember once");
+        PatternUI.Offer quiet = offer();
+        require(quiet.watchMode(quiet.preview()) == WatchMode.RECENT, "unchanged three");
+        MeStockSmoke.put(player, drive, ingot(Materials.Silver), 1);
+        PatternUI.Offer denied = offer();
+        require(denied.watchMode(denied.preview()) == WatchMode.NEW, "fourth material discovered");
+        player.capabilities.allowEdit = false;
+        require(denied.previewPlates(Source.WATCHED) == null, "do not mark on lost rights");
+        player.capabilities.allowEdit = true;
+        NBTTagCompound persisted = player.getEntityData()
+            .getCompoundTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound saved = persisted.getCompoundTag(PlateWatch.KEY);
+        long grid = saved.getLong("grid");
+        saved.setLong("grid", grid + 1);
+        PatternUI.Offer other = offer();
+        require(
+            other.watchMode(other.preview()) == WatchMode.REPLACE && other.previewPlates(Source.WATCHED) == null,
+            "another network cannot read history");
+        saved.setLong("grid", grid);
+        saved.setInteger("version", 2);
+        PatternUI.Offer invalid = offer();
+        require(
+            invalid.watchMode(invalid.preview()) == WatchMode.HIDDEN && !invalid.toggleWatch(first)
+                && saved.getInteger("version") == 2,
+            "preserve future watch");
+        saved.setInteger("version", 1);
+        PatternUI.Offer fresh = offer();
+        require(fresh.watchMode(fresh.preview()) == WatchMode.NEW, "unread after denied");
+        PatternPage proposal = fresh.previewPlates(Source.WATCHED);
+        require(
+            proposal.count() == 1 && proposal.rows[0].slot == 6
+                && StockTargets.matches(plate(Materials.Silver), proposal.rows[0].output)
+                && fresh.previewPlates(Source.WATCHED) == null,
+            "only the fourth, once");
+        PatternUI.Offer recent = offer();
+        require(
+            recent.watchMode(recent.preview()) == WatchMode.RECENT
+                && proposal.same(recent.previewPlates(Source.WATCHED)),
+            "review without another prompt");
+        int circuit = ((MTEBasicMachine) host.getMetaTileEntity()).getCircuitSlot();
+        host.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(2));
+        require(fresh.confirm(proposal, null, Source.WATCHED) == 0, "changed program");
+        host.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(1));
+        PatternUI.Offer disable = offer();
+        require(
+            disable.watchMode(disable.preview()) == WatchMode.RECENT
+                && disable.toggleWatch(disable.previewPlates(Source.INGOTS))
+                && !persisted.hasKey(PlateWatch.KEY)
+                && recent.confirm(proposal, null, Source.WATCHED) == 0,
+            "revoke review on stop");
+        require(
+            ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blanks) && patterns.getStackInSlot(6) == null,
+            "no auto-installation");
+        System.out
+            .println("GTIE PASS: P1i fourth material once, recent, access, grid, future data, program, stop, no debit");
+    }
+
     private void exerciseTargets() {
         TileEntity drive = host.getWorldObj()
             .getTileEntity(pos.x - 1, pos.y, pos.z);
@@ -496,8 +558,9 @@ final class PatternSmoke {
                 && unavailable.rows[1].state == State.NO_INGOT
                 && unavailable.rows[2].state == State.EMPTY,
             "existing, missing and non-plate targets");
-        for (Materials material : new Materials[] { Materials.Aluminium, Materials.Nickel, Materials.Zinc,
-            Materials.Silver }) MeStockSmoke.put(player, drive, ingot(material), 1);
+        for (Materials material : new Materials[] { Materials.Aluminium, Materials.Nickel, Materials.Zinc })
+            MeStockSmoke.put(player, drive, ingot(material), 1);
+        exerciseWatch(drive, blanks);
         PatternPage first = offer().previewPlates(Source.INGOTS);
         require(first.count() == 3, "three unrelated plates before silver");
         for (PatternPage.Row row : first.rows)

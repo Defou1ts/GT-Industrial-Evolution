@@ -84,6 +84,8 @@ final class PatternPage {
     private static final int PAIRED = 128, WIREMILL = 64;
     final boolean wiremill, secondWiremill;
     final Row[] rows = new Row[3];
+    // GT material table positions for the server's discovery index. Never supplied by a client.
+    final int[] materials = { -1, -1, -1 };
     final Pos pos;
     final int selector, blanks;
     final Pos second;

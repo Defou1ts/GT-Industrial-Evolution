@@ -4,6 +4,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
 
 import org.junit.Test;
@@ -20,6 +21,33 @@ public final class PatternPageTest {
         PatternPage page = new PatternPage(new Pos(0, x, 70, -4), selector, blanks, false);
         for (int i = 0; i < page.rows.length; i++) page.rows[i] = new Row(null, null, 0, 0, State.EMPTY, -1);
         return page;
+    }
+
+    @Test
+    public void watchHistoryStaysOnTheSameGridAndInputFace() {
+        NBTTagCompound saved = new NBTTagCompound();
+        int[] site = { 0, 8, 70, -4, 5 };
+        saved.setInteger("version", 1);
+        saved.setLong("grid", 17);
+        saved.setIntArray("site", site);
+        saved.setIntArray("seen", new int[] { 0, 9, 13, 15 });
+        saved.setIntArray("last", new int[] { 15 });
+        PlateWatch watch = PlateWatch.decode(17, site, saved, 16);
+        assertTrue(watch.active && watch.accepts(3, false) && watch.accepts(15, true));
+        assertFalse(watch.accepts(15, false) || watch.accepts(0, false) || watch.accepts(13, true));
+        PlateWatch moved = PlateWatch.decode(18, site, saved, 16);
+        assertTrue(moved.replacing());
+        assertFalse(moved.accepts(15, true) || moved.accepts(3, false));
+        assertFalse(PlateWatch.decode(17, new int[] { 0, 8, 70, -4, 4 }, saved, 16).active);
+        assertFalse(PlateWatch.decode(17, new int[] { 1, 8, 70, -4, 5 }, saved, 16).active);
+        assertNull(PlateWatch.decode(17, site, saved, 15));
+        saved.setIntArray("last", new int[] { 11 });
+        assertNull(PlateWatch.decode(17, site, saved, 16));
+        saved.setIntArray("last", new int[] { 15, 15 });
+        assertNull(PlateWatch.decode(17, site, saved, 16));
+        saved.setIntArray("last", new int[0]);
+        saved.setInteger("version", 2);
+        assertNull(PlateWatch.decode(17, site, saved, 16));
     }
 
     @Test

@@ -41,7 +41,8 @@ final class PlateStock {
         Row quote(int index, ItemStack ingot, ItemStack plate, boolean missing);
     }
 
-    static PatternPage fill(PatternPage page, int start, IGrid grid, StockTargets goals, Placement placement) {
+    static PatternPage fill(PatternPage page, int start, IGrid grid, StockTargets goals, PlateWatch watch,
+        boolean recent, Placement placement) {
         if (!page.canFindPlates() && !(goals != null && page.canPairGoals())) return null;
         IStorageGrid storage = grid.getCache(IStorageGrid.class);
         if (storage == null) return null;
@@ -51,7 +52,10 @@ final class PlateStock {
         // Target rows stay in saved order, including blocked and already installed plates. A paid
         // prefix is visible on the next pass. Unfiltered discovery instead skips that prefix.
         int next = goals == null ? start : 0;
-        for (Materials material : goals == null ? GregTechAPI.sGeneratedMaterials : selected(goals)) {
+        Materials[] candidates = goals == null ? GregTechAPI.sGeneratedMaterials : selected(goals);
+        for (int id = 0; id < candidates.length; id++) {
+            if (watch != null && !watch.accepts(id, recent)) continue;
+            Materials material = candidates[id];
             if (material == null) continue;
             ItemStack ingot = GTOreDictUnificator.get(OrePrefixes.ingot, material, 1);
             if (!BendingRecipe.plain(ingot)) continue;
@@ -68,6 +72,7 @@ final class PlateStock {
             if (!BendingRecipe.plain(plate)) continue;
             Row quoted = placement.quote(next, ingot, plate, missing);
             if (quoted == null || goals == null && quoted.state == State.CONFLICT) continue;
+            if (goals == null) page.materials[next] = id;
             page.rows[next++] = quoted;
             if (next == page.rows.length) break;
         }

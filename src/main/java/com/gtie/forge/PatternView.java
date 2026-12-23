@@ -20,6 +20,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.Row;
 import com.gtie.forge.PatternPage.State;
 import com.gtie.forge.PatternUI.Source;
+import com.gtie.forge.PatternUI.WatchMode;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -94,7 +95,7 @@ final class PatternView extends Widget<PatternView> {
                 button(
                     () -> fit(tr("plates"), 73),
                     () -> !view.sent && !view.requested,
-                    () -> !view.ready(),
+                    () -> !view.ready() && display.watch != WatchMode.NEW,
                     () -> view.review(Source.INGOTS)).pos(both ? 8 : 82, 2)
                         .size(80, 18)
                         .setEnabledIf(w -> !view.requested));
@@ -115,6 +116,26 @@ final class PatternView extends Widget<PatternView> {
                         .size(70, 18)
                         .setEnabledIf(w -> !view.requested));
         }
+        if (display.watch.active()) panel.child(
+            button(
+                () -> fit(tr(display.watch == WatchMode.NEW ? "unseen" : "recent"), 94),
+                () -> !view.sent && !view.requested,
+                () -> display.watch == WatchMode.NEW && !view.ready(),
+                () -> view.review(Source.WATCHED)).pos(198, 177)
+                    .size(102, 18)
+                    .setEnabledIf(w -> !view.requested));
+        if (display.watch != WatchMode.HIDDEN) panel.child(
+            button(
+                () -> fit(
+                    tr(
+                        display.watch.active() ? "stop_watch"
+                            : display.watch == WatchMode.REPLACE ? "move_watch" : "start_watch"),
+                    116),
+                () -> !view.sent && sync.result() != null,
+                () -> false,
+                () -> view.sent = sync.toggleWatch()).pos(151, 2)
+                    .size(124, 18)
+                    .setEnabledIf(w -> view.source == Source.INGOTS && sync.result() != null));
         if (view.candidate != null)
             panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
                 view.requested = true;
@@ -212,10 +233,13 @@ final class PatternView extends Widget<PatternView> {
             text(fit(tr("stale"), 265), 8, 8, WARN);
             return;
         }
+        boolean discovery = source == Source.INGOTS && display.watch != WatchMode.HIDDEN;
+        boolean tracked = source == Source.WATCHED;
         boolean paired = source == Source.PAIRED_TARGETS;
         boolean goals = source == Source.TARGETS || paired;
         boolean plates = source != Source.ITEMS;
         String title = paired ? "pair_review" : goals ? "target_review" : "plate_review";
+        if (tracked) title = display.watch == WatchMode.NEW ? "unseen" : "recent";
         if (requested) {
             if (sync.result() == null) {
                 text(plates ? tr(title) : "NEI → A", 10, 7, ACTION);
@@ -258,6 +282,8 @@ final class PatternView extends Widget<PatternView> {
         }
         if (!requested && display.page.canFindPlates()) {
             if (!pairedGoalsAvailable()) text(fit(tr("plate_title"), 70), 8, 7, TEXT);
+        } else if (discovery) {
+            text(fit(tr("plates"), 136), 8, 7, TEXT);
         } else if (paired) {
             int right = 0;
             for (int i = 0; i < page.rows.length; i++)
@@ -268,7 +294,7 @@ final class PatternView extends Widget<PatternView> {
             8,
             7,
             TEXT);
-        if (requested || candidate == null || !display.page.canFindPlates())
+        if (!discovery && (requested || candidate == null || !display.page.canFindPlates()))
             alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
         drawRect(8, 21, 292, 1, RULE);
         site("A", page.pos, page.wiremill, page.selector, page.blanks, 26, true);
@@ -279,8 +305,9 @@ final class PatternView extends Widget<PatternView> {
         else text(fit(tr("blanks", page.blanks), 289), 10, 41, MUTED);
         if (plates && page.rows[0].state == State.EMPTY) {
             drawRect(8, 58, 292, 50, SURFACE);
-            text(fit(tr(goals ? "target_empty" : "plate_empty"), 278), 14, 68, TEXT);
+            text(fit(tr(tracked ? "recent_empty" : goals ? "target_empty" : "plate_empty"), 278), 14, 68, TEXT);
             text(fit(tr(goals ? "target_supply" : "plate_supply"), 278), 14, 86, MUTED);
+            if (discovery) text(fit(tr(display.watch.active() ? "watch_on" : "watch_hint"), 286), 10, 181, MUTED);
             return;
         }
         for (int i = 0; i < (requested && !plates ? 1 : page.rows.length); i++) {
@@ -311,6 +338,8 @@ final class PatternView extends Widget<PatternView> {
         }
         if (plates) {
             String help = goals ? comparisonHelp(ready() ? "target_help" : "fix_conflict") : "plate_help";
+            if (tracked) help = "watch_review";
+            if (discovery) help = display.watch.active() ? "watch_on" : "watch_hint";
             for (Row row : page.rows) {
                 if (row.state == State.NO_INGOT) help = "fix_no_ingot";
                 if (row.state == State.MISSING) help = "fix_missing";
@@ -334,6 +363,14 @@ final class PatternView extends Widget<PatternView> {
                 ready() ? GOOD : WARN);
             text(fit(tr(ready() ? "keep" : "retry"), 278), 14, 141, MUTED);
             text(fit(tr("isolated"), 286), 10, 181, MUTED);
+            return;
+        }
+        if (display.watch.active()) {
+            text(
+                fit(tr(display.watch == WatchMode.NEW ? "watch_found" : "watch_quiet"), 185),
+                8,
+                182,
+                display.watch == WatchMode.NEW ? INCOMING : MUTED);
             return;
         }
         boolean mixed = page.second != null && page.wiremill != page.secondWiremill;
