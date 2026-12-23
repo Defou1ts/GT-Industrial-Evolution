@@ -46,7 +46,7 @@ public final class ControllerSmoke {
     private KitDeploymentSmoke deployment;
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
-    private LineMeterSmoke meter;
+    private LineMeterSmoke meter, twoCables;
     private PatternSmoke patterns;
     private BathSmoke bath;
     private FabricationSmoke pair;
@@ -122,7 +122,10 @@ public final class ControllerSmoke {
         if ("save".equals(mode) && questWorld == null && cpw.mods.fml.common.Loader.isModLoaded("Forestry"))
             // Keep sky access clear of the GT and ME fixtures even when spawn is at the chunk center.
             apiary = new ApiarySmoke(world, x, y + 50, (z & ~15) + 3);
-        if ("save".equals(mode) && questWorld == null) meter = new LineMeterSmoke(world, x, y + 58, z);
+        if ("save".equals(mode) && questWorld == null) {
+            meter = new LineMeterSmoke(world, x, y + 58, z, false);
+            twoCables = new LineMeterSmoke(world, x, y + 61, z, true);
+        }
         if ("save".equals(mode) && questWorld == null) bath = new BathSmoke(world, x, y + 72, z);
         if ("save".equals(mode) && questWorld == null) pair = new FabricationSmoke(world, x, y + 78, z);
         if ("save".equals(mode) && questWorld == null) section = new SectionSmoke(world, x, y + 84, z);
@@ -182,6 +185,7 @@ public final class ControllerSmoke {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void meterTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && meter != null && meter.tick()) meter = null;
+        if (event.phase == TickEvent.Phase.END && twoCables != null && twoCables.tick()) twoCables = null;
         if (event.phase == TickEvent.Phase.END && patterns != null && patterns.tick()) patterns = null;
         if (event.phase == TickEvent.Phase.END && bath != null && bath.tick()) bath = null;
         if (event.phase == TickEvent.Phase.END && pair != null && pair.tick()) pair = null;
@@ -203,7 +207,7 @@ public final class ControllerSmoke {
             if (apiary != null && apiary.getAsBoolean()) apiary = null;
             if (orders != null && orders.getAsBoolean()) orders = null;
             if (recovery.tick()) {
-                require(meter == null, "E1 meter timeout");
+                require(meter == null && twoCables == null, "E1 meter timeout");
                 require(patterns == null, "P1 timeout");
                 require(bath == null, "F1 timeout");
                 require(pair == null, "M1a timeout");

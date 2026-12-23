@@ -27,24 +27,41 @@ import gregtech.api.metatileentity.implementations.MTEBasicGenerator;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.metatileentity.implementations.MTECable;
 
-/** D00 E1. Observe one isolated MV junction at server tick END. No graph traversal or EU simulation. */
+/** D00 E1. Observe one MV junction or two directly joined ends at server tick END. */
 final class MvLineMeter {
 
     private static final Map<EntityPlayerMP, MvLineMeter> ACTIVE = new WeakHashMap<>();
-    private final Pos center;
     private final int slot;
-    private final BaseMetaPipeEntity pipe;
-    private final MTECable cable;
-    private final Map<ForgeDirection, Port> ports = new EnumMap<>(ForgeDirection.class);
-    private final EnumSet<ForgeDirection> openEnds = EnumSet.noneOf(ForgeDirection.class);
+    private final Segment selected;
+    private Segment other;
     private final LineBalance balance = new LineBalance();
     private boolean ready;
 
+    private static final class Segment {
+
+        final Pos pos;
+        final BaseMetaPipeEntity pipe;
+        final MTECable cable;
+        final Map<ForgeDirection, Port> ports = new EnumMap<>(ForgeDirection.class);
+        final EnumSet<ForgeDirection> openEnds = EnumSet.noneOf(ForgeDirection.class);
+        ForgeDirection link;
+        boolean source, load;
+
+        Segment(Pos pos, BaseMetaPipeEntity pipe) {
+            this.pos = pos;
+            this.pipe = pipe;
+            cable = (MTECable) pipe.getMetaTileEntity();
+        }
+
+        boolean read(LineBalance.Tick tick, boolean ready, long voltage) {
+            for (Port port : ports.values()) if (!port.read(tick, ready, voltage)) return false;
+            return true;
+        }
+    }
+
     private MvLineMeter(EntityPlayerMP player, Pos pos, BaseMetaPipeEntity pipe) {
-        center = pos;
+        selected = new Segment(pos, pipe);
         slot = player.inventory.currentItem;
-        this.pipe = pipe;
-        cable = (MTECable) pipe.getMetaTileEntity();
     }
 
     static boolean start(EntityPlayerMP player, Pos pos, BaseMetaPipeEntity pipe) {
@@ -52,7 +69,7 @@ final class MvLineMeter {
         ACTIVE.remove(player);
         if (!meter.inspect(player, true)) return tell(player, "gtie.meter.unknown");
         ACTIVE.put(player, meter);
-        return tell(player, "gtie.meter.start");
+        return tell(player, meter.other == null ? "gtie.meter.start" : "gtie.meter.start_pair");
     }
 
     static void clear() {
@@ -72,13 +89,19 @@ final class MvLineMeter {
     }
 
     private boolean measure(EntityPlayerMP player) {
-        if (!player.isEntityAlive() || player.worldObj != pipe.getWorldObj()) return false;
+        if (!player.isEntityAlive() || player.worldObj != selected.pipe.getWorldObj()) return false;
         if (!inspect(player, false) || !sample()) {
             tell(player, "gtie.meter.unknown");
             return false;
         }
         if (!balance.complete()) return true;
         tell(player, "gtie.meter.flow", balance.generation, balance.consumption, balance.loss);
+        if (other != null) tell(
+            player,
+            "gtie.meter.path",
+            balance.loss - balance.supplyCableLoss - balance.loadCableLoss,
+            balance.supplyCableLoss,
+            balance.loadCableLoss);
         tell(player, "gtie.meter.storage", balance.battery, balance.reserve);
         tell(player, "gtie.meter.deficit", balance.deficit());
         return false;
@@ -86,9 +109,15 @@ final class MvLineMeter {
 
     private boolean sample() {
         LineBalance.Tick tick = new LineBalance.Tick();
-        for (Port port : ports.values()) if (!port.read(tick, ready)) return false;
+        MTECable supply = selected.source ? selected.cable : other.cable;
+        MTECable load = selected.load ? selected.cable : other.cable;
+        long first = supply.mCableLossPerMeter;
+        long second = other == null ? 0 : load.mCableLossPerMeter;
+        long voltage = LineBalance.MV - first - second;
+        if (voltage <= 0 || !selected.read(tick, ready, voltage) || other != null && !other.read(tick, ready, voltage))
+            return false;
         // First END is the baseline. Do not count a partial tick from the click.
-        if (ready) return balance.accept(tick, cable.mCableLossPerMeter, cable.mAmperage);
+        if (ready) return balance.accept(tick, first, supply.mAmperage, second, load.mAmperage);
         ready = true;
         return true;
     }
@@ -106,25 +135,38 @@ final class MvLineMeter {
 
     private boolean inspect(EntityPlayerMP player, boolean initial) {
         ItemStack tool = player.getHeldItem();
+        Pos center = selected.pos;
         if (player.dimension != center.dimension || !player.capabilities.allowEdit
             || player.inventory.currentItem != slot
             || tool == null
             || tool.getItem() != GtieMod.configurationTool
             || tool.stackSize != 1
             || !(player.getDistanceSq(center.x + 0.5, center.y + 0.5, center.z + 0.5) <= 64)
-            || !ConfigurationTool.editableOnAllSides(player, tool, center)
-            || existing(player.worldObj, center) != pipe
+            || !inspectEnd(player, tool, selected, initial)) return false;
+        if (other == null) return selected.source && selected.load;
+        // No local tap: otherwise some packets may have crossed only one of the two cables.
+        return inspectEnd(player, tool, other, initial) && selected.source != selected.load
+            && other.source == selected.load
+            && other.load == selected.source;
+    }
+
+    private boolean inspectEnd(EntityPlayerMP player, ItemStack tool, Segment end, boolean initial) {
+        Pos center = end.pos;
+        MTECable cable = end.cable;
+        BaseMetaPipeEntity pipe = end.pipe;
+        if (!ConfigurationTool.editableOnAllSides(player, tool, center) || existing(player.worldObj, center) != pipe
             || pipe.getMetaTileEntity() != cable
             || cable.getBaseMetaTileEntity() != pipe
             || cable.mVoltage != LineBalance.MV) return false;
 
-        boolean source = false, load = false;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            Port port = ports.get(side);
+            Port port = end.ports.get(side);
             if (!cable.isConnectedAtSide(side)) {
-                if (port != null || openEnds.contains(side)) return false;
+                if (side == end.link || port != null || end.openEnds.contains(side)) return false;
                 continue;
             }
+            // Both ends validate the original tile, attachment and permission on every tick.
+            if (side == end.link) continue;
             Pos pos = new Pos(
                 center.dimension,
                 center.x + side.offsetX,
@@ -132,13 +174,21 @@ final class MvLineMeter {
                 center.z + side.offsetZ);
             if (!ConfigurationTool.editableOnAllSides(player, tool, pos)) return false;
             TileEntity tile = existing(player.worldObj, pos);
-            // GT6-style placement can retain the attachment bit even when the supporting block is gone.
-            if (tile == null && player.worldObj.getBlock(pos.x, pos.y, pos.z) == Blocks.air) {
-                if (initial) openEnds.add(side);
-                if (!openEnds.contains(side)) return false;
+            if (tile instanceof BaseMetaPipeEntity
+                && ((BaseMetaPipeEntity) tile).getMetaTileEntity() instanceof MTECable) {
+                if (!initial || end != selected || other != null) return false;
+                other = new Segment(pos, (BaseMetaPipeEntity) tile);
+                end.link = side;
+                other.link = side.getOpposite();
                 continue;
             }
-            if (!(tile instanceof BaseMetaTileEntity) || openEnds.contains(side)) return false;
+            // GT6-style placement can retain the attachment bit even when the supporting block is gone.
+            if (tile == null && player.worldObj.getBlock(pos.x, pos.y, pos.z) == Blocks.air) {
+                if (initial) end.openEnds.add(side);
+                if (!end.openEnds.contains(side)) return false;
+                continue;
+            }
+            if (!(tile instanceof BaseMetaTileEntity) || end.openEnds.contains(side)) return false;
             BaseMetaTileEntity host = (BaseMetaTileEntity) tile;
             if (!player.getUniqueID()
                 .equals(host.getOwnerUuid()) || host.isDead()
@@ -150,15 +200,15 @@ final class MvLineMeter {
                 return false;
             if (initial) {
                 port = new Port(host);
-                ports.put(side, port);
+                end.ports.put(side, port);
+                if (port.machine instanceof MTEBasicMachine) end.load = true;
+                else end.source = true;
             }
             if (port == null || port.host != host
                 || port.machine != host.getMetaTileEntity()
                 || !port.supports(side.getOpposite())) return false;
-            if (port.machine instanceof MTEBasicMachine) load = true;
-            else source = true;
         }
-        return load && source;
+        return true;
     }
 
     private static final class Port {
@@ -190,7 +240,7 @@ final class MvLineMeter {
                 || id == MetaTileEntityIDs.BATTERY_BUFFER_4_BY_4_MV.ID);
         }
 
-        boolean read(LineBalance.Tick tick, boolean ready) {
+        boolean read(LineBalance.Tick tick, boolean ready, long voltage) {
             if (!counter.sample(host)) return false;
             long now = machine.getEUVar();
             if (now < 0) return false;
@@ -205,7 +255,8 @@ final class MvLineMeter {
                 progress = load.mProgresstime;
                 duration = load.mMaxProgresstime;
                 euPerTick = load.mEUt;
-                return !ready || (counter.output == 0 && tick.load(counter.input, change, paid));
+                return !ready
+                    || (counter.output == 0 && counter.input % voltage == 0 && tick.load(counter.input, change, paid));
             }
             if (!ready) return true;
             if (counter.input != 0) return false;

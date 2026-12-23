@@ -9,6 +9,7 @@ final class LineBalance {
     private static final int DEBIT = MV + 2;
 
     long generation, consumption, battery, loss, reserve;
+    long supplyCableLoss, loadCableLoss;
     private int elapsed;
 
     long deficit() {
@@ -53,11 +54,22 @@ final class LineBalance {
     }
 
     boolean accept(Tick tick, long voltageLoss, long amps) {
-        if (complete() || voltageLoss < 0
-            || voltageLoss >= MV
-            || amps < 1
-            || tick.sent / DEBIT > amps
-            || tick.sent / DEBIT * (MV - voltageLoss) != tick.received) return false;
+        return accept(tick, voltageLoss, amps, 0, amps);
+    }
+
+    boolean accept(Tick tick, long supplyLoss, long supplyAmps, long loadLoss, long loadAmps) {
+        // Every accepted amp crosses the whole line. A source debit includes GT's own MV overhead.
+        long packets = tick.sent / DEBIT;
+        if (complete() || supplyLoss < 0
+            || supplyLoss >= MV
+            || loadLoss < 0
+            || loadLoss >= MV - supplyLoss
+            || supplyAmps < 1
+            || loadAmps < 1
+            || packets > Math.min(supplyAmps, loadAmps)
+            || packets * (MV - supplyLoss - loadLoss) != tick.received) return false;
+        supplyCableLoss += packets * supplyLoss;
+        loadCableLoss += packets * loadLoss;
         generation += tick.generated;
         consumption += tick.used;
         reserve += tick.released;

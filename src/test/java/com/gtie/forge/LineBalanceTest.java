@@ -52,6 +52,27 @@ public final class LineBalanceTest {
     }
 
     @Test
+    public void twoSegmentsRequireBothLossesAndRespectTheWeakerCable() {
+        LineBalance line = new LineBalance();
+        LineBalance.Tick tick = new LineBalance.Tick();
+        assertTrue(tick.generator(130, 0));
+        assertTrue(tick.buffer(130));
+        assertTrue(tick.load(123, 27, 96));
+        assertTrue(tick.load(123, 91, 32));
+        assertFalse(line.accept(tick, 2, 1, 3, 4));
+        assertFalse(line.accept(tick, 2, 4, 3, 1));
+        assertFalse(line.accept(tick, 2, 4, 2, 4));
+        assertFalse(line.accept(tick, 2, 4, -1, 4));
+        assertFalse(line.accept(tick, 2, 4, 126, 4));
+        assertTrue(line.accept(tick, 2, 4, 3, 2));
+        assertEquals(4, line.supplyCableLoss);
+        assertEquals(6, line.loadCableLoss);
+        assertEquals(14, line.loss);
+        assertEquals(12, line.deficit());
+        assertEquals(line.consumption + line.loss, line.generation + line.battery + line.reserve);
+    }
+
+    @Test
     public void bothSidesOfHostTickAcrossRingWrap() {
         GtEnergyCounter counter = new GtEnergyCounter();
         long[] in = { 999, 0, 0, 0, 126 }, out = { 111, 0, 0, 0, 130 };

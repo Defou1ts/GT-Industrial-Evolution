@@ -238,6 +238,8 @@ public final class ControllerRegistrationTest {
             "gtie.pattern.result",
             "gtie.pattern.stale",
             "gtie.meter.start",
+            "gtie.meter.start_pair",
+            "gtie.meter.path",
             "gtie.meter.unknown",
             "gtie.meter.flow",
             "gtie.meter.storage",
