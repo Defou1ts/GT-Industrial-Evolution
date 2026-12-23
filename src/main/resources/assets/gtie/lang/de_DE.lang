@@ -163,6 +163,7 @@ gtie.repeat.move=Inventar in Truhe
 gtie.repeat.covered=Chargen aus Vorrat
 gtie.repeat.next=Charge
 gtie.repeat.hint=Gesamtvorrat. Pro Ladung passen ggf. weniger Chargen.
+gtie.batch.sharedPreset=HV-Vorlage · Barren in der Kiste  %s / %s
 gtie.batch.presetFeed=HV-Vorlage · Aus dem Inventar in die Eingangskiste
 gtie.batch.shopping=Leerer HV-Eingang · Rohstoffe für letzte Ziele
 gtie.batch.pocket=Dabei  %s

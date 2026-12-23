@@ -418,9 +418,15 @@ final class MaterialList {
         return mode;
     }
 
+    // A preset can top up one shared stack. Its staged amount belongs only to the first row.
+    private boolean singleInletStack() {
+        return shared() ? fromPreset && staged[0] > 0 && staged[1] == 0 : oneFeedLeft();
+    }
+
     void write(PacketBuffer buf) {
         buf.writeByte(TAG)
-            .writeByte(local() ? LOCAL | mode() : mode() | (oneFeedLeft() ? ONE_FEED : 0) | (fromPreset ? PRESET : 0))
+            .writeByte(
+                local() ? LOCAL | mode() : mode() | (singleInletStack() ? ONE_FEED : 0) | (fromPreset ? PRESET : 0))
             .writeInt(inlet.x)
             .writeInt(inlet.y)
             .writeInt(inlet.z);
@@ -436,7 +442,7 @@ final class MaterialList {
         else stock.writeStock(buf);
         for (int i = 0; i < 2; i++) buf.writeShort(pocket[i])
             .writeByte(stock.required[i]);
-        if (!local() && oneFeedLeft()) buf.writeByte(staged[0])
+        if (!local() && singleInletStack()) buf.writeByte(staged[0])
             .writeByte(staged[1]);
         writePickup(buf);
     }
@@ -509,17 +515,18 @@ final class MaterialList {
                 return buf.isReadable() ? null : result;
             }
             if (result.shared() && result.pocket[1] != 0) return null;
+            result.fromPreset = (mode & PRESET) != 0;
             boolean partial = (mode & ONE_FEED) != 0;
             if (partial) {
                 for (int i = 0; i < 2; i++) {
                     result.staged[i] = buf.readUnsignedByte();
                     if (result.staged[i] > Math.min(64, rows[i].feed.getMaxStackSize())) return null;
                 }
-                if (!result.oneFeedLeft()) return null;
+                if (!result.singleInletStack()) return null;
             }
-            result.fromPreset = (mode & PRESET) != 0;
             if (!result.readOffer(buf, mode & ~(ONE_FEED | PRESET))) return null;
-            if (result.fromPreset && (result.pickup != null || result.shared() || !result.needsPair())) return null;
+            if (result.fromPreset && (result.pickup != null || !result.needsPair() || result.transferCount() == 0))
+                return null;
             if (partial && result.pickup == null && (!result.needsPair() || result.transferCount() == 0)) return null;
             return buf.isReadable() ? null : result;
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {

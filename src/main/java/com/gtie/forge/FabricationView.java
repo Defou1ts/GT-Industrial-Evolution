@@ -743,10 +743,13 @@ final class FabricationView {
                     }
                     return;
                 }
-                String title = list.fromPreset ? caption("gtie.batch.presetFeed")
-                    : list.staged() == 0 ? caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping")
-                        : list.shared() ? caption("gtie.batch.refill", list.staged(), list.total())
-                            : caption("gtie.batch.fromBag");
+                String title = list.fromPreset && list.shared()
+                    ? caption("gtie.batch.sharedPreset", list.staged(), list.total())
+                    : list.fromPreset ? caption("gtie.batch.presetFeed")
+                        : list.staged() == 0
+                            ? caption(list.shared() ? "gtie.batch.commonMaterial" : "gtie.batch.shopping")
+                            : list.shared() ? caption("gtie.batch.refill", list.staged(), list.total())
+                                : caption("gtie.batch.fromBag");
                 text(title, 8, 9, TEXT);
                 if (list.shared()) BatchReview.commonMaterial(list, 29);
                 BatchReview.materialsLine(list, 0, 29, selected());

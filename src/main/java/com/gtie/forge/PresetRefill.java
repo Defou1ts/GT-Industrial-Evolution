@@ -73,12 +73,20 @@ final class PresetRefill {
         }
         ItemStack first = saved.lanes[0].feed, second = saved.lanes[1].feed;
         ItemStack a = ingot(first), b = ingot(second);
-        if (!BendingRecipe.plain(a) || !BendingRecipe.plain(b) || a.isItemEqual(b)) return null;
-        // Dry-run one cycle with the actual selectors, ports and GT recipes. The two feeds may be reversed.
+        if (!BendingRecipe.plain(a) || !BendingRecipe.plain(b)) return null;
+        // Probe one ingot per machine. A shared stack needs both ingots in one slot, even for the dry run.
+        boolean shared = a.isItemEqual(b);
+        FabricationPlan common = null;
+        if (shared) {
+            ItemStack both = a.copy();
+            both.stackSize = 2;
+            common = producer.sharedDelivery(Math.max(0, slot), both);
+            if (common == null) return null;
+        }
         for (int i = 0; i < 2; i++) {
-            FabricationPlan sample = producer.pairedDelivery(0, 1, i == 0 ? a : b, i == 0 ? b : a);
+            FabricationPlan sample = shared ? common : producer.pairedDelivery(0, 1, i == 0 ? a : b, i == 0 ? b : a);
             if (sample == null) continue;
-            Lane bend = sample.lanes[0], wire = sample.lanes[1];
+            Lane bend = sample.lanes[0].withCycles(1), wire = sample.lanes[1].withCycles(1);
             ItemStack plate = i == 0 ? first : second, cable = i == 0 ? second : first;
             if (!bend.forecast.isItemEqual(plate) || !wire.forecast.isItemEqual(cable)) continue;
             SupplyPlan stock = route.materials(plate, cable);
@@ -90,9 +98,11 @@ final class PresetRefill {
             if (!list.needsPair()) return null;
             if (slot >= 0) {
                 if (!list.includeInlet(slot, inlet.getStackInSlot(slot))) return null;
-                int free = slot == 0 ? 1 : 0;
-                if (!list.restoreEmptySlot(list.staged(0) > 0 ? slot : free, list.staged(1) > 0 ? slot : free))
-                    return null;
+                if (!shared) {
+                    int free = slot == 0 ? 1 : 0;
+                    if (!list.restoreEmptySlot(list.staged(0) > 0 ? slot : free, list.staged(1) > 0 ? slot : free))
+                        return null;
+                } else if (list.transferCount() == 0) return null;
             }
             list.fromPreset = true;
             list.deposit = owner.inventory.getItemStack() == null && list.fits(producer);
