@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1ck splits one stack of ingots across several saved HV orders. M1cl lists missing ingots for a larger batch before you restock. Deposits, machine loads and transfers still require separate approvals. [Guide](docs/forge-integration.md#sharing-one-ingot-stack-across-several-orders) · [Trials](docs/qa.md#d00-m1ck-and-m1cl-shared-production-and-shortages)
 - M1ci prepares several saved HV orders in one upstream load. M1cj moves the missing ingots from inventory in one separately approved refill. Each transfer and receiving load still needs approval. Match client and server builds. [Guide](docs/forge-integration.md#preparing-several-saved-orders-in-one-upstream-run) · [Trials](docs/qa.md#d00-m1ci-and-m1cj-grouped-upstream-production)
 - M1cg refills just the missing metal when plates or wires already cover one side of a saved HV order. M1ch shows the cost and live EU gaps for both sections before moving ingots. Match client and server builds. [Guide](docs/forge-integration.md#making-only-the-missing-metal-for-a-saved-pair) · [Trials](docs/qa.md#d00-m1cg-and-m1ch-mixed-metals-and-power)
 - M1ce supplies a saved downstream HV order from one kind of ingot in your inventory. M1cf skips production of an intermediate you already have. Review the exact top-up, then approve loading separately. Match client and server builds. [Guide](docs/forge-integration.md#refilling-two-hv-recipes-from-one-kind-of-ingot) · [Trials](docs/qa.md#d00-m1ce-and-m1cf-shared-ingot-refill)

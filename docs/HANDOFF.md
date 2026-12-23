@@ -1597,16 +1597,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1ci and M1cj · 23 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1ci-and-m1cj-grouped-upstream-production). f99fee4 added [one upstream load](images/m1ci-load.png) for several saved orders. 81b8d11 added [one inventory refill](images/m1cj-refill.png). Two 1 + 3 orders from the HUD through final acceptance at C took 18 actions before and 16 after, including 8 and 6 approvals. Both produced two double steel plates and 24 fine copper wires for 96,960 EU. Three orders at compact size counted an ingot already in A once.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match client and server for the preset packet. No save change. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match client and server for the preset packet. No save change. All six checks passed on 88fcc3f including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51242782918) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51242787847).
+
+## M1ck and M1cl · 23 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1ck-and-m1cl-shared-production-and-shortages). b28e2d4 [split seven copper ingots](images/m1ck-load.png) into four Bender and three Wiremill cycles. Two saved 1 + 3 orders from the HUD through final acceptance at C took 18 actions before and 16 after, including 8 and 6 approvals. Both produced two double copper plates and 24 fine wires for 114,624 EU. 1bed51f [priced an unfunded third order](images/m1cl-shortage.png) and blocked transfer until the missing ingot was supplied and the list reopened.
+- 94690a5 registered the new format argument in AssetTest. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Save and wire formats unchanged. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest tests](qa.md#d00-m1ci-and-m1cj-grouped-upstream-production) on 81b8d11. Reduced RU Survival at 03:59 UTC with supplied inputs and charge, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 03:48 UTC with a fake owner, 150 passes and 497 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest tests](qa.md#d00-m1ck-and-m1cl-shared-production-and-shortages) on 94690a5. Reduced RU Survival at 04:57 UTC with supplied materials and power, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 04:46 UTC with a fake owner, 152 passes and 500 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check CI and disk space first. Keep the exposed rigs dry and start from the verified copy. Resume [S4](development-roadmap-2.0.md) with an authorized full client, backup, sourced materials and power. Otherwise take M1ck under #15. Support one common ingot stack for the grouped refill. With no finished stock, two 1 + 3 copper orders need four plates and six wires from seven ingots. Count staged ingots once, keep the preset and require separate approvals.
+Check CI, disk space and the verified backup. Keep exposed rigs dry. Resume [S4](development-roadmap-2.0.md) with an authorized full client, sourced inputs and GT power. Otherwise take M1cm under #15. Let a side click top up a shared inlet already funded for one saved order. With four copper ingots staged and three carried, add only three for two 1 + 3 orders. Keep the lid review for one order and require a separate load approval.
 
 ## Batched QA queue
 

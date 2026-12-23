@@ -433,7 +433,25 @@ M1ci and M1cj use the same [two HV sections](#producing-the-missing-ingredients-
 
 **Other counts.** The separate reviews start at two. Use **+**, **−** or **Max** when more fit. Recheck the count at both steps. For example, with one steel ingot in A, three more and five copper ingots in inventory, [deposit eight](images/m1cj-max.png) and [load nine](images/m1ci-max.png) for three orders. The Wiremill makes ten wires. One stays in A after the third transfer.
 
-The tool multiplies the requested products, counts matching stock in buffer A and inlet C once, then rounds the shortage to whole GT cycles. Each product total is limited to 64. The server checks the recipes, slots, capacity, stock, access and original preset again. The inventory option needs an eligible refill for one order, zero or one occupied inlet slot, distinct metals and enough material for both machines for two orders. If the option is absent, check the inputs and output space or use the ordinary single-order review. Supply power separately. Neither review reserves items, changes the preset or schedules a later transfer.
+The tool multiplies the requested products, counts matching stock in buffer A and inlet C once, then rounds the shortage to whole GT cycles. Each product total is limited to 64. The server checks the recipes, slots, capacity, stock, access and original preset again. A grouped deposit needs an eligible refill for one order, zero or one occupied inlet slot and enough material for the selected orders. You can open the estimate even when short of ingots. See [one common ingot](#sharing-one-ingot-stack-across-several-orders) and [planning before restocking](#checking-missing-ingots-before-a-grouped-refill). If the option is absent, check the inputs and output space or use the ordinary single-order review. Supply power separately. Neither review reserves items, changes the preset or schedules a later transfer.
+
+### Sharing one ingot stack across several orders
+
+Build [two adjacent HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair) in one chunk. Power all four machines. Use the LV Configuration Tool with no controller selected. Keep the GT machines under cover. Set the Bender and Wiremill selectors to 1 and 1 at A, 2 and 1 at C. Enable automatic output to each section's HV Chest Buffer. Allow extraction from buffer A towards inlet C. Leave air under A's buffer and put a collector under C's buffer.
+
+**Set up once.** Use two copper plates and three single copper wires in C to [save one bending and three drawing cycles](#reusing-a-pair-of-hv-recipes). Saving replaces your previous personal preset. Remove the samples. Keep the tool in the same hotbar slot.
+
+1. With both inlets empty and no intermediate stock, carry seven copper ingots. Right-click the center of the lid of A. Choose **Multiple batches** on the [refill screen](images/m1ck-open.png). Check [the combined split](images/m1ck-group.png) and approve the deposit. The two orders need four plates and six single wires. The Bender needs four ingots and the Wiremill needs three. The machines stay idle.
+2. Reopen A, select **Multiple batches** again and [approve loading seven](images/m1ck-load.png). Wait for all ten intermediates in buffer A. The saved order at C is unchanged.
+3. Use the tool on buffer A, select **1 + 3** and [transfer two plates and three wires](images/m1ck-transfer.png). Open the center of C's lid within 600 server ticks and approve processing. Once C finishes, repeat this step for the second order. Collect two double copper plates and 24 fine copper wires.
+
+M1ck uses one empty inlet or one plain stack of matching ingots. For a shared refill, the original order must need both products. If the lid shows a manual split, use the side to check a refill. If the chest already holds the first order's inputs, use the load review or finish that order first.
+
+### Checking missing ingots before a grouped refill
+
+M1cl allows **+** and **−** in the refill review even when the selected number of orders exceeds available materials. When at least two orders fit, **Max** shows the largest batch count the server offered when you opened the inlet. Select it to return to an available quantity. Each item total must fit one stack. If the inputs are present but transfer is blocked, check output space and clear the cursor. Reopen after changing stock.
+
+For three copper orders with one plate and one wire in buffer A, one ingot in A's chest and seven in your inventory, select **Multiple batches** then **+**. The [shopping list](images/m1cl-shortage.png) shows five bending and four drawing cycles, nine ingots in total and one still missing. No transfer is available. Get one more ingot, reopen A and choose **Multiple batches** then **Max 3**. [Move eight](images/m1cl-refill.png) to the original stack, then reopen A and select **Multiple batches** and **Max** to [load nine](images/m1cl-load.png). Approve each transfer and each receiving load as above. The same review lists both shortages separately when the recipes need different ingots.
 
 ### Refilling two HV recipes from one kind of ingot
 
