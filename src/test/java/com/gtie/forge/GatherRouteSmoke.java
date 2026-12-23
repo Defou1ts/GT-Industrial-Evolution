@@ -817,7 +817,9 @@ final class GatherRouteSmoke {
             for (int i = 0; i < bag.length; i++) if (i != owner.inventory.currentItem) bag[i] = null;
             for (int test = 0; test < 8; test++) {
                 inlet.setInventorySlotContents(0, null);
+                inlet.setInventorySlotContents(1, null);
                 inlet.setInventorySlotContents(7, null);
+                require(count(inlet, null) == 0, "empty guarded fixture " + test);
                 bag[9] = GTUtility.copyAmount(shared ? 15 : 9, wires);
                 bag[10] = shared ? null : GTUtility.copyAmount(6, plates);
                 require(bender.setStoredEU(CHARGE) && mill.setStoredEU(CHARGE), "charge both");
@@ -853,7 +855,7 @@ final class GatherRouteSmoke {
                     count(inlet, null) == moved
                         && count(owner.inventory, wires) == before - (accepted ? shared ? 5 : 3 : 0)
                         && (shared || count(owner.inventory, plates) == (accepted ? 4 : 6)),
-                    "guarded balances");
+                    "guarded balances " + test);
                 FabricationPair.Transfer receipt = FabricationUI.INSTANCE.takeTransfer(owner);
                 require((receipt != null) == accepted, "guarded hint");
                 if (!accepted) continue;
