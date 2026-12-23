@@ -1,23 +1,34 @@
 package com.gtie.forge;
 
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+import static com.gtie.forge.Scada.*;
+
 import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
-import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
-import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.Widget;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
+/** Separate the physical stock from the amount this approval would move. */
 @SideOnly(Side.CLIENT)
-final class BathView {
+final class BathView extends Widget<BathView> {
 
-    private static final int INK = 0xff192936, TEXT = 0xffe1edf3, CYAN = 0xff71e7ef;
+    private final BathQuote quote;
+    private final BathUI.Sync sync;
+    private boolean submitted;
 
-    private BathView() {}
+    private BathView(BathQuote quote, BathUI.Sync sync) {
+        this.quote = quote;
+        this.sync = sync;
+        size(308, 220);
+    }
 
     private static String name(ItemStack item) {
         return EnumChatFormatting.getTextWithoutFormattingCodes(item.getDisplayName())
@@ -25,56 +36,91 @@ final class BathView {
             .replace('\r', ' ');
     }
 
+    private static String tr(String key, Object... args) {
+        return I18n.format("gtie.bath." + key, args);
+    }
+
     static void populate(ModularPanel panel, BathQuote q, BathUI.Sync sync) {
-        panel.child(ButtonWidget.panelCloseButton());
+        BathView view = new BathView(q, sync);
+        panel.child(view);
+        panel.child(button(() -> "×", () -> true, () -> false, () -> {
+            panel.closeIfOpen();
+            return true;
+        }).pos(281, 3)
+            .size(19, 17));
         if (q == null) return;
-        panel.child(TerminalView.label(IKey.lang("gtie.bath.title", q.tank.x, q.tank.y + 1, q.tank.z), 9, 8, 275, INK));
         panel.child(
-            new Rectangle().color(0xff0c1c25)
-                .asWidget()
-                .pos(6, 24)
-                .size(294, 69));
-        panel.child(TerminalView.label(IKey.str(name(q.input)), 11, 30, 129, TEXT));
-        panel.child(TerminalView.label(IKey.str("→"), 147, 30, 14, CYAN));
-        panel.child(TerminalView.label(IKey.str(name(q.output)), 164, 30, 132, TEXT));
+            new Widget<>().pos(8, 24)
+                .size(292, 31)
+                .tooltipDynamic(t -> {
+                    t.addLine(IKey.str(name(q.input)));
+                    t.addLine(IKey.str(name(q.output)));
+                    t.addLine(IKey.str(q.stock.getLocalizedName()));
+                }));
+        if (q.canSplit()) panel.child(
+            button(() -> fit(tr("allow", q.available()), 246), () -> !sync.partial(), () -> true, () -> sync.send(true))
+                .pos(42, 163)
+                .size(258, 20)
+                .setEnabledIf(w -> !sync.partial()));
         panel.child(
-            TerminalView
-                .label(IKey.str(q.stock.getLocalizedName() + "   " + q.stock.amount + " mB"), 11, 46, 283, CYAN));
-        panel.child(
-            TerminalView.label(
-                IKey.str(q.input.stackSize + " × " + q.perItem + " mB = " + q.required() + " mB"),
-                11,
-                62,
-                283,
-                TEXT));
-        int deficit = Math.max(0, q.required() - q.stock.amount);
-        panel.child(
-            TerminalView.label(
-                IKey.lang("gtie.bath.balance", q.available(), q.input.stackSize, deficit),
-                11,
-                78,
-                283,
-                deficit > 0 ? 0xffffce78 : 0xff9debab));
-        panel.child(TerminalView.label(IKey.lang("gtie.bath.scope"), 9, 99, 288, INK));
-        if (q.canSplit()) {
-            panel.child(
-                new ButtonWidget<>().pos(8, 115)
-                    .size(290, 18)
-                    .overlay(
-                        IKey.dynamic(
-                            () -> sync.partial()
-                                ? "§0" + I18n.format("gtie.bath.allowed", q.input.stackSize - q.available())
-                                : "§0" + I18n.format("gtie.bath.allow", q.available())))
-                    .onMousePressed(button -> button == 0 && sync.send(true)));
-        } else panel.child(TerminalView.label(IKey.lang("gtie.bath.full"), 9, 120, 288, INK));
-        panel.child(
-            new ButtonWidget<>().pos(8, 138)
-                .size(290, 18)
-                .overlay(IKey.dynamic(() -> {
-                    int n = q.dispatch(sync.partial());
-                    return n > 0 ? "§0" + I18n.format("gtie.bath.confirm", n, n * q.perItem)
-                        : "§8" + I18n.format("gtie.bath.wait");
-                }))
-                .onMousePressed(button -> button == 0 && sync.send(false)));
+            button(
+                view::action,
+                () -> !view.submitted && q.dispatch(sync.partial()) > 0,
+                () -> true,
+                () -> view.submitted = sync.send(false)).pos(42, 189)
+                    .size(258, 22));
+    }
+
+    private String action() {
+        int count = quote.dispatch(sync.partial());
+        return fit(count == 0 ? tr("wait") : tr("confirm", count, quote.draw(count)), 246);
+    }
+
+    private static void stock(String key, int amount, int y, int color) {
+        String value = amount + " mB";
+        text(fit(tr(key), 153 - Scada.width(value)), 14, y, color);
+        alignRight(value, 172, y, TEXT);
+    }
+
+    @Override
+    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        drawRect(0, 0, 308, 220, CANVAS);
+        BathQuote q = quote;
+        if (q == null) {
+            text(fit(tr("stale"), 265), 8, 8, WARN);
+            return;
+        }
+        text(fit(tr("title", q.tank.x, q.tank.y + 1, q.tank.z), 266), 8, 7, TEXT);
+        drawRect(8, 21, 292, 1, RULE);
+        text(fit(name(q.input), 134), 8, 27, TEXT);
+        text("→", 149, 27, ACTION);
+        alignRight(fit(name(q.output), 135), 300, 27, TEXT);
+        text(fit(q.stock.getLocalizedName(), 118), 8, 43, INCOMING);
+        alignRight(q.input.stackSize + " × " + q.perItem + " mB = " + q.required() + " mB", 300, 43, MUTED);
+
+        drawRect(8, 58, 171, 66, SURFACE);
+        stock("held", q.inBath, 65, GOOD);
+        stock("tank", q.stock.amount, 81, INCOMING);
+        int held = Math.min(q.inBath, q.required()) * 158 / q.required();
+        int covered = (q.required() - q.shortage()) * 158 / q.required();
+        drawRect(14, 100, 158, 5, RULE);
+        if (held > 0) drawRect(14, 100, held, 5, GOOD);
+        if (covered > held) drawRect(14 + held, 100, covered - held, 5, INCOMING);
+        stock("missing", q.shortage(), 110, q.shortage() == 0 ? GOOD : WARN);
+
+        int count = sync.partial() ? q.available() : q.input.stackSize;
+        drawRect(185, 58, 115, 66, SURFACE);
+        text(fit(tr("draw"), 103), 191, 65, MUTED);
+        alignRight(q.draw(count) + " mB", 294, 79, q.shortage() > 0 && !sync.partial() ? WARN : TEXT);
+        text(fit(tr("batch"), 103), 191, 96, MUTED);
+        alignRight(count + " × " + q.perItem + " mB", 294, 110, TEXT);
+        text(
+            fit(tr("balance", q.available(), q.input.stackSize, q.shortage()), 292),
+            8,
+            131,
+            q.shortage() == 0 ? GOOD : WARN);
+        text(fit(tr("scope"), 292), 8, 146, MUTED);
+        if (sync.partial()) text(fit(tr("allowed", q.input.stackSize - count), 258), 42, 169, GOOD);
+        else if (!q.canSplit()) text(fit(tr("full"), 258), 42, 169, TEXT);
     }
 }

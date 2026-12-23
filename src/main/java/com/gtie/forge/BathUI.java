@@ -11,6 +11,7 @@ import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntity;
 
 import com.cleanroommc.modularui.api.UIFactory;
+import com.cleanroommc.modularui.api.drawable.IDrawable;
 import com.cleanroommc.modularui.factory.GuiData;
 import com.cleanroommc.modularui.factory.GuiManager;
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -110,7 +111,8 @@ final class BathUI implements UIFactory<GuiData> {
     @Override
     public ModularPanel createPanel(GuiData data, PanelSyncManager manager, UISettings settings) {
         Display view = (Display) data;
-        ModularPanel panel = ModularPanel.defaultPanel("gtie_fluid_batch", 306, 164);
+        ModularPanel panel = ModularPanel.defaultPanel("gtie_fluid_batch", 308, 220)
+            .background(IDrawable.NONE);
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         Sync sync = new Sync(view);
         manager.syncValue("dispatch", 0, sync);
@@ -164,7 +166,7 @@ final class BathUI implements UIFactory<GuiData> {
                 : 0;
             if (count == 0) ServerInteractionItem.tell(player, "gtie.bath.stale");
             else ServerInteractionItem
-                .tell(player, "gtie.bath.result", count, display.quote.input.stackSize, count * display.quote.perItem);
+                .tell(player, "gtie.bath.result", count, display.quote.input.stackSize, display.quote.draw(count));
         }
 
         boolean partial() {

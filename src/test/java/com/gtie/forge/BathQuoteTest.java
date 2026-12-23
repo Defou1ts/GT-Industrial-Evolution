@@ -24,6 +24,17 @@ public final class BathQuoteTest {
     }
 
     @Test
+    public void existingFluidCoversWholeOperationsBeforeAnyTopUp() {
+        assertEquals(0, BathQuote.operations(16, 500L + 750, 125, false));
+        assertEquals(10, BathQuote.operations(16, 500L + 750, 125, true));
+        assertEquals(750, BathQuote.draw(10, 125, 500));
+        assertEquals(1500, BathQuote.draw(16, 125, 500));
+        assertEquals(0, BathQuote.draw(16, 125, 2100));
+        assertEquals(1, BathQuote.draw(8, 250, 1999));
+        assertEquals(16, BathQuote.operations(16, (long) Integer.MAX_VALUE + 500, 125, false));
+    }
+
+    @Test
     public void invalidCapacityAndOverflowFailClosed() {
         for (boolean partial : new boolean[] { true, false }) {
             assertEquals(0, BathQuote.operations(65, 10000, 125, partial));

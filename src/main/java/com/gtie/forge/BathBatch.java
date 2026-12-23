@@ -141,11 +141,10 @@ final class BathBatch {
             && stack.getItemDamage() < 32767;
     }
 
-    private boolean emptyBath() {
+    private boolean idleBath() {
         if (!machine.isAllowedToWork() || bath.getRecipeMap() != chemicalBathRecipes
             || bath.mMaxProgresstime != 0
             || bath.mProgresstime != 0
-            || bath.getFillableStack() != null
             || bath.getDrainableStack() != null
             || !bath.isDrainableStackSeparate()
             || bath.mOutputFluid != null
@@ -157,22 +156,29 @@ final class BathBatch {
         return true;
     }
 
-    BathQuote preview() {
-        if (!valid(owner) || tank.isOutputFluid() || tank.allowOverflow() || !emptyBath()) return null;
-        ItemStack input = chest.getStackInSlot(0);
-        FluidStack stock = tank.getDrainableStack();
-        if (!plain(input) || stock == null
-            || stock.amount <= 0
-            || stock.amount > tank.getRealCapacity()
-            || stock.tag != null
-            || stock.getFluid() == null
-            || stock.getFluid()
+    private static boolean validFluid(FluidStack stack, int capacity) {
+        return stack == null || stack.amount > 0 && stack.amount <= capacity
+            && stack.tag == null
+            && stack.getFluid() != null
+            && stack.getFluid()
                 .getName()
-                .getBytes(StandardCharsets.UTF_8).length > 96)
-            return null;
+                .getBytes(StandardCharsets.UTF_8).length <= 96;
+    }
+
+    BathQuote preview() {
+        if (!valid(owner) || tank.isOutputFluid() || tank.allowOverflow() || !idleBath()) return null;
+        ItemStack input = chest.getStackInSlot(0);
+        FluidStack stored = tank.getDrainableStack();
+        FluidStack held = bath.getFillableStack();
+        if (!plain(input) || (stored == null && held == null)
+            || !validFluid(stored, tank.getRealCapacity())
+            || !validFluid(held, Math.min(32000, bath.getCapacity()))
+            || (stored != null && held != null && !stored.isFluidEqual(held))) return null;
+        FluidStack stock = stored == null ? new FluidStack(held.getFluid(), 0) : stored;
+        FluidStack recipeFluid = held == null ? stored : held;
         GTRecipe recipe = chemicalBathRecipes.findRecipeQuery()
             .items(input.copy())
-            .fluids(stock.copy())
+            .fluids(recipeFluid.copy())
             .dontCheckStackSizes(true)
             .voltage(128)
             .find();
@@ -204,13 +210,12 @@ final class BathBatch {
         int per = recipe.mFluidInputs[0].amount;
         if (per <= 0 || (long) per * input.stackSize > bath.getCapacity() || (long) per * input.stackSize > 32000)
             return null;
-        BathQuote quote = new BathQuote(base, input, recipe.mOutputs[0], stock, per);
-        FluidStack sample = stock.copy();
-        sample.amount = Math.min(stock.amount, quote.required());
-        if (!sample.isFluidStackIdentical(source.drain(UP, sample.amount, false))
-            || machine.fill(DOWN, sample.copy(), false) != sample.amount
-            || !machine.canInsertItem(bath.getInputSlot(), input.copy(), UP.ordinal())) return null;
-        return quote;
+        BathQuote quote = new BathQuote(base, input, recipe.mOutputs[0], stock, per, held == null ? 0 : held.amount);
+        int draw = quote.draw(quote.available());
+        if (draw > 0 && (!quote.fluid(draw)
+            .isFluidStackIdentical(source.drain(UP, draw, false))
+            || machine.fill(DOWN, quote.fluid(draw), false) != draw)) return null;
+        return machine.canInsertItem(bath.getInputSlot(), input.copy(), UP.ordinal()) ? quote : null;
     }
 
     int confirm(BathQuote shown, boolean partial) {
@@ -226,9 +231,8 @@ final class BathBatch {
     }
 
     private boolean transfer(BathQuote shown, int count) {
-        int amount = count * shown.perItem;
-        FluidStack lot = shown.stock.copy();
-        lot.amount = amount;
+        int amount = shown.draw(count);
+        FluidStack expected = shown.fluid(shown.inBath + amount);
         ItemStack batch = shown.input.copy();
         batch.stackSize = count;
         ItemStack left = count == shown.input.stackSize ? null : shown.input.copy();
@@ -239,9 +243,10 @@ final class BathBatch {
         chest.markDirty();
         boolean complete = false;
         try {
-            if (!lot.isFluidStackIdentical(source.drain(UP, amount, true)) || !remaining(shown.stock, amount)
-                || machine.fill(DOWN, lot.copy(), true) != amount
-                || !lot.isFluidStackIdentical(bath.getFillableStack())) return false;
+            if (amount > 0 && (!shown.fluid(amount)
+                .isFluidStackIdentical(source.drain(UP, amount, true)) || !remaining(shown.stock, amount)
+                || machine.fill(DOWN, shown.fluid(amount), true) != amount)) return false;
+            if (!expected.isFluidStackIdentical(bath.getFillableStack())) return false;
             // Exclusive physical hold: this tank is input-only and the bath has one item input.
             if (!machine.canInsertItem(bath.getInputSlot(), batch.copy(), UP.ordinal())
                 || !ItemStack.areItemStacksEqual(chest.getStackInSlot(0), shown.input)
@@ -250,15 +255,17 @@ final class BathBatch {
             machine.setInventorySlotContents(bath.getInputSlot(), batch.copy());
             complete = ItemStack.areItemStacksEqual(bath.getStackInSlot(bath.getInputSlot()), batch)
                 && ItemStack.areItemStacksEqual(chest.getStackInSlot(0), left)
-                && lot.isFluidStackIdentical(bath.getFillableStack())
+                && expected.isFluidStackIdentical(bath.getFillableStack())
                 && remaining(shown.stock, amount);
             return complete;
         } finally {
             if (!complete) {
                 bath.setInventorySlotContents(bath.getInputSlot(), null);
                 chest.setInventorySlotContents(0, shown.input.copy());
-                bath.setFillableStack(null);
-                tank.setDrainableStack(shown.stock.copy());
+                if (amount > 0) {
+                    bath.setFillableStack(shown.fluid(shown.inBath));
+                    tank.setDrainableStack(shown.stock.copy());
+                }
             }
         }
     }

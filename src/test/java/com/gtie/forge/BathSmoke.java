@@ -1,13 +1,17 @@
 package com.gtie.forge;
 
+import java.util.UUID;
+
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -32,12 +36,14 @@ final class BathSmoke {
     private final TileEntityChest chest;
     private int ticks, started, completed;
     private long firstCost;
+    private final boolean primed;
 
-    BathSmoke(WorldServer world, int x, int y, int z) {
-        x = (x & ~15) + 7;
+    BathSmoke(WorldServer world, int x, int y, int z, boolean primed) {
+        this.primed = primed;
+        x = (x & ~15) + (primed ? 11 : 7);
         z = (z & ~15) + 7;
         pos = new Pos(world.provider.dimensionId, x, y, z);
-        player = new ToolSmoke.Tester(world, "F1");
+        player = new ToolSmoke.Tester(world, primed ? "F1b" : "F1");
         player.setPosition(x + .5, y + 1, z + 1.5);
         place(world, player, x, y, z);
         source = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
@@ -100,6 +106,16 @@ final class BathSmoke {
             BathUI.Display display = new BathUI.Display(player, offer, quote, 71);
             BathUI.INSTANCE.writeGuiData(display, buf);
             require(buf.readLong() == 71 && quote.same(BathQuote.read(buf, player.dimension)), "round trip");
+            for (int invalid : new int[] { -1, 32001 }) {
+                buf.clear();
+                quote.write(buf);
+                buf.setInt(buf.writerIndex() - 4, invalid);
+                require(BathQuote.read(buf, player.dimension) == null, "invalid bath quantity");
+            }
+            buf.clear();
+            quote.write(buf);
+            buf.writerIndex(buf.writerIndex() - 1);
+            require(BathQuote.read(buf, player.dimension) == null, "truncated bath quantity");
             buf.clear();
             quote.write(buf);
             buf.writeByte(1);
@@ -164,8 +180,91 @@ final class BathSmoke {
         started = 16;
     }
 
+    private void prime() {
+        require(
+            machine.fill(ForgeDirection.DOWN, Materials.Water.getFluid(500), true) == 500
+                && source.fill(ForgeDirection.WEST, Materials.Water.getFluid(750), true) == 750,
+            "split fill");
+    }
+
+    private void exercisePrimed() {
+        prime();
+        BathBatch offer = batch();
+        BathQuote q = offer.preview();
+        require(
+            q != null && q.inBath == 500
+                && q.stock.amount == 750
+                && q.available() == 10
+                && q.shortage() == 750
+                && q.draw(10) == 750,
+            "split 10/16");
+        controls(offer, q);
+        require(offer.confirm(q, false) == 0 && offer.confirm(q, true) == 0, "wait and replay");
+        BathBatch denied = batch();
+        machine.setOwnerUuid(UUID.randomUUID());
+        require(denied.confirm(q, true) == 0, "lost bath ownership");
+        machine.setOwnerUuid(player.getUniqueID());
+        BathBatch shifted = batch();
+        bath.setFillableStack(Materials.Water.getFluid(625));
+        tank.setDrainableStack(Materials.Water.getFluid(625));
+        require(
+            shifted.confirm(q, true) == 0 && water(bath.getFillableStack(), 625)
+                && water(tank.getDrainableStack(), 625),
+            "stale equal total");
+        tank.setDrainableStack(Materials.Water.getFluid(750));
+        bath.setFillableStack(new FluidStack(FluidRegistry.LAVA, 500));
+        require(batch().preview() == null, "incompatible bath");
+        FluidStack tagged = Materials.Water.getFluid(500);
+        tagged.tag = new NBTTagCompound();
+        bath.setFillableStack(tagged);
+        require(batch().preview() == null, "tagged bath");
+        bath.setFillableStack(Materials.Water.getFluid(500));
+        BathBatch stale = batch();
+        require(source.fill(ForgeDirection.WEST, Materials.Water.getFluid(750), true) == 750, "split top-up");
+        require(
+            stale.confirm(q, true) == 0 && water(tank.getDrainableStack(), 1500)
+                && water(bath.getFillableStack(), 500)
+                && chest.getStackInSlot(0).stackSize == 16
+                && bath.getStackInSlot(bath.getInputSlot()) == null,
+            "changed split and no debit");
+        BathBatch ready = batch();
+        BathQuote full = ready.preview();
+        require(
+            full != null && full.shortage() == 0
+                && full.draw(16) == 1500
+                && ready.confirm(full, false) == 16
+                && ready.confirm(full, false) == 0,
+            "split full once");
+        balance(0, 0, 16);
+        require(machine.getStoredEU() == 0 && machine.setStoredEU(8192), "test power");
+        started = 16;
+    }
+
+    private void withoutDraw() {
+        machine.setInventorySlotContents(bath.getOutputSlot(), null);
+        require(
+            machine.setStoredEU(0) && machine.fill(ForgeDirection.DOWN, Materials.Water.getFluid(875), true) == 875,
+            "bath-only surplus");
+        BathBatch offer = batch();
+        BathQuote q = offer.preview();
+        require(
+            q != null && q.available() == 6
+                && q.draw(6) == 0
+                && offer.confirm(q, false) == 6
+                && offer.confirm(q, false) == 0,
+            "bath-only load");
+        require(
+            water(bath.getFillableStack(), 875) && tank.getDrainableStack() == null
+                && chest.getStackInSlot(0) == null
+                && ItemStack.areItemStacksEqual(bath.getStackInSlot(bath.getInputSlot()), coal(6)),
+            "no zero drain");
+    }
+
     boolean tick() {
-        if (++ticks == 30) exercise();
+        if (++ticks == 30) {
+            if (primed) exercisePrimed();
+            else exercise();
+        }
         if (started == 0 || bath.mMaxProgresstime != 0 || bath.getStackInSlot(bath.getInputSlot()) != null)
             return false;
         require(
@@ -179,10 +278,9 @@ final class BathSmoke {
             firstCost = paid;
             machine.setInventorySlotContents(bath.getOutputSlot(), null);
             chest.setInventorySlotContents(0, coal(16));
-            require(
-                machine.setStoredEU(8192)
-                    && source.fill(ForgeDirection.WEST, Materials.Water.getFluid(1250), true) == 1250,
-                "second lot");
+            require(machine.setStoredEU(8192), "second charge");
+            if (primed) prime();
+            else require(source.fill(ForgeDirection.WEST, Materials.Water.getFluid(1250), true) == 1250, "second lot");
             BathBatch next = batch();
             BathQuote quote = next.preview();
             require(
@@ -193,8 +291,11 @@ final class BathSmoke {
             return false;
         }
         require(completed == 26 && paid * 16 == firstCost * 10, "same EU per output");
+        if (primed) withoutDraw();
         System.out.println(
-            "GTIE PASS: F1 10/16 waited, full and partial yielded 16+10 hydrated coal, 6 left, 3250 mB, " + firstCost
+            (primed ? "GTIE PASS: F1b 500 in bath, 1500+750 drawn, 16+10 hydrated coal, bath-only surplus, "
+                : "GTIE PASS: F1 10/16 waited, full and partial yielded 16+10 hydrated coal, 6 left, 3250 mB, ")
+                + firstCost
                 + "+"
                 + paid
                 + " EU");

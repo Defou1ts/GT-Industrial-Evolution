@@ -48,7 +48,7 @@ public final class ControllerSmoke {
     private StaleLinkSmoke recovery;
     private LineMeterSmoke meter, twoCables;
     private PatternSmoke patterns, pairedPatterns;
-    private BathSmoke bath;
+    private BathSmoke bath, primedBath;
     private FabricationSmoke pair;
     private SectionSmoke section;
     private Runnable checkDrive;
@@ -127,7 +127,10 @@ public final class ControllerSmoke {
             meter = new LineMeterSmoke(world, x, y + 58, z, false);
             twoCables = new LineMeterSmoke(world, x, y + 61, z, true);
         }
-        if ("save".equals(mode) && questWorld == null) bath = new BathSmoke(world, x, y + 72, z);
+        if ("save".equals(mode) && questWorld == null) {
+            bath = new BathSmoke(world, x, y + 72, z, false);
+            primedBath = new BathSmoke(world, x, y + 72, z, true);
+        }
         if ("save".equals(mode) && questWorld == null) pair = new FabricationSmoke(world, x, y + 78, z);
         if ("save".equals(mode) && questWorld == null) section = new SectionSmoke(world, x, y + 84, z);
         if (!restore) {
@@ -191,6 +194,7 @@ public final class ControllerSmoke {
         if (event.phase == TickEvent.Phase.END && pairedPatterns != null && pairedPatterns.tick())
             pairedPatterns = null;
         if (event.phase == TickEvent.Phase.END && bath != null && bath.tick()) bath = null;
+        if (event.phase == TickEvent.Phase.END && primedBath != null && primedBath.tick()) primedBath = null;
         if (event.phase == TickEvent.Phase.END && pair != null && pair.tick()) pair = null;
         if (event.phase == TickEvent.Phase.END && section != null && section.tick()) section = null;
     }
@@ -214,6 +218,7 @@ public final class ControllerSmoke {
                 require(patterns == null, "P1 timeout");
                 require(pairedPatterns == null, "P1b timeout");
                 require(bath == null, "F1 timeout");
+                require(primedBath == null, "F1b timeout");
                 require(pair == null, "M1a timeout");
                 require(section == null, "M1b timeout");
                 require(orders == null, "ME order calculation timeout");
