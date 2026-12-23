@@ -150,23 +150,32 @@ final class MaterialList {
 
     // For a downstream preset the first order can already have enough of one product.
     // Scale the finished goods, never the rounded ingot counts or the physical stock.
-    private MaterialList upstream(int count) {
+    // A shopping list is never an approval. It may exceed the inventory or the live output room.
+    MaterialList estimate(int count) {
         // A shared input can reopen as a split only if the first order needs both products.
-        if (!fromPreset || !deposit || shared() && stock.oneMachine()) return null;
+        if (!fromPreset || shared() && stock.oneMachine()) return null;
         SupplyPlan demand = stock.repeated(count);
         if (demand == null || demand.oneMachine()) return null;
         MaterialList next = copyWith(demand);
-        if (!next.complete()) return null;
-        next.deposit = next.fromPreset = true;
+        if (next.exceedsStack()) return null;
+        next.fromPreset = true;
+        return next;
+    }
+
+    private MaterialList upstream(int count) {
+        if (!deposit) return null;
+        MaterialList next = estimate(count);
+        if (next == null || !next.complete()) return null;
+        next.deposit = true;
         return next;
     }
 
     // Demand grows monotonically. Find the largest combined debit that fits before querying GT.
-    private int sharedLimit() {
-        int low = 2, high = 64;
+    int groupLimit(boolean requireStock) {
+        int low = 1, high = 64;
         while (low < high) {
             int mid = (low + high + 1) / 2;
-            if (upstream(mid) == null) high = mid - 1;
+            if ((requireStock ? upstream(mid) : estimate(mid)) == null) high = mid - 1;
             else low = mid;
         }
         return low;
@@ -186,7 +195,7 @@ final class MaterialList {
     // Bound the offer by the real input stacks and the actual producer output space.
     void offerProduction(FabricationPair section) {
         if (upstream(2) == null) return;
-        int limit = shared() ? sharedLimit() : separateLimit();
+        int limit = shared() ? groupLimit(true) : separateLimit();
         MaterialList largest = upstream(limit);
         if (largest == null) return;
         FabricationPlan route = largest.inputRoute(section);

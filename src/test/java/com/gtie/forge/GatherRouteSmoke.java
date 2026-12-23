@@ -4267,6 +4267,10 @@ final class GatherRouteSmoke {
             packet.clear();
             offer.write(packet);
             MaterialList copy = MaterialList.read(packet, owner.dimension);
+            MaterialList shopping = copy.estimate(3);
+            require(
+                shopping.bring(0) == 2 && shopping.bring(1) == 2 && !shopping.canTransfer() && copy.batches(3) == null,
+                "both missing metals in the plan");
             MaterialList expanded = copy.batches(2);
             require(
                 expanded.toDeposit(0) == 2 && expanded.toDeposit(1) == 3
@@ -4388,7 +4392,18 @@ final class GatherRouteSmoke {
             require(
                 copy != null && copy.batchLimit == (test == 0 ? 1 : 2) && copy.batches(3) == null,
                 "one physical stack limits both recipes");
-            if (test != 0) {
+            if (test == 0) {
+                MaterialList missing = copy.estimate(2);
+                require(
+                    missing.bring(0) == 1 && missing.bring(1) == 0
+                        && !missing.canTransfer()
+                        && copy.batches(2) == null
+                        && copy.groupLimit(false) == 18
+                        && copy.estimate(18)
+                            .total() == 63
+                        && copy.estimate(19) == null,
+                    "price unfunded shared orders without authorizing a debit");
+            } else {
                 MaterialList group = copy.batches(2);
                 require(
                     group.shared() && group.quantity(0) == 4
@@ -4414,6 +4429,7 @@ final class GatherRouteSmoke {
             chest.setInventorySlotContents(7, null);
         }
         bag[9] = bag[10] = null;
+        System.out.println("GTIE PASS: M1cl unfunded shared estimate, one missing, stack limit and no transfer");
     }
 
     private void checkCommonLoad(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,

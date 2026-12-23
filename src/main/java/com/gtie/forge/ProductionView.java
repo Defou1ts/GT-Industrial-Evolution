@@ -46,11 +46,11 @@ final class ProductionView extends ParentWidget<ProductionView> {
             int last = 2;
             while (last < 64 && route.supply.production(route, last + 1) != null) last++;
             limit = last;
-        } else limit = materials.batchLimit;
+        } else limit = materials.groupLimit(false);
         choose(2);
         size(308, FabricationUI.PAIR_HEIGHT);
         setEnabledIf(w -> open);
-        child(button(() -> I18n.format("gtie.power.back"), () -> open, () -> false, () -> {
+        child(button(() -> I18n.format("gtie.power.back"), () -> open, () -> !allowed(), () -> {
             open = false;
             return true;
         }).pos(212, 4)
@@ -62,19 +62,21 @@ final class ProductionView extends ParentWidget<ProductionView> {
             child(
                 button(() -> "+", () -> open && count < limit, () -> false, () -> choose(count + 1)).pos(34, 184)
                     .size(22, 21));
-            child(
+            int max = materials == null ? limit : materials.batchLimit;
+            if (max >= 2) child(
                 button(
-                    () -> I18n.format("gtie.repeat.max"),
-                    () -> open && count < limit,
+                    () -> materials == null ? I18n.format("gtie.repeat.max") : I18n.format("gtie.series.max", max),
+                    () -> open && count != max,
                     () -> false,
-                    () -> choose(limit)).pos(60, 184)
+                    () -> choose(max)).pos(60, 184)
                         .size(44, 21));
         }
         child(
             button(
                 () -> materials == null ? I18n.format("gtie.batch.approveTotals", load.inputs())
-                    : I18n.format("gtie.repeat.move") + "   " + refill.transferCount(),
-                () -> open,
+                    : !allowed() ? I18n.format("gtie.series.blocked")
+                        : I18n.format("gtie.repeat.move") + "   " + refill.transferCount(),
+                () -> open && allowed(),
                 () -> true,
                 () -> materials == null ? sync.submit(false, load, false) : transfer.deposit(count, false))
                     .pos(110, 184)
@@ -101,10 +103,17 @@ final class ProductionView extends ParentWidget<ProductionView> {
         return open;
     }
 
+    private boolean allowed() {
+        return materials == null || transfer != null && refill != null && refill.deposit;
+    }
+
     private boolean choose(int next) {
         if (next < 2 || next > limit) return false;
         if (materials == null) load = route.supply.production(route, next);
-        else refill = materials.batches(next);
+        else {
+            refill = materials.batches(next);
+            if (refill == null) refill = materials.estimate(next);
+        }
         count = next;
         return materials == null ? load != null : refill != null;
     }
@@ -113,12 +122,13 @@ final class ProductionView extends ParentWidget<ProductionView> {
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
         text(I18n.format("gtie.series.load"), 8, 9, TEXT);
-        alignRight(count + " / " + limit, 191, 9, ACTION);
+        alignRight(materials == null ? count + " / " + limit : "× " + count, 191, 9, ACTION);
         drawRect(8, 25, 292, 1, RULE);
         if (materials != null) {
             if (refill.shared()) BatchReview.commonMaterial(refill, 29);
             for (int i = 0; i < 2; i++) BatchReview.materialsLine(refill, i, 29 + i * FabricationUI.ROW_HEIGHT, null);
-            text(I18n.format("gtie.batch.depositHint"), 8, 155, INCOMING);
+            String hint = allowed() ? "depositHint" : refill.bring(0) + refill.bring(1) > 0 ? "restock" : "checkRoom";
+            text(I18n.format("gtie.batch." + hint), 8, 155, allowed() ? INCOMING : WARN);
             text(I18n.format("gtie.batch.cycles", refill.cycles(0), refill.cycles(1)), 8, 169, TEXT);
             alignRight((refill.energy(0) + refill.energy(1)) + " EU", 298, 169, TEXT);
             return;

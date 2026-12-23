@@ -243,7 +243,7 @@ final class FabricationView {
                 view.pos(0, 0)
                     .size(308, FabricationUI.PAIR_HEIGHT)
                     .setEnabledIf(w -> view.open));
-            checklist(view, plan.refill, transfer, root, sync.power);
+            checklist(view, plan.refill, transfer, root, sync.power, false);
             view.child(button(() -> caption("gtie.batch.edit"), () -> view.open, () -> false, () -> {
                 view.open = false;
                 return true;
@@ -589,9 +589,10 @@ final class FabricationView {
         BatchPower power) {
         root.background(new Rectangle().color(CANVAS));
         ParentWidget<?> review = root;
+        boolean grouped = list.estimate(2) != null;
         if (list.fromPreset) {
             RefillPowerView forecast = new RefillPowerView(list, power);
-            ProductionView production = list.batchLimit > 1 ? new ProductionView(list, transfer) : null;
+            ProductionView production = grouped ? new ProductionView(list, transfer) : null;
             if (production != null) root.child(production.pos(0, 0));
             root.child(forecast.pos(0, 0));
             review = new ParentWidget<>().pos(0, 0)
@@ -611,12 +612,12 @@ final class FabricationView {
             }).pos(248, 4)
                 .size(32, 18));
         }
-        checklist(review, list, transfer, root, power);
+        checklist(review, list, transfer, root, power, grouped);
         root.child(ButtonWidget.panelCloseButton());
     }
 
     private static void checklist(ParentWidget<?> root, MaterialList list, FabricationUI.InventoryTransfer transfer,
-        ModularPanel panel, BatchPower power) {
+        ModularPanel panel, BatchPower power, boolean grouped) {
         RepeatView repeat = list.local() ? new RepeatView(list, power) : null;
         if (repeat != null) {
             root.child(repeat.pos(0, 0));
@@ -696,7 +697,7 @@ final class FabricationView {
             }
 
             private String materialTitle() {
-                if (list.fromPreset && list.batchLimit > 1) return caption("gtie.series.chest");
+                if (grouped) return caption("gtie.series.chest");
                 if (list.fromPreset)
                     return list.shared() ? caption("gtie.batch.sharedPreset", list.staged(), list.total())
                         : caption("gtie.batch.presetFeed");
