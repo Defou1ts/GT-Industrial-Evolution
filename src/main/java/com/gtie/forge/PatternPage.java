@@ -81,6 +81,10 @@ final class PatternPage {
         this.blanks = blanks;
     }
 
+    boolean canFindPlates() {
+        return second == null && !wiremill && selector == 1;
+    }
+
     int count() {
         int ready = 0;
         for (Row row : rows) if (row.state == State.READY) ready++;

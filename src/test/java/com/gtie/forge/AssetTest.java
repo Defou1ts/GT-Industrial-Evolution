@@ -234,6 +234,7 @@ public final class AssetTest {
                     || key.equals("gtie.pattern.title")
                     || key.equals("gtie.pattern.ready")
                     || key.equals("gtie.pattern.blanks")
+                    || key.equals("gtie.pattern.plate_cost")
                     || key.equals("gtie.pattern.confirm")
                     || key.equals("gtie.meter.deficit")
                     || key.equals("gtie.tool.terminal_cable")

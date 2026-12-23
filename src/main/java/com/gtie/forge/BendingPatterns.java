@@ -255,6 +255,10 @@ final class BendingPatterns implements PatternUI.Offer {
         Row price(ItemStack sample, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
             Row row = BendingRecipe
                 .preview(host, direction.getOpposite(), sample, selector, machine.getRecipeMap(), 128);
+            return reserve(row, published, outputs);
+        }
+
+        Row reserve(Row row, Map<IAEStack<?>, ?> published, List<ItemStack> outputs) {
             if (row.output == null) return row;
             IAEItemStack key = AEApi.instance()
                 .storage()
@@ -276,7 +280,17 @@ final class BendingPatterns implements PatternUI.Offer {
         return quote(false, 0, choice);
     }
 
+    @Override
+    public PatternPage previewPlates() {
+        return quote(false, 0, null, true);
+    }
+
     private PatternPage quote(boolean paired, int start, PatternChoice choice) {
+        return quote(paired, start, choice, false);
+    }
+
+    private PatternPage quote(boolean paired, int start, PatternChoice choice, boolean plates) {
+        if (plates && (paired || choice != null || wiremill)) return null;
         if (!valid(actor) || paired && (partner == null || !partner.valid(actor))) return null;
         Destination a = new Destination();
         Destination b = paired ? partner.new Destination() : null;
@@ -303,6 +317,8 @@ final class BendingPatterns implements PatternUI.Offer {
                 b.available,
                 partner.wiremill)
             : new PatternPage(pos, a.selector, a.available, wiremill);
+        if (plates) return PlateStock
+            .fill(page, start, grid, host, direction.getOpposite(), row -> a.reserve(row, published, outputs));
         // An NEI review never includes unrelated hotbar items. Only the server's resolved row can be installed.
         if (choice != null) {
             page.rows[0] = a.price(choice.input, published, outputs);
@@ -370,19 +386,20 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
-    public int confirm(PatternPage shown, PatternChoice choice) {
+    public int confirm(PatternPage shown, PatternChoice choice, boolean plates) {
         int done = 0;
         try {
             if (shown == null || shown.count() == 0) return 0;
             boolean paired = shown.second != null;
-            if (!shown.same(quote(paired, 0, choice))) return 0;
+            if (!shown.same(quote(paired, 0, choice, plates))) return 0;
             int left = shown.blanks, right = shown.secondBlanks;
             for (int i = 0; i < shown.rows.length; i++) {
                 Row row = shown.rows[i];
                 if (row.state != State.READY) continue;
                 if (done > 0) {
-                    // Do not reserve another recipe for a sample already committed on the other machine.
-                    PatternPage next = quote(paired, i, null);
+                    // Committed plates are now local conflicts. Start the remaining list at the same row
+                    // and never substitute a newly eligible material for an approved one.
+                    PatternPage next = quote(paired, i, null, plates);
                     if (next == null || next.selector != shown.selector
                         || next.secondSelector != shown.secondSelector
                         || next.blanks != left

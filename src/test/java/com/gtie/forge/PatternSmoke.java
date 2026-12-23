@@ -8,6 +8,7 @@ import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -159,12 +160,87 @@ final class PatternSmoke {
             offer().preview()
                 .count() == 0,
             "no duplicate after publication");
-        if (second == null) exerciseChoice();
+        if (second == null) {
+            exerciseChoice();
+            exercisePlates();
+        }
         System.out.println(
             second != null
                 ? "GTIE PASS: P1b two interfaces, published split, stale blanks, changed circuit, revoked owner, replay"
                 : "GTIE PASS: P1 two real blanks, two published Bender patterns, stale, denied, duplicate, interrupted and replay");
         return true;
+    }
+
+    private void exercisePlates() {
+        TileEntity drive = host.getWorldObj()
+            .getTileEntity(pos.x - 1, pos.y, pos.z);
+        ItemStack iron = patterns.getStackInSlot(2)
+            .copy();
+        MeStockSmoke.put(player, drive, ingot(Materials.Iron), 1);
+        MeStockSmoke.put(player, drive, wire(false), 1);
+        PatternUI.Offer empty = offer();
+        require(empty.previewPlates().rows[0].state == State.EMPTY, "no installed plates, wire or hotbar tin");
+        MeStockSmoke.put(player, drive, ingot(Materials.Lead), 2);
+        require(empty.previewPlates().rows[0].state == State.MISSING, "no blanks, still show the proposal");
+        ItemStack blanks = blank.copy();
+        blanks.stackSize = 3;
+        storage.setInventorySlotContents(0, blanks.copy());
+        PatternPage old = empty.previewPlates();
+        require(old.count() == 1 && old.rows[0].slot == 3, "one new plate");
+        MeStockSmoke.put(player, drive, ingot(Materials.Gold), 1);
+        MeStockSmoke.put(player, drive, ingot(Materials.Tin), 1);
+        require(empty.confirm(old, null, true) == 0, "new ME materials need review");
+        PatternUI.Offer changed = offer();
+        PatternPage page = changed.previewPlates();
+        require(page.count() == 3 && page.blanks == 3 && patterns.getStackInSlot(3) == null, "discovery is free");
+        int slot = ((MTEBasicMachine) host.getMetaTileEntity()).getCircuitSlot();
+        host.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(2));
+        require(changed.previewPlates() == null && changed.confirm(page, null, true) == 0, "wrong plate program");
+        host.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(1));
+        PatternUI.Offer lost = offer();
+        player.capabilities.allowEdit = false;
+        require(lost.previewPlates() == null && lost.confirm(page, null, true) == 0, "lost plate access");
+        player.capabilities.allowEdit = true;
+        PatternUI.Offer install = offer();
+        PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buffer);
+            require(page.same(PatternPage.read(buffer, player.dimension)), "plate review packet");
+            PatternUI.Sync sync = new PatternUI.Sync(new PatternUI.Display(player, install, install.preview(), 23));
+            buffer.clear();
+            buffer.writeLong(22);
+            sync.readOnServer(5, buffer);
+            sync.detectAndSendChanges(false);
+            buffer.clear();
+            buffer.writeLong(23)
+                .writeByte(1);
+            sync.readOnServer(5, buffer);
+            sync.detectAndSendChanges(false);
+        } finally {
+            buffer.release();
+        }
+        require(
+            ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blanks) && patterns.getStackInSlot(3) == null,
+            "no payment after stale or malformed request");
+        require(install.confirm(page, null, true) == 3 && install.confirm(page, null, true) == 0, "pay only once");
+        for (int i = 0; i < 3; i++) {
+            ItemStack stack = patterns.getStackInSlot(3 + i);
+            ICraftingPatternDetails recipe = ((ICraftingPatternItem) stack.getItem())
+                .getPatternForItem(stack, player.worldObj);
+            require(
+                page.rows[i].slot == 3 + i
+                    && ItemStack.areItemStacksEqual(page.rows[i].input, recipe.getCondensedInputs()[0].getItemStack())
+                    && ItemStack
+                        .areItemStacksEqual(page.rows[i].output, recipe.getCondensedOutputs()[0].getItemStack()),
+                "exact stored recipe");
+        }
+        require(
+            storage.getStackInSlot(0) == null && patterns.getStackInSlot(6) == null
+                && ItemStack.areItemStacksEqual(iron, patterns.getStackInSlot(2))
+                && offer().previewPlates().rows[0].state == State.EMPTY,
+            "plate deduplication");
+        System.out.println(
+            "GTIE PASS: P1e real ME ingots, filtered review, stale stock, selector, rights, three paid and replay");
     }
 
     private void exerciseChoice() {

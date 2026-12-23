@@ -23,6 +23,15 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void discoveryTargetsOnlyASingleProgramOneBender() {
+        PatternPage a = page(8, 1, 0);
+        assertTrue(a.canFindPlates());
+        assertFalse(page(8, 2, 1).canFindPlates());
+        assertFalse(new PatternPage(a.pos, 1, 1, true).canFindPlates());
+        assertFalse(new PatternPage(a.pos, 1, 1, false, new Pos(0, 9, 70, -4), 1, 1, false).canFindPlates());
+    }
+
+    @Test
     public void rejectMalformedRecipeReferencesBeforeLookup() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {

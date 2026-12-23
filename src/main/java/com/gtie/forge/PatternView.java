@@ -40,7 +40,7 @@ final class PatternView extends Widget<PatternView> {
     private final PatternUI.Display display;
     private final PatternUI.Sync sync;
     private final PatternChoice candidate;
-    private boolean requested;
+    private boolean requested, plates;
     private PatternPage page;
     private boolean sent;
 
@@ -74,6 +74,15 @@ final class PatternView extends Widget<PatternView> {
         }).pos(281, 3)
             .size(19, 17));
         if (view.page == null) return;
+        if (view.page.canFindPlates()) panel
+            .child(button(() -> fit(tr("plates"), 78), () -> !view.sent && !view.requested, () -> !view.ready(), () -> {
+                view.plates = true;
+                view.requested = true;
+                sync.requestPlates();
+                return true;
+            }).pos(91, 2)
+                .size(85, 18)
+                .setEnabledIf(w -> !view.requested));
         if (view.candidate != null)
             panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
                 view.requested = true;
@@ -89,7 +98,8 @@ final class PatternView extends Widget<PatternView> {
                 new Widget<>().pos(8, 58 + 39 * i)
                     .size(292, 36)
                     .tooltipDynamic(t -> {
-                        if (view.requested && (index != 0 || view.page != sync.result())) return;
+                        if (view.requested
+                            && (view.page != sync.result() || view.page.rows[index].state == State.EMPTY)) return;
                         Row row = view.page.rows[index];
                         if (row.output != null) {
                             t.addLine(IKey.str(name(row.input)));
@@ -151,7 +161,7 @@ final class PatternView extends Widget<PatternView> {
         }
         if (requested) {
             if (sync.result() == null) {
-                text("NEI → A", 10, 7, ACTION);
+                text(plates ? tr("plate_review") : "NEI → A", 10, 7, ACTION);
                 site(
                     "A",
                     display.page.pos,
@@ -160,6 +170,10 @@ final class PatternView extends Widget<PatternView> {
                     display.page.blanks,
                     26,
                     true);
+                if (plates) {
+                    text(fit(tr(sync.answered() ? "plate_retry" : "checking"), 287), 10, 65, WARN);
+                    return;
+                }
                 text(fit(name(candidate.input), 287), 10, 63, TEXT);
                 text(fit("→ " + name(candidate.output), 287), 10, 78, TEXT);
                 text(
@@ -173,17 +187,32 @@ final class PatternView extends Widget<PatternView> {
             }
             page = sync.result();
         }
-        text(fit(requested ? tr("review") : tr("heading"), !requested && candidate != null ? 168 : 219), 8, 7, TEXT);
+        if (!requested && display.page.canFindPlates()) text(fit(tr("plate_title"), 79), 8, 7, TEXT);
+        else text(
+            fit(
+                requested ? tr(plates ? "plate_review" : "review") : tr("heading"),
+                !requested && candidate != null ? 168 : 219),
+            8,
+            7,
+            TEXT);
         alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
         drawRect(8, 21, 292, 1, RULE);
         site("A", page.pos, page.wiremill, page.selector, page.blanks, 26, true);
         PatternPage pair = requested ? null : display.pair;
         if (pair != null)
             site("B", pair.second, pair.secondWiremill, pair.secondSelector, pair.secondBlanks, 41, page == pair);
+        else if (plates) text(fit(tr("plate_cost", page.count()), 289), 10, 41, INCOMING);
         else text(fit(tr("blanks", page.blanks), 289), 10, 41, MUTED);
-        for (int i = 0; i < (requested ? 1 : page.rows.length); i++) {
+        if (plates && page.rows[0].state == State.EMPTY) {
+            drawRect(8, 58, 292, 50, SURFACE);
+            text(fit(tr("plate_empty"), 278), 14, 68, TEXT);
+            text(fit(tr("plate_supply"), 278), 14, 86, MUTED);
+            return;
+        }
+        for (int i = 0; i < (requested && !plates ? 1 : page.rows.length); i++) {
             Row row = page.rows[i];
             int y = 58 + i * 39;
+            if (plates && row.state == State.EMPTY) break;
             int tone = row.state == State.READY ? GOOD : row.state == State.EMPTY ? MUTED : WARN;
             drawRect(8, y, 292, 36, SURFACE);
             drawRect(8, y, 2, 36, tone);
@@ -198,6 +227,15 @@ final class PatternView extends Widget<PatternView> {
             drawRect(199, y + 4, 1, 28, RULE);
             text(page.toSecond(i) ? "B" : "A", 207, y + 7, ACTION);
             text(fit(status(row), 89), 207, y + 21, tone);
+        }
+        if (plates) {
+            String help = "plate_help";
+            for (Row row : page.rows) {
+                if (row.state == State.MISSING) help = "fix_missing";
+                if (row.state == State.FULL) help = "fix_full";
+            }
+            text(fit(tr(help), 286), 10, 181, ready() ? MUTED : WARN);
+            return;
         }
         if (requested) {
             Row row = page.rows[0];

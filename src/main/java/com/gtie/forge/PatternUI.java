@@ -26,7 +26,9 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import io.netty.buffer.Unpooled;
 
-/** An optional NEI review supersedes both hotbar quotes. Only a separate confirmation can spend a blank. */
+/**
+ * An optional NEI or stored plate review supersedes both hotbar quotes. Only a separate confirmation can spend a blank.
+ */
 final class PatternUI implements UIFactory<GuiData> {
 
     static final PatternUI INSTANCE = new PatternUI();
@@ -46,7 +48,13 @@ final class PatternUI implements UIFactory<GuiData> {
             return confirm(page, null);
         }
 
-        int confirm(PatternPage page, PatternChoice choice);
+        PatternPage previewPlates();
+
+        default int confirm(PatternPage page, PatternChoice choice) {
+            return confirm(page, choice, false);
+        }
+
+        int confirm(PatternPage page, PatternChoice choice, boolean plates);
     }
 
     static final class Display extends GuiData {
@@ -159,14 +167,14 @@ final class PatternUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
-        private static final int REQUEST = 3, INSTALL = 4;
+        private static final int REQUEST = 3, INSTALL = 4, PLATES = 5;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
         private PatternChoice choice;
         private long ticket;
         private PatternPage imported;
-        private boolean reviewing;
+        private boolean reviewing, plates;
 
         private static final class Command {
 
@@ -190,7 +198,7 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || id < 1
-                || id > INSTALL
+                || id > PLATES
                 || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
             Command command = new Command(id, buffer);
             if (id == INSTALL || command.revision == display.revision) pending.compareAndSet(null, command);
@@ -203,7 +211,8 @@ final class PatternUI implements UIFactory<GuiData> {
             EntityPlayer player = display.getPlayer();
             if (player != getSyncManager().getPlayer() || player.openContainer != getSyncManager().getContainer())
                 return;
-            if (command.id == REQUEST && !reviewing) {
+            if ((command.id == REQUEST || command.id == PLATES) && !reviewing) {
+                plates = command.id == PLATES;
                 reviewing = true;
                 review(command.key);
                 return;
@@ -215,7 +224,7 @@ final class PatternUI implements UIFactory<GuiData> {
             } else selected = command.id == 1 ? display.page : command.id == 2 ? display.pair : null;
             if (selected == null || selected.count() == 0) return;
             processed = true;
-            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected, choice) : 0;
+            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected, choice, plates) : 0;
             if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
             else ServerInteractionItem.tell(player, "gtie.pattern.result", done, selected.count());
         }
@@ -224,9 +233,10 @@ final class PatternUI implements UIFactory<GuiData> {
             // Decode and resolve on the server tick, once per window. Never fall back to a hotbar confirmation.
             PacketBuffer buf = new PacketBuffer(Unpooled.wrappedBuffer(key));
             try {
-                choice = PatternChoice.read(buf);
-                if (choice != null && INSTANCE.canInteractWith(display.getPlayer(), display)) {
-                    PatternPage fresh = display.source.preview(choice);
+                if (!plates) choice = PatternChoice.read(buf);
+                if ((plates ? display.page.canFindPlates() : choice != null)
+                    && INSTANCE.canInteractWith(display.getPlayer(), display)) {
+                    PatternPage fresh = plates ? display.source.previewPlates() : display.source.preview(choice);
                     if (display.page.samePrimary(fresh)) imported = fresh;
                 }
             } catch (RuntimeException unavailable) {
@@ -236,7 +246,7 @@ final class PatternUI implements UIFactory<GuiData> {
             }
             ticket = UUID.randomUUID()
                 .getLeastSignificantBits();
-            syncToClient(REQUEST, reply -> {
+            syncToClient(plates ? PLATES : REQUEST, reply -> {
                 reply.writeLong(display.revision)
                     .writeLong(ticket);
                 if (imported != null) imported.write(reply);
@@ -253,9 +263,16 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
+        void requestPlates() {
+            plates = true;
+            syncToServer(PLATES, buf -> buf.writeLong(display.revision));
+        }
+
+        @SideOnly(Side.CLIENT)
         boolean confirm(boolean paired) {
-            if (choice != null && imported == null) return false;
-            int id = choice != null ? INSTALL : paired ? 2 : 1;
+            boolean custom = plates || choice != null;
+            if (custom && imported == null) return false;
+            int id = custom ? INSTALL : paired ? 2 : 1;
             syncToServer(id, buf -> buf.writeLong(id == INSTALL ? ticket : display.revision));
             return true;
         }
@@ -263,13 +280,14 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         @SideOnly(Side.CLIENT)
         public void readOnClient(int id, PacketBuffer buffer) {
-            if (id != REQUEST || choice == null
+            if (id != (plates ? PLATES : REQUEST) || !plates && choice == null
                 || reviewing
                 || buffer.readableBytes() < 16
                 || buffer.readLong() != display.revision) return;
             ticket = buffer.readLong();
             PatternPage fresh = buffer.isReadable() ? PatternPage.read(buffer, display.getPlayer().dimension) : null;
-            if (display.page.samePrimary(fresh) && choice.matches(fresh)) imported = fresh;
+            if (display.page.samePrimary(fresh) && (plates ? fresh.canFindPlates() : choice.matches(fresh)))
+                imported = fresh;
             reviewing = true;
         }
 
