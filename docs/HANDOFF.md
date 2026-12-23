@@ -1637,16 +1637,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## E1b · 23 December 2026 UTC
 
 - [Complete under #17](qa.md#d00-e1b-two-cable-mv-line). c82d39c measures both ends of an MV line. The same 29 packets lost 116 EU through one copper cable and 174 EU through two. No recipe, save or 0.1 scope changes.
-- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 97 tests and both JAR inspections. Push and PR CI pending for this iteration.
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 97 tests and both JAR inspections. All six checks passed on e3875c3, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51324468889) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51324481590).
+
+## P1b · 23 December 2026 UTC
+
+- [Complete under #19](qa.md#d00-p1b-two-me-interfaces). 63226ca installs two distinct patterns on two adjacent interfaces of one grid. Same slots and blank debits in 4 actions including 1 approval, down from 6 including 2. Approval covers installation only. Match builds for the additional review. No changes to saves, progression or 0.1 scope.
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 98 tests and both JAR inspections. 45a224b fixes stale hover details and keeps the compact scope control clear of inventory buttons. [RU tour and setup](demo-ru.md). Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest E1b evidence](qa.md#d00-e1b-two-cable-mv-line) on c82d39c. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 11:41 UTC, fake owners, 159 passes and 490 files restored. Reduced RU integrated Survival at 11:46 UTC, supplied hardware, inputs and EU, 74 files restored. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [P1b](qa.md#d00-p1b-two-me-interfaces) on 63226ca. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 12:47 UTC, fake owners, 160 pass markers and 490 files restored. Reduced RU integrated Survival on 63226ca and client fix 45a224b through 12:58 UTC, supplied hardware, charge and inputs. Two patterns on cold reopen, 74 files restored. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Verify push and PR CI, free space and backup hashes. With an authenticated full client resume S4 and QA-001b using sourced materials and real power. Until then address the D00 P1 single-destination limit under #19. Preview two selected ME Interfaces on the same grid with their own MV Benders, slot conflicts and blank counts. Require explicit approval, recheck both destinations and verify no lost blanks or duplicate patterns on interruption and restart. Keep #15 hardware behind the MV and D01 gates.
+Verify both CI events, free space and backup hashes. With an authenticated full client resume S4 and QA-001b from login with sourced materials and physical GT power. While blocked, address F1 under #19. BathBatch currently rejects even compatible water already in an idle bath. Count that water once, draw only the remainder from the Super Tank, and still require confirmation. Test 500 + 750 mB for 16 coal dust. Default waits untouched, explicit partial admits ten, full after a 750 mB top-up. Check changed fluid, permissions and restart. Keep #15 hardware behind MV and D01.
 
 ## Batched QA queue
 

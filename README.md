@@ -4,6 +4,8 @@ Hardcore industrial engineering expansion for GTNH 2.9.0 (Minecraft 1.7.10).
 
 **Development branch: v0.1.0-prealpha.4. Experimental. Not a playable release.**
 
+[Демо на русском и установка на тестовые клиент и сервер](docs/demo-ru.md)
+
 ## Design pillars
 Industrial networks and districts, modular manufacturing and AE2, computing and wear, robotics, blueprint construction, planetary industry and autonomous expansion.
 
