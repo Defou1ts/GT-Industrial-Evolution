@@ -146,6 +146,9 @@ final class PatternSmoke {
         else if (mixed) {
             verifyMixed(iface, second);
             verifyWireStock();
+            PatternUI.Offer mixedOffer = offer();
+            mixedOffer.preview();
+            require(mixedOffer.previewPlates(Source.PAIRED_TARGETS) == null, "no paired goals on Wiremill");
             System.out
                 .println("GTIE PASS: P1c MV Bender + Wiremill, 1 copper wire to 4 fine, ME shortage 5 rounds to 8");
             return true;
@@ -172,7 +175,10 @@ final class PatternSmoke {
             exerciseChoice();
             exercisePlates();
             exerciseTargets();
-        } else exerciseMatches();
+        } else {
+            exerciseMatches();
+            exercisePairedGoals();
+        }
         System.out.println(
             second != null
                 ? "GTIE PASS: P1b two interfaces, published split, stale blanks, changed circuit, revoked owner, replay"
@@ -276,6 +282,114 @@ final class PatternSmoke {
                 && ItemStack.areItemStacksEqual(alt, other.getStackInSlot(1)),
             "one new pattern, prior items preserved");
         System.out.println("GTIE PASS: P1g exact, alternative, ambiguous, stale, paired slots, one debit and replay");
+    }
+
+    private PatternUI.Offer goalPair() {
+        PatternUI.Offer result = offer();
+        result.preview();
+        require(
+            result.pairedPreview()
+                .canPairGoals(),
+            "two program one Benders");
+        return result;
+    }
+
+    private void exercisePairedGoals() {
+        IInventory stock = second.getInventoryByName("storage"), other = second.getInventoryByName("patterns");
+        TileEntity drive = player.worldObj.getTileEntity(pos.x - 1, pos.y, pos.z);
+        BaseMetaTileEntity b = (BaseMetaTileEntity) player.worldObj.getTileEntity(pos.x + 1, pos.y, pos.z + 1);
+        int selector = ((MTEBasicMachine) b.getMetaTileEntity()).getCircuitSlot();
+        StockTargets original = StockTargets.read(player), goals = new StockTargets();
+        require(goals.set(plate(Materials.Nickel), 2) && goals.set(plate(Materials.Copper), 4), "saved plates");
+        goals.save(player);
+        MeStockSmoke.put(player, drive, ingot(Materials.Nickel), 2);
+        storage.setInventorySlotContents(0, blank.copy());
+        stock.setInventorySlotContents(0, blank.copy());
+        for (int i = 2; i < 9; i++) patterns.setInventorySlotContents(
+            i,
+            patterns.getStackInSlot(0)
+                .copy());
+        Source pair = Source.PAIRED_TARGETS;
+        PatternUI.Offer stale = goalPair();
+        require(stale.previewPlates(Source.TARGETS).rows[0].state == State.FULL, "A only stays full");
+        PatternPage page = stale.previewPlates(pair);
+        require(
+            page.count() == 1 && page.toSecond(0)
+                && page.rows[0].slot == 2
+                && page.rows[1].existingSlot == 36
+                && page.rows[1].state == State.CONFLICT,
+            "only B3 for nickel, B1 already holds copper");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            require(page.same(PatternPage.read(buf, player.dimension)), "paired goals packet");
+        } finally {
+            buf.release();
+        }
+        patterns.setInventorySlotContents(8, null);
+        require(stale.confirm(page, null, pair) == 0 && patterns.getStackInSlot(8) == null, "no reroute to A");
+        patterns.setInventorySlotContents(
+            8,
+            patterns.getStackInSlot(0)
+                .copy());
+        PatternUI.Offer changed = goalPair();
+        require(page.same(changed.previewPlates(pair)), "restored page");
+        other.setInventorySlotContents(
+            2,
+            other.getStackInSlot(0)
+                .copy());
+        require(changed.confirm(page, null, pair) == 0 && other.getStackInSlot(3) == null, "B slot taken");
+        other.setInventorySlotContents(2, null);
+        PatternUI.Offer denied = goalPair();
+        require(page.same(denied.previewPlates(pair)), "before owner loss");
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(denied.confirm(page, null, pair) == 0, "B owner lost");
+        b.setOwnerUuid(player.getUniqueID());
+        PatternUI.Offer circuit = goalPair();
+        require(page.same(circuit.previewPlates(pair)), "before program change");
+        b.setInventorySlotContents(selector, GTUtility.getIntegratedCircuit(2));
+        require(circuit.confirm(page, null, pair) == 0, "B program changed");
+        b.setInventorySlotContents(selector, GTUtility.getIntegratedCircuit(1));
+        PatternUI.Offer adjusted = goalPair();
+        require(page.same(adjusted.previewPlates(pair)), "before target change");
+        original.save(player);
+        require(adjusted.confirm(page, null, pair) == 0, "goals changed");
+        goals.save(player);
+        PatternUI.Offer paid = goalPair();
+        require(
+            page.same(paid.previewPlates(pair)) && paid.confirm(page, null, pair) == 1
+                && paid.confirm(page, null, pair) == 0
+                && stock.getStackInSlot(0) == null
+                && ItemStack.areItemStacksEqual(blank, storage.getStackInSlot(0))
+                && other.getStackInSlot(2) != null
+                && other.getStackInSlot(3) == null
+                && goalPair().previewPlates(pair).rows[0].existingSlot == 38,
+            "one local B blank, A untouched, paid nickel protected");
+        patterns.setInventorySlotContents(8, null);
+        stock.setInventorySlotContents(0, blank.copy());
+        StockTargets batch = new StockTargets();
+        require(
+            batch.set(plate(Materials.Lead), 3) && batch.set(plate(Materials.Nickel), 2)
+                && batch.set(plate(Materials.Zinc), 1),
+            "cross-site goals");
+        batch.save(player);
+        MeStockSmoke.put(player, drive, ingot(Materials.Lead), 1);
+        MeStockSmoke.put(player, drive, ingot(Materials.Zinc), 1);
+        PatternUI.Offer split = goalPair();
+        page = split.previewPlates(pair);
+        require(
+            page.count() == 2 && !page.toSecond(0)
+                && page.rows[0].slot == 8
+                && page.toSecond(2)
+                && page.rows[2].slot == 3
+                && split.confirm(page, null, pair) == 2
+                && storage.getStackInSlot(0) == null
+                && stock.getStackInSlot(0) == null
+                && goalPair().previewPlates(pair)
+                    .count() == 0,
+            "paid prefix across both interfaces");
+        original.save(player);
+        System.out.println("GTIE PASS: P1h full A to B, changed slot, owner, selector, goals, replay and split batch");
     }
 
     private void exercisePlates() {

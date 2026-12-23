@@ -282,6 +282,7 @@ public final class AssetTest {
                     || key.equals("gtie.pair.return")
                     || key.equals("gtie.pair.confirm")
                     || key.equals("gtie.pair.result")
+                    || key.equals("gtie.pattern.pair_cost")
                     || key.equals("gtie.pattern.location")
                     || key.equals("gtie.pattern.picked")
                     || key.equals("gtie.pattern.result")

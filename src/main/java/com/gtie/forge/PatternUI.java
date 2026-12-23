@@ -37,7 +37,8 @@ final class PatternUI implements UIFactory<GuiData> {
     enum Source {
         ITEMS,
         INGOTS,
-        TARGETS
+        TARGETS,
+        PAIRED_TARGETS
     }
 
     interface Offer {
@@ -173,7 +174,7 @@ final class PatternUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
-        private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6;
+        private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6, PAIRED_TARGETS = 7;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
@@ -184,7 +185,18 @@ final class PatternUI implements UIFactory<GuiData> {
         private Source source = Source.ITEMS;
 
         private int requestId() {
+            if (source == Source.PAIRED_TARGETS) return PAIRED_TARGETS;
             return source == Source.ITEMS ? REQUEST : source == Source.INGOTS ? PLATES : TARGETS;
+        }
+
+        private PatternPage sites() {
+            return source == Source.PAIRED_TARGETS ? display.pair : display.page;
+        }
+
+        private boolean allowed(PatternPage page) {
+            if (page == null) return false;
+            if (source == Source.PAIRED_TARGETS) return page.canPairGoals();
+            return source == Source.ITEMS ? choice != null : page.canFindPlates();
         }
 
         private static final class Command {
@@ -209,7 +221,7 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || id < 1
-                || id > TARGETS
+                || id > PAIRED_TARGETS
                 || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
             Command command = new Command(id, buffer);
             if (id == INSTALL || command.revision == display.revision) pending.compareAndSet(null, command);
@@ -222,8 +234,12 @@ final class PatternUI implements UIFactory<GuiData> {
             EntityPlayer player = display.getPlayer();
             if (player != getSyncManager().getPlayer() || player.openContainer != getSyncManager().getContainer())
                 return;
-            if ((command.id == REQUEST || command.id == PLATES || command.id == TARGETS) && !reviewing) {
-                source = command.id == REQUEST ? Source.ITEMS : command.id == PLATES ? Source.INGOTS : Source.TARGETS;
+            if (!reviewing && (command.id == REQUEST || command.id == PLATES
+                || command.id == TARGETS
+                || command.id == PAIRED_TARGETS)) {
+                if (command.id == PAIRED_TARGETS) source = Source.PAIRED_TARGETS;
+                else source = command.id == REQUEST ? Source.ITEMS
+                    : command.id == PLATES ? Source.INGOTS : Source.TARGETS;
                 reviewing = true;
                 review(command.key);
                 return;
@@ -246,10 +262,9 @@ final class PatternUI implements UIFactory<GuiData> {
             try {
                 boolean plates = source != Source.ITEMS;
                 if (!plates) choice = PatternChoice.read(buf);
-                if ((plates ? display.page.canFindPlates() : choice != null)
-                    && INSTANCE.canInteractWith(display.getPlayer(), display)) {
+                if (allowed(sites()) && INSTANCE.canInteractWith(display.getPlayer(), display)) {
                     PatternPage fresh = plates ? display.source.previewPlates(source) : display.source.preview(choice);
-                    if (display.page.samePrimary(fresh)) imported = fresh;
+                    if (sites().sameSites(fresh)) imported = fresh;
                 }
             } catch (RuntimeException unavailable) {
                 imported = null;
@@ -299,8 +314,7 @@ final class PatternUI implements UIFactory<GuiData> {
                 || buffer.readLong() != display.revision) return;
             ticket = buffer.readLong();
             PatternPage fresh = buffer.isReadable() ? PatternPage.read(buffer, display.getPlayer().dimension) : null;
-            if (display.page.samePrimary(fresh) && (plates ? fresh.canFindPlates() : choice.matches(fresh)))
-                imported = fresh;
+            if (allowed(sites()) && sites().sameSites(fresh) && (plates || choice.matches(fresh))) imported = fresh;
             reviewing = true;
         }
 

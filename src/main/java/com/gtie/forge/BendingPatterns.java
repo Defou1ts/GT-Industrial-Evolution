@@ -251,6 +251,13 @@ final class BendingPatterns implements PatternUI.Offer {
             return reserve(row, matches, false);
         }
 
+        Row plate(ItemStack ingot, ItemStack plate, boolean missing, PatternMatches matches, boolean skipExisting) {
+            Row row = BendingRecipe.preview(host, direction.getOpposite(), ingot, selector, benderRecipes, 128);
+            if (!ItemStack.areItemStacksEqual(row.input, ingot) || !ItemStack.areItemStacksEqual(row.output, plate))
+                return null;
+            return reserve(missing ? row.with(State.NO_INGOT, -1) : row, matches, skipExisting);
+        }
+
         Row reserve(Row row, PatternMatches matches, boolean skipExisting) {
             if (row.output == null) return row;
             row = matches.check(row, skipExisting);
@@ -273,11 +280,11 @@ final class BendingPatterns implements PatternUI.Offer {
     @Override
     public PatternPage previewPlates(Source source) {
         if (source == Source.ITEMS) return null;
-        if (source == Source.TARGETS) {
+        if (source == Source.TARGETS || source == Source.PAIRED_TARGETS) {
             reviewedTargets = StockTargets.read(actor);
             if (reviewedTargets == null) return null;
         }
-        return quote(false, 0, null, source);
+        return quote(source == Source.PAIRED_TARGETS, 0, null, source);
     }
 
     private PatternPage quote(boolean paired, int start, PatternChoice choice) {
@@ -285,7 +292,8 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     private PatternPage quote(boolean paired, int start, PatternChoice choice, Source source) {
-        if (source != Source.ITEMS && (paired || choice != null || wiremill)) return null;
+        if (source != Source.ITEMS && (paired != (source == Source.PAIRED_TARGETS) || choice != null || wiremill))
+            return null;
         if (!valid(actor) || paired && (partner == null || !partner.valid(actor))) return null;
         Destination a = new Destination();
         Destination b = paired ? partner.new Destination() : null;
@@ -316,18 +324,19 @@ final class BendingPatterns implements PatternUI.Offer {
             : new PatternPage(pos, a.selector, a.available, wiremill);
         if (source != Source.ITEMS) {
             StockTargets goals = null;
-            if (source == Source.TARGETS) {
+            if (source == Source.TARGETS || source == Source.PAIRED_TARGETS) {
                 if (reviewedTargets == null || !reviewedTargets.same(StockTargets.read(actor))) return null;
                 goals = reviewedTargets;
             }
-            return PlateStock.fill(
-                page,
-                start,
-                grid,
-                host,
-                direction.getOpposite(),
-                goals,
-                row -> a.reserve(row, matches, source == Source.INGOTS));
+            return PlateStock.fill(page, start, grid, goals, (index, ingot, plate, missing) -> {
+                // Prefer A in saved order. Only an explicit paired review may plan overflow on B.
+                Row first = a.plate(ingot, plate, missing, matches, source == Source.INGOTS);
+                if (!paired || first != null && first.state != State.FULL && first.state != State.MISSING) return first;
+                Row other = b.plate(ingot, plate, missing, matches, false);
+                if (other == null) return first;
+                page.routeToSecond(index);
+                return other;
+            });
         }
         // An NEI review never includes unrelated hotbar items. Only the server's resolved row can be installed.
         if (choice != null) {

@@ -118,6 +118,10 @@ final class PatternPage {
         return second == null && !wiremill && selector == 1;
     }
 
+    boolean canPairGoals() {
+        return second != null && !wiremill && !secondWiremill && selector == 1 && secondSelector == 1;
+    }
+
     int count() {
         int ready = 0;
         for (Row row : rows) if (row.state == State.READY) ready++;
@@ -131,12 +135,15 @@ final class PatternPage {
             && blanks == other.blanks;
     }
 
+    boolean sameSites(PatternPage other) {
+        return samePrimary(other) && java.util.Objects.equals(second, other.second)
+            && secondWiremill == other.secondWiremill
+            && secondSelector == other.secondSelector
+            && secondBlanks == other.secondBlanks;
+    }
+
     boolean same(PatternPage other) {
-        if (!samePrimary(other) || !java.util.Objects.equals(second, other.second)
-            || secondWiremill != other.secondWiremill
-            || secondSelector != other.secondSelector
-            || secondBlanks != other.secondBlanks
-            || routes != other.routes) return false;
+        if (!sameSites(other) || routes != other.routes) return false;
         for (int i = 0; i < rows.length; i++) if (!rows[i].same(other.rows[i])) return false;
         return true;
     }

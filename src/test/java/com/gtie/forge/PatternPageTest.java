@@ -32,6 +32,25 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void pairedGoalsRequireBothProgramOneBendersAndTheReviewedSites() {
+        PatternPage a = page(8, 1, 2);
+        Pos b = new Pos(0, 9, 70, -4);
+        PatternPage pair = new PatternPage(a.pos, 1, 2, false, b, 1, 1, false);
+        assertTrue(pair.canPairGoals());
+        assertFalse(a.canPairGoals());
+        assertFalse(a.sameSites(pair));
+        assertFalse(pair.sameSites(a));
+        assertFalse(pair.sameSites(null));
+        assertTrue(pair.sameSites(new PatternPage(a.pos, 1, 2, false, b, 1, 1, false)));
+        assertFalse(pair.sameSites(new PatternPage(a.pos, 1, 2, false, b, 1, 0, false)));
+        assertFalse(pair.sameSites(new PatternPage(a.pos, 1, 2, false, new Pos(0, 7, 70, -4), 1, 1, false)));
+        assertFalse(new PatternPage(a.pos, 1, 2, false, b, 1, 1, true).canPairGoals());
+        assertFalse(new PatternPage(a.pos, 1, 2, true, b, 1, 1, false).canPairGoals());
+        assertFalse(new PatternPage(a.pos, 1, 2, false, b, 2, 1, false).canPairGoals());
+        assertFalse(new PatternPage(a.pos, 2, 2, false, b, 1, 1, false).canPairGoals());
+    }
+
+    @Test
     public void missingIngotCannotSpendABlankOrOmitItsRecipe() {
         PatternPage a = page(8, 1, 1);
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
