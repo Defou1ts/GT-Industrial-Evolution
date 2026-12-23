@@ -1592,16 +1592,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1cg and M1ch · 23 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1cg-and-m1ch-mixed-metals-and-power). 2fe8bca added single-metal refills. On 5b9a56c the tool [offered two copper ingots](images/m1cg-refill.png) with two steel plates in buffer A. The Bender at A used zero EU. One extra wire remained after transfer. 5b9a56c showed [four machine balances](images/m1ch-ready.png) before any deposit, including live recovery of the last wire cycle. HUD to C acceptance took 12 actions before and 11 including the new EU check, with 3 and 4 approvals respectively.
-- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match builds for the new opening packet. Save unchanged. Push and PR CI pending for this iteration.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match builds for the new opening packet. Save unchanged. All six checks passed on 32429c5 including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51233806014) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51233813126).
+
+## M1ci and M1cj · 23 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1ci-and-m1cj-grouped-upstream-production). f99fee4 added [one upstream load](images/m1ci-load.png) for several saved orders. 81b8d11 added [one inventory refill](images/m1cj-refill.png). Two 1 + 3 orders from the HUD through final acceptance at C took 18 actions before and 16 after, including 8 and 6 approvals. Both produced two double steel plates and 24 fine copper wires for 96,960 EU. Three orders at compact size counted an ingot already in A once.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Match client and server for the preset packet. No save change. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest tests](qa.md#d00-m1cg-and-m1ch-mixed-metals-and-power) on 5b9a56c. Reduced RU Survival at 03:01 UTC on a populated copy with supplied materials and EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 02:46 UTC with a fake owner, 148 passes and 470 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest tests](qa.md#d00-m1ci-and-m1cj-grouped-upstream-production) on 81b8d11. Reduced RU Survival at 03:59 UTC with supplied inputs and charge, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated at 03:48 UTC with a fake owner, 150 passes and 497 files restored. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check CI and free space before staging another isolated copy. Keep the exposed test rigs dry. Use the verified post-test archive. Resume [S4](development-roadmap-2.0.md) with an authorized full client, backup, sourced inputs and power. Otherwise take M1ci under #15. Prepare intermediates for two repeats of a saved downstream pair in one upstream run. With two steel plates in A and no wires, two 1 + 3 requests need two steel and three copper ingots after rounding the combined deficit. Keep the original preset and approve each transfer and load explicitly.
+Check CI and disk space first. Keep the exposed rigs dry and start from the verified copy. Resume [S4](development-roadmap-2.0.md) with an authorized full client, backup, sourced materials and power. Otherwise take M1ck under #15. Support one common ingot stack for the grouped refill. With no finished stock, two 1 + 3 copper orders need four plates and six wires from seven ingots. Count staged ingots once, keep the preset and require separate approvals.
 
 ## Batched QA queue
 

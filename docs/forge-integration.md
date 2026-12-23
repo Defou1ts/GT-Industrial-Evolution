@@ -419,6 +419,22 @@ M1ch adds **EU** to the inventory refill for a saved downstream order. Open it b
 
 A [one EU gap](images/m1ch-gap.png) at C leaves its Wiremill one cycle short. Supply GT power and watch the [balance recover](images/m1ch-recharged.png). Use **Back** to return to the same review. Reopen if readings become unavailable. The projection uses the reviewed counts. The server rechecks the materials on approval. A supply of power through a cable can sustain longer runs.
 
+### Preparing several saved orders in one upstream run
+
+M1ci and M1cj use the same [two HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair). Match the client and server builds. Use the LV Configuration Tool in normal mode, with no controller selected. Keep the powered Benders and Wiremills under cover, with automatic output into their own HV Chest Buffers. Leave air under buffer A, allow side extraction towards the single inlet C and put a collector under buffer C.
+
+**Set up once.** Set both selectors at A to 1. At C set the Bender to 2 and the Wiremill to 1. Put two steel plates and three single copper wires in C. [Save 1 + 3 cycles](#reusing-a-pair-of-hv-recipes). Finish or remove the samples. The saved quantity is for one order.
+
+**Repeat twice.** Start with two steel plates and no copper wires in buffer A, both inlets empty and two steel plus three copper ingots in your inventory.
+
+1. Right-click the center of the lid of A with the tool. Select **Multiple batches** on the [refill screen](images/m1cj-open.png). Check [two orders](images/m1cj-refill.png) and confirm moving five ingots. They go into the chest. Both machines stay idle. Skip this step if those ingots are already in A.
+2. Reopen A. Choose **Multiple batches** on the [load screen](images/m1ci-open.png) and check the count again. The four plates and six wires needed for both orders include the two plates already in the buffer. [Approve loading five ingots](images/m1ci-load.png). One run at A makes the two missing plates and all six single wires. Wait for them to reach the buffer.
+3. Open buffer A, choose the original **1 + 3** and [approve the transfer](images/m1ci-transfer.png). Within 600 server ticks use the tool in the same hotbar slot on the center of the lid of C. Approve processing. After C finishes, repeat this step for the [second order](images/m1ci-second.png). Collect two double steel plates and 24 fine copper wires in total.
+
+**Other counts.** The separate reviews start at two. Use **+**, **−** or **Max** when more fit. Recheck the count at both steps. For example, with one steel ingot in A, three more and five copper ingots in inventory, [deposit eight](images/m1cj-max.png) and [load nine](images/m1ci-max.png) for three orders. The Wiremill makes ten wires. One stays in A after the third transfer.
+
+The tool multiplies the requested products, counts matching stock in buffer A and inlet C once, then rounds the shortage to whole GT cycles. Each product total is limited to 64. The server checks the recipes, slots, capacity, stock, access and original preset again. The inventory option needs an eligible refill for one order, zero or one occupied inlet slot, distinct metals and enough material for both machines for two orders. If the option is absent, check the inputs and output space or use the ordinary single-order review. Supply power separately. Neither review reserves items, changes the preset or schedules a later transfer.
+
 ### Refilling two HV recipes from one kind of ingot
 
 M1ce uses the [same two HV sections](#producing-the-missing-ingredients-of-a-saved-hv-pair). Use matching builds and an unbound [Configuration Tool](#content-001a). Enable item output to each section's own HV Chest Buffer. Buffer A needs side extraction towards inlet C and empty space below. Put the collector below buffer C.
