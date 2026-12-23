@@ -34,6 +34,12 @@ final class PatternUI implements UIFactory<GuiData> {
     static final PatternUI INSTANCE = new PatternUI();
     private final Map<EntityPlayerMP, Offer> pending = new HashMap<>();
 
+    enum Source {
+        ITEMS,
+        INGOTS,
+        TARGETS
+    }
+
     interface Offer {
 
         boolean valid(EntityPlayer player);
@@ -48,13 +54,13 @@ final class PatternUI implements UIFactory<GuiData> {
             return confirm(page, null);
         }
 
-        PatternPage previewPlates();
+        PatternPage previewPlates(Source source);
 
         default int confirm(PatternPage page, PatternChoice choice) {
-            return confirm(page, choice, false);
+            return confirm(page, choice, Source.ITEMS);
         }
 
-        int confirm(PatternPage page, PatternChoice choice, boolean plates);
+        int confirm(PatternPage page, PatternChoice choice, Source source);
     }
 
     static final class Display extends GuiData {
@@ -167,14 +173,19 @@ final class PatternUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
-        private static final int REQUEST = 3, INSTALL = 4, PLATES = 5;
+        private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
         private PatternChoice choice;
         private long ticket;
         private PatternPage imported;
-        private boolean reviewing, plates;
+        private boolean reviewing;
+        private Source source = Source.ITEMS;
+
+        private int requestId() {
+            return source == Source.ITEMS ? REQUEST : source == Source.INGOTS ? PLATES : TARGETS;
+        }
 
         private static final class Command {
 
@@ -198,7 +209,7 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || id < 1
-                || id > PLATES
+                || id > TARGETS
                 || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
             Command command = new Command(id, buffer);
             if (id == INSTALL || command.revision == display.revision) pending.compareAndSet(null, command);
@@ -211,8 +222,8 @@ final class PatternUI implements UIFactory<GuiData> {
             EntityPlayer player = display.getPlayer();
             if (player != getSyncManager().getPlayer() || player.openContainer != getSyncManager().getContainer())
                 return;
-            if ((command.id == REQUEST || command.id == PLATES) && !reviewing) {
-                plates = command.id == PLATES;
+            if ((command.id == REQUEST || command.id == PLATES || command.id == TARGETS) && !reviewing) {
+                source = command.id == REQUEST ? Source.ITEMS : command.id == PLATES ? Source.INGOTS : Source.TARGETS;
                 reviewing = true;
                 review(command.key);
                 return;
@@ -224,7 +235,7 @@ final class PatternUI implements UIFactory<GuiData> {
             } else selected = command.id == 1 ? display.page : command.id == 2 ? display.pair : null;
             if (selected == null || selected.count() == 0) return;
             processed = true;
-            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected, choice, plates) : 0;
+            int done = INSTANCE.canInteractWith(player, display) ? display.source.confirm(selected, choice, source) : 0;
             if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
             else ServerInteractionItem.tell(player, "gtie.pattern.result", done, selected.count());
         }
@@ -233,10 +244,11 @@ final class PatternUI implements UIFactory<GuiData> {
             // Decode and resolve on the server tick, once per window. Never fall back to a hotbar confirmation.
             PacketBuffer buf = new PacketBuffer(Unpooled.wrappedBuffer(key));
             try {
+                boolean plates = source != Source.ITEMS;
                 if (!plates) choice = PatternChoice.read(buf);
                 if ((plates ? display.page.canFindPlates() : choice != null)
                     && INSTANCE.canInteractWith(display.getPlayer(), display)) {
-                    PatternPage fresh = plates ? display.source.previewPlates() : display.source.preview(choice);
+                    PatternPage fresh = plates ? display.source.previewPlates(source) : display.source.preview(choice);
                     if (display.page.samePrimary(fresh)) imported = fresh;
                 }
             } catch (RuntimeException unavailable) {
@@ -246,7 +258,7 @@ final class PatternUI implements UIFactory<GuiData> {
             }
             ticket = UUID.randomUUID()
                 .getLeastSignificantBits();
-            syncToClient(plates ? PLATES : REQUEST, reply -> {
+            syncToClient(requestId(), reply -> {
                 reply.writeLong(display.revision)
                     .writeLong(ticket);
                 if (imported != null) imported.write(reply);
@@ -263,14 +275,14 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        void requestPlates() {
-            plates = true;
-            syncToServer(PLATES, buf -> buf.writeLong(display.revision));
+        void requestPlates(Source selection) {
+            source = selection;
+            syncToServer(requestId(), buf -> buf.writeLong(display.revision));
         }
 
         @SideOnly(Side.CLIENT)
         boolean confirm(boolean paired) {
-            boolean custom = plates || choice != null;
+            boolean custom = source != Source.ITEMS || choice != null;
             if (custom && imported == null) return false;
             int id = custom ? INSTALL : paired ? 2 : 1;
             syncToServer(id, buf -> buf.writeLong(id == INSTALL ? ticket : display.revision));
@@ -280,7 +292,8 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         @SideOnly(Side.CLIENT)
         public void readOnClient(int id, PacketBuffer buffer) {
-            if (id != (plates ? PLATES : REQUEST) || !plates && choice == null
+            boolean plates = source != Source.ITEMS;
+            if (id != requestId() || !plates && choice == null
                 || reviewing
                 || buffer.readableBytes() < 16
                 || buffer.readLong() != display.revision) return;

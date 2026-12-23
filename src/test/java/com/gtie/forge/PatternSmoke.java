@@ -14,14 +14,19 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.State;
+import com.gtie.forge.PatternUI.Source;
 
 import appeng.api.AEApi;
+import appeng.api.config.Actionable;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.definitions.ITileDefinition;
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.networking.security.PlayerSource;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.tile.misc.TileInterface;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
@@ -163,6 +168,7 @@ final class PatternSmoke {
         if (second == null) {
             exerciseChoice();
             exercisePlates();
+            exerciseTargets();
         }
         System.out.println(
             second != null
@@ -179,27 +185,35 @@ final class PatternSmoke {
         MeStockSmoke.put(player, drive, ingot(Materials.Iron), 1);
         MeStockSmoke.put(player, drive, wire(false), 1);
         PatternUI.Offer empty = offer();
-        require(empty.previewPlates().rows[0].state == State.EMPTY, "no installed plates, wire or hotbar tin");
+        require(
+            empty.previewPlates(Source.INGOTS).rows[0].state == State.EMPTY,
+            "no installed plates, wire or hotbar tin");
         MeStockSmoke.put(player, drive, ingot(Materials.Lead), 2);
-        require(empty.previewPlates().rows[0].state == State.MISSING, "no blanks, still show the proposal");
+        require(
+            empty.previewPlates(Source.INGOTS).rows[0].state == State.MISSING,
+            "no blanks, still show the proposal");
         ItemStack blanks = blank.copy();
         blanks.stackSize = 3;
         storage.setInventorySlotContents(0, blanks.copy());
-        PatternPage old = empty.previewPlates();
+        PatternPage old = empty.previewPlates(Source.INGOTS);
         require(old.count() == 1 && old.rows[0].slot == 3, "one new plate");
         MeStockSmoke.put(player, drive, ingot(Materials.Gold), 1);
         MeStockSmoke.put(player, drive, ingot(Materials.Tin), 1);
-        require(empty.confirm(old, null, true) == 0, "new ME materials need review");
+        require(empty.confirm(old, null, Source.INGOTS) == 0, "new ME materials need review");
         PatternUI.Offer changed = offer();
-        PatternPage page = changed.previewPlates();
+        PatternPage page = changed.previewPlates(Source.INGOTS);
         require(page.count() == 3 && page.blanks == 3 && patterns.getStackInSlot(3) == null, "discovery is free");
         int slot = ((MTEBasicMachine) host.getMetaTileEntity()).getCircuitSlot();
         host.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(2));
-        require(changed.previewPlates() == null && changed.confirm(page, null, true) == 0, "wrong plate program");
+        require(
+            changed.previewPlates(Source.INGOTS) == null && changed.confirm(page, null, Source.INGOTS) == 0,
+            "wrong plate program");
         host.setInventorySlotContents(slot, GTUtility.getIntegratedCircuit(1));
         PatternUI.Offer lost = offer();
         player.capabilities.allowEdit = false;
-        require(lost.previewPlates() == null && lost.confirm(page, null, true) == 0, "lost plate access");
+        require(
+            lost.previewPlates(Source.INGOTS) == null && lost.confirm(page, null, Source.INGOTS) == 0,
+            "lost plate access");
         player.capabilities.allowEdit = true;
         PatternUI.Offer install = offer();
         PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
@@ -222,7 +236,9 @@ final class PatternSmoke {
         require(
             ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blanks) && patterns.getStackInSlot(3) == null,
             "no payment after stale or malformed request");
-        require(install.confirm(page, null, true) == 3 && install.confirm(page, null, true) == 0, "pay only once");
+        require(
+            install.confirm(page, null, Source.INGOTS) == 3 && install.confirm(page, null, Source.INGOTS) == 0,
+            "pay only once");
         for (int i = 0; i < 3; i++) {
             ItemStack stack = patterns.getStackInSlot(3 + i);
             ICraftingPatternDetails recipe = ((ICraftingPatternItem) stack.getItem())
@@ -237,10 +253,111 @@ final class PatternSmoke {
         require(
             storage.getStackInSlot(0) == null && patterns.getStackInSlot(6) == null
                 && ItemStack.areItemStacksEqual(iron, patterns.getStackInSlot(2))
-                && offer().previewPlates().rows[0].state == State.EMPTY,
+                && offer().previewPlates(Source.INGOTS).rows[0].state == State.EMPTY,
             "plate deduplication");
         System.out.println(
             "GTIE PASS: P1e real ME ingots, filtered review, stale stock, selector, rights, three paid and replay");
+    }
+
+    private static ItemStack plate(Materials material) {
+        return GTOreDictUnificator.get(OrePrefixes.plate, material, 1);
+    }
+
+    private void exerciseTargets() {
+        TileEntity drive = host.getWorldObj()
+            .getTileEntity(pos.x - 1, pos.y, pos.z);
+        StockTargets original = StockTargets.read(player);
+        StockTargets goals = new StockTargets();
+        require(
+            goals.set(wire(false), 64) && goals.set(plate(Materials.Tin), 12) && goals.set(plate(Materials.Silver), 2),
+            "mixed goals");
+        goals.save(player);
+        ItemStack blanks = blank.copy();
+        blanks.stackSize = 3;
+        storage.setInventorySlotContents(0, blanks.copy());
+        PatternPage unavailable = offer().previewPlates(Source.TARGETS);
+        require(
+            unavailable.count() == 0 && unavailable.rows[0].state == State.CONFLICT
+                && unavailable.rows[1].state == State.NO_INGOT
+                && unavailable.rows[2].state == State.EMPTY,
+            "existing, missing and non-plate targets");
+        for (Materials material : new Materials[] { Materials.Aluminium, Materials.Nickel, Materials.Zinc,
+            Materials.Silver }) MeStockSmoke.put(player, drive, ingot(material), 1);
+        PatternPage first = offer().previewPlates(Source.INGOTS);
+        require(first.count() == 3, "three unrelated plates before silver");
+        for (PatternPage.Row row : first.rows)
+            require(!StockTargets.matches(plate(Materials.Silver), row.output), "silver outside first page");
+        PatternUI.Offer changed = offer();
+        PatternPage shown = changed.previewPlates(Source.TARGETS);
+        require(
+            shown.count() == 1 && shown.rows[1].slot == 6
+                && StockTargets.matches(plate(Materials.Silver), shown.rows[1].output),
+            "silver only");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            unavailable.write(buf);
+            require(unavailable.same(PatternPage.read(buf, player.dimension)), "blocked target page");
+            PatternUI.Sync sync = new PatternUI.Sync(new PatternUI.Display(player, changed, changed.preview(), 37));
+            buf.clear();
+            buf.writeLong(37)
+                .writeByte(1);
+            sync.readOnServer(6, buf);
+            sync.detectAndSendChanges(false);
+        } finally {
+            buf.release();
+        }
+        original.save(player);
+        require(changed.confirm(shown, null, Source.TARGETS) == 0, "changed targets reject quote");
+        goals.save(player);
+        PatternUI.Offer denied = offer();
+        shown = denied.previewPlates(Source.TARGETS);
+        player.capabilities.allowEdit = false;
+        require(denied.confirm(shown, null, Source.TARGETS) == 0, "target access revoked");
+        player.capabilities.allowEdit = true;
+        PatternUI.Offer depleted = offer();
+        shown = depleted.previewPlates(Source.TARGETS);
+        IAEItemStack silver = AEApi.instance()
+            .storage()
+            .createItemStack(ingot(Materials.Silver));
+        IAEItemStack taken = MeStockSmoke.monitor(drive)
+            .extractItems(silver, Actionable.MODULATE, new PlayerSource(player, (IActionHost) drive));
+        require(
+            taken != null && taken.getStackSize() == 1 && depleted.confirm(shown, null, Source.TARGETS) == 0,
+            "lost ingot invalidates installation");
+        MeStockSmoke.put(player, drive, taken.getItemStack(), 1);
+        PatternUI.Offer accept = offer();
+        shown = accept.previewPlates(Source.TARGETS);
+        require(
+            ItemStack.areItemStacksEqual(storage.getStackInSlot(0), blanks) && patterns.getStackInSlot(6) == null,
+            "target discovery and rejected requests are free");
+        require(
+            accept.confirm(shown, null, Source.TARGETS) == 1 && accept.confirm(shown, null, Source.TARGETS) == 0
+                && storage.getStackInSlot(0).stackSize == 2
+                && goals.same(StockTargets.read(player))
+                && offer().previewPlates(Source.TARGETS)
+                    .count() == 0,
+            "one blank, goals preserved and no duplicate");
+        PatternPage remaining = offer().previewPlates(Source.INGOTS);
+        for (int i = 0; i < 3; i++) require(
+            ItemStack.areItemStacksEqual(first.rows[i].output, remaining.rows[i].output),
+            "unrelated plates remain");
+        StockTargets batch = new StockTargets();
+        require(
+            batch.set(first.rows[1].output, 4) && batch.set(plate(Materials.Silver), 16)
+                && batch.set(first.rows[0].output, 2),
+            "saved order");
+        batch.save(player);
+        PatternUI.Offer last = offer();
+        PatternPage page = last.previewPlates(Source.TARGETS);
+        require(
+            page.rows[0].slot == 7 && page.rows[1].state == State.CONFLICT
+                && page.rows[2].slot == 8
+                && ItemStack.areItemStacksEqual(page.rows[0].output, first.rows[1].output)
+                && last.confirm(page, null, Source.TARGETS) == 2
+                && storage.getStackInSlot(0) == null,
+            "recheck exact saved order across an existing plate");
+        original.save(player);
+        System.out.println("GTIE PASS: P1f saved fourth plate, stale goals, access, stock, replay and mixed batch");
     }
 
     private void exerciseChoice() {

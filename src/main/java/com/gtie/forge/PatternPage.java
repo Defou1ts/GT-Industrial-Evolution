@@ -15,7 +15,8 @@ final class PatternPage {
         CONFLICT,
         FULL,
         MISSING,
-        READY
+        READY,
+        NO_INGOT
     }
 
     static final class Row {

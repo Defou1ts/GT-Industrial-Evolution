@@ -21,6 +21,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.Row;
 import com.gtie.forge.PatternPage.State;
+import com.gtie.forge.PatternUI.Source;
 
 import appeng.api.AEApi;
 import appeng.api.config.SecurityPermissions;
@@ -61,6 +62,7 @@ final class BendingPatterns implements PatternUI.Offer {
     private final IInventory patterns, storage;
     private final ItemStack blank;
     private boolean spent;
+    private StockTargets reviewedTargets;
     private BendingPatterns partner;
     private boolean searched;
 
@@ -265,6 +267,7 @@ final class BendingPatterns implements PatternUI.Offer {
                 .createItemStack(row.output.copy());
             if (key == null) throw new IllegalStateException("Missing AE2 pattern output");
             if (published.containsKey(key) || contains(outputs, row.output)) return row.with(State.CONFLICT, -1);
+            if (row.state != State.READY) return row;
             while (slot < limit && patterns.getStackInSlot(slot) != null) slot++;
             if (slot >= limit) return row.with(State.FULL, -1);
             if (available <= 0) return row.with(State.MISSING, -1);
@@ -281,16 +284,21 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
-    public PatternPage previewPlates() {
-        return quote(false, 0, null, true);
+    public PatternPage previewPlates(Source source) {
+        if (source == Source.ITEMS) return null;
+        if (source == Source.TARGETS) {
+            reviewedTargets = StockTargets.read(actor);
+            if (reviewedTargets == null) return null;
+        }
+        return quote(false, 0, null, source);
     }
 
     private PatternPage quote(boolean paired, int start, PatternChoice choice) {
-        return quote(paired, start, choice, false);
+        return quote(paired, start, choice, Source.ITEMS);
     }
 
-    private PatternPage quote(boolean paired, int start, PatternChoice choice, boolean plates) {
-        if (plates && (paired || choice != null || wiremill)) return null;
+    private PatternPage quote(boolean paired, int start, PatternChoice choice, Source source) {
+        if (source != Source.ITEMS && (paired || choice != null || wiremill)) return null;
         if (!valid(actor) || paired && (partner == null || !partner.valid(actor))) return null;
         Destination a = new Destination();
         Destination b = paired ? partner.new Destination() : null;
@@ -317,8 +325,21 @@ final class BendingPatterns implements PatternUI.Offer {
                 b.available,
                 partner.wiremill)
             : new PatternPage(pos, a.selector, a.available, wiremill);
-        if (plates) return PlateStock
-            .fill(page, start, grid, host, direction.getOpposite(), row -> a.reserve(row, published, outputs));
+        if (source != Source.ITEMS) {
+            StockTargets goals = null;
+            if (source == Source.TARGETS) {
+                if (reviewedTargets == null || !reviewedTargets.same(StockTargets.read(actor))) return null;
+                goals = reviewedTargets;
+            }
+            return PlateStock.fill(
+                page,
+                start,
+                grid,
+                host,
+                direction.getOpposite(),
+                goals,
+                row -> a.reserve(row, published, outputs));
+        }
         // An NEI review never includes unrelated hotbar items. Only the server's resolved row can be installed.
         if (choice != null) {
             page.rows[0] = a.price(choice.input, published, outputs);
@@ -386,20 +407,19 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
-    public int confirm(PatternPage shown, PatternChoice choice, boolean plates) {
+    public int confirm(PatternPage shown, PatternChoice choice, Source source) {
         int done = 0;
         try {
             if (shown == null || shown.count() == 0) return 0;
             boolean paired = shown.second != null;
-            if (!shown.same(quote(paired, 0, choice, plates))) return 0;
+            if (!shown.same(quote(paired, 0, choice, source))) return 0;
             int left = shown.blanks, right = shown.secondBlanks;
             for (int i = 0; i < shown.rows.length; i++) {
                 Row row = shown.rows[i];
                 if (row.state != State.READY) continue;
                 if (done > 0) {
-                    // Committed plates are now local conflicts. Start the remaining list at the same row
-                    // and never substitute a newly eligible material for an approved one.
-                    PatternPage next = quote(paired, i, null, plates);
+                    // A paid row becomes a conflict. Reprice the next exact entry before spending another blank.
+                    PatternPage next = quote(paired, i, null, source);
                     if (next == null || next.selector != shown.selector
                         || next.secondSelector != shown.secondSelector
                         || next.blanks != left

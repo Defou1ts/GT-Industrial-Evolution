@@ -19,6 +19,7 @@ import com.cleanroommc.modularui.widget.Widget;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.Row;
 import com.gtie.forge.PatternPage.State;
+import com.gtie.forge.PatternUI.Source;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -40,7 +41,8 @@ final class PatternView extends Widget<PatternView> {
     private final PatternUI.Display display;
     private final PatternUI.Sync sync;
     private final PatternChoice candidate;
-    private boolean requested, plates;
+    private boolean requested;
+    private Source source = Source.ITEMS;
     private PatternPage page;
     private boolean sent;
 
@@ -65,6 +67,13 @@ final class PatternView extends Widget<PatternView> {
                 .replace('\r', ' ');
     }
 
+    private boolean review(Source selection) {
+        requested = true;
+        source = selection;
+        sync.requestPlates(selection);
+        return true;
+    }
+
     static void populate(ModularPanel panel, PatternUI.Display display, PatternUI.Sync sync) {
         PatternView view = new PatternView(display, sync);
         panel.child(view);
@@ -74,23 +83,33 @@ final class PatternView extends Widget<PatternView> {
         }).pos(281, 3)
             .size(19, 17));
         if (view.page == null) return;
-        if (view.page.canFindPlates()) panel
-            .child(button(() -> fit(tr("plates"), 78), () -> !view.sent && !view.requested, () -> !view.ready(), () -> {
-                view.plates = true;
-                view.requested = true;
-                sync.requestPlates();
-                return true;
-            }).pos(91, 2)
-                .size(85, 18)
-                .setEnabledIf(w -> !view.requested));
+        boolean discovery = view.page.canFindPlates();
+        if (discovery) {
+            panel.child(
+                button(
+                    () -> fit(tr("plates"), 73),
+                    () -> !view.sent && !view.requested,
+                    () -> !view.ready(),
+                    () -> view.review(Source.INGOTS)).pos(82, 2)
+                        .size(80, 18)
+                        .setEnabledIf(w -> !view.requested));
+            panel.child(
+                button(
+                    () -> fit(tr("targets"), 50),
+                    () -> !view.sent && !view.requested,
+                    () -> false,
+                    () -> view.review(Source.TARGETS)).pos(166, 2)
+                        .size(57, 18)
+                        .setEnabledIf(w -> !view.requested));
+        }
         if (view.candidate != null)
             panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
                 view.requested = true;
                 staged = null;
                 sync.request(view.candidate);
                 return true;
-            }).pos(180, 2)
-                .size(59, 18)
+            }).pos(discovery ? 227 : 180, 2)
+                .size(discovery ? 50 : 59, 18)
                 .setEnabledIf(w -> !view.requested));
         for (int i = 0; i < 3; i++) {
             int index = i;
@@ -106,7 +125,7 @@ final class PatternView extends Widget<PatternView> {
                             t.addLine(IKey.str(name(row.output)));
                             t.addLine(IKey.str(cost(row)));
                         }
-                        t.addLine(IKey.str(status(row)));
+                        t.addLine(IKey.str(view.status(row)));
                     })
                     .tooltipAutoUpdate(true));
         }
@@ -137,7 +156,8 @@ final class PatternView extends Widget<PatternView> {
         return row.rate + " EU/t × " + row.ticks + " t = " + (long) row.rate * row.ticks + " EU";
     }
 
-    private static String status(Row row) {
+    private String status(Row row) {
+        if (source == Source.TARGETS && row.state == State.CONFLICT) return tr("installed");
         return row.state == State.READY ? tr("ready", row.slot + 1)
             : tr(
                 row.state.name()
@@ -159,9 +179,12 @@ final class PatternView extends Widget<PatternView> {
             text(fit(tr("stale"), 265), 8, 8, WARN);
             return;
         }
+        boolean goals = source == Source.TARGETS;
+        boolean plates = source != Source.ITEMS;
+        String title = goals ? "target_review" : "plate_review";
         if (requested) {
             if (sync.result() == null) {
-                text(plates ? tr("plate_review") : "NEI → A", 10, 7, ACTION);
+                text(plates ? tr(title) : "NEI → A", 10, 7, ACTION);
                 site(
                     "A",
                     display.page.pos,
@@ -171,7 +194,11 @@ final class PatternView extends Widget<PatternView> {
                     26,
                     true);
                 if (plates) {
-                    text(fit(tr(sync.answered() ? "plate_retry" : "checking"), 287), 10, 65, WARN);
+                    text(
+                        fit(tr(sync.answered() ? (goals ? "target_retry" : "plate_retry") : "checking"), 287),
+                        10,
+                        65,
+                        WARN);
                     return;
                 }
                 text(fit(name(candidate.input), 287), 10, 63, TEXT);
@@ -187,15 +214,14 @@ final class PatternView extends Widget<PatternView> {
             }
             page = sync.result();
         }
-        if (!requested && display.page.canFindPlates()) text(fit(tr("plate_title"), 79), 8, 7, TEXT);
+        if (!requested && display.page.canFindPlates()) text(fit(tr("plate_title"), 70), 8, 7, TEXT);
         else text(
-            fit(
-                requested ? tr(plates ? "plate_review" : "review") : tr("heading"),
-                !requested && candidate != null ? 168 : 219),
+            fit(requested ? tr(plates ? title : "review") : tr("heading"), !requested && candidate != null ? 168 : 219),
             8,
             7,
             TEXT);
-        alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
+        if (requested || candidate == null || !display.page.canFindPlates())
+            alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
         drawRect(8, 21, 292, 1, RULE);
         site("A", page.pos, page.wiremill, page.selector, page.blanks, 26, true);
         PatternPage pair = requested ? null : display.pair;
@@ -205,8 +231,8 @@ final class PatternView extends Widget<PatternView> {
         else text(fit(tr("blanks", page.blanks), 289), 10, 41, MUTED);
         if (plates && page.rows[0].state == State.EMPTY) {
             drawRect(8, 58, 292, 50, SURFACE);
-            text(fit(tr("plate_empty"), 278), 14, 68, TEXT);
-            text(fit(tr("plate_supply"), 278), 14, 86, MUTED);
+            text(fit(tr(goals ? "target_empty" : "plate_empty"), 278), 14, 68, TEXT);
+            text(fit(tr(goals ? "target_supply" : "plate_supply"), 278), 14, 86, MUTED);
             return;
         }
         for (int i = 0; i < (requested && !plates ? 1 : page.rows.length); i++) {
@@ -229,8 +255,9 @@ final class PatternView extends Widget<PatternView> {
             text(fit(status(row), 89), 207, y + 21, tone);
         }
         if (plates) {
-            String help = "plate_help";
+            String help = goals ? (ready() ? "target_help" : "fix_conflict") : "plate_help";
             for (Row row : page.rows) {
+                if (row.state == State.NO_INGOT) help = "fix_no_ingot";
                 if (row.state == State.MISSING) help = "fix_missing";
                 if (row.state == State.FULL) help = "fix_full";
             }

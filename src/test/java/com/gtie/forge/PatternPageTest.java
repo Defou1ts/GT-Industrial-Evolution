@@ -32,6 +32,23 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void missingIngotCannotSpendABlankOrOmitItsRecipe() {
+        PatternPage a = page(8, 1, 1);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int slot : new int[] { -1, 0 }) {
+                a.rows[0] = a.rows[0].with(State.NO_INGOT, slot);
+                assertTrue(a.count() == 0);
+                buf.clear();
+                a.write(buf);
+                assertNull(PatternPage.read(buf, 0));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void rejectMalformedRecipeReferencesBeforeLookup() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
