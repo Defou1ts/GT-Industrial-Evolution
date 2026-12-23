@@ -1627,16 +1627,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## M1cs · 23 December 2026 UTC
 
 - [Complete under #15](qa.md#d00-m1cs-live-shortages-across-two-hv-buffers). 34a243e shows the missing quantities for one saved pair across two HV buffers and their shared inlet. Fixed a transfer timeout by letting ModularUI2 replace the monitor. A fresh review after arrival saved one input (6 → 5, two approvals either way). Match builds for the stock payload and command 15. No save change.
-- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Push and PR CI pending for this iteration.
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 96 tests and both JAR inspections. All six checks passed on cc9827c ([push Forge](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51304978178), [PR Forge](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51304988941)).
+
+## M1ct · 23 December 2026 UTC
+
+- [Complete under #15](qa.md#d00-m1ct-fragmented-hv-orders). cd7adeb supplies both shortages of one saved pair from mixed HV buffers. Same output and EU in four actions including two approvals, down from six including three. Match builds for the new pair tag 237. No save, progression or 0.1 scope changes.
+- Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 96 tests and both JAR inspections. Push and PR CI pending for this iteration.
 
 ## Owner readiness · 23 December 2026 UTC
 
-- **Partial.** [Latest tests](qa.md#d00-m1cs-live-shortages-across-two-hv-buffers) on 34a243e. Reduced RU integrated Survival through 10:00 UTC, supplied ingredients and charge, one double copper plate and twelve fine wires for 43,392 EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated stopped at 10:04 UTC with a fake owner, 157 passes and 504 restored files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
+- **Partial.** [Latest tests](qa.md#d00-m1ct-fragmented-hv-orders) on cd7adeb. Reduced RU integrated Survival through 10:54 UTC, supplied materials and charge, one double copper plate and twelve fine wires for 43,392 EU, 74 files restored. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated with a fake owner at 10:45 UTC, 158 passes and 498 restored files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae, no players. [StockView and partial S4](qa.md#ux-01-stock-review-and-delivery) remain at 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI, free space and backup hashes. Resume S4 and QA-001b with an authenticated full client, sourced materials and GT power. Otherwise address fragmented supply in D00 M1. With one copper plate and one wire in A, one plate and two wires in B and empty C, deliver the saved pair without an external sorter or manual consolidation. Verify a single confirmed transfer, rejection on a changed source stack or lost right, then a separate load for the same output and EU. Keep custom module storage under #15 behind MV and D01 gates.
+Check push and PR CI and backup hashes. Resume S4 and QA-001b on an authenticated full client with sourced materials and power when available. Otherwise extend D00 E1 (D03) beyond one cable. Verify a two-cable MV run from a turbine to a Bender and Wiremill over the same ticks. Check losses against GT counters and show unknown for an unsupported branch. Keep custom modules and internal buffers under #15 behind MV and D01 gates.
 
 ## Batched QA queue
 

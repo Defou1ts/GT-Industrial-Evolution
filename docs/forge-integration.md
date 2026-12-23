@@ -235,7 +235,7 @@ M1cp and M1cq use the [three HV squares](#collecting-two-materials-from-two-hv-b
 4. Optionally choose **Work** to [enter a working tick limit](images/m1cq-time.png). The slower machine determines the time for each complete order. For this pair one order takes 150 productive ticks. A limit of 299 allows one, 300 allows two if the stock and output space suffice. [Below 150](images/m1cq-blocked.png), increase the limit or go back. **To editor** changes only the review. This estimates productive ticks and recipe EU. Allow extra time for startup, power interruptions and transfers.
 5. Approve the transfer once. Leave the tool in the same slot and right-click the center of the lid within 600 server ticks. [Approve loading separately](images/m1cp-load.png). Keep power connected. Collect two double copper plates and 24 fine wires. To change a stale transfer, reopen the edge and review a fresh offer.
 
-One stack of each distinct material must cover the shortages. The limit also respects the 64-item transfer cap and the receiving buffer. Swapping the producers keeps the cycles associated with the correct machines. With one plate and two wires already in C, [three orders need five more plates and seven more wires](images/m1cp-reverse.png). The saved pair stays at 1 + 3.
+For several orders, one stack of each distinct material must cover the shortages. A [single saved pair](#collecting-a-saved-pair-from-mixed-hv-buffers) also accepts split stacks. The limit also respects the 64-item transfer cap and the receiving buffer. Swapping the producers keeps the cycles associated with the correct machines. With one plate and two wires already in C, [three orders need five more plates and seven more wires](images/m1cp-reverse.png). The saved pair stays at 1 + 3.
 
 ### Sizing two-buffer transfers on stored EU
 
@@ -256,7 +256,18 @@ M1cs uses the [three HV squares](#collecting-two-materials-from-two-hv-buffers) 
 3. With selector 1 in Wiremill B, one copper ingot yields the missing two wires. If production is already running, leave the view open. The amounts refresh every ten server ticks. [Unknown stock](images/m1cs-unknown.png) blocks review. Check permissions and the saved pair, then reopen.
 4. When the [stock is sufficient](images/m1cs-ready.png), choose **Review transfer**. The server checks the actual slots again. [Approve the transfer](images/m1cs-transfer.png), then right-click the center of C's lid with the same tool and [approve loading](images/m1cs-load.png) within 600 server ticks. Collect one double copper plate and twelve fine wires below C.
 
-The view sums accessible stacks. Split stock can cover the total without fitting a transfer. Consolidate each ingredient in its own supplier if needed. If C already holds both amounts, use the center of its lid. **Manual transfer** opens the editor when an alternative is available. Watching, waiting and opening the editor spend nothing. A ready saved pair still opens directly in the regular review.
+The view sums accessible stacks. When both materials are short at C, the [combined review](#collecting-a-saved-pair-from-mixed-hv-buffers) can take split stacks across both suppliers. If C already holds both amounts, use the center of its lid. **Manual transfer** opens the editor when an alternative is available. Watching, waiting and opening the editor spend nothing. A ready saved pair still opens directly in the regular review.
+
+### Collecting a saved pair from mixed HV buffers
+
+M1ct uses the [three HV squares](#collecting-two-materials-from-two-hv-buffers). The two suppliers may each hold some of both ingredients. No sorting chest, external transfer pipe or extra controller is required. Use matching builds.
+
+1. At C set the Bender to circuit 2 and the Wiremill to circuit 1. Put two copper plates in the first inlet slot and three single copper wires in the second. Right-click the lid center with the Configuration Tool and no controller selected. [Save the pair](#reusing-a-pair-of-hv-recipes) for one bending cycle and three drawing cycles. Remove the samples.
+2. Leave one plate and one wire in the north HV Chest Buffer, one plate and two wires in the east one. Right-click a straight edge of the receiving chest's lid with the unbound Configuration Tool.
+3. In the [combined review](images/m1ct-review.png), check both directions beside each ingredient. Each line shows how many will move and the remaining balance at that source. When a regular transfer already covers the saved pair it keeps priority. **Edit** changes the product targets. **Different materials** returns to individual stacks. Closing cancels.
+4. Approve the five items together. Both machines stay idle. Within 600 server ticks, use the same tool slot on the center of the lid and [approve the machine load](images/m1ct-load.png). With GT power and automatic item output the collector below C receives one double copper plate and twelve fine copper wires.
+
+Existing inlet stock counts once. In the [compact example](images/m1ct-compact.png), C holds a plate. A has two separate wires, B one plate and two wires. Only one plate and three wires move. One wire stays in B. The server uses the displayed source order and then slot order within each buffer. A changed quote requires a fresh review. The 64-item cap still applies. This route is for two distinct ingredients with a positive shortage on each line. If one is already covered, use [the existing single-material options](#combining-two-lots-at-a-shared-hv-inlet).
 
 ### Planning a batch from two buffers
 

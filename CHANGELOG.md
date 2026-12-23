@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- M1ct collects [a saved pair from two mixed HV buffers](docs/forge-integration.md#collecting-a-saved-pair-from-mixed-hv-buffers) in one approved transfer. Check the amounts and balances by direction. Loading still requires a second approval. Match client and server builds.
 - M1cs shows [what to produce for a saved pair](docs/forge-integration.md#checking-missing-materials-across-two-hv-buffers) across both HV buffers and the receiving chest. Watch deliveries arrive, then request a fresh transfer review. Transfer and loading still require separate approvals. Match client and server builds. [Comparison](docs/qa.md#d00-m1cs-live-shortages-across-two-hv-buffers)
 - M1cr shows [how many full batches each machine can run on stored EU](docs/forge-integration.md#sizing-two-buffer-transfers-on-stored-eu) before collecting from two HV buffers. Applying the estimate edits the count. The server checks each machine again on transfer and loading. Use matching builds. [Survival comparison](docs/qa.md#d00-m1cr-two-buffer-orders-on-stored-eu)
 - M1cp gathers several saved orders from two HV buffers in one confirmed transfer. M1cq lets you [choose whole orders by working ticks](docs/forge-integration.md#collecting-several-orders-and-choosing-a-work-limit) before moving stock. Loading remains separate. Match client and server builds. [Measurements](docs/qa.md#d00-m1cp-and-m1cq-two-buffer-orders)
