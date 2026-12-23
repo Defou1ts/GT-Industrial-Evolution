@@ -146,6 +146,15 @@ Use a powered full ME Interface pointing into an owned MV Bender on program 1. C
 
 Only canonical GT ingots with a deterministic one-to-one plate recipe on this machine qualify. Craftable-only entries, fluids and tagged stacks do not supply an ingot. Discovery and installation leave ingots in ME. Manufacturing still needs a separate confirmed order. [Measured checks](qa.md#d00-p1e-plates-from-me-stock)
 
+### Installing plates by stock goal
+
+**By goal** reaches plates beyond the first three stored materials. Use the same MV Bender and interface setup as [ME plates](#discovering-plates-from-me-stock).
+
+1. In Stock Manager, save the desired plate as a target using its hotbar sample. The sample stays with you. Leave the corresponding plain ingot in ME.
+2. Sneak-right-click A with the Configuration Tool and choose **By goal**. The server reads your saved targets in order. Only exact, untagged GT plates with supported recipes on this machine appear. Wires and circuits remain in the stock list. The goal amount is for later ordering. A single pattern covers any quantity.
+3. Check the slot and cost. Existing outputs and missing ingots use no blank or slot. Add a missing ingot to ME or refill the first blank slot, then reopen. Close to cancel. **Encode and install** applies to every ready row in this review. A changed target list requires a fresh review.
+4. Check the installed patterns before retrying a partial result. Production requires a separate order in Stock Manager. [Checks](qa.md#d00-p1f-saved-plate-goals)
+
 ## D00 experimental fluid batches
 
 Use the [Configuration Tool](#content-001a) for one local Chemical Bath recipe. No controller or ME order is required. The GTNH Core 2.9.99 assembler recipe for Super Tank I takes four LV circuits, two aluminium plates, one MV electric pump, one pulsating iron plate and one Hermetic Casing I at 30 EU/t for 100 ticks. This setup needs MV components.

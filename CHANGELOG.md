@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- P1f uses [saved stock goals](docs/forge-integration.md#installing-plates-by-stock-goal) to install only the wanted MV plate patterns, including those beyond the first three ME materials. Existing outputs and missing ingots cost no blank. Match client and server. [Checks](docs/qa.md#d00-p1f-saved-plate-goals) · [Демо](docs/demo-ru.md#пластины-по-целям)
 - P1e finds [new MV plate recipes from ingots stored in ME](docs/forge-integration.md#discovering-plates-from-me-stock). Review up to three together on a program 1 Bender. Confirm once to install the ready patterns, one local blank each. Use matching builds. [Checks](docs/qa.md#d00-p1e-plates-from-me-stock) · [Демо](docs/demo-ru.md#пластины-из-запасов-мэ)
 - P1d lets you [choose a GT Bender or Wiremill recipe in NEI](docs/forge-integration.md#choosing-a-recipe-in-nei) without carrying a sample. The server rechecks the recipe for the clicked interface. Confirm once to spend one blank. Ordering remains separate. Use matching builds. [Checks](docs/qa.md#d00-p1d-nei-recipes) · [Демо](docs/demo-ru.md#рецепт-из-nei)
 - P1c installs [MV Wiremill and Bender patterns](docs/forge-integration.md#mv-wiremill-and-plate-patterns-on-one-grid) together. Each sample keeps its assigned machine in a mixed pair, so a missing blank cannot turn a fine wire request into a spring pattern. Manufacturing still needs a separate order. Use matching builds. [Checks](docs/qa.md#d00-p1c-wiremill-patterns) · [Демо](docs/demo-ru.md#тонкая-проволока)
