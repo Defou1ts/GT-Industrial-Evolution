@@ -4426,7 +4426,7 @@ final class GatherRouteSmoke {
             if (accepted) require(chest.getStackInSlot(empty ? 0 : 7).stackSize == 7, "one slot");
             bender.setOwnerUuid(owner.getUniqueID());
             north.setInventorySlotContents(0, null);
-            chest.setInventorySlotContents(7, null);
+            chest.setInventorySlotContents(empty ? 0 : 7, null);
         }
         bag[9] = bag[10] = null;
         System.out.println("GTIE PASS: M1cl unfunded shared estimate, one missing, stack limit and no transfer");
@@ -4440,6 +4440,7 @@ final class GatherRouteSmoke {
             int carried = test == 0 ? 2 : test == 8 ? 4 : 3;
             int first = test == 8 ? 3 : 2;
             chest.setInventorySlotContents(7, GTUtility.copyAmount(staged, copper));
+            require(count(chest, null) == staged, "only the funded stack before opening");
             bag[9] = GTUtility.copyAmount(1, copper);
             bag[10] = GTUtility.copyAmount(carried - 1, copper);
             FabricationPair source = FabricationPair.bind(owner, pos, chest);
