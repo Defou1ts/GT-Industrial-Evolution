@@ -94,11 +94,11 @@ final class MaterialList {
             int empty = staged[0] == 0 ? 0 : 1;
             inletSlots[empty] = inletSlots[1 - empty] == 0 ? 1 : 0;
         }
-        FabricationPlan pair = localRoute(source);
+        FabricationPlan pair = inputRoute(source);
         return pair == null ? null : stock.order(pair);
     }
 
-    private FabricationPlan localRoute(FabricationPair source) {
+    private FabricationPlan inputRoute(FabricationPair source) {
         if (shared()) return source.sharedDelivery(Math.max(0, inletSlots[0]), input(0));
         return source.pairedDelivery(
             inletSlots[0] < 0 ? 0 : inletSlots[0],
@@ -131,7 +131,7 @@ final class MaterialList {
     void offerBatches(FabricationPair source) {
         int count = materialLimit();
         if (count < 2) return;
-        FabricationPlan route = scaled(count).localRoute(source);
+        FabricationPlan route = scaled(count).inputRoute(source);
         if (route == null) return;
         for (int i = 0; i < 2; i++) {
             if (!recipes[i].same(route.lanes[i].withCycles(1))) return;
@@ -151,7 +151,8 @@ final class MaterialList {
     // For a downstream preset the first order can already have enough of one product.
     // Scale the finished goods, never the rounded ingot counts or the physical stock.
     private MaterialList upstream(int count) {
-        if (!fromPreset || !deposit || shared()) return null;
+        // A shared input can reopen as a split only if the first order needs both products.
+        if (!fromPreset || !deposit || shared() && stock.oneMachine()) return null;
         SupplyPlan demand = stock.repeated(count);
         if (demand == null || demand.oneMachine()) return null;
         MaterialList next = copyWith(demand);
@@ -160,9 +161,18 @@ final class MaterialList {
         return next;
     }
 
-    // Bound the offer by both real input stacks and the actual producer output space.
-    void offerProduction(FabricationPair section) {
-        if (upstream(2) == null) return;
+    // Demand grows monotonically. Find the largest combined debit that fits before querying GT.
+    private int sharedLimit() {
+        int low = 2, high = 64;
+        while (low < high) {
+            int mid = (low + high + 1) / 2;
+            if (upstream(mid) == null) high = mid - 1;
+            else low = mid;
+        }
+        return low;
+    }
+
+    private int separateLimit() {
         int limit = 64;
         for (int i = 0; i < 2; i++) {
             Lane recipe = recipes[i];
@@ -170,9 +180,16 @@ final class MaterialList {
             int output = Math.min(Math.min(64, recipe.forecast.getMaxStackSize()), cycles * recipe.forecast.stackSize);
             limit = Math.min(limit, Math.min(64, stock.held[i] + stock.buffered[i] + output) / stock.required[i]);
         }
+        return limit;
+    }
+
+    // Bound the offer by the real input stacks and the actual producer output space.
+    void offerProduction(FabricationPair section) {
+        if (upstream(2) == null) return;
+        int limit = shared() ? sharedLimit() : separateLimit();
         MaterialList largest = upstream(limit);
         if (largest == null) return;
-        FabricationPlan route = section.pairedDelivery(inletSlot(0), inletSlot(1), largest.input(0), largest.input(1));
+        FabricationPlan route = largest.inputRoute(section);
         if (route == null) return;
         for (int i = 0; i < 2; i++) {
             Lane row = route.lanes[i];

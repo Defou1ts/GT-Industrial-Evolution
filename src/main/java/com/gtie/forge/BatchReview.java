@@ -280,8 +280,9 @@ final class BatchReview extends ParentWidget<BatchReview> {
         String amount = "× " + list.total();
         text(fit(name(list.recipes[0].feed), 87 - Scada.width(amount)), 204, y + 5, TEXT);
         alignRight(amount, 295, y + 5, TEXT);
-        text(tr("pocket", list.pocket[0]), 204, y + 20, MUTED);
-        text(tr("bring", list.bring(0)), 204, y + 34, list.bring(0) > 0 ? WARN : GOOD);
+        if (list.fromPreset) text(tr("inletStock", list.staged(0)), 204, y + 16, MUTED);
+        text(tr("pocket", list.pocket[0]), 204, y + (list.fromPreset ? 27 : 20), MUTED);
+        text(tr("bring", list.bring(0)), 204, y + (list.fromPreset ? 38 : 34), list.bring(0) > 0 ? WARN : GOOD);
         for (int i = 0; i < 2; i++) {
             int top = y + 49 + i * 32;
             drawRect(204, top, 91, 1, RULE);

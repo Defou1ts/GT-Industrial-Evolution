@@ -4370,6 +4370,88 @@ final class GatherRouteSmoke {
     }
 
     // Same downstream request as the staged split below. Never spend a shared ingot twice.
+    private void checkCommonSeries(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack wires,
+        PacketBuffer packet) {
+        ItemStack[] bag = owner.inventory.mainInventory;
+        for (int test = 0; test <= 6; test++) {
+            boolean empty = test == 0 || test == 6;
+            int carried = test == 0 ? 6 : empty ? 7 : 8;
+            chest.setInventorySlotContents(7, empty ? null : GTUtility.copyAmount(1, copper));
+            bag[9] = GTUtility.copyAmount(2, copper);
+            bag[10] = GTUtility.copyAmount(carried - 2, copper);
+            FabricationPair source = FabricationPair.bind(owner, pos, chest);
+            require(source.openingForTool() == null, "common inventory review");
+            MaterialList offer = source.materials();
+            packet.clear();
+            offer.write(packet);
+            MaterialList copy = MaterialList.read(packet, owner.dimension);
+            require(
+                copy != null && copy.batchLimit == (test == 0 ? 1 : 2) && copy.batches(3) == null,
+                "one physical stack limits both recipes");
+            if (test != 0) {
+                MaterialList group = copy.batches(2);
+                require(
+                    group.shared() && group.quantity(0) == 4
+                        && group.quantity(1) == 3
+                        && group.transferCount() == (empty ? 7 : 6)
+                        && group.toDeposit(1) == 0,
+                    "shared group cost");
+            }
+            if (test == 1) bag[10].stackSize--;
+            if (test == 2) north.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+            if (test == 3) bender.setOwnerUuid(UUID.randomUUID());
+            if (test == 4) chest.setInventorySlotContents(7, GTUtility.copyAmount(2, copper));
+            int held = count(chest, copper), pocket = count(owner.inventory, copper);
+            boolean accepted = test >= 5;
+            require(source.deposit(offer, 2) == accepted && !source.deposit(offer, 2), "common refill approval");
+            require(
+                count(chest, copper) == (accepted ? 7 : held)
+                    && count(owner.inventory, copper) + count(chest, copper) == pocket + held,
+                "conserve shared ingots");
+            if (accepted) require(chest.getStackInSlot(empty ? 0 : 7).stackSize == 7, "one slot");
+            bender.setOwnerUuid(owner.getUniqueID());
+            north.setInventorySlotContents(0, null);
+            chest.setInventorySlotContents(7, null);
+        }
+        bag[9] = bag[10] = null;
+    }
+
+    private void checkCommonLoad(Pos pos, TileEntityChest chest, MTEBasicMachine bend, MTEBasicMachine draw,
+        ItemStack copper, ItemStack wires) {
+        try {
+            for (int test = 0; test < 4; test++) {
+                chest.setInventorySlotContents(0, GTUtility.copyAmount(8, copper));
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan route = source.openingForTool();
+                FabricationPlan load = route.supply.production(route, 2);
+                require(
+                    load.shared() && load.inputs() == 7 && route.supply.production(route, 3) == null,
+                    "shared load ceiling");
+                if (test == 0) chest.setInventorySlotContents(0, GTUtility.copyAmount(7, copper));
+                if (test == 1) inlet.setInventorySlotContents(0, GTUtility.copyAmount(1, wires));
+                if (test == 2) bender.setOwnerUuid(UUID.randomUUID());
+                boolean accepted = test == 3;
+                require(source.confirm(load) == accepted && !source.confirm(load), "shared load approval");
+                require(
+                    count(chest, copper) == (accepted ? 1 : test == 0 ? 7 : 8)
+                        && ItemStack.areItemStacksEqual(
+                            bend.getStackInSlot(bend.getInputSlot()),
+                            accepted ? GTUtility.copyAmount(4, copper) : null)
+                        && ItemStack.areItemStacksEqual(
+                            draw.getStackInSlot(draw.getInputSlot()),
+                            accepted ? GTUtility.copyAmount(3, copper) : null),
+                    "split once or leave untouched");
+                inlet.setInventorySlotContents(0, null);
+                bender.setOwnerUuid(owner.getUniqueID());
+            }
+        } finally {
+            bender.setOwnerUuid(owner.getUniqueID());
+            bend.setInventorySlotContents(bend.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+        }
+        System.out.println("GTIE PASS: M1ck seven shared ingots, four plus three, stale, ownership and replay");
+    }
+
     private void checkSharedPresetRefill(Pos pos, TileEntityChest chest, ItemStack copper, ItemStack plates,
         ItemStack wires, NBTTagCompound root) {
         ItemStack[] bag = owner.inventory.mainInventory, original = bag.clone();
@@ -4378,6 +4460,8 @@ final class GatherRouteSmoke {
         try {
             for (int slot = 0; slot < bag.length; slot++) if (slot != owner.inventory.currentItem) bag[slot] = null;
             checkCoveredRefill(pos, chest, new ItemStack[] { copper, copper }, plates, wires, packet);
+            chest.setInventorySlotContents(0, null);
+            checkCommonSeries(pos, chest, copper, wires, packet);
             for (int test = 0; test <= 10; test++) {
                 int staged = test == 7 ? 0 : test == 8 ? 1 : 2;
                 boolean stocked = test == 10;
@@ -4495,6 +4579,7 @@ final class GatherRouteSmoke {
             north.setInventorySlotContents(0, null);
             chest.setInventorySlotContents(1, null);
             checkSharedPresetRefill(pos, chest, copper, plates, wires, root);
+            checkCommonLoad(pos, chest, bend, draw, copper, wires);
             chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
             FabricationPlan shortStack = FabricationPair.bind(owner, pos, chest)
                 .openingPreview();

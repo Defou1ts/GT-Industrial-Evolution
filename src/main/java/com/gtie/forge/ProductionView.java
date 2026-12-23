@@ -116,6 +116,7 @@ final class ProductionView extends ParentWidget<ProductionView> {
         alignRight(count + " / " + limit, 191, 9, ACTION);
         drawRect(8, 25, 292, 1, RULE);
         if (materials != null) {
+            if (refill.shared()) BatchReview.commonMaterial(refill, 29);
             for (int i = 0; i < 2; i++) BatchReview.materialsLine(refill, i, 29 + i * FabricationUI.ROW_HEIGHT, null);
             text(I18n.format("gtie.batch.depositHint"), 8, 155, INCOMING);
             text(I18n.format("gtie.batch.cycles", refill.cycles(0), refill.cycles(1)), 8, 169, TEXT);

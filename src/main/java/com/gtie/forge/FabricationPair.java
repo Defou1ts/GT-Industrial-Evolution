@@ -936,8 +936,10 @@ final class FabricationPair {
                 if (saveOnly || onCharge
                     || proposedRoute == null
                     || current == null
-                    || current.matchingRoute(proposedRoute) == null
                     || !supplyRoute.unchangedDemand(proposedRoute)) return false;
+                // Shared lane ceilings are alternatives, not a single spendable pair.
+                if (proposedRoute.splitSupply() ? !proposedRoute.same(current)
+                    : current.matchingRoute(proposedRoute) == null) return false;
                 FabricationPlan expected = proposedRoute.supply.production(proposedRoute, shown.supply.batches);
                 if (!shown.same(expected) || !shown.supply.same(expected.supply)) return false;
             } else if (partial) {
