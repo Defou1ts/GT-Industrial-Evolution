@@ -927,7 +927,16 @@ final class FabricationPair {
                 current = independentChoices();
             } else current = preview();
             boolean partial = onCharge && shown.supply != null;
-            if (partial) {
+            if (shown.supply != null && shown.supply.batches > 1) {
+                // This is one load at A. Re-bind the path and check the original request at C, not a larger preset.
+                if (saveOnly || onCharge
+                    || proposedRoute == null
+                    || current == null
+                    || current.matchingRoute(proposedRoute) == null
+                    || !supplyRoute.unchangedDemand(proposedRoute)) return false;
+                FabricationPlan expected = proposedRoute.supply.production(proposedRoute, shown.supply.batches);
+                if (!shown.same(expected) || !shown.supply.same(expected.supply)) return false;
+            } else if (partial) {
                 if (saveOnly || proposedRoute == null
                     || current == null
                     || current.matchingRoute(proposedRoute) == null

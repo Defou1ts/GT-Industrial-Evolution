@@ -1,0 +1,101 @@
+package com.gtie.forge;
+
+import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
+import static com.gtie.forge.Scada.*;
+
+import net.minecraft.client.resources.I18n;
+
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.Widget;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** One upstream load for several separately approved downstream orders. */
+@SideOnly(Side.CLIENT)
+final class ProductionView extends ParentWidget<ProductionView> {
+
+    private final FabricationPlan route;
+    private final FabricationUI.Sync sync;
+    private final int limit;
+    private FabricationPlan load;
+    private int count;
+    boolean open;
+
+    ProductionView(FabricationPlan route, FabricationUI.Sync sync) {
+        this.route = route;
+        this.sync = sync;
+        int last = 2;
+        while (last < 64 && route.supply.production(route, last + 1) != null) last++;
+        limit = last;
+        choose(2);
+        size(308, FabricationUI.PAIR_HEIGHT);
+        setEnabledIf(w -> open);
+        child(button(() -> I18n.format("gtie.power.back"), () -> open, () -> false, () -> {
+            open = false;
+            return true;
+        }).pos(212, 4)
+            .size(68, 18));
+        if (limit > 2) {
+            child(
+                button(() -> "-", () -> open && count > 2, () -> false, () -> choose(count - 1)).pos(8, 184)
+                    .size(22, 21));
+            child(
+                button(() -> "+", () -> open && count < limit, () -> false, () -> choose(count + 1)).pos(34, 184)
+                    .size(22, 21));
+            child(
+                button(
+                    () -> I18n.format("gtie.repeat.max"),
+                    () -> open && count < limit,
+                    () -> false,
+                    () -> choose(limit)).pos(60, 184)
+                        .size(44, 21));
+        }
+        child(
+            button(
+                () -> I18n.format("gtie.batch.approveTotals", load.inputs()),
+                () -> open,
+                () -> true,
+                () -> sync.submit(false, load, false)).pos(110, 184)
+                    .size(190, 21));
+        for (int i = 0; i < 2; i++) {
+            int lane = i;
+            child(
+                new Widget<>().pos(8, 29 + i * FabricationUI.ROW_HEIGHT)
+                    .size(292, 54)
+                    .tooltipDynamic(t -> {
+                        t.addLine(IKey.str(BatchReview.name(route.lanes[lane].forecast)));
+                        if (load.includes(lane)) t.addLine(IKey.str(BatchReview.name(load.lanes[lane].feed)));
+                    }));
+        }
+    }
+
+    boolean preview() {
+        open = choose(2);
+        return open;
+    }
+
+    private boolean choose(int next) {
+        if (next < 2 || next > limit) return false;
+        load = route.supply.production(route, next);
+        count = next;
+        return load != null;
+    }
+
+    @Override
+    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        drawRect(0, 0, 308, FabricationUI.PAIR_HEIGHT, CANVAS);
+        text(I18n.format("gtie.series.load"), 8, 9, TEXT);
+        alignRight(count + " / " + limit, 191, 9, ACTION);
+        drawRect(8, 25, 292, 1, RULE);
+        for (int i = 0; i < 2; i++) {
+            BatchReview.supplyLine(route, i, 29 + i * FabricationUI.ROW_HEIGHT, load.lanes[i], load.supply, sync.power);
+        }
+        text(I18n.format("gtie.series.hint"), 8, 155, INCOMING);
+        text(I18n.format("gtie.batch.cycles", load.lanes[0].cycles, load.lanes[1].cycles), 8, 169, TEXT);
+        alignRight((BatchReview.energy(load.lanes[0]) + BatchReview.energy(load.lanes[1])) + " EU", 298, 169, TEXT);
+    }
+}

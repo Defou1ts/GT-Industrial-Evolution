@@ -1964,6 +1964,7 @@ final class GatherRouteSmoke {
             checkShortSupply(pos, chest, draw, wires);
             checkPresetRefill(pos, chest, wires, root);
             checkPairedRefill(pos, chest, wires, root);
+            checkProductionBatches(pos, chest, a, b, root);
             for (int test = 0; test < 7; test++) {
                 FabricationPair source = FabricationPair.bind(owner, pos, chest);
                 FabricationPlan page = source.openingPreview();
@@ -4750,6 +4751,96 @@ final class GatherRouteSmoke {
             require(command != null && !command.saveOnly && expected.same(command.order), "server chose active lane");
         } finally {
             buf.release();
+        }
+    }
+
+    private void checkProductionBatches(Pos pos, TileEntityChest chest, MTEBasicMachine press, MTEBasicMachine draw,
+        NBTTagCompound root) {
+        ItemStack plate = north.getStackInSlot(0), copper = chest.getStackInSlot(0), steel = chest.getStackInSlot(1);
+        NBTTagCompound preset = (NBTTagCompound) root.getCompoundTag(FabricationPreset.KEY)
+            .copy();
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int test = 0; test < 6; test++) {
+                north.setInventorySlotContents(0, GTUtility.copyAmount(2, plate));
+                FabricationPair source = FabricationPair.bind(owner, pos, chest);
+                FabricationPlan page = source.openingForTool();
+                FabricationPlan route = page.goalRoute();
+                require(
+                    route.supply.oneMachine() && route.supply.order(route)
+                        .inputs() == 2,
+                    "first batch uses copper");
+                if (test == 0) {
+                    page.write(packet);
+                    FabricationPlan decoded = FabricationPlan.read(packet, owner.dimension)
+                        .goalRoute();
+                    require(
+                        decoded.supply.production(decoded, 2)
+                            .inputs() == 5,
+                        "two real targets on client");
+                    for (int[] fields : new int[][] { { 8, 0 }, { 8, 1 }, { 8, 3 }, { 8, 255 }, { 7, 2 } }) {
+                        packet.clear();
+                        packet.writeLong(fields[0])
+                            .writeByte(fields[1]);
+                        require(
+                            FabricationUI.Command.read(page, FabricationUI.PRODUCTION, 8, packet) == null,
+                            "reject stale or impossible batch count");
+                    }
+                    packet.clear();
+                    packet.writeLong(8)
+                        .writeByte(2)
+                        .writeByte(1);
+                    require(
+                        FabricationUI.Command.read(page, FabricationUI.PRODUCTION, 8, packet) == null,
+                        "reject trailing fields");
+                }
+                packet.clear();
+                packet.writeLong(8)
+                    .writeByte(2);
+                FabricationPlan load = FabricationUI.Command.read(page, FabricationUI.PRODUCTION, 8, packet).order;
+                require(
+                    load.inputs() == 5 && load.lanes[0].cycles == 2
+                        && load.lanes[1].cycles == 3
+                        && load.supply.required[0] == 4
+                        && load.supply.required[1] == 6
+                        && new StageWork(load).energy() == 15552,
+                    "round after pooling");
+                if (test == 0) north.setInventorySlotContents(0, plate);
+                if (test == 1) inlet.setInventorySlotContents(0, plate.copy());
+                if (test == 2) root.removeTag(FabricationPreset.KEY);
+                if (test == 3) bender.setOwnerUuid(UUID.randomUUID());
+                if (test == 4) chest.setInventorySlotContents(0, GTUtility.copyAmount(3, copper));
+                boolean ok = test == 5;
+                require(source.confirm(load) == ok && !source.confirm(load), "recheck both sections and replay");
+                require(
+                    count(chest, steel) == (ok ? 0 : 2) && count(chest, copper) == (ok ? 1 : test == 4 ? 3 : 4),
+                    "conserve both feeds");
+                if (ok) require(
+                    ItemStack.areItemStacksEqual(press.getStackInSlot(press.getInputSlot()), steel) && ItemStack
+                        .areItemStacksEqual(draw.getStackInSlot(draw.getInputSlot()), GTUtility.copyAmount(3, copper))
+                        && root.getCompoundTag(FabricationPreset.KEY)
+                            .equals(preset),
+                    "physical load, same preset");
+                else require(
+                    press.getStackInSlot(press.getInputSlot()) == null
+                        && draw.getStackInSlot(draw.getInputSlot()) == null,
+                    "no partial load");
+                chest.setInventorySlotContents(0, copper);
+                inlet.setInventorySlotContents(0, null);
+                bender.setOwnerUuid(owner.getUniqueID());
+                root.setTag(FabricationPreset.KEY, preset.copy());
+            }
+            System.out.println("GTIE PASS: M1ci upstream 2 orders, 2 steel 3 copper, stale, ownership and replay");
+        } finally {
+            packet.release();
+            bender.setOwnerUuid(owner.getUniqueID());
+            root.setTag(FabricationPreset.KEY, preset);
+            press.setInventorySlotContents(press.getInputSlot(), null);
+            draw.setInventorySlotContents(draw.getInputSlot(), null);
+            inlet.setInventorySlotContents(0, null);
+            north.setInventorySlotContents(0, plate);
+            chest.setInventorySlotContents(0, copper);
+            chest.setInventorySlotContents(1, steel);
         }
     }
 

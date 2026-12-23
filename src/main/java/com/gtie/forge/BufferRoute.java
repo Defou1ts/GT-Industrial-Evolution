@@ -232,6 +232,11 @@ final class BufferRoute {
         return quoted != null && downstream.same(saved) && quoted.same(demand(order, saved, -1));
     }
 
+    boolean unchangedDemand(FabricationPlan route) {
+        BufferRoute live = bind(owner, address(), outlet);
+        return live != null && live.branch == null && live.primary.chest == primary.chest && current(route);
+    }
+
     boolean acceptsPortion(FabricationPlan route, FabricationPlan load) {
         StageWork requested = load.supply.processing;
         if (requested == null || quoted == null || !current(route)) return false;

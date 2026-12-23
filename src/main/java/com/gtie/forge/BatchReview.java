@@ -30,6 +30,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
     private final StageWork processing;
     private final ChargeBatchView charge;
     private final PortionReview portion;
+    private final ProductionView production;
     private final BatchTimeView time;
     boolean open = true;
 
@@ -52,6 +53,9 @@ final class BatchReview extends ParentWidget<BatchReview> {
         processing = route.supply == null ? null : route.supply.processing;
         portion = processing != null && route.single < 0 && !route.shared() ? new PortionReview(route, sync) : null;
         if (portion != null) child(portion.pos(0, 0));
+        production = processing != null && route.supply.production(route, 2) != null ? new ProductionView(route, sync)
+            : null;
+        if (production != null) child(production.pos(0, 0));
         details = new BatchPowerView(
             this,
             single ? route.single : -1,
@@ -60,11 +64,15 @@ final class BatchReview extends ParentWidget<BatchReview> {
             charge == null ? null : () -> charge.preview(order, false, route.supply),
             processing,
             portion == null ? null : portion::preview);
-        time = new BatchTimeView(
-            this,
-            () -> details.open() || charge != null && charge.open() || portion != null && portion.open ? null : order,
-            null,
-            processing);
+        time = new BatchTimeView(this, () -> details.open() || otherView() ? null : order, null, processing);
+        if (production != null) child(
+            button(
+                () -> I18n.format("gtie.series.open"),
+                () -> mainReview() && !details.open(),
+                () -> false,
+                production::preview).pos(8, 4)
+                    .size(106, 18)
+                    .setEnabledIf(w -> mainReview() && !details.open()));
         if (route.single < 0 || single || route.regular != null) child(
             button(
                 () -> tr(route.recalled ? "newOrder" : topUp ? "manualPair" : "edit"),
@@ -124,7 +132,12 @@ final class BatchReview extends ParentWidget<BatchReview> {
     }
 
     private boolean mainReview() {
-        return open && (charge == null || !charge.open()) && (portion == null || !portion.open) && !time.open();
+        return open && !otherView() && !time.open();
+    }
+
+    private boolean otherView() {
+        return charge != null && charge.open() || portion != null && portion.open
+            || production != null && production.open;
     }
 
     private static String tr(String key, Object... args) {
@@ -158,7 +171,7 @@ final class BatchReview extends ParentWidget<BatchReview> {
                 order.lanes[1].feed.stackSize,
                 order.remaining(0, false).stackSize)
             : tr(route.recalled ? "previousTotals" : route.supply == null ? "title" : "supply");
-        text(fit(heading, order.single < 0 || route.supply != null ? 110 : 184), 8, 9, TEXT);
+        if (production == null) text(fit(heading, order.single < 0 || route.supply != null ? 110 : 184), 8, 9, TEXT);
         drawRect(8, 25, 292, 1, RULE);
         for (int i = 0; i < 2; i++) if (route.includes(i) || route.supply != null) line(i);
         String source = tr("source", order.pos.x, order.pos.y, order.pos.z);

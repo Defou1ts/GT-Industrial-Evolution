@@ -163,6 +163,32 @@ final class SupplyPlan {
         return portion(route, bend, draw);
     }
 
+    // Only the receiving demand repeats. Credit both real inventories once, then round the joint deficit.
+    int batches = 1;
+
+    SupplyPlan repeated(int count) {
+        if (processing == null || active >= 0 || batches != 1 || count < 2 || count > 64) return null;
+        SupplyPlan result = new SupplyPlan(destination);
+        result.batches = count;
+        for (int i = 0; i < 2; i++) {
+            int total = required[i] * count;
+            if (total < 1 || total > 64) return null;
+            result.required[i] = total;
+            result.held[i] = held[i];
+            result.buffered[i] = buffered[i];
+        }
+        return result;
+    }
+
+    FabricationPlan production(FabricationPlan route, int count) {
+        if (route.supply != this || route.single >= 0 || route.recalled) return null;
+        SupplyPlan demand = repeated(count);
+        if (demand == null) return null;
+        FabricationPlan load = demand.order(route);
+        if (load != null) load.supply = demand;
+        return load;
+    }
+
     // Totals describe stock across both locations. There is no transfer in this transaction.
     FabricationPlan topUp(FabricationPlan route, int bend, int wire) {
         if (bend < 1 || bend > 64 || wire < 1 || wire > 64) return null;
