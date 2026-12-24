@@ -355,6 +355,7 @@ public final class ControllerRegistrationTest {
             "gtie.meter.flow",
             "gtie.meter.controller",
             "gtie.meter.storage",
+            "gtie.meter.split",
             "gtie.meter.deficit",
             "gtie.survey.first",
             "gtie.survey.second",

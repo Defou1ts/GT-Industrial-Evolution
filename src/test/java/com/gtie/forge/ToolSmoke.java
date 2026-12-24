@@ -4077,7 +4077,11 @@ public final class ToolSmoke {
         private Object[] args;
         private Object[] meterFlow, meterStorage, meterPath;
         int meterReports;
-        private Object[] controllerFlow;
+        private Object[] controllerFlow, meterSplit;
+
+        boolean matchesSplit(long near, long far) {
+            return java.util.Arrays.equals(meterSplit, new Object[] { near, far });
+        }
 
         boolean matchesController(long spent, int shortTicks) {
             return java.util.Arrays.equals(controllerFlow, new Object[] { 1, spent, shortTicks });
@@ -4121,6 +4125,7 @@ public final class ToolSmoke {
                 if (last.startsWith("gtie.terminal.closed_")) closeHints++;
                 args = ((ChatComponentTranslation) message).getFormatArgs();
                 if (last.equals("gtie.meter.controller")) controllerFlow = args;
+                if (last.equals("gtie.meter.split")) meterSplit = args;
                 if (last.equals("gtie.meter.path")) meterPath = args;
                 if (last.equals("gtie.meter.storage")) meterStorage = args;
                 if (last.equals("gtie.meter.flow")) {

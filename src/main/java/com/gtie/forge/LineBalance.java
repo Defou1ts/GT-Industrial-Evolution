@@ -12,6 +12,7 @@ final class LineBalance {
 
     long generation, consumption, battery, loss, reserve;
     long supplyCableLoss, loadCableLoss;
+    long nearInput, farInput;
     long controllerEU;
     int controllers, shortTicks;
     private int elapsed;
@@ -28,9 +29,15 @@ final class LineBalance {
 
         private long generated, used, supplied, sent, received, released;
 
+        private long near;
         private long controllerEU;
         private int controllers;
         private boolean shortPower;
+
+        /** Call once after reading all ports of the source segment, before reading the far segment. */
+        void endSupplySegment() {
+            near = received;
+        }
 
         boolean controller(long in, long change, long debit) {
             if (debit != 0 && debit != ControllerPower.COST || in > MV || !account(in, change, debit)) return false;
@@ -79,7 +86,7 @@ final class LineBalance {
     }
 
     boolean accept(Tick tick, long supplyLoss, long supplyAmps, long loadLoss, long loadAmps) {
-        // Every accepted amp crosses the whole line. A source debit includes GT's own MV overhead.
+        // A packet delivered beside the source never enters the second cable.
         long packets = tick.sent / DEBIT;
         if (complete() || elapsed > 0 && controllers != tick.controllers
             || supplyLoss < 0
@@ -88,10 +95,16 @@ final class LineBalance {
             || loadLoss >= MV - supplyLoss
             || supplyAmps < 1
             || loadAmps < 1
-            || packets > Math.min(supplyAmps, loadAmps)
-            || packets * (MV - supplyLoss - loadLoss) != tick.received) return false;
+            || packets > supplyAmps) return false;
+        long firstVoltage = MV - supplyLoss;
+        if (tick.near % firstVoltage != 0) return false;
+        long crossing = packets - tick.near / firstVoltage;
+        long far = tick.received - tick.near;
+        if (crossing < 0 || crossing > loadAmps || crossing * (firstVoltage - loadLoss) != far) return false;
+        nearInput += tick.near;
+        farInput += far;
         supplyCableLoss += packets * supplyLoss;
-        loadCableLoss += packets * loadLoss;
+        loadCableLoss += crossing * loadLoss;
         generation += tick.generated;
         consumption += tick.used;
         controllers = tick.controllers;

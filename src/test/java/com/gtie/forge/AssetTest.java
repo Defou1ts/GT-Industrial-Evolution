@@ -300,6 +300,7 @@ public final class AssetTest {
                     || key.equals("gtie.pattern.partial")
                     || key.equals("gtie.pattern.result")
                     || key.equals("gtie.meter.storage")
+                    || key.equals("gtie.meter.split")
                     || key.equals("gtie.stock.batch")
                     || key.equals("gtie.stock.delivery")
                     || key.equals("gtie.power.flow")

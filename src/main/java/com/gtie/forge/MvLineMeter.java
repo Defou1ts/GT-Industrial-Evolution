@@ -98,6 +98,7 @@ final class MvLineMeter {
         tell(player, "gtie.meter.flow", balance.generation, balance.consumption, balance.loss);
         if (balance.controllers > 0)
             tell(player, "gtie.meter.controller", balance.controllers, balance.controllerEU, balance.shortTicks);
+        if (other != null && supplyEnd().load) tell(player, "gtie.meter.split", balance.nearInput, balance.farInput);
         if (other != null) tell(
             player,
             "gtie.meter.path",
@@ -109,17 +110,26 @@ final class MvLineMeter {
         return false;
     }
 
+    private Segment supplyEnd() {
+        return selected.source ? selected : other;
+    }
+
     private boolean sample() {
         LineBalance.Tick tick = new LineBalance.Tick();
-        MTECable supply = selected.source ? selected.cable : other.cable;
-        MTECable load = selected.load ? selected.cable : other.cable;
-        long first = supply.mCableLossPerMeter;
-        long second = other == null ? 0 : load.mCableLossPerMeter;
-        long voltage = LineBalance.MV - first - second;
-        if (voltage <= 0 || !selected.read(tick, ready, voltage) || other != null && !other.read(tick, ready, voltage))
-            return false;
+        Segment supply = supplyEnd();
+        Segment far = supply == selected ? other : selected;
+        long first = supply.cable.mCableLossPerMeter;
+        long voltage = LineBalance.MV - first;
+        if (voltage <= 0 || !supply.read(tick, ready, voltage)) return false;
+        long second = 0, amps = supply.cable.mAmperage;
+        if (far != null) {
+            tick.endSupplySegment();
+            second = far.cable.mCableLossPerMeter;
+            amps = far.cable.mAmperage;
+            if (second >= voltage || !far.read(tick, ready, voltage - second)) return false;
+        }
         // First END is the baseline. Do not count a partial tick from the click.
-        if (ready) return balance.accept(tick, first, supply.mAmperage, second, load.mAmperage);
+        if (ready) return balance.accept(tick, first, supply.cable.mAmperage, second, amps);
         ready = true;
         return true;
     }
@@ -146,10 +156,9 @@ final class MvLineMeter {
             || !(player.getDistanceSq(center.x + 0.5, center.y + 0.5, center.z + 0.5) <= 64)
             || !inspectEnd(player, tool, selected, initial)) return false;
         if (other == null) return selected.source && selected.load;
-        // No local tap: otherwise some packets may have crossed only one of the two cables.
-        return inspectEnd(player, tool, other, initial) && selected.source != selected.load
-            && other.source == selected.load
-            && other.load == selected.source;
+        // With sources at both ends the counters cannot identify each packet's direction.
+        return inspectEnd(player, tool, other, initial) && selected.source != other.source
+            && (selected.source ? other.load : selected.load);
     }
 
     private boolean inspectEnd(EntityPlayerMP player, ItemStack tool, Segment end, boolean initial) {

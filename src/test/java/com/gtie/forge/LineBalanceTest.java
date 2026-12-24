@@ -131,6 +131,40 @@ public final class LineBalanceTest {
     }
 
     @Test
+    public void onlyCrossingPacketsUseTheFarCableAndItsAmpLimit() {
+        LineBalance line = new LineBalance();
+        LineBalance.Tick tick = new LineBalance.Tick();
+        assertTrue(tick.buffer(390));
+        assertTrue(tick.controller(126, 110, 16));
+        assertTrue(tick.load(126, 30, 96));
+        tick.endSupplySegment();
+        assertTrue(tick.load(123, 3, 120));
+        assertFalse(line.accept(tick, 2, 2, 3, 1));
+        assertFalse(line.accept(tick, 2, 3, 2, 1));
+        assertTrue(line.accept(tick, 2, 3, 3, 1));
+        assertEquals(252, line.nearInput);
+        assertEquals(123, line.farInput);
+        assertEquals(6, line.supplyCableLoss);
+        assertEquals(3, line.loadCableLoss);
+        assertEquals(15, line.loss);
+        assertEquals(247, line.deficit());
+        assertEquals(line.deficit(), line.battery + line.reserve);
+    }
+
+    @Test
+    public void matchingTotalsCannotHideTheWrongDistributionAcrossCables() {
+        LineBalance line = new LineBalance();
+        LineBalance.Tick tick = new LineBalance.Tick();
+        assertTrue(tick.buffer(260));
+        assertTrue(tick.load(125, 125, 0));
+        tick.endSupplySegment();
+        assertTrue(tick.load(125, 125, 0));
+        assertFalse(line.accept(tick, 2, 2, 2, 1));
+        assertEquals(0, line.nearInput);
+        assertEquals(0, line.farInput);
+    }
+
+    @Test
     public void bothSidesOfHostTickAcrossRingWrap() {
         GtEnergyCounter counter = new GtEnergyCounter();
         long[] in = { 999, 0, 0, 0, 126 }, out = { 111, 0, 0, 0, 130 };
