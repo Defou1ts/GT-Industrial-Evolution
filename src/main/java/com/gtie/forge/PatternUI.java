@@ -43,10 +43,15 @@ final class PatternUI implements UIFactory<GuiData> {
         PAIRED_TARGETS,
         WATCHED,
         REMAINDER,
-        PAIRED_INGOTS;
+        PAIRED_INGOTS,
+        PAIRED_WATCHED;
 
         boolean pairedPlates() {
-            return this == PAIRED_TARGETS || this == PAIRED_INGOTS;
+            return this == PAIRED_TARGETS || this == PAIRED_INGOTS || this == PAIRED_WATCHED;
+        }
+
+        boolean tracked() {
+            return this == WATCHED || this == PAIRED_WATCHED;
         }
 
         PatternPage.Row selection(PatternPage page, int index, boolean atB) {
@@ -117,7 +122,7 @@ final class PatternUI implements UIFactory<GuiData> {
 
         final Offer source;
         final PatternPage page, pair;
-        final WatchMode watch;
+        final WatchMode watch, pairWatch;
         final PatternReceipt receipt;
         final long revision;
 
@@ -133,13 +138,15 @@ final class PatternUI implements UIFactory<GuiData> {
                 pair,
                 revision,
                 source == null ? WatchMode.HIDDEN : source.watchMode(page),
+                source == null || pair == null ? WatchMode.HIDDEN : source.watchMode(pair),
                 source == null ? null : source.receipt());
         }
 
         private Display(EntityPlayer actor, Offer source, PatternPage page, PatternPage pair, long revision,
-            WatchMode watch, PatternReceipt receipt) {
+            WatchMode watch, WatchMode pairWatch, PatternReceipt receipt) {
             super(actor);
             this.watch = watch;
+            this.pairWatch = pairWatch;
             this.receipt = receipt;
             this.pair = pair;
             this.source = source;
@@ -202,7 +209,8 @@ final class PatternUI implements UIFactory<GuiData> {
         if (display.source != null && canInteractWith(display.getPlayer(), display)) {
             PatternReceipt receipt = display.receipt;
             buffer.writeLong(display.revision)
-                .writeByte(display.watch.ordinal() | (receipt == null ? 0 : HAS_RECEIPT));
+                .writeByte(
+                    display.watch.ordinal() | display.pairWatch.ordinal() << 3 | (receipt == null ? 0 : HAS_RECEIPT));
             display.page.write(buffer);
             if (receipt != null) receipt.write(buffer);
             if (display.pair != null) display.pair.write(buffer);
@@ -214,8 +222,9 @@ final class PatternUI implements UIFactory<GuiData> {
         if (!player.worldObj.isRemote || buffer == null || buffer.readableBytes() < 9)
             return new Display(player, null, null, 0);
         long revision = buffer.readLong();
-        int flags = buffer.readUnsignedByte(), mode = flags & ~HAS_RECEIPT;
-        if (mode >= WatchMode.values().length) return new Display(player, null, null, 0);
+        int flags = buffer.readUnsignedByte(), mode = flags & 7, pairMode = (flags & ~HAS_RECEIPT) >> 3;
+        if (mode >= WatchMode.values().length || pairMode >= WatchMode.values().length)
+            return new Display(player, null, null, 0);
         PatternPage page = PatternPage.readOne(buffer, player.dimension);
         if (page == null || page.second != null) return new Display(player, null, null, 0);
         PatternReceipt receipt = null;
@@ -226,7 +235,16 @@ final class PatternUI implements UIFactory<GuiData> {
         boolean extra = buffer.isReadable();
         PatternPage pair = extra ? PatternPage.read(buffer, player.dimension) : null;
         if (extra && (!page.samePrimary(pair) || pair.second == null)) return new Display(player, null, null, 0);
-        return new Display(player, null, page, pair, revision, WatchMode.values()[mode], receipt);
+        if (pairMode != 0 && (pair == null || !pair.canPairPlates())) return new Display(player, null, null, 0);
+        return new Display(
+            player,
+            null,
+            page,
+            pair,
+            revision,
+            WatchMode.values()[mode],
+            WatchMode.values()[pairMode],
+            receipt);
     }
 
     @Override
@@ -251,7 +269,7 @@ final class PatternUI implements UIFactory<GuiData> {
 
         private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6, PAIRED_TARGETS = 7, WATCHED = 8,
             TOGGLE = 9, FIRST_SINGLE = 10, FIRST_B = FIRST_SINGLE + 3, LAST_SINGLE = FIRST_B + 2,
-            REMAINDER = LAST_SINGLE + 1, PAIRED_PLATES = REMAINDER + 1;
+            REMAINDER = LAST_SINGLE + 1, PAIRED_PLATES = REMAINDER + 1, PAIRED_WATCHED = PAIRED_PLATES + 1;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
@@ -264,6 +282,7 @@ final class PatternUI implements UIFactory<GuiData> {
         private int requestId() {
             if (source == Source.REMAINDER) return REMAINDER;
             if (source == Source.WATCHED) return WATCHED;
+            if (source == Source.PAIRED_WATCHED) return PAIRED_WATCHED;
             if (source == Source.PAIRED_INGOTS) return PAIRED_PLATES;
             if (source == Source.PAIRED_TARGETS) return PAIRED_TARGETS;
             return source == Source.ITEMS ? REQUEST : source == Source.INGOTS ? PLATES : TARGETS;
@@ -279,6 +298,7 @@ final class PatternUI implements UIFactory<GuiData> {
             if (page == null) return false;
             if (source == Source.REMAINDER) return display.receipt != null && display.receipt.canReview(display.pair);
             if (source == Source.WATCHED) return page.canFindPlates() && display.watch.active();
+            if (source == Source.PAIRED_WATCHED) return page.canPairPlates() && display.pairWatch.active();
             if (source.pairedPlates()) return page.canPairPlates();
             return source == Source.ITEMS ? choice != null : page.canFindPlates();
         }
@@ -305,7 +325,7 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || id < 1
-                || id > PAIRED_PLATES
+                || id > PAIRED_WATCHED
                 || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
             Command command = new Command(id, buffer);
             if (id == INSTALL || id >= TOGGLE && id <= LAST_SINGLE || command.revision == display.revision)
@@ -323,9 +343,11 @@ final class PatternUI implements UIFactory<GuiData> {
                 || command.id == TARGETS
                 || command.id == PAIRED_TARGETS
                 || command.id == PAIRED_PLATES
+                || command.id == PAIRED_WATCHED
                 || command.id == WATCHED
                 || command.id == REMAINDER)) {
                 if (command.id == REMAINDER) source = Source.REMAINDER;
+                else if (command.id == PAIRED_WATCHED) source = Source.PAIRED_WATCHED;
                 else if (command.id == WATCHED) source = Source.WATCHED;
                 else if (command.id == PAIRED_PLATES) source = Source.PAIRED_INGOTS;
                 else if (command.id == PAIRED_TARGETS) source = Source.PAIRED_TARGETS;
@@ -336,16 +358,13 @@ final class PatternUI implements UIFactory<GuiData> {
                 return;
             }
             if (command.id == TOGGLE) {
-                if (!reviewing || command.revision != ticket
-                    || imported == null
-                    || source != Source.INGOTS
-                    || display.watch == WatchMode.HIDDEN) return;
+                WatchMode mode = toggleMode();
+                if (!reviewing || command.revision != ticket || imported == null || mode == WatchMode.HIDDEN) return;
                 processed = true;
                 boolean saved = INSTANCE.canInteractWith(player, display) && display.source.toggleWatch(imported);
-                ServerInteractionItem.tell(
-                    player,
-                    !saved ? "gtie.pattern.stale"
-                        : display.watch.active() ? "gtie.pattern.stopped" : "gtie.pattern.started");
+                String scope = source == Source.PAIRED_INGOTS ? "gtie.pattern.pair_" : "gtie.pattern.";
+                ServerInteractionItem
+                    .tell(player, saved ? scope + (mode.active() ? "stopped" : "started") : "gtie.pattern.stale");
                 return;
             }
             PatternPage selected;
@@ -412,9 +431,14 @@ final class PatternUI implements UIFactory<GuiData> {
             syncToServer(requestId(), buf -> buf.writeLong(display.revision));
         }
 
+        private WatchMode toggleMode() {
+            if (source == Source.PAIRED_INGOTS) return display.pairWatch;
+            return source == Source.INGOTS ? display.watch : WatchMode.HIDDEN;
+        }
+
         @SideOnly(Side.CLIENT)
         boolean toggleWatch() {
-            if (source != Source.INGOTS || imported == null || display.watch == WatchMode.HIDDEN) return false;
+            if (imported == null || toggleMode() == WatchMode.HIDDEN) return false;
             syncToServer(TOGGLE, buf -> buf.writeLong(ticket));
             return true;
         }

@@ -73,6 +73,34 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void pairedWatchBindsBothInputsAndRejectsOtherScopes() {
+        int[] sites = { 0, 8, 70, -4, 5, 8, 70, -3, 5 };
+        NBTTagCompound saved = new NBTTagCompound();
+        saved.setInteger("version", 1);
+        saved.setLong("grid", 17);
+        saved.setIntArray("site", sites.clone());
+        saved.setIntArray("seen", new int[] { 2, 3, 7 });
+        saved.setIntArray("last", new int[] { 7 });
+        PlateWatch pair = PlateWatch.decode(17, sites, saved, 16);
+        assertTrue(pair.active && pair.accepts(7, true) && !pair.accepts(7, false) && pair.accepts(9, false));
+        for (int i = 0; i < sites.length; i++) {
+            int[] changed = sites.clone();
+            changed[i]++;
+            PlateWatch moved = PlateWatch.decode(17, changed, saved, 16);
+            assertTrue(moved.replacing() && !moved.accepts(7, true));
+        }
+        assertTrue(
+            PlateWatch.decode(18, sites, saved, 16)
+                .replacing());
+        assertNull(PlateWatch.decode(17, new int[5], saved, 16));
+        saved.setIntArray("site", new int[5]);
+        assertNull(PlateWatch.decode(17, sites, saved, 16));
+        saved.setIntArray("site", sites);
+        saved.setInteger("version", 2);
+        assertNull(PlateWatch.decode(17, sites, saved, 16));
+    }
+
+    @Test
     public void discoveryTargetsOnlyASingleProgramOneBender() {
         PatternPage a = page(8, 1, 0);
         assertTrue(a.canFindPlates());
@@ -182,7 +210,8 @@ public final class PatternPageTest {
         assertNull(pair.atSite(3, false));
         assertNull(pair.only(0));
         for (PatternUI.Source source : PatternUI.Source.values()) {
-            if (source == PatternUI.Source.PAIRED_TARGETS || source == PatternUI.Source.PAIRED_INGOTS) {
+            if (source == PatternUI.Source.PAIRED_TARGETS || source == PatternUI.Source.PAIRED_INGOTS
+                || source == PatternUI.Source.PAIRED_WATCHED) {
                 assertTrue(source.selection(pair, 0, true).slot == 8);
                 assertTrue(source.selection(pair, 0, false).slot == 4);
                 assertFalse(source.singleSitePlates());

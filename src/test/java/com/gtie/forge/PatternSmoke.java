@@ -475,6 +475,114 @@ final class PatternSmoke {
         System.out.println("GTIE PASS: P1h full A to B, changed slot, owner, selector, goals, replay and split batch");
         exercisePlacement(drive, b, stock, other);
         exercisePlateDiscovery(drive, b, stock, other);
+        exercisePairedWatch(drive, b, stock, other);
+    }
+
+    private PatternUI.Offer watching(WatchMode expected) {
+        PatternUI.Offer open = goalPair();
+        require(open.watchMode(open.pairedPreview()) == expected, "pair watch " + expected);
+        return open;
+    }
+
+    private void exercisePairedWatch(TileEntity drive, BaseMetaTileEntity b, IInventory stock, IInventory other) {
+        Source source = Source.PAIRED_WATCHED;
+        NBTTagCompound tags = player.getEntityData()
+            .getCompoundTag("PlayerPersisted");
+        PatternUI.Offer solo = goalPair();
+        require(
+            solo.watchMode(solo.preview()) == WatchMode.OFF && solo.toggleWatch(solo.previewPlates(Source.INGOTS)),
+            "independent solo opt-in");
+        NBTTagCompound single = (NBTTagCompound) tags.getCompoundTag(PlateWatch.KEY)
+            .copy();
+        stock.setInventorySlotContents(0, blank.copy());
+        PatternUI.Offer start = watching(WatchMode.OFF);
+        PatternPage empty = start.previewPlates(Source.PAIRED_INGOTS);
+        require(
+            empty.rows[0].state == State.EMPTY && start.toggleWatch(empty) && !start.toggleWatch(empty),
+            "opt in to the exact pair once");
+        watching(WatchMode.RECENT);
+        NBTTagCompound history = tags.getCompoundTag(PlateWatch.PAIR_KEY);
+        require(history.getIntArray("site").length == 9 && history.getIntArray("seen").length == 0, "empty index");
+        MeStockSmoke.put(player, drive, ingot(Materials.Silver), 1);
+        PatternUI.Offer denied = watching(WatchMode.NEW);
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(denied.previewPlates(source) == null, "lost B before review");
+        b.setOwnerUuid(player.getUniqueID());
+        int[] sites = history.getIntArray("site")
+            .clone();
+        int[] moved = sites.clone();
+        moved[8] ^= 1;
+        history.setIntArray("site", moved);
+        require(watching(WatchMode.REPLACE).previewPlates(source) == null, "different B face");
+        history.setIntArray("site", sites);
+        history.setInteger("version", 2);
+        require(
+            watching(WatchMode.HIDDEN).previewPlates(source) == null && history.getInteger("version") == 2,
+            "unknown pair watch preserved");
+        history.setInteger("version", 1);
+        PatternUI.Offer open = goalPair();
+        PatternUI.Display display = new PatternUI.Display(player, open, open.preview(), open.pairedPreview(), 52);
+        require(display.watch == WatchMode.NEW && display.pairWatch == WatchMode.NEW, "two independent notices");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            PatternUI.INSTANCE.writeGuiData(display, buf);
+            require(
+                buf.readLong() == 52 && (buf.readUnsignedByte() & 127) == WatchMode.NEW.ordinal() * 9,
+                "watch flags");
+            PatternUI.Sync sync = new PatternUI.Sync(display);
+            buf.clear();
+            buf.writeLong(51);
+            sync.readOnServer(18, buf);
+            sync.detectAndSendChanges(false);
+            buf.clear();
+            buf.writeLong(52)
+                .writeByte(1);
+            sync.readOnServer(18, buf);
+            sync.detectAndSendChanges(false);
+        } finally {
+            buf.release();
+        }
+        require(history.equals(tags.getCompoundTag(PlateWatch.PAIR_KEY)), "no premature read");
+        PatternPage proposal = open.previewPlates(source);
+        require(
+            proposal.count() == 1 && proposal.toSecond(0)
+                && proposal.rows[0].slot == 8
+                && StockTargets.matches(plate(Materials.Silver), proposal.rows[0].output)
+                && open.previewPlates(source) == null
+                && ItemStack.areItemStacksEqual(blank, stock.getStackInSlot(0))
+                && other.getStackInSlot(8) == null,
+            "one B9 prompt, no payment");
+        ItemStack held = stock.decrStackSize(0, 1);
+        require(open.confirm(proposal, null, source) == 0, "blank withdrawn");
+        stock.setInventorySlotContents(0, held);
+        PatternUI.Offer stale = watching(WatchMode.RECENT);
+        require(proposal.same(stale.previewPlates(source)), "recover latest");
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(stale.confirm(proposal, null, source) == 0, "lost B after review");
+        b.setOwnerUuid(player.getUniqueID());
+        PatternUI.Offer pay = watching(WatchMode.RECENT);
+        require(
+            proposal.same(pay.previewPlates(source)) && pay.confirm(proposal, null, source) == 1
+                && pay.confirm(proposal, null, source) == 0
+                && stock.getStackInSlot(0) == null
+                && StockTargets.matches(
+                    plate(Materials.Silver),
+                    details(other.getStackInSlot(8)).getCondensedOutputs()[0].getItemStack()),
+            "one local payment, no replay");
+        PatternUI.Offer stop = watching(WatchMode.RECENT);
+        require(
+            stop.previewPlates(source).rows[0].state == State.EMPTY
+                && stop.toggleWatch(stop.previewPlates(Source.PAIRED_INGOTS))
+                && !tags.hasKey(PlateWatch.PAIR_KEY)
+                && single.equals(tags.getCompoundTag(PlateWatch.KEY)),
+            "stop pair only");
+        PatternUI.Offer stopSolo = goalPair();
+        require(
+            stopSolo.watchMode(stopSolo.preview())
+                .active() && stopSolo.toggleWatch(stopSolo.previewPlates(Source.INGOTS)),
+            "stop solo");
+        System.out
+            .println("GTIE PASS: P1p pair watch, independent A, B9, future data, stale, access, payment and replay");
     }
 
     private void exercisePlateDiscovery(TileEntity drive, BaseMetaTileEntity b, IInventory stock, IInventory other) {

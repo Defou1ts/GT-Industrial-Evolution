@@ -65,9 +65,15 @@ final class BendingPatterns implements PatternUI.Offer {
     private String installationWarning;
     private StockTargets reviewedTargets;
     private PatternReceipt reviewedReceipt;
-    private PlateWatch watch;
-    private PatternPage unseen;
-    private boolean recent;
+    private final Tracking singleWatch = new Tracking(), pairWatch = new Tracking();
+
+    private static final class Tracking {
+
+        PlateWatch index;
+        PatternPage unseen;
+        boolean recent;
+    }
+
     private BendingPatterns partner;
     private boolean searched;
 
@@ -306,19 +312,31 @@ final class BendingPatterns implements PatternUI.Offer {
 
     @Override
     public WatchMode watchMode(PatternPage primary) {
-        if (!primary.canFindPlates()) return WatchMode.HIDDEN;
+        if (primary == null) return WatchMode.HIDDEN;
+        boolean pair = primary.second != null;
+        Tracking track = pair ? pairWatch : singleWatch;
+        if (pair ? !primary.canPairPlates() : !primary.canFindPlates()) return WatchMode.HIDDEN;
         try {
-            if (!valid(actor)) return WatchMode.HIDDEN;
-            watch = PlateWatch.open(actor, node, pos, direction.ordinal());
-            if (watch == null) return WatchMode.HIDDEN;
-            if (!watch.active) return watch.replacing() ? WatchMode.REPLACE : WatchMode.OFF;
-            unseen = quote(false, 0, null, Source.WATCHED);
-            if (!primary.sameSites(unseen)) return WatchMode.HIDDEN;
-            recent = unseen.rows[0].state == State.EMPTY;
-            return recent ? WatchMode.RECENT : WatchMode.NEW;
+            if (!valid(actor) || pair && (partner == null || !partner.valid(actor))) return WatchMode.HIDDEN;
+            track.index = PlateWatch.open(
+                actor,
+                node,
+                pos,
+                direction.ordinal(),
+                pair ? partner.pos : null,
+                pair ? partner.direction.ordinal() : -1);
+            if (track.index == null) return WatchMode.HIDDEN;
+            if (!track.index.active) return track.index.replacing() ? WatchMode.REPLACE : WatchMode.OFF;
+            track.recent = false;
+            track.unseen = quote(pair, 0, null, pair ? Source.PAIRED_WATCHED : Source.WATCHED);
+            if (!primary.sameSites(track.unseen)) {
+                track.unseen = null;
+                return WatchMode.HIDDEN;
+            }
+            track.recent = track.unseen.rows[0].state == State.EMPTY;
+            return track.recent ? WatchMode.RECENT : WatchMode.NEW;
         } catch (RuntimeException unavailable) {
-            // An unavailable index must not block normal pattern work.
-            watch = null;
+            track.index = null;
             return WatchMode.HIDDEN;
         }
     }
@@ -326,7 +344,11 @@ final class BendingPatterns implements PatternUI.Offer {
     @Override
     public boolean toggleWatch(PatternPage shown) {
         try {
-            if (watch == null || !valid(actor) || !shown.same(quote(false, 0, null, Source.INGOTS))) return false;
+            if (shown == null) return false;
+            boolean pair = shown.second != null;
+            PlateWatch watch = (pair ? pairWatch : singleWatch).index;
+            if (watch == null || !shown.same(quote(pair, 0, null, pair ? Source.PAIRED_INGOTS : Source.INGOTS)))
+                return false;
             return watch.save(actor, node, watch.active ? null : shown);
         } catch (RuntimeException unavailable) {
             return false;
@@ -338,12 +360,14 @@ final class BendingPatterns implements PatternUI.Offer {
     @Override
     public PatternPage previewPlates(Source source) {
         if (source == Source.ITEMS || source == Source.REMAINDER) return null;
-        if (source == Source.WATCHED) {
-            if (unseen == null) return null;
-            PatternPage fresh = quote(false, 0, null, source);
-            if (!unseen.sameSites(fresh)) return null;
-            if (!recent && (!unseen.same(fresh) || !watch.save(actor, node, fresh))) return null;
-            unseen = null;
+        if (source.tracked()) {
+            boolean pair = source.pairedPlates();
+            Tracking track = pair ? pairWatch : singleWatch;
+            if (track.index == null || track.unseen == null) return null;
+            PatternPage fresh = quote(pair, 0, null, source);
+            if (!track.unseen.sameSites(fresh)) return null;
+            if (!track.recent && (!track.unseen.same(fresh) || !track.index.save(actor, node, fresh))) return null;
+            track.unseen = null;
             return fresh;
         }
         if (source == Source.TARGETS || source == Source.PAIRED_TARGETS) {
@@ -424,12 +448,12 @@ final class BendingPatterns implements PatternUI.Offer {
                 if (reviewedTargets == null || !reviewedTargets.same(StockTargets.read(actor))) return null;
                 goals = reviewedTargets;
             }
-            PlateWatch filter = source == Source.WATCHED ? watch : null;
-            if (source == Source.WATCHED && (filter == null || !filter.active || !filter.current(actor, node)))
-                return null;
-            boolean skipExisting = source == Source.INGOTS || source == Source.PAIRED_INGOTS;
+            Tracking track = paired ? pairWatch : singleWatch;
+            PlateWatch filter = source.tracked() ? track.index : null;
+            if (source.tracked() && (filter == null || !filter.active || !filter.current(actor, node))) return null;
+            boolean skipExisting = goals == null;
             int freeA = paired ? a.firstFree() : -1, freeB = paired ? b.firstFree() : -1;
-            return PlateStock.fill(page, start, grid, goals, filter, recent, (index, ingot, plate, missing) -> {
+            return PlateStock.fill(page, start, grid, goals, filter, track.recent, (index, ingot, plate, missing) -> {
                 Row left = a.plate(ingot, plate, missing);
                 Row row = left == null ? null : a.reserve(left, matches, skipExisting);
                 if (!paired || row != null && !row.canReserve()) return row;

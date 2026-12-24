@@ -43,7 +43,7 @@ final class PlateStock {
 
     static PatternPage fill(PatternPage page, int start, IGrid grid, StockTargets goals, PlateWatch watch,
         boolean recent, Placement placement) {
-        if (!page.canFindPlates() && !(watch == null && page.canPairPlates())) return null;
+        if (!page.canFindPlates() && !page.canPairPlates()) return null;
         IStorageGrid storage = grid.getCache(IStorageGrid.class);
         if (storage == null) return null;
         IItemList<IAEItemStack> stock = storage.getItemInventory()

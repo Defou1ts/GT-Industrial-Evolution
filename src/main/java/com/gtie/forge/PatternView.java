@@ -77,6 +77,10 @@ final class PatternView extends Widget<PatternView> {
         return display.pair != null && display.pair.canPairPlates();
     }
 
+    private boolean newPlates() {
+        return display.watch == WatchMode.NEW || display.pairWatch == WatchMode.NEW;
+    }
+
     private boolean review(Source selection) {
         requested = true;
         source = selection;
@@ -114,7 +118,7 @@ final class PatternView extends Widget<PatternView> {
                 button(
                     () -> fit(both ? tr(scope, "A") : tr("plates"), widthA - 4),
                     () -> !view.sent && !view.requested,
-                    () -> !view.ready() && display.watch != WatchMode.NEW && !both,
+                    () -> !view.ready() && !view.newPlates() && !both,
                     () -> view.review(Source.INGOTS)).pos(both ? 8 : 82, 2)
                         .size(widthA, 18)
                         .setEnabledIf(w -> view.main() && !view.requested));
@@ -122,7 +126,7 @@ final class PatternView extends Widget<PatternView> {
                 button(
                     () -> fit(tr(scope, "A+B"), widthPair - 4),
                     () -> !view.sent && !view.requested,
-                    () -> !view.ready() && display.watch != WatchMode.NEW,
+                    () -> !view.ready() && !view.newPlates(),
                     () -> view.review(Source.PAIRED_INGOTS)).pos(12 + widthA, 2)
                         .size(widthPair, 18)
                         .setEnabledIf(w -> view.main() && !view.requested));
@@ -143,12 +147,25 @@ final class PatternView extends Widget<PatternView> {
                         .size(56, 18)
                         .setEnabledIf(w -> view.main() && !view.requested));
         }
+        boolean trackingPair = display.pairWatch.active();
+        if (trackingPair) panel.child(
+            button(
+                () -> fit(tr(display.pairWatch == WatchMode.NEW ? "pair_unseen" : "pair_recent"), 108),
+                () -> !view.sent && !view.requested,
+                () -> display.pairWatch == WatchMode.NEW && !view.ready(),
+                () -> view.review(Source.PAIRED_WATCHED)).pos(184, 177)
+                    .size(116, 18)
+                    .setEnabledIf(w -> view.main() && !view.requested));
         if (display.watch.active()) panel.child(
             button(
-                () -> fit(tr(display.watch == WatchMode.NEW ? "unseen" : "recent"), 94),
+                () -> fit(
+                    tr(
+                        trackingPair ? (display.watch == WatchMode.NEW ? "a_unseen" : "a_recent")
+                            : (display.watch == WatchMode.NEW ? "unseen" : "recent")),
+                    94),
                 () -> !view.sent && !view.requested,
-                () -> display.watch == WatchMode.NEW && !view.ready(),
-                () -> view.review(Source.WATCHED)).pos(198, 177)
+                () -> display.watch == WatchMode.NEW && display.pairWatch != WatchMode.NEW && !view.ready(),
+                () -> view.review(Source.WATCHED)).pos(trackingPair ? 76 : 198, 177)
                     .size(102, 18)
                     .setEnabledIf(w -> view.main() && !view.requested));
         if (display.watch != WatchMode.HIDDEN) panel.child(
@@ -164,6 +181,21 @@ final class PatternView extends Widget<PatternView> {
                     .size(124, 18)
                     .setEnabledIf(
                         w -> view.main() && view.only < 0 && view.source == Source.INGOTS && sync.result() != null));
+        if (display.pairWatch != WatchMode.HIDDEN) panel.child(
+            button(
+                () -> fit(
+                    tr(
+                        trackingPair ? "pair_stop"
+                            : display.pairWatch == WatchMode.REPLACE ? "pair_move" : "pair_start"),
+                    76),
+                () -> !view.sent && sync.result() != null,
+                () -> false,
+                () -> view.sent = sync.toggleWatch()).pos(42, 198)
+                    .size(82, 21)
+                    .setEnabledIf(
+                        w -> view.main() && view.only < 0
+                            && view.source == Source.PAIRED_INGOTS
+                            && sync.result() != null));
         if (view.candidate != null)
             panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
                 view.requested = true;
@@ -369,7 +401,8 @@ final class PatternView extends Widget<PatternView> {
             return;
         }
         boolean discovery = source == Source.INGOTS && display.watch != WatchMode.HIDDEN;
-        boolean tracked = source == Source.WATCHED;
+        boolean pairedDiscovery = source == Source.PAIRED_INGOTS && display.pairWatch != WatchMode.HIDDEN;
+        boolean tracked = source.tracked();
         boolean remainder = source == Source.REMAINDER;
         boolean paired = source.pairedPlates();
         boolean goals = source == Source.TARGETS || source == Source.PAIRED_TARGETS;
@@ -377,7 +410,8 @@ final class PatternView extends Widget<PatternView> {
         String title = paired ? "pair_review" : goals ? "target_review" : "plate_review";
         if (source == Source.PAIRED_INGOTS) title = "paired_plates";
         if (remainder) title = "remainder";
-        if (tracked) title = display.watch == WatchMode.NEW ? "unseen" : "recent";
+        if (source == Source.WATCHED) title = display.watch == WatchMode.NEW ? "unseen" : "recent";
+        if (source == Source.PAIRED_WATCHED) title = display.pairWatch == WatchMode.NEW ? "pair_unseen" : "pair_recent";
         if (requested) {
             if (sync.result() == null) {
                 text(plates ? tr(title) : "NEI → A", 10, 7, ACTION);
@@ -453,6 +487,8 @@ final class PatternView extends Widget<PatternView> {
             text(fit(tr(tracked ? "recent_empty" : goals ? "target_empty" : "plate_empty"), 278), 14, 68, TEXT);
             String supply = goals ? "target_supply" : paired ? "paired_supply" : "plate_supply";
             text(fit(tr(supply), 278), 14, 86, MUTED);
+            if (pairedDiscovery)
+                text(fit(tr(display.pairWatch.active() ? "pair_on" : "watch_hint"), 286), 10, 181, MUTED);
             if (discovery) text(fit(tr(display.watch.active() ? "watch_on" : "watch_hint"), 286), 10, 181, MUTED);
             return;
         }
@@ -495,7 +531,8 @@ final class PatternView extends Widget<PatternView> {
             String help = goals ? comparisonHelp(ready() ? "target_help" : "fix_conflict") : "plate_help";
             if (remainder) help = comparisonHelp(ready() ? "remainder_help" : "fix_conflict");
             if (paired && ready()) help = "place_help";
-            if (tracked) help = "watch_review";
+            if (tracked) help = source == Source.PAIRED_WATCHED ? "pair_reviewed" : "watch_review";
+            if (pairedDiscovery) help = display.pairWatch.active() ? "pair_on" : "watch_hint";
             if (discovery) help = display.watch.active() ? "watch_on" : "watch_hint";
             for (Row row : page.rows) {
                 if (row.state == State.NO_INGOT) help = "fix_no_ingot";
@@ -529,6 +566,10 @@ final class PatternView extends Widget<PatternView> {
             return;
         }
         int left = display.receipt == null ? 8 : 66;
+        if (display.pairWatch.active()) {
+            if (!display.watch.active()) text(fit(tr("pair_on"), 179 - left), left, 182, MUTED);
+            return;
+        }
         if (display.watch.active()) {
             text(
                 fit(tr(display.watch == WatchMode.NEW ? "watch_found" : "watch_quiet"), 193 - left),
