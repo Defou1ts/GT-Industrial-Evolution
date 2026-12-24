@@ -496,14 +496,19 @@ final class PatternSmoke {
             .copy();
         stock.setInventorySlotContents(0, blank.copy());
         PatternUI.Offer start = watching(WatchMode.OFF);
-        PatternPage empty = start.previewPlates(Source.PAIRED_INGOTS);
+        // The split restored lead at A9 and installed bronze at B8. Invar is still waiting for a blank.
+        PatternPage deferred = start.previewPlates(Source.PAIRED_INGOTS);
         require(
-            empty.rows[0].state == State.EMPTY && start.toggleWatch(empty) && !start.toggleWatch(empty),
-            "opt in to the exact pair once");
+            deferred.count() == 1 && deferred.rows[1].state == State.EMPTY
+                && StockTargets.matches(plate(Materials.Invar), deferred.rows[0].output),
+            "deferred invar after split");
+        require(start.toggleWatch(deferred) && !start.toggleWatch(deferred), "opt in to the exact pair once");
         watching(WatchMode.RECENT);
         NBTTagCompound history = tags.getCompoundTag(PlateWatch.PAIR_KEY);
-        require(history.getIntArray("site").length == 9 && history.getIntArray("seen").length == 0, "empty index");
-        MeStockSmoke.put(player, drive, ingot(Materials.Silver), 1);
+        require(
+            history.getIntArray("site").length == 9 && history.getIntArray("seen").length == 1,
+            "one reviewed material");
+        MeStockSmoke.put(player, drive, ingot(Materials.Electrum), 1);
         PatternUI.Offer denied = watching(WatchMode.NEW);
         b.setOwnerUuid(java.util.UUID.randomUUID());
         require(denied.previewPlates(source) == null, "lost B before review");
@@ -547,7 +552,7 @@ final class PatternSmoke {
         require(
             proposal.count() == 1 && proposal.toSecond(0)
                 && proposal.rows[0].slot == 8
-                && StockTargets.matches(plate(Materials.Silver), proposal.rows[0].output)
+                && StockTargets.matches(plate(Materials.Electrum), proposal.rows[0].output)
                 && open.previewPlates(source) == null
                 && ItemStack.areItemStacksEqual(blank, stock.getStackInSlot(0))
                 && other.getStackInSlot(8) == null,
@@ -566,7 +571,7 @@ final class PatternSmoke {
                 && pay.confirm(proposal, null, source) == 0
                 && stock.getStackInSlot(0) == null
                 && StockTargets.matches(
-                    plate(Materials.Silver),
+                    plate(Materials.Electrum),
                     details(other.getStackInSlot(8)).getCondensedOutputs()[0].getItemStack()),
             "one local payment, no replay");
         PatternUI.Offer stop = watching(WatchMode.RECENT);
