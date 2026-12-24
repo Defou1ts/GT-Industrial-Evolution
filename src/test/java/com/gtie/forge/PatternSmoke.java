@@ -149,6 +149,7 @@ final class PatternSmoke {
             verifyWireStock();
             PatternUI.Offer mixedOffer = offer();
             mixedOffer.preview();
+            require(mixedOffer.previewPlates(Source.PAIRED_INGOTS) == null, "no ME plate pair on Wiremill");
             require(mixedOffer.previewPlates(Source.PAIRED_TARGETS) == null, "no paired goals on Wiremill");
             System.out
                 .println("GTIE PASS: P1c MV Bender + Wiremill, 1 copper wire to 4 fine, ME shortage 5 rounds to 8");
@@ -371,7 +372,7 @@ final class PatternSmoke {
         result.preview();
         require(
             result.pairedPreview()
-                .canPairGoals(),
+                .canPairPlates(),
             "two program one Benders");
         return result;
     }
@@ -473,6 +474,110 @@ final class PatternSmoke {
         original.save(player);
         System.out.println("GTIE PASS: P1h full A to B, changed slot, owner, selector, goals, replay and split batch");
         exercisePlacement(drive, b, stock, other);
+        exercisePlateDiscovery(drive, b, stock, other);
+    }
+
+    private void exercisePlateDiscovery(TileEntity drive, BaseMetaTileEntity b, IInventory stock, IInventory other) {
+        Source source = Source.PAIRED_INGOTS;
+        StockTargets original = StockTargets.read(player);
+        new StockTargets().save(player);
+        MeStockSmoke.put(player, drive, ingot(Materials.Tin), 1);
+        MeStockSmoke.put(player, drive, ingot(Materials.Iron), 1);
+        stock.setInventorySlotContents(0, blank.copy());
+        PatternUI.Offer stale = goalPair();
+        require(stale.previewPlates(Source.INGOTS).rows[0].state == State.FULL, "no placement on full A");
+        PatternPage page = stale.previewPlates(source);
+        require(
+            page.count() == 1 && page.toSecond(0)
+                && page.rows[0].slot == 5
+                && page.rows[1].state == State.EMPTY
+                && page.atSite(0, false) == null
+                && page.atSite(0, true).slot == 5
+                && ItemStack.areItemStacksEqual(page.rows[0].output, plate(Materials.Iron)),
+            "B6 only, exact and alternative outputs excluded without goals");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buf);
+            require(page.same(PatternPage.read(buf, player.dimension)), "paired discovery packet");
+            PatternUI.Sync sync = new PatternUI.Sync(
+                new PatternUI.Display(player, stale, stale.preview(), stale.pairedPreview(), 47));
+            buf.clear();
+            buf.writeLong(46);
+            sync.readOnServer(17, buf);
+            sync.detectAndSendChanges(false);
+            buf.clear();
+            buf.writeLong(47)
+                .writeByte(1);
+            sync.readOnServer(17, buf);
+            sync.detectAndSendChanges(false);
+        } finally {
+            buf.release();
+        }
+        IAEItemStack iron = AEApi.instance()
+            .storage()
+            .createItemStack(ingot(Materials.Iron));
+        IAEItemStack taken = MeStockSmoke.monitor(drive)
+            .extractItems(iron, Actionable.MODULATE, new PlayerSource(player, (IActionHost) drive));
+        require(
+            taken != null && taken.getStackSize() == 1 && stale.confirm(page, null, source) == 0,
+            "reviewed ME ingot gone");
+        MeStockSmoke.put(player, drive, taken.getItemStack(), 1);
+        PatternUI.Offer denied = goalPair();
+        require(page.same(denied.previewPlates(source)), "ME ingot restored");
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(denied.confirm(page, null, source) == 0, "B access lost");
+        b.setOwnerUuid(player.getUniqueID());
+        PatternUI.Offer changed = goalPair();
+        require(page.same(changed.previewPlates(source)), "B access restored");
+        int circuit = ((MTEBasicMachine) b.getMetaTileEntity()).getCircuitSlot();
+        b.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(2));
+        require(changed.confirm(page, null, source) == 0, "changed B program");
+        b.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(1));
+        PatternUI.Offer occupied = goalPair();
+        require(page.same(occupied.previewPlates(source)), "B program restored");
+        ItemStack held = patterns.decrStackSize(8, 1);
+        other.setInventorySlotContents(5, held);
+        require(
+            occupied.confirm(page, null, source) == 0 && patterns.getStackInSlot(8) == null
+                && ItemStack.areItemStacksEqual(other.getStackInSlot(5), held),
+            "no reroute or overwrite");
+        patterns.setInventorySlotContents(8, other.decrStackSize(5, 1));
+        PatternUI.Offer paid = goalPair();
+        require(
+            page.same(paid.previewPlates(source)) && stock.getStackInSlot(0) != null
+                && paid.confirm(page, null, source) == 1
+                && paid.confirm(page, null, source) == 0
+                && stock.getStackInSlot(0) == null
+                && ItemStack.areItemStacksEqual(blank, storage.getStackInSlot(0))
+                && ItemStack.areItemStacksEqual(
+                    details(other.getStackInSlot(5)).getCondensedOutputs()[0].getItemStack(),
+                    plate(Materials.Iron))
+                && goalPair().previewPlates(source)
+                    .count() == 0,
+            "one local B debit, no duplicate");
+        // Open A9 and leave B8 available. After the first write, discovery must skip that paid output.
+        ItemStack saved = patterns.decrStackSize(8, 1);
+        require(saved != null, "full A before split");
+        stock.setInventorySlotContents(0, blank.copy());
+        MeStockSmoke.put(player, drive, ingot(Materials.Bronze), 1);
+        MeStockSmoke.put(player, drive, ingot(Materials.Invar), 1);
+        PatternUI.Offer split = goalPair();
+        PatternPage both = split.previewPlates(source);
+        require(
+            both.count() == 2 && !both.toSecond(0)
+                && both.rows[0].slot == 8
+                && both.toSecond(1)
+                && both.rows[1].slot == 7
+                && split.confirm(both, null, source) == 2
+                && stock.getStackInSlot(0) == null
+                && storage.getStackInSlot(0) == null
+                && goalPair().previewPlates(source)
+                    .count() == 0
+                && StockTargets.read(player).rows.isEmpty(),
+            "two new ME materials across A9 and B8, no saved goals");
+        original.save(player);
+        System.out
+            .println("GTIE PASS: P1o ME discovery B6, stale ingot, owner, slot, circuit, packet, replay and A9+B8");
     }
 
     private void exercisePlacement(TileEntity drive, BaseMetaTileEntity b, IInventory stock, IInventory other) {

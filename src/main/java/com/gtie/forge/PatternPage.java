@@ -112,7 +112,7 @@ final class PatternPage {
     final int secondSelector, secondBlanks;
     private int routes;
 
-    // Optional paired-goal preview. Each pair is mutually exclusive: one plate at A or B,
+    // Optional two-Bender preview. Each pair is mutually exclusive: one plate at A or B,
     // with all reservations in the default batch released. Never sent by the client.
     private static final int PLACEMENTS = 128;
     private byte[] placements;
@@ -131,14 +131,14 @@ final class PatternPage {
     }
 
     Row atSite(int index, boolean atB) {
-        if (!canPairGoals() || index < 0 || index >= rows.length || (atB ? secondBlanks : blanks) < 1) return null;
+        if (!canPairPlates() || index < 0 || index >= rows.length || (atB ? secondBlanks : blanks) < 1) return null;
         int slot = siteSlot(index, atB);
         if (slot < 0 || slot >= 36 || !rows[index].canReserve()) return null;
         return rows[index].with(State.READY, slot);
     }
 
     private boolean validPlacements() {
-        if (!canPairGoals() || count() == 0) return false;
+        if (!canPairPlates() || count() == 0) return false;
         for (int i = 0; i < rows.length; i++) {
             for (int side = 0; side < 2; side++) {
                 boolean atB = side == 1;
@@ -183,7 +183,7 @@ final class PatternPage {
         return second == null && !wiremill && selector == 1;
     }
 
-    boolean canPairGoals() {
+    boolean canPairPlates() {
         return second != null && !wiremill && !secondWiremill && selector == 1 && secondSelector == 1;
     }
 

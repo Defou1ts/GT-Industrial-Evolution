@@ -86,18 +86,18 @@ public final class PatternPageTest {
         PatternPage a = page(8, 1, 2);
         Pos b = new Pos(0, 9, 70, -4);
         PatternPage pair = new PatternPage(a.pos, 1, 2, false, b, 1, 1, false);
-        assertTrue(pair.canPairGoals());
-        assertFalse(a.canPairGoals());
+        assertTrue(pair.canPairPlates());
+        assertFalse(a.canPairPlates());
         assertFalse(a.sameSites(pair));
         assertFalse(pair.sameSites(a));
         assertFalse(pair.sameSites(null));
         assertTrue(pair.sameSites(new PatternPage(a.pos, 1, 2, false, b, 1, 1, false)));
         assertFalse(pair.sameSites(new PatternPage(a.pos, 1, 2, false, b, 1, 0, false)));
         assertFalse(pair.sameSites(new PatternPage(a.pos, 1, 2, false, new Pos(0, 7, 70, -4), 1, 1, false)));
-        assertFalse(new PatternPage(a.pos, 1, 2, false, b, 1, 1, true).canPairGoals());
-        assertFalse(new PatternPage(a.pos, 1, 2, true, b, 1, 1, false).canPairGoals());
-        assertFalse(new PatternPage(a.pos, 1, 2, false, b, 2, 1, false).canPairGoals());
-        assertFalse(new PatternPage(a.pos, 2, 2, false, b, 1, 1, false).canPairGoals());
+        assertFalse(new PatternPage(a.pos, 1, 2, false, b, 1, 1, true).canPairPlates());
+        assertFalse(new PatternPage(a.pos, 1, 2, true, b, 1, 1, false).canPairPlates());
+        assertFalse(new PatternPage(a.pos, 1, 2, false, b, 2, 1, false).canPairPlates());
+        assertFalse(new PatternPage(a.pos, 2, 2, false, b, 1, 1, false).canPairPlates());
     }
 
     @Test
@@ -178,13 +178,15 @@ public final class PatternPageTest {
             else assertNull(pair.atSite(1, true));
             assertNull(pair.atSite(1, false));
         }
-        assertTrue(PatternUI.Source.PAIRED_TARGETS.selection(pair, 0, true).slot == 8);
-        assertTrue(PatternUI.Source.PAIRED_TARGETS.selection(pair, 0, false).slot == 4);
         assertNull(pair.atSite(-1, true));
         assertNull(pair.atSite(3, false));
         assertNull(pair.only(0));
         for (PatternUI.Source source : PatternUI.Source.values()) {
-            if (source != PatternUI.Source.PAIRED_TARGETS) assertNull(source.selection(pair, 0, true));
+            if (source == PatternUI.Source.PAIRED_TARGETS || source == PatternUI.Source.PAIRED_INGOTS) {
+                assertTrue(source.selection(pair, 0, true).slot == 8);
+                assertTrue(source.selection(pair, 0, false).slot == 4);
+                assertFalse(source.singleSitePlates());
+            } else assertNull(source.selection(pair, 0, true));
             assertNull(source.selection(a, 0, true));
         }
         pair.offerSites(0, 4, 36);

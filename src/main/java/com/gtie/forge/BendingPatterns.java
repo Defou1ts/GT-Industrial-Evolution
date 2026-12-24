@@ -350,7 +350,7 @@ final class BendingPatterns implements PatternUI.Offer {
             reviewedTargets = StockTargets.read(actor);
             if (reviewedTargets == null) return null;
         }
-        return quote(source == Source.PAIRED_TARGETS, 0, null, source);
+        return quote(source.pairedPlates(), 0, null, source);
     }
 
     @Override
@@ -388,8 +388,7 @@ final class BendingPatterns implements PatternUI.Offer {
         if (source == Source.REMAINDER) {
             if (choice != null || reviewedReceipt == null || paired != (reviewedReceipt.second != null)) return null;
         } else
-            if (source != Source.ITEMS && (paired != (source == Source.PAIRED_TARGETS) || choice != null || wiremill))
-                return null;
+            if (source != Source.ITEMS && (paired != source.pairedPlates() || choice != null || wiremill)) return null;
         if (!valid(actor) || paired && (partner == null || !partner.valid(actor))) return null;
         Destination a = new Destination();
         Destination b = paired ? partner.new Destination() : null;
@@ -428,17 +427,20 @@ final class BendingPatterns implements PatternUI.Offer {
             PlateWatch filter = source == Source.WATCHED ? watch : null;
             if (source == Source.WATCHED && (filter == null || !filter.active || !filter.current(actor, node)))
                 return null;
+            boolean skipExisting = source == Source.INGOTS || source == Source.PAIRED_INGOTS;
             int freeA = paired ? a.firstFree() : -1, freeB = paired ? b.firstFree() : -1;
             return PlateStock.fill(page, start, grid, goals, filter, recent, (index, ingot, plate, missing) -> {
                 Row left = a.plate(ingot, plate, missing);
-                Row row = left == null ? null : a.reserve(left, matches, source == Source.INGOTS);
+                Row row = left == null ? null : a.reserve(left, matches, skipExisting);
                 if (!paired || row != null && !row.canReserve()) return row;
 
                 // Price both input faces independently. Keep the original A-first batch.
                 Row right = b.plate(ingot, plate, missing);
                 if (right != null && (row == null || row.state != State.READY)) {
+                    row = b.reserve(right, matches, skipExisting);
+                    // Discovery reuses this index for the next material if the output already exists.
+                    if (skipExisting && row.hasMatch()) return null;
                     page.routeToSecond(index);
-                    row = b.reserve(right, matches, false);
                 }
                 if (row != null && row.canReserve()) {
                     Row recipe = row.with(State.READY, -1);

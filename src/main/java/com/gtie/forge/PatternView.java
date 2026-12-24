@@ -73,8 +73,8 @@ final class PatternView extends Widget<PatternView> {
                 .replace('\r', ' ');
     }
 
-    private boolean pairedGoalsAvailable() {
-        return display.pair != null && display.pair.canPairGoals();
+    private boolean pairedPlatesAvailable() {
+        return display.pair != null && display.pair.canPairPlates();
     }
 
     private boolean review(Source selection) {
@@ -102,30 +102,45 @@ final class PatternView extends Widget<PatternView> {
             () -> view.review(Source.REMAINDER));
         boolean discovery = view.page.canFindPlates();
         if (discovery) {
-            boolean both = view.pairedGoalsAvailable();
+            boolean both = view.pairedPlatesAvailable();
+            boolean compact = both && view.candidate != null;
+            int widthA = both ? (compact ? 46 : 74) : 80;
+            int widthPair = compact ? 59 : 85;
+            int goalsX = both ? 8 + widthA + widthPair + 8 : 166;
+            // Keep the destination suffix visible even with NEI staged or a wide resource-pack font.
+            String scope = compact || Scada.width(tr("plate_scope", "A+B")) > widthPair - 4
+                || Scada.width(tr("plate_scope", "A")) > widthA - 4 ? "me_scope" : "plate_scope";
             panel.child(
                 button(
-                    () -> fit(tr("plates"), 73),
+                    () -> fit(both ? tr(scope, "A") : tr("plates"), widthA - 4),
                     () -> !view.sent && !view.requested,
-                    () -> !view.ready() && display.watch != WatchMode.NEW,
+                    () -> !view.ready() && display.watch != WatchMode.NEW && !both,
                     () -> view.review(Source.INGOTS)).pos(both ? 8 : 82, 2)
-                        .size(80, 18)
-                        .setEnabledIf(w -> view.main() && !view.requested));
-            panel.child(
-                button(
-                    () -> fit(tr(both ? "targets_a" : "targets"), 50),
-                    () -> !view.sent && !view.requested,
-                    () -> false,
-                    () -> view.review(Source.TARGETS)).pos(both ? 92 : 166, 2)
-                        .size(57, 18)
+                        .size(widthA, 18)
                         .setEnabledIf(w -> view.main() && !view.requested));
             if (both) panel.child(
                 button(
-                    () -> fit(tr("targets_ab"), 62),
+                    () -> fit(tr(scope, "A+B"), widthPair - 4),
+                    () -> !view.sent && !view.requested,
+                    () -> !view.ready() && display.watch != WatchMode.NEW,
+                    () -> view.review(Source.PAIRED_INGOTS)).pos(12 + widthA, 2)
+                        .size(widthPair, 18)
+                        .setEnabledIf(w -> view.main() && !view.requested));
+            panel.child(
+                button(
+                    () -> fit(tr(both ? "targets_a" : "targets"), both ? 38 : 50),
                     () -> !view.sent && !view.requested,
                     () -> false,
-                    () -> view.review(Source.PAIRED_TARGETS)).pos(153, 2)
-                        .size(70, 18)
+                    () -> view.review(Source.TARGETS)).pos(goalsX, 2)
+                        .size(both ? 42 : 57, 18)
+                        .setEnabledIf(w -> view.main() && !view.requested));
+            if (both) panel.child(
+                button(
+                    () -> fit(tr("targets_ab"), 52),
+                    () -> !view.sent && !view.requested,
+                    () -> false,
+                    () -> view.review(Source.PAIRED_TARGETS)).pos(goalsX + 46, 2)
+                        .size(56, 18)
                         .setEnabledIf(w -> view.main() && !view.requested));
         }
         if (display.watch.active()) panel.child(
@@ -264,7 +279,7 @@ final class PatternView extends Widget<PatternView> {
     private boolean canPlace(int index, boolean second) {
         return only < 0 && !sent
             && main()
-            && source == Source.PAIRED_TARGETS
+            && source.pairedPlates()
             && page == sync.result()
             && page.atSite(index, second) != null;
     }
@@ -356,10 +371,11 @@ final class PatternView extends Widget<PatternView> {
         boolean discovery = source == Source.INGOTS && display.watch != WatchMode.HIDDEN;
         boolean tracked = source == Source.WATCHED;
         boolean remainder = source == Source.REMAINDER;
-        boolean paired = source == Source.PAIRED_TARGETS;
-        boolean goals = source == Source.TARGETS || paired;
+        boolean paired = source.pairedPlates();
+        boolean goals = source == Source.TARGETS || source == Source.PAIRED_TARGETS;
         boolean plates = source != Source.ITEMS;
         String title = paired ? "pair_review" : goals ? "target_review" : "plate_review";
+        if (source == Source.PAIRED_INGOTS) title = "paired_plates";
         if (remainder) title = "remainder";
         if (tracked) title = display.watch == WatchMode.NEW ? "unseen" : "recent";
         if (requested) {
@@ -382,7 +398,8 @@ final class PatternView extends Widget<PatternView> {
                         fit(
                             tr(
                                 sync.answered()
-                                    ? (remainder ? "remainder_stale" : goals ? "target_retry" : "plate_retry")
+                                    ? (remainder ? "remainder_stale"
+                                        : goals ? "target_retry" : paired ? "paired_retry" : "plate_retry")
                                     : paired || remainder && display.receipt.second != null ? "checking_pair"
                                         : "checking"),
                             287),
@@ -409,7 +426,7 @@ final class PatternView extends Widget<PatternView> {
             return;
         }
         if (!requested && display.page.canFindPlates()) {
-            if (!pairedGoalsAvailable()) text(fit(tr("plate_title"), 70), 8, 7, TEXT);
+            if (!pairedPlatesAvailable()) text(fit(tr("plate_title"), 70), 8, 7, TEXT);
         } else if (discovery) {
             text(fit(tr("plates"), 136), 8, 7, TEXT);
         } else if (paired || remainder && page.second != null) {
@@ -434,7 +451,8 @@ final class PatternView extends Widget<PatternView> {
         if (plates && page.rows[0].state == State.EMPTY) {
             drawRect(8, 58, 292, 50, SURFACE);
             text(fit(tr(tracked ? "recent_empty" : goals ? "target_empty" : "plate_empty"), 278), 14, 68, TEXT);
-            text(fit(tr(goals ? "target_supply" : "plate_supply"), 278), 14, 86, MUTED);
+            String supply = goals ? "target_supply" : paired ? "paired_supply" : "plate_supply";
+            text(fit(tr(supply), 278), 14, 86, MUTED);
             if (discovery) text(fit(tr(display.watch.active() ? "watch_on" : "watch_hint"), 286), 10, 181, MUTED);
             return;
         }
