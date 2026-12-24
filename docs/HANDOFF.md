@@ -1738,16 +1738,23 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## P1q · 24 December 2026 UTC
 
 - [Bender pattern layout](qa.md#d00-p1q-bender-pattern-layout), a5c6de8 under [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19). Match both builds for request 19. Three inputs from the HUD, no approval and no blanks spent. DI-25 relocation remains open until AE2 can pause and drain a provider and safely recover a move. [RU demo](demo-ru.md#план-размещения-шаблонов)
-- Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 116 tests and JAR inspections passed. Push and PR CI pending.
+- Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 116 tests and JAR inspections passed. 0827907 passed all three workflows on both push and PR #12.
+
+## E1d and E1e · 24 December 2026 UTC
+
+- [Shared MV power](qa.md#d00-e1d-and-e1e-shared-mv-power) · 04427e7 separates MK I debit and short ticks. 729da8d measures loads on both cables. The first two packets left MK I short for 13 ticks. Restored power paid 320 EU for MK I and 1,920 EU for the Bender in the next measured interval. Opposed sources returned unknown. [RU demo](demo-ru.md#контроллер-и-станок-на-линии-mv)
+- JDK 21 domain 1,351 + 13. Gradle 9.3.1 on JDK 25, Spotless, Checkstyle, 120 tests and both JAR inspections passed. Push and PR CI pending.
 
 ## Owner readiness · 24 December 2026 UTC
 
-- **Partial.** [P1q](qa.md#d00-p1q-bender-pattern-layout) on a5c6de8. Full isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated with fake owners through 06:43 UTC, 179 pass markers and 510 files restored. Reduced RU integrated Survival through 06:52 UTC with supplied items. Three proposals became zero when an Invar order occupied B. The same job, 18 patterns and two blanks survived restart. Restored both 74-file archives. [F1e and E1c](qa.md#d00-f1e-and-e1c-mv-bath-capacity-and-power) on af75bec last made one Kevlar plate for 72,000 EU via copper cable. [P1p and S4](qa.md#d00-p1p-paired-plate-watch) on a19c56a last delivered two orders of two Invar plates on cable power, two withdrawn, two in ME, none pending. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
+- **Partial.** [E1d and E1e](qa.md#d00-e1d-and-e1e-shared-mv-power) on 729da8d. Isolated GTNH 2.9.0 + GTNL 0.2.7 dedicated through 08:01 UTC with fake owners. 181 pass markers and 497 files restored. Reduced RU integrated Survival through 08:13 UTC with supplied batteries. One steel plate, 26,800 EU balanced, 35 nodes and 12 quest records after restart. Restored 74 files. [P1q](qa.md#d00-p1q-bender-pattern-layout) on a5c6de8 last checked the pending job across restart. [P1p and S4](qa.md#d00-p1p-paired-plate-watch) on a19c56a last delivered two orders of two Invar plates on cable power, two withdrawn, two in ME, none pending. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check both CI events, archive hashes and disk space before building (under 8 MiB free). The idle copy has three B originals parked in a chest. Keep the pending-job copy separate. Resume [S4 and QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) with an authorized full client. Check delivery, withdrawal and repeat across reconnect. Otherwise take **E1d**. Measure a physical MV cable feeding MK I alongside production. Separate actual controller debit from paid recipe ticks and reconcile generation, storage and losses over 20 ticks. Verify power loss and return with a GT buffer and Bender. Report unknown for unverified loads. DI-18 needs D02 lot ownership. M1 custom modules still depend on the [#15](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/15) profile and content gates.
+Check push and PR CI, archive hashes and disk space before building (under 5 MiB free). Keep the P1q pending-job copy separate. With an authorized full client resume [S4 and QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) at login, then delivery, withdrawal and repeat across reconnect.
+
+Otherwise take **S3/S4 · outstanding orders outside the target list**. StockUI.edit can remove a goal while MeOrders.read only checks listed rows. On a copy of P1q, open the original drive with the Invar goal gone. Let the owner inspect the pending plate and verify its return without restoring the sample or displacing the three current goals. Check job ID, physical count and unchanged targets after restart. Unknown or unauthorized storage must never imply delivery or allow resubmission. DI-25 still needs provider pause, drain and recovery. DI-18 and custom M1 modules need [D02](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/15).
 
 ## Batched QA queue
 

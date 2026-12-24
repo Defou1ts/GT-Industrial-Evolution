@@ -77,7 +77,7 @@ Only five bounded relative dimensions and a window revision travel back on save.
 
 E1 measures **one GT MV cable** with direct connections. Face the output of an MV steam turbine, gas turbine, combustion generator or battery buffer towards the cable. Connect the energy inputs of the MV Bending Machine, Wiremill or [Chemical Bath](#fitting-a-lot-to-the-mv-tank). Multiple supported loads can share the junction. Leave the machines' battery slots empty. Own all the devices, allow edits and wait until they have ticked for over a second. In normal tool mode, sneak-right-click the cable with the LV Configuration Tool. Stay within eight blocks with the tool in the same slot. No MK I, cover, confirmation, stored configuration or new packet is required.
 
-The first server tick end sets the baseline. The next 20 complete ticks give EU totals for this junction. Generation includes fuel converted to EU retained inside the generator. Consumption counts paid recipe steps, even when running on a machine's own reserve. Deficit is the positive part of recipe use plus delivery losses minus generation. It describes the completed interval, without predicting demand from stalled recipes. Battery output is the debit at the buffer, excluding conversion inside the buffer. Positive internal reserve means net EU drawn from the generators and machines, negative means net charging.
+The first server tick end sets the baseline. The next 20 complete ticks give EU totals for this junction. Generation includes fuel converted to EU retained inside the generator. Consumption counts paid recipe steps, even when running on a machine's own reserve. Deficit is the positive part of recipe use plus MK I consumption and delivery losses minus generation. It describes the completed interval, without predicting demand from stalled recipes. Battery output is the debit at the buffer, excluding conversion inside the buffer. Positive internal reserve means net EU drawn from the generators, machines and controllers, negative means net charging.
 
 GT5 5.09.54.265 exposes rounded averages. The read-only adapter checks the raw five-slot I/O counters and cursor continuity, including transfers on either side of each device tick. Every delivered MV amp must reconcile the 130 EU source debit with 128 EU minus the cable loss at the loads. A load's input minus its raw storage change must match its paid progress. A connection bit left by GT placement is treated as an open end only while the accessible neighbor remains air. The meter reports unknown for unsupported equipment, unexplained flows, missing counters, changed connections or lost access. A second cable is supported in the layout below. The meter never follows unloaded branches or extrapolates a base total.
 
@@ -95,7 +95,18 @@ E1b extends the same tool gesture to a short line with separate supply and load 
 2. Use the [LV Configuration Tool](#content-001a) in normal mode. Hold sneak and right-click **either cable**. Keep the tool selected and stay within eight blocks for 20 full ticks. No confirmation is needed. The meter reads existing operation and never starts a recipe.
 3. Read the extra losses row in EU. The source spends 130 EU for every 128 EU sent. Each of these two copper cables loses 2 EU per amp, so the load receives 124 EU. The three amounts already form part of the reported loss. The source end is always listed first, even if you clicked the other end.
 
-All sources must feed one cable and all consumers must connect to the other. With a local tap, a third connected cable, a broken link, missing access or inconsistent packets, the tool reports unknown. Check both ends and start a new reading.
+### Measuring MK I on a shared MV line
+
+**E1d.** Connect your enabled Industrial Controller MK I directly to the same GT cable as a supported machine and source. Run the same 20-tick measurement. The MK I row counts controllers, total EU actually spent and ticks when at least one controller lacked power. Each running controller pays 16 EU per tick. A controller with only 14 EU left can show a shortage even though its buffer is above zero. A fully stalled line can show zero deficit because no work was paid for. Check the shortage count before sizing the supply.
+
+**E1e.** Keep all sources on the first cable. Connect a second cable to the first, move the machine to the second and leave MK I on the first. On a line with loads at both ends the extra row totals EU **received** at each end. It includes energy stored for later. Read the recipe and MK I rows to see what was spent.
+
+| One packet from an MV buffer | Source debit | Source loss | First 4× copper | Second 4× copper | Received |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Controller at first cable | 130 EU | 2 EU | 2 EU | 0 EU | 126 EU |
+| Bender at second cable | 130 EU | 2 EU | 2 EU | 2 EU | 124 EU |
+
+These positions are examples. Clicking the far cable leaves the source end first in the report. All packets count against the first cable's amperage limit. Only packets for the far end count against the second. An opposing source makes the direction ambiguous. Move its output to the supply end. If the reading is still unknown, check ownership, enable MK I, remove any third cable or unsupported device, check both connections and measure again. A missing debit sample invalidates the reading. No zero is substituted. [In-game evidence](qa.md#d00-e1d-and-e1e-shared-mv-power)
 
 ## D00 experimental bending patterns
 
