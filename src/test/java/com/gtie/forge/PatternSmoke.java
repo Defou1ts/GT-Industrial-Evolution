@@ -562,9 +562,100 @@ final class PatternSmoke {
                 && goals.same(StockTargets.read(player)),
             "only one B debit and native B5 output");
         exerciseReceipt(b, other, previous);
+        exerciseRemainder(b, stock, other, previous);
         patterns.setInventorySlotContents(7, previous);
         original.save(player);
         System.out.println("GTIE PASS: P1l choose B5 over A8, changed B slot, denied, forged, one local blank, replay");
+    }
+
+    private void exerciseRemainder(BaseMetaTileEntity b, IInventory stock, IInventory other, ItemStack previous) {
+        Source source = Source.REMAINDER;
+        PatternUI.Offer complete = goalPair();
+        require(complete.previewRemainder(complete.receipt()) == null, "no paid retry");
+        stock.setInventorySlotContents(0, blank.copy());
+        // Stage a partial receipt with a paid B5 and a proven empty B7. B6 must stay free.
+        PatternPage original = goalPair().pairedPreview();
+        for (int i = 0; i < 2; i++) {
+            Materials metal = i == 0 ? Materials.Aluminium : Materials.Gold;
+            original.rows[i] = new PatternPage.Row(ingot(metal), plate(metal), 1, 1, State.READY, 4 + 2 * i);
+            original.routeToSecond(i);
+        }
+        original.rows[2] = new PatternPage.Row(null, null, 0, 0, State.EMPTY, -1);
+        NBTTagCompound record = PatternReceipt.plan(original, null, false)
+            .begin(player);
+        PatternReceipt.progress(record, 1, true);
+        PatternUI.Offer uncertain = goalPair();
+        require(uncertain.previewRemainder(uncertain.receipt()) == null, "empty but uncertain");
+        PatternReceipt.progress(record, 1, false);
+        PatternUI.Offer stale = goalPair();
+        PatternReceipt opening = stale.receipt();
+        PatternPage plan = stale.previewRemainder(opening);
+        require(
+            plan != null && plan.count() == 1
+                && plan.toSecond(0)
+                && plan.rows[0].slot == 6
+                && plan.rows[0].rate > 1
+                && plan.rows[0].ticks > 1
+                && source.selection(plan, 0, true) == null,
+            "reprice exact B7 without sample or rerouting");
+        PatternUI.Sync sync = new PatternUI.Sync(new PatternUI.Display(player, stale, stale.preview(), original, 29));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeLong(28);
+            sync.readOnServer(16, buf);
+            sync.detectAndSendChanges(false);
+            buf.clear();
+            buf.writeLong(29)
+                .writeByte(0);
+            sync.readOnServer(16, buf);
+            sync.detectAndSendChanges(false);
+        } finally {
+            buf.release();
+        }
+        PatternReceipt.progress(record, 1, true);
+        require(stale.confirm(plan, null, source) == 0, "receipt changed before confirmation");
+        PatternReceipt.progress(record, 1, false);
+        PatternUI.Offer altered = goalPair();
+        require(plan.same(altered.previewRemainder(opening)), "reopened old plan");
+        record.getCompoundTag("output1")
+            .setInteger("amount", 2);
+        PatternUI.Offer forged = goalPair();
+        require(forged.previewRemainder(forged.receipt()) == null, "GT rejects wrong yield");
+        record.getCompoundTag("output1")
+            .setInteger("amount", 1);
+        other.setInventorySlotContents(6, previous);
+        require(
+            altered.confirm(plan, null, source) == 0 && goalPair().previewRemainder(opening) == null,
+            "occupied B7 cannot redirect to B6");
+        other.decrStackSize(6, 1);
+        PatternUI.Offer revoked = goalPair();
+        require(plan.same(revoked.previewRemainder(opening)), "slot free again");
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(revoked.confirm(plan, null, source) == 0, "revoked before reapproval");
+        b.setOwnerUuid(player.getUniqueID());
+        PatternUI.Offer shortage = goalPair();
+        require(plan.same(shortage.previewRemainder(opening)), "same after access restored");
+        ItemStack withdrawn = stock.decrStackSize(0, 1);
+        require(
+            shortage.confirm(plan, null, source) == 0
+                && goalPair().previewRemainder(opening).rows[0].state == State.MISSING,
+            "local blank required");
+        stock.setInventorySlotContents(0, withdrawn);
+        PatternUI.Offer approved = goalPair();
+        require(
+            plan.same(approved.previewRemainder(opening)) && opening.sameSnapshot(approved.receipt())
+                && approved.confirm(plan, null, source) == 1
+                && approved.confirm(plan, null, source) == 0
+                && other.getStackInSlot(5) == null
+                && other.getStackInSlot(4) != null
+                && ItemStack.areItemStacksEqual(
+                    details(other.getStackInSlot(6)).getCondensedOutputs()[0].getItemStack(),
+                    plate(Materials.Gold))
+                && storage.getStackInSlot(0) != null
+                && stock.getStackInSlot(0) == null,
+            "only B7 once, A untouched");
+        System.out.println(
+            "GTIE PASS: P1n B7 remainder, exact recipe, changed receipt, denied, uncertain, blank, occupied and replay");
     }
 
     private void exerciseReceipt(BaseMetaTileEntity b, IInventory other, ItemStack previous) {

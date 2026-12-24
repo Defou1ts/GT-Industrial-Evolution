@@ -8,7 +8,10 @@ import net.minecraft.network.PacketBuffer;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.PatternPage.Row;
 
-/** The owner's last approved installation. History never supplies a quote, a stack to install or a retry. */
+/**
+ * The owner's last approved installation. History supplies search keys only. A new installation always requires a fresh
+ * server quote.
+ */
 final class PatternReceipt {
 
     static final String KEY = "gtiePatternReceipt";
@@ -61,6 +64,31 @@ final class PatternReceipt {
             }
         }
         return receipt;
+    }
+
+    boolean unpaidEmpty(int index) {
+        return index >= paid + (uncertain ? 1 : 0) && lines[index].now == Slot.EMPTY;
+    }
+
+    boolean canReview(PatternPage pair) {
+        if (second != null && (pair == null || !second.equals(pair.second))) return false;
+        for (int i = 0; i < lines.length; i++) if (unpaidEmpty(i)) return true;
+        return false;
+    }
+
+    boolean sameSnapshot(PatternReceipt other) {
+        if (other == null || !first.equals(other.first)
+            || !java.util.Objects.equals(second, other.second)
+            || paid != other.paid
+            || uncertain != other.uncertain
+            || lines.length != other.lines.length) return false;
+        for (int i = 0; i < lines.length; i++) {
+            Line a = lines[i], b = other.lines[i];
+            if (a.location != b.location || a.now != b.now
+                || !ItemStack.areItemStacksEqual(a.input, b.input)
+                || !ItemStack.areItemStacksEqual(a.output, b.output)) return false;
+        }
+        return true;
     }
 
     private boolean valid() {

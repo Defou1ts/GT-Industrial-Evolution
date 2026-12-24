@@ -33,17 +33,24 @@ final class PatternReceiptView {
         return open;
     }
 
-    void populate(ModularPanel panel, BooleanSupplier home) {
+    void populate(ModularPanel panel, BooleanSupplier home, PatternPage pair, BooleanSupplier review) {
         if (receipt == null) return;
         panel.child(
             button(() -> fit(tr("receipt"), 46), home, () -> false, () -> open = true).pos(8, 177)
                 .size(54, 18)
                 .setEnabledIf(w -> home.getAsBoolean()));
-        panel.child(button(() -> fit(tr("return_review"), 120), this::open, () -> true, () -> {
+        boolean possible = receipt.canReview(pair);
+        panel.child(button(() -> fit(tr("return_review"), 94), this::open, () -> !possible, () -> {
             open = false;
             return true;
-        }).pos(42, 198)
-            .size(128, 21)
+        }).pos(42, 177)
+            .size(102, 18)
+            .setEnabledIf(w -> open));
+        if (possible) panel.child(button(() -> fit(tr("remainder"), 142), this::open, () -> true, () -> {
+            open = false;
+            return review.getAsBoolean();
+        }).pos(150, 177)
+            .size(150, 18)
             .setEnabledIf(w -> open));
         for (int i = 0; i < receipt.lines.length; i++) {
             Line line = receipt.lines[i];
@@ -107,9 +114,9 @@ final class PatternReceiptView {
                 check ? BLOCKED : paid ? GOOD : WARN);
         }
         text(
-            fit(tr(inspect ? "inspect" : receipt.paid < receipt.lines.length ? "replan" : "all_paid"), 290),
-            9,
-            181,
+            fit(tr(inspect ? "inspect" : receipt.paid < receipt.lines.length ? "replan" : "all_paid"), 256),
+            42,
+            204,
             inspect ? WARN : MUTED);
     }
 }

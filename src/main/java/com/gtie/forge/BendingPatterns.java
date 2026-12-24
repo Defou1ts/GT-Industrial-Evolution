@@ -64,6 +64,7 @@ final class BendingPatterns implements PatternUI.Offer {
     private boolean spent;
     private String installationWarning;
     private StockTargets reviewedTargets;
+    private PatternReceipt reviewedReceipt;
     private PlateWatch watch;
     private PatternPage unseen;
     private boolean recent;
@@ -256,6 +257,22 @@ final class BendingPatterns implements PatternUI.Offer {
             return reserve(row, matches, false);
         }
 
+        Row reprice(PatternReceipt.Line line, PatternMatches matches) {
+            int target = line.location % 36;
+            if (patterns.getStackInSlot(target) != null) return null;
+            Row row = BendingRecipe
+                .preview(host, direction.getOpposite(), line.input, selector, machine.getRecipeMap(), 128);
+            if (!ItemStack.areItemStacksEqual(row.input, line.input)
+                || !ItemStack.areItemStacksEqual(row.output, line.output)) return null;
+            row = matches.check(row, false);
+            if (row.state != State.READY) return row;
+            if (target >= limit) return row.with(State.FULL, -1);
+            if (available <= 0) return row.with(State.MISSING, -1);
+            matches.reserve(row.output);
+            available--;
+            return row.with(State.READY, target);
+        }
+
         int firstFree() {
             if (available > 0) for (int i = 0; i < limit; i++) if (patterns.getStackInSlot(i) == null) return i;
             return -1;
@@ -320,7 +337,7 @@ final class BendingPatterns implements PatternUI.Offer {
 
     @Override
     public PatternPage previewPlates(Source source) {
-        if (source == Source.ITEMS) return null;
+        if (source == Source.ITEMS || source == Source.REMAINDER) return null;
         if (source == Source.WATCHED) {
             if (unseen == null) return null;
             PatternPage fresh = quote(false, 0, null, source);
@@ -336,13 +353,43 @@ final class BendingPatterns implements PatternUI.Offer {
         return quote(source == Source.PAIRED_TARGETS, 0, null, source);
     }
 
+    @Override
+    public PatternPage previewRemainder(PatternReceipt opening) {
+        // Freeze the original positions. A new installation replaces the player's last receipt.
+        if (opening == null || reviewedReceipt != null) return null;
+        reviewedReceipt = opening;
+        return quote(opening.second != null, 0, null, Source.REMAINDER);
+    }
+
+    private PatternPage remainder(PatternPage page, int start, Destination a, Destination b, PatternMatches matches) {
+        if (reviewedReceipt == null || !reviewedReceipt.canReview(page)
+            || start == 0 && !reviewedReceipt.sameSnapshot(receipt())) return null;
+        int index = 0;
+        for (int i = 0; i < reviewedReceipt.lines.length; i++) {
+            if (!reviewedReceipt.unpaidEmpty(i)) continue;
+            PatternReceipt.Line line = reviewedReceipt.lines[i];
+            if (index >= start) {
+                Row row = (line.second() ? b : a).reprice(line, matches);
+                if (row == null) return null;
+                page.rows[index] = row;
+                if (line.second()) page.routeToSecond(index);
+            }
+            index++;
+        }
+        while (index < page.rows.length) page.rows[index++] = new Row(null, null, 0, 0, State.EMPTY, -1);
+        return page;
+    }
+
     private PatternPage quote(boolean paired, int start, PatternChoice choice) {
         return quote(paired, start, choice, Source.ITEMS);
     }
 
     private PatternPage quote(boolean paired, int start, PatternChoice choice, Source source) {
-        if (source != Source.ITEMS && (paired != (source == Source.PAIRED_TARGETS) || choice != null || wiremill))
-            return null;
+        if (source == Source.REMAINDER) {
+            if (choice != null || reviewedReceipt == null || paired != (reviewedReceipt.second != null)) return null;
+        } else
+            if (source != Source.ITEMS && (paired != (source == Source.PAIRED_TARGETS) || choice != null || wiremill))
+                return null;
         if (!valid(actor) || paired && (partner == null || !partner.valid(actor))) return null;
         Destination a = new Destination();
         Destination b = paired ? partner.new Destination() : null;
@@ -371,6 +418,7 @@ final class BendingPatterns implements PatternUI.Offer {
                 b.available,
                 partner.wiremill)
             : new PatternPage(pos, a.selector, a.available, wiremill);
+        if (source == Source.REMAINDER) return remainder(page, start, a, b, matches);
         if (source != Source.ITEMS) {
             StockTargets goals = null;
             if (source == Source.TARGETS || source == Source.PAIRED_TARGETS) {

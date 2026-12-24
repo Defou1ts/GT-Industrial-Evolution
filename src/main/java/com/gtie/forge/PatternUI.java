@@ -41,7 +41,8 @@ final class PatternUI implements UIFactory<GuiData> {
         INGOTS,
         TARGETS,
         PAIRED_TARGETS,
-        WATCHED;
+        WATCHED,
+        REMAINDER;
 
         PatternPage.Row selection(PatternPage page, int index, boolean atB) {
             if (this == PAIRED_TARGETS) return page.atSite(index, atB);
@@ -75,6 +76,8 @@ final class PatternUI implements UIFactory<GuiData> {
         PatternPage pairedPreview();
 
         PatternReceipt receipt();
+
+        PatternPage previewRemainder(PatternReceipt opening);
 
         String installationWarning();
 
@@ -118,7 +121,14 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         Display(EntityPlayer actor, Offer source, PatternPage page, PatternPage pair, long revision) {
-            this(actor, source, page, pair, revision, source == null ? WatchMode.HIDDEN : source.watchMode(page), null);
+            this(
+                actor,
+                source,
+                page,
+                pair,
+                revision,
+                source == null ? WatchMode.HIDDEN : source.watchMode(page),
+                source == null ? null : source.receipt());
         }
 
         private Display(EntityPlayer actor, Offer source, PatternPage page, PatternPage pair, long revision,
@@ -185,7 +195,7 @@ final class PatternUI implements UIFactory<GuiData> {
     public void writeGuiData(GuiData data, PacketBuffer buffer) {
         Display display = (Display) data;
         if (display.source != null && canInteractWith(display.getPlayer(), display)) {
-            PatternReceipt receipt = display.source.receipt();
+            PatternReceipt receipt = display.receipt;
             buffer.writeLong(display.revision)
                 .writeByte(display.watch.ordinal() | (receipt == null ? 0 : HAS_RECEIPT));
             display.page.write(buffer);
@@ -235,7 +245,8 @@ final class PatternUI implements UIFactory<GuiData> {
     static final class Sync extends SyncHandler<Sync> {
 
         private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6, PAIRED_TARGETS = 7, WATCHED = 8,
-            TOGGLE = 9, FIRST_SINGLE = 10, FIRST_B = FIRST_SINGLE + 3, LAST_SINGLE = FIRST_B + 2;
+            TOGGLE = 9, FIRST_SINGLE = 10, FIRST_B = FIRST_SINGLE + 3, LAST_SINGLE = FIRST_B + 2,
+            REMAINDER = LAST_SINGLE + 1;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
@@ -246,17 +257,21 @@ final class PatternUI implements UIFactory<GuiData> {
         private Source source = Source.ITEMS;
 
         private int requestId() {
+            if (source == Source.REMAINDER) return REMAINDER;
             if (source == Source.WATCHED) return WATCHED;
             if (source == Source.PAIRED_TARGETS) return PAIRED_TARGETS;
             return source == Source.ITEMS ? REQUEST : source == Source.INGOTS ? PLATES : TARGETS;
         }
 
         private PatternPage sites() {
+            if (source == Source.REMAINDER && display.receipt != null && display.receipt.second != null)
+                return display.pair;
             return source == Source.PAIRED_TARGETS ? display.pair : display.page;
         }
 
         private boolean allowed(PatternPage page) {
             if (page == null) return false;
+            if (source == Source.REMAINDER) return display.receipt != null && display.receipt.canReview(display.pair);
             if (source == Source.WATCHED) return page.canFindPlates() && display.watch.active();
             if (source == Source.PAIRED_TARGETS) return page.canPairGoals();
             return source == Source.ITEMS ? choice != null : page.canFindPlates();
@@ -284,10 +299,10 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || id < 1
-                || id > LAST_SINGLE
+                || id > REMAINDER
                 || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
             Command command = new Command(id, buffer);
-            if (id == INSTALL || id >= TOGGLE || command.revision == display.revision)
+            if (id == INSTALL || id >= TOGGLE && id <= LAST_SINGLE || command.revision == display.revision)
                 pending.compareAndSet(null, command);
         }
 
@@ -301,8 +316,10 @@ final class PatternUI implements UIFactory<GuiData> {
             if (!reviewing && (command.id == REQUEST || command.id == PLATES
                 || command.id == TARGETS
                 || command.id == PAIRED_TARGETS
-                || command.id == WATCHED)) {
-                if (command.id == WATCHED) source = Source.WATCHED;
+                || command.id == WATCHED
+                || command.id == REMAINDER)) {
+                if (command.id == REMAINDER) source = Source.REMAINDER;
+                else if (command.id == WATCHED) source = Source.WATCHED;
                 else if (command.id == PAIRED_TARGETS) source = Source.PAIRED_TARGETS;
                 else source = command.id == REQUEST ? Source.ITEMS
                     : command.id == PLATES ? Source.INGOTS : Source.TARGETS;
@@ -328,7 +345,7 @@ final class PatternUI implements UIFactory<GuiData> {
             boolean atB = command.id >= FIRST_B;
             if (reviewing) {
                 if (command.revision != ticket || imported == null) return;
-                if (command.id >= FIRST_SINGLE) {
+                if (command.id >= FIRST_SINGLE && command.id <= LAST_SINGLE) {
                     only = command.id - (atB ? FIRST_B : FIRST_SINGLE);
                     if (source.selection(imported, only, atB) == null) return;
                 } else if (command.id != INSTALL) return;
@@ -354,7 +371,8 @@ final class PatternUI implements UIFactory<GuiData> {
                 boolean plates = source != Source.ITEMS;
                 if (!plates) choice = PatternChoice.read(buf);
                 if (allowed(sites()) && INSTANCE.canInteractWith(display.getPlayer(), display)) {
-                    PatternPage fresh = plates ? display.source.previewPlates(source) : display.source.preview(choice);
+                    PatternPage fresh = source == Source.REMAINDER ? display.source.previewRemainder(display.receipt)
+                        : plates ? display.source.previewPlates(source) : display.source.preview(choice);
                     if (sites().sameSites(fresh)) imported = fresh;
                 }
             } catch (RuntimeException unavailable) {
@@ -381,7 +399,7 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
-        void requestPlates(Source selection) {
+        void requestReview(Source selection) {
             source = selection;
             syncToServer(requestId(), buf -> buf.writeLong(display.revision));
         }

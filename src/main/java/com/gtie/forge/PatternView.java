@@ -80,7 +80,7 @@ final class PatternView extends Widget<PatternView> {
     private boolean review(Source selection) {
         requested = true;
         source = selection;
-        sync.requestPlates(selection);
+        sync.requestReview(selection);
         return true;
     }
 
@@ -95,7 +95,11 @@ final class PatternView extends Widget<PatternView> {
         if (view.page == null) return;
         PatternComparison compare = view.comparison;
         compare.populate(panel);
-        view.receipt.populate(panel, () -> !view.sent && !view.requested && view.main());
+        view.receipt.populate(
+            panel,
+            () -> !view.sent && !view.requested && view.main(),
+            display.pair,
+            () -> view.review(Source.REMAINDER));
         boolean discovery = view.page.canFindPlates();
         if (discovery) {
             boolean both = view.pairedGoalsAvailable();
@@ -351,10 +355,12 @@ final class PatternView extends Widget<PatternView> {
         }
         boolean discovery = source == Source.INGOTS && display.watch != WatchMode.HIDDEN;
         boolean tracked = source == Source.WATCHED;
+        boolean remainder = source == Source.REMAINDER;
         boolean paired = source == Source.PAIRED_TARGETS;
         boolean goals = source == Source.TARGETS || paired;
         boolean plates = source != Source.ITEMS;
         String title = paired ? "pair_review" : goals ? "target_review" : "plate_review";
+        if (remainder) title = "remainder";
         if (tracked) title = display.watch == WatchMode.NEW ? "unseen" : "recent";
         if (requested) {
             if (sync.result() == null) {
@@ -375,8 +381,10 @@ final class PatternView extends Widget<PatternView> {
                     text(
                         fit(
                             tr(
-                                sync.answered() ? (goals ? "target_retry" : "plate_retry")
-                                    : paired ? "checking_pair" : "checking"),
+                                sync.answered()
+                                    ? (remainder ? "remainder_stale" : goals ? "target_retry" : "plate_retry")
+                                    : paired || remainder && display.receipt.second != null ? "checking_pair"
+                                        : "checking"),
                             287),
                         10,
                         65,
@@ -404,7 +412,7 @@ final class PatternView extends Widget<PatternView> {
             if (!pairedGoalsAvailable()) text(fit(tr("plate_title"), 70), 8, 7, TEXT);
         } else if (discovery) {
             text(fit(tr("plates"), 136), 8, 7, TEXT);
-        } else if (paired) {
+        } else if (paired || remainder && page.second != null) {
             int right = 0;
             for (int i = 0; i < page.rows.length; i++)
                 if (page.toSecond(i) && page.rows[i].state == State.READY) right++;
@@ -418,7 +426,7 @@ final class PatternView extends Widget<PatternView> {
             alignRight(page.second == null ? "A" : "A + B", 272, 7, ACTION);
         drawRect(8, 21, 292, 1, RULE);
         site("A", page.pos, page.wiremill, page.selector, page.blanks, 26, true);
-        PatternPage pair = requested ? (paired ? page : null) : display.pair;
+        PatternPage pair = requested ? (page.second != null ? page : null) : display.pair;
         if (pair != null)
             site("B", pair.second, pair.secondWiremill, pair.secondSelector, pair.secondBlanks, 41, page == pair);
         else if (plates) text(fit(tr("plate_cost", page.count()), 289), 10, 41, INCOMING);
@@ -467,6 +475,7 @@ final class PatternView extends Widget<PatternView> {
         }
         if (plates) {
             String help = goals ? comparisonHelp(ready() ? "target_help" : "fix_conflict") : "plate_help";
+            if (remainder) help = comparisonHelp(ready() ? "remainder_help" : "fix_conflict");
             if (paired && ready()) help = "place_help";
             if (tracked) help = "watch_review";
             if (discovery) help = display.watch.active() ? "watch_on" : "watch_hint";
@@ -478,7 +487,8 @@ final class PatternView extends Widget<PatternView> {
                     break;
                 }
                 if (row.state == State.MISSING) help = "fix_missing";
-                if (row.state == State.FULL) help = paired ? "fix_pair_full" : "fix_full";
+                if (row.state == State.FULL)
+                    help = remainder ? "remainder_full" : paired ? "fix_pair_full" : "fix_full";
             }
             text(fit(tr(help), 286), 10, 181, ready() ? MUTED : WARN);
             return;
