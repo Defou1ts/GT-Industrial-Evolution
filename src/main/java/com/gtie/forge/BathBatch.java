@@ -179,7 +179,8 @@ final class BathBatch {
         FluidStack held = bath.getFillableStack();
         if (!plain(input) || (stored == null && held == null)
             || !validFluid(stored, tank.getRealCapacity())
-            || !validFluid(held, Math.min(32000, bath.getCapacity()))
+            || bath.getCapacity() != BathQuote.MV_CAPACITY
+            || !validFluid(held, BathQuote.MV_CAPACITY)
             || (stored != null && held != null && !stored.isFluidEqual(held))) return null;
         FluidStack stock = stored == null ? new FluidStack(held.getFluid(), 0) : stored;
         FluidStack recipeFluid = held == null ? stored : held;
@@ -215,8 +216,8 @@ final class BathBatch {
             || input.stackSize > recipe.mOutputs[0].getMaxStackSize()
             || !stock.isFluidEqual(recipe.mFluidInputs[0])) return null;
         int per = recipe.mFluidInputs[0].amount;
-        if (per <= 0 || (long) per * input.stackSize > bath.getCapacity() || (long) per * input.stackSize > 32000)
-            return null;
+        // A large supply can be reviewed. Only an explicitly selected lot may enter the bath.
+        if (BathQuote.bathLimit(per) == 0) return null;
         ItemStack product = recipe.mOutputs[0];
         ItemStack prior = bath.getStackInSlot(bath.getOutputSlot());
         int capacity = Math.min(64, Math.min(machine.getInventoryStackLimit(), product.getMaxStackSize()));
@@ -236,7 +237,7 @@ final class BathBatch {
             capacity);
         if (requested != 0) {
             quote = quote.select(requested);
-            if (quote == null) return null;
+            if (quote == null || quote.oversized()) return null;
         }
         int draw = quote.draw(quote.available());
         if (draw > 0 && (!quote.fluid(draw)

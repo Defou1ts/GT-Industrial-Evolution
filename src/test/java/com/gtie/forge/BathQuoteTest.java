@@ -59,6 +59,21 @@ public final class BathQuoteTest {
     }
 
     @Test
+    public void tankLimitCannotBeBypassedByPartialPermissionOrExtraSupply() {
+        for (int cost : new int[] { 1, 500, 501, 999, 1000, 1001, 32000, 32001, Integer.MAX_VALUE }) {
+            for (int n = 1; n <= 64; n++) {
+                int expected = (long) n * cost <= 32000 ? n : 0;
+                assertEquals(expected, BathQuote.operations(n, Integer.MAX_VALUE, cost, 64, false));
+                assertEquals(0, BathQuote.operations(n, Integer.MAX_VALUE, cost, 64, true));
+                assertEquals(expected > 1 ? 1 : 0, BathQuote.operations(n, cost, cost, 64, true));
+            }
+        }
+        assertEquals(0, BathQuote.bathLimit(-1));
+        assertEquals(0, BathQuote.bathLimit(0));
+        assertEquals(32, BathQuote.bathLimit(1000));
+    }
+
+    @Test
     public void invalidCapacityAndOverflowFailClosed() {
         for (boolean partial : new boolean[] { true, false }) {
             assertEquals(0, BathQuote.operations(65, 10000, 125, 64, partial));

@@ -13,6 +13,9 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 /** The full first slot is the snapshot. Only the requested portion is priced. No hold or debit until confirmation. */
 final class BathQuote {
 
+    // The supported GT machine is tier 2. BathBatch verifies this against the live input tank.
+    static final int MV_CAPACITY = 32000;
+
     final Pos tank;
     final ItemStack input, output;
     // One verified fluid identity. stock.amount belongs to the Super Tank alone (zero if empty).
@@ -45,6 +48,14 @@ final class BathQuote {
 
     static boolean validCount(int count, int held) {
         return count > 0 && count <= held && held <= 64;
+    }
+
+    static int bathLimit(int cost) {
+        return cost > 0 ? MV_CAPACITY / cost : 0;
+    }
+
+    boolean oversized() {
+        return requested > bathLimit(perItem);
     }
 
     int required() {
@@ -84,12 +95,8 @@ final class BathQuote {
     }
 
     private static int supported(int requested, long amount, int cost, int room) {
-        if (requested < 1 || requested > 64
-            || room < 1
-            || room > 64
-            || amount < 1
-            || cost < 1
-            || (long) cost * requested > 32000) return 0;
+        if (requested < 1 || requested > 64 || room < 1 || room > 64 || amount < 1 || requested > bathLimit(cost))
+            return 0;
         return (int) Math.min(Math.min(requested, room), amount / cost);
     }
 
@@ -134,7 +141,7 @@ final class BathQuote {
         try {
             Pos pos = new Pos(dimension, buf.readInt(), buf.readInt(), buf.readInt());
             int amount = buf.readInt(), cost = buf.readInt(), length = buf.readUnsignedByte();
-            if (amount < 0 || cost <= 0 || length == 0 || length > 96) return null;
+            if (amount < 0 || bathLimit(cost) == 0 || length == 0 || length > 96) return null;
             byte[] name = new byte[length];
             buf.readBytes(name);
             Fluid fluid = FluidRegistry.getFluid(new String(name, StandardCharsets.UTF_8));
@@ -143,7 +150,7 @@ final class BathQuote {
             int held = buf.readInt();
             if (buf.isReadable() || fluid == null
                 || held < 0
-                || held > 32000
+                || held > MV_CAPACITY
                 || (held == 0 && amount == 0)
                 || input == null
                 || input.stackSize > input.getMaxStackSize()
@@ -152,8 +159,7 @@ final class BathQuote {
                 || capacity < input.stackSize
                 || capacity > 64
                 || capacity > output.getMaxStackSize()
-                || produced > capacity
-                || (long) cost * input.stackSize > 32000) return null;
+                || produced > capacity) return null;
             return new BathQuote(pos, input, output, new FluidStack(fluid, amount), cost, held, produced, capacity);
         } catch (IndexOutOfBoundsException | IllegalArgumentException invalid) {
             return null;

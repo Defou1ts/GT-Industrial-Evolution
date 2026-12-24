@@ -69,12 +69,15 @@ final class BathView extends Widget<BathView> {
         view.quantity(panel, 278, 22, "+", () -> view.quote.requested + 1);
         panel.child(
             button(
-                () -> fit(tr("allow", view.quote.available()), 246),
-                () -> !view.submitted && !sync.partial() && view.quote.canSplit(),
+                () -> fit(
+                    view.quote.oversized() ? tr("choose", BathQuote.bathLimit(view.quote.perItem))
+                        : tr("allow", view.quote.available()),
+                    246),
+                () -> !view.submitted && view.alternative(),
                 () -> true,
-                () -> sync.send(view.quote.requested, true)).pos(42, 163)
+                view::selectOrAllow).pos(42, 163)
                     .size(258, 20)
-                    .setEnabledIf(w -> !sync.partial() && view.quote.canSplit()));
+                    .setEnabledIf(w -> view.alternative()));
         panel.child(
             button(
                 view::action,
@@ -99,7 +102,19 @@ final class BathView extends Widget<BathView> {
                     .size(width, 20));
     }
 
+    private boolean alternative() {
+        return !sync.partial() && (quote.oversized() || quote.canSplit());
+    }
+
+    private boolean selectOrAllow() {
+        if (!quote.oversized()) return sync.send(quote.requested, true);
+        // Editing never arms a partial transfer, even when the smaller lot is short on fluid.
+        quote = quote.select(BathQuote.bathLimit(quote.perItem));
+        return true;
+    }
+
     private String action() {
+        if (quote.oversized()) return fit(tr("reduce"), 246);
         int count = quote.dispatch(sync.partial());
         if (count > 0) return fit(tr("confirm", count, quote.draw(count)), 246);
         return fit(tr(quote.toRemove() > 0 ? "clear" : "wait"), 246);
@@ -146,7 +161,10 @@ final class BathView extends Widget<BathView> {
         text(fit(tr("remain"), 103), 191, 105, MUTED);
         alignRight(Integer.toString(q.input.stackSize - count), 294, 116, TEXT);
         text(
-            fit(tr("balance", q.available(), q.requested, q.shortage()), 292),
+            fit(
+                q.oversized() ? tr("limit", BathQuote.MV_CAPACITY, BathQuote.bathLimit(q.perItem))
+                    : tr("balance", q.available(), q.requested, q.shortage()),
+                292),
             8,
             134,
             q.available() == q.requested ? GOOD : WARN);
@@ -155,6 +173,6 @@ final class BathView extends Widget<BathView> {
             : tr("output", q.produced, count, q.capacity);
         text(fit(status, 292), 8, 148, blocked ? WARN : MUTED);
         if (sync.partial()) text(fit(tr("allowed", q.input.stackSize - count), 258), 42, 169, GOOD);
-        else if (!q.canSplit()) text(fit(tr("full"), 258), 42, 169, TEXT);
+        else if (!alternative()) text(fit(tr("full"), 258), 42, 169, TEXT);
     }
 }

@@ -383,6 +383,7 @@ final class BathSmoke {
                 + paid
                 + " EU");
         bulk();
+        capacityLimit();
         return true;
     }
 
@@ -433,6 +434,67 @@ final class BathSmoke {
         balance(48, 0, 16);
         require(ItemStack.areItemStacksEqual(chest.getStackInSlot(3), product(64)), "previous products retained");
         System.out.println("GTIE PASS: F1d 16 of 64, 10 waiting, changed quantity, rights, water and replay");
+    }
+
+    private void capacityLimit() {
+        // Keep the earlier test loads separate and switch the idle, unpowered rig to the real GT resin recipe.
+        chest.setInventorySlotContents(4, chest.decrStackSize(0, 64));
+        chest.setInventorySlotContents(5, machine.decrStackSize(bath.getInputSlot(), 64));
+        bath.setFillableStack(null);
+        chest.setInventorySlotContents(0, ItemList.WovenKevlar.get(64));
+        FluidStack resin = Materials.PolyurethaneResin.getFluid(64000);
+        require(source.fill(ForgeDirection.WEST, resin.copy(), true) == 64000, "supply resin");
+        BathBatch offer = batch();
+        BathQuote all = offer.preview();
+        require(
+            all != null && all.oversized()
+                && all.requested == 64
+                && all.required() == 64000
+                && all.perItem == 1000
+                && ItemStack.areItemStacksEqual(all.output, Materials.Kevlar.getPlates(1)),
+            "review full supply");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            all.write(buf);
+            require(all.same(BathQuote.read(buf, player.dimension)), "oversize review round trip");
+            buf.setInt(16, 32001);
+            buf.readerIndex(0);
+            require(BathQuote.read(buf, player.dimension) == null, "single item over capacity");
+        } finally {
+            buf.release();
+        }
+        BathUI.Sync sync = new BathUI.Sync(new BathUI.Display(player, offer, all, 21));
+        for (int n = 33; n <= 64; n++) {
+            require(!sync.request(1, n) && !sync.request(2, n) && !sync.request(3, n), "oversize approval");
+        }
+        require(offer.confirm(all, false) == 0 && batch().confirm(all.select(33), true) == 0, "no clamping");
+        BathQuote half = all.select(32);
+        require(
+            !half.oversized() && half.dispatch(false) == 32
+                && half.draw(32) == 32000
+                && half.select(64)
+                    .oversized()
+                && !half.canSplit(),
+            "exact fit");
+        require(
+            resin.isFluidStackIdentical(tank.getDrainableStack()) && bath.getFillableStack() == null
+                && ItemStack.areItemStacksEqual(chest.getStackInSlot(0), ItemList.WovenKevlar.get(64)),
+            "no debit");
+        BathBatch stale = batch();
+        tank.setDrainableStack(Materials.PolyurethaneResin.getFluid(63999));
+        require(stale.confirm(half, false) == 0, "changed resin");
+        tank.setDrainableStack(resin.copy());
+        BathBatch fresh = batch();
+        require(fresh.confirm(half, false) == 32 && fresh.confirm(half, false) == 0, "admit once");
+        FluidStack remaining = Materials.PolyurethaneResin.getFluid(32000);
+        require(
+            remaining.isFluidStackIdentical(tank.getDrainableStack())
+                && remaining.isFluidStackIdentical(bath.getFillableStack())
+                && ItemStack.areItemStacksEqual(chest.getStackInSlot(0), ItemList.WovenKevlar.get(32))
+                && ItemStack.areItemStacksEqual(bath.getStackInSlot(bath.getInputSlot()), ItemList.WovenKevlar.get(32)),
+            "resin balance");
+        System.out
+            .println("GTIE PASS: F1e 32 of 64 woven Kevlar, 32000 mB held, 32000 left, oversize, stale and replay");
     }
 
     boolean tick() {
