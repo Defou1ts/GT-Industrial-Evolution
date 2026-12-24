@@ -202,6 +202,16 @@ Sneak-right-click the original interface A with the Configuration Tool. After an
 
 Only your latest accepted plan is kept, including single-pattern installs. A new accepted plan at another site replaces it. Use matching builds on the client and server. [Interruption and restart checks](qa.md#d00-p1m-pattern-receipts)
 
+### Reviewing the remaining patterns
+
+On the [last installation report](#checking-the-last-installation), choose **Review remaining**. Leave your hotbar as it is. This works with the original interface A, or A and the original B for a paired installation. Both machines in a pair must still be accessible.
+
+1. Only unpaid rows with an empty original slot qualify. An uncertain payment stays excluded even if its slot is empty. If no row qualifies, check the recorded slots, blank balances and access first.
+2. Check the quantities, EU, destination slots and local blank costs on the new review. An existing output, missing local blank or lost pattern capacity blocks that row. If the server cannot reproduce the recipe or the plan changed, check both setups and reopen A.
+3. Close to keep the report and spend nothing. **Encode and install** confirms the ready remainder and replaces the last report with this new batch. A freed earlier slot never redirects a recipe. Manufacturing still needs its own order.
+
+Use matching builds. [Approval and restart checks](qa.md#d00-p1n-remaining-patterns)
+
 ### Comparing existing patterns
 
 Open a hotbar, NEI or [saved goal](#installing-plates-by-stock-goal) review. Unfiltered **ME plates** continues to skip occupied outputs. Use matching client and server builds for the new review fields.
