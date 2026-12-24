@@ -353,6 +353,7 @@ public final class ControllerRegistrationTest {
             "gtie.meter.path",
             "gtie.meter.unknown",
             "gtie.meter.flow",
+            "gtie.meter.controller",
             "gtie.meter.storage",
             "gtie.meter.deficit",
             "gtie.survey.first",

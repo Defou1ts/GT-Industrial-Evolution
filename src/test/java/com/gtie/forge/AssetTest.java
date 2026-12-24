@@ -132,6 +132,7 @@ public final class AssetTest {
                     || key.equals("gtie.pair.title")
                     || key.equals("gtie.pattern.target")
                     || key.equals("gtie.meter.flow")
+                    || key.equals("gtie.meter.controller")
                     || key.equals("gtie.meter.path")
                     || key.equals("gtie.stock.me")
                     || key.equals("gtie.terminal.free_slots")

@@ -4255,6 +4255,7 @@ public final class IndustrialNetworkTest {
         IndustrialNetwork.FreeSlots full) {
         ControllerPower.Meter meter = new ControllerPower.Meter();
         ControllerPower running = ControllerPower.read(true, true, 0);
+        check(meter.debitAt(0) == -1, "No MK I sample at boot");
         meter.record(0, 336, 320);
         for (int tick = 1; tick < 20; tick++) {
             int before = 336 - tick * 16;
@@ -4275,10 +4276,13 @@ public final class IndustrialNetworkTest {
                 && !meter.attach(running, 22)
                     .hasFlow(),
             "Hide private, disabled and old meter data");
+        check(meter.debitAt(20) == 16 && meter.debitAt(21) == -1, "No carry-over of a verified debit");
         meter.record(21, 0, 0);
+        check(meter.debitAt(21) == 0, "Verified shortage is a zero debit");
         ControllerPower ready = meter.attach(ControllerPower.read(true, false, 126), 21);
         check(ready.receivedEU == 0 && ready.spentEU == 304, "Later packet belongs to next debit interval");
         meter.record(22, 126, 110);
+        check(meter.debitAt(22) == 16, "First debit after recovery");
         ControllerPower resumed = meter.attach(ControllerPower.read(true, true, 110), 23);
         check(resumed.receivedEU == 126 && resumed.spentEU == 304, "Charge restored after one missed debit");
         for (int tick = 23; tick <= 42; tick++) {

@@ -96,6 +96,8 @@ final class MvLineMeter {
         }
         if (!balance.complete()) return true;
         tell(player, "gtie.meter.flow", balance.generation, balance.consumption, balance.loss);
+        if (balance.controllers > 0)
+            tell(player, "gtie.meter.controller", balance.controllers, balance.controllerEU, balance.shortTicks);
         if (other != null) tell(
             player,
             "gtie.meter.path",
@@ -201,7 +203,8 @@ final class MvLineMeter {
             if (initial) {
                 port = new Port(host);
                 end.ports.put(side, port);
-                if (port.machine instanceof MTEBasicMachine) end.load = true;
+                if (port.machine instanceof MTEBasicMachine || port.machine instanceof MTEIndustrialController)
+                    end.load = true;
                 else end.source = true;
             }
             if (port == null || port.host != host
@@ -232,6 +235,10 @@ final class MvLineMeter {
 
         boolean supports(ForgeDirection face) {
             int id = host.getMetaTileID();
+            if (machine instanceof MTEIndustrialController)
+                return id == MTEIndustrialController.ID && host.inputEnergyFrom(face, false)
+                    && host.isAllowedToWork()
+                    && ((MTEIndustrialController) machine).canConfigure(host.getOwnerUuid());
             if (machine instanceof MTEBasicMachine)
                 return supportedLoad(id) && host.getStackInSlot(1) == null && host.inputEnergyFrom(face, false);
             if (!host.outputsEnergyTo(face, false)) return false;
@@ -250,6 +257,12 @@ final class MvLineMeter {
             if (now < 0) return false;
             long change = now - stored;
             stored = now;
+            if (machine instanceof MTEIndustrialController) {
+                // A packet may have arrived after the controller paid. Use its debit, not the active flag.
+                long debit = ((MTEIndustrialController) machine).lineDebit();
+                return debit >= 0 && (!ready || counter.output == 0 && counter.input % voltage == 0
+                    && tick.controller(counter.input, change, debit));
+            }
             if (machine instanceof MTEBasicMachine) {
                 MTEBasicMachine load = (MTEBasicMachine) machine;
                 // A finishing recipe may already have been replaced. Charge the previous recipe's rate.

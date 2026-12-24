@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import com.gtie.domain.ControllerPower;
+
 /** Raw EU over one common interval. The battery boundary ends at the buffer's output terminals. */
 final class LineBalance {
 
@@ -10,10 +12,12 @@ final class LineBalance {
 
     long generation, consumption, battery, loss, reserve;
     long supplyCableLoss, loadCableLoss;
+    long controllerEU;
+    int controllers, shortTicks;
     private int elapsed;
 
     long deficit() {
-        return Math.max(0, consumption + loss - generation);
+        return Math.max(0, consumption + controllerEU + loss - generation);
     }
 
     boolean complete() {
@@ -23,6 +27,18 @@ final class LineBalance {
     static final class Tick {
 
         private long generated, used, supplied, sent, received, released;
+
+        private long controllerEU;
+        private int controllers;
+        private boolean shortPower;
+
+        boolean controller(long in, long change, long debit) {
+            if (debit != 0 && debit != ControllerPower.COST || in > MV || !account(in, change, debit)) return false;
+            controllers++;
+            controllerEU += debit;
+            shortPower |= debit == 0;
+            return true;
+        }
 
         boolean generator(long out, long change) {
             if (!packet(out) || change < -out || change > Integer.MAX_VALUE) return false;
@@ -40,9 +56,14 @@ final class LineBalance {
         }
 
         boolean load(long in, long change, long paid) {
+            if (!account(in, change, paid)) return false;
+            used += paid;
+            return true;
+        }
+
+        private boolean account(long in, long change, long paid) {
             if (in < 0 || in > Integer.MAX_VALUE || paid < 0 || paid > Integer.MAX_VALUE || change != in - paid)
                 return false;
-            used += paid;
             received += in;
             released -= change;
             return true;
@@ -60,7 +81,8 @@ final class LineBalance {
     boolean accept(Tick tick, long supplyLoss, long supplyAmps, long loadLoss, long loadAmps) {
         // Every accepted amp crosses the whole line. A source debit includes GT's own MV overhead.
         long packets = tick.sent / DEBIT;
-        if (complete() || supplyLoss < 0
+        if (complete() || elapsed > 0 && controllers != tick.controllers
+            || supplyLoss < 0
             || supplyLoss >= MV
             || loadLoss < 0
             || loadLoss >= MV - supplyLoss
@@ -72,6 +94,9 @@ final class LineBalance {
         loadCableLoss += packets * loadLoss;
         generation += tick.generated;
         consumption += tick.used;
+        controllers = tick.controllers;
+        controllerEU += tick.controllerEU;
+        if (tick.shortPower) shortTicks++;
         reserve += tick.released;
         battery += tick.supplied;
         loss += tick.sent - tick.received;

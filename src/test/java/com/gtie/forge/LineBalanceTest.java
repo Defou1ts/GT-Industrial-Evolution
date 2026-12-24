@@ -11,6 +11,43 @@ import gregtech.api.enums.MetaTileEntityIDs;
 public final class LineBalanceTest {
 
     @Test
+    public void controllerChargeAndMissedPaymentsStaySeparateFromRecipeTicks() {
+        LineBalance line = new LineBalance();
+        for (int i = 0; i < 20; i++) {
+            LineBalance.Tick tick = new LineBalance.Tick();
+            assertTrue(tick.buffer(130));
+            assertTrue(tick.load(126, 30, 96));
+            assertTrue(tick.controller(0, i < 12 ? -16 : 0, i < 12 ? 16 : 0));
+            assertTrue(tick.controller(0, i < 15 ? -16 : 0, i < 15 ? 16 : 0));
+            assertTrue(line.accept(tick, 2, 4));
+        }
+        assertEquals(2, line.controllers);
+        assertEquals(8, line.shortTicks);
+        assertEquals(432, line.controllerEU);
+        assertEquals(1920, line.consumption);
+        assertEquals(2432, line.deficit());
+        assertEquals(line.deficit(), line.battery + line.reserve);
+    }
+
+    @Test
+    public void controllerNeedsAnExactDebitAndUnchangedCoverage() {
+        LineBalance line = new LineBalance();
+        LineBalance.Tick tick = new LineBalance.Tick();
+        assertFalse(tick.controller(0, 1, -1));
+        assertFalse(tick.controller(126, 111, 15));
+        assertFalse(tick.controller(126, 126, 16));
+        assertFalse(tick.controller(252, 236, 16));
+        assertTrue(tick.buffer(130));
+        assertTrue(tick.controller(126, 110, 16));
+        assertTrue(line.accept(tick, 2, 4));
+        assertFalse(line.accept(new LineBalance.Tick(), 2, 4));
+        assertEquals(16, line.controllerEU);
+        assertEquals(0, line.shortTicks);
+        assertEquals(-110, line.reserve);
+        assertEquals(20, line.deficit());
+    }
+
+    @Test
     public void chemicalBathAtMVAccountsForPaidTicksAndChargingSeparately() {
         assertTrue(MvLineMeter.supportedLoad(MetaTileEntityIDs.CHEMICAL_BATH_MV.ID));
         assertFalse(MvLineMeter.supportedLoad(MetaTileEntityIDs.CHEMICAL_BATH_LV.ID));

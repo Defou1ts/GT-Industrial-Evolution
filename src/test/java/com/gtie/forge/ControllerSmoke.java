@@ -47,6 +47,7 @@ public final class ControllerSmoke {
     private KitRestartSmoke restart;
     private StaleLinkSmoke recovery;
     private LineMeterSmoke meter, twoCables;
+    private ControllerLineSmoke mixedLine;
     private PatternSmoke patterns, pairedPatterns, wirePatterns;
     private BathSmoke bath, primedBath;
     private FabricationSmoke pair;
@@ -127,6 +128,7 @@ public final class ControllerSmoke {
         if ("save".equals(mode) && questWorld == null) {
             meter = new LineMeterSmoke(world, x, y + 58, z, false);
             twoCables = new LineMeterSmoke(world, x, y + 61, z, true);
+            mixedLine = new ControllerLineSmoke(world, x, y + 64, z, prototype.getStackForm(1));
         }
         if ("save".equals(mode) && questWorld == null) {
             bath = new BathSmoke(world, x, y + 72, z, false);
@@ -191,6 +193,7 @@ public final class ControllerSmoke {
     public void meterTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && meter != null && meter.tick()) meter = null;
         if (event.phase == TickEvent.Phase.END && twoCables != null && twoCables.tick()) twoCables = null;
+        if (event.phase == TickEvent.Phase.END && mixedLine != null && mixedLine.tick()) mixedLine = null;
         if (event.phase == TickEvent.Phase.END && patterns != null && patterns.tick()) patterns = null;
         if (event.phase == TickEvent.Phase.END && pairedPatterns != null && pairedPatterns.tick())
             pairedPatterns = null;
@@ -216,7 +219,7 @@ public final class ControllerSmoke {
             if (apiary != null && apiary.getAsBoolean()) apiary = null;
             if (orders != null && orders.getAsBoolean()) orders = null;
             if (recovery.tick()) {
-                require(meter == null && twoCables == null, "E1 meter timeout");
+                require(meter == null && twoCables == null && mixedLine == null, "E1 meter timeout");
                 require(patterns == null, "P1 timeout");
                 require(pairedPatterns == null, "P1b timeout");
                 require(wirePatterns == null, "P1c timeout");

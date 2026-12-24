@@ -452,6 +452,7 @@ gtie.meter.start_pair=Zwei MV-Kabel, 20 Ticks. In der Nähe bleiben und Werkzeug
 gtie.meter.path=Verluste (EU)   Quelle %s   Kabel an Quelle %s   An Maschinen %s
 gtie.meter.unknown=MV unbekannt. Rechte und Anschlüsse prüfen. Bei zwei Kabeln Quellen und Maschinen an getrennte Enden setzen.
 gtie.meter.flow=MV, 20 Ticks (EU)   Erzeugung %s   Rezepte %s   Verluste %s
+gtie.meter.controller=MK I × %s   Verbrauch %s EU   Strommangel in %s/20 Ticks
 gtie.meter.storage=Pufferabgabe %s EU   Interner Speicher %s EU (+ Abgabe / − Ladung)
 gtie.meter.deficit=Defizit inkl. Verlusten %s EU
 gtie.survey.first=Aufnahme aktiv. Erste Ecke rechts anklicken. Maximal 16 je Achse und 1024 Blöcke insgesamt.

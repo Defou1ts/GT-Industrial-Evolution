@@ -468,6 +468,10 @@ public final class MTEIndustrialController extends MTETieredMachineBlock {
         return canConfigure(actor) && network.reconnectsThrough(actor, first, input, last, accessible);
     }
 
+    long lineDebit() {
+        return meter.debitAt(GtieMod.TELEMETRY.tick());
+    }
+
     ControllerPower powerStatus(UUID actor) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (canConfigure(actor)) return meter

@@ -76,6 +76,12 @@ public final class ControllerPower {
             lastTick = tick;
         }
 
+        /** Only the verified debit of this exact server tick. A missing observation is not a power cut. */
+        public long debitAt(long tick) {
+            if (count == 0 || tick != lastTick) return -1;
+            return (payments & 1) * COST;
+        }
+
         /** The terminal may run before the tile or after the next packet has arrived. */
         public ControllerPower attach(ControllerPower power, long tick) {
             if (count < WINDOW || received < 0

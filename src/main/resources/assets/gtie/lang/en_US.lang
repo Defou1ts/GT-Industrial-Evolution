@@ -452,6 +452,7 @@ gtie.meter.start_pair=Two MV cables, 20 ticks. Stay close and keep holding the t
 gtie.meter.path=Loss (EU)   Source %s   Cable by source %s   By machines %s
 gtie.meter.unknown=MV total unknown. Check access and connections. On two cables keep sources and machines at opposite ends.
 gtie.meter.flow=MV, 20 ticks (EU)   Generated %s   Recipes %s   Losses %s
+gtie.meter.controller=MK I × %s   Used %s EU   Low power on %s/20 ticks
 gtie.meter.storage=Buffer output %s EU   Internal reserves %s EU (+ drawn / − stored)
 gtie.meter.deficit=Deficit incl. losses %s EU
 gtie.survey.first=Survey on. Right-click the first corner. Max. 16 per axis and 1024 blocks total.
