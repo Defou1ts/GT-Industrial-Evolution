@@ -161,7 +161,7 @@ With one blank or just one remaining slot, use **Only this** to give a later row
 
 1. Check the plate, its ingot and the first available slot on A in the single-pattern preview. Other rows reserve nothing here. If there is no blank or slot at all, supply one first. Missing ingredients and existing recipes still block installation.
 2. **Back to list** restores the batch preview at no cost. Closing cancels. Confirming the single preview uses one blank and leaves the ingot in ME. Order production separately.
-3. If the server rejects a changed plan, reopen the interface. Paired goals, NEI picks and hotbar samples keep their existing controls. [Checks](qa.md#d00-p1k-one-plate)
+3. If the server rejects a changed plan, reopen the interface. For paired goals see [direct placement](#choosing-the-interface-for-one-goal). NEI picks and hotbar samples keep their existing controls. [Checks](qa.md#d00-p1k-one-plate)
 
 ### Tracking unseen plates
 
@@ -183,6 +183,14 @@ GT5 5.09.54.265 registers the MV Bender workbench recipe in MTERecipeLoader.regi
 1. Save up to three plate goals. Sneak-right-click A with the Configuration Tool. Choose **Goals A** for local placement or **Goals A+B** to allow both destinations. The latter requires exactly one eligible neighbour. The lower **Use A + B** control is for hotbar samples.
 2. Check the blank cost per site, addresses and numbered slots. Saved goals use A first. When A is full, out of blanks or cannot accept a specific ingredient, the paired review checks B's own input. Existing products stay protected. A Wiremill or another program cannot receive a saved plate goal.
 3. Confirm the ready rows once. Each new pattern costs one blank from its shown interface. Changes to the reviewed plan require a new review. After an interruption inspect both inventories before retrying. Manufacturing still needs a separate confirmed order. [Checks](qa.md#d00-p1h-paired-plate-goals)
+
+### Choosing the interface for one goal
+
+To keep a particular pattern on the production line that has power or output capacity, open **Goals A+B** as above. A is always the interface you clicked. Check the two addresses.
+
+1. The list still shows the A-first batch. Choose **To A** or **To B** on a plate to preview that pattern alone. Each available site must accept the ingredient and have a free pattern slot and its own blank. A single pattern can use a slot reserved for an earlier row in the batch.
+2. Verify the new address, first available slot, processing cost and local blank cost. **Back to list** restores the original batch for free. **Encode and install (1)** pays only at the selected site. A changed plan stops the installation. Reopen and check the slots before retrying.
+3. Installation creates no order. A separate approved order in Stock Manager uses ordinary AE2 crafting. Installing a pattern at B cannot guarantee ME will choose B if several providers offer the product. Use matching builds for the new paired review. [Checks](qa.md#d00-p1l-directed-plate-placement)
 
 ### Comparing existing patterns
 

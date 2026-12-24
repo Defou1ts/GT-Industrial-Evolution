@@ -1,4 +1,4 @@
-# Codex handoff — 2026-12-23
+# Codex handoff — 2026-12-24
 
 Work in `codex/gtie-mv` ([draft PR #12](https://github.com/Defou1ts/GT-Industrial-Evolution/pull/12)) from `feature/prealpha-4` (c638e96, draft PR #11). Read AGENTS.md, GDD 1.0 and Development Roadmap 2.0 first. Retain the 1.0 release criteria. Keep one writer on the task branch. The prior scheduled developer was paused. Continue here until reviewed, never push to main. No playable release.
 
@@ -1698,16 +1698,21 @@ JDK 21 passed 850 network and 13 milestone assertions. The first build lacked th
 ## P1k · 23 December 2026 UTC
 
 - [P1k under #19](qa.md#d00-p1k-one-plate). 825471e gives one plate priority at a single Bender. A fresh server quote must still match before spending one local blank. No automatic order or new save format. [RU demo](demo-ru.md#одна-заготовка-на-выбор-из-трёх-пластин)
-- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 109 tests and JAR inspection. Dedicated rejected invalid rows, lost access, changed goals and repeat. Integrated Survival retained zinc and the other fourteen patterns after restart. Push and PR CI pending for both commits.
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 109 tests and JAR inspection. Dedicated rejected invalid rows, lost access, changed goals and repeat. Integrated Survival retained zinc and the other fourteen patterns after restart. All six checks passed on fc0c947, including Forge [push](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51460838162) and [PR](https://github.com/Defou1ts/GT-Industrial-Evolution/actions/runs/51460846160).
 
-## Owner readiness · 23 December 2026 UTC
+## P1l · 23–24 December 2026 UTC
 
-- **Partial.** [P1k](qa.md#d00-p1k-one-plate) on 825471e. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated through 23:03 UTC, fake owners, 171 pass markers, 507 files restored. Reduced RU integrated Survival through 23:10 UTC with supplied gear and materials. One of three plates selected, one blank paid after approval, zinc retained in A6 after restart. Restored 74 files. [P1j and S4](qa.md#d00-p1j-multiple-me-patterns) on 472da92 compared two recipes and nine slots. Two orders of two silver plates via cable-powered MV Bender, two actions each on both builds. Two withdrawn, two in ME, none pending. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
+- [P1l under #19](qa.md#d00-p1l-directed-plate-placement) on ca54ff2. DI-23 for one saved plate at A or B. Reprice the selected slot and charge only that interface. No automatic job. Match client and server. [RU demo](demo-ru.md#выбор-станка-для-пластины)
+- JDK 25 and Gradle 9.3.1 passed Spotless, Checkstyle, 110 tests and JAR inspection. Dedicated rejected a changed B slot with A still free, lost ownership and repeats. Integrated placement at B9 took five inputs on 825471e and two on ca54ff2, one approval each. Push and PR CI pending for this update.
+
+## Owner readiness · 24 December 2026 UTC
+
+- **Partial.** [P1l and S4](qa.md#d00-p1l-directed-plate-placement) on ca54ff2. Full GTNH 2.9.0 + GTNL 0.2.7 dedicated with fake owners through 23:44 UTC on 23 December. 172 pass markers, 511 files restored. Reduced RU integrated Survival with supplied equipment through 00:00 UTC on 24 December. B9 survived restart. A cable-powered MV Bender delivered two orders of two aluminium plates, two inputs each on both builds. Two withdrawn, two in ME, none pending. Restored 74 files. Last [production-only BQ boot](qa.md#d00-m1cr-two-buffer-orders-on-stored-eu) on 341ceae. Prior [UX-01 delivery](qa.md#ux-01-stock-review-and-delivery) on 77aedd8.
 - **High risk.** [QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) unchanged. No authorized Java profile in isolated Prism after the earlier `AuthenticationUnavailableException`. No retry. Full client and login, sourced MV crafting, cable power, links, readings on power loss and return, BQ sync, reconnect, restart, populated upgrade with rollback and connected TPS remain open.
 
 ## Next
 
-Check push and PR CI, remaining disk and backup hashes. Resume owner S4 and QA-001b when an authorized full client can join. Verify delivery, withdrawal and repeat across reconnect. For [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) P1 / DI-23, paired goals still fill A before B. Let the owner direct a saved plate to B even when A has space. Show B’s slot and local cost, confirm one native pattern at B with no debit at A. Occupy B’s reviewed slot or revoke access before approval and verify zero writes and no fallback to A. Full DH04, migration and #15 hardware still need earlier milestones.
+Check push and PR CI, free disk and backup hashes first. Resume [S4 and QA-001b](qa.md#qa-001b-owner-assessment-for-21-december-2026) on authorized full-client access. Verify delivery, withdrawal and repeat across reconnect. For [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19) P1 / DI-24 the current batch only reports a count. After an interruption, show which recipe reached which interface and slot, blanks paid and which writes still need inspection. Interrupt before and after the second write, compare the reported results with both inventories after restart and ensure no uncertain operation is replayed. Keep DH04, relocation and #15 hardware gated on their dependencies.
 
 ## Batched QA queue
 
