@@ -140,11 +140,19 @@ The choice is consumed on requesting a review. The client supplies an untrusted 
 
 Use a powered full ME Interface pointing into an owned MV Bender on program 1. Check that the input side accepts ingots. Leave the interface without a Crafting Card and configure its first stock slot for up to three blank patterns. Supply that many in ME and wait for them to arrive locally.
 
-1. Leave the ingots in ME. With the Configuration Tool selected, sneak-right-click the interface and select **ME plates**. A is always the clicked interface. This review ignores hotbar samples, staged NEI choices and new placements on B.
+1. Leave the ingots in ME. With the Configuration Tool selected, sneak-right-click the interface and select **ME plates** or **ME plates A** in a pair. A is always the clicked interface. This review ignores hotbar samples, staged NEI choices and new placements on B.
 2. Check the input, output, EU and destination slot on each row. The server looks up physical stock in GT material ID order. It skips outputs already advertised in ME or found in the local pattern slots. It proposes up to three new recipes. A missing blank or slot blocks the affected row.
 3. Close to cancel, [choose one plate](#choosing-one-plate), or use **Encode and install** once for all ready rows. Each installed pattern costs one local blank. If the eligible list changes before acceptance, reopen and review it. After a partial result check the slots first. Reopen to find the next group.
 
 Only canonical GT ingots with a deterministic one-to-one plate recipe on this machine qualify. Craftable-only entries, fluids and tagged stacks do not supply an ingot. Discovery and installation leave ingots in ME. Manufacturing still needs a separate confirmed order. [Measured checks](qa.md#d00-p1e-plates-from-me-stock)
+
+### Discovering plates on two Benders
+
+Use [two adjacent full interfaces](#installing-saved-goals-across-two-benders) on one powered grid. Point each at the input of an owned MV Bender using circuit 1. Keep blanks in the first stock slot of each interface that will install a pattern. Leave both without Crafting Cards.
+
+1. Sneak-right-click A with the Configuration Tool and open **ME plates A+B**. With a staged NEI pick, the shorter label is **ME → A+B**. This reads actual ME ingots without consulting your hotbar, [saved targets](#installing-plates-by-stock-goal) or [watch history](#tracking-unseen-plates).
+2. Check up to three new recipes in material order. A gets first choice. If A is full, lacks a blank or cannot take this ingot, the review checks B's own input, capacity and blank stock. Products with existing patterns on either interface or the ME grid are skipped, including alternative recipes. Check both addresses, machine costs and blank totals. To install just one row, choose its offered destination.
+3. Close to cancel or **Encode and install** to approve. The server rechecks the proposal. If access, available ingredients or assignments changed, reopen A and review again. Each installed pattern spends one blank at the displayed site. Order plates separately. [Checks](qa.md#d00-p1o-paired-me-discovery)
 
 ### Installing plates by stock goal
 
