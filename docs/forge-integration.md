@@ -75,7 +75,7 @@ Only five bounded relative dimensions and a window revision travel back on save.
 
 ## D00 experimental MV line meter
 
-E1 measures **one GT MV cable** with direct connections. Face the output of an MV steam turbine, gas turbine, combustion generator or battery buffer towards the cable. Attach the input sides of an MV Bending Machine or Wiremill, or both. Leave the machines' battery slots empty. Own all the devices, allow edits and wait until they have ticked for over a second. In normal tool mode, sneak-right-click the cable with the LV Configuration Tool. Stay within eight blocks with the tool in the same slot. No MK I, cover, confirmation, stored configuration or new packet is required.
+E1 measures **one GT MV cable** with direct connections. Face the output of an MV steam turbine, gas turbine, combustion generator or battery buffer towards the cable. Connect the energy inputs of the MV Bending Machine, Wiremill or [Chemical Bath](#fitting-a-lot-to-the-mv-tank). Multiple supported loads can share the junction. Leave the machines' battery slots empty. Own all the devices, allow edits and wait until they have ticked for over a second. In normal tool mode, sneak-right-click the cable with the LV Configuration Tool. Stay within eight blocks with the tool in the same slot. No MK I, cover, confirmation, stored configuration or new packet is required.
 
 The first server tick end sets the baseline. The next 20 complete ticks give EU totals for this junction. Generation includes fuel converted to EU retained inside the generator. Consumption counts paid recipe steps, even when running on a machine's own reserve. Deficit is the positive part of recipe use plus delivery losses minus generation. It describes the completed interval, without predicting demand from stalled recipes. Battery output is the debit at the buffer, excluding conversion inside the buffer. Positive internal reserve means net EU drawn from the generators and machines, negative means net charging.
 
@@ -253,9 +253,17 @@ The MV Chemical Bath uses the GT workbench recipe in `MTERecipeLoader.registerCh
 
 Use matching builds for the [fluid review](qa.md#d00-f1b-water-already-in-the-bath). The server checks the active window, tool, owner, edit access, loaded tiles, ports, available capacity and exact item and fluid stacks again. Moving water between tanks invalidates a review even at the same total. One confirmation fills only the shortfall in the physical input tank before loading the bath's single item input. GT retains both while unpowered and charges its normal recipe costs when processing resumes. All three blocks reside in one chunk. This path uses native inventories with no GTIE escrow file, concurrent ME debit, automatic retry or background refill.
 
+### Fitting a lot to the MV tank
+
+The tool now opens even if one chest stack would use more than 32,000 mB. **Select** sets the largest count that fits this bath for the recipe. It does not reserve fluid, arm a partial batch or submit an order. You can still select fewer items. Check the recalculated draw and confirm separately. A shortage of stock or output space can still require a smaller lot or a separate one-time exception. Oversized lots never qualify for that exception.
+
+For a later-game example, use the EV Assembler with eight Kevlar Fibers and selector 8 for 15 seconds to obtain one Woven Kevlar. Each piece takes 1,000 mB of Polyurethane Resin in the bath to make a Kevlar plate. With 64 pieces in the chest and 64,000 mB in the Super Tank, select 32 and confirm. Half of each supply stays in storage. The MV bath does not bypass the EV material gate. Match builds on both sides.
+
+While the bath runs, [measure the MV cable](#d00-experimental-mv-line-meter) to distinguish recipe consumption from charging. The reading spans all supported loads on the junction, so use a dedicated branch for a bath-only reading. [Evidence](qa.md#d00-f1e-and-e1c-mv-bath-capacity-and-power) · [RU demo](demo-ru.md#кевлар-и-питание-ванны)
+
 ### Choosing a Chemical Bath lot
 
-Leave the whole supply in the first chest slot. Open the Super Tank with the Configuration Tool. **Batch** shows requested items / items in that slot. Pick 1, 8, 16 or 32, use minus and plus for other amounts, or **All** to reset. The tank draw, fluid deficit, chest remainder and first output slot update before payment. The original recipe restrictions still apply to the starting stack, including one output stack and at most one bath of fluid. This feature does not combine slots.
+Leave the whole supply in the first chest slot. Open the Super Tank with the Configuration Tool. **Batch** shows requested items / items in that slot. Pick 1, 8, 16 or 32, use minus and plus for other amounts, or **All** to reset. The tank draw, fluid deficit, chest remainder and first output slot update before payment. The original output stack limit still applies to the supply. The 32,000 mB fluid limit applies to the chosen lot. This feature does not combine slots.
 
 For 64 coal dust, 500 mB in the bath and 3,500 mB in the Super Tank, choose 16. Confirming draws only 1,500 mB, leaving 48 dust and 2,000 mB below. With only 750 mB below, 16 costs 750 mB more than you have. Top up and reopen, or allow ten once and then confirm. This leaves 54 dust. After allowing a partial batch, close and reopen to change the request. Both the choice and the exception expire with the window.
 
