@@ -171,6 +171,15 @@ With one blank or just one remaining slot, use **Only this** to give a later row
 2. **Back to list** restores the batch preview at no cost. Closing cancels. Confirming the single preview uses one blank and leaves the ingot in ME. Order production separately.
 3. If the server rejects a changed plan, reopen the interface. For paired goals see [direct placement](#choosing-the-interface-for-one-goal). NEI picks and hotbar samples keep their existing controls. [Checks](qa.md#d00-p1k-one-plate)
 
+### Tracking plates across a pair
+
+Use the [two-Bender setup](#discovering-plates-on-two-benders). If A is full and three eligible recipes are still waiting, track those materials without spending the last blank at B.
+
+1. Open **ME plates A+B** from A. **Track A+B** remembers up to three displayed materials, including rows without a blank or slot. This also works on an empty page. **Rebind A+B** replaces just the previously tracked pair and its history.
+2. Return to the same A after adding another eligible ingot. **New at A+B** opens the next unseen group. Closing the initial screen leaves the group unread. Reviewing marks it seen. If both watches are active, **New at A** checks the single Bender independently.
+3. Review the exact recipe and site. Choose **Encode and install** to pay the local blank or close without installing. After all new groups are reviewed, **Last at A+B** checks the last group again. Installed outputs disappear. Order the plates separately from the ME Drive.
+4. Use **ME plates A+B** and **Stop A+B** to clear just the pair history. Reversing the two interfaces, changing either input direction or changing AE2 storage identity requires an explicit rebind. No background scan. Use matching builds. [Checks](qa.md#d00-p1p-paired-plate-watch)
+
 ### Tracking unseen plates
 
 Use the [single MV Bender setup](#discovering-plates-from-me-stock). The clicked ME Interface is A, even when it was the second interface in a paired review. Use matching builds.
@@ -180,7 +189,7 @@ Use the [single MV Bender setup](#discovering-plates-from-me-stock). The clicked
 3. Opening the new proposals remembers those rows. With no further unseen materials, **Last review** checks the most recent group again against current stock, recipes and slots. A restock of a reviewed metal does not prompt again. **ME plates** still works independently. Choose **Stop tracking** there to clear the history.
 4. Check each ready row and choose **Encode and install** to pay one local blank per pattern. For production, place a separate confirmed order in Stock Manager.
 
-One selection per player, bound to the dimension, interface, input direction and AE2 storage number. Replacing or splitting a grid may require selecting the destination again. No background scan, automatic craft or change to the three stock goals. [Checks](qa.md#d00-p1i-plate-watch)
+One single-site watch per player, bound to the dimension, interface, input direction and AE2 storage number. The [pair watch](#tracking-plates-across-a-pair) has its own history. Replacing or splitting a grid may require selecting the destination again. No background scan, automatic craft or change to the three stock goals. [Checks](qa.md#d00-p1i-plate-watch)
 
 ### Installing saved goals across two Benders
 
