@@ -87,7 +87,7 @@ final class PatternMatches {
         return row.compared(variants);
     }
 
-    private static ItemStack single(IAEStack<?>[] stacks) {
+    static ItemStack single(IAEStack<?>[] stacks) {
         if (stacks == null || stacks.length != 1 || !(stacks[0] instanceof IAEItemStack)) return null;
         long count = stacks[0].getStackSize();
         if (count < 1 || count > 64) return null;

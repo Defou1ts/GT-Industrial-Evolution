@@ -85,6 +85,8 @@ final class PatternUI implements UIFactory<GuiData> {
 
         PatternPage pairedPreview();
 
+        PatternLayout layout(PatternPage opened);
+
         PatternReceipt receipt();
 
         PatternPage previewRemainder(PatternReceipt opening);
@@ -269,10 +271,13 @@ final class PatternUI implements UIFactory<GuiData> {
 
         private static final int REQUEST = 3, INSTALL = 4, PLATES = 5, TARGETS = 6, PAIRED_TARGETS = 7, WATCHED = 8,
             TOGGLE = 9, FIRST_SINGLE = 10, FIRST_B = FIRST_SINGLE + 3, LAST_SINGLE = FIRST_B + 2,
-            REMAINDER = LAST_SINGLE + 1, PAIRED_PLATES = REMAINDER + 1, PAIRED_WATCHED = PAIRED_PLATES + 1;
+            REMAINDER = LAST_SINGLE + 1, PAIRED_PLATES = REMAINDER + 1, PAIRED_WATCHED = PAIRED_PLATES + 1,
+            LAYOUT = PAIRED_WATCHED + 1;
         private final Display display;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private boolean processed;
+        private boolean planning;
+        private PatternLayout layout;
         private PatternChoice choice;
         private long ticket;
         private PatternPage imported;
@@ -325,7 +330,7 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (display.source == null || id < 1
-                || id > PAIRED_WATCHED
+                || id > LAYOUT
                 || buffer.readableBytes() != 8 + (id == REQUEST ? PatternChoice.BYTES : 0)) return;
             Command command = new Command(id, buffer);
             if (id == INSTALL || id >= TOGGLE && id <= LAST_SINGLE || command.revision == display.revision)
@@ -339,6 +344,21 @@ final class PatternUI implements UIFactory<GuiData> {
             EntityPlayer player = display.getPlayer();
             if (player != getSyncManager().getPlayer() || player.openContainer != getSyncManager().getContainer())
                 return;
+            if (!reviewing && command.id == LAYOUT) {
+                // Consume this window before inspecting the pair. No installation ticket, even on failure.
+                processed = true;
+                try {
+                    if (display.pair != null && INSTANCE.canInteractWith(player, display))
+                        layout = display.source.layout(display.pair);
+                } catch (RuntimeException unavailable) {
+                    layout = null;
+                }
+                syncToClient(LAYOUT, reply -> {
+                    reply.writeLong(display.revision);
+                    if (layout != null) layout.write(reply);
+                });
+                return;
+            }
             if (!reviewing && (command.id == REQUEST || command.id == PLATES
                 || command.id == TARGETS
                 || command.id == PAIRED_TARGETS
@@ -417,6 +437,19 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         @SideOnly(Side.CLIENT)
+        boolean requestLayout() {
+            if (planning || reviewing || display.pair == null) return false;
+            planning = true;
+            syncToServer(LAYOUT, buf -> buf.writeLong(display.revision));
+            return true;
+        }
+
+        @SideOnly(Side.CLIENT)
+        PatternLayout layout() {
+            return layout;
+        }
+
+        @SideOnly(Side.CLIENT)
         void request(PatternChoice selected) {
             choice = selected;
             syncToServer(REQUEST, buf -> {
@@ -445,6 +478,7 @@ final class PatternUI implements UIFactory<GuiData> {
 
         @SideOnly(Side.CLIENT)
         boolean confirm(boolean paired, int only, boolean atB) {
+            if (planning) return false;
             if (only >= 0) {
                 if (imported == null || source.selection(imported, only, atB) == null) return false;
                 syncToServer((atB ? FIRST_B : FIRST_SINGLE) + only, buf -> buf.writeLong(ticket));
@@ -460,6 +494,13 @@ final class PatternUI implements UIFactory<GuiData> {
         @Override
         @SideOnly(Side.CLIENT)
         public void readOnClient(int id, PacketBuffer buffer) {
+            if (planning) {
+                if (id != LAYOUT || reviewing || buffer.readableBytes() < 8 || buffer.readLong() != display.revision)
+                    return;
+                reviewing = true;
+                layout = PatternLayout.read(buffer);
+                return;
+            }
             boolean plates = source != Source.ITEMS;
             if (id != requestId() || !plates && choice == null
                 || reviewing

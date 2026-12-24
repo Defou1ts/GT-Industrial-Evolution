@@ -43,6 +43,7 @@ final class PatternView extends Widget<PatternView> {
     private final PatternUI.Sync sync;
     private final PatternChoice candidate;
     private final PatternReceiptView receipt;
+    private final PatternLayoutView layout;
     private boolean requested;
     private Source source = Source.ITEMS;
     private PatternPage page;
@@ -54,6 +55,7 @@ final class PatternView extends Widget<PatternView> {
     private PatternView(PatternUI.Display display, PatternUI.Sync sync) {
         this.sync = sync;
         receipt = new PatternReceiptView(display.receipt);
+        layout = new PatternLayoutView(sync);
         int age = display.getPlayer().ticksExisted - pickedAt;
         if (owner.get() != display.getPlayer() || age < 0 || age > 1200) staged = null;
         candidate = staged;
@@ -277,27 +279,51 @@ final class PatternView extends Widget<PatternView> {
                 .tooltipAutoUpdate(true)
                 .setEnabledIf(w -> view.only >= 0));
         boolean choice = display.pair != null;
+        boolean canPlan = choice && !display.pair.wiremill && !display.pair.secondWiremill;
+        if (canPlan) {
+            view.layout.populate(panel);
+            panel.child(
+                button(
+                    () -> fit(tr("layout"), 62),
+                    () -> view.main() && !view.sent && !view.requested,
+                    () -> false,
+                    view.layout::request).pos(120, 198)
+                        .size(68, 21)
+                        .setEnabledIf(w -> view.main() && !view.requested));
+        }
         // Keep the lower-left inventory controls clear at 320 x 240 GUI units.
         if (choice) panel.child(
-            button(() -> fit(tr(view.page == display.page ? "add" : "solo"), 74), () -> !view.sent, () -> false, () -> {
-                view.page = view.page == display.page ? display.pair : display.page;
-                return true;
-            }).pos(42, 198)
-                .size(82, 21)
-                .setEnabledIf(w -> view.main() && !view.requested));
+            button(
+                () -> fit(tr(view.page == display.page ? "add" : "solo"), canPlan ? 70 : 74),
+                () -> view.main() && !view.sent && !view.requested,
+                () -> false,
+                () -> {
+                    view.page = view.page == display.page ? display.pair : display.page;
+                    return true;
+                }).pos(42, 198)
+                    .size(canPlan ? 74 : 82, 21)
+                    .setEnabledIf(w -> view.main() && !view.requested));
+        if (canPlan) panel.child(
+            button(
+                () -> fit(view.ready() ? tr("encode", view.page.count()) : tr("layout_none"), 102),
+                () -> view.main() && !view.requested && !view.sent && view.ready(),
+                () -> true,
+                () -> view.sent = sync.confirm(view.page.second != null, -1, false)).pos(192, 198)
+                    .size(108, 21)
+                    .setEnabledIf(w -> view.main() && !view.requested));
         int width = choice ? 170 : 292;
         panel.child(
             button(
                 () -> fit(view.ready() ? tr("confirm", view.only < 0 ? view.page.count() : 1) : tr("none"), width - 8),
-                () -> view.main() && !view.sent && view.ready(),
+                () -> view.main() && (!canPlan || view.requested) && !view.sent && view.ready(),
                 () -> true,
                 () -> view.sent = sync.confirm(view.page.second != null, view.only, view.atB)).pos(300 - width, 198)
                     .size(width, 21)
-                    .setEnabledIf(w -> view.main()));
+                    .setEnabledIf(w -> view.main() && (!canPlan || view.requested)));
     }
 
     private boolean main() {
-        return !comparison.open() && !receipt.open();
+        return !layout.open() && !comparison.open() && !receipt.open();
     }
 
     private boolean canPick(int index) {
@@ -390,6 +416,10 @@ final class PatternView extends Widget<PatternView> {
         drawRect(0, 0, 308, 226, CANVAS);
         if (page == null) {
             text(fit(tr("stale"), 265), 8, 8, WARN);
+            return;
+        }
+        if (layout.open()) {
+            layout.draw(display.pair);
             return;
         }
         if (receipt.open()) {

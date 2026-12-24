@@ -24,6 +24,37 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void readOnlyLayoutBoundsPhysicalSlotsAndRejectsTrailingData() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            PatternLayout plan = new PatternLayout(36);
+            for (int i = 0; i < 36; i++)
+                plan.add(new PatternLayout.Line(i, -1, null, null, PatternLayout.Status.UNSUPPORTED));
+            plan.write(buf);
+            assertTrue(PatternLayout.read(buf).lines.size() == 36);
+            for (int index : new int[] { 0, 1, 2, 3, 4 }) {
+                byte saved = buf.getByte(index);
+                buf.setByte(index, 37);
+                buf.readerIndex(0);
+                assertNull(PatternLayout.read(buf));
+                buf.setByte(index, saved);
+            }
+            buf.readerIndex(0);
+            buf.setByte(7, 0);
+            assertNull(PatternLayout.read(buf));
+            buf.setByte(7, 1);
+            buf.readerIndex(0);
+            buf.writeByte(1);
+            assertNull(PatternLayout.read(buf));
+            buf.readerIndex(0);
+            buf.writerIndex(buf.writerIndex() - 2);
+            assertNull(PatternLayout.read(buf));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void malformedReceiptNeverBecomesAnInstallation() {
         NBTTagCompound tag = new NBTTagCompound();
         tag.setInteger("version", 1);

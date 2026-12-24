@@ -18,6 +18,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.PatternLayout.Status;
 import com.gtie.forge.PatternPage.Row;
 import com.gtie.forge.PatternPage.State;
 import com.gtie.forge.PatternUI.Source;
@@ -498,6 +499,66 @@ final class BendingPatterns implements PatternUI.Offer {
             page.rows[i] = row;
         }
         return page;
+    }
+
+    // AE2 has no per-provider drain and recoverable move contract. Inspect copies only, even on an idle grid.
+    @Override
+    public PatternLayout layout(PatternPage opened) {
+        if (opened == null || partner == null
+            || wiremill
+            || partner.wiremill
+            || !valid(actor)
+            || !partner.valid(actor)
+            || !pos.equals(opened.pos)
+            || !partner.pos.equals(opened.second)) return null;
+        BendingPatterns current = findPartner();
+        if (current == null || current.iface != partner.iface) return null;
+        Destination a = new Destination(), b = partner.new Destination();
+        if (a.selector < 1 || a.selector != opened.selector || b.selector < 1 || b.selector != opened.secondSelector)
+            return null;
+        ICraftingGrid crafting = grid.getCache(ICraftingGrid.class);
+        if (crafting == null) return null;
+        Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> published = crafting.getCraftingMultiPatterns();
+        if (published == null) return null;
+        PatternMatches matches = new PatternMatches(published);
+        if (!readSlots(matches, 0) || !partner.readSlots(matches, PatternLayout.SLOTS)) return null;
+
+        int[] free = new int[b.limit];
+        int count = 0;
+        for (int j = 0; j < b.limit; j++) if (partner.patterns.getStackInSlot(j) == null) free[count++] = j;
+        PatternLayout plan = new PatternLayout(count);
+        for (int i = 0; i < PatternLayout.SLOTS; i++) {
+            ItemStack original = patterns.getStackInSlot(i);
+            if (original == null) continue;
+            ICraftingPatternDetails pattern = decode(original);
+            if (pattern == null) return null;
+            ItemStack input = PatternMatches.single(pattern.getCondensedAEInputs());
+            ItemStack output = PatternMatches.single(pattern.getCondensedAEOutputs());
+            if (original.stackSize != 1 || pattern.isCraftable()
+                || pattern.isInputOnly()
+                || pattern.canSubstitute()
+                || pattern.canBeSubstitute()
+                || input == null
+                || output == null) {
+                plan.add(new PatternLayout.Line(i, -1, null, null, Status.UNSUPPORTED));
+                continue;
+            }
+            Status status = i >= a.limit ? Status.INACTIVE : compatible(i, input, output, a, b, matches);
+            if (status == Status.FIT && plan.planned() == count) status = Status.FULL;
+            int to = status == Status.FIT ? free[plan.planned()] : -1;
+            plan.add(new PatternLayout.Line(i, to, input, output, status));
+        }
+        return plan;
+    }
+
+    private Status compatible(int slot, ItemStack input, ItemStack output, Destination a, Destination b,
+        PatternMatches matches) {
+        Row source = a.plate(input, output, false);
+        if (source == null) return Status.SOURCE;
+        Row observed = matches.check(source, false);
+        // The one expected conflict is the physical original itself, also visible through grid publication.
+        if (observed.state != State.CONFLICT || observed.existingSlot != slot) return Status.CONFLICT;
+        return b.plate(input, output, false) == null ? Status.TARGET : Status.FIT;
     }
 
     private static NBTTagList one(ItemStack stack) {

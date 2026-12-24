@@ -149,6 +149,7 @@ final class PatternSmoke {
             verifyWireStock();
             PatternUI.Offer mixedOffer = offer();
             mixedOffer.preview();
+            require(mixedOffer.layout(mixedOffer.pairedPreview()) == null, "no layout on Wiremill");
             require(mixedOffer.previewPlates(Source.PAIRED_INGOTS) == null, "no ME plate pair on Wiremill");
             require(mixedOffer.previewPlates(Source.PAIRED_TARGETS) == null, "no paired goals on Wiremill");
             System.out
@@ -178,6 +179,7 @@ final class PatternSmoke {
             exercisePlates();
             exerciseTargets();
         } else {
+            exerciseLayout();
             exerciseMatches();
             exercisePairedGoals();
         }
@@ -203,6 +205,83 @@ final class PatternSmoke {
         encoded.getTagCompound()
             .setTag("out", out);
         return encoded;
+    }
+
+    private void exerciseLayout() {
+        IInventory to = second.getInventoryByName("patterns");
+        IInventory otherStock = second.getInventoryByName("storage");
+        ItemStack steel = patterns.getStackInSlot(0)
+            .copy(),
+            copper = to.getStackInSlot(0)
+                .copy();
+        PatternUI.Offer session = offer();
+        PatternPage single = session.preview(), pair = session.pairedPreview();
+        require(session.layout(single) == null, "pair only");
+        PatternLayout plan = session.layout(pair);
+        require(
+            plan.lines.size() == 1 && plan.planned() == 1
+                && plan.free == 8
+                && plan.lines.get(0).from == 0
+                && plan.lines.get(0).to == 1
+                && ItemStack.areItemStacksEqual(plan.lines.get(0).output, plate(Materials.Steel)),
+            "A1 to B2 without blanks");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            plan.write(buf);
+            PatternLayout decoded = PatternLayout.read(buf);
+            require(
+                decoded.planned() == 1 && decoded.lines.get(0).to == 1
+                    && ItemStack.areItemStacksEqual(decoded.lines.get(0).input, ingot(Materials.Steel)),
+                "layout reply");
+            buf.readerIndex(0);
+            buf.setByte(3, 36);
+            require(PatternLayout.read(buf) == null, "out of range target");
+            PatternUI.Sync sync = new PatternUI.Sync(new PatternUI.Display(player, session, single, pair, 17));
+            buf.clear();
+            buf.writeLong(16);
+            sync.readOnServer(19, buf);
+            sync.detectAndSendChanges(false);
+            buf.clear();
+            buf.writeLong(17)
+                .writeByte(1);
+            sync.readOnServer(19, buf);
+            sync.detectAndSendChanges(false);
+        } finally {
+            buf.release();
+        }
+        BaseMetaTileEntity b = (BaseMetaTileEntity) player.worldObj.getTileEntity(pos.x + 1, pos.y, pos.z + 1);
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(session.layout(pair) == null, "lost B access");
+        b.setOwnerUuid(player.getUniqueID());
+        int circuit = ((MTEBasicMachine) b.getMetaTileEntity()).getCircuitSlot();
+        b.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(2));
+        require(session.layout(pair) == null, "stale selector");
+        PatternUI.Offer changed = offer();
+        changed.preview();
+        require(
+            changed.layout(changed.pairedPreview()).lines.get(0).status == PatternLayout.Status.TARGET,
+            "incompatible B recipe");
+        b.setInventorySlotContents(circuit, GTUtility.getIntegratedCircuit(1));
+        to.setInventorySlotContents(1, steel.copy());
+        require(session.layout(pair).lines.get(0).status == PatternLayout.Status.CONFLICT, "physical duplicate");
+        for (int i = 1; i < 9; i++) to.setInventorySlotContents(i, copper.copy());
+        require(session.layout(pair).lines.get(0).status == PatternLayout.Status.FULL, "capacity card required");
+        to.setInventorySlotContents(4, null);
+        to.setInventorySlotContents(8, null);
+        patterns.setInventorySlotContents(2, variant(Materials.Tin, 1, 1));
+        plan = session.layout(pair);
+        require(
+            plan.planned() == 2 && plan.lines.get(0).to == 4 && plan.lines.get(1).to == 8,
+            "distinct active gaps in source order");
+        patterns.setInventorySlotContents(2, null);
+        for (int i = 1; i < 9; i++) to.setInventorySlotContents(i, null);
+        require(
+            storage.getStackInSlot(0) == null && otherStock.getStackInSlot(0) == null
+                && ItemStack.areItemStacksEqual(patterns.getStackInSlot(0), steel)
+                && ItemStack.areItemStacksEqual(to.getStackInSlot(0), copper),
+            "read only");
+        System.out
+            .println("GTIE PASS: P1q A1 B2, active gaps, duplicate, stale, denied, selector, packets, zero blanks");
     }
 
     private void exerciseMatches() {
