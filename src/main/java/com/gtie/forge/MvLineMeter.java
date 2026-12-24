@@ -211,6 +211,12 @@ final class MvLineMeter {
         return true;
     }
 
+    // Only machines verified against paid recipe progress and the raw GT input counter.
+    static boolean supportedLoad(int id) {
+        return id == MetaTileEntityIDs.BENDING_MACHINE_MV.ID || id == MetaTileEntityIDs.WIREMILL_MV.ID
+            || id == MetaTileEntityIDs.CHEMICAL_BATH_MV.ID;
+    }
+
     private static final class Port {
 
         private final BaseMetaTileEntity host;
@@ -227,9 +233,7 @@ final class MvLineMeter {
         boolean supports(ForgeDirection face) {
             int id = host.getMetaTileID();
             if (machine instanceof MTEBasicMachine)
-                return (id == MetaTileEntityIDs.BENDING_MACHINE_MV.ID || id == MetaTileEntityIDs.WIREMILL_MV.ID)
-                    && host.getStackInSlot(1) == null
-                    && host.inputEnergyFrom(face, false);
+                return supportedLoad(id) && host.getStackInSlot(1) == null && host.inputEnergyFrom(face, false);
             if (!host.outputsEnergyTo(face, false)) return false;
             if (machine instanceof MTEBasicGenerator)
                 return id == MetaTileEntityIDs.STEAM_TURBINE_MV.ID || id == MetaTileEntityIDs.GAS_TURBINE_MV.ID

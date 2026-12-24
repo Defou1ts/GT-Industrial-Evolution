@@ -6,7 +6,28 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import gregtech.api.enums.MetaTileEntityIDs;
+
 public final class LineBalanceTest {
+
+    @Test
+    public void chemicalBathAtMVAccountsForPaidTicksAndChargingSeparately() {
+        assertTrue(MvLineMeter.supportedLoad(MetaTileEntityIDs.CHEMICAL_BATH_MV.ID));
+        assertFalse(MvLineMeter.supportedLoad(MetaTileEntityIDs.CHEMICAL_BATH_LV.ID));
+        assertFalse(MvLineMeter.supportedLoad(MetaTileEntityIDs.CHEMICAL_BATH_HV.ID));
+        LineBalance line = new LineBalance();
+        for (int i = 0; i < 20; i++) {
+            LineBalance.Tick tick = new LineBalance.Tick();
+            assertTrue(tick.buffer(130));
+            assertTrue(tick.load(126, 6, 120));
+            assertTrue(line.accept(tick, 2, 4));
+        }
+        assertTrue(line.complete());
+        assertEquals(2400, line.consumption);
+        assertEquals(-120, line.reserve);
+        assertEquals(80, line.loss);
+        assertEquals(2480, line.deficit());
+    }
 
     @Test
     public void twoLoadsAndTwoSourcesOverOneWindow() {
