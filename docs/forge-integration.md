@@ -112,9 +112,19 @@ Place two full ME Interfaces side by side on the same powered grid, with each ou
 
 1. Sneak-right-click A. The initial review targets A alone. A second address is available only with exactly one eligible neighbour. Check both addresses, selector numbers and physical stock. If B is missing, check grid access, direction, ownership and the installed selectors. Multiple eligible neighbours leave A in single mode.
 2. Select **Use A + B** to review both. Rows prefer A, B and A in that order. A row can use the other machine if its preferred destination cannot take it and both machines are the same type. Mixed pairs keep fixed assignments. Check the assigned letter, item counts, processing EU and slot on every ready row. In this example the repeated steel plate is excluded. **A only** restores the original review. Switching or closing spends nothing. See the [paired review](images/p1b-split.png).
-3. **Encode and install** approves the visible ready rows. The server prices the same destinations again, including both physical pattern inventories while grid publication catches up. A change before acceptance invalidates the plan. After a successful write the next row must still match its original assignment and both blank balances. If a later operation fails, already installed patterns stay paid. Reopen before deciding what to do with the remainder.
+3. **Install** (or **Encode and install** in the full review) approves the visible ready rows. The server prices the same destinations again, including both physical pattern inventories while grid publication catches up. A change before acceptance invalidates the plan. After a successful write the next row must still match its original assignment and both blank balances. If a later operation fails, already installed patterns stay paid. Reopen before deciding what to do with the remainder.
 
 Use matching builds on both sides. For hotbar samples the extra review travels from server to client. Only the choice of scope and window revision return. The server determines destinations, quantities and pattern data. [Client comparison and restart](qa.md#d00-p1b-two-me-interfaces).
+
+### Planning a move between Benders
+
+Use two [side-by-side full ME Interfaces](#installing-on-two-me-interfaces) with separate MV Benders, active on the same grid. For ordinary plates put circuit 1 in each machine. A is the interface you open. This plan reads already installed patterns. No sample, stored goal or blank supply is required.
+
+1. Sneak-use the Configuration Tool on A and choose **Plan A→B**. The neighbouring **Install** action still spends blanks to encode new patterns. The plan has no installation button.
+2. Check both addresses and selectors. Each row shows the original slot, input, output and either a distinct destination or a reason to skip it. Arrows page through the snapshot three rows at a time. For a blocked input check the machine face, circuit and current inventory. Review conflicting outputs in ME. The first nine slots count by default. Each installed pattern capacity card enables nine more, up to 36.
+3. Close and reopen after any change. For the opposite direction, start at B. The server checks permissions and both machines again at the time of the request. It never locks slots or takes a pattern. AE2 can still send work to the original. There is no verified way to pause and drain just this provider and recover an interrupted move.
+
+Use matching builds for request 19. [Game evidence](qa.md#d00-p1q-bender-pattern-layout) · [RU demo](demo-ru.md#план-размещения-шаблонов).
 
 ### MV Wiremill and plate patterns on one grid
 
