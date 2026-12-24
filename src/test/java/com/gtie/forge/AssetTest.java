@@ -230,6 +230,8 @@ public final class AssetTest {
                     || key.equals("gtie.pair.loaded")
                     || key.equals("gtie.pair.bend")
                     || key.equals("gtie.pair.wire")
+                    || key.equals("gtie.pattern.plate_scope")
+                    || key.equals("gtie.pattern.me_scope")
                     || key.equals("gtie.pattern.me_input")
                     || key.equals("gtie.pattern.me_yield")
                     || key.equals("gtie.pattern.debits")
