@@ -102,9 +102,9 @@ All sources must feed one cable and all consumers must connect to the other. Wit
 1. Aim a powered **full block ME Interface** at an accessible item input of your adjacent MV Bender or [MV Wiremill](#mv-wiremill-and-plate-patterns-on-one-grid). Leave the correct reusable circuit in the Bender (1–24). For steel and copper ingots to plates use circuit 1. Leave the interface without a Crafting Card.
 2. Configure the first stock slot to maintain ordinary blank patterns. Supply the blanks in ME and wait until they are physically present in the interface. The tool only uses that local stock. AE2 can refill it from storage.
 3. Put up to three input samples in hotbar slots 1–3 or [choose one recipe in NEI](#choosing-a-recipe-in-nei). Hold the [Configuration Tool](#content-001a) in another slot and sneak-right-click the interface. Verify its coordinates, selector, exact quantities, EU per operation and proposed pattern slots. The first eligible sample for an output wins. Outputs already advertised in ME or installed here are conflicts. Rows with missing blanks, a closed input or no free slot are skipped.
-4. Close to cancel or confirm the displayed ready rows together. Each installation exchanges one blank for one ordinary AE2 processing pattern in the same block. The samples and selector stay in place. Check the reported count and reopen for a fresh review after interruptions. Ordering, output return and power for processing are separate.
+4. Close to cancel or confirm the displayed ready rows together. Each installation exchanges one blank for one ordinary AE2 processing pattern in the same block. The samples and selector stay in place. After an interruption, reopen the first interface to [check the installation report](#checking-the-last-installation). Ordering, output return and power for processing are separate.
 
-This experiment supports plain deterministic item recipes with one consumable and one fixed selector. The server queries GT5 and computes overclocked costs for the MV machine. It requires both sites loaded and editable, machine ownership and AE2 BUILD, CRAFT, EXTRACT and INJECT. A quote expires after 600 ticks. The server matches the open window, revision, tool, grid, node, target and fresh plan before paying. Each subsequent write checks the next row and remaining blanks again. It only uses free slots within installed pattern capacity. A notification failure triggers a readback of both native inventories. An uncommitted debit is reversed, a written pattern stays paid. There is no GTIE pattern store, automatic submission or retry.
+This experiment supports plain deterministic item recipes with one consumable and one fixed selector. The server queries GT5 and computes overclocked costs for the MV machine. It requires both sites loaded and editable, machine ownership and AE2 BUILD, CRAFT, EXTRACT and INJECT. A quote expires after 600 ticks. The server matches the open window, revision, tool, grid, node, target and fresh plan before paying. Each subsequent write checks the next row and remaining blanks again. It only uses free slots within installed pattern capacity. A notification failure triggers a readback of both native inventories. If the original debit can be reversed safely, the blank goes back. A verified write stays paid. An unexpected replacement or an ambiguous balance stops the batch for inspection. There is no GTIE pattern store, automatic submission or retry.
 
 ### Installing on two ME Interfaces
 
@@ -191,6 +191,16 @@ To keep a particular pattern on the production line that has power or output cap
 1. The list still shows the A-first batch. Choose **To A** or **To B** on a plate to preview that pattern alone. Each available site must accept the ingredient and have a free pattern slot and its own blank. A single pattern can use a slot reserved for an earlier row in the batch.
 2. Verify the new address, first available slot, processing cost and local blank cost. **Back to list** restores the original batch for free. **Encode and install (1)** pays only at the selected site. A changed plan stops the installation. Reopen and check the slots before retrying.
 3. Installation creates no order. A separate approved order in Stock Manager uses ordinary AE2 crafting. Installing a pattern at B cannot guarantee ME will choose B if several providers offer the product. Use matching builds for the new paired review. [Checks](qa.md#d00-p1l-directed-plate-placement)
+
+### Checking the last installation
+
+Sneak-right-click the original interface A with the Configuration Tool. After an interrupted installation the report opens first. After a completed installation choose **Report** on the initial list. You can read the last batch even after changing the samples in your hotbar.
+
+- The fraction counts verified installations. Each row identifies the input, output, site and numbered pattern slot. The totals beside A and B count the blanks paid at each interface. A question mark means the payment could not be verified. Check local stock before another installation.
+- **On opening** describes the slot when you opened A. Moving a paid pattern leaves its charge on record. An inaccessible neighbour gives an unknown result. Reopen A to refresh these readings.
+- **Back to list** shows this window's new plan. Check the assignments before confirming anything else. Viewing the report never spends a blank, resumes a batch or starts production.
+
+Only your latest accepted plan is kept, including single-pattern installs. A new accepted plan at another site replaces it. Use matching builds on the client and server. [Interruption and restart checks](qa.md#d00-p1m-pattern-receipts)
 
 ### Comparing existing patterns
 

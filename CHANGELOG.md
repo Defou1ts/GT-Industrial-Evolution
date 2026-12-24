@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- P1m adds a [personal installation report](docs/forge-integration.md#checking-the-last-installation). Reopen the first interface to see which recipes landed, what each site spent and what is in each slot now. Unclear charges stay marked for inspection. No automatic retry. Match client and server. [Checks](docs/qa.md#d00-p1m-pattern-receipts) · [Демо](docs/demo-ru.md#итог-установки)
 - P1l lets you [choose A or B for a saved plate](docs/forge-integration.md#choosing-the-interface-for-one-goal) even with both Benders free. Preview the exact slot and pay one local blank on confirmation. No rerouting after a change. Match client and server. [Checks](docs/qa.md#d00-p1l-directed-plate-placement) · [Демо](docs/demo-ru.md#выбор-станка-для-пластины)
 - P1k lets you [choose one plate](docs/forge-integration.md#choosing-one-plate) on the clicked MV Bender even when another row would take the last blank or slot. Review the new slot and confirm separately. Match client and server. [Checks](docs/qa.md#d00-p1k-one-plate) · [Демо](docs/demo-ru.md#одна-заготовка-на-выбор-из-трёх-пластин)
 - P1j [compares multiple ME patterns](docs/forge-integration.md#comparing-existing-patterns) for one product. See the matching quantities first, other fixed recipes and all known local slots. Returning to the list leaves the plan and blanks untouched. Use matching builds. [Checks](docs/qa.md#d00-p1j-multiple-me-patterns) · [Демо](docs/demo-ru.md#несколько-рецептов-одной-пластины)
