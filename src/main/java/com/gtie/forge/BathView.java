@@ -3,6 +3,8 @@ package com.gtie.forge;
 import static com.cleanroommc.modularui.drawable.GuiDraw.drawRect;
 import static com.gtie.forge.Scada.*;
 
+import java.util.function.IntSupplier;
+
 import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
@@ -20,7 +22,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class BathView extends Widget<BathView> {
 
-    private final BathQuote quote;
+    private BathQuote quote;
     private final BathUI.Sync sync;
     private boolean submitted;
 
@@ -51,24 +53,50 @@ final class BathView extends Widget<BathView> {
         if (q == null) return;
         panel.child(
             new Widget<>().pos(8, 24)
-                .size(292, 31)
+                .size(292, 28)
                 .tooltipDynamic(t -> {
                     t.addLine(IKey.str(name(q.input)));
                     t.addLine(IKey.str(name(q.output)));
                     t.addLine(IKey.str(q.stock.getLocalizedName()));
                 }));
-        if (q.canSplit()) panel.child(
-            button(() -> fit(tr("allow", q.available()), 246), () -> !sync.partial(), () -> true, () -> sync.send(true))
-                .pos(42, 163)
-                .size(258, 20)
-                .setEnabledIf(w -> !sync.partial()));
+        view.quantity(panel, 105, 22, "-", () -> view.quote.requested - 1);
+        int x = 131;
+        for (int count : new int[] { 1, 8, 16, 32 }) {
+            view.quantity(panel, x, 22, Integer.toString(count), () -> count);
+            x += 26;
+        }
+        view.quantity(panel, 235, 39, fit(tr("all"), 35), () -> q.input.stackSize);
+        view.quantity(panel, 278, 22, "+", () -> view.quote.requested + 1);
+        panel.child(
+            button(
+                () -> fit(tr("allow", view.quote.available()), 246),
+                () -> !view.submitted && !sync.partial() && view.quote.canSplit(),
+                () -> true,
+                () -> sync.send(view.quote.requested, true)).pos(42, 163)
+                    .size(258, 20)
+                    .setEnabledIf(w -> !sync.partial() && view.quote.canSplit()));
         panel.child(
             button(
                 view::action,
-                () -> !view.submitted && q.dispatch(sync.partial()) > 0,
+                () -> !view.submitted && view.quote.dispatch(sync.partial()) > 0,
                 () -> true,
-                () -> view.submitted = sync.send(false)).pos(42, 189)
+                () -> view.submitted = sync.send(view.quote.requested, false)).pos(42, 189)
                     .size(258, 22));
+    }
+
+    private void quantity(ModularPanel panel, int x, int width, String label, IntSupplier target) {
+        panel.child(
+            button(
+                () -> label,
+                () -> !submitted && !sync.partial()
+                    && target.getAsInt() != quote.requested
+                    && BathQuote.validCount(target.getAsInt(), quote.input.stackSize),
+                () -> false,
+                () -> {
+                    quote = quote.select(target.getAsInt());
+                    return true;
+                }).pos(x, 54)
+                    .size(width, 20));
     }
 
     private String action() {
@@ -97,33 +125,35 @@ final class BathView extends Widget<BathView> {
         text("→", 149, 27, ACTION);
         alignRight(fit(name(q.output), 135), 300, 27, TEXT);
         text(fit(q.stock.getLocalizedName(), 118), 8, 43, INCOMING);
-        alignRight(q.input.stackSize + " × " + q.perItem + " mB = " + q.required() + " mB", 300, 43, MUTED);
+        alignRight(q.requested + " × " + q.perItem + " mB = " + q.required() + " mB", 300, 43, MUTED);
 
-        drawRect(8, 58, 171, 66, SURFACE);
-        stock("held", q.inBath, 65, GOOD);
-        stock("tank", q.stock.amount, 81, INCOMING);
+        text(fit(tr("batch"), 52), 8, 60, TEXT);
+        alignRight(q.requested + " / " + q.input.stackSize, 99, 60, ACTION);
+        drawRect(8, 78, 171, 51, SURFACE);
+        stock("held", q.inBath, 82, GOOD);
+        stock("tank", q.stock.amount, 95, INCOMING);
         int held = Math.min(q.inBath, q.required()) * 158 / q.required();
         int covered = (q.required() - q.shortage()) * 158 / q.required();
-        drawRect(14, 100, 158, 5, RULE);
-        if (held > 0) drawRect(14, 100, held, 5, GOOD);
-        if (covered > held) drawRect(14 + held, 100, covered - held, 5, INCOMING);
-        stock("missing", q.shortage(), 110, q.shortage() == 0 ? GOOD : WARN);
+        drawRect(14, 108, 158, 4, RULE);
+        if (held > 0) drawRect(14, 108, held, 4, GOOD);
+        if (covered > held) drawRect(14 + held, 108, covered - held, 4, INCOMING);
+        stock("missing", q.shortage(), 116, q.shortage() == 0 ? GOOD : WARN);
 
-        int count = sync.partial() ? q.available() : q.input.stackSize;
-        drawRect(185, 58, 115, 66, SURFACE);
-        text(fit(tr("draw"), 103), 191, 65, MUTED);
-        alignRight(q.draw(count) + " mB", 294, 79, q.shortage() > 0 && !sync.partial() ? WARN : TEXT);
-        text(fit(tr("batch"), 103), 191, 96, MUTED);
-        alignRight(count + " × " + q.perItem + " mB", 294, 110, TEXT);
+        int count = sync.partial() ? q.available() : q.requested;
+        drawRect(185, 78, 115, 51, SURFACE);
+        text(fit(tr("draw"), 103), 191, 82, MUTED);
+        alignRight(q.draw(count) + " mB", 294, 93, q.shortage() > 0 && !sync.partial() ? WARN : TEXT);
+        text(fit(tr("remain"), 103), 191, 105, MUTED);
+        alignRight(Integer.toString(q.input.stackSize - count), 294, 116, TEXT);
         text(
-            fit(tr("balance", q.available(), q.input.stackSize, q.shortage()), 292),
+            fit(tr("balance", q.available(), q.requested, q.shortage()), 292),
             8,
-            131,
-            q.available() == q.input.stackSize ? GOOD : WARN);
+            134,
+            q.available() == q.requested ? GOOD : WARN);
         boolean blocked = !sync.partial() && q.toRemove() > 0;
         String status = blocked ? tr("free", q.produced, q.capacity, q.toRemove())
             : tr("output", q.produced, count, q.capacity);
-        text(fit(status, 292), 8, 146, blocked ? WARN : MUTED);
+        text(fit(status, 292), 8, 148, blocked ? WARN : MUTED);
         if (sync.partial()) text(fit(tr("allowed", q.input.stackSize - count), 258), 42, 169, GOOD);
         else if (!q.canSplit()) text(fit(tr("full"), 258), 42, 169, TEXT);
     }

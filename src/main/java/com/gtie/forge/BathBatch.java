@@ -169,6 +169,10 @@ final class BathBatch {
     }
 
     BathQuote preview() {
+        return preview(0);
+    }
+
+    private BathQuote preview(int requested) {
         if (!valid(owner) || tank.isOutputFluid() || tank.allowOverflow() || !idleBath()) return null;
         ItemStack input = chest.getStackInSlot(0);
         FluidStack stored = tank.getDrainableStack();
@@ -230,6 +234,10 @@ final class BathBatch {
             held == null ? 0 : held.amount,
             prior == null ? 0 : prior.stackSize,
             capacity);
+        if (requested != 0) {
+            quote = quote.select(requested);
+            if (quote == null) return null;
+        }
         int draw = quote.draw(quote.available());
         if (draw > 0 && (!quote.fluid(draw)
             .isFluidStackIdentical(source.drain(UP, draw, false))
@@ -239,7 +247,7 @@ final class BathBatch {
 
     int confirm(BathQuote shown, boolean partial) {
         try {
-            if (shown == null || shown.dispatch(partial) == 0 || !shown.same(preview())) return 0;
+            if (shown == null || shown.dispatch(partial) == 0 || !shown.same(preview(shown.requested))) return 0;
             int count = shown.dispatch(partial);
             return transfer(shown, count) ? count : 0;
         } catch (RuntimeException unavailable) {

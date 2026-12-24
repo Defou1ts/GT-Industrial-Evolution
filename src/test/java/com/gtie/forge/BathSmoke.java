@@ -132,19 +132,41 @@ final class BathSmoke {
             require(BathQuote.read(buf, player.dimension) == null, "trailing bytes");
             require(!BathUI.INSTANCE.canInteractWith(player, BathUI.INSTANCE.readGuiData(player, buf)), "forged open");
             BathUI.Sync sync = new BathUI.Sync(display);
-            require(!sync.request(1) && !sync.request(3), "partial must be explicit");
+            require(!sync.request(1, quote.requested) && !sync.request(3, quote.requested), "partial must be explicit");
             buf.clear();
-            buf.writeLong(72);
+            buf.writeLong(72)
+                .writeByte(quote.requested);
             sync.readOnServer(2, buf);
             require(!sync.partial(), "stale revision");
             buf.clear();
+            buf.writeLong(71);
+            sync.readOnServer(2, buf);
+            require(!sync.partial(), "missing quantity");
+            buf.clear();
             buf.writeLong(71)
+                .writeByte(quote.requested)
                 .writeByte(1);
             sync.readOnServer(2, buf);
-            require(!sync.partial(), "bad size");
+            require(!sync.partial(), "trailing bytes");
+            for (int invalid : new int[] { 0, quote.input.stackSize + 1, 255 }) {
+                buf.clear();
+                buf.writeLong(71)
+                    .writeByte(invalid);
+                sync.readOnServer(2, buf);
+                require(!sync.partial(), "invalid quantity");
+            }
+            int count = quote.requested;
+            buf.clear();
+            buf.writeLong(71)
+                .writeByte(count);
+            sync.readOnServer(2, buf);
             require(
-                sync.request(2) && sync.partial() && !sync.request(2) && sync.request(3) && !sync.request(3),
-                "one confirmation");
+                sync.partial() && !sync.request(2, count)
+                    && !sync.request(1, 1)
+                    && !sync.request(3, count - 1)
+                    && sync.request(3, count)
+                    && !sync.request(3, count),
+                "one confirmation for the armed quantity");
         } finally {
             buf.release();
         }
@@ -360,7 +382,57 @@ final class BathSmoke {
                 + "+"
                 + paid
                 + " EU");
+        bulk();
         return true;
+    }
+
+    private void bulk() {
+        require(machine.setStoredEU(0), "stop before bulk");
+        chest.setInventorySlotContents(3, machine.decrStackSize(bath.getOutputSlot(), 64));
+        chest.setInventorySlotContents(0, coal(64));
+        require(source.fill(ForgeDirection.WEST, Materials.Water.getFluid(1125), true) == 1125, "bulk water");
+        BathBatch offer = batch();
+        BathQuote all = offer.preview();
+        require(all != null && all.requested == 64 && all.select(0) == null && all.select(65) == null, "whole supply");
+        controls(offer, all);
+        BathQuote lot = all.select(16);
+        require(
+            lot != null && lot.required() == 2000
+                && lot.shortage() == 750
+                && lot.dispatch(true) == 10
+                && lot.select(64)
+                    .same(all)
+                && !lot.same(all)
+                && all.required() == 8000
+                && offer.confirm(lot, false) == 0,
+            "wait for 16 of 64");
+        BathUI.Sync smaller = new BathUI.Sync(new BathUI.Display(player, batch(), all, 19));
+        require(
+            smaller.request(2, 16) && !smaller.request(3, 64) && smaller.request(3, 16),
+            "same ten available, different request");
+        balance(64, 1250, 0);
+        BathBatch stale = batch();
+        require(
+            source.fill(ForgeDirection.WEST, Materials.Water.getFluid(750), true) == 750
+                && stale.confirm(lot, true) == 0,
+            "invalidated exception");
+        BathBatch changed = batch();
+        BathQuote selected = changed.preview()
+            .select(16);
+        chest.setInventorySlotContents(0, coal(63));
+        require(changed.confirm(selected, false) == 0, "source still sufficient but changed");
+        balance(63, 2000, 0);
+        chest.setInventorySlotContents(0, coal(64));
+        BathBatch denied = batch();
+        machine.setOwnerUuid(UUID.randomUUID());
+        require(denied.confirm(selected, false) == 0, "bulk ownership revoked");
+        machine.setOwnerUuid(player.getUniqueID());
+        balance(64, 2000, 0);
+        BathBatch fresh = batch();
+        require(fresh.confirm(selected, false) == 16 && fresh.confirm(selected, false) == 0, "one selection");
+        balance(48, 0, 16);
+        require(ItemStack.areItemStacksEqual(chest.getStackInSlot(3), product(64)), "previous products retained");
+        System.out.println("GTIE PASS: F1d 16 of 64, 10 waiting, changed quantity, rights, water and replay");
     }
 
     boolean tick() {

@@ -3,7 +3,6 @@ package com.gtie.forge;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -130,7 +129,8 @@ final class BathUI implements UIFactory<GuiData> {
     static final class Sync extends SyncHandler<Sync> {
 
         private static final int FULL = 1, ALLOW_PARTIAL = 2, PARTIAL = 3;
-        private final AtomicInteger action = new AtomicInteger();
+        private volatile int action;
+        private BathQuote selected;
         private final Display display;
         private boolean processed;
 
@@ -139,45 +139,54 @@ final class BathUI implements UIFactory<GuiData> {
             allowC2S();
         }
 
-        boolean request(int id) {
-            BathQuote quote = display.quote;
-            if (quote == null) return false;
-            if (id == FULL && quote.dispatch(false) > 0) return action.compareAndSet(0, FULL);
-            if (!quote.canSplit()) return false;
-            if (id == ALLOW_PARTIAL) return action.compareAndSet(0, ALLOW_PARTIAL);
-            return id == PARTIAL && action.compareAndSet(ALLOW_PARTIAL, PARTIAL);
+        // Publish a single immutable selection to the server tick. An exception can only
+        // authorize the very same requested quantity, even if two quantities yield the same partial lot.
+        synchronized boolean request(int id, int count) {
+            if (action == ALLOW_PARTIAL) {
+                if (id != PARTIAL || count != selected.requested) return false;
+            } else {
+                if (action != 0 || display.quote == null || (id != FULL && id != ALLOW_PARTIAL)) return false;
+                BathQuote quote = display.quote.select(count);
+                if (quote == null || (id == FULL ? quote.dispatch(false) == 0 : !quote.canSplit())) return false;
+                selected = quote;
+            }
+            action = id;
+            return true;
         }
 
         @Override
         public void readOnServer(int id, PacketBuffer buf) {
-            if (display.batch != null && buf.readableBytes() == 8 && buf.readLong() == display.revision) request(id);
+            if (display.batch != null && buf.readableBytes() == 9 && buf.readLong() == display.revision)
+                request(id, buf.readUnsignedByte());
         }
 
         @Override
         public void detectAndSendChanges(boolean init) {
-            int current = action.get();
+            int current = action;
             EntityPlayer player = display.getPlayer();
             if (processed || (current != FULL && current != PARTIAL)
                 || player != getSyncManager().getPlayer()
                 || player.openContainer != getSyncManager().getContainer()) return;
             processed = true;
-            int count = INSTANCE.canInteractWith(player, display)
-                ? display.batch.confirm(display.quote, current == PARTIAL)
+            int count = INSTANCE.canInteractWith(player, display) ? display.batch.confirm(selected, current == PARTIAL)
                 : 0;
             if (count == 0) ServerInteractionItem.tell(player, "gtie.bath.stale");
             else ServerInteractionItem
-                .tell(player, "gtie.bath.result", count, display.quote.input.stackSize, display.quote.draw(count));
+                .tell(player, "gtie.bath.result", count, selected.requested, selected.draw(count));
         }
 
         boolean partial() {
-            return action.get() == ALLOW_PARTIAL || action.get() == PARTIAL;
+            return action == ALLOW_PARTIAL || action == PARTIAL;
         }
 
         @SideOnly(Side.CLIENT)
-        boolean send(boolean allow) {
+        boolean send(int count, boolean allow) {
             int id = allow ? ALLOW_PARTIAL : partial() ? PARTIAL : FULL;
-            if (!request(id)) return false;
-            syncToServer(id, buf -> buf.writeLong(display.revision));
+            if (!request(id, count)) return false;
+            syncToServer(
+                id,
+                buf -> buf.writeLong(display.revision)
+                    .writeByte(count));
             return true;
         }
 

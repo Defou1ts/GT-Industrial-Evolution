@@ -141,6 +141,8 @@ public final class ControllerRegistrationTest {
             "gtie.bath.missing",
             "gtie.bath.draw",
             "gtie.bath.batch",
+            "gtie.bath.all",
+            "gtie.bath.remain",
             "gtie.bath.title",
             "gtie.bath.balance",
             "gtie.bath.output",

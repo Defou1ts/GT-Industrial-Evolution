@@ -12,6 +12,16 @@ import io.netty.buffer.Unpooled;
 public final class BathQuoteTest {
 
     @Test
+    public void selectionNeverExtendsOrClampsTheSourceStack() {
+        for (int stock = 0; stock <= 65; stock++) {
+            for (int count = -1; count <= 65; count++) {
+                assertEquals(stock <= 64 && count >= 1 && count <= stock, BathQuote.validCount(count, stock));
+            }
+        }
+        assertEquals(false, BathQuote.validCount(255, 64));
+    }
+
+    @Test
     public void completeByDefaultAndPartialOnlyForTheReviewedShortage() {
         assertEquals(0, BathQuote.operations(16, 1250, 125, 64, false));
         assertEquals(10, BathQuote.operations(16, 1250, 125, 64, true));

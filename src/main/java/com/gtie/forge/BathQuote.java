@@ -10,17 +10,23 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 
-/** Slot one specifies an exact, one-input / one-output lot. No hold or debit until confirmation. */
+/** The full first slot is the snapshot. Only the requested portion is priced. No hold or debit until confirmation. */
 final class BathQuote {
 
     final Pos tank;
     final ItemStack input, output;
     // One verified fluid identity. stock.amount belongs to the Super Tank alone (zero if empty).
     final FluidStack stock;
-    final int perItem, inBath, produced, capacity;
+    final int perItem, inBath, produced, capacity, requested;
 
     BathQuote(Pos tank, ItemStack input, ItemStack output, FluidStack stock, int perItem, int inBath, int produced,
         int capacity) {
+        this(tank, input, output, stock, perItem, inBath, produced, capacity, input.stackSize);
+    }
+
+    private BathQuote(Pos tank, ItemStack input, ItemStack output, FluidStack stock, int perItem, int inBath,
+        int produced, int capacity, int requested) {
+        this.requested = requested;
         this.tank = tank;
         this.input = input.copy();
         this.output = output.copy();
@@ -31,16 +37,26 @@ final class BathQuote {
         this.capacity = capacity;
     }
 
+    BathQuote select(int count) {
+        if (!validCount(count, input.stackSize)) return null;
+        return count == requested ? this
+            : new BathQuote(tank, input, output, stock, perItem, inBath, produced, capacity, count);
+    }
+
+    static boolean validCount(int count, int held) {
+        return count > 0 && count <= held && held <= 64;
+    }
+
     int required() {
-        return input.stackSize * perItem;
+        return requested * perItem;
     }
 
     int toRemove() {
-        return Math.max(0, produced + input.stackSize - capacity);
+        return Math.max(0, produced + requested - capacity);
     }
 
     int available() {
-        return supported(input.stackSize, (long) stock.amount + inBath, perItem, capacity - produced);
+        return supported(requested, (long) stock.amount + inBath, perItem, capacity - produced);
     }
 
     int draw(int count) {
@@ -52,7 +68,7 @@ final class BathQuote {
     }
 
     int shortage() {
-        return Math.max(0, draw(input.stackSize) - stock.amount);
+        return Math.max(0, draw(requested) - stock.amount);
     }
 
     FluidStack fluid(int amount) {
@@ -60,11 +76,11 @@ final class BathQuote {
     }
 
     boolean canSplit() {
-        return available() > 0 && available() < input.stackSize;
+        return available() > 0 && available() < requested;
     }
 
     int dispatch(boolean partial) {
-        return operations(input.stackSize, (long) stock.amount + inBath, perItem, capacity - produced, partial);
+        return operations(requested, (long) stock.amount + inBath, perItem, capacity - produced, partial);
     }
 
     private static int supported(int requested, long amount, int cost, int room) {
@@ -85,6 +101,7 @@ final class BathQuote {
 
     boolean same(BathQuote other) {
         return other != null && tank.equals(other.tank)
+            && requested == other.requested
             && perItem == other.perItem
             && inBath == other.inBath
             && produced == other.produced
@@ -94,6 +111,7 @@ final class BathQuote {
             && ItemStack.areItemStacksEqual(output, other.output);
     }
 
+    // Opening data always describes the full slot. The client sends only the chosen count with its revision.
     void write(PacketBuffer buf) {
         byte[] name = stock.getFluid()
             .getName()
@@ -128,6 +146,7 @@ final class BathQuote {
                 || held > 32000
                 || (held == 0 && amount == 0)
                 || input == null
+                || input.stackSize > input.getMaxStackSize()
                 || output == null
                 || output.stackSize != 1
                 || capacity < input.stackSize
