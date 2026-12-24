@@ -42,6 +42,7 @@ final class PatternView extends Widget<PatternView> {
     private final PatternUI.Display display;
     private final PatternUI.Sync sync;
     private final PatternChoice candidate;
+    private final PatternReceiptView receipt;
     private boolean requested;
     private Source source = Source.ITEMS;
     private PatternPage page;
@@ -52,6 +53,7 @@ final class PatternView extends Widget<PatternView> {
 
     private PatternView(PatternUI.Display display, PatternUI.Sync sync) {
         this.sync = sync;
+        receipt = new PatternReceiptView(display.receipt);
         int age = display.getPlayer().ticksExisted - pickedAt;
         if (owner.get() != display.getPlayer() || age < 0 || age > 1200) staged = null;
         candidate = staged;
@@ -93,6 +95,7 @@ final class PatternView extends Widget<PatternView> {
         if (view.page == null) return;
         PatternComparison compare = view.comparison;
         compare.populate(panel);
+        view.receipt.populate(panel, () -> !view.sent && !view.requested && view.main());
         boolean discovery = view.page.canFindPlates();
         if (discovery) {
             boolean both = view.pairedGoalsAvailable();
@@ -103,7 +106,7 @@ final class PatternView extends Widget<PatternView> {
                     () -> !view.ready() && display.watch != WatchMode.NEW,
                     () -> view.review(Source.INGOTS)).pos(both ? 8 : 82, 2)
                         .size(80, 18)
-                        .setEnabledIf(w -> !compare.open() && !view.requested));
+                        .setEnabledIf(w -> view.main() && !view.requested));
             panel.child(
                 button(
                     () -> fit(tr(both ? "targets_a" : "targets"), 50),
@@ -111,7 +114,7 @@ final class PatternView extends Widget<PatternView> {
                     () -> false,
                     () -> view.review(Source.TARGETS)).pos(both ? 92 : 166, 2)
                         .size(57, 18)
-                        .setEnabledIf(w -> !compare.open() && !view.requested));
+                        .setEnabledIf(w -> view.main() && !view.requested));
             if (both) panel.child(
                 button(
                     () -> fit(tr("targets_ab"), 62),
@@ -119,7 +122,7 @@ final class PatternView extends Widget<PatternView> {
                     () -> false,
                     () -> view.review(Source.PAIRED_TARGETS)).pos(153, 2)
                         .size(70, 18)
-                        .setEnabledIf(w -> !compare.open() && !view.requested));
+                        .setEnabledIf(w -> view.main() && !view.requested));
         }
         if (display.watch.active()) panel.child(
             button(
@@ -128,7 +131,7 @@ final class PatternView extends Widget<PatternView> {
                 () -> display.watch == WatchMode.NEW && !view.ready(),
                 () -> view.review(Source.WATCHED)).pos(198, 177)
                     .size(102, 18)
-                    .setEnabledIf(w -> !compare.open() && !view.requested));
+                    .setEnabledIf(w -> view.main() && !view.requested));
         if (display.watch != WatchMode.HIDDEN) panel.child(
             button(
                 () -> fit(
@@ -141,9 +144,7 @@ final class PatternView extends Widget<PatternView> {
                 () -> view.sent = sync.toggleWatch()).pos(151, 2)
                     .size(124, 18)
                     .setEnabledIf(
-                        w -> !compare.open() && view.only < 0
-                            && view.source == Source.INGOTS
-                            && sync.result() != null));
+                        w -> view.main() && view.only < 0 && view.source == Source.INGOTS && sync.result() != null));
         if (view.candidate != null)
             panel.child(button(() -> "NEI → A", () -> !view.sent && !view.requested, () -> false, () -> {
                 view.requested = true;
@@ -152,7 +153,7 @@ final class PatternView extends Widget<PatternView> {
                 return true;
             }).pos(discovery ? 227 : 180, 2)
                 .size(discovery ? 50 : 59, 18)
-                .setEnabledIf(w -> !compare.open() && !view.requested));
+                .setEnabledIf(w -> view.main() && !view.requested));
         for (int i = 0; i < 3; i++) {
             int index = i;
             panel.child(
@@ -176,7 +177,7 @@ final class PatternView extends Widget<PatternView> {
                         t.addLine(IKey.str(view.status(row)));
                     })
                     .tooltipAutoUpdate(true)
-                    .setEnabledIf(w -> !compare.open() && view.only < 0));
+                    .setEnabledIf(w -> view.main() && view.only < 0));
             panel.child(button(() -> fit(tr("only"), 86), () -> view.canPick(index), () -> false, () -> {
                 view.only = index;
                 return true;
@@ -232,21 +233,25 @@ final class PatternView extends Widget<PatternView> {
                 return true;
             }).pos(42, 198)
                 .size(82, 21)
-                .setEnabledIf(w -> !compare.open() && !view.requested));
+                .setEnabledIf(w -> view.main() && !view.requested));
         int width = choice ? 170 : 292;
         panel.child(
             button(
                 () -> fit(view.ready() ? tr("confirm", view.only < 0 ? view.page.count() : 1) : tr("none"), width - 8),
-                () -> !compare.open() && !view.sent && view.ready(),
+                () -> view.main() && !view.sent && view.ready(),
                 () -> true,
                 () -> view.sent = sync.confirm(view.page.second != null, view.only, view.atB)).pos(300 - width, 198)
                     .size(width, 21)
-                    .setEnabledIf(w -> !compare.open()));
+                    .setEnabledIf(w -> view.main()));
+    }
+
+    private boolean main() {
+        return !comparison.open() && !receipt.open();
     }
 
     private boolean canPick(int index) {
         return only < 0 && !sent
-            && !comparison.open()
+            && main()
             && source.singleSitePlates()
             && page == sync.result()
             && page.only(index) != null;
@@ -254,14 +259,14 @@ final class PatternView extends Widget<PatternView> {
 
     private boolean canPlace(int index, boolean second) {
         return only < 0 && !sent
-            && !comparison.open()
+            && main()
             && source == Source.PAIRED_TARGETS
             && page == sync.result()
             && page.atSite(index, second) != null;
     }
 
     private boolean comparable(int index) {
-        return !sent && !comparison.open()
+        return !sent && main()
             && only < 0
             && (!requested || page == sync.result())
             && page.rows[index].variants != null;
@@ -334,6 +339,10 @@ final class PatternView extends Widget<PatternView> {
         drawRect(0, 0, 308, 226, CANVAS);
         if (page == null) {
             text(fit(tr("stale"), 265), 8, 8, WARN);
+            return;
+        }
+        if (receipt.open()) {
+            receipt.draw();
             return;
         }
         if (comparison.open()) {
@@ -491,15 +500,16 @@ final class PatternView extends Widget<PatternView> {
             text(fit(tr("isolated"), 286), 10, 181, MUTED);
             return;
         }
+        int left = display.receipt == null ? 8 : 66;
         if (display.watch.active()) {
             text(
-                fit(tr(display.watch == WatchMode.NEW ? "watch_found" : "watch_quiet"), 185),
-                8,
+                fit(tr(display.watch == WatchMode.NEW ? "watch_found" : "watch_quiet"), 193 - left),
+                left,
                 182,
                 display.watch == WatchMode.NEW ? INCOMING : MUTED);
             return;
         }
         boolean mixed = page.second != null && page.wiremill != page.secondWiremill;
-        text(fit(tr(comparisonHelp(mixed ? "mixed" : "help")), 292), 8, 181, MUTED);
+        text(fit(tr(comparisonHelp(mixed ? "mixed" : "help")), 300 - left), left, 181, MUTED);
     }
 }

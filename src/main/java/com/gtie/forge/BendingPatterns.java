@@ -62,6 +62,7 @@ final class BendingPatterns implements PatternUI.Offer {
     private final IInventory patterns, storage;
     private final ItemStack blank;
     private boolean spent;
+    private String installationWarning;
     private StockTargets reviewedTargets;
     private PlateWatch watch;
     private PatternPage unseen;
@@ -462,6 +463,42 @@ final class BendingPatterns implements PatternUI.Offer {
     }
 
     @Override
+    public String installationWarning() {
+        return installationWarning;
+    }
+
+    @Override
+    public PatternReceipt receipt() {
+        if (!valid(actor)) return null;
+        PatternReceipt receipt = PatternReceipt.last(actor);
+        if (receipt == null || !pos.equals(receipt.first)) return null;
+        // Read only the already bound, permitted sites. Saved coordinates never select a world lookup.
+        for (PatternReceipt.Line line : receipt.lines) {
+            BendingPatterns site = line.second() ? partner : this;
+            try {
+                if (site == null || line.second() && !site.pos.equals(receipt.second) || !site.valid(actor)) continue;
+                ItemStack stack = site.patterns.getStackInSlot(line.location % 36);
+                if (stack == null) line.now = PatternReceipt.Slot.EMPTY;
+                else if (stack.stackSize == 1 && AEApi.instance()
+                    .definitions()
+                    .items()
+                    .encodedPattern()
+                    .isSameAs(stack)) {
+                        ICraftingPatternDetails details = site.decode(stack);
+                        if (details != null) line.now = !details.isCraftable() && !details.canSubstitute()
+                            && !details.canBeSubstitute()
+                            && exact(details.getCondensedAEInputs(), line.input)
+                            && exact(details.getCondensedAEOutputs(), line.output) ? PatternReceipt.Slot.MATCH
+                                : PatternReceipt.Slot.DIFFERENT;
+                    }
+            } catch (RuntimeException unavailable) {
+                // Unknown is distinct from an empty slot. The original receipt remains historical.
+            }
+        }
+        return receipt;
+    }
+
+    @Override
     public int confirm(PatternPage shown, PatternChoice choice, Source source, int only, boolean atB) {
         int done = 0;
         try {
@@ -472,6 +509,12 @@ final class BendingPatterns implements PatternUI.Offer {
             // Clients select a reviewed row and site, never an inventory slot or stack.
             Row single = only < 0 ? null : source.selection(fresh, only, atB);
             if (only >= 0 && single == null) return 0;
+            NBTTagCompound record = PatternReceipt.plan(fresh, single, atB)
+                .begin(actor);
+            if (record == null) {
+                installationWarning = "gtie.pattern.history_error";
+                return 0;
+            }
             int left = shown.blanks, right = shown.secondBlanks;
             for (int i = 0; i < shown.rows.length; i++) {
                 if (only >= 0 && only != i) continue;
@@ -492,12 +535,20 @@ final class BendingPatterns implements PatternUI.Offer {
                 boolean useB = single == null ? shown.toSecond(i) : atB;
                 BendingPatterns site = useB ? partner : this;
                 site.iface.markDirty();
+                installationWarning = "gtie.pattern.uncertain";
+                PatternReceipt.progress(record, done, true);
                 PatternExchange.Result result = PatternExchange
                     .install(site.storage, site.patterns, row.slot, site.blank, useB ? right : left, encoded);
-                if (result == PatternExchange.Result.REJECTED) break;
+                if (result == PatternExchange.Result.UNCERTAIN) break;
+                installationWarning = null;
+                if (result == PatternExchange.Result.REJECTED) {
+                    PatternReceipt.progress(record, done, false);
+                    break;
+                }
                 if (useB) right--;
                 else left--;
                 done++;
+                PatternReceipt.progress(record, done, false);
                 if (result == PatternExchange.Result.INSTALLED_BEFORE_INTERRUPT) break;
             }
         } catch (RuntimeException unavailable) {

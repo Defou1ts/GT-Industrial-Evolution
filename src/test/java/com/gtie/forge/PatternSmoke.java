@@ -561,9 +561,76 @@ final class PatternSmoke {
                     plate(Materials.Aluminium))
                 && goals.same(StockTargets.read(player)),
             "only one B debit and native B5 output");
+        exerciseReceipt(b, other, previous);
         patterns.setInventorySlotContents(7, previous);
         original.save(player);
         System.out.println("GTIE PASS: P1l choose B5 over A8, changed B slot, denied, forged, one local blank, replay");
+    }
+
+    private void exerciseReceipt(BaseMetaTileEntity b, IInventory other, ItemStack previous) {
+        PatternUI.Offer open = goalPair();
+        PatternReceipt receipt = open.receipt();
+        require(
+            receipt != null && receipt.paid == 1
+                && !receipt.uncertain
+                && receipt.lines.length == 1
+                && receipt.lines[0].location == 40
+                && receipt.lines[0].now == PatternReceipt.Slot.MATCH
+                && ItemStack.areItemStacksEqual(receipt.lines[0].output, plate(Materials.Aluminium)),
+            "last approved B5");
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            receipt.write(buf);
+            int length = buf.readableBytes();
+            PatternReceipt copy = PatternReceipt.read(buf, pos);
+            require(
+                copy != null && copy.second.equals(receipt.second)
+                    && copy.lines[0].location == 40
+                    && copy.lines[0].now == PatternReceipt.Slot.MATCH
+                    && !buf.isReadable(),
+                "receipt packet");
+            for (int n = 0; n < length; n++) {
+                buf.setIndex(0, n);
+                require(PatternReceipt.read(buf, pos) == null, "partial receipt");
+            }
+            for (int[] change : new int[][] { { 0, 4 }, { 1, 2 }, { 2, 1 }, { 3, 2 }, { 16, 72 }, { 17, 4 },
+                { 18, 65 } }) {
+                buf.clear();
+                receipt.write(buf);
+                buf.setByte(change[0], change[1]);
+                require(PatternReceipt.read(buf, pos) == null, "invalid receipt");
+            }
+        } finally {
+            buf.release();
+        }
+        b.setOwnerUuid(java.util.UUID.randomUUID());
+        require(open.receipt().lines[0].now == PatternReceipt.Slot.UNKNOWN, "no reading from revoked B");
+        b.setOwnerUuid(player.getUniqueID());
+        player.capabilities.allowEdit = false;
+        require(open.receipt() == null, "no history on unauthorized opening");
+        player.capabilities.allowEdit = true;
+
+        ItemStack encoded = other.decrStackSize(4, 1);
+        require(open.receipt().lines[0].now == PatternReceipt.Slot.EMPTY, "paid but removed");
+        other.setInventorySlotContents(4, previous);
+        require(open.receipt().lines[0].now == PatternReceipt.Slot.DIFFERENT, "different recipe");
+        other.setInventorySlotContents(4, encoded);
+        NBTTagCompound tags = player.getEntityData()
+            .getCompoundTag("PlayerPersisted");
+        NBTTagCompound data = tags.getCompoundTag(PatternReceipt.KEY);
+        NBTTagCompound future = (NBTTagCompound) data.copy();
+        future.setInteger("version", 2);
+        tags.setTag(PatternReceipt.KEY, future);
+        require(
+            open.receipt() == null && receipt.begin(player) == null
+                && future.equals(tags.getCompoundTag(PatternReceipt.KEY)),
+            "preserve future history");
+        tags.setTag(PatternReceipt.KEY, data);
+        require(
+            open.receipt().paid == 1 && open.receipt().lines[0].now == PatternReceipt.Slot.MATCH,
+            "no replay on inspection");
+        System.out
+            .println("GTIE PASS: P1m B5 receipt, lost rights, removed, changed, restored, packets and future NBT");
     }
 
     private void exercisePlates() {
@@ -1136,6 +1203,24 @@ final class PatternSmoke {
             "occupied slot");
         interrupted(false);
         interrupted(true);
+        InventoryBasic supply = new InventoryBasic("supply", false, 1);
+        supply.setInventorySlotContents(0, blank.copy());
+        InventoryBasic uncertain = new InventoryBasic("destination", false, 1) {
+
+            @Override
+            public void setInventorySlotContents(int slot, ItemStack stack) {
+                super.setInventorySlotContents(
+                    slot,
+                    patterns.getStackInSlot(1)
+                        .copy());
+                throw new IllegalStateException("unexpected post-write change");
+            }
+        };
+        require(
+            PatternExchange.install(supply, uncertain, 0, blank, 1, installed) == PatternExchange.Result.UNCERTAIN
+                && supply.getStackInSlot(0) == null
+                && ItemStack.areItemStacksEqual(uncertain.getStackInSlot(0), patterns.getStackInSlot(1)),
+            "no speculative refund or overwrite");
     }
 
     private void checkWindow(PatternUI.Offer offer, PatternPage page, TileInterface site, int blanks) {

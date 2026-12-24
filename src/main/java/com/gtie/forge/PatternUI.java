@@ -31,6 +31,7 @@ import io.netty.buffer.Unpooled;
  */
 final class PatternUI implements UIFactory<GuiData> {
 
+    private static final int HAS_RECEIPT = 128;
     static final PatternUI INSTANCE = new PatternUI();
     private final Map<EntityPlayerMP, Offer> pending = new HashMap<>();
 
@@ -73,6 +74,10 @@ final class PatternUI implements UIFactory<GuiData> {
 
         PatternPage pairedPreview();
 
+        PatternReceipt receipt();
+
+        String installationWarning();
+
         WatchMode watchMode(PatternPage primary);
 
         boolean toggleWatch(PatternPage shown);
@@ -105,6 +110,7 @@ final class PatternUI implements UIFactory<GuiData> {
         final Offer source;
         final PatternPage page, pair;
         final WatchMode watch;
+        final PatternReceipt receipt;
         final long revision;
 
         Display(EntityPlayer actor, Offer source, PatternPage page, long revision) {
@@ -112,13 +118,14 @@ final class PatternUI implements UIFactory<GuiData> {
         }
 
         Display(EntityPlayer actor, Offer source, PatternPage page, PatternPage pair, long revision) {
-            this(actor, source, page, pair, revision, source == null ? WatchMode.HIDDEN : source.watchMode(page));
+            this(actor, source, page, pair, revision, source == null ? WatchMode.HIDDEN : source.watchMode(page), null);
         }
 
         private Display(EntityPlayer actor, Offer source, PatternPage page, PatternPage pair, long revision,
-            WatchMode watch) {
+            WatchMode watch, PatternReceipt receipt) {
             super(actor);
             this.watch = watch;
+            this.receipt = receipt;
             this.pair = pair;
             this.source = source;
             this.page = page;
@@ -178,9 +185,11 @@ final class PatternUI implements UIFactory<GuiData> {
     public void writeGuiData(GuiData data, PacketBuffer buffer) {
         Display display = (Display) data;
         if (display.source != null && canInteractWith(display.getPlayer(), display)) {
+            PatternReceipt receipt = display.source.receipt();
             buffer.writeLong(display.revision)
-                .writeByte(display.watch.ordinal());
+                .writeByte(display.watch.ordinal() | (receipt == null ? 0 : HAS_RECEIPT));
             display.page.write(buffer);
+            if (receipt != null) receipt.write(buffer);
             if (display.pair != null) display.pair.write(buffer);
         }
     }
@@ -190,14 +199,19 @@ final class PatternUI implements UIFactory<GuiData> {
         if (!player.worldObj.isRemote || buffer == null || buffer.readableBytes() < 9)
             return new Display(player, null, null, 0);
         long revision = buffer.readLong();
-        int mode = buffer.readUnsignedByte();
+        int flags = buffer.readUnsignedByte(), mode = flags & ~HAS_RECEIPT;
         if (mode >= WatchMode.values().length) return new Display(player, null, null, 0);
         PatternPage page = PatternPage.readOne(buffer, player.dimension);
+        if (page == null || page.second != null) return new Display(player, null, null, 0);
+        PatternReceipt receipt = null;
+        if ((flags & HAS_RECEIPT) != 0) {
+            receipt = PatternReceipt.read(buffer, page.pos);
+            if (receipt == null) return new Display(player, null, null, 0);
+        }
         boolean extra = buffer.isReadable();
         PatternPage pair = extra ? PatternPage.read(buffer, player.dimension) : null;
-        if (page == null || page.second != null || extra && (!page.samePrimary(pair) || pair.second == null))
-            return new Display(player, null, null, 0);
-        return new Display(player, null, page, pair, revision, WatchMode.values()[mode]);
+        if (extra && (!page.samePrimary(pair) || pair.second == null)) return new Display(player, null, null, 0);
+        return new Display(player, null, page, pair, revision, WatchMode.values()[mode], receipt);
     }
 
     @Override
@@ -325,8 +339,12 @@ final class PatternUI implements UIFactory<GuiData> {
             int done = INSTANCE.canInteractWith(player, display)
                 ? display.source.confirm(selected, choice, source, only, atB)
                 : 0;
-            if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
-            else ServerInteractionItem.tell(player, "gtie.pattern.result", done, only < 0 ? selected.count() : 1);
+            int total = only < 0 ? selected.count() : 1;
+            String warning = display.source.installationWarning();
+            if (warning != null) ServerInteractionItem.tell(player, warning);
+            else if (done == 0) ServerInteractionItem.tell(player, "gtie.pattern.stale");
+            else ServerInteractionItem
+                .tell(player, done < total ? "gtie.pattern.partial" : "gtie.pattern.result", done, total);
         }
 
         private void review(byte[] key) {

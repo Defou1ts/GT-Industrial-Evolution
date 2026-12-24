@@ -24,6 +24,28 @@ public final class PatternPageTest {
     }
 
     @Test
+    public void malformedReceiptNeverBecomesAnInstallation() {
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("version", 1);
+        tag.setIntArray("sites", new int[] { 0, 1, 2, 3 });
+        tag.setInteger("count", 4);
+        PatternReceipt.progress(tag, 0, false);
+        assertNull(PatternReceipt.read(tag));
+        tag.setInteger("count", 1);
+        assertNull(PatternReceipt.read(tag));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int n : new int[] { 0, 4, 255 }) {
+                buf.clear();
+                buf.writeInt(n << 24);
+                assertNull(PatternReceipt.read(buf, new Pos(0, 1, 2, 3)));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void watchHistoryStaysOnTheSameGridAndInputFace() {
         NBTTagCompound saved = new NBTTagCompound();
         int[] site = { 0, 8, 70, -4, 5 };
