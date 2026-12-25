@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- S3a keeps [ME orders outside the three stock targets](docs/forge-integration.md#following-orders-after-removing-a-target) visible on the original grid. Inspect incoming and physical counts, then clear a verified receipt without moving items. Interrupted submissions stay locked even after re-adding the target. Update both sides together.
 - E1d separates actual MK I use and ticks short of power from recipe costs. E1e shows [EU received at each end](docs/forge-integration.md#measuring-mk-i-on-a-shared-mv-line) when the same supply feeds nearby and distant loads. Use the LV tool on either cable. [Checks](docs/qa.md#d00-e1d-and-e1e-shared-mv-power) · [Демо](docs/demo-ru.md#контроллер-и-станок-на-линии-mv)
 - P1q [maps existing patterns from A to free slots on B](docs/forge-integration.md#planning-a-move-between-benders) without samples, blank charges or job changes. A read-only plan explains blocked slots. [Checks](docs/qa.md#d00-p1q-bender-pattern-layout) · [Демо](docs/demo-ru.md#план-размещения-шаблонов)
 - F1e lets you [choose a lot that fits the MV bath](docs/forge-integration.md#fitting-a-lot-to-the-mv-tank) from a larger supply. The server blocks oversized orders even with partial permission. E1c adds the operating bath to the MV cable meter. [Checks](docs/qa.md#d00-f1e-and-e1c-mv-bath-capacity-and-power) · [Демо](docs/demo-ru.md#кевлар-и-питание-ванны)
