@@ -208,12 +208,93 @@ final class MeOrderSmoke implements BooleanSupplier {
                     && Arrays.equals(held, new long[] { 86, 24, 12 })
                     && Arrays.equals(incoming, new long[] { 42, 40, 0 }),
                 "reopen " + Arrays.toString(lines) + " " + Arrays.toString(incoming));
+            checkUnlisted(a, b);
             System.out
                 .println("GTIE PASS: ME orders 42/40, two IDs, stale plan, denial, replay and unresolved receipt");
             return true;
         }
         phase++;
         return false;
+    }
+
+    private StockDelivery[] deliveries(int count) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            window.write(packet);
+            require(packet.readLong() == window.revision, "receipt revision");
+            packet.skipBytes(12);
+            int goals = packet.readUnsignedByte();
+            require(goals == window.targets.rows.size(), "independent target count");
+            packet.skipBytes(1 + 40 * goals);
+            require(
+                packet.readUnsignedByte() == count && packet.readableBytes() == count * StockDelivery.BYTES,
+                "bounded receipts");
+            StockDelivery[] deliveries = new StockDelivery[count];
+            for (int i = 0; i < count; i++) {
+                deliveries[i] = StockDelivery.read(packet);
+                require(deliveries[i] != null, "receipt payload");
+            }
+            return deliveries;
+        } finally {
+            packet.release();
+        }
+    }
+
+    private void checkUnlisted(StockLedger.Entry plate, StockLedger.Entry wire) throws IOException {
+        MeStockSmoke.put(player, drive, bar[3], 4);
+        read();
+        require(held[2] == 16 && lines[2] == Line.CHECK, "stock cannot identify an interrupted submission");
+        require(window.edit(window.revision, 0, 0), "forget without cancelling");
+        StockDelivery first = deliveries(1)[0];
+        require(
+            first.state == Line.TRACKED && StockTargets.matches(first.sample, bar[1])
+                && first.held == 86
+                && first.incoming == 42
+                && first.expected == 128,
+            "plate outside targets");
+        require(!window.acknowledge(window.revision, 0), "active job protected");
+        require(window.edit(window.revision, 0, 0) && window.edit(window.revision, 0, 0), "empty goals");
+        StockLedger ledger = StockLedger.open(player);
+        // Simulate a completed, unlisted receipt and a second, unrelated storage.
+        ItemStack iron = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Iron, 1);
+        ItemStack gold = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Gold, 1);
+        ledger.accepted(ledger.reserve(iron, plate.storage, 1), "returned");
+        ledger.accepted(ledger.reserve(gold, plate.storage + 1, 1), "other");
+        MeStockSmoke.put(player, drive, iron, 1);
+        window = new StockUI.Opening(player, pos, drive, 1);
+        StockDelivery[] rows = deliveries(4);
+        require(
+            rows[1].state == Line.TRACKED && rows[1].incoming == 40
+                && rows[2].state == Line.CHECK
+                && rows[3].state == Line.FILLED
+                && rows[3].held == 1
+                && StockTargets.matches(rows[3].sample, iron),
+            "only this drive, two jobs, ambiguous intent, sufficient stock");
+        require(!window.acknowledge(window.revision, 4), "bad index");
+        deliveries(4);
+        require(!window.acknowledge(window.revision, 2), "unknown receipt");
+        deliveries(4);
+        MeStockSmoke.put(player, drive, iron, 1);
+        require(!window.acknowledge(window.revision, 3), "changed after display");
+        require(deliveries(4)[3].held == 2, "changed count visible");
+        player.capabilities.allowEdit = false;
+        require(!window.acknowledge(window.revision, 3), "access revoked before acknowledgement");
+        player.capabilities.allowEdit = true;
+        window = new StockUI.Opening(player, pos, drive, 1);
+        deliveries(4);
+        long revision = window.revision;
+        require(window.acknowledge(revision, 3) && !window.acknowledge(revision, 3), "clear exactly once");
+        deliveries(3);
+        ledger = StockLedger.open(player);
+        require(
+            ledger.find(iron) == null && ledger.find(gold) != null
+                && ledger.find(bar[3]).job.isEmpty()
+                && ledger.find(bar[1]).job.equals(plate.job)
+                && ledger.find(bar[2]).job.equals(wire.job)
+                && StockTargets.read(player).rows.isEmpty(),
+            "other receipts untouched");
+        System.out
+            .println("GTIE PASS: S3a hidden jobs, wrong grid, uncertain intent, changed stock, access, receipt replay");
     }
 
     private static void require(boolean ok, String message) {

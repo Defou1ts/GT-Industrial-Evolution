@@ -22,7 +22,7 @@ import net.minecraft.nbt.NBTTagCompound;
 /** Write-ahead receipts for one owner in one save. Never replay a receipt as a command. */
 final class StockLedger {
 
-    private static final int LIMIT = 32;
+    static final int LIMIT = 32;
     private final Path file;
     private final UUID owner;
     private byte[] previous;
@@ -93,6 +93,17 @@ final class StockLedger {
     Entry find(ItemStack item) {
         for (Entry entry : entries) if (StockTargets.matches(entry.sample, item)) return entry;
         return null;
+    }
+
+    List<Entry> unlisted(long storage, StockTargets targets) {
+        List<Entry> result = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (entry.storage != storage) continue;
+            boolean listed = false;
+            for (StockTargets.Target row : targets.rows) listed |= StockTargets.matches(entry.sample, row.sample);
+            if (!listed) result.add(entry);
+        }
+        return result;
     }
 
     boolean full() {

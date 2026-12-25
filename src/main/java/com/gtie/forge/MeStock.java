@@ -91,6 +91,11 @@ final class MeStock implements StockUI.Source {
     }
 
     @Override
+    public boolean acknowledge(StockTargets targets, int index, BooleanSupplier valid) {
+        return orders.acknowledge(targets, index, valid);
+    }
+
+    @Override
     public void discard() {
         orders.discard();
     }
@@ -103,6 +108,7 @@ final class MeStock implements StockUI.Source {
         final Object patterns;
         final Set<ICraftingCPU> idle = new HashSet<>();
         final Set<String> jobs = new HashSet<>();
+        private boolean knownJobs = true;
 
         Reading(StockUI.Snapshot view, ICraftingGrid crafting, long storage, Object patterns, Set<ICraftingCPU> cpus) {
             this.view = view;
@@ -111,11 +117,20 @@ final class MeStock implements StockUI.Source {
             this.patterns = patterns;
             for (ICraftingCPU cpu : cpus) {
                 if (available(cpu)) idle.add(cpu);
-                if (cpu instanceof CraftingCPUCluster && cpu.isBusy()) {
-                    ICraftingLink link = ((CraftingCPUCluster) cpu).getLastCraftingLink();
-                    if (link != null) jobs.add(link.getCraftingID());
-                }
+                if (!cpu.isBusy()) continue;
+                ICraftingLink link = cpu instanceof CraftingCPUCluster
+                    ? ((CraftingCPUCluster) cpu).getLastCraftingLink()
+                    : null;
+                if (link == null || link.getCraftingID() == null
+                    || link.getCraftingID()
+                        .isEmpty())
+                    knownJobs = false;
+                else jobs.add(link.getCraftingID());
             }
+        }
+
+        StockDelivery delivery(StockLedger.Entry entry, StockPlan amounts) {
+            return new StockDelivery(entry, amounts, jobs.contains(entry.job), knownJobs);
         }
 
         boolean same(Reading other) {
@@ -123,6 +138,7 @@ final class MeStock implements StockUI.Source {
                 || crafting != other.crafting
                 || patterns != other.patterns
                 || !idle.equals(other.idle)
+                || knownJobs != other.knownJobs
                 || !jobs.equals(other.jobs)
                 || view.rows.length != other.view.rows.length) return false;
             for (int i = 0; i < view.rows.length; i++) if (!sameLine(other, i)) return false;
@@ -136,6 +152,10 @@ final class MeStock implements StockUI.Source {
     }
 
     Reading inspect(StockTargets targets) {
+        return inspect(targets, null);
+    }
+
+    Reading inspect(StockTargets targets, StockLedger ledger) {
         try {
             IStorageGrid storage = grid.getCache(IStorageGrid.class);
             ICraftingGrid crafting = grid.getCache(ICraftingGrid.class);
@@ -150,8 +170,23 @@ final class MeStock implements StockUI.Source {
             if (!saved.hasKey("g", 4)) return null;
             Set<ICraftingCPU> cpus = crafting.getCpus();
             Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> patterns = crafting.getCraftingMultiPatterns();
-            StockUI.Snapshot view = snapshot(targets, monitor.getStorageList(), cpus, patterns);
-            return view == null ? null : new Reading(view, crafting, saved.getLong("g"), patterns, cpus);
+            IItemList<IAEItemStack> stock = monitor.getStorageList();
+            StockUI.Snapshot view = snapshot(targets, stock, cpus, patterns);
+            if (view == null) return null;
+            Reading reading = new Reading(view, crafting, saved.getLong("g"), patterns, cpus);
+            if (ledger != null) {
+                List<StockLedger.Entry> entries = ledger.unlisted(reading.storage, targets);
+                if (!entries.isEmpty()) {
+                    ItemStack[] samples = new ItemStack[entries.size()];
+                    for (int i = 0; i < samples.length; i++) samples[i] = entries.get(i).sample;
+                    StockPlan[] amounts = quantities(samples, stock, cpus, null);
+                    view.deliveries = new StockDelivery[samples.length];
+                    for (int i = 0; i < samples.length; i++) {
+                        view.deliveries[i] = reading.delivery(entries.get(i), amounts[i]);
+                    }
+                }
+            }
+            return reading;
         } catch (RuntimeException unavailable) {
             // A third-party storage bus or pattern may fail. Invalidate this window instead of replaying stale counts.
             failed = true;
@@ -170,15 +205,19 @@ final class MeStock implements StockUI.Source {
     static StockUI.Snapshot snapshot(StockTargets targets, IItemList<IAEItemStack> stock, Set<ICraftingCPU> cpus,
         Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> patterns) {
         if (stock == null || cpus == null || cpus.size() > MAX_CPUS) return null;
-        long[] pending = new long[targets.rows.size()];
+        ItemStack[] samples = new ItemStack[targets.rows.size()];
+        for (int i = 0; i < samples.length; i++) samples[i] = targets.rows.get(i).sample;
         boolean free = false;
+        for (ICraftingCPU cpu : cpus) if (available(cpu)) free = true;
+        return new StockUI.Snapshot(quantities(samples, stock, cpus, patterns), free);
+    }
+
+    private static StockPlan[] quantities(ItemStack[] samples, IItemList<IAEItemStack> stock, Set<ICraftingCPU> cpus,
+        Map<IAEStack<?>, ? extends List<ICraftingPatternDetails>> patterns) {
+        long[] pending = new long[samples.length];
         // rv3-beta-1095 returns a set of active clusters. Only standalone jobs return to this ME domain.
         for (ICraftingCPU cpu : cpus) {
-            if (!cpu.isBusy()) {
-                if (available(cpu)) free = true;
-                continue;
-            }
-            if (!cpu.isCraftingLinkStandalone()) continue;
+            if (!cpu.isBusy() || !cpu.isCraftingLinkStandalone()) continue;
             // FinalOutput.get() shrinks on delivery. RemainingItemCount includes intermediate crafts.
             IAEStack<?> remaining = cpu.getFinalMultiOutput();
             if (remaining == null) {
@@ -186,15 +225,14 @@ final class MeStock implements StockUI.Source {
             } else if (remaining instanceof IAEItemStack) {
                 ItemStack output = item((IAEItemStack) remaining);
                 for (int i = 0; i < pending.length; i++) {
-                    if (StockTargets.matches(targets.rows.get(i).sample, output))
-                        pending[i] = cpu.isSuspended() ? StockPlan.UNKNOWN
-                            : StockPlan.add(pending[i], remaining.getStackSize());
+                    if (StockTargets.matches(samples[i], output)) pending[i] = cpu.isSuspended() ? StockPlan.UNKNOWN
+                        : StockPlan.add(pending[i], remaining.getStackSize());
                 }
             }
         }
         StockPlan[] rows = new StockPlan[pending.length];
         for (int i = 0; i < rows.length; i++) {
-            ItemStack sample = targets.rows.get(i).sample;
+            ItemStack sample = samples[i];
             IAEItemStack key = AEApi.instance()
                 .storage()
                 .createItemStack(sample.copy());
@@ -208,7 +246,7 @@ final class MeStock implements StockUI.Source {
             long size = patterns == null ? StockPlan.UNKNOWN : batch(sample, patterns.get(key));
             rows[i] = new StockPlan(held, pending[i], size);
         }
-        return new StockUI.Snapshot(rows, free);
+        return rows;
     }
 
     // AE craftable-only entries can have a physical size of zero. Compare identity on a fresh copy.

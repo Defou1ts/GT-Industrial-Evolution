@@ -78,13 +78,17 @@ final class MeOrders {
     }
 
     StockUI.Snapshot read(StockTargets targets) {
-        Reading current = source.inspect(targets);
+        if (!locked && ledger == null) try {
+            ledger = StockLedger.open(player);
+        } catch (IOException | RuntimeException failure) {
+            lock(failure);
+        }
+        Reading current = source.inspect(targets, locked ? null : ledger);
         if (current == null) {
             discard();
             return null;
         }
         if (!locked) try {
-            if (ledger == null) ledger = StockLedger.open(player);
             if (basis != null) {
                 if (!basis.same(current) || expired()) {
                     discard();
@@ -96,9 +100,35 @@ final class MeOrders {
         } catch (IOException | RuntimeException failure) {
             lock(failure);
         }
-        if (locked) Arrays.fill(current.view.lines, Line.CHECK);
+        if (locked) {
+            Arrays.fill(current.view.lines, Line.CHECK);
+            current.view.deliveries = new StockDelivery[0];
+        }
         displayed = current;
         return current.view;
+    }
+
+    /** Acknowledge only the observed stock threshold. No crafting or item movement. */
+    boolean acknowledge(StockTargets targets, int index, BooleanSupplier valid) {
+        if (locked || displayed == null
+            || index < 0
+            || index >= displayed.view.deliveries.length
+            || !valid.getAsBoolean()) return false;
+        StockDelivery shown = displayed.view.deliveries[index];
+        long storage = displayed.storage;
+        discard();
+        try {
+            ledger = StockLedger.open(player);
+            Reading current = source.inspect(targets, ledger);
+            if (current == null || current.storage != storage || index >= current.view.deliveries.length) return false;
+            StockDelivery now = current.view.deliveries[index];
+            if (!now.confirms(shown) || !valid.getAsBoolean()) return false;
+            ledger.retire(ledger.find(now.sample));
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            lock(failure);
+            return false;
+        }
     }
 
     private boolean expired() {
@@ -110,9 +140,9 @@ final class MeOrders {
         StockLedger.Entry entry = ledger.find(target.sample);
         if (entry != null) {
             if (current.storage != entry.storage) return Line.CHECK;
-            if (current.jobs.contains(entry.job)) return Line.TRACKED;
-            // A disappeared CPU might be unloaded, cancelled or still returning items. Never assume completion.
-            if (quantities.incoming != 0 || quantities.held < entry.expected) return Line.CHECK;
+            // Re-adding a target cannot unlock an interrupted submission.
+            Line state = current.delivery(entry, quantities).state;
+            if (state != Line.FILLED) return state;
             ledger.retire(entry);
             result[index] = Line.FILLED;
         }

@@ -45,6 +45,7 @@ final class StockView extends Widget<StockView> {
         final ItemStack[] icons;
         final String[] names;
         final int[] masks;
+        StockDelivery[] deliveries = new StockDelivery[0];
         private final long received = System.nanoTime();
 
         private Page(PacketBuffer in, boolean me) {
@@ -63,7 +64,7 @@ final class StockView extends Widget<StockView> {
             if (in.readableBytes() < (me ? 22 : 21)) return null;
             Page page = new Page(in, me);
             int count = page.names.length;
-            if (count > StockTargets.LIMIT || in.readableBytes() != count * (me ? 40 : 19)) return null;
+            if (count > StockTargets.LIMIT || in.readableBytes() < count * (me ? 40 : 19)) return null;
             for (int i = 0; i < count; i++) {
                 Item item = Item.getItemById(in.readInt());
                 int damage = in.readInt();
@@ -87,6 +88,16 @@ final class StockView extends Widget<StockView> {
                 if (!tagged) page.icons[i] = stack;
                 String slot = mask == 0 ? "" : "[" + (Integer.numberOfTrailingZeros(mask) + 1) + "] ";
                 page.names[i] = slot + name(stack) + (tagged ? " *" : "");
+            }
+            if (in.readableBytes() > 0) {
+                int size = in.readUnsignedByte();
+                if (!me || size == 0 || size > StockLedger.LIMIT || in.readableBytes() != size * StockDelivery.BYTES)
+                    return null;
+                page.deliveries = new StockDelivery[size];
+                for (int i = 0; i < size; i++) {
+                    page.deliveries[i] = StockDelivery.read(in);
+                    if (page.deliveries[i] == null) return null;
+                }
             }
             return page;
         }
@@ -114,13 +125,15 @@ final class StockView extends Widget<StockView> {
     private enum Step {
         LIST,
         EDIT,
-        REVIEW
+        REVIEW,
+        DELIVERIES
     }
 
     private final Sync sync;
     private final TextFieldWidget goal = new TextFieldWidget().setMaxLength(6)
         .setPattern(Pattern.compile("[0-9]*"));
     private Step step;
+    private int deliveryIndex;
     private int selected = -1, detail = -1;
     private Page drawn, waiting;
 
@@ -172,6 +185,7 @@ final class StockView extends Widget<StockView> {
         goal.getStringValue()
             .setStringValue("");
         goal.setText("");
+        deliveryIndex = 0;
         step = next;
         return true;
     }
@@ -216,6 +230,21 @@ final class StockView extends Widget<StockView> {
         return change(Step.LIST);
     }
 
+    private boolean hasDeliveries() {
+        return drawn != null && drawn.deliveries.length > 0;
+    }
+
+    private StockDelivery delivery() {
+        return hasDeliveries() && deliveryIndex < drawn.deliveries.length ? drawn.deliveries[deliveryIndex] : null;
+    }
+
+    private boolean acknowledge() {
+        if (!current() || step != Step.DELIVERIES || !sync.acknowledge(drawn, deliveryIndex)) return false;
+        waiting = drawn;
+        // A second click must not clear the next receipt when rows shift.
+        return drawn.deliveries.length == 1 || change(Step.LIST);
+    }
+
     private void controls(ModularPanel panel) {
         for (int i = 0; i < StockTargets.LIMIT; i++) {
             int row = i, y = 34 + STRIDE * row;
@@ -225,7 +254,8 @@ final class StockView extends Widget<StockView> {
                     .width(() -> getArea().w() - (wide() && sync.me ? 165 : 38), Unit.Measure.PIXEL)
                     .background(IDrawable.NONE)
                     .hoverBackground((context, x, y1, w, h, theme) -> drawRect(x, y1, 2, h, ACTION))
-                    .setEnabledIf(w -> detail < 0 && drawn != null && row < drawn.names.length)
+                    .setEnabledIf(
+                        w -> step != Step.DELIVERIES && detail < 0 && drawn != null && row < drawn.names.length)
                     .tooltipDynamic(t -> {
                         if (drawn != null && row < drawn.names.length
                             && Scada.width(drawn.names[row]) > nameWidth(row)) {
@@ -290,8 +320,53 @@ final class StockView extends Widget<StockView> {
             return true;
         }).pos(7, 194)
             .size(88, 19)
-            .setEnabledIf(w -> detail >= 0 || step == Step.REVIEW));
+            .setEnabledIf(w -> detail >= 0 || step == Step.REVIEW || step == Step.DELIVERIES));
         if (!sync.me) return;
+        panel.child(
+            button(
+                () -> tr("deliveries") + "  " + (drawn == null ? 0 : drawn.deliveries.length),
+                this::current,
+                () -> false,
+                () -> change(Step.DELIVERIES)).right(7)
+                    .top(151)
+                    .size(96, 19)
+                    .setEnabledIf(w -> step == Step.LIST && detail < 0 && hasDeliveries()));
+        for (int direction : new int[] { -1, 1 }) {
+            panel.child(
+                button(
+                    () -> direction < 0 ? "<" : ">",
+                    () -> current() && deliveryIndex + direction >= 0
+                        && deliveryIndex + direction < drawn.deliveries.length,
+                    () -> false,
+                    () -> {
+                        deliveryIndex += direction;
+                        return true;
+                    }).right(direction < 0 ? 79 : 7)
+                        .top(194)
+                        .size(26, 19)
+                        .setEnabledIf(w -> step == Step.DELIVERIES && hasDeliveries() && drawn.deliveries.length > 1));
+        }
+        panel.child(
+            button(
+                () -> tr("dismiss"),
+                () -> current() && delivery() != null && delivery().state == Line.FILLED,
+                () -> true,
+                this::acknowledge).pos(7, 168)
+                    .size(146, 19)
+                    .setEnabledIf(
+                        w -> step == Step.DELIVERIES && delivery() != null && delivery().state == Line.FILLED));
+        panel.child(
+            new ButtonWidget<>().pos(8, 42)
+                .widthRelOffset(1, -16)
+                .height(26)
+                .background(IDrawable.NONE)
+                .hoverBackground(IDrawable.NONE)
+                .setEnabledIf(w -> step == Step.DELIVERIES && delivery() != null)
+                .tooltipDynamic(t -> {
+                    StockDelivery d = delivery();
+                    if (d != null) t.addLine(IKey.str(deliveryName(d)));
+                })
+                .tooltipAutoUpdate(true));
         panel.child(
             button(() -> tr("back"), () -> true, () -> false, () -> change(Step.LIST)).right(7)
                 .top(152)
@@ -359,6 +434,10 @@ final class StockView extends Widget<StockView> {
             wrapped(tr(sync.me ? "denied" : "unknown"), 10, 61, w - 20, MUTED);
             return;
         }
+        if (step == Step.DELIVERIES) {
+            deliveries(context, w);
+            return;
+        }
         if (detail >= drawn.names.length) detail = -1;
         if (detail >= 0) {
             details(w);
@@ -383,9 +462,13 @@ final class StockView extends Widget<StockView> {
         } else if (review.rows.length > 0) {
             boolean quoted = review.ready > 0;
             String total = tr(quoted ? "ready" : "estimate") + "  " + review.total();
+            int right = w - (hasDeliveries() ? 109 : 8);
+            String cpu = tr(review.freeCpu ? "cpu_free" : "cpu_busy");
+            if (step == Step.LIST) {
+                if (Scada.width(total) + Scada.width(cpu) + 14 > right) total = "Σ " + review.total();
+                alignRight(cpu, right, 156, review.freeCpu ? MUTED : WARN);
+            }
             text(total, 8, 156, quoted ? GOOD : TEXT);
-            if (step == Step.LIST)
-                alignRight(tr(review.freeCpu ? "cpu_free" : "cpu_busy"), w - 8, 156, review.freeCpu ? MUTED : WARN);
             String hint = step == Step.REVIEW && review.enabled(false) ? "replan" : review.advice();
             wrapped(tr(waiting == null ? hint : "refresh"), 8, 173, w - 16, MUTED);
             if (step == Step.REVIEW)
@@ -420,13 +503,7 @@ final class StockView extends Widget<StockView> {
         alignRight(count(index), end, y + 3, TEXT);
         text(fit(drawn.names[index], nameWidth(index)), start, y + 3, TEXT);
         int width = end - start;
-        int held = row.heldWidth(width), covered = row.coveredWidth(width);
-        if (held >= 0) {
-            drawRect(start, y + 15, width, 4, RULE);
-            if (held > 0) drawRect(start, y + 15, held, 4, ACTION);
-            for (int pos = held; pos < covered; pos += 5)
-                drawRect(start + pos, y + 15, Math.min(3, covered - pos), 4, INCOMING);
-        }
+        bar(row, start, y + 15, width);
         String shortage = tr("gap") + " " + amount(row.missing);
         int color = row.missing < 0 ? BLOCKED : row.missing > 0 ? WARN : GOOD;
         if (step == Step.REVIEW && !wide()) {
@@ -443,6 +520,16 @@ final class StockView extends Widget<StockView> {
             } else text(tr("chest_only"), start, y + 23, MUTED);
         }
         drawRect(8, y + 36, end - 8, 1, RULE);
+    }
+
+    private static void bar(Row row, int start, int y, int width) {
+        int held = row.heldWidth(width), covered = row.coveredWidth(width);
+        if (held >= 0) {
+            drawRect(start, y, width, 4, RULE);
+            if (held > 0) drawRect(start, y, held, 4, ACTION);
+            for (int pos = held; pos < covered; pos += 5)
+                drawRect(start + pos, y, Math.min(3, covered - pos), 4, INCOMING);
+        }
     }
 
     private static String remedy(Row row) {
@@ -475,6 +562,40 @@ final class StockView extends Widget<StockView> {
             alignRight(result, end, y, tint(row));
             wrapped(remedy(row), x, y + 11, end - x, MUTED);
         }
+    }
+
+    private static String deliveryName(StockDelivery d) {
+        return name(d.sample) + (d.tagged ? " *" : "");
+    }
+
+    private void deliveries(ModularGuiContext context, int w) {
+        text(tr("unlisted"), 9, 28, TEXT);
+        if (!hasDeliveries()) {
+            text(tr("no_deliveries"), 9, 56, GOOD);
+            return;
+        }
+        deliveryIndex = Math.min(deliveryIndex, drawn.deliveries.length - 1);
+        StockDelivery d = delivery();
+        if (drawn.deliveries.length > 1)
+            alignRight((deliveryIndex + 1) + "/" + drawn.deliveries.length, w - 36, 199, MUTED);
+        drawRect(7, 42, w - 14, 27, SURFACE);
+        if (!d.tagged) GuiDraw.drawItem(d.sample, 11, 47, 16, 16, context.getCurrentDrawingZ());
+        else text("*", 15, 51, MUTED);
+        text(fit(deliveryName(d), w - 46), 33, 51, TEXT);
+        int width = w - 18;
+        Row row = new Row(new StockPlan(d.held, d.incoming, 0), (int) d.expected, d.state);
+        bar(row, 9, 71, width);
+        metric("expected", d.expected, 81, w);
+        metric("held", d.held, 94, w);
+        metric("network_incoming", d.incoming, 107, w);
+        drawRect(7, 120, w - 14, 1, RULE);
+        boolean filled = d.state == Line.FILLED, active = d.state == Line.TRACKED;
+        text(
+            tr(filled ? "stock_seen" : active ? "state.tracked" : "state.check"),
+            9,
+            127,
+            filled ? GOOD : active ? INCOMING : WARN);
+        wrapped(tr(filled ? "dismiss_hint" : active ? "delivery_wait" : "delivery_check"), 9, 141, width, MUTED);
     }
 
     private void details(int w) {

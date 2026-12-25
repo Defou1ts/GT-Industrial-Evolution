@@ -70,6 +70,8 @@ final class StockUI implements UIFactory<GuiData> {
 
         boolean action(StockTargets targets, boolean confirm, BooleanSupplier valid);
 
+        boolean acknowledge(StockTargets targets, int index, BooleanSupplier valid);
+
         void discard();
     }
 
@@ -78,6 +80,7 @@ final class StockUI implements UIFactory<GuiData> {
         final StockPlan[] rows;
         final boolean freeCpu;
         final Line[] lines;
+        StockDelivery[] deliveries = new StockDelivery[0];
 
         Snapshot(StockPlan[] rows, boolean freeCpu) {
             this.rows = rows;
@@ -110,6 +113,7 @@ final class StockUI implements UIFactory<GuiData> {
         long revision = UUID.randomUUID()
             .getMostSignificantBits();
         private boolean closed;
+        private StockDelivery[] previous = new StockDelivery[0];
 
         Opening(EntityPlayerMP player, Pos pos, TileEntity tile, int side) {
             super(player, tile.getClass() != TileEntityChest.class);
@@ -189,10 +193,21 @@ final class StockUI implements UIFactory<GuiData> {
             return source.action(targets, confirm, this::valid);
         }
 
+        boolean acknowledge(long expected, int index) {
+            if (!me || revision != expected || !valid() || !targets.same(StockTargets.read(getPlayer()))) return false;
+            revision++;
+            return source.acknowledge(targets, index, this::valid);
+        }
+
         void write(PacketBuffer out) {
             if (!valid()) return;
             Snapshot snapshot = me ? source.read(targets) : null;
-            if (me && snapshot == null) return;
+            if (me) {
+                if (snapshot == null) return;
+                // A delayed acknowledgement must not dismiss a different row or a changed count.
+                if (StockDelivery.changed(previous, snapshot.deliveries)) revision++;
+                previous = snapshot.deliveries;
+            }
             out.writeLong(revision);
             out.writeInt(pos.x);
             out.writeInt(pos.y);
@@ -218,6 +233,10 @@ final class StockUI implements UIFactory<GuiData> {
                     if (StockTargets.matches(row.sample, getPlayer().inventory.mainInventory[i])) matching |= 1 << i;
                 }
                 out.writeShort(matching);
+            }
+            if (me && snapshot.deliveries.length > 0) {
+                out.writeByte(snapshot.deliveries.length);
+                for (StockDelivery delivery : snapshot.deliveries) delivery.write(out);
             }
         }
     }
@@ -283,7 +302,7 @@ final class StockUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
-        private static final int UPDATE = 1, EDIT = 2, PLAN = 3, CONFIRM = 4;
+        private static final int UPDATE = 1, EDIT = 2, PLAN = 3, CONFIRM = 4, ACKNOWLEDGE = 5;
         private final Opening opening;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private long next;
@@ -305,7 +324,7 @@ final class StockUI implements UIFactory<GuiData> {
             Command(int id, PacketBuffer buffer) {
                 this.id = id;
                 revision = buffer.readLong();
-                slot = id == EDIT ? buffer.readUnsignedByte() : -1;
+                slot = id == EDIT || id == ACKNOWLEDGE ? buffer.readUnsignedByte() : -1;
                 goal = id == EDIT ? buffer.readInt() : -1;
             }
         }
@@ -313,7 +332,7 @@ final class StockUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (opening == null || pending.get() != null) return;
-            if (id == EDIT && buffer.readableBytes() == 13
+            if (id == EDIT && buffer.readableBytes() == 13 || me && id == ACKNOWLEDGE && buffer.readableBytes() == 9
                 || me && (id == PLAN || id == CONFIRM) && buffer.readableBytes() == 8)
                 pending.compareAndSet(null, new Command(id, buffer));
         }
@@ -331,6 +350,9 @@ final class StockUI implements UIFactory<GuiData> {
                 if (command.id == EDIT) {
                     if (!opening.edit(command.revision, command.slot, command.goal))
                         ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.rejected");
+                } else if (command.id == ACKNOWLEDGE) {
+                    if (!opening.acknowledge(command.revision, command.slot))
+                        ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.delivery_changed");
                 } else if (!opening.action(command.revision, command.id == CONFIRM))
                     ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.review");
             }
@@ -357,6 +379,23 @@ final class StockUI implements UIFactory<GuiData> {
                 || current.revision != shown.revision
                 || !current.review.enabled(confirm)) return false;
             syncToServer(confirm ? CONFIRM : PLAN, buf -> buf.writeLong(current.revision));
+            return true;
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean acknowledge(StockView.Page shown, int index) {
+            StockView.Page live = visible();
+            if (!me || !isValid()
+                || shown == null
+                || live == null
+                || live.revision != shown.revision
+                || index < 0
+                || index >= shown.deliveries.length
+                || shown.deliveries[index].state != Line.FILLED) return false;
+            syncToServer(ACKNOWLEDGE, buf -> {
+                buf.writeLong(shown.revision);
+                buf.writeByte(index);
+            });
             return true;
         }
 
