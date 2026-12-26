@@ -142,6 +142,7 @@ public final class AssetTest {
                 if (key.equals("gtie.apiary.armed") || key.equals("gtie.terminal.stored")
                     || key.equals("gtie.terminal.capacity")
                     || key.equals("gtie.stock.confirm")
+                    || key.equals("gtie.stock.after_gap")
                     || key.equals("gtie.stock.more_inputs")
                     || key.equals("gtie.power.reserve")
                     || key.equals("gtie.gather.stock.make")
