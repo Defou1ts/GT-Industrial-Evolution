@@ -42,6 +42,8 @@ final class StockReview {
             switch (line) {
                 case TRACKED:
                     return "state.tracked";
+                case COMPLETE_SHORT:
+                    return "state.complete_short";
                 case CANCELLED:
                     return "state.cancelled";
                 case CHECK:
@@ -68,6 +70,8 @@ final class StockReview {
 
         String remedy() {
             switch (line) {
+                case COMPLETE_SHORT:
+                    return "check_return";
                 case CANCELLED:
                     return "check_cancel";
                 case CHECK:
@@ -128,6 +132,7 @@ final class StockReview {
         if (calculating) return "wait_plan";
         if (ready > 0) return "review_ready";
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";
+        for (Row row : rows) if (row.line == Line.COMPLETE_SHORT) return row.remedy();
         for (Row row : rows) if (row.line == Line.TRACKED) return "wait_job";
         if (total() > 0 && freeCpu) return "preview";
         for (Row row : rows) if (!row.remedy()

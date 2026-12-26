@@ -352,10 +352,56 @@ final class MeOrderSmoke implements BooleanSupplier {
             StockLedger.open(player)
                 .find(gold).observed == 1,
             "last report survives cancellation");
+        checkShortCompletion(iron, plate.storage);
         System.out.println("GTIE PASS: S3c two listed lots 0/42 and 0/40, hidden lot, partial event rejected");
         System.out.println("GTIE PASS: S3b two live observers, missing proof, wrong identity, replay and late event");
         System.out
             .println("GTIE PASS: S3a hidden jobs, wrong grid, uncertain intent, changed stock, access, receipt replay");
+    }
+
+    private void checkShortCompletion(ItemStack iron, long storage) throws IOException {
+        // Two iron plates remain from the earlier case. Simulate a separate four-plate job.
+        StockLedger ledger = StockLedger.open(player);
+        StockLedger.Entry entry = ledger.reserve(iron, storage, 6);
+        ledger.accepted(entry, "short");
+        ledger.watching(entry, 4);
+        window = new StockUI.Opening(player, pos, drive, 1);
+        require(deliveries(4)[3].state == Line.CHECK && !window.acknowledge(window.revision, 3), "missing event");
+        require(ledger.finish(entry.operation, storage, entry.job, iron, 4, false), "exact return");
+        StockDelivery row = deliveries(4)[3];
+        require(row.state == Line.COMPLETE_SHORT && row.held == 2 && row.reported == 4 && row.canClear(), "short");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            row.write(packet);
+            packet.setLong(13, row.expected);
+            require(StockDelivery.read(packet) == null, "impossible short count");
+            packet.readerIndex(0);
+            packet.setLong(13, row.held);
+            packet.setLong(21, 1);
+            require(StockDelivery.read(packet) == null, "incoming cannot be acknowledged");
+        } finally {
+            packet.release();
+        }
+        MeStockSmoke.put(player, drive, iron, 1);
+        require(!window.acknowledge(window.revision, 3), "still short but count changed");
+        require(deliveries(4)[3].held == 3, "updated count");
+        player.capabilities.allowEdit = false;
+        require(!window.acknowledge(window.revision, 3), "short with access revoked");
+        player.capabilities.allowEdit = true;
+        bar[4] = iron.copy();
+        window = new StockUI.Opening(player, pos, drive, 1);
+        require(window.edit(window.revision, 4, 6), "relist");
+        require(deliveries(4)[3].state == Line.COMPLETE_SHORT, "short still visible");
+        require(!window.action(window.revision, true), "no prior review");
+        deliveries(4);
+        long revision = window.revision;
+        require(window.acknowledge(revision, 3) && !window.acknowledge(revision, 3), "acknowledge only once");
+        deliveries(3);
+        ledger = StockLedger.open(player);
+        require(ledger.find(iron) == null && ledger.find(bar[3]).job.isEmpty(), "only proven receipt removed");
+        require(window.edit(window.revision, 0, 0), "restore goals");
+        bar[4] = null;
+        System.out.println("GTIE PASS: S3d below threshold, listed and removed, changed count, denial, replay");
     }
 
     private static void require(boolean ok, String message) {

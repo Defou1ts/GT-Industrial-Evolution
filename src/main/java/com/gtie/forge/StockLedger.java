@@ -134,14 +134,18 @@ final class StockLedger {
         return null;
     }
 
-    List<Entry> deliveries(long storage, StockTargets targets) {
+    List<Entry> deliveries(long storage, StockTargets targets, StockPlan[] plans) {
         List<Entry> result = new ArrayList<>();
         for (Entry entry : entries) {
             if (entry.storage != storage) continue;
-            boolean listed = false;
-            for (StockTargets.Target row : targets.rows) listed |= StockTargets.matches(entry.sample, row.sample);
-            // A listed goal can cover several suppliers. Keep the owner's active lot separately inspectable.
-            if (!listed || entry.outcome == Outcome.CANCELLED || entry.ordered > 0 && entry.outcome == Outcome.WATCHING)
+            StockPlan listed = null;
+            for (int i = 0; i < plans.length; i++) {
+                if (StockTargets.matches(entry.sample, targets.rows.get(i).sample)) listed = plans[i];
+            }
+            // Listed completions at the expected level retire automatically. Short ones need an explicit check.
+            if (listed == null || entry.outcome == Outcome.CANCELLED
+                || entry.ordered > 0 && (entry.outcome == Outcome.WATCHING
+                    || entry.outcome == Outcome.COMPLETE && listed.held < entry.expected))
                 result.add(entry);
         }
         return result;

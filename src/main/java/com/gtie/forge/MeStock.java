@@ -193,7 +193,7 @@ final class MeStock implements StockUI.Source {
             if (view == null) return null;
             Reading reading = new Reading(view, crafting, saved.getLong("g"), patterns, cpus);
             if (ledger != null) {
-                List<StockLedger.Entry> entries = ledger.deliveries(reading.storage, targets);
+                List<StockLedger.Entry> entries = ledger.deliveries(reading.storage, targets, view.rows);
                 if (!entries.isEmpty()) {
                     ItemStack[] samples = new ItemStack[entries.size()];
                     for (int i = 0; i < samples.length; i++) samples[i] = entries.get(i).sample;

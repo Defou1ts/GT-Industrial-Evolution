@@ -543,6 +543,7 @@ final class StockView extends Widget<StockView> {
 
     private static int tint(Row row) {
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
+        if (row.line == Line.COMPLETE_SHORT) return WARN;
         if (row.line == Line.CHECK || row.line == Line.CANCELLED) return BLOCKED;
         if (row.missing == 0) return GOOD;
         return row.units(false) > 0 || row.line == Line.READY ? ACTION : BLOCKED;
@@ -592,9 +593,9 @@ final class StockView extends Widget<StockView> {
         metric("held", d.held, 94, w);
         metric("network_incoming", d.incoming, 107, w);
         drawRect(7, 120, w - 14, 1, RULE);
-        if (d.state == Line.CANCELLED) {
-            text(tr("state.cancelled"), 9, 127, WARN);
-            wrapped(tr("cancel_hint"), 9, 141, width, MUTED);
+        if (d.state == Line.CANCELLED || d.state == Line.COMPLETE_SHORT) {
+            text(tr(row.status()), 9, 127, WARN);
+            wrapped(tr(d.state == Line.CANCELLED ? "cancel_hint" : "return_hint"), 9, 141, width, MUTED);
             return;
         }
         boolean filled = d.state == Line.FILLED, active = d.state == Line.TRACKED;

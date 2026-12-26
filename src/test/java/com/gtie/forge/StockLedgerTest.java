@@ -53,31 +53,52 @@ public class StockLedgerTest {
 
     @Test
     public void missingJobDoesNotProveDelivery() {
-        assertEquals(Line.TRACKED, StockDelivery.status(Outcome.WATCHING, true, true, 12, 4, 16));
-        assertEquals(Line.TRACKED, StockDelivery.status(Outcome.WATCHING, true, true, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 15, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 16, 1, 16));
-        assertEquals(Line.FILLED, StockDelivery.status(Outcome.COMPLETE, false, true, 16, 0, 16));
-        assertEquals(Line.FILLED, StockDelivery.status(Outcome.COMPLETE, false, true, Long.MAX_VALUE, 0, 1999998));
+        assertEquals(Line.TRACKED, StockDelivery.status(Outcome.WATCHING, true, true, 12, 4, 16, 0));
+        assertEquals(Line.TRACKED, StockDelivery.status(Outcome.WATCHING, true, true, 16, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 15, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 16, 1, 16, 0));
+        assertEquals(Line.FILLED, StockDelivery.status(Outcome.COMPLETE, false, true, 16, 0, 16, 0));
+        assertEquals(Line.FILLED, StockDelivery.status(Outcome.COMPLETE, false, true, Long.MAX_VALUE, 0, 1999998, 0));
+    }
+
+    @Test
+    public void requireExactCompletionAndFreshCountsBeforeClearingBelowThreshold() {
+        // The expected threshold includes earlier stock. The confirmed lot is only 6.
+        for (int held : new int[] { 0, 1, 15 }) {
+            assertEquals(Line.COMPLETE_SHORT, StockDelivery.status(Outcome.COMPLETE, false, true, held, 0, 16, 6));
+            assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, held, 0, 16, 0));
+            assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, true, true, held, 0, 16, 6));
+            assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, false, held, 0, 16, 6));
+            assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, held, 1, 16, 6));
+            assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, held, -1, 16, 6));
+            assertEquals(Line.CHECK, StockDelivery.status(Outcome.CONFLICT, false, true, held, 0, 16, 6));
+            assertEquals(Line.CHECK, StockDelivery.status(Outcome.WATCHING, false, true, held, 0, 16, 6));
+        }
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, -1, 0, 16, 6));
+        assertEquals(Line.FILLED, StockDelivery.status(Outcome.COMPLETE, false, true, 16, 0, 16, 6));
+        int code = Line.COMPLETE_SHORT.ordinal();
+        assertFalse(StockDelivery.validReport(16, 0, -1, code));
+        assertFalse(StockDelivery.validReport(16, 6, 5, code));
+        assertTrue(StockDelivery.validReport(16, 6, 6, code));
     }
 
     @Test
     public void uncertainIntentOrCoverageKeepsTheLock() {
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.UNOBSERVED, false, true, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, false, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 16, -1, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, -1, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.UNOBSERVED, false, true, 16, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, false, 16, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 16, -1, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, -1, 0, 16, 0));
     }
 
     @Test
     public void equalStockCannotTurnACancellationOrMissingNotificationIntoDelivery() {
-        assertEquals(Line.CANCELLED, StockDelivery.status(Outcome.CANCELLED, false, true, 16, 0, 16));
-        assertEquals(Line.CANCELLED, StockDelivery.status(Outcome.CANCELLED, false, true, 0, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CANCELLED, true, true, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CANCELLED, false, true, 16, 2, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.WATCHING, false, true, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CONFLICT, false, true, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, true, true, 16, 0, 16));
+        assertEquals(Line.CANCELLED, StockDelivery.status(Outcome.CANCELLED, false, true, 16, 0, 16, 0));
+        assertEquals(Line.CANCELLED, StockDelivery.status(Outcome.CANCELLED, false, true, 0, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CANCELLED, true, true, 16, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CANCELLED, false, true, 16, 2, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.WATCHING, false, true, 16, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CONFLICT, false, true, 16, 0, 16, 0));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, true, true, 16, 0, 16, 0));
     }
 
     @Test

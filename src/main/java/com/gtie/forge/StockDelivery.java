@@ -28,7 +28,7 @@ final class StockDelivery {
             entry.expected,
             amounts.held,
             amounts.incoming,
-            status(entry.outcome, active, knownJobs, amounts.held, amounts.incoming, entry.expected),
+            status(entry.outcome, active, knownJobs, amounts.held, amounts.incoming, entry.expected, entry.ordered),
             entry.operation,
             entry.ordered,
             reported);
@@ -53,15 +53,19 @@ final class StockDelivery {
         return ordered - (int) remaining;
     }
 
-    static Line status(Outcome outcome, boolean active, boolean knownJobs, long held, long incoming, long expected) {
+    static Line status(Outcome outcome, boolean active, boolean knownJobs, long held, long incoming, long expected,
+        int ordered) {
         if (active) return outcome == Outcome.UNOBSERVED || outcome == Outcome.WATCHING ? Line.TRACKED : Line.CHECK;
         if (!knownJobs || incoming != 0 || held < 0) return Line.CHECK;
         if (outcome == Outcome.CANCELLED) return Line.CANCELLED;
-        return outcome == Outcome.COMPLETE && held >= expected ? Line.FILLED : Line.CHECK;
+        if (outcome != Outcome.COMPLETE) return Line.CHECK;
+        if (held >= expected) return Line.FILLED;
+        // Only a known lot required the completion callback to match the exact approved quantity.
+        return StockLedger.validLot(expected, ordered, 0) ? Line.COMPLETE_SHORT : Line.CHECK;
     }
 
     boolean canClear() {
-        return state == Line.FILLED || state == Line.CANCELLED;
+        return state == Line.FILLED || state == Line.CANCELLED || state == Line.COMPLETE_SHORT;
     }
 
     static boolean changed(StockDelivery[] before, StockDelivery[] after) {
@@ -112,7 +116,9 @@ final class StockDelivery {
             || incoming < -1
             || code >= Line.values().length) return null;
         Line state = Line.values()[code];
-        if (state == Line.CANCELLED) {
+        if (state == Line.COMPLETE_SHORT) {
+            if (held < 0 || held >= expected || incoming != 0) return null;
+        } else if (state == Line.CANCELLED) {
             if (held < 0 || incoming != 0) return null;
         } else if (state != Line.TRACKED && state != Line.CHECK
             && (state != Line.FILLED || held < expected || incoming != 0)) return null;
@@ -129,9 +135,9 @@ final class StockDelivery {
     }
 
     static boolean validReport(long expected, int ordered, int reported, int code) {
-        if (ordered == 0) return reported == -1;
+        if (ordered == 0) return reported == -1 && code != Line.COMPLETE_SHORT.ordinal();
         if (!StockLedger.validLot(expected, ordered, 0) || reported < -1 || reported > ordered) return false;
-        if (code == Line.FILLED.ordinal()) return reported == ordered;
+        if (code == Line.FILLED.ordinal() || code == Line.COMPLETE_SHORT.ordinal()) return reported == ordered;
         if (code == Line.CANCELLED.ordinal()) return reported != 0 && reported < ordered;
         return code != Line.TRACKED.ordinal() || reported < ordered;
     }

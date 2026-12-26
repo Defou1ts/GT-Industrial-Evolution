@@ -56,7 +56,8 @@ final class StockUI implements UIFactory<GuiData> {
         CHECK,
         FILLED,
         CHANGED,
-        CANCELLED;
+        CANCELLED,
+        COMPLETE_SHORT;
 
         boolean canPlan() {
             return this == AVAILABLE || this == REJECTED || this == MISSING || this == CHANGED || this == NO_CPU;

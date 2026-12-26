@@ -92,6 +92,19 @@ public class StockReviewTest {
     }
 
     @Test
+    public void completedJobIsNotAnOrderForTheNewGap() {
+        StockReview page = new StockReview(1, true);
+        Row item = new Row(new StockPlan(1, 0, 1), 2, Line.COMPLETE_SHORT);
+        assertTrue(page.add(0, item));
+        assertEquals(1, item.missing);
+        assertEquals("state.complete_short", item.status());
+        assertEquals("check_return", page.advice());
+        assertEquals(0, page.total());
+        assertFalse(page.enabled(false));
+        assertFalse(page.enabled(true));
+    }
+
+    @Test
     public void cancelledOrderRequiresInspectionEvenIfAnotherSourceFillsTheGoal() {
         for (int held : new int[] { 0, 16 }) {
             StockReview page = new StockReview(1, true);
