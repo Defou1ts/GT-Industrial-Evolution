@@ -30,7 +30,12 @@ final class Survey {
         PAVING,
         EARTH,
         BRICK,
-        QUARTZ
+        QUARTZ,
+        GLASS,
+        BLUE_GLASS,
+        GLOW,
+        YELLOW,
+        CYAN
     }
 
     private static final Cell[] TYPES = Cell.values();
@@ -112,7 +117,13 @@ final class Survey {
     // Only the plain decorative variants qualify. Never substitute a functional casing.
     static Cell surface(Block block, int meta) {
         if (block == Blocks.air) return Cell.AIR;
+        if (block == Blocks.stone || block == Blocks.dirt || block == Blocks.grass) return Cell.EARTH;
+        if (block == Blocks.stained_glass && meta == 3) return Cell.BLUE_GLASS;
+        if (block == Blocks.stained_hardened_clay && meta == 4) return Cell.YELLOW;
+        if (block == Blocks.stained_hardened_clay && meta == 9) return Cell.CYAN;
         if (meta == 0) {
+            if (block == Blocks.glass) return Cell.GLASS;
+            if (block == Blocks.glowstone) return Cell.GLOW;
             if (block == Blocks.cobblestone) return Cell.PAVING;
             if (block == Blocks.stonebrick) return Cell.BRICK;
             if (block == Blocks.quartz_block) return Cell.QUARTZ;
@@ -133,7 +144,6 @@ final class Survey {
         TileEntity tile = chunk.chunkTileEntityMap.get(new ChunkPosition(x, pos.y, z));
         if (tile == null) {
             if (block.hasTileEntity(chunk.getBlockMetadata(x, pos.y, z))) return Cell.UNSUPPORTED;
-            if (block == Blocks.stone || block == Blocks.dirt || block == Blocks.grass) return Cell.EARTH;
             return surface(block, chunk.getBlockMetadata(x, pos.y, z));
         }
         if (tile.isInvalid() || tile.getWorldObj() != world

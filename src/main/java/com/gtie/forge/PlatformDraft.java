@@ -17,6 +17,7 @@ final class PlatformDraft {
     final Pos corner;
     final int width, depth;
     final Finish finish;
+    final WorkshopBay bay;
 
     // Stable codes. No registry IDs or arbitrary block states in plans.
     enum Finish {
@@ -58,10 +59,25 @@ final class PlatformDraft {
     }
 
     PlatformDraft withFinish(Finish material) {
-        return corner == null || material == null ? null : new PlatformDraft(corner, width, depth, material);
+        return corner == null || material == null ? null : new PlatformDraft(corner, width, depth, material, bay);
+    }
+
+    PlatformDraft withStyle(int style) {
+        if (corner == null || style < 0 || style > 16 || style != 0 && !WorkshopBay.valid(width, depth, corner.y))
+            return null;
+        return new PlatformDraft(corner, width, depth, finish, style == 0 ? null : new WorkshopBay(style));
+    }
+
+    int style() {
+        return bay == null ? 0 : bay.style;
     }
 
     private PlatformDraft(Pos corner, int width, int depth, Finish finish) {
+        this(corner, width, depth, finish, null);
+    }
+
+    private PlatformDraft(Pos corner, int width, int depth, Finish finish, WorkshopBay bay) {
+        this.bay = bay;
         this.finish = finish;
         this.corner = corner;
         this.width = width;
@@ -90,6 +106,8 @@ final class PlatformDraft {
 
     int[] encode() {
         if (this == EMPTY) return new int[0];
+        if (bay != null) return new int[] { 3, corner.dimension, corner.x, corner.y, corner.z, width, depth,
+            finish.code, bay.style };
         if (finish == Finish.COBBLE)
             return new int[] { 1, corner.dimension, corner.x, corner.y, corner.z, width, depth };
         return new int[] { 2, corner.dimension, corner.x, corner.y, corner.z, width, depth, finish.code };
@@ -97,7 +115,11 @@ final class PlatformDraft {
 
     static PlatformDraft decode(int[] raw) {
         Finish material = Finish.COBBLE;
-        if (raw.length == 8 && raw[0] == 2) {
+        boolean workshop = raw.length == 9 && raw[0] == 3;
+        if (workshop) {
+            material = Finish.byCode(raw[7]);
+            if (material == null || raw[8] == 0) return null;
+        } else if (raw.length == 8 && raw[0] == 2) {
             material = Finish.byCode(raw[7]);
             if (material == null || material == Finish.COBBLE) return null;
         } else if (raw.length != 7 || raw[0] != 1) return null;
@@ -110,14 +132,15 @@ final class PlatformDraft {
             || raw[3] > 255
             || raw[4] < -30000000
             || raw[4] > 30000000 - raw[6]) return null;
-        return new PlatformDraft(new Pos(raw[1], raw[2], raw[3], raw[4]), raw[5], raw[6], material);
+        return new PlatformDraft(new Pos(raw[1], raw[2], raw[3], raw[4]), raw[5], raw[6], material)
+            .withStyle(workshop ? raw[8] : 0);
     }
 
     static PlatformDraft readPlan(PacketBuffer in) {
         if (in.readableBytes() < 28) return null;
         int version = in.readInt();
-        if (version != 1 && version != 2 || version == 2 && in.readableBytes() < 28) return null;
-        int[] raw = new int[version == 1 ? 7 : 8];
+        if (version < 1 || version > 3 || in.readableBytes() < 4 * (5 + version)) return null;
+        int[] raw = new int[6 + version];
         raw[0] = version;
         for (int i = 1; i < raw.length; i++) raw[i] = in.readInt();
         return decode(raw);
@@ -196,11 +219,13 @@ final class PlatformDraft {
     }
 
     boolean canGrade(Survey page) {
-        return fits(page) && width * depth * page.height <= 1024;
+        return fits(page) && width * depth * page.height + (bay == null ? 0 : (width + 2) * (depth + 2) * 4) <= 1024;
     }
 
     boolean unchanged(Survey page, java.util.function.Function<Pos, Cell> reader, boolean grading) {
         if (!fits(page) || grading && !canGrade(page)) return false;
+        if (bay != null && !new WorkshopBay.Bill(page, this, reader).clear()) return false;
+        if (bay != null && !grading) return true;
         int from = grading ? page.origin.y : corner.y;
         int end = Math.min(page.origin.y + page.height, grading ? 256 : corner.y + 3);
         for (int x = corner.x; x < corner.x + width; x++) {

@@ -62,7 +62,8 @@ final class SiteReservations {
 
     SiteReservations with(PlatformDraft area, boolean release) {
         if (area == null || area == PlatformDraft.EMPTY) return null;
-        area = area.withFinish(PlatformDraft.Finish.COBBLE);
+        area = area.withStyle(0)
+            .withFinish(PlatformDraft.Finish.COBBLE);
         PlatformDraft existing = intersecting(area);
         if (release) {
             if (!area.same(existing)) return null;

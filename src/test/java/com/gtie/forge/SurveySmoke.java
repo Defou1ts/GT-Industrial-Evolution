@@ -96,7 +96,29 @@ final class SurveySmoke {
         System.out.println(
             "GTIE PASS: AR-06 line reservation blocks projection, save and grade until release, AR-14 exact finishes");
         System.out.println("GTIE PASS: AR-09 active assembler, named save, project, stale, unsaved, foreign, revoked");
+        Pos outer = new Pos(owner.dimension, first.x - 2, first.y, first.z - 1);
+        Pos opposite = new Pos(owner.dimension, first.x + 2, first.y + 3, first.z + 2);
+        Survey around = Survey.capture(outer, opposite, pos -> Survey.inspect(owner, pos));
+        PlatformDraft bay = PlatformDraft.local(around, 1, 0, 1, 3, 2)
+            .withStyle(1);
+        require(
+            around.at(2, 0, 1) == Cell.ACTIVE && !new WorkshopBay.Bill(around, bay, null).clear(),
+            "no casing substitution");
+        require(
+            !PlatformSync.save(owner, new SurveyUI.Display(owner, around, source), bay, deck)
+                && deck.same(PlatformDraft.read(owner.getEntityData())),
+            "protect assembler");
+        require(
+            Survey.surface(net.minecraft.init.Blocks.glass, 0) == Cell.GLASS
+                && Survey.surface(net.minecraft.init.Blocks.stained_glass, 3) == Cell.BLUE_GLASS
+                && Survey.surface(net.minecraft.init.Blocks.stained_glass, 9) == Cell.BLOCK
+                && Survey.surface(net.minecraft.init.Blocks.glowstone, 0) == Cell.GLOW
+                && Survey.surface(net.minecraft.init.Blocks.stained_hardened_clay, 9) == Cell.CYAN
+                && Survey.surface(net.minecraft.init.Blocks.stained_hardened_clay, 4) == Cell.YELLOW,
+            "bay materials");
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
+        System.out
+            .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");
         System.out.println(
             "GTIE PASS: A1 active assembler, owner, revoked, unloaded, forged open, unchanged EU and progress");
     }

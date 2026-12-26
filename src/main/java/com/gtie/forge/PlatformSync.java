@@ -14,7 +14,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class PlatformSync extends SyncHandler<PlatformSync> {
 
     private static final int SAVE = 1, STATE = 2, SAVED = 3, REFUSED = 4, PROJECT = 5, PROJECTED = 6, GRADE = 7,
-        GRADED = 8, STORE = 9, STORED = 10, RESERVE = 11, RELEASE = 12, SITES = 13;
+        GRADED = 8, STORE = 9, STORED = 10, RESERVE = 11, RELEASE = 12, SITES = 13, CHECK = 14, CHECKED = 15;
     private final SurveyUI.Display display;
     private final AtomicReference<Edit> pending = new AtomicReference<>();
     private volatile long revision;
@@ -52,11 +52,11 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
 
     @Override
     public void readOnServer(int id, PacketBuffer buffer) {
-        if (id != SAVE && id != PROJECT && id != GRADE && id != STORE && id != RESERVE && id != RELEASE
+        if (id != SAVE && id != PROJECT && id != GRADE && id != STORE && id != RESERVE && id != RELEASE && id != CHECK
             || display.source == null
             || display.page == null
-            || buffer.readableBytes() < 14
-            || buffer.readableBytes() > 16 + 2 * PlatformBook.LIMIT
+            || buffer.readableBytes() < 15
+            || buffer.readableBytes() > 17 + 2 * PlatformBook.LIMIT
             || pending.get() != null) return;
         long expected = buffer.readLong();
         PlatformDraft draft = PlatformDraft.local(
@@ -67,6 +67,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             buffer.readUnsignedByte(),
             buffer.readUnsignedByte());
         if (draft != null) draft = draft.withFinish(PlatformDraft.Finish.byCode(buffer.readUnsignedByte()));
+        if (draft != null) draft = draft.withStyle(buffer.readUnsignedByte());
         if (draft == null) return;
         int slot = -1;
         String name = null;
@@ -117,6 +118,8 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             }
         } else if (edit.operation == PROJECT) {
             send(saved.same(draft) && project(player, display, saved) ? PROJECTED : REFUSED);
+        } else if (edit.operation == CHECK) {
+            send(draft.bay != null && fresh(player, display, draft, false) ? CHECKED : REFUSED);
         } else if (edit.operation == GRADE) {
             send(fresh(player, display, draft, true) ? GRADED : REFUSED);
         } else if (save(player, display, draft, saved)) {
@@ -172,10 +175,15 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             return;
         }
         revision = buffer.readLong();
-        if ((id == STATE || id == SAVED || id == PROJECTED || id == GRADED || id == STORED || id == SITES)
-            && buffer.isReadable()) {
+        if ((id == STATE || id == SAVED
+            || id == PROJECTED
+            || id == GRADED
+            || id == STORED
+            || id == SITES
+            || id == CHECKED) && buffer.isReadable()) {
             int present = buffer.readUnsignedByte();
-            if (present == 0 && (id == STATE || id == GRADED || id == SITES)) draft = PlatformDraft.EMPTY;
+            if (present == 0 && (id == STATE || id == GRADED || id == SITES || id == CHECKED))
+                draft = PlatformDraft.EMPTY;
             if (present == 1 && buffer.readableBytes() >= 28) {
                 draft = PlatformDraft.readPlan(buffer);
             }
@@ -221,6 +229,16 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     }
 
     @SideOnly(Side.CLIENT)
+    boolean checkBill(PlatformDraft draft) {
+        return draft.bay != null && request(CHECK, draft);
+    }
+
+    @SideOnly(Side.CLIENT)
+    boolean checked(PlatformDraft draft) {
+        return state == CHECKED && compared == draft;
+    }
+
+    @SideOnly(Side.CLIENT)
     boolean graded(PlatformDraft draft) {
         return state == GRADED && draft == compared;
     }
@@ -254,7 +272,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     private boolean request(int id, PlatformDraft draft, int slot, String name) {
         if (!isValid() || state == 0 || saved == null || !draft.fits(display.page)) return false;
         state = 0;
-        compared = id == GRADE ? draft : null;
+        compared = id == GRADE || id == CHECK ? draft : null;
         syncToServer(id, buf -> {
             buf.writeLong(revision);
             buf.writeByte(draft.corner.x - display.page.origin.x);
@@ -263,6 +281,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             buf.writeByte(draft.width);
             buf.writeByte(draft.depth);
             buf.writeByte(draft.finish.code);
+            buf.writeByte(draft.style());
             if (id == STORE) {
                 buf.writeByte(slot);
                 PlatformBook.writeName(buf, name);

@@ -71,6 +71,9 @@ public final class ArchitectOverlay {
         final PlatformDraft plan;
         final boolean[][] known;
         final int[][] tint;
+        int[][][] structure;
+        Cell next;
+        int nx, ny, nz;
         int ticks, add, done, blocked, low, missing;
 
         Guide(EntityPlayer player, Survey page, PlatformDraft plan) {
@@ -79,6 +82,10 @@ public final class ArchitectOverlay {
             this.plan = plan;
             known = new boolean[plan.width][plan.depth];
             tint = new int[plan.width][plan.depth];
+            if (plan.bay != null) {
+                structure = new int[plan.width][4][plan.depth];
+                return;
+            }
             Pos c = plan.corner;
             for (int i = 0; i < plan.width; i++) {
                 for (int j = 0; j < plan.depth; j++) {
@@ -94,6 +101,10 @@ public final class ArchitectOverlay {
 
         void refresh() {
             add = done = blocked = low = missing = 0;
+            if (plan.bay != null) {
+                refreshBay();
+                return;
+            }
             for (int i = 0; i < plan.width; i++) {
                 for (int j = 0; j < plan.depth; j++) {
                     int color = known[i][j] ? inspect(plan.corner.x + i, plan.corner.y, plan.corner.z + j) : 0;
@@ -107,7 +118,69 @@ public final class ArchitectOverlay {
             }
         }
 
-        // WorldClient supplies EmptyChunk for missing chunks. Only compare the visible floor finish. Never query tiles.
+        // A bay is only projected after the server has checked every cell and its service margin.
+        private void refreshBay() {
+            Pos c = plan.corner;
+            next = null;
+            for (int y = 0; y < 4; y++) {
+                for (int x = -1; x <= plan.width; x++) {
+                    for (int z = -1; z <= plan.depth; z++) {
+                        int wx = c.x + x, wz = c.z + z, wy = c.y + y;
+                        Chunk chunk = world.getChunkFromChunkCoords(wx >> 4, wz >> 4);
+                        if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) {
+                            missing++;
+                            continue;
+                        }
+                        Cell now = Survey.surface(
+                            chunk.getBlock(wx & 15, wy, wz & 15),
+                            chunk.getBlockMetadata(wx & 15, wy, wz & 15));
+                        if (x < 0 || x == plan.width || z < 0 || z == plan.depth) {
+                            if (!WorkshopBay.margin(now, y)) low++;
+                            continue;
+                        }
+                        Cell target = plan.bay.target(plan, x, y, z);
+                        int color = 0;
+                        if (now == target) {
+                            if (target != Cell.AIR) {
+                                done++;
+                                color = DONE;
+                            }
+                        } else if (now != Cell.AIR) {
+                            if (target == Cell.AIR) low++;
+                            else blocked++;
+                            color = BLOCKED;
+                        } else {
+                            add++;
+                            color = WorkshopBay.color(target);
+                            if (next == null) {
+                                next = target;
+                                nx = x;
+                                ny = y;
+                                nz = z;
+                            }
+                        }
+                        structure[x][y][z] = color;
+                    }
+                }
+            }
+        }
+
+        String bayHint() {
+            if (missing > 0) return I18n.format("gtie.plan.refused");
+            if (low + blocked > 0) return I18n.format("gtie.plan.shift");
+            if (next == null) return I18n.format("gtie.plan.ready");
+            Pos c = plan.corner;
+            return I18n.format("gtie.plan." + WorkshopBay.key(next)) + "  "
+                + (c.x + nx)
+                + " / "
+                + (c.y + ny)
+                + " / "
+                + (c.z + nz)
+                + "   "
+                + I18n.format("gtie.plan.guide");
+        }
+
+        // WorldClient supplies EmptyChunk for missing chunks. Never query tiles.
         private int inspect(int x, int y, int z) {
             Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
             if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return 0;
@@ -152,7 +225,7 @@ public final class ArchitectOverlay {
         int y = event.resolution.getScaledHeight() - 74;
         Gui.drawRect(x - 4, y - 3, x + Scada.width(stats) + 4, y + 11, 0xd50b1c22);
         Scada.text(stats, x, y, Scada.TEXT);
-        String finish = I18n.format("gtie.plan." + active.plan.finish.key);
+        String finish = active.plan.bay == null ? I18n.format("gtie.plan." + active.plan.finish.key) : active.bayHint();
         int left = (event.resolution.getScaledWidth() - Scada.width(finish)) / 2;
         Gui.drawRect(left - 4, y - 16, left + Scada.width(finish) + 4, y - 3, 0xd50b1c22);
         Scada.text(finish, left, y - 14, Scada.ACTION);
@@ -160,7 +233,7 @@ public final class ArchitectOverlay {
 
     @SubscribeEvent
     public void render(RenderWorldLastEvent event) {
-        if (active == null) return;
+        if (active == null || active.structure != null && active.missing > 0) return;
         Minecraft mc = Minecraft.getMinecraft();
         Entity eye = mc.renderViewEntity;
         if (eye == null || eye.worldObj != active.world || mc.gameSettings.hideGUI) return;
@@ -188,19 +261,14 @@ public final class ArchitectOverlay {
             mesh.startDrawing(GL11.GL_LINES);
             for (int x = 0; x < active.plan.width; x++) {
                 for (int z = 0; z < active.plan.depth; z++) {
-                    int color = active.tint[x][z];
-                    if (color == 0) continue;
-                    mesh.setColorRGBA_I(color, 220);
-                    for (int side = 0; side < 2; side++) {
-                        double edge = side == 0 ? .035 : .965;
-                        line(mesh, x + edge, 1.015, z + .035, x + edge, 1.015, z + .965);
-                        line(mesh, x + .035, 1.015, z + edge, x + .965, 1.015, z + edge);
-                        if (color == ADD) {
-                            line(mesh, x + edge, .035, z + .035, x + edge, .035, z + .965);
-                            line(mesh, x + .035, .035, z + edge, x + .965, .035, z + edge);
-                            line(mesh, x + edge, .035, z + .035, x + edge, 1.015, z + .035);
-                            line(mesh, x + edge, .035, z + .965, x + edge, 1.015, z + .965);
-                        } else if (color != DONE) line(mesh, x + edge, 1.015, z + .035, x + 1 - edge, 1.015, z + .965);
+                    if (active.structure == null) {
+                        box(mesh, x, 0, z, active.tint[x][z], false, false);
+                    } else for (int y = 0; y < 4; y++) {
+                        boolean highlight = active.next != null && x == active.nx && y == active.ny && z == active.nz;
+                        if (mc.thePlayer.isSneaking() && active.next != null
+                            && active.low + active.blocked == 0
+                            && y != active.ny) continue;
+                        box(mesh, x, y, z, active.structure[x][y][z], true, highlight);
                     }
                 }
             }
@@ -208,6 +276,24 @@ public final class ArchitectOverlay {
         } finally {
             GL11.glPopAttrib();
             GL11.glPopMatrix();
+        }
+    }
+
+    private static void box(Tessellator mesh, int x, int y, int z, int color, boolean bay, boolean highlight) {
+        if (color == 0) return;
+        mesh.setColorRGBA_I(highlight ? 0xffffff : color, highlight || color == BLOCKED ? 255 : bay ? 162 : 220);
+        for (int side = 0; side < 2; side++) {
+            double edge = side == 0 ? .035 : .965;
+            line(mesh, x + edge, y + 1.015, z + .035, x + edge, y + 1.015, z + .965);
+            line(mesh, x + .035, y + 1.015, z + edge, x + .965, y + 1.015, z + edge);
+            if (color == ADD || bay && color != DONE) {
+                line(mesh, x + edge, y + .035, z + .035, x + edge, y + .035, z + .965);
+                line(mesh, x + .035, y + .035, z + edge, x + .965, y + .035, z + edge);
+                line(mesh, x + edge, y + .035, z + .035, x + edge, y + 1.015, z + .035);
+                line(mesh, x + edge, y + .035, z + .965, x + edge, y + 1.015, z + .965);
+            }
+            if (highlight || color == BLOCKED || color == LOW)
+                line(mesh, x + edge, y + 1.015, z + .035, x + 1 - edge, y + 1.015, z + .965);
         }
     }
 
