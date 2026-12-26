@@ -52,6 +52,7 @@ final class MeOrderSmoke implements BooleanSupplier {
         bar[1] = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Steel, 1);
         bar[2] = GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.Copper, 1);
         bar[3] = GTOreDictUnificator.get(OrePrefixes.circuit, Materials.LV, 1);
+        bar[4] = GTOreDictUnificator.get(OrePrefixes.stick, Materials.Steel, 1);
         IDefinitions defs = AEApi.instance()
             .definitions();
         place(
@@ -78,6 +79,7 @@ final class MeOrderSmoke implements BooleanSupplier {
         TileInterface iface = (TileInterface) world.getTileEntity(x, y, z - 1);
         pattern(iface, 0, Materials.Steel, bar[1], 6);
         pattern(iface, 1, Materials.Copper, bar[2], 1);
+        pattern(iface, 2, Materials.Steel, bar[4], 1);
     }
 
     private static void place(WorldServer world, int x, int y, int z, ITileDefinition tile) {
@@ -128,7 +130,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
             require(
                 packet.readableBytes() == 142 + suffix
-                    || phase == -1 && packet.readableBytes() == 142 + StockInput.BYTES
+                    || (phase == -1 || phase == -3) && packet.readableBytes() == 142 + StockInput.BYTES
                     || phase == -2 && packet.readableBytes() == 142 + StockCapacity.BYTES,
                 "snapshot");
             missing = null;
@@ -146,8 +148,8 @@ final class MeOrderSmoke implements BooleanSupplier {
                     capacity = StockCapacity.read(packet);
                     require(capacity != null, "capacity payload");
                 }
-                if (lines[i] == Line.MISSING_INPUT) {
-                    require(i == 0 && phase == -1, "only steel is short");
+                if (lines[i].hasInput()) {
+                    require(i == 0 && phase == -1 || i == 1 && phase == -3, "only steel is short");
                     missing = StockInput.read(packet);
                     require(missing != null, "input payload");
                 }
@@ -163,6 +165,14 @@ final class MeOrderSmoke implements BooleanSupplier {
         } finally {
             packet.release();
         }
+    }
+
+    private void replaceTail(int second, int secondGoal, int third, int thirdGoal) {
+        require(
+            window.edit(window.revision, 2, 0) && window.edit(window.revision, 1, 0)
+                && window.edit(window.revision, second, secondGoal)
+                && window.edit(window.revision, third, thirdGoal),
+            "replace two targets");
     }
 
     private void plan() throws IOException {
@@ -269,8 +279,56 @@ final class MeOrderSmoke implements BooleanSupplier {
             System.out.println(
                 "GTIE PASS: S3f " + capacity.required
                     + " bytes over two separate 1024 CPUs, wire ready, stale approval denied");
+            // Plate and rod jobs both fit individually. A blocked rod must leave CPU two for wire.
+            replaceTail(4, 12, 2, 64);
+            phase = -3;
+            plan();
+            return false;
+        }
+        if (phase == -3) {
+            ItemStack steel = GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1);
+            require(
+                lines[0] == Line.READY && lines[1] == Line.SHARED_INPUT
+                    && lines[2] == Line.READY
+                    && missing != null
+                    && missing.missing == 12
+                    && StockTargets.matches(steel, missing.sample),
+                "48 steel for plates, 12 short for rods, wire eligible " + Arrays.toString(lines));
+            MeStockSmoke.put(player, drive, steel, 12);
+            require(!window.action(window.revision, true), "top-up invalidates partial review");
+            phase = -4;
+            plan();
+            return false;
+        }
+        if (phase == -4) {
+            require(
+                lines[0] == Line.READY && lines[1] == Line.READY && lines[2] == Line.CPU_ASSIGNED,
+                "both steel rows fit exactly " + Arrays.toString(lines));
+            IAEItemStack steel = AEApi.instance()
+                .storage()
+                .createItemStack(GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1));
+            IAEItemStack withdrawn = MeStockSmoke.monitor(drive)
+                .extractItems(
+                    steel.setStackSize(12),
+                    Actionable.MODULATE,
+                    new PlayerSource(player, (IActionHost) drive));
+            require(
+                withdrawn != null && withdrawn.getStackSize() == 12
+                    && !window.action(window.revision, true)
+                    && MeStockSmoke.monitor(drive)
+                        .getStorageList()
+                        .findPrecise(steel)
+                        .getStackSize() == 48,
+                "shared stock changed before confirm");
+            StockLedger ledger = StockLedger.open(player);
+            require(
+                ledger.find(bar[1]) == null && ledger.find(bar[2]) == null && ledger.find(bar[4]) == null,
+                "no shared submission");
+            replaceTail(2, 64, 3, 16);
             phase = 1;
             plan();
+            System.out
+                .println("GTIE PASS: S3g 48 steel, 12 short, wire ready, top-up and withdrawal invalidate approval");
             return false;
         }
         require(

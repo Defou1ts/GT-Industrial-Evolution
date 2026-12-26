@@ -2,7 +2,9 @@ package com.gtie.forge;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -38,6 +40,7 @@ final class MeOrders {
     private boolean locked;
     private Reading displayed, basis;
     private Task[] tasks;
+    private StockBudget<IAEItemStack> inputs;
     private long expires;
     private boolean calculated;
 
@@ -49,6 +52,13 @@ final class MeOrders {
         ICraftingCPU cpu;
         StockInput shortage;
         StockCapacity capacity;
+        Map<IAEItemStack, Long> cost = Collections.emptyMap();
+
+        boolean supplied(Reading current) {
+            for (Map.Entry<IAEItemStack, Long> input : cost.entrySet())
+                if (current.held(input.getKey()) < input.getValue()) return false;
+            return true;
+        }
 
         Task(long units, Future<ICraftingJob> calculation) {
             this.units = units;
@@ -70,10 +80,7 @@ final class MeOrders {
                 largest = Math.max(largest, bytes);
                 if (bytes >= required && (cpu == null || bytes < reading.idle.get(cpu))) cpu = candidate;
             }
-            if (cpu != null) {
-                assigned.add(cpu);
-                return Line.READY;
-            }
+            if (cpu != null) return Line.READY;
             if (reserved) return Line.CPU_ASSIGNED;
             capacity = StockCapacity.shortage(required, largest);
             if (capacity != null) return Line.CPU_SMALL;
@@ -92,6 +99,7 @@ final class MeOrders {
             if (task != null && !task.calculation.isDone()) task.calculation.cancel(false);
         }
         tasks = null;
+        inputs = null;
         calculated = false;
         basis = null;
         displayed = null;
@@ -124,11 +132,11 @@ final class MeOrders {
             }
             ledger.recordProgress(current.storage, current::reported);
             if (basis != null) {
-                boolean changed = !basis.same(current);
+                boolean changed = !basis.same(current) || inputs != null && !inputs.valid(current::held);
                 if (changed || expired()) {
                     discard();
                     Arrays.fill(result, changed ? Line.CHANGED : Line.EXPIRED);
-                } else if (!calculated) poll(targets);
+                } else if (!calculated) poll(targets, current);
             }
             for (int i = 0; i < targets.rows.size(); i++) {
                 Line line = status(current, targets.rows.get(i), i);
@@ -136,6 +144,7 @@ final class MeOrders {
                     current.view.inputs[i] = tasks[i].shortage;
                     line = Line.MISSING_INPUT;
                 }
+                if (line == Line.SHARED_INPUT) current.view.inputs[i] = tasks[i].shortage;
                 if (line == Line.CPU_SMALL) current.view.capacities[i] = tasks[i].capacity;
                 current.view.lines[i] = line;
             }
@@ -206,7 +215,7 @@ final class MeOrders {
             }
             ledger = StockLedger.open(player);
             if (!confirm) return prepare(targets, current);
-            if (!calculated || basis == null || expired() || !basis.same(current)) {
+            if (!calculated || basis == null || expired() || !basis.same(current) || !inputs.valid(current::held)) {
                 discard();
                 return false;
             }
@@ -246,8 +255,14 @@ final class MeOrders {
     }
 
     // AE2 schedules the calculation on ticks. Do not wait on the server thread or submit from a callback.
-    private void poll(StockTargets targets) {
-        for (Task task : tasks) if (task != null && !task.calculation.isDone()) return;
+    private void poll(StockTargets targets, Reading current) {
+        int count = 0;
+        for (Task task : tasks) {
+            if (task == null) continue;
+            if (!task.calculation.isDone()) return;
+            count++;
+        }
+        inputs = new StockBudget<>();
         Set<ICraftingCPU> assigned = new HashSet<>();
         for (int i = 0; i < tasks.length; i++) {
             Task task = tasks[i];
@@ -278,6 +293,18 @@ final class MeOrders {
             }
             if (!usable(task, targets.rows.get(i).sample)) continue;
             result[i] = task.allocate(basis, assigned);
+            if (result[i] != Line.READY) continue;
+            if (count > 1 && task.job instanceof CraftingJobV2) {
+                task.cost = MeStock.inputs((CraftingJobV2<?>) task.job);
+                StockBudget.Shortage<IAEItemStack> gap = inputs.include(task.cost, current::held);
+                if (gap != null) {
+                    task.shortage = StockInput.of(MeStock.item(gap.key.copy()), gap.missing);
+                    result[i] = gap.shared ? Line.SHARED_INPUT : Line.MISSING;
+                    continue;
+                }
+            }
+            // A short row must leave both the CPU and its other ingredients for subsequent rows.
+            assigned.add(task.cpu);
         }
         calculated = true;
     }
@@ -307,8 +334,9 @@ final class MeOrders {
         boolean unchanged = true;
         for (int i = 0; i < confirmed.length; i++) {
             // Allocation and byte counts apply only to this review.
-            if (outcome[i] == Line.CPU_SMALL || outcome[i] == Line.CPU_ASSIGNED || outcome[i] == Line.CPU_INCOMPATIBLE)
-                outcome[i] = Line.CHANGED;
+            if (outcome[i] == Line.CPU_SMALL || outcome[i] == Line.CPU_ASSIGNED
+                || outcome[i] == Line.CPU_INCOMPATIBLE
+                || outcome[i] == Line.SHARED_INPUT) outcome[i] = Line.CHANGED;
             if (outcome[i] != Line.READY) continue;
             Task task = confirmed[i];
             StockTargets.Target target = targets.rows.get(i);
@@ -317,6 +345,7 @@ final class MeOrders {
                 || current.patterns != approved.patterns
                 || current.crafting != approved.crafting
                 || !approved.sameLine(current, i)
+                || !task.supplied(current)
                 || !approved.idle.get(task.cpu)
                     .equals(current.idle.get(task.cpu))
                 || task.cpu.getAvailableStorage() < task.job.getByteTotal()

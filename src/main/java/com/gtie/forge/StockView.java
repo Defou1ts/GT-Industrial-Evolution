@@ -83,7 +83,7 @@ final class StockView extends Widget<StockView> {
                     || plan.batch < -1
                     || mask > 511) return null;
                 Line line = Line.values()[state];
-                StockInput input = line == Line.MISSING_INPUT ? StockInput.read(in) : null;
+                StockInput input = line.hasInput() ? StockInput.read(in) : null;
                 StockCapacity capacity = line == Line.CPU_SMALL ? StockCapacity.read(in) : null;
                 if (!page.review.add(i, new Row(plan, goal, line, input, capacity))) return null;
                 page.masks[i] = mask;
@@ -556,7 +556,9 @@ final class StockView extends Widget<StockView> {
 
     private static int tint(Row row) {
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
-        if (row.line == Line.COMPLETE_SHORT || row.capacity != null || row.line == Line.EXPIRED) return WARN;
+        if (row.line == Line.COMPLETE_SHORT || row.line == Line.SHARED_INPUT
+            || row.capacity != null
+            || row.line == Line.EXPIRED) return WARN;
         if (row.line == Line.CHECK || row.line == Line.CANCELLED) return BLOCKED;
         if (row.missing == 0) return GOOD;
         return row.units(false) > 0 || row.line == Line.READY ? ACTION : BLOCKED;
@@ -636,7 +638,7 @@ final class StockView extends Widget<StockView> {
                 metric("cpu_available", row.capacity.available, 164, w);
                 text(tr("cpu_expand"), 9, 179, WARN);
             } else if (row.input != null) {
-                text(tr("input_at_review"), 9, 151, WARN);
+                text(tr(row.line == Line.SHARED_INPUT ? "shared_at_review" : "input_at_review"), 9, 151, WARN);
                 List<String> lines = font().listFormattedStringToWidth(remedy(row), w - 18);
                 for (int i = 0; i < Math.min(3, lines.size()); i++) {
                     String part = lines.get(i);

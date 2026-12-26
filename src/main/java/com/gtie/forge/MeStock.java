@@ -1,7 +1,9 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,12 +112,15 @@ final class MeStock implements StockUI.Source {
         final ICraftingGrid crafting;
         final long storage;
         final Object patterns;
+        private final IItemList<IAEItemStack> items;
         // A cluster can change capacity without changing its identity.
         final Map<ICraftingCPU, Long> idle = new HashMap<>();
         final Map<String, ICraftingCPU> jobs = new HashMap<>();
         private boolean knownJobs = true;
 
-        Reading(StockUI.Snapshot view, ICraftingGrid crafting, long storage, Object patterns, Set<ICraftingCPU> cpus) {
+        Reading(StockUI.Snapshot view, ICraftingGrid crafting, long storage, Object patterns, Set<ICraftingCPU> cpus,
+            IItemList<IAEItemStack> items) {
+            this.items = items;
             this.view = view;
             this.crafting = crafting;
             this.storage = storage;
@@ -153,6 +158,12 @@ final class MeStock implements StockUI.Source {
 
         StockDelivery delivery(StockLedger.Entry entry, StockPlan amounts) {
             return new StockDelivery(entry, amounts, jobs.containsKey(entry.job), knownJobs, reported(entry));
+        }
+
+        // Consult only the current monitor list. Earlier readings may point to the same mutable list.
+        long held(IAEItemStack key) {
+            IAEItemStack entry = items.findPrecise(key);
+            return entry == null ? 0 : entry.getStackSize();
         }
 
         boolean same(Reading other) {
@@ -195,7 +206,7 @@ final class MeStock implements StockUI.Source {
             IItemList<IAEItemStack> stock = monitor.getStorageList();
             StockUI.Snapshot view = snapshot(targets, stock, cpus, patterns);
             if (view == null) return null;
-            Reading reading = new Reading(view, crafting, saved.getLong("g"), patterns, cpus);
+            Reading reading = new Reading(view, crafting, saved.getLong("g"), patterns, cpus, stock);
             if (ledger != null) {
                 List<StockLedger.Entry> entries = ledger.deliveries(reading.storage, targets, view.rows);
                 if (!entries.isEmpty()) {
@@ -269,6 +280,28 @@ final class MeStock implements StockUI.Source {
             rows[i] = new StockPlan(held, pending[i], size);
         }
         return rows;
+    }
+
+    // V2 extraction tasks add physical stacks. Crafted outputs use the separate requestable count.
+    static Map<IAEItemStack, Long> inputs(CraftingJobV2<?> job) {
+        if (job.getContext()
+            .getResolvedTasks()
+            .size() > MAX_PLAN_PARTS) return Collections.emptyMap();
+        IItemList<IAEStack<?>> plan = AEApi.instance()
+            .storage()
+            .createAEStackList();
+        job.populatePlan(plan);
+        Map<IAEItemStack, Long> cost = new LinkedHashMap<>();
+        int scanned = 0;
+        for (IAEStack<?> part : plan) {
+            if (++scanned > MAX_PLAN_PARTS) return Collections.emptyMap();
+            if (!(part instanceof IAEItemStack) || part.getStackSize() <= 0) continue;
+            IAEItemStack key = ((IAEItemStack) part).copy();
+            key.reset();
+            key.setStackSize(1);
+            if (StockInput.plain(item(key.copy()))) cost.put(key, part.getStackSize());
+        }
+        return cost;
     }
 
     // Like AE2's confirmation screen, compare a simulated plan with its starting inventory, never the live bus.

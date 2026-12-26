@@ -62,7 +62,12 @@ final class StockUI implements UIFactory<GuiData> {
         CPU_SMALL,
         CPU_ASSIGNED,
         CPU_INCOMPATIBLE,
-        EXPIRED;
+        EXPIRED,
+        SHARED_INPUT;
+
+        boolean hasInput() {
+            return this == MISSING_INPUT || this == SHARED_INPUT;
+        }
 
         boolean canPlan() {
             return this == AVAILABLE || this == REJECTED
@@ -251,7 +256,7 @@ final class StockUI implements UIFactory<GuiData> {
                     if (StockTargets.matches(row.sample, getPlayer().inventory.mainInventory[i])) matching |= 1 << i;
                 }
                 out.writeShort(matching);
-                if (me && snapshot.lines[index] == Line.MISSING_INPUT) snapshot.inputs[index].write(out);
+                if (me && snapshot.lines[index].hasInput()) snapshot.inputs[index].write(out);
                 if (me && snapshot.lines[index] == Line.CPU_SMALL) snapshot.capacities[index].write(out);
                 index++;
             }

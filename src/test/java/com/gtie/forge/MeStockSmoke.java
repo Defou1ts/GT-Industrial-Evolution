@@ -227,10 +227,12 @@ final class MeStockSmoke {
             "pending once and rounding");
         idle.allowPlayer();
         Set<ICraftingCPU> single = Collections.singleton(idle);
-        MeStock.Reading before = new MeStock.Reading(plan, null, 1, patterns, single);
-        require(before.same(new MeStock.Reading(plan, null, 1, patterns, single)), "unchanged capacity");
+        MeStock.Reading before = new MeStock.Reading(plan, null, 1, patterns, single, stock);
+        require(before.same(new MeStock.Reading(plan, null, 1, patterns, single, stock)), "unchanged capacity");
         idle.expand();
-        require(!before.same(new MeStock.Reading(plan, null, 1, patterns, single)), "same cluster changed capacity");
+        require(
+            !before.same(new MeStock.Reading(plan, null, 1, patterns, single, stock)),
+            "same cluster changed capacity");
         plates.setSuspended(true);
         patterns.put(stack(plate, 1), Arrays.asList(pattern(plate, 6), pattern(plate, 4)));
         plan = MeStock.snapshot(targets, stock, cpus, patterns);

@@ -18,13 +18,15 @@ final class StockInput {
         this.missing = missing;
     }
 
+    static boolean plain(ItemStack sample) {
+        return sample != null && !sample.hasTagCompound()
+            && StockTargets.allowed(sample)
+            && sample.getItemDamage() >= 0
+            && sample.getItemDamage() < OreDictionary.WILDCARD_VALUE;
+    }
+
     static StockInput of(ItemStack sample, long missing) {
-        if (missing <= 0 || sample == null
-            || sample.hasTagCompound()
-            || !StockTargets.allowed(sample)
-            || sample.getItemDamage() < 0
-            || sample.getItemDamage() >= OreDictionary.WILDCARD_VALUE) return null;
-        return new StockInput(sample, missing);
+        return missing > 0 && plain(sample) ? new StockInput(sample, missing) : null;
     }
 
     void write(PacketBuffer out) {

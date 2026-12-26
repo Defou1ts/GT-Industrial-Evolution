@@ -96,6 +96,19 @@ public class StockReviewTest {
     }
 
     @Test
+    public void sharedInputsRequireAReportedShortageAndCannotAuthorizeWork() {
+        Row row = plates(Line.SHARED_INPUT, 1);
+        assertEquals("state.shared", row.status());
+        assertEquals("shared_hint", row.remedy());
+        assertEquals(0, row.units(true));
+        assertEquals(0, row.units(false));
+        assertFalse(row.line.canPlan());
+        StockReview page = new StockReview(2, true);
+        assertTrue(page.add(0, plates(Line.READY, 1)));
+        assertFalse(page.add(1, row));
+    }
+
+    @Test
     public void simulatedRowsRequireAnInputAndCanOnlyRecalculate() {
         Row simulated = plates(Line.MISSING_INPUT, 1);
         assertEquals(0, simulated.units(false));

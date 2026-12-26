@@ -60,6 +60,8 @@ final class StockReview {
                     return "state.cancelled";
                 case CHECK:
                     return "state.check";
+                case SHARED_INPUT:
+                    return "state.shared";
                 case MISSING_INPUT:
                     return "state.input";
                 case MISSING:
@@ -100,6 +102,8 @@ final class StockReview {
                     return "check_job";
                 case TRACKED:
                     return "wait_job";
+                case SHARED_INPUT:
+                    return "shared_hint";
                 case MISSING_INPUT:
                     return "input_hint";
                 case MISSING:
@@ -139,7 +143,7 @@ final class StockReview {
     }
 
     boolean add(int index, Row row) {
-        if ((row.line == Line.MISSING_INPUT) != (row.input != null)
+        if (row.line.hasInput() != (row.input != null) || row.line == Line.SHARED_INPUT && ready == 0
             || (row.line == Line.CPU_SMALL) != (row.capacity != null)
             || (row.input != null || row.capacity != null) && (!freeCpu || !row.eligible())) return false;
         rows[index] = row;
@@ -164,7 +168,10 @@ final class StockReview {
 
     String advice() {
         if (calculating) return "wait_plan";
-        if (ready > 0) return "review_ready";
+        if (ready > 0) {
+            for (Row row : rows) if (row.line == Line.SHARED_INPUT) return row.remedy();
+            return "review_ready";
+        }
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";
         for (Row row : rows) if (row.line == Line.COMPLETE_SHORT) return row.remedy();
         for (Row row : rows) if (row.line == Line.TRACKED) return "wait_job";
