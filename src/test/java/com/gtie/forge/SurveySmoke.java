@@ -1,0 +1,175 @@
+package com.gtie.forge;
+
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.world.WorldServer;
+
+import com.cleanroommc.modularui.factory.GuiData;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.Survey.Cell;
+
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import io.netty.buffer.Unpooled;
+
+/** Sample an in-flight paid recipe without touching the host or loading the missing column. */
+final class SurveySmoke {
+
+    static void exercise(WorldServer world, ToolSmoke.Tester owner, BaseMetaTileEntity host) {
+        Pos first = new Pos(owner.dimension, host.xCoord, host.yCoord, host.zCoord);
+        Pos last = new Pos(owner.dimension, first.x + 2, first.y + 3, first.z);
+        MTEBasicMachine machine = (MTEBasicMachine) host.getMetaTileEntity();
+        int progress = machine.mProgresstime;
+        long eu = host.getStoredEU();
+        require(host.isActive() && progress > 0, "running host");
+        Survey page = Survey.capture(last, first, pos -> Survey.inspect(owner, pos));
+        require(page.at(0, 0, 0) == Cell.ACTIVE, "active machine " + page.at(0, 0, 0));
+        ToolSmoke.Tester other = new ToolSmoke.Tester(world, "SurveyVisitor");
+        require(Survey.inspect(other, first) == Cell.PRIVATE, "foreign machine");
+        owner.capabilities.allowEdit = false;
+        require(Survey.inspect(owner, first) == Cell.PRIVATE, "revoked edit");
+        owner.capabilities.allowEdit = true;
+        Pos missing = new Pos(owner.dimension, first.x + 4000000, first.y, first.z);
+        require(
+            !world.blockExists(missing.x, missing.y, missing.z) && Survey.inspect(owner, missing) == Cell.UNKNOWN
+                && !world.blockExists(missing.x, missing.y, missing.z),
+            "forced chunk");
+        PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
+        try {
+            page.write(buffer);
+            GuiData request = SurveyUI.INSTANCE.readGuiData(owner, buffer);
+            require(!SurveyUI.INSTANCE.canInteractWith(owner, request) && buffer.readableBytes() == 31, "forged open");
+            require(
+                Survey.read(buffer)
+                    .at(0, 0, 0) == Cell.ACTIVE,
+                "wire");
+        } finally {
+            buffer.release();
+        }
+        SurveyUI.Selection source = new SurveyUI.Selection(owner);
+        source.first = first;
+        source.last = last;
+        SurveyUI.Display display = new SurveyUI.Display(owner, page, source);
+        PlatformDraft deck = PlatformDraft.local(page, 1, 0, 0, 1, 1);
+        require(PlatformSync.save(owner, display, deck, PlatformDraft.EMPTY), "active save");
+        require(
+            PlatformSync.project(owner, display, deck) && PlatformSync.fresh(owner, display, deck, true),
+            "active project");
+        require(
+            PlatformBook.read(owner.getEntityData())
+                .store(owner.getEntityData(), 0, "Bay A", deck),
+            "named save");
+        require(!PlatformSync.project(other, display, deck), "visitor");
+        require(!PlatformSync.project(owner, display, PlatformDraft.local(page, 0, 0, 0, 1, 1)), "unsaved");
+        Survey stale = Survey.capture(first, last, p -> Cell.BLOCK);
+        require(!PlatformSync.project(owner, new SurveyUI.Display(owner, stale, source), deck), "changed");
+        owner.capabilities.allowEdit = false;
+        require(!PlatformSync.project(owner, display, deck), "revoked projection");
+        owner.capabilities.allowEdit = true;
+        PlatformDraft protectedLine = PlatformDraft.local(page, 0, 0, 0, 2, 1);
+        SiteReservations before = SiteReservations.read(owner.getEntityData());
+        require(!PlatformSync.changeSite(other, display, before, protectedLine, false), "foreign reserve");
+        require(
+            !PlatformSync.changeSite(owner, new SurveyUI.Display(owner, stale, source), before, protectedLine, false),
+            "stale reserve");
+        require(
+            PlatformSync.changeSite(owner, display, before, protectedLine, false),
+            "reserve operating line and aisle");
+        SiteReservations locked = SiteReservations.read(owner.getEntityData());
+        require(
+            !PlatformSync.project(owner, display, deck) && !PlatformSync.save(owner, display, deck, deck)
+                && !PlatformSync.fresh(owner, display, deck, true),
+            "stored plan blocked");
+        owner.capabilities.allowEdit = false;
+        require(!PlatformSync.changeSite(owner, display, locked, protectedLine, true), "revoked release");
+        owner.capabilities.allowEdit = true;
+        require(!PlatformSync.changeSite(owner, display, before, protectedLine, true), "stale release");
+        require(
+            PlatformSync.changeSite(owner, display, locked, protectedLine, true)
+                && PlatformSync.project(owner, display, deck),
+            "explicit release");
+        require(
+            Survey.surface(net.minecraft.init.Blocks.stonebrick, 0) == Cell.BRICK
+                && Survey.surface(net.minecraft.init.Blocks.stonebrick, 1) == Cell.BLOCK
+                && Survey.surface(net.minecraft.init.Blocks.quartz_block, 0) == Cell.QUARTZ
+                && Survey.surface(net.minecraft.init.Blocks.quartz_block, 2) == Cell.BLOCK,
+            "plain finishes only");
+        System.out.println(
+            "GTIE PASS: AR-06 line reservation blocks projection, save and grade until release, AR-14 exact finishes");
+        System.out.println("GTIE PASS: AR-09 active assembler, named save, project, stale, unsaved, foreign, revoked");
+        Pos outer = new Pos(owner.dimension, first.x - 2, first.y, first.z - 1);
+        Pos opposite = new Pos(owner.dimension, first.x + 2, first.y + 3, first.z + 2);
+        Survey around = Survey.capture(outer, opposite, pos -> Survey.inspect(owner, pos));
+        PlatformDraft bay = PlatformDraft.local(around, 1, 0, 1, 3, 2)
+            .withStyle(1);
+        require(
+            around.at(2, 0, 1) == Cell.ACTIVE && !new WorkshopBay.Bill(around, bay, null).clear(),
+            "no casing substitution");
+        require(
+            !PlatformSync.save(owner, new SurveyUI.Display(owner, around, source), bay, deck)
+                && deck.same(PlatformDraft.read(owner.getEntityData())),
+            "protect assembler");
+        require(
+            Survey.surface(net.minecraft.init.Blocks.glass, 0) == Cell.GLASS
+                && Survey.surface(net.minecraft.init.Blocks.stained_glass, 3) == Cell.BLUE_GLASS
+                && Survey.surface(net.minecraft.init.Blocks.stained_glass, 9) == Cell.BLOCK
+                && Survey.surface(net.minecraft.init.Blocks.glowstone, 0) == Cell.GLOW
+                && Survey.surface(net.minecraft.init.Blocks.stained_hardened_clay, 9) == Cell.CYAN
+                && Survey.surface(net.minecraft.init.Blocks.stained_hardened_clay, 4) == Cell.YELLOW,
+            "bay materials");
+        require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
+        System.out
+            .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");
+        System.out.println(
+            "GTIE PASS: A1 active assembler, owner, revoked, unloaded, forged open, unchanged EU and progress");
+    }
+
+    static void platform(BaseMetaTileEntity host) {
+        WorldServer world = (WorldServer) host.getWorldObj();
+        ToolSmoke.Tester owner = new ToolSmoke.Tester(
+            world,
+            new com.mojang.authlib.GameProfile(host.getOwnerUuid(), "Survey"));
+        owner.setPosition(host.xCoord + .5, host.yCoord + 1, host.zCoord + .5);
+        SurveyUI.Selection selection = new SurveyUI.Selection(owner);
+        selection.first = new Pos(owner.dimension, host.xCoord, host.yCoord, host.zCoord);
+        selection.last = new Pos(owner.dimension, host.xCoord + 1, host.yCoord + 2, host.zCoord);
+        Survey page = Survey.capture(selection.first, selection.last, pos -> Survey.inspect(owner, pos));
+        require(page != null, "cold survey");
+        SurveyUI.Display display = new SurveyUI.Display(owner, page, selection);
+        PlatformDraft draft = PlatformDraft.local(page, 0, 0, 0, 2, 1);
+        require(
+            !PlatformSync.save(new ToolSmoke.Tester(world, "Other"), display, draft, PlatformDraft.EMPTY),
+            "another player");
+        owner.capabilities.allowEdit = false;
+        require(!PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "revoked save");
+        owner.capabilities.allowEdit = true;
+        Survey changed = Survey.capture(selection.first, selection.last, p -> Cell.AIR);
+        require(
+            !PlatformSync.save(owner, new SurveyUI.Display(owner, changed, selection), draft, PlatformDraft.EMPTY),
+            "changed floor");
+        require(PlatformDraft.read(owner.getEntityData()) == PlatformDraft.EMPTY, "unexpected draft");
+        require(PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "save");
+        require(!PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "stale save");
+        require(PlatformSync.project(owner, display, draft), "verified saved projection");
+        require(!PlatformSync.project(owner, display, PlatformDraft.local(page, 0, 0, 0, 1, 1)), "unsaved projection");
+        require(
+            !PlatformSync.project(owner, new SurveyUI.Display(owner, changed, selection), draft),
+            "stale projection");
+        require(!PlatformSync.project(new ToolSmoke.Tester(world, "Other"), display, draft), "foreign projection");
+        owner.capabilities.allowEdit = false;
+        require(
+            !PlatformSync.project(owner, display, draft) && !PlatformSync.fresh(owner, display, draft, true),
+            "revoked access");
+        owner.capabilities.allowEdit = true;
+        System.out.println("GTIE PASS: AR-09 saved projection only, stale, foreign and revoked refused");
+        require(
+            PlatformDraft.read(owner.getEntityData())
+                .fits(page) && host.getStoredEU() == 8176
+                && !host.isAllowedToWork(),
+            "reopen");
+        System.out.println("GTIE PASS: A2 personal draft, revoked, stale, changed floor, cold MK I unchanged");
+    }
+
+    private static void require(boolean condition, String reason) {
+        if (!condition) throw new AssertionError("A1 " + reason);
+    }
+}

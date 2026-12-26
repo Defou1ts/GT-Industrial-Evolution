@@ -1,0 +1,304 @@
+package com.gtie.forge;
+
+import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.EmptyChunk;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.common.MinecraftForge;
+
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.Survey.Cell;
+
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** A temporary local guide. The server only attests the snapshot, never a placement or resource claim. */
+@SideOnly(Side.CLIENT)
+public final class ArchitectOverlay {
+
+    private static final ArchitectOverlay INSTANCE = new ArchitectOverlay();
+    private static final int ADD = 0x50e5ed, DONE = 0x81d899, BLOCKED = 0xff7065, LOW = 0xffc34f;
+    private volatile Runnable pending;
+    private Guide active;
+
+    static void register() {
+        MinecraftForge.EVENT_BUS.register(INSTANCE);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(INSTANCE);
+    }
+
+    static void exclude(EntityPlayer player, SiteReservations sites) {
+        INSTANCE.pending = () -> {
+            Guide guide = INSTANCE.active;
+            if (guide != null && guide.player == player && sites.intersecting(guide.plan) != null)
+                INSTANCE.active = null;
+        };
+    }
+
+    static void show(SurveyUI.Display display, PlatformDraft draft, PlatformSync channel) {
+        INSTANCE.pending = () -> {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
+                || !channel.isValid()
+                || mc.thePlayer.openContainer != channel.getSyncManager()
+                    .getContainer())
+                return;
+            INSTANCE.active = new Guide(mc.thePlayer, display.page, draft);
+            mc.thePlayer.closeScreen();
+        };
+    }
+
+    private static final class Guide {
+
+        final EntityPlayer player;
+        final World world;
+        final PlatformDraft plan;
+        final boolean[][] known;
+        final int[][] tint;
+        int[][][] structure;
+        Cell next;
+        int nx, ny, nz;
+        int ticks, add, done, blocked, low, missing;
+
+        Guide(EntityPlayer player, Survey page, PlatformDraft plan) {
+            this.player = player;
+            world = player.worldObj;
+            this.plan = plan;
+            known = new boolean[plan.width][plan.depth];
+            tint = new int[plan.width][plan.depth];
+            if (plan.bay != null) {
+                structure = new int[plan.width][4][plan.depth];
+                return;
+            }
+            Pos c = plan.corner;
+            for (int i = 0; i < plan.width; i++) {
+                for (int j = 0; j < plan.depth; j++) {
+                    boolean visible = c.y + 2 < page.origin.y + page.height;
+                    for (int k = 0; k < 3 && visible; k++) {
+                        Cell cell = page.at(c.x - page.origin.x + i, c.y - page.origin.y + k, c.z - page.origin.z + j);
+                        visible = cell != Cell.PRIVATE && cell != Cell.UNKNOWN && cell != Cell.UNSUPPORTED;
+                    }
+                    known[i][j] = visible;
+                }
+            }
+        }
+
+        void refresh() {
+            add = done = blocked = low = missing = 0;
+            if (plan.bay != null) {
+                refreshBay();
+                return;
+            }
+            for (int i = 0; i < plan.width; i++) {
+                for (int j = 0; j < plan.depth; j++) {
+                    int color = known[i][j] ? inspect(plan.corner.x + i, plan.corner.y, plan.corner.z + j) : 0;
+                    tint[i][j] = color;
+                    if (color == ADD) add++;
+                    else if (color == DONE) done++;
+                    else if (color == BLOCKED) blocked++;
+                    else if (color == LOW) low++;
+                    else missing++;
+                }
+            }
+        }
+
+        // A bay is only projected after the server has checked every cell and its service margin.
+        private void refreshBay() {
+            Pos c = plan.corner;
+            next = null;
+            for (int y = 0; y < 4; y++) {
+                for (int x = -1; x <= plan.width; x++) {
+                    for (int z = -1; z <= plan.depth; z++) {
+                        int wx = c.x + x, wz = c.z + z, wy = c.y + y;
+                        Chunk chunk = world.getChunkFromChunkCoords(wx >> 4, wz >> 4);
+                        if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) {
+                            missing++;
+                            continue;
+                        }
+                        Cell now = Survey.surface(
+                            chunk.getBlock(wx & 15, wy, wz & 15),
+                            chunk.getBlockMetadata(wx & 15, wy, wz & 15));
+                        if (x < 0 || x == plan.width || z < 0 || z == plan.depth) {
+                            if (!WorkshopBay.margin(now, y)) low++;
+                            continue;
+                        }
+                        Cell target = plan.bay.target(plan, x, y, z);
+                        int color = 0;
+                        if (now == target) {
+                            if (target != Cell.AIR) {
+                                done++;
+                                color = DONE;
+                            }
+                        } else if (now != Cell.AIR) {
+                            if (target == Cell.AIR) low++;
+                            else blocked++;
+                            color = BLOCKED;
+                        } else {
+                            add++;
+                            color = WorkshopBay.color(target);
+                            if (next == null) {
+                                next = target;
+                                nx = x;
+                                ny = y;
+                                nz = z;
+                            }
+                        }
+                        structure[x][y][z] = color;
+                    }
+                }
+            }
+        }
+
+        String bayHint() {
+            if (missing > 0) return I18n.format("gtie.plan.refused");
+            if (low + blocked > 0) return I18n.format("gtie.plan.shift");
+            if (next == null) return I18n.format("gtie.plan.ready");
+            Pos c = plan.corner;
+            return I18n.format("gtie.plan." + WorkshopBay.key(next)) + "  "
+                + (c.x + nx)
+                + " / "
+                + (c.y + ny)
+                + " / "
+                + (c.z + nz)
+                + "   "
+                + I18n.format("gtie.plan.guide");
+        }
+
+        // WorldClient supplies EmptyChunk for missing chunks. Never query tiles.
+        private int inspect(int x, int y, int z) {
+            Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+            if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return 0;
+            x &= 15;
+            z &= 15;
+            Block floor = chunk.getBlock(x, y, z);
+            if (floor != Blocks.air && Survey.surface(floor, chunk.getBlockMetadata(x, y, z)) != plan.finish.cell)
+                return BLOCKED;
+            if (chunk.getBlock(x, y + 1, z) != Blocks.air || chunk.getBlock(x, y + 2, z) != Blocks.air) return LOW;
+            return floor == Blocks.air ? ADD : DONE;
+        }
+    }
+
+    @SubscribeEvent
+    public void update(TickEvent.ClientTickEvent tick) {
+        if (tick.phase != TickEvent.Phase.END) return;
+        Runnable start = pending;
+        if (start != null) {
+            pending = null;
+            start.run();
+        }
+        if (active == null) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        Pos c = active.plan.corner;
+        if (mc.thePlayer != active.player || mc.theWorld != active.world
+            || !active.player.isEntityAlive()
+            || active.player.dimension != c.dimension
+            || active.ticks >= 6000
+            || active.player.getDistanceSq(c.x + active.plan.width * .5, c.y, c.z + active.plan.depth * .5) > 64 * 64
+            || mc.currentScreen == null && active.player.isSneaking() && Keyboard.isKeyDown(Keyboard.KEY_H))
+            active = null;
+        else if (active.ticks++ % 10 == 0) active.refresh();
+    }
+
+    @SubscribeEvent
+    public void legend(RenderGameOverlayEvent.Post event) {
+        if (active == null || event.type != RenderGameOverlayEvent.ElementType.ALL
+            || Minecraft.getMinecraft().currentScreen != null) return;
+        String stats = I18n
+            .format("gtie.plan.hud", active.add, active.done, active.blocked, active.low, active.missing);
+        int x = (event.resolution.getScaledWidth() - Scada.width(stats)) / 2;
+        int y = event.resolution.getScaledHeight() - 74;
+        Gui.drawRect(x - 4, y - 3, x + Scada.width(stats) + 4, y + 11, 0xd50b1c22);
+        Scada.text(stats, x, y, Scada.TEXT);
+        String finish = active.plan.bay == null ? I18n.format("gtie.plan." + active.plan.finish.key) : active.bayHint();
+        int left = (event.resolution.getScaledWidth() - Scada.width(finish)) / 2;
+        Gui.drawRect(left - 4, y - 16, left + Scada.width(finish) + 4, y - 3, 0xd50b1c22);
+        Scada.text(finish, left, y - 14, Scada.ACTION);
+    }
+
+    @SubscribeEvent
+    public void render(RenderWorldLastEvent event) {
+        if (active == null || active.structure != null && active.missing > 0) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        Entity eye = mc.renderViewEntity;
+        if (eye == null || eye.worldObj != active.world || mc.gameSettings.hideGUI) return;
+        Pos c = active.plan.corner;
+        GL11.glPushMatrix();
+        GL11.glPushAttrib(
+            GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT
+                | GL11.GL_DEPTH_BUFFER_BIT
+                | GL11.GL_COLOR_BUFFER_BIT
+                | GL11.GL_LINE_BIT);
+        try {
+            GL11.glTranslated(
+                c.x - eye.lastTickPosX - (eye.posX - eye.lastTickPosX) * event.partialTicks,
+                c.y - eye.lastTickPosY - (eye.posY - eye.lastTickPosY) * event.partialTicks,
+                c.z - eye.lastTickPosZ - (eye.posZ - eye.lastTickPosZ) * event.partialTicks);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glEnable(GL11.GL_DEPTH_TEST);
+            GL11.glDepthMask(false);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glLineWidth(2);
+            Tessellator mesh = Tessellator.instance;
+            mesh.startDrawing(GL11.GL_LINES);
+            for (int x = 0; x < active.plan.width; x++) {
+                for (int z = 0; z < active.plan.depth; z++) {
+                    if (active.structure == null) {
+                        box(mesh, x, 0, z, active.tint[x][z], false, false);
+                    } else for (int y = 0; y < 4; y++) {
+                        boolean highlight = active.next != null && x == active.nx && y == active.ny && z == active.nz;
+                        if (mc.thePlayer.isSneaking() && active.next != null
+                            && active.low + active.blocked == 0
+                            && y != active.ny) continue;
+                        box(mesh, x, y, z, active.structure[x][y][z], true, highlight);
+                    }
+                }
+            }
+            mesh.draw();
+        } finally {
+            GL11.glPopAttrib();
+            GL11.glPopMatrix();
+        }
+    }
+
+    private static void box(Tessellator mesh, int x, int y, int z, int color, boolean bay, boolean highlight) {
+        if (color == 0) return;
+        mesh.setColorRGBA_I(highlight ? 0xffffff : color, highlight || color == BLOCKED ? 255 : bay ? 162 : 220);
+        for (int side = 0; side < 2; side++) {
+            double edge = side == 0 ? .035 : .965;
+            line(mesh, x + edge, y + 1.015, z + .035, x + edge, y + 1.015, z + .965);
+            line(mesh, x + .035, y + 1.015, z + edge, x + .965, y + 1.015, z + edge);
+            if (color == ADD || bay && color != DONE) {
+                line(mesh, x + edge, y + .035, z + .035, x + edge, y + .035, z + .965);
+                line(mesh, x + .035, y + .035, z + edge, x + .965, y + .035, z + edge);
+                line(mesh, x + edge, y + .035, z + .035, x + edge, y + 1.015, z + .035);
+                line(mesh, x + edge, y + .035, z + .965, x + edge, y + 1.015, z + .965);
+            }
+            if (highlight || color == BLOCKED || color == LOW)
+                line(mesh, x + edge, y + 1.015, z + .035, x + 1 - edge, y + 1.015, z + .965);
+        }
+    }
+
+    private static void line(Tessellator mesh, double x, double y, double z, double endX, double endY, double endZ) {
+        mesh.addVertex(x, y, z);
+        mesh.addVertex(endX, endY, endZ);
+    }
+}

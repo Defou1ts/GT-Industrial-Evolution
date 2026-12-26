@@ -1,0 +1,188 @@
+package com.gtie.forge;
+
+import java.util.function.Function;
+
+import net.minecraft.block.Block;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.network.PacketBuffer;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.world.ChunkPosition;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+
+import gregtech.api.metatileentity.BaseMetaTileEntity;
+
+/** One bounded, immutable page. Never serialize tile data, inventories, identities or raw block states. */
+final class Survey {
+
+    enum Cell {
+        AIR,
+        BLOCK,
+        IDLE,
+        ACTIVE,
+        NETWORK,
+        UNSUPPORTED,
+        PRIVATE,
+        UNKNOWN,
+        PAVING,
+        EARTH,
+        BRICK,
+        QUARTZ,
+        GLASS,
+        BLUE_GLASS,
+        GLOW,
+        YELLOW,
+        CYAN
+    }
+
+    private static final Cell[] TYPES = Cell.values();
+    private static final int SIDE = 32, VOLUME = 8192;
+    final Pos origin;
+    final int width, height, depth;
+    private final byte[] cells;
+
+    private Survey(Pos origin, int width, int height, int depth) {
+        this.origin = origin;
+        this.width = width;
+        this.height = height;
+        this.depth = depth;
+        cells = new byte[width * height * depth];
+    }
+
+    private static boolean valid(int x, int y, int z, long width, long height, long depth) {
+        return width >= 1 && height >= 1
+            && depth >= 1
+            && width <= SIDE
+            && height <= 16
+            && depth <= SIDE
+            && width * height * depth <= VOLUME
+            && x >= -30000000
+            && x + width <= 30000000
+            && z >= -30000000
+            && z + depth <= 30000000
+            && y >= 0
+            && y + height <= 256;
+    }
+
+    static Survey capture(Pos a, Pos b, Function<Pos, Cell> reader) {
+        Scan scan = begin(a, b);
+        return scan == null ? null : scan.advance(reader, VOLUME);
+    }
+
+    static Scan begin(Pos a, Pos b) {
+        Pos min = new Pos(a.dimension, Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z));
+        long w = Math.abs((long) a.x - b.x) + 1, h = Math.abs((long) a.y - b.y) + 1, d = Math.abs((long) a.z - b.z) + 1;
+        if (a.dimension != b.dimension || !valid(min.x, min.y, min.z, w, h, d)) return null;
+        return new Scan(new Survey(min, (int) w, (int) h, (int) d));
+    }
+
+    // Never expose partially populated arrays (the default byte would look like air).
+    static final class Scan {
+
+        private final Survey page;
+        private int index;
+
+        private Scan(Survey page) {
+            this.page = page;
+        }
+
+        Survey advance(Function<Pos, Cell> reader, int budget) {
+            Pos o = page.origin;
+            while (index < page.cells.length && budget-- > 0) {
+                int row = index / page.width;
+                Pos pos = new Pos(
+                    o.dimension,
+                    o.x + index % page.width,
+                    o.y + row / page.depth,
+                    o.z + row % page.depth);
+                page.cells[index] = (byte) reader.apply(pos)
+                    .ordinal();
+                index++;
+            }
+            return index == page.cells.length ? page : null;
+        }
+
+        int remaining() {
+            return page.cells.length - index;
+        }
+    }
+
+    Cell at(int x, int y, int z) {
+        return TYPES[cells[(y * depth + z) * width + x]];
+    }
+
+    // Only the plain decorative variants qualify. Never substitute a functional casing.
+    static Cell surface(Block block, int meta) {
+        if (block == Blocks.air) return Cell.AIR;
+        if (block == Blocks.stone || block == Blocks.dirt || block == Blocks.grass) return Cell.EARTH;
+        if (block == Blocks.stained_glass && meta == 3) return Cell.BLUE_GLASS;
+        if (block == Blocks.stained_hardened_clay && meta == 4) return Cell.YELLOW;
+        if (block == Blocks.stained_hardened_clay && meta == 9) return Cell.CYAN;
+        if (meta == 0) {
+            if (block == Blocks.glass) return Cell.GLASS;
+            if (block == Blocks.glowstone) return Cell.GLOW;
+            if (block == Blocks.cobblestone) return Cell.PAVING;
+            if (block == Blocks.stonebrick) return Cell.BRICK;
+            if (block == Blocks.quartz_block) return Cell.QUARTZ;
+        }
+        return Cell.BLOCK;
+    }
+
+    static Cell inspect(EntityPlayer player, Pos pos) {
+        World world = player.worldObj;
+        if (world.isRemote || pos.dimension != world.provider.dimensionId || !world.blockExists(pos.x, pos.y, pos.z))
+            return Cell.UNKNOWN;
+        if (!player.capabilities.allowEdit || !ConfigurationTool.editableOnAllSides(player, player.getHeldItem(), pos))
+            return Cell.PRIVATE;
+        // Chunk.getTileEntity can instantiate a missing tile or remove an invalid one.
+        Chunk chunk = world.getChunkFromChunkCoords(pos.x >> 4, pos.z >> 4);
+        int x = pos.x & 15, z = pos.z & 15;
+        Block block = chunk.getBlock(x, pos.y, z);
+        TileEntity tile = chunk.chunkTileEntityMap.get(new ChunkPosition(x, pos.y, z));
+        if (tile == null) {
+            if (block.hasTileEntity(chunk.getBlockMetadata(x, pos.y, z))) return Cell.UNSUPPORTED;
+            return surface(block, chunk.getBlockMetadata(x, pos.y, z));
+        }
+        if (tile.isInvalid() || tile.getWorldObj() != world
+            || tile.xCoord != pos.x
+            || tile.yCoord != pos.y
+            || tile.zCoord != pos.z) return Cell.UNSUPPORTED;
+        if (tile instanceof NetworkTile)
+            return ((NetworkTile) tile).ownedBy(player.getUniqueID()) ? Cell.NETWORK : Cell.PRIVATE;
+        if (!(tile instanceof BaseMetaTileEntity)) return Cell.UNSUPPORTED;
+        BaseMetaTileEntity gt = (BaseMetaTileEntity) tile;
+        if (!player.getUniqueID()
+            .equals(gt.getOwnerUuid())) return Cell.PRIVATE;
+        if (gt.isDead() || !gt.canAccessData()
+            || gt.getMetaTileEntity() == null
+            || gt.getMetaTileEntity()
+                .getBaseMetaTileEntity() != gt)
+            return Cell.UNSUPPORTED;
+        return gt.isActive() ? Cell.ACTIVE : Cell.IDLE;
+    }
+
+    void write(PacketBuffer out) {
+        out.writeInt(origin.dimension);
+        out.writeInt(origin.x);
+        out.writeInt(origin.y);
+        out.writeInt(origin.z);
+        out.writeByte(width);
+        out.writeByte(height);
+        out.writeByte(depth);
+        out.writeBytes(cells);
+    }
+
+    static Survey read(PacketBuffer in) {
+        if (in == null || in.readableBytes() < 19) return null;
+        Pos min = new Pos(in.readInt(), in.readInt(), in.readInt(), in.readInt());
+        int w = in.readUnsignedByte(), h = in.readUnsignedByte(), d = in.readUnsignedByte();
+        if (!valid(min.x, min.y, min.z, w, h, d) || in.readableBytes() != w * h * d) return null;
+        Survey result = new Survey(min, w, h, d);
+        in.readBytes(result.cells);
+        for (byte cell : result.cells) if (cell < 0 || cell >= TYPES.length) return null;
+        return result;
+    }
+}
