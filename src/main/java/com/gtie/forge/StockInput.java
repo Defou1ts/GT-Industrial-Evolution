@@ -32,15 +32,28 @@ final class StockInput {
 
     // Single shortages keep their original payload. Only the new multi-input states carry a count.
     static void writeAll(PacketBuffer out, StockInput[] items) {
+        if (items.length == 1) items[0].write(out);
+        else writeList(out, items);
+    }
+
+    static void writeList(PacketBuffer out, StockInput[] items) {
         if (items.length < 1 || items.length > LIMIT) throw new IllegalArgumentException("Invalid shortage count");
-        if (items.length > 1) out.writeByte(items.length);
+        out.writeByte(items.length);
         for (StockInput item : items) item.write(out);
     }
 
     static StockInput[] readAll(PacketBuffer in, boolean multiple) {
-        if (multiple && !in.isReadable()) return null;
-        int count = multiple ? in.readUnsignedByte() : 1;
-        if (count < (multiple ? 2 : 1) || count > LIMIT || in.readableBytes() < count * BYTES) return null;
+        return multiple ? readList(in, 2) : readItems(in, 1);
+    }
+
+    static StockInput[] readList(PacketBuffer in, int minimum) {
+        if (!in.isReadable()) return null;
+        int count = in.readUnsignedByte();
+        return count < minimum || count > LIMIT ? null : readItems(in, count);
+    }
+
+    private static StockInput[] readItems(PacketBuffer in, int count) {
+        if (in.readableBytes() < count * BYTES) return null;
         StockInput[] items = new StockInput[count];
         for (int i = 0; i < count; i++) {
             items[i] = read(in);

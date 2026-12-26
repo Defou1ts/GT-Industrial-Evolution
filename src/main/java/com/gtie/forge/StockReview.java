@@ -163,6 +163,15 @@ final class StockReview {
         return (!calculating || ready == 0) && (index < rows.length - 1 || !shared || ready > 0);
     }
 
+    boolean canRefill() {
+        int blocked = 0;
+        for (Row row : rows) {
+            if (!row.line.canRefill(row.missing)) return false;
+            if (row.line.hasInput()) blocked++;
+        }
+        return blocked >= 2;
+    }
+
     boolean enabled(boolean confirm) {
         return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
     }

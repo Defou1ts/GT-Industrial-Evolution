@@ -84,6 +84,10 @@ final class StockUI implements UIFactory<GuiData> {
             return this == MISSING_INPUT || this == MISSING_INPUTS || shared();
         }
 
+        boolean canRefill(long gap) {
+            return hasInput() || this == READY || gap == 0 && (this == NONE || this == FILLED);
+        }
+
         boolean canPlan() {
             return this == AVAILABLE || this == REJECTED
                 || this == MISSING
@@ -116,6 +120,7 @@ final class StockUI implements UIFactory<GuiData> {
         final boolean freeCpu;
         final Line[] lines;
         final StockInput[][] inputs;
+        StockInput[] refill;
         final StockCapacity[] capacities;
         StockDelivery[] deliveries = new StockDelivery[0];
 
@@ -275,6 +280,11 @@ final class StockUI implements UIFactory<GuiData> {
                 if (me && snapshot.lines[index].hasInput()) StockInput.writeAll(out, snapshot.inputs[index]);
                 if (me && snapshot.lines[index] == Line.CPU_SMALL) snapshot.capacities[index].write(out);
                 index++;
+            }
+            if (me && snapshot.refill != null) {
+                // Zero is never a valid receipt count. Old clients reject this extension.
+                out.writeByte(0);
+                StockInput.writeList(out, snapshot.refill);
             }
             if (me && snapshot.deliveries.length > 0) {
                 out.writeByte(snapshot.deliveries.length);

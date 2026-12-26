@@ -41,6 +41,7 @@ final class MeOrders {
     private Reading displayed, basis;
     private Task[] tasks;
     private StockBudget<IAEItemStack> inputs;
+    private StockInput[] refill;
     private long expires;
     private boolean calculated;
 
@@ -100,6 +101,7 @@ final class MeOrders {
         }
         tasks = null;
         inputs = null;
+        refill = null;
         calculated = false;
         basis = null;
         displayed = null;
@@ -140,12 +142,15 @@ final class MeOrders {
                     Arrays.fill(result, timedOut && !changed ? Line.EXPIRED : Line.CHANGED);
                 }
             }
+            boolean exact = refill != null;
             for (int i = 0; i < targets.rows.size(); i++) {
                 Line line = status(current, targets.rows.get(i), i);
                 if (line.hasInput()) current.view.inputs[i] = tasks[i].shortages;
                 if (line == Line.CPU_SMALL) current.view.capacities[i] = tasks[i].capacity;
                 current.view.lines[i] = line;
+                if (exact && !line.canRefill(current.view.rows[i].shortage(targets.rows.get(i).goal))) exact = false;
             }
+            if (exact) current.view.refill = refill;
         } catch (IOException | RuntimeException failure) {
             lock(failure);
         }
@@ -276,12 +281,12 @@ final class MeOrders {
             result[i] = task.allocate(basis, assigned);
             if (result[i] != Line.READY) continue;
             if (task.job instanceof CraftingJobV2) {
-                task.cost = MeStock.inputs((CraftingJobV2<?>) task.job);
+                task.cost = MeStock.inputs((CraftingJobV2<?>) task.job, inputs);
                 if (!inputs.include(task.cost, current::held)) {
                     result[i] = Line.MISSING;
                     continue;
                 }
-            }
+            } else inputs.incomplete();
             // A short row must leave both the CPU and its other ingredients for subsequent rows.
             assigned.add(task.cpu);
         }
@@ -303,21 +308,28 @@ final class MeOrders {
                 }
             } else missing = inputs.shortages(task.cost, current::held);
             if (missing.isEmpty()) continue;
-            StockInput[] items = new StockInput[missing.size()];
-            int index = 0;
-            boolean shared = false;
-            for (Map.Entry<IAEItemStack, Long> gap : missing.entrySet()) {
-                items[index++] = StockInput.of(
-                    MeStock.item(
-                        gap.getKey()
-                            .copy()),
-                    gap.getValue());
-                shared |= inputs.shared(gap.getKey());
-            }
-            task.shortages = items;
-            result[i] = Line.shortage(shared, items.length);
+            task.shortages = items(missing);
+            boolean shared = missing.keySet()
+                .stream()
+                .anyMatch(inputs::shared);
+            result[i] = Line.shortage(shared, missing.size());
         }
+        Map<IAEItemStack, Long> restock = inputs.refill();
+        if (!restock.isEmpty()) refill = items(restock);
         calculated = true;
+    }
+
+    private static StockInput[] items(Map<IAEItemStack, Long> missing) {
+        StockInput[] items = new StockInput[missing.size()];
+        int index = 0;
+        for (Map.Entry<IAEItemStack, Long> gap : missing.entrySet()) {
+            items[index++] = StockInput.of(
+                MeStock.item(
+                    gap.getKey()
+                        .copy()),
+                gap.getValue());
+        }
+        return items;
     }
 
     private static boolean usable(Task task, ItemStack sample) {

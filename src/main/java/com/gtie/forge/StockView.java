@@ -45,6 +45,7 @@ final class StockView extends Widget<StockView> {
         final ItemStack[] icons;
         final String[] names;
         final int[] masks;
+        StockInput[] refill;
         StockDelivery[] deliveries = new StockDelivery[0];
         private final long received = System.nanoTime();
 
@@ -93,6 +94,12 @@ final class StockView extends Widget<StockView> {
                 String slot = mask == 0 ? "" : "[" + (Integer.numberOfTrailingZeros(mask) + 1) + "] ";
                 page.names[i] = slot + name(stack) + (tagged ? " *" : "");
             }
+            if (me && in.isReadable() && in.getUnsignedByte(in.readerIndex()) == 0) {
+                in.skipBytes(1);
+                if (!page.review.canRefill()) return null;
+                page.refill = StockInput.readList(in, 1);
+                if (page.refill == null) return null;
+            }
             if (in.readableBytes() > 0) {
                 int size = in.readUnsignedByte();
                 if (!me || size == 0 || size > StockLedger.LIMIT || in.readableBytes() != size * StockDelivery.BYTES)
@@ -137,7 +144,7 @@ final class StockView extends Widget<StockView> {
     private final TextFieldWidget goal = new TextFieldWidget().setMaxLength(6)
         .setPattern(Pattern.compile("[0-9]*"));
     private Step step;
-    private int deliveryIndex, inputPage;
+    private int deliveryIndex, inputPage, refillIndex;
     private int selected = -1, detail = -1;
     private Page drawn, waiting;
 
@@ -190,6 +197,7 @@ final class StockView extends Widget<StockView> {
             .setStringValue("");
         goal.setText("");
         deliveryIndex = 0;
+        refillIndex = 0;
         step = next;
         return true;
     }
@@ -334,6 +342,32 @@ final class StockView extends Widget<StockView> {
             .size(88, 19)
             .setEnabledIf(w -> detail >= 0 || step == Step.REVIEW || step == Step.DELIVERIES));
         if (!sync.me) return;
+        panel.child(
+            new ButtonWidget<>().pos(8, 173)
+                .widthRelOffset(1, -106)
+                .height(18)
+                .background(IDrawable.NONE)
+                .hoverBackground(IDrawable.NONE)
+                .setEnabledIf(w -> refillCount() > 0)
+                .tooltipDynamic(
+                    t -> {
+                        if (refillIndex < refillCount()) t.addLine(IKey.str(inputName(drawn.refill[refillIndex])));
+                    })
+                .tooltipAutoUpdate(true));
+        for (int direction : new int[] { -1, 1 }) {
+            panel.child(
+                button(
+                    () -> direction < 0 ? "<" : ">",
+                    () -> current() && refillIndex + direction >= 0 && refillIndex + direction < refillCount(),
+                    () -> false,
+                    () -> {
+                        refillIndex += direction;
+                        return true;
+                    }).right(direction < 0 ? 71 : 7)
+                        .top(173)
+                        .size(25, 18)
+                        .setEnabledIf(w -> refillCount() > 1));
+        }
         for (int i = 0; i < 2; i++) {
             int slot = i;
             panel.child(
@@ -511,10 +545,27 @@ final class StockView extends Widget<StockView> {
                 alignRight(cpu, right, 156, review.freeCpu ? MUTED : WARN);
             }
             text(total, 8, 156, quoted ? GOOD : TEXT);
-            wrapped(tr(waiting == null ? review.advice() : "refresh"), 8, 173, w - 16, MUTED);
+            if (refillCount() > 0) refill(context, w);
+            else wrapped(tr(waiting == null ? review.advice() : "refresh"), 8, 173, w - 16, MUTED);
             if (step == Step.REVIEW && !review.enabled(false))
                 alignRight(tr(review.freeCpu ? "cpu_free" : "cpu_busy"), w - 8, 199, review.freeCpu ? MUTED : WARN);
         }
+    }
+
+    private int refillCount() {
+        return step == Step.REVIEW && detail < 0 && waiting == null && drawn != null && drawn.refill != null
+            ? drawn.refill.length
+            : 0;
+    }
+
+    private void refill(ModularGuiContext context, int w) {
+        int count = refillCount();
+        refillIndex = Math.min(refillIndex, count - 1);
+        String label = tr("refill_all");
+        int start = 15 + Scada.width(label);
+        text(label, 8, 178, TEXT);
+        ingredient(context, drawn.refill[refillIndex], start, 174, w - start - (count > 1 ? 100 : 8));
+        if (count > 1) text((refillIndex + 1) + "/" + count, w - 67, 178, TEXT);
     }
 
     private static void wrapped(String message, int x, int y, int w, int color) {

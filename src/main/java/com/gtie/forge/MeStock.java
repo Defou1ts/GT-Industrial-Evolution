@@ -283,10 +283,13 @@ final class MeStock implements StockUI.Source {
     }
 
     // V2 extraction tasks add physical stacks. Crafted outputs use the separate requestable count.
-    static Map<IAEItemStack, Long> inputs(CraftingJobV2<?> job) {
+    static Map<IAEItemStack, Long> inputs(CraftingJobV2<?> job, StockBudget<IAEItemStack> budget) {
         if (job.getContext()
             .getResolvedTasks()
-            .size() > MAX_PLAN_PARTS) return Collections.emptyMap();
+            .size() > MAX_PLAN_PARTS) {
+            budget.incomplete();
+            return Collections.emptyMap();
+        }
         IItemList<IAEStack<?>> plan = AEApi.instance()
             .storage()
             .createAEStackList();
@@ -294,12 +297,20 @@ final class MeStock implements StockUI.Source {
         Map<IAEItemStack, Long> cost = new LinkedHashMap<>();
         int scanned = 0;
         for (IAEStack<?> part : plan) {
-            if (++scanned > MAX_PLAN_PARTS) return Collections.emptyMap();
-            if (!(part instanceof IAEItemStack) || part.getStackSize() <= 0) continue;
+            if (++scanned > MAX_PLAN_PARTS) {
+                budget.incomplete();
+                return Collections.emptyMap();
+            }
+            if (part.getStackSize() == 0) continue;
+            if (!(part instanceof IAEItemStack) || part.getStackSize() < 0) {
+                budget.incomplete();
+                continue;
+            }
             IAEItemStack key = ((IAEItemStack) part).copy();
             key.reset();
             key.setStackSize(1);
             if (StockInput.plain(item(key.copy()))) cost.put(key, part.getStackSize());
+            else budget.incomplete();
         }
         return cost;
     }
@@ -309,7 +320,7 @@ final class MeStock implements StockUI.Source {
         if (!job.isSimulation() || job.isCancelled()) return Collections.emptyMap();
         MECraftingInventory initial = job.getStorageAtBeginning();
         if (initial == null) return Collections.emptyMap();
-        return budget.shortages(inputs(job), key -> {
+        return budget.shortages(inputs(job, budget), key -> {
             // Capping the simulated read at this job's cost would hide surplus available to other ready jobs.
             IAEItemStack request = key.copy();
             request.setStackSize(Long.MAX_VALUE);

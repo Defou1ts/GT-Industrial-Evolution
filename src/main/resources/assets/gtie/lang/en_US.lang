@@ -514,6 +514,7 @@ gtie.stock.state.shared=Shared input
 gtie.stock.shared_at_review=Short after all ready rows
 gtie.stock.shared_hint=Order ready rows only or add the shortfall and recalculate.
 gtie.stock.state.input=Input short
+gtie.stock.refill_all=Total to add
 gtie.stock.more_inputs=Open row · %s inputs
 gtie.stock.input_hint=Supply the input and press Calculate. Open the row for details.
 gtie.stock.input_at_review=Missing input at calculation

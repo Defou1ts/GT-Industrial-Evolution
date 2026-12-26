@@ -39,6 +39,25 @@ public class StockReviewTest {
     }
 
     @Test
+    public void refillIsAdviceOnlyAndRequiresTwoShortRowsAndKnownScope() {
+        StockReview page = new StockReview(3, true);
+        Row blocked = plates(Line.MISSING_INPUT, 1);
+        page.rows[0] = blocked;
+        page.rows[1] = plates(Line.READY, 1);
+        page.rows[2] = new Row(new StockPlan(16, 0, 0), 16, Line.NONE);
+        assertFalse(page.canRefill());
+        page.rows[1] = plates(Line.MISSING_INPUTS, 1);
+        assertTrue(page.canRefill());
+        assertFalse(page.enabled(true));
+        page.rows[2] = new Row(new StockPlan(-1, 0, 0), 16, Line.NONE);
+        assertFalse(page.canRefill());
+        for (Line line : new Line[] { Line.CHECK, Line.TRACKED, Line.MISSING, Line.CPU_SMALL, Line.NONE }) {
+            page.rows[2] = plates(line, 1);
+            assertFalse(page.canRefill());
+        }
+    }
+
+    @Test
     public void forecastsAndRoundingDoNotAuthorizeSubmission() {
         StockReview forecast = new StockReview(1, true);
         assertTrue(forecast.add(0, plates(Line.AVAILABLE, 6)));

@@ -142,6 +142,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                     || (phase == -1 || phase == -3 || phase == -6 || phase == -7)
                         && packet.readableBytes() == 142 + StockInput.BYTES
                     || phase == -9 && packet.readableBytes() == 143 + 3 * StockInput.BYTES
+                    || phase == -10 && packet.readableBytes() == 144 + 3 * StockInput.BYTES
                     || phase == -2 && packet.readableBytes() == 142 + StockCapacity.BYTES,
                 "snapshot");
             missing = null;
@@ -166,11 +167,22 @@ final class MeOrderSmoke implements BooleanSupplier {
                     require(shortages != null && shortages.length == 3, "three reported materials");
                 } else if (lines[i].hasInput()) {
                     require(
-                        i == 0 && (phase == -1 || phase == -6) || i == 1 && (phase == -3 || phase == -7),
+                        i == 0 && (phase == -1 || phase == -6) || i == 1 && (phase == -3 || phase == -7)
+                            || phase == -10 && i < 2,
                         "only steel is short");
                     missing = StockInput.read(packet);
                     require(missing != null, "input payload");
+                    if (phase == -10) require(missing.missing == (i == 0 ? 1 : 13), "individual steel");
                 }
+            }
+            if (phase == -10 && lines[0] == Line.MISSING_INPUT) {
+                require(packet.readUnsignedByte() == 0, "refill marker");
+                StockInput[] refill = StockInput.readList(packet, 1);
+                require(
+                    refill != null && refill.length == 1
+                        && refill[0].missing == 61
+                        && StockTargets.matches(refill[0].sample, ingot(Materials.Steel, 1)),
+                    "combined steel");
             }
             if (receipts > 0) {
                 require(packet.readUnsignedByte() == receipts, "active receipt count");
@@ -183,6 +195,17 @@ final class MeOrderSmoke implements BooleanSupplier {
         } finally {
             packet.release();
         }
+    }
+
+    private void restoreSteel() {
+        IAEItemStack removed = MeStockSmoke.monitor(drive)
+            .extractItems(
+                AEApi.instance()
+                    .storage()
+                    .createItemStack(GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1)),
+                Actionable.MODULATE,
+                new PlayerSource(player, (IActionHost) drive));
+        require(removed != null && removed.getStackSize() == 1, "restore 47 steel");
     }
 
     private void replaceTail(int second, int secondGoal, int third, int thirdGoal) {
@@ -264,6 +287,24 @@ final class MeOrderSmoke implements BooleanSupplier {
                     && window.edit(window.revision, 3, 16),
                 "restore original targets");
             System.out.println("GTIE PASS: S3j 3 tin, 12 zinc and 8 shared copper short, stale approval blocked");
+            replaceTail(4, 60, 2, 64);
+            phase = -10;
+            plan();
+            return false;
+        }
+        if (phase == -10) {
+            require(
+                lines[0] == Line.MISSING_INPUT && lines[1] == Line.MISSING_INPUT && lines[2] == Line.READY,
+                "two steel jobs and wire " + Arrays.toString(lines));
+            MeStockSmoke.put(player, drive, ingot(Materials.Steel, 1), 1);
+            require(
+                !window.action(window.revision, true) && StockLedger.open(player)
+                    .find(bar[2]) == null,
+                "steel changed before wire approval");
+            restoreSteel();
+            System.out
+                .println("GTIE PASS: S3k 47 steel, 48 plates and 60 rods need 61 more, stale wire approval denied");
+            replaceTail(2, 64, 3, 16);
             phase = -1;
             plan();
             return false;
@@ -310,14 +351,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             StockLedger ledger = StockLedger.open(player);
             require(ledger.find(bar[1]) == null && ledger.find(bar[2]) == null, "renewal did not submit");
             System.out.println("GTIE PASS: S3h mixed top-up blocks stale consent, 48 plates and 40 wire ready");
-            IAEItemStack removed = MeStockSmoke.monitor(drive)
-                .extractItems(
-                    AEApi.instance()
-                        .storage()
-                        .createItemStack(GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1)),
-                    Actionable.MODULATE,
-                    new PlayerSource(player, (IActionHost) drive));
-            require(removed != null && removed.getStackSize() == 1, "restore 47 steel");
+            restoreSteel();
             replaceTail(4, 12, 3, 16);
             phase = -6;
             plan();
@@ -654,6 +688,15 @@ final class MeOrderSmoke implements BooleanSupplier {
     private void checkMultiplePacket() {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {
+            for (int count : new int[] { 0, 65, 255 }) {
+                packet.writeByte(count);
+                require(StockInput.readList(packet, 1) == null, "invalid refill size");
+                packet.clear();
+            }
+            StockInput.writeList(packet, new StockInput[] { shortages[0] });
+            packet.writerIndex(packet.writerIndex() - 1);
+            require(StockInput.readList(packet, 1) == null, "truncated refill");
+            packet.clear();
             StockInput.writeAll(packet, shortages);
             packet.writerIndex(packet.writerIndex() - 1);
             require(StockInput.readAll(packet, true) == null, "truncated list");

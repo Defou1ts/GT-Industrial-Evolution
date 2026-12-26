@@ -119,6 +119,75 @@ public class StockBudgetTest {
     }
 
     @Test
+    public void twoSimulationsCountTheSameStockOnlyOnceInEitherOrder() {
+        for (long first : new long[] { 32, 576 }) {
+            StockBudget<String> budget = new StockBudget<>();
+            assertEquals(singletonMap("slice", first - 20), budget.shortages(singletonMap("slice", first), key -> 20));
+            assertTrue(
+                budget.refill()
+                    .isEmpty());
+            long second = 608 - first;
+            assertEquals(
+                singletonMap("slice", second - 20),
+                budget.shortages(singletonMap("slice", second), key -> 20));
+            assertEquals(singletonMap("slice", 588L), budget.refill());
+            assertTrue(budget.valid(key -> 20));
+            assertFalse(budget.valid(key -> 608));
+        }
+    }
+
+    @Test
+    public void refillIncludesIngredientsThatFitEitherRowButNotBothAfterReadyWork() {
+        StockBudget<String> budget = new StockBudget<>();
+        assertTrue(budget.include(singletonMap("steel", 4L), key -> 10));
+        for (String metal : new String[] { "tin", "zinc" }) {
+            Map<String, Long> cost = new LinkedHashMap<>();
+            cost.put("steel", 5L);
+            cost.put(metal, 3L);
+            assertEquals(singletonMap(metal, 2L), budget.shortages(cost, key -> key.equals("steel") ? 10 : 1));
+        }
+        Map<String, Long> refill = budget.refill();
+        assertEquals(3, refill.size());
+        assertEquals(Long.valueOf(4), refill.get("steel"));
+        assertEquals(Long.valueOf(2), refill.get("tin"));
+        assertEquals(Long.valueOf(2), refill.get("zinc"));
+        assertTrue(budget.valid(key -> key.equals("steel") ? 10 : 1));
+        assertFalse(budget.valid(key -> key.equals("steel") ? 11 : 1));
+    }
+
+    @Test
+    public void partialConflictingOrUnrepresentableCostsNeverGiveAnAllJobsQuote() {
+        StockBudget<String> budget = new StockBudget<>();
+        budget.shortages(singletonMap("a", 3L), key -> 1);
+        budget.shortages(singletonMap("b", 3L), key -> 1);
+        budget.incomplete();
+        assertTrue(
+            budget.refill()
+                .isEmpty());
+        budget = new StockBudget<>();
+        budget.shortages(singletonMap("a", 3L), key -> 1);
+        budget.shortages(singletonMap("a", 3L), key -> 2);
+        assertTrue(
+            budget.refill()
+                .isEmpty());
+        assertFalse(budget.valid(key -> 2));
+        budget = new StockBudget<>();
+        budget.shortages(singletonMap("a", Long.MAX_VALUE), key -> 0);
+        budget.shortages(singletonMap("a", 1L), key -> 0);
+        assertTrue(
+            budget.refill()
+                .isEmpty());
+        budget = new StockBudget<>();
+        Map<String, Long> many = new LinkedHashMap<>();
+        for (int i = 0; i < 64; i++) many.put("input" + i, 5L);
+        budget.shortages(many, key -> 3);
+        budget.shortages(singletonMap("extra", 1L), key -> 0);
+        assertTrue(
+            budget.refill()
+                .isEmpty());
+    }
+
+    @Test
     public void combinedCostCannotWrapToFreeStock() {
         StockBudget<Integer> budget = new StockBudget<>();
         assertTrue(budget.include(singletonMap(1, Long.MAX_VALUE - 1), key -> Long.MAX_VALUE));
