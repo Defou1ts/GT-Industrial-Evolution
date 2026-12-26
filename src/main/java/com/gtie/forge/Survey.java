@@ -37,7 +37,9 @@ final class Survey {
         BLUE_GLASS,
         GLOW,
         YELLOW,
-        CYAN
+        CYAN,
+        STEPS_EAST,
+        STEPS_WEST
     }
 
     private static final Cell[] TYPES = Cell.values();
@@ -133,6 +135,9 @@ final class Survey {
     // Only the plain decorative variants qualify. Never substitute a functional casing.
     static Cell surface(Block block, int meta) {
         if (block == Blocks.air) return Cell.AIR;
+        // Upright cobblestone stairs only. Bit 2 means upside down.
+        if (block == Blocks.stone_stairs && (meta == 0 || meta == 1))
+            return meta == 0 ? Cell.STEPS_EAST : Cell.STEPS_WEST;
         if (block == Blocks.stone || block == Blocks.dirt || block == Blocks.grass) return Cell.EARTH;
         if (block == Blocks.stained_glass && meta == 3) return Cell.BLUE_GLASS;
         if (block == Blocks.stained_hardened_clay && meta == 4) return Cell.YELLOW;

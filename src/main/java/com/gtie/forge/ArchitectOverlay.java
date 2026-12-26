@@ -138,7 +138,7 @@ public final class ArchitectOverlay {
                             chunk.getBlock(wx & 15, wy, wz & 15),
                             chunk.getBlockMetadata(wx & 15, wy, wz & 15));
                         if (x < 0 || x == plan.width || z < 0 || z == plan.depth) {
-                            if (!WorkshopBay.margin(now, y)) low++;
+                            if (!plan.bay.marginClear(plan, x, y, z, now)) low++;
                             continue;
                         }
                         Cell target = plan.bay.target(plan, x, y, z);
@@ -169,7 +169,8 @@ public final class ArchitectOverlay {
         }
 
         String section(int number) {
-            String prefix = title.isEmpty() ? I18n.format("gtie.plan.bay") : title;
+            String prefix = title.isEmpty() ? I18n.format(plan.bay.gallery() ? "gtie.plan.gallery" : "gtie.plan.bay")
+                : title;
             return prefix + "  " + number + "/" + plan.width / 3;
         }
 
@@ -284,7 +285,24 @@ public final class ArchitectOverlay {
                         if (mc.thePlayer.isSneaking() && active.next != null
                             && active.low + active.blocked == 0
                             && y != active.ny) continue;
-                        box(mesh, x, y, z, active.structure[x][y][z], true, highlight);
+                        int color = active.structure[x][y][z];
+                        if (active.plan.bay.gallery() && color != BLOCKED && color != DONE) {
+                            if (Gallery.shaft(active.plan, x, z)) {
+                                mesh.setColorRGBA_I(0xffc34f, 185);
+                                for (int i = 0; i < 4; i++) {
+                                    double a = x + ((i & 1) == 0 ? .12 : .88);
+                                    double b = z + (i < 2 ? .12 : .88);
+                                    line(mesh, a, y + .1, b, a, y + .9, b);
+                                }
+                                continue;
+                            }
+                            Cell part = Gallery.target(active.plan, x, y, z);
+                            if (Gallery.stair(part)) {
+                                stairs(mesh, x, y, z, part == Cell.STEPS_EAST, color, highlight);
+                                continue;
+                            }
+                        }
+                        box(mesh, x, y, z, color, true, highlight);
                     }
                 }
             }
@@ -309,7 +327,8 @@ public final class ArchitectOverlay {
             GL11.glTranslated(
                 index * 3 + 1.5,
                 4.23,
-                guide.plan.bay.option(WorkshopBay.FACE) ? guide.plan.depth - .5 : .5);
+                guide.plan.bay.gallery() ? Gallery.rail(guide.plan) * .5 + .5
+                    : guide.plan.bay.option(WorkshopBay.FACE) ? guide.plan.depth - .5 : .5);
             GL11.glRotatef(-RenderManager.instance.playerViewY, 0, 1, 0);
             GL11.glRotatef(RenderManager.instance.playerViewX, 1, 0, 0);
             GL11.glScaled(-scale, -scale, scale);
@@ -317,6 +336,21 @@ public final class ArchitectOverlay {
             Scada.text(text, -half, -4, Scada.ACTION);
         } finally {
             GL11.glPopMatrix();
+        }
+    }
+
+    private static void stairs(Tessellator mesh, int x, int y, int z, boolean east, int color, boolean highlight) {
+        mesh.setColorRGBA_I(highlight ? 0xffffff : color, highlight ? 255 : 220);
+        double foot = x + (east ? .035 : .965), top = x + (east ? .965 : .035);
+        double[] side = { foot, foot, x + .5, x + .5, top, top };
+        double[] height = { .035, .5, .5, 1.015, 1.015, .035 };
+        for (int i = 0; i < side.length; i++) {
+            int j = (i + 1) % side.length;
+            line(mesh, side[i], y + height[i], z + .035, side[i], y + height[i], z + .965);
+            for (int k = 0; k < 2; k++) {
+                double edge = z + (k == 0 ? .035 : .965);
+                line(mesh, side[i], y + height[i], edge, side[j], y + height[j], edge);
+            }
         }
     }
 

@@ -29,7 +29,17 @@ final class WorkshopBay {
         return width >= 3 && width <= 15 && width % 3 == 0 && depth >= 2 && depth <= 6 && y >= 0 && y <= 252;
     }
 
+    boolean gallery() {
+        return style >= Gallery.FIRST;
+    }
+
+    boolean marginClear(PlatformDraft plan, int x, int y, int z, Cell actual) {
+        if (!margin(actual, y)) return false;
+        return !gallery() || y != 0 || actual != Cell.AIR || !Gallery.needsSupport(plan, x, z);
+    }
+
     Cell target(PlatformDraft plan, int x, int y, int z) {
+        if (gallery()) return Gallery.target(plan, x, y, z);
         if (y == 0) return plan.finish.cell;
         boolean facade = z == (option(FACE) ? plan.depth - 1 : 0);
         int lane = x % 3;
@@ -60,6 +70,10 @@ final class WorkshopBay {
 
     static String key(Cell material) {
         switch (material) {
+            case STEPS_EAST:
+                return "east";
+            case STEPS_WEST:
+                return "west";
             case PAVING:
                 return "stone";
             case BRICK:
@@ -83,6 +97,9 @@ final class WorkshopBay {
 
     static int color(Cell type) {
         switch (type) {
+            case STEPS_EAST:
+            case STEPS_WEST:
+                return 0x52ead2;
             case GLOW:
                 return 0xffdf92;
             case CYAN:
@@ -114,7 +131,16 @@ final class WorkshopBay {
         int add, done, blocked, unknown, aisle, edge;
         boolean changed, outside;
 
-        Pos conflict;
+        Pos conflict, problem;
+        String reason;
+
+        private void report(PlatformDraft plan, int x, int y, int z, String issue) {
+            if (!plan.bay.gallery() || problem != null) return;
+            Pos c = plan.corner;
+            problem = new Pos(c.dimension, c.x + x, c.y + y, c.z + z);
+            reason = issue;
+        }
+
         ForgeDirection face;
         boolean outlet;
         int ports;
@@ -140,23 +166,34 @@ final class WorkshopBay {
                         }
                         if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE || actual == Cell.UNSUPPORTED) {
                             unknown++;
+                            report(plan, x, y, z, "unread");
                             continue;
                         }
                         if (MachineFaces.present(code)) {
                             checkFace(plan, x, y, z, code, 1);
                         }
                         if (x < 0 || x == plan.width || z < 0 || z == plan.depth) {
-                            if (!margin(actual, y)) edge++;
+                            if (!plan.bay.marginClear(plan, x, y, z, actual)) {
+                                edge++;
+                                report(plan, x, y, z, actual == Cell.AIR ? "gap" : "approach");
+                            }
                             continue;
                         }
                         Cell required = plan.bay.target(plan, x, y, z);
                         if (required == Cell.AIR) {
-                            if (actual != Cell.AIR) aisle++;
+                            if (actual != Cell.AIR) {
+                                aisle++;
+                                if (plan.bay.gallery())
+                                    report(plan, x, y, z, z > Gallery.rail(plan) ? "duct" : "clearance");
+                            }
                         } else if (actual == Cell.AIR) {
                             needs[required.ordinal()]++;
                             add++;
                         } else if (actual == required) done++;
-                        else blocked++;
+                        else {
+                            blocked++;
+                            report(plan, x, y, z, Gallery.stair(required) ? key(required) : "obstacle");
+                        }
                     }
                 }
             }
@@ -195,7 +232,10 @@ final class WorkshopBay {
             if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE
                 || actual == Cell.UNSUPPORTED
                 || actual == Cell.ACTIVE
-                || actual == Cell.IDLE) unknown++;
+                || actual == Cell.IDLE) {
+                unknown++;
+                report(plan, x, y, z, "unread");
+            }
         }
 
         private void checkFace(PlatformDraft plan, int x, int y, int z, int code, int reach) {

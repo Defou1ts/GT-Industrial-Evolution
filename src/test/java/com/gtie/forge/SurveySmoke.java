@@ -151,6 +151,7 @@ final class SurveySmoke {
                 false),
             "open aisle or move bay");
         System.out.println("GTIE PASS: AR-15 real panel conflict, foreign faces private, flip or move clear");
+        GallerySmoke.exercise(world, owner, other, host, deck);
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out
             .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");

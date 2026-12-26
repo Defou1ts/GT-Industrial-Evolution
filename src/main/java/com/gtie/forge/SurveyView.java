@@ -358,6 +358,38 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             .withStyle(1);
     }
 
+    private boolean galleryRoom() {
+        return room() && page.width >= 8 && page.depth >= 5;
+    }
+
+    private PlatformDraft firstGallery() {
+        int[] d = dimensions();
+        int x = Math.max(1, Math.min(d[0], page.width - 7));
+        int y = Math.min(d[1], page.height - 4);
+        int z = Math.max(1, Math.min(d[2], page.depth - 4));
+        return PlatformDraft.local(page, x, y, z, 6, 3)
+            .withFinish(draft.finish)
+            .withStyle(Gallery.FIRST);
+    }
+
+    private boolean serviceFits() {
+        if (draft == null || draft.bay == null || !draft.bay.gallery() || draft.bay.option(WorkshopBay.FACE))
+            return true;
+        return draft.corner.z + draft.depth + 1 < page.origin.z + page.depth;
+    }
+
+    private boolean toggle(int flag) {
+        int next = 1 + ((draft.style() - 1) ^ flag);
+        if (!draft.bay.gallery() || flag != WorkshopBay.FACE) return edit(draft.withStyle(next));
+        if (!serviceFits()) return false;
+        int[] d = dimensions();
+        int depth = draft.depth + (draft.bay.option(flag) ? -1 : 1);
+        return edit(
+            PlatformDraft.local(page, d[0], d[1], d[2], draft.width, depth)
+                .withFinish(draft.finish)
+                .withStyle(next));
+    }
+
     private void bays(ModularPanel panel) {
         panel.child(
             Scada.button(
@@ -385,6 +417,16 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         panel.child(
             Scada
                 .button(
+                    () -> I18n.format("gtie.plan.bridge"),
+                    this::galleryRoom,
+                    () -> false,
+                    () -> edit(firstGallery()))
+                .pos(10, 45)
+                .size(184, 18)
+                .setEnabledIf(w -> sections && draft.bay == null));
+        panel.child(
+            Scada
+                .button(
                     () -> I18n.format("gtie.plan.check"),
                     () -> sync.saved() != null && !"wait".equals(sync.label(draft)) && !locked(),
                     () -> false,
@@ -398,9 +440,9 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 Scada
                     .button(
                         () -> optionLabel(flag),
-                        () -> true,
+                        () -> flag != WorkshopBay.FACE || serviceFits(),
                         () -> false,
-                        () -> edit(draft.withStyle(1 + ((draft.style() - 1) ^ flag))))
+                        () -> toggle(flag))
                     .pos(10 + i % 2 * 94, 43 + i / 2 * 19)
                     .size(90, 17)
                     .setEnabledIf(w -> sections && draft.bay != null));
@@ -418,6 +460,9 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             case WorkshopBay.LIGHT:
                 return I18n.format("gtie.plan.light") + " ×" + (bay.option(flag) ? 2 : 1);
             default:
+                if (bay.gallery()) return I18n.format(
+                    bay.option(flag) ? "gtie.plan.no_duct"
+                        : serviceFits() ? "gtie.plan.with_duct" : "gtie.plan.need_z");
                 return I18n.format("gtie.plan.front") + (bay.option(flag) ? " +Z" : " -Z");
         }
     }
@@ -428,12 +473,16 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
 
     private void bayDetails() {
         if (bill == null) {
-            Scada.text(I18n.format(room() ? "gtie.plan.start" : "gtie.plan.space"), 6, 32, room() ? TEXT : Scada.WARN);
-            Scada.text(I18n.format("gtie.plan.border1"), 6, 49, TEXT);
-            Scada.text(I18n.format("gtie.plan.repeat"), 6, 67, TEXT);
+            Scada.text(I18n.format(room() ? "gtie.plan.start" : "gtie.plan.space"), 6, 57, room() ? TEXT : Scada.WARN);
+            Scada.text(I18n.format("gtie.plan.bridge_size"), 6, 73, galleryRoom() ? TEXT : Scada.WARN);
+            Scada.text(I18n.format("gtie.plan.threshold"), 6, 89, TEXT);
+            Scada.text(I18n.format("gtie.plan.repeat"), 6, 106, CYAN);
             return;
         }
-        Scada.text(draft.width / 3 + " × 3 × " + draft.depth + " × 4", 6, 64, CYAN);
+        boolean gallery = draft.bay.gallery();
+        String size = gallery ? draft.width + " × " + draft.depth + " × 4"
+            : draft.width / 3 + " × 3 × " + draft.depth + " × 4";
+        Scada.text(size, 6, 64, CYAN);
         if (bill.conflict != null) {
             Pos pos = bill.conflict;
             Scada.text(
@@ -445,19 +494,35 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             Scada.text(I18n.format("gtie.plan.move"), 6, 109, Scada.WARN);
             return;
         }
+        if (bill.problem != null) {
+            Pos pos = bill.problem;
+            Scada.text(I18n.format("gtie.plan." + bill.reason), 6, 81, Scada.BLOCKED);
+            Scada.text(pos.x + " / " + pos.y + " / " + pos.z, 6, 95, TEXT);
+            Scada.text(I18n.format("gtie.plan.shift"), 6, 109, Scada.WARN);
+            return;
+        }
         if (!bill.clear()) {
-            Scada.text(I18n.format(bill.outside ? "gtie.plan.space" : "gtie.plan.shift"), 6, 82, Scada.WARN);
+            String message = bill.outside ? gallery ? "gtie.plan.bridge_size" : "gtie.plan.space" : "gtie.plan.shift";
+            Scada.text(I18n.format(message), 6, 82, Scada.WARN);
             Scada.text(I18n.format("gtie.plan.border1"), 6, 100, TEXT);
             return;
         }
-        Scada.text(I18n.format("gtie.plan.estimate", draft.bay.aisleLight(draft)), 86, 64, TEXT);
+        if (gallery) Scada.text(
+            I18n.format(draft.bay.option(WorkshopBay.FACE) ? "gtie.plan.risers" : "gtie.plan.gallery"),
+            86,
+            64,
+            TEXT);
+        else Scada.text(I18n.format("gtie.plan.estimate", draft.bay.aisleLight(draft)), 86, 64, TEXT);
         if (!sync.checked(draft)) return;
         int index = 0;
         for (Cell cell : Cell.values()) {
-            if (bill.needs[cell.ordinal()] == 0) continue;
+            if (cell == Cell.STEPS_WEST) continue;
+            int count = bill.needs[cell.ordinal()];
+            if (cell == Cell.STEPS_EAST) count += bill.needs[Cell.STEPS_WEST.ordinal()];
+            if (count == 0) continue;
             int x = 6 + (index % 2) * 94, y = 80 + index / 2 * 14;
-            Scada.text(material(cell), x, y, TEXT);
-            String n = String.valueOf(bill.needs[cell.ordinal()]);
+            Scada.text(Gallery.stair(cell) ? I18n.format("gtie.plan.steps") : material(cell), x, y, TEXT);
+            String n = String.valueOf(count);
             Scada.text(n, x + 86 - Scada.width(n), y, Scada.ACTION);
             index++;
         }
