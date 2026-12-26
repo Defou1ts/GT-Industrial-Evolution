@@ -16,6 +16,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import com.gtie.forge.StockLedger.Outcome;
 import com.gtie.forge.StockUI.Line;
 
 public class StockLedgerTest {
@@ -50,20 +51,31 @@ public class StockLedgerTest {
 
     @Test
     public void missingJobDoesNotProveDelivery() {
-        assertEquals(Line.TRACKED, StockDelivery.status(false, true, true, 12, 4, 16));
-        assertEquals(Line.TRACKED, StockDelivery.status(false, true, true, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(false, false, true, 15, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(false, false, true, 16, 1, 16));
-        assertEquals(Line.FILLED, StockDelivery.status(false, false, true, 16, 0, 16));
-        assertEquals(Line.FILLED, StockDelivery.status(false, false, true, Long.MAX_VALUE, 0, 1999998));
+        assertEquals(Line.TRACKED, StockDelivery.status(Outcome.WATCHING, true, true, 12, 4, 16));
+        assertEquals(Line.TRACKED, StockDelivery.status(Outcome.WATCHING, true, true, 16, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 15, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 16, 1, 16));
+        assertEquals(Line.FILLED, StockDelivery.status(Outcome.COMPLETE, false, true, 16, 0, 16));
+        assertEquals(Line.FILLED, StockDelivery.status(Outcome.COMPLETE, false, true, Long.MAX_VALUE, 0, 1999998));
     }
 
     @Test
     public void uncertainIntentOrCoverageKeepsTheLock() {
-        assertEquals(Line.CHECK, StockDelivery.status(true, false, true, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(false, false, false, 16, 0, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(false, false, true, 16, -1, 16));
-        assertEquals(Line.CHECK, StockDelivery.status(false, false, true, -1, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.UNOBSERVED, false, true, 16, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, false, 16, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, 16, -1, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, false, true, -1, 0, 16));
+    }
+
+    @Test
+    public void equalStockCannotTurnACancellationOrMissingNotificationIntoDelivery() {
+        assertEquals(Line.CANCELLED, StockDelivery.status(Outcome.CANCELLED, false, true, 16, 0, 16));
+        assertEquals(Line.CANCELLED, StockDelivery.status(Outcome.CANCELLED, false, true, 0, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CANCELLED, true, true, 16, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CANCELLED, false, true, 16, 2, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.WATCHING, false, true, 16, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.CONFLICT, false, true, 16, 0, 16));
+        assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, true, true, 16, 0, 16));
     }
 
     private static void rejected(Path file, UUID owner) throws Exception {

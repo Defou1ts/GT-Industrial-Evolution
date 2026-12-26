@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +108,7 @@ final class MeStock implements StockUI.Source {
         final long storage;
         final Object patterns;
         final Set<ICraftingCPU> idle = new HashSet<>();
-        final Set<String> jobs = new HashSet<>();
+        final Map<String, ICraftingCPU> jobs = new HashMap<>();
         private boolean knownJobs = true;
 
         Reading(StockUI.Snapshot view, ICraftingGrid crafting, long storage, Object patterns, Set<ICraftingCPU> cpus) {
@@ -125,12 +126,13 @@ final class MeStock implements StockUI.Source {
                     || link.getCraftingID()
                         .isEmpty())
                     knownJobs = false;
-                else jobs.add(link.getCraftingID());
+                else if (jobs.put(link.getCraftingID(), cpu) != null)
+                    throw new IllegalStateException("Duplicate ME job ID");
             }
         }
 
         StockDelivery delivery(StockLedger.Entry entry, StockPlan amounts) {
-            return new StockDelivery(entry, amounts, jobs.contains(entry.job), knownJobs);
+            return new StockDelivery(entry, amounts, jobs.containsKey(entry.job), knownJobs);
         }
 
         boolean same(Reading other) {
@@ -175,7 +177,7 @@ final class MeStock implements StockUI.Source {
             if (view == null) return null;
             Reading reading = new Reading(view, crafting, saved.getLong("g"), patterns, cpus);
             if (ledger != null) {
-                List<StockLedger.Entry> entries = ledger.unlisted(reading.storage, targets);
+                List<StockLedger.Entry> entries = ledger.deliveries(reading.storage, targets);
                 if (!entries.isEmpty()) {
                     ItemStack[] samples = new ItemStack[entries.size()];
                     for (int i = 0; i < samples.length; i++) samples[i] = entries.get(i).sample;

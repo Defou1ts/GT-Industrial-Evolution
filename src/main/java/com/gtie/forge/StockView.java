@@ -349,12 +349,11 @@ final class StockView extends Widget<StockView> {
         panel.child(
             button(
                 () -> tr("dismiss"),
-                () -> current() && delivery() != null && delivery().state == Line.FILLED,
+                () -> current() && delivery() != null && delivery().canClear(),
                 () -> true,
                 this::acknowledge).pos(7, 168)
                     .size(146, 19)
-                    .setEnabledIf(
-                        w -> step == Step.DELIVERIES && delivery() != null && delivery().state == Line.FILLED));
+                    .setEnabledIf(w -> step == Step.DELIVERIES && delivery() != null && delivery().canClear()));
         panel.child(
             new ButtonWidget<>().pos(8, 42)
                 .widthRelOffset(1, -16)
@@ -544,7 +543,7 @@ final class StockView extends Widget<StockView> {
 
     private static int tint(Row row) {
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
-        if (row.line == Line.CHECK) return BLOCKED;
+        if (row.line == Line.CHECK || row.line == Line.CANCELLED) return BLOCKED;
         if (row.missing == 0) return GOOD;
         return row.units(false) > 0 || row.line == Line.READY ? ACTION : BLOCKED;
     }
@@ -589,6 +588,11 @@ final class StockView extends Widget<StockView> {
         metric("held", d.held, 94, w);
         metric("network_incoming", d.incoming, 107, w);
         drawRect(7, 120, w - 14, 1, RULE);
+        if (d.state == Line.CANCELLED) {
+            text(tr("state.cancelled"), 9, 127, WARN);
+            wrapped(tr("cancel_hint"), 9, 141, width, MUTED);
+            return;
+        }
         boolean filled = d.state == Line.FILLED, active = d.state == Line.TRACKED;
         text(
             tr(filled ? "stock_seen" : active ? "state.tracked" : "state.check"),

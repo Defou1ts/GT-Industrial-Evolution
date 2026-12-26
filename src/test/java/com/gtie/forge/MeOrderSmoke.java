@@ -189,6 +189,8 @@ final class MeOrderSmoke implements BooleanSupplier {
             StockLedger.Entry a = ledger.find(bar[1]), b = ledger.find(bar[2]);
             require(
                 a != null && b != null
+                    && a.outcome == StockLedger.Outcome.WATCHING
+                    && b.outcome == StockLedger.Outcome.WATCHING
                     && !a.job.isEmpty()
                     && !b.job.isEmpty()
                     && !a.job.equals(b.job)
@@ -262,6 +264,22 @@ final class MeOrderSmoke implements BooleanSupplier {
         ledger.accepted(ledger.reserve(gold, plate.storage + 1, 1), "other");
         MeStockSmoke.put(player, drive, iron, 1);
         window = new StockUI.Opening(player, pos, drive, 1);
+        require(
+            deliveries(4)[3].state == Line.CHECK && !window.acknowledge(window.revision, 3),
+            "unattributed top-up cannot complete a job");
+        StockLedger.Entry receipt = ledger.find(iron);
+        ledger.watching(receipt);
+        require(
+            !ledger.finish(plate.operation, receipt.storage, receipt.job, iron, 1, false)
+                && !ledger.finish(receipt.operation, receipt.storage + 1, receipt.job, iron, 1, false)
+                && !ledger.finish(receipt.operation, receipt.storage, plate.job, iron, 1, false)
+                && !ledger.finish(receipt.operation, receipt.storage, receipt.job, gold, 1, false)
+                && !ledger.finish(receipt.operation, receipt.storage, receipt.job, iron, 2, false),
+            "foreign or incorrect evidence");
+        require(
+            ledger.finish(receipt.operation, receipt.storage, receipt.job, iron, 1, false)
+                && !ledger.finish(receipt.operation, receipt.storage, receipt.job, iron, 1, false),
+            "one event for exact order");
         StockDelivery[] rows = deliveries(4);
         require(
             rows[1].state == Line.TRACKED && rows[1].incoming == 40
@@ -293,6 +311,10 @@ final class MeOrderSmoke implements BooleanSupplier {
                 && ledger.find(bar[2]).job.equals(wire.job)
                 && StockTargets.read(player).rows.isEmpty(),
             "other receipts untouched");
+        require(
+            !ledger.finish(receipt.operation, receipt.storage, receipt.job, null, 0, true),
+            "late cancellation cannot restore an acknowledged receipt");
+        System.out.println("GTIE PASS: S3b two live observers, missing proof, wrong identity, replay and late event");
         System.out
             .println("GTIE PASS: S3a hidden jobs, wrong grid, uncertain intent, changed stock, access, receipt replay");
     }

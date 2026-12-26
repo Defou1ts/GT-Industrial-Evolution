@@ -6,9 +6,10 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
 
+import com.gtie.forge.StockLedger.Outcome;
 import com.gtie.forge.StockUI.Line;
 
-/** One owner receipt on its original ME storage, outside the editable goals. Never an order proposal. */
+/** One owner receipt on its original ME storage, separate from order proposals. */
 final class StockDelivery {
 
     static final int BYTES = 30;
@@ -26,7 +27,7 @@ final class StockDelivery {
             entry.expected,
             amounts.held,
             amounts.incoming,
-            status(entry.job.isEmpty(), active, knownJobs, amounts.held, amounts.incoming, entry.expected),
+            status(entry.outcome, active, knownJobs, amounts.held, amounts.incoming, entry.expected),
             entry.operation);
     }
 
@@ -41,24 +42,28 @@ final class StockDelivery {
         this.operation = operation;
     }
 
-    static Line status(boolean uncertain, boolean active, boolean knownJobs, long held, long incoming, long expected) {
-        if (uncertain) return Line.CHECK;
-        if (active) return Line.TRACKED;
-        return knownJobs && incoming == 0 && held >= expected ? Line.FILLED : Line.CHECK;
+    static Line status(Outcome outcome, boolean active, boolean knownJobs, long held, long incoming, long expected) {
+        if (active) return outcome == Outcome.UNOBSERVED || outcome == Outcome.WATCHING ? Line.TRACKED : Line.CHECK;
+        if (!knownJobs || incoming != 0 || held < 0) return Line.CHECK;
+        if (outcome == Outcome.CANCELLED) return Line.CANCELLED;
+        return outcome == Outcome.COMPLETE && held >= expected ? Line.FILLED : Line.CHECK;
+    }
+
+    boolean canClear() {
+        return state == Line.FILLED || state == Line.CANCELLED;
     }
 
     static boolean changed(StockDelivery[] before, StockDelivery[] after) {
         if (before.length != after.length) return true;
         for (int i = 0; i < after.length; i++) {
             StockDelivery a = before[i], b = after[i];
-            if (!a.operation.equals(b.operation) || a.state != b.state || a.state == Line.FILLED && !a.confirms(b))
-                return true;
+            if (!a.operation.equals(b.operation) || a.state != b.state || a.canClear() && !a.confirms(b)) return true;
         }
         return false;
     }
 
     boolean confirms(StockDelivery shown) {
-        return state == Line.FILLED && shown.state == Line.FILLED
+        return canClear() && state == shown.state
             && operation != null
             && operation.equals(shown.operation)
             && expected == shown.expected
@@ -90,8 +95,10 @@ final class StockDelivery {
             || incoming < -1
             || code >= Line.values().length) return null;
         Line state = Line.values()[code];
-        if (state != Line.TRACKED && state != Line.CHECK && (state != Line.FILLED || held < expected || incoming != 0))
-            return null;
+        if (state == Line.CANCELLED) {
+            if (held < 0 || incoming != 0) return null;
+        } else if (state != Line.TRACKED && state != Line.CHECK
+            && (state != Line.FILLED || held < expected || incoming != 0)) return null;
         return new StockDelivery(new ItemStack(item, 1, damage), tag == 1, expected, held, incoming, state, null);
     }
 }

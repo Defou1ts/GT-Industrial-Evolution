@@ -55,7 +55,8 @@ final class StockUI implements UIFactory<GuiData> {
         TRACKED,
         CHECK,
         FILLED,
-        CHANGED;
+        CHANGED,
+        CANCELLED;
 
         boolean canPlan() {
             return this == AVAILABLE || this == REJECTED || this == MISSING || this == CHANGED || this == NO_CPU;
@@ -391,7 +392,7 @@ final class StockUI implements UIFactory<GuiData> {
                 || live.revision != shown.revision
                 || index < 0
                 || index >= shown.deliveries.length
-                || shown.deliveries[index].state != Line.FILLED) return false;
+                || !shown.deliveries[index].canClear()) return false;
             syncToServer(ACKNOWLEDGE, buf -> {
                 buf.writeLong(shown.revision);
                 buf.writeByte(index);

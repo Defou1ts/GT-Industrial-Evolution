@@ -78,7 +78,7 @@ final class MeOrders {
     }
 
     StockUI.Snapshot read(StockTargets targets) {
-        if (!locked && ledger == null) try {
+        if (!locked && (ledger == null || ledger.stale())) try {
             ledger = StockLedger.open(player);
         } catch (IOException | RuntimeException failure) {
             lock(failure);
@@ -89,6 +89,11 @@ final class MeOrders {
             return null;
         }
         if (!locked) try {
+            // Adopt existing v1 work only on a live exact match, never from stock alone.
+            for (String id : current.jobs.keySet()) {
+                StockLedger.Entry entry = ledger.unobserved(current.storage, id);
+                if (entry != null) MeOrderListener.watch(player.getUniqueID(), ledger, entry, current.jobs.get(id), 0);
+            }
             if (basis != null) {
                 if (!basis.same(current) || expired()) {
                     discard();
@@ -108,7 +113,7 @@ final class MeOrders {
         return current.view;
     }
 
-    /** Acknowledge only the observed stock threshold. No crafting or item movement. */
+    /** Acknowledge a verified return or explicit cancellation. No crafting or item movement. */
     boolean acknowledge(StockTargets targets, int index, BooleanSupplier valid) {
         if (locked || displayed == null
             || index < 0
@@ -284,6 +289,7 @@ final class MeOrders {
             } else {
                 if (!link.isStandalone()) throw new IOException("Unexpected ME crafting recipient");
                 ledger.accepted(receipt, link.getCraftingID());
+                MeOrderListener.watch(player.getUniqueID(), ledger, receipt, task.cpu, task.units);
                 outcome[i] = null;
             }
             if (i + 1 < confirmed.length && valid.getAsBoolean()) current = source.inspect(targets);

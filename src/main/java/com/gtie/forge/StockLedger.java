@@ -18,6 +18,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTSizeTracker;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
 
 /** Write-ahead receipts for one owner in one save. Never replay a receipt as a command. */
 final class StockLedger {
@@ -28,12 +29,29 @@ final class StockLedger {
     private byte[] previous;
     private final List<Entry> entries = new ArrayList<>();
 
+    // The server thread can receive a CPU notification while the owner has a stock window open.
+    private static long notifications;
+    private final long observed = notifications;
+
+    boolean stale() {
+        return observed != notifications;
+    }
+
+    enum Outcome {
+        UNOBSERVED,
+        WATCHING,
+        COMPLETE,
+        CANCELLED,
+        CONFLICT
+    }
+
     static final class Entry {
 
         final UUID operation;
         final ItemStack sample;
         final long storage, expected;
         String job;
+        Outcome outcome = Outcome.UNOBSERVED;
 
         Entry(UUID operation, ItemStack sample, long storage, long expected, String job) {
             this.operation = operation;
@@ -45,8 +63,11 @@ final class StockLedger {
     }
 
     static StockLedger open(EntityPlayer player) throws IOException {
-        UUID owner = player.getUniqueID();
-        File target = player.worldObj.getSaveHandler()
+        return open(player.worldObj, player.getUniqueID());
+    }
+
+    static StockLedger open(World world, UUID owner) throws IOException {
+        File target = world.getSaveHandler()
             .getMapFileFromName("gtie_stock_orders_" + owner);
         require(target != null);
         return new StockLedger(target.toPath(), owner);
@@ -86,7 +107,16 @@ final class StockLedger {
             } catch (IllegalArgumentException malformed) {
                 throw new IOException("Invalid GTIE order ID", malformed);
             }
-            entries.add(new Entry(operation, sample, row.getLong("storage"), expected, job));
+            Entry entry = new Entry(operation, sample, row.getLong("storage"), expected, job);
+            if (row.hasKey("outcome")) {
+                require(row.hasKey("outcome", 8) && !job.isEmpty());
+                try {
+                    entry.outcome = Outcome.valueOf(row.getString("outcome"));
+                } catch (IllegalArgumentException malformed) {
+                    throw new IOException("Unknown GTIE job outcome", malformed);
+                }
+            }
+            entries.add(entry);
         }
     }
 
@@ -95,15 +125,23 @@ final class StockLedger {
         return null;
     }
 
-    List<Entry> unlisted(long storage, StockTargets targets) {
+    List<Entry> deliveries(long storage, StockTargets targets) {
         List<Entry> result = new ArrayList<>();
         for (Entry entry : entries) {
             if (entry.storage != storage) continue;
             boolean listed = false;
             for (StockTargets.Target row : targets.rows) listed |= StockTargets.matches(entry.sample, row.sample);
-            if (!listed) result.add(entry);
+            // Cancellation must be acknowledged separately, even when the goal is still present.
+            if (!listed || entry.outcome == Outcome.CANCELLED) result.add(entry);
         }
         return result;
+    }
+
+    Entry unobserved(long storage, String job) {
+        for (Entry entry : entries) {
+            if (entry.storage == storage && entry.outcome == Outcome.UNOBSERVED && entry.job.equals(job)) return entry;
+        }
+        return null;
     }
 
     boolean full() {
@@ -128,6 +166,31 @@ final class StockLedger {
         save();
     }
 
+    void watching(Entry entry) throws IOException {
+        require(entries.contains(entry) && !entry.job.isEmpty() && entry.outcome == Outcome.UNOBSERVED);
+        entry.outcome = Outcome.WATCHING;
+        save();
+    }
+
+    boolean finish(UUID operation, long storage, String job, ItemStack output, long count, boolean cancelled)
+        throws IOException {
+        for (Entry entry : entries) {
+            if (!entry.operation.equals(operation) || entry.storage != storage
+                || !entry.job.equals(job)
+                || entry.job.isEmpty()
+                || entry.outcome == Outcome.UNOBSERVED) continue;
+            if (!cancelled && (count <= 0 || count > entry.expected || !StockTargets.matches(entry.sample, output)))
+                return false;
+            Outcome result = cancelled ? Outcome.CANCELLED : Outcome.COMPLETE;
+            if (entry.outcome == result || entry.outcome == Outcome.CONFLICT) return false;
+            entry.outcome = entry.outcome == Outcome.WATCHING ? result : Outcome.CONFLICT;
+            save();
+            notifications++;
+            return true;
+        }
+        return false;
+    }
+
     void retire(Entry entry) throws IOException {
         require(entries.remove(entry));
         save();
@@ -145,6 +208,7 @@ final class StockLedger {
             row.setLong("storage", entry.storage);
             row.setLong("expected", entry.expected);
             row.setString("job", entry.job);
+            if (entry.outcome != Outcome.UNOBSERVED) row.setString("outcome", entry.outcome.name());
             root.setTag("entry" + i++, row);
         }
         require(

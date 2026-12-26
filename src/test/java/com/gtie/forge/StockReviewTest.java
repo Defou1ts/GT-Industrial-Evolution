@@ -92,6 +92,20 @@ public class StockReviewTest {
     }
 
     @Test
+    public void cancelledOrderRequiresInspectionEvenIfAnotherSourceFillsTheGoal() {
+        for (int held : new int[] { 0, 16 }) {
+            StockReview page = new StockReview(1, true);
+            Row item = new Row(new StockPlan(held, 0, 1), 16, Line.CANCELLED);
+            assertTrue(page.add(0, item));
+            assertEquals("state.cancelled", item.status());
+            assertEquals("check_cancel", page.advice());
+            assertEquals(0, page.total());
+            assertFalse(page.enabled(false));
+            assertFalse(page.enabled(true));
+        }
+    }
+
+    @Test
     public void totalCountsItemsEvenAtTheThreeTargetLimit() {
         StockReview page = new StockReview(3, true);
         for (int i = 0; i < 3; i++) assertTrue(page.add(i, new Row(new StockPlan(0, 0, 1), 999999, Line.READY)));
