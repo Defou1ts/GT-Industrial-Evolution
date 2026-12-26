@@ -70,7 +70,7 @@ final class CapacityView extends Widget<CapacityView> {
     }
 
     private boolean nextPair() {
-        if (machines.size() < 2) return false;
+        if (!open() || machines.size() < 2) return false;
         int i = machines.indexOf(other == null ? selected : other);
         Pos next = machines.get((i + 1) % machines.size());
         if (next.equals(selected)) next = machines.get((i + 2) % machines.size());
@@ -79,7 +79,7 @@ final class CapacityView extends Widget<CapacityView> {
 
     private boolean calculate(Pos partner) {
         int[] values = values();
-        if (values == null || !sync.refresh(selected, partner)) return false;
+        if (!open() || values == null || !sync.refresh(selected, partner)) return false;
         other = partner;
         reviewed = values;
         return true;
@@ -140,6 +140,8 @@ final class CapacityView extends Widget<CapacityView> {
                 .setEnabledIf(w -> open()));
         panel.child(Scada.button(() -> I18n.format("gtie.plan.back"), () -> true, () -> false, () -> {
             selected = null;
+            other = null;
+            reviewed = null;
             return true;
         })
             .pos(199, 2)
@@ -222,6 +224,8 @@ final class CapacityView extends Widget<CapacityView> {
 
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        // ModularUI may draw once after Back, before reevaluating the enabled predicate.
+        if (!open()) return;
         GuiDraw.drawRect(0, 0, 298, 167, Scada.CANVAS);
         if (other != null) GuiDraw.drawRect(0, 48, 298, 76, Scada.SURFACE);
         else {
