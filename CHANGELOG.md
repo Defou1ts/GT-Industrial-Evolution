@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect workshop bays](docs/demo-ru.md#секции-цеха) add repeatable glazed facades, marked roofs, lighting and a clear aisle. Check the exact missing materials and follow the next block in the saved 1:1 projection. Use matching jars. [Checks](docs/qa.md#d06-workshop-bays)
 - [Architect](docs/demo-ru.md#industrial-architect) can now reserve a line and aisle across restarts and save different floor finishes with each plan. Plain cobble, stone bricks and quartz count separately in the projection. Update both sides. [Checks](docs/qa.md#d06-architect-service-space)
 - [Industrial Architect](docs/demo-ru.md#industrial-architect) extends A1/A2 with a larger sliced survey, column pin, undo/redo, three named copies, two terrain estimates and a manual 1:1 deck guide. Install matching experimental jars on copies. [Checks](docs/qa.md#d06-architect-workshop)
 - S3s lets ME choose between [patterns with different yields](docs/forge-integration.md#competing-me-patterns). Review the whole output and surplus before confirming. Update both sides. [Checks](docs/qa.md#d00-s3s-competing-me-patterns) · [Демо](docs/demo-ru.md#разный-выход-шаблонов)
