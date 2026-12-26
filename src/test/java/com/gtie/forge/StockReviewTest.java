@@ -4,10 +4,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import net.minecraft.network.PacketBuffer;
+
 import org.junit.Test;
 
 import com.gtie.forge.StockReview.Row;
 import com.gtie.forge.StockUI.Line;
+
+import io.netty.buffer.Unpooled;
 
 public class StockReviewTest {
 
@@ -100,6 +104,63 @@ public class StockReviewTest {
         assertEquals("state.input", simulated.status());
         assertEquals("input_hint", simulated.remedy());
         assertFalse(new StockReview(1, true).add(0, simulated));
+    }
+
+    @Test
+    public void cpuShortageRequiresARealDeficitAndOnlyReadyRowsCanStart() {
+        StockCapacity size = StockCapacity.shortage(1280, 1024);
+        Row shortRow = new Row(new StockPlan(0, 0, 9), 1152, Line.CPU_SMALL, null, size);
+        StockReview review = new StockReview(2, true);
+        assertTrue(review.add(0, shortRow));
+        assertTrue(review.enabled(false));
+        assertFalse(review.enabled(true));
+        assertEquals("state.cpu_small", shortRow.status());
+        assertEquals("cpu_expand", shortRow.remedy());
+        assertTrue(review.add(1, plates(Line.READY, 1)));
+        assertEquals(32, review.total());
+        assertFalse(review.enabled(false));
+        assertTrue(review.enabled(true));
+        assertFalse(new StockReview(1, false).add(0, shortRow));
+        assertFalse(new StockReview(1, true).add(0, plates(Line.CPU_SMALL, 1)));
+        assertFalse(new StockReview(1, true).add(0, new Row(shortRow.plan, 1152, Line.READY, null, size)));
+        assertFalse(new StockReview(1, true).add(0, new Row(shortRow.plan, 0, Line.CPU_SMALL, null, size)));
+    }
+
+    @Test
+    public void expiredReviewRequiresRecalculationAndFreshConfirmation() {
+        StockReview page = new StockReview(1, true);
+        assertTrue(page.add(0, plates(Line.EXPIRED, 6)));
+        assertEquals("renew", page.advice());
+        assertEquals(0, page.total());
+        assertTrue(page.enabled(false));
+        assertFalse(page.enabled(true));
+        assertEquals("cpu_extra", plates(Line.CPU_ASSIGNED, 1).remedy());
+        assertEquals("state.cpu_incompatible", plates(Line.CPU_INCOMPATIBLE, 1).status());
+    }
+
+    @Test
+    public void cpuReportKeepsLongCountsAndRejectsInvalidOrTruncatedPairs() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            StockCapacity.shortage(Long.MAX_VALUE, Long.MAX_VALUE - 1)
+                .write(buf);
+            assertEquals(StockCapacity.BYTES, buf.readableBytes());
+            StockCapacity size = StockCapacity.read(buf);
+            assertEquals(Long.MAX_VALUE, size.required);
+            assertEquals(Long.MAX_VALUE - 1, size.available);
+            for (long available : new long[] { -1, 0, 1024, Long.MAX_VALUE }) {
+                buf.clear();
+                buf.writeLong(1024);
+                buf.writeLong(available);
+                assertTrue(StockCapacity.read(buf) == null);
+            }
+            buf.clear();
+            buf.writeLong(2048);
+            buf.writeInt(1);
+            assertTrue(StockCapacity.read(buf) == null);
+        } finally {
+            buf.release();
+        }
     }
 
     @Test

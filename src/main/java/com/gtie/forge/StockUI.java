@@ -58,14 +58,21 @@ final class StockUI implements UIFactory<GuiData> {
         CHANGED,
         CANCELLED,
         COMPLETE_SHORT,
-        MISSING_INPUT;
+        MISSING_INPUT,
+        CPU_SMALL,
+        CPU_ASSIGNED,
+        CPU_INCOMPATIBLE,
+        EXPIRED;
 
         boolean canPlan() {
             return this == AVAILABLE || this == REJECTED
                 || this == MISSING
                 || this == MISSING_INPUT
                 || this == CHANGED
-                || this == NO_CPU;
+                || this == NO_CPU
+                || this == EXPIRED
+                || this == CPU_SMALL
+                || this == CPU_INCOMPATIBLE;
         }
     }
 
@@ -88,12 +95,14 @@ final class StockUI implements UIFactory<GuiData> {
         final boolean freeCpu;
         final Line[] lines;
         final StockInput[] inputs;
+        final StockCapacity[] capacities;
         StockDelivery[] deliveries = new StockDelivery[0];
 
         Snapshot(StockPlan[] rows, boolean freeCpu) {
             this.rows = rows;
             lines = new Line[rows.length];
             inputs = new StockInput[rows.length];
+            capacities = new StockCapacity[rows.length];
             java.util.Arrays.fill(lines, Line.NONE);
             this.freeCpu = freeCpu;
         }
@@ -243,6 +252,7 @@ final class StockUI implements UIFactory<GuiData> {
                 }
                 out.writeShort(matching);
                 if (me && snapshot.lines[index] == Line.MISSING_INPUT) snapshot.inputs[index].write(out);
+                if (me && snapshot.lines[index] == Line.CPU_SMALL) snapshot.capacities[index].write(out);
                 index++;
             }
             if (me && snapshot.deliveries.length > 0) {

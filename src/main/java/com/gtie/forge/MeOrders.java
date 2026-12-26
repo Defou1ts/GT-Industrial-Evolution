@@ -48,10 +48,36 @@ final class MeOrders {
         ICraftingJob<?> job;
         ICraftingCPU cpu;
         StockInput shortage;
+        StockCapacity capacity;
 
         Task(long units, Future<ICraftingJob> calculation) {
             this.units = units;
             this.calculation = calculation;
+        }
+
+        Line allocate(Reading reading, Set<ICraftingCPU> assigned) {
+            long required = job.getByteTotal();
+            long largest = 0;
+            boolean reserved = false, compatible = false;
+            for (ICraftingCPU candidate : reading.idle.keySet()) {
+                if (!job.supportsCPUCluster(candidate)) continue;
+                compatible = true;
+                long bytes = reading.idle.get(candidate);
+                if (assigned.contains(candidate)) {
+                    reserved |= bytes >= required;
+                    continue;
+                }
+                largest = Math.max(largest, bytes);
+                if (bytes >= required && (cpu == null || bytes < reading.idle.get(cpu))) cpu = candidate;
+            }
+            if (cpu != null) {
+                assigned.add(cpu);
+                return Line.READY;
+            }
+            if (reserved) return Line.CPU_ASSIGNED;
+            capacity = StockCapacity.shortage(required, largest);
+            if (capacity != null) return Line.CPU_SMALL;
+            return compatible ? Line.CPU_ASSIGNED : Line.CPU_INCOMPATIBLE;
         }
     }
 
@@ -98,9 +124,10 @@ final class MeOrders {
             }
             ledger.recordProgress(current.storage, current::reported);
             if (basis != null) {
-                if (!basis.same(current) || expired()) {
+                boolean changed = !basis.same(current);
+                if (changed || expired()) {
                     discard();
-                    Arrays.fill(result, Line.CHANGED);
+                    Arrays.fill(result, changed ? Line.CHANGED : Line.EXPIRED);
                 } else if (!calculated) poll(targets);
             }
             for (int i = 0; i < targets.rows.size(); i++) {
@@ -109,6 +136,7 @@ final class MeOrders {
                     current.view.inputs[i] = tasks[i].shortage;
                     line = Line.MISSING_INPUT;
                 }
+                if (line == Line.CPU_SMALL) current.view.capacities[i] = tasks[i].capacity;
                 current.view.lines[i] = line;
             }
         } catch (IOException | RuntimeException failure) {
@@ -220,7 +248,7 @@ final class MeOrders {
     // AE2 schedules the calculation on ticks. Do not wait on the server thread or submit from a callback.
     private void poll(StockTargets targets) {
         for (Task task : tasks) if (task != null && !task.calculation.isDone()) return;
-        Set<ICraftingCPU> idle = new HashSet<>(basis.idle);
+        Set<ICraftingCPU> assigned = new HashSet<>();
         for (int i = 0; i < tasks.length; i++) {
             Task task = tasks[i];
             if (task == null) continue;
@@ -249,15 +277,7 @@ final class MeOrders {
                 continue;
             }
             if (!usable(task, targets.rows.get(i).sample)) continue;
-            for (ICraftingCPU cpu : idle) {
-                if (cpu.getAvailableStorage() >= task.job.getByteTotal() && task.job.supportsCPUCluster(cpu)
-                    && (task.cpu == null || cpu.getAvailableStorage() < task.cpu.getAvailableStorage())) task.cpu = cpu;
-            }
-            if (task.cpu == null) result[i] = Line.NO_CPU;
-            else {
-                idle.remove(task.cpu);
-                result[i] = Line.READY;
-            }
+            result[i] = task.allocate(basis, assigned);
         }
         calculated = true;
     }
@@ -286,6 +306,9 @@ final class MeOrders {
         discard();
         boolean unchanged = true;
         for (int i = 0; i < confirmed.length; i++) {
+            // Allocation and byte counts apply only to this review.
+            if (outcome[i] == Line.CPU_SMALL || outcome[i] == Line.CPU_ASSIGNED || outcome[i] == Line.CPU_INCOMPATIBLE)
+                outcome[i] = Line.CHANGED;
             if (outcome[i] != Line.READY) continue;
             Task task = confirmed[i];
             StockTargets.Target target = targets.rows.get(i);
@@ -294,7 +317,8 @@ final class MeOrders {
                 || current.patterns != approved.patterns
                 || current.crafting != approved.crafting
                 || !approved.sameLine(current, i)
-                || !current.idle.contains(task.cpu)
+                || !approved.idle.get(task.cpu)
+                    .equals(current.idle.get(task.cpu))
                 || task.cpu.getAvailableStorage() < task.job.getByteTotal()
                 || !task.job.supportsCPUCluster(task.cpu)
                 || !usable(task, target.sample)

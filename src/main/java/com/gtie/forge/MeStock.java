@@ -2,7 +2,6 @@ package com.gtie.forge;
 
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -111,7 +110,8 @@ final class MeStock implements StockUI.Source {
         final ICraftingGrid crafting;
         final long storage;
         final Object patterns;
-        final Set<ICraftingCPU> idle = new HashSet<>();
+        // A cluster can change capacity without changing its identity.
+        final Map<ICraftingCPU, Long> idle = new HashMap<>();
         final Map<String, ICraftingCPU> jobs = new HashMap<>();
         private boolean knownJobs = true;
 
@@ -121,7 +121,7 @@ final class MeStock implements StockUI.Source {
             this.storage = storage;
             this.patterns = patterns;
             for (ICraftingCPU cpu : cpus) {
-                if (available(cpu)) idle.add(cpu);
+                if (available(cpu)) idle.put(cpu, cpu.getAvailableStorage());
                 if (!cpu.isBusy()) continue;
                 ICraftingLink link = cpu instanceof CraftingCPUCluster
                     ? ((CraftingCPUCluster) cpu).getLastCraftingLink()

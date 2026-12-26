@@ -15,8 +15,12 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.StockUI.Line;
 
 import appeng.api.AEApi;
+import appeng.api.config.Actionable;
 import appeng.api.definitions.IDefinitions;
 import appeng.api.definitions.ITileDefinition;
+import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.PlayerSource;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.tile.misc.TileInterface;
 import appeng.util.Platform;
 import gregtech.api.enums.Materials;
@@ -36,6 +40,7 @@ final class MeOrderSmoke implements BooleanSupplier {
     private StockUI.Opening window;
     private int phase;
     private StockInput missing;
+    private StockCapacity capacity;
 
     MeOrderSmoke(WorldServer world, int x, int y, int z) {
         MeStockSmoke.place(world, x, y, z);
@@ -123,9 +128,11 @@ final class MeOrderSmoke implements BooleanSupplier {
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
             require(
                 packet.readableBytes() == 142 + suffix
-                    || phase == -1 && packet.readableBytes() == 142 + StockInput.BYTES,
+                    || phase == -1 && packet.readableBytes() == 142 + StockInput.BYTES
+                    || phase == -2 && packet.readableBytes() == 142 + StockCapacity.BYTES,
                 "snapshot");
             missing = null;
+            capacity = null;
             packet.skipBytes(22);
             for (int i = 0; i < 3; i++) {
                 packet.skipBytes(13);
@@ -134,6 +141,11 @@ final class MeOrderSmoke implements BooleanSupplier {
                 packet.skipBytes(8);
                 lines[i] = Line.values()[packet.readUnsignedByte()];
                 packet.skipBytes(2);
+                if (lines[i] == Line.CPU_SMALL) {
+                    require(i == 0 && phase == -2, "only steel exceeds capacity");
+                    capacity = StockCapacity.read(packet);
+                    require(capacity != null, "capacity payload");
+                }
                 if (lines[i] == Line.MISSING_INPUT) {
                     require(i == 0 && phase == -1, "only steel is short");
                     missing = StockInput.read(packet);
@@ -203,13 +215,12 @@ final class MeOrderSmoke implements BooleanSupplier {
             StockReview review = new StockReview(2, true);
             require(
                 review.add(0, new StockReview.Row(new StockPlan(80, 0, 6), 128, lines[0], missing))
-                    && review.canRecalculateInputs()
+                    && review.enabled(false)
                     && !review.enabled(true)
                     && review.rows[0].units(false) == 0,
                 "recalculate only");
             require(
-                review.add(1, new StockReview.Row(new StockPlan(24, 0, 1), 64, lines[1]))
-                    && !review.canRecalculateInputs()
+                review.add(1, new StockReview.Row(new StockPlan(24, 0, 1), 64, lines[1])) && !review.enabled(false)
                     && review.enabled(true)
                     && review.total() == 40,
                 "only wire ready");
@@ -217,11 +228,49 @@ final class MeOrderSmoke implements BooleanSupplier {
             require(
                 ledger.find(bar[1]) == null && ledger.find(bar[2]) == null && incoming[1] == 0,
                 "simulation submitted");
-            require(window.edit(window.revision, 1, 128), "discard mixed quote without ordering");
-            MeStockSmoke.put(player, drive, ingot, 1);
-            phase = 1;
+            require(window.edit(window.revision, 1, 680), "discard mixed quote without ordering");
+            MeStockSmoke.put(player, drive, ingot, 553);
+            phase = -2;
             plan();
             System.out.println("GTIE PASS: S3e one missing steel ingot, wire ready, no implicit order");
+            return false;
+        }
+        if (phase == -2) {
+            // 600 inputs and 600 outputs fit the sum of both 1k CPUs but no individual CPU.
+            require(
+                lines[0] == Line.CPU_SMALL && lines[1] == Line.READY
+                    && capacity != null
+                    && capacity.required > 1024
+                    && capacity.required <= 2048
+                    && capacity.available == 1024
+                    && held[0] == 80
+                    && incoming[0] == 0
+                    && incoming[1] == 0,
+                "one CPU only " + Arrays.toString(lines)
+                    + " "
+                    + (capacity == null ? "-" : capacity.required + "/" + capacity.available));
+            require(!window.action(window.revision - 1, true), "no stale approval");
+            IAEItemStack steel = AEApi.instance()
+                .storage()
+                .createItemStack(GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1));
+            require(
+                MeStockSmoke.monitor(drive)
+                    .getStorageList()
+                    .findPrecise(steel)
+                    .getStackSize() == 600,
+                "no debit");
+            IAEItemStack removed = MeStockSmoke.monitor(drive)
+                .extractItems(
+                    steel.setStackSize(552),
+                    Actionable.MODULATE,
+                    new PlayerSource(player, (IActionHost) drive));
+            require(removed != null && removed.getStackSize() == 552, "restore 48 ingots");
+            require(window.edit(window.revision, 1, 128), "resize without submitting");
+            System.out.println(
+                "GTIE PASS: S3f " + capacity.required
+                    + " bytes over two separate 1024 CPUs, wire ready, stale approval denied");
+            phase = 1;
+            plan();
             return false;
         }
         require(

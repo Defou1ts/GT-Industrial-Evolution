@@ -11,6 +11,7 @@ final class StockReview {
         final int goal;
         final Line line;
         final StockInput input;
+        final StockCapacity capacity;
         final long missing, rounded;
 
         Row(StockPlan plan, int goal, Line line) {
@@ -18,6 +19,11 @@ final class StockReview {
         }
 
         Row(StockPlan plan, int goal, Line line, StockInput input) {
+            this(plan, goal, line, input, null);
+        }
+
+        Row(StockPlan plan, int goal, Line line, StockInput input, StockCapacity capacity) {
+            this.capacity = capacity;
             this.input = input;
             this.plan = plan;
             this.goal = goal;
@@ -64,6 +70,14 @@ final class StockReview {
                     return "state.calculating";
                 case CHANGED:
                     return "state.changed";
+                case CPU_SMALL:
+                    return "state.cpu_small";
+                case CPU_ASSIGNED:
+                    return "state.cpu_assigned";
+                case CPU_INCOMPATIBLE:
+                    return "state.cpu_incompatible";
+                case EXPIRED:
+                    return "state.expired";
                 case NO_CPU:
                     return "state.no_cpu";
                 case READY:
@@ -93,6 +107,13 @@ final class StockReview {
                 case REJECTED:
                 case CHANGED:
                     return "retry_job";
+                case CPU_SMALL:
+                    return "cpu_expand";
+                case CPU_ASSIGNED:
+                    return "cpu_extra";
+                case EXPIRED:
+                    return "renew";
+                case CPU_INCOMPATIBLE:
                 case NO_CPU:
                     return "wait_cpu";
                 case CALCULATING:
@@ -109,7 +130,7 @@ final class StockReview {
     final Row[] rows;
     final boolean freeCpu;
     int ready;
-    private boolean canPlan, missingInput;
+    private boolean canPlan;
     boolean calculating;
 
     StockReview(int count, boolean freeCpu) {
@@ -119,9 +140,9 @@ final class StockReview {
 
     boolean add(int index, Row row) {
         if ((row.line == Line.MISSING_INPUT) != (row.input != null)
-            || row.input != null && (!freeCpu || !row.eligible())) return false;
+            || (row.line == Line.CPU_SMALL) != (row.capacity != null)
+            || (row.input != null || row.capacity != null) && (!freeCpu || !row.eligible())) return false;
         rows[index] = row;
-        missingInput |= row.input != null;
         if (row.line == Line.READY) {
             if (!freeCpu || !row.eligible()) return false;
             ready++;
@@ -133,10 +154,6 @@ final class StockReview {
 
     boolean enabled(boolean confirm) {
         return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
-    }
-
-    boolean canRecalculateInputs() {
-        return missingInput && enabled(false);
     }
 
     long total() {
@@ -151,6 +168,10 @@ final class StockReview {
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";
         for (Row row : rows) if (row.line == Line.COMPLETE_SHORT) return row.remedy();
         for (Row row : rows) if (row.line == Line.TRACKED) return "wait_job";
+        if (enabled(false)) {
+            for (Row row : rows)
+                if (row.capacity != null || row.input != null || row.line == Line.EXPIRED) return row.remedy();
+        }
         if (total() > 0 && freeCpu) return "preview";
         for (Row row : rows) if (!row.remedy()
             .equals("covered")) return row.remedy();

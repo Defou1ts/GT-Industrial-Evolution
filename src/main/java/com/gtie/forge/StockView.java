@@ -84,7 +84,8 @@ final class StockView extends Widget<StockView> {
                     || mask > 511) return null;
                 Line line = Line.values()[state];
                 StockInput input = line == Line.MISSING_INPUT ? StockInput.read(in) : null;
-                if (!page.review.add(i, new Row(plan, goal, line, input))) return null;
+                StockCapacity capacity = line == Line.CPU_SMALL ? StockCapacity.read(in) : null;
+                if (!page.review.add(i, new Row(plan, goal, line, input, capacity))) return null;
                 page.masks[i] = mask;
                 // The wire format deliberately omits NBT. Do not invent an icon for a tagged variant.
                 ItemStack stack = new ItemStack(item, 1, damage);
@@ -394,7 +395,7 @@ final class StockView extends Widget<StockView> {
                     .size(164, 19)
                     .setEnabledIf(
                         w -> detail < 0 && (step == Step.LIST
-                            || step == Step.REVIEW && drawn != null && drawn.review.canRecalculateInputs())));
+                            || step == Step.REVIEW && drawn != null && drawn.review.enabled(false))));
         // Deliberately different hit boxes: a second click on review cannot approve an order.
         panel.child(
             button(this::confirmLabel, () -> current() && drawn.review.enabled(true), () -> true, this::confirm)
@@ -475,10 +476,8 @@ final class StockView extends Widget<StockView> {
                 alignRight(cpu, right, 156, review.freeCpu ? MUTED : WARN);
             }
             text(total, 8, 156, quoted ? GOOD : TEXT);
-            String hint = review.canRecalculateInputs() ? "input_hint"
-                : step == Step.REVIEW && review.enabled(false) ? "replan" : review.advice();
-            wrapped(tr(waiting == null ? hint : "refresh"), 8, 173, w - 16, MUTED);
-            if (step == Step.REVIEW && !review.canRecalculateInputs())
+            wrapped(tr(waiting == null ? review.advice() : "refresh"), 8, 173, w - 16, MUTED);
+            if (step == Step.REVIEW && !review.enabled(false))
                 alignRight(tr(review.freeCpu ? "cpu_free" : "cpu_busy"), w - 8, 199, review.freeCpu ? MUTED : WARN);
         }
     }
@@ -545,6 +544,7 @@ final class StockView extends Widget<StockView> {
 
     private static String remedy(Row row) {
         if (row.input != null) return inputName(row.input);
+        if (row.capacity != null) return tr("cpu_bytes", row.capacity.available, row.capacity.required);
         return row.remedy()
             .equals("batch") ? tr("batch", row.plan.batch, amount(row.rounded)) : tr(row.remedy());
     }
@@ -556,7 +556,7 @@ final class StockView extends Widget<StockView> {
 
     private static int tint(Row row) {
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
-        if (row.line == Line.COMPLETE_SHORT) return WARN;
+        if (row.line == Line.COMPLETE_SHORT || row.capacity != null || row.line == Line.EXPIRED) return WARN;
         if (row.line == Line.CHECK || row.line == Line.CANCELLED) return BLOCKED;
         if (row.missing == 0) return GOOD;
         return row.units(false) > 0 || row.line == Line.READY ? ACTION : BLOCKED;
@@ -573,7 +573,7 @@ final class StockView extends Widget<StockView> {
             String result = result(row);
             text(fit(drawn.names[i], end - x - Scada.width(result) - 5), x, y, TEXT);
             alignRight(result, end, y, tint(row));
-            if (row.input != null) text(fit(remedy(row), end - x), x, y + 11, WARN);
+            if (row.input != null || row.capacity != null) text(fit(remedy(row), end - x), x, y + 11, WARN);
             else wrapped(remedy(row), x, y + 11, end - x, MUTED);
         }
     }
@@ -631,7 +631,11 @@ final class StockView extends Widget<StockView> {
             metric("inbound", row.plan.incoming, 109, w);
             metric("lot", row.plan.batch, 122, w);
             metric("rounded", row.rounded, 135, w);
-            if (row.input != null) {
+            if (row.capacity != null) {
+                metric("cpu_required", row.capacity.required, 151, w);
+                metric("cpu_available", row.capacity.available, 164, w);
+                text(tr("cpu_expand"), 9, 179, WARN);
+            } else if (row.input != null) {
                 text(tr("input_at_review"), 9, 151, WARN);
                 List<String> lines = font().listFormattedStringToWidth(remedy(row), w - 18);
                 for (int i = 0; i < Math.min(3, lines.size()); i++) {

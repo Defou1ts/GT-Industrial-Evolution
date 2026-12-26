@@ -176,6 +176,10 @@ final class MeStockSmoke {
     // Real AE cluster accounting with staged remaining output, detached from the live grid.
     private static final class Cluster extends CraftingCPUCluster {
 
+        void expand() {
+            availableStorage += 1024;
+        }
+
         void allowPlayer() {
             craftingAllowMode = CraftingAllow.ALLOW_ALL;
         }
@@ -222,6 +226,11 @@ final class MeStockSmoke {
                 && plan.rows[2].batch == 0,
             "pending once and rounding");
         idle.allowPlayer();
+        Set<ICraftingCPU> single = Collections.singleton(idle);
+        MeStock.Reading before = new MeStock.Reading(plan, null, 1, patterns, single);
+        require(before.same(new MeStock.Reading(plan, null, 1, patterns, single)), "unchanged capacity");
+        idle.expand();
+        require(!before.same(new MeStock.Reading(plan, null, 1, patterns, single)), "same cluster changed capacity");
         plates.setSuspended(true);
         patterns.put(stack(plate, 1), Arrays.asList(pattern(plate, 6), pattern(plate, 4)));
         plan = MeStock.snapshot(targets, stock, cpus, patterns);
