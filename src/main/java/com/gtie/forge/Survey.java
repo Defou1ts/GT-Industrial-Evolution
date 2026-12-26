@@ -28,7 +28,9 @@ final class Survey {
         PRIVATE,
         UNKNOWN,
         PAVING,
-        EARTH
+        EARTH,
+        BRICK,
+        QUARTZ
     }
 
     private static final Cell[] TYPES = Cell.values();
@@ -107,6 +109,17 @@ final class Survey {
         return TYPES[cells[(y * depth + z) * width + x]];
     }
 
+    // Only the plain decorative variants qualify. Never substitute a functional casing.
+    static Cell surface(Block block, int meta) {
+        if (block == Blocks.air) return Cell.AIR;
+        if (meta == 0) {
+            if (block == Blocks.cobblestone) return Cell.PAVING;
+            if (block == Blocks.stonebrick) return Cell.BRICK;
+            if (block == Blocks.quartz_block) return Cell.QUARTZ;
+        }
+        return Cell.BLOCK;
+    }
+
     static Cell inspect(EntityPlayer player, Pos pos) {
         World world = player.worldObj;
         if (world.isRemote || pos.dimension != world.provider.dimensionId || !world.blockExists(pos.x, pos.y, pos.z))
@@ -121,8 +134,7 @@ final class Survey {
         if (tile == null) {
             if (block.hasTileEntity(chunk.getBlockMetadata(x, pos.y, z))) return Cell.UNSUPPORTED;
             if (block == Blocks.stone || block == Blocks.dirt || block == Blocks.grass) return Cell.EARTH;
-            if (block == Blocks.cobblestone) return Cell.PAVING;
-            return block == Blocks.air ? Cell.AIR : Cell.BLOCK;
+            return surface(block, chunk.getBlockMetadata(x, pos.y, z));
         }
         if (tile.isInvalid() || tile.getWorldObj() != world
             || tile.xCoord != pos.x

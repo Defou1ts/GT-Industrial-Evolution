@@ -65,6 +65,36 @@ final class SurveySmoke {
         owner.capabilities.allowEdit = false;
         require(!PlatformSync.project(owner, display, deck), "revoked projection");
         owner.capabilities.allowEdit = true;
+        PlatformDraft protectedLine = PlatformDraft.local(page, 0, 0, 0, 2, 1);
+        SiteReservations before = SiteReservations.read(owner.getEntityData());
+        require(!PlatformSync.changeSite(other, display, before, protectedLine, false), "foreign reserve");
+        require(
+            !PlatformSync.changeSite(owner, new SurveyUI.Display(owner, stale, source), before, protectedLine, false),
+            "stale reserve");
+        require(
+            PlatformSync.changeSite(owner, display, before, protectedLine, false),
+            "reserve operating line and aisle");
+        SiteReservations locked = SiteReservations.read(owner.getEntityData());
+        require(
+            !PlatformSync.project(owner, display, deck) && !PlatformSync.save(owner, display, deck, deck)
+                && !PlatformSync.fresh(owner, display, deck, true),
+            "stored plan blocked");
+        owner.capabilities.allowEdit = false;
+        require(!PlatformSync.changeSite(owner, display, locked, protectedLine, true), "revoked release");
+        owner.capabilities.allowEdit = true;
+        require(!PlatformSync.changeSite(owner, display, before, protectedLine, true), "stale release");
+        require(
+            PlatformSync.changeSite(owner, display, locked, protectedLine, true)
+                && PlatformSync.project(owner, display, deck),
+            "explicit release");
+        require(
+            Survey.surface(net.minecraft.init.Blocks.stonebrick, 0) == Cell.BRICK
+                && Survey.surface(net.minecraft.init.Blocks.stonebrick, 1) == Cell.BLOCK
+                && Survey.surface(net.minecraft.init.Blocks.quartz_block, 0) == Cell.QUARTZ
+                && Survey.surface(net.minecraft.init.Blocks.quartz_block, 2) == Cell.BLOCK,
+            "plain finishes only");
+        System.out.println(
+            "GTIE PASS: AR-06 line reservation blocks projection, save and grade until release, AR-14 exact finishes");
         System.out.println("GTIE PASS: AR-09 active assembler, named save, project, stale, unsaved, foreign, revoked");
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out.println(

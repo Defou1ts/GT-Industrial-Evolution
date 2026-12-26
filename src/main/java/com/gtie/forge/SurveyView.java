@@ -46,7 +46,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     private final Deque<PlatformDraft> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private Pos pin;
     private PlatformSync sync;
-    private boolean comparing, library;
+    private boolean comparing, library, reserving;
     private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
         .setPattern(java.util.regex.Pattern.compile("[\\p{L}\\p{Nd} _-]*"));
     private PlatformGrade lower, upper;
@@ -69,7 +69,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         panel.child(
             TerminalView.label(
                 IKey.dynamic(
-                    () -> view.planning ? "Architect"
+                    () -> view.planning ? ""
                         : I18n.format(
                             "gtie.survey.title") + "   " + page.width + " x " + page.height + " x " + page.depth),
                 9,
@@ -130,6 +130,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 .setEnabledIf(w -> !view.planning));
         view.editor(panel, sync);
         view.versions(panel);
+        view.reservations(panel);
         panel.child(view.control(8, "<", -15, 0));
         panel.child(
             TerminalView
@@ -152,7 +153,9 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     }
 
     private String selection() {
-        if (pin == null) return I18n.format("gtie.plan.pin");
+        if (pin == null) return I18n.format(
+            sync.sites()
+                .size() > 0 ? "gtie.plan.site_legend" : "gtie.plan.pin");
         Cell type = page.at(pin.x - page.origin.x, pin.y - page.origin.y, pin.z - page.origin.z);
         return I18n.format("gtie.plan.pinned") + " "
             + I18n.format(
@@ -161,7 +164,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     }
 
     private static Cell category(Cell type) {
-        return type == Cell.PAVING || type == Cell.EARTH ? Cell.BLOCK : type;
+        return type == Cell.PAVING || type == Cell.BRICK || type == Cell.QUARTZ || type == Cell.EARTH ? Cell.BLOCK
+            : type;
     }
 
     @Override
@@ -210,6 +214,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 () -> sync.book() != null,
                 () -> false,
                 () -> {
+                    reserving = false;
                     library = !library;
                     comparing = false;
                     return true;
@@ -270,10 +275,76 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     }
 
     private boolean locked() {
-        return pin != null && pin.x >= draft.corner.x
-            && pin.x < draft.corner.x + draft.width
-            && pin.z >= draft.corner.z
-            && pin.z < draft.corner.z + draft.depth;
+        return sync.sites()
+            .intersecting(draft) != null
+            || pin != null && pin.x >= draft.corner.x
+                && pin.x < draft.corner.x + draft.width
+                && pin.z >= draft.corner.z
+                && pin.z < draft.corner.z + draft.depth;
+    }
+
+    private String siteAction() {
+        if (draft == null || sync.saved() == null || "wait".equals(sync.label(draft))) return "wait";
+        PlatformDraft site = sync.sites()
+            .intersecting(draft);
+        if (site != null) return site.fits(page) ? "release" : "wider";
+        if (sync.sites()
+            .size() == SiteReservations.LIMIT) return "limit";
+        return SiteReservations.visible(page, draft, null) ? "protect" : "unseen";
+    }
+
+    private void reservations(ModularPanel panel) {
+        panel.child(
+            Scada.button(
+                () -> I18n.format(reserving ? "gtie.plan.model" : "gtie.plan.sites"),
+                () -> sync.saved() != null,
+                () -> false,
+                () -> {
+                    library = comparing = false;
+                    reserving = !reserving;
+                    return true;
+                })
+                .pos(7, 2)
+                .size(49, 16)
+                .setEnabledIf(w -> planning));
+        panel.child(
+            Scada.button(
+                () -> I18n.format("gtie.plan." + siteAction()),
+                () -> reserving && ("protect".equals(siteAction()) || "release".equals(siteAction())),
+                () -> true,
+                () -> {
+                    PlatformDraft site = sync.sites()
+                        .intersecting(draft);
+                    if (!sync.changeSite(site == null ? draft : site, site != null)) return false;
+                    reserving = false;
+                    return true;
+                })
+                .pos(12, 116)
+                .size(180, 20)
+                .setEnabledIf(w -> reserving));
+    }
+
+    private void reservationDetails() {
+        SiteReservations sites = sync.sites();
+        PlatformDraft site = sites.intersecting(draft);
+        PlatformDraft area = site == null ? draft : site;
+        Scada.text(
+            I18n.format("gtie.plan.personal") + "   " + sites.size() + "/" + SiteReservations.LIMIT,
+            6,
+            5,
+            Scada.TEXT);
+        Scada.text(
+            I18n.format(site == null ? "gtie.plan.new_zone" : "gtie.plan.in_zone") + "   "
+                + area.width
+                + " × "
+                + area.depth,
+            6,
+            21,
+            site == null ? Scada.ACTION : Scada.WARN);
+        Scada.text("X " + area.corner.x + "    Z " + area.corner.z, 6, 36, Scada.TEXT);
+        Scada.text("Y " + area.corner.y + "   " + I18n.format("gtie.plan.columns"), 6, 50, Scada.MUTED);
+        Scada.text(I18n.format(site == null ? "gtie.plan.size_hint" : "gtie.plan.release_hint"), 6, 67, Scada.TEXT);
+        Scada.text(I18n.format("gtie.plan.no_claim"), 6, 80, Scada.MUTED);
     }
 
     private void editor(ModularPanel panel, PlatformSync sync) {
@@ -289,6 +360,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         draft = saved != null && saved.fits(page) ? saved
                             : PlatformDraft.local(page, 0, 0, 0, Math.min(2, page.width), Math.min(2, page.depth));
                     }
+                    reserving = false;
                     planning = !planning;
                     library = false;
                     comparing = false;
@@ -303,7 +375,9 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 () -> I18n.format(
                     comparing ? "gtie.plan.model"
                         : draft != null && !draft.canGrade(page) ? "gtie.plan.smaller" : "gtie.plan.grade"),
-                () -> planning && (comparing || draft.canGrade(page) && sync.saved() != null),
+                () -> planning && (comparing || sync.sites()
+                    .intersecting(draft) == null && draft.canGrade(page)
+                    && sync.saved() != null),
                 () -> false,
                 () -> {
                     if (comparing) {
@@ -311,6 +385,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         return true;
                     }
                     if (!sync.compare(draft)) return false;
+                    reserving = false;
                     library = false;
                     comparing = true;
                     lower = upper = null;
@@ -343,7 +418,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             Scada
                 .button(
                     () -> I18n.format("gtie.plan.world"),
-                    () -> planning && !locked() && "saved".equals(sync.label(draft)),
+                    () -> planning && !reserving && !locked() && "saved".equals(sync.label(draft)),
                     () -> true,
                     () -> sync.project(draft))
                 .pos(119, 148)
@@ -367,7 +442,19 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         }
         int[] colors = { CYAN, 0xffff8585, 0xffffc964, 0xffeeeeee };
         String[] names = { "stone", "collision", "low", "unknown" };
-        for (int i = 0; i < 4; i++) {
+        panel
+            .child(
+                Scada
+                    .button(
+                        () -> quote == null ? ""
+                            : I18n.format("gtie.plan." + draft.finish.key) + " +" + quote.add + " >",
+                        () -> planning,
+                        () -> false,
+                        () -> edit(draft.withFinish(draft.finish.next())))
+                    .pos(203, 106)
+                    .size(96, 15)
+                    .setEnabledIf(w -> planning));
+        for (int i = 1; i < 4; i++) {
             final int row = i;
             panel
                 .child(
@@ -388,7 +475,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     () -> I18n.format(
                         "gtie.plan." + (draft != null && locked() ? "locked"
                             : sync.label(draft == null ? PlatformDraft.EMPTY : draft))),
-                    () -> planning && !locked()
+                    () -> planning && !reserving
+                        && !locked()
                         && ("save".equals(sync.label(draft)) || "replace".equals(sync.label(draft))),
                     () -> true,
                     () -> sync.request(draft))
@@ -398,7 +486,6 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     }
 
     private String quantity(int row) {
-        if (row == 0) return "+" + quote.add;
         return String.valueOf(row == 1 ? quote.conflict : row == 2 ? quote.low : quote.unknown);
     }
 
@@ -419,7 +506,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 int[] values = dimensions();
                 values[field] += delta;
                 PlatformDraft moved = PlatformDraft.local(page, values[0], values[1], values[2], values[3], values[4]);
-                edit(moved);
+                if (moved != null) edit(moved.withFinish(draft.finish));
                 return true;
             });
     }
@@ -553,6 +640,27 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         }
     }
 
+    private void reservationMarks(Tessellator mesh) {
+        SiteReservations sites = sync.sites();
+        if (sites.size() == 0) return;
+        for (int x = 0; x < page.width; x++) {
+            for (int z = 0; z < page.depth; z++) {
+                if (!sites.contains(page.origin.dimension, page.origin.x + x, page.origin.z + z)) continue;
+                int level = layers - 1;
+                while (level > 0 && page.at(x, level, z) == Cell.AIR) level--;
+                if (quote != null && quote.y < layers
+                    && x >= quote.x
+                    && z >= quote.z
+                    && x < quote.x + draft.width
+                    && z < quote.z + draft.depth) level = quote.y;
+                Voxel v = new Voxel(x, z, level, Cell.AIR);
+                double r = Math.max(1.5, unit * .22);
+                face(mesh, 0xffc34f, v.x, v.y, r, 0, 0, r);
+                face(mesh, 0x312719, v.x, v.y, r * .65, 0, 0, r * .25);
+            }
+        }
+    }
+
     private void comparison() {
         if (!sync.graded(draft)) {
             Scada.text(I18n.format("gtie.plan." + sync.label(draft)), 8, 12, Scada.WARN);
@@ -583,6 +691,10 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         if (library) return;
+        if (reserving) {
+            reservationDetails();
+            return;
+        }
         if (planning && comparing) {
             comparison();
             return;
@@ -611,6 +723,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             }
             for (Voxel v : visible) v.draw(mesh);
             overlay(mesh);
+            reservationMarks(mesh);
             // Keep running machine markers visible even behind walls.
             for (Voxel v : visible) {
                 if (pin != null && v.col == pin.x - page.origin.x

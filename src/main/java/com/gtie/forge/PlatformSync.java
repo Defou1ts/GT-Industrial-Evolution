@@ -14,7 +14,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class PlatformSync extends SyncHandler<PlatformSync> {
 
     private static final int SAVE = 1, STATE = 2, SAVED = 3, REFUSED = 4, PROJECT = 5, PROJECTED = 6, GRADE = 7,
-        GRADED = 8, STORE = 9, STORED = 10;
+        GRADED = 8, STORE = 9, STORED = 10, RESERVE = 11, RELEASE = 12, SITES = 13;
     private final SurveyUI.Display display;
     private final AtomicReference<Edit> pending = new AtomicReference<>();
     private volatile long revision;
@@ -41,6 +41,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     private boolean sent;
     private volatile PlatformDraft saved;
     private volatile PlatformBook versions;
+    private volatile SiteReservations sites;
     private volatile int state;
     private volatile PlatformDraft compared;
 
@@ -51,10 +52,11 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
 
     @Override
     public void readOnServer(int id, PacketBuffer buffer) {
-        if (id != SAVE && id != PROJECT && id != GRADE && id != STORE || display.source == null
+        if (id != SAVE && id != PROJECT && id != GRADE && id != STORE && id != RESERVE && id != RELEASE
+            || display.source == null
             || display.page == null
-            || buffer.readableBytes() < 13
-            || buffer.readableBytes() > 15 + 2 * PlatformBook.LIMIT
+            || buffer.readableBytes() < 14
+            || buffer.readableBytes() > 16 + 2 * PlatformBook.LIMIT
             || pending.get() != null) return;
         long expected = buffer.readLong();
         PlatformDraft draft = PlatformDraft.local(
@@ -64,6 +66,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             buffer.readUnsignedByte(),
             buffer.readUnsignedByte(),
             buffer.readUnsignedByte());
+        if (draft != null) draft = draft.withFinish(PlatformDraft.Finish.byCode(buffer.readUnsignedByte()));
         if (draft == null) return;
         int slot = -1;
         String name = null;
@@ -85,7 +88,8 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             if (!SurveyUI.INSTANCE.canInteractWith(player, display)) return;
             saved = PlatformDraft.read(player.getEntityData());
             versions = PlatformBook.read(player.getEntityData());
-            send(saved == null || versions == null ? REFUSED : STATE);
+            sites = SiteReservations.read(player.getEntityData());
+            send(saved == null || versions == null || sites == null ? REFUSED : STATE);
             sent = true;
             return;
         }
@@ -95,8 +99,16 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
         if (edit == null) return;
         PlatformDraft draft = edit.proposal;
         next = now + 10;
-        if (edit.revision != revision || saved == null || versions == null) send(REFUSED);
-        else if (edit.operation == STORE) {
+        if (edit.revision != revision || saved == null
+            || versions == null
+            || sites == null
+            || !sites.current(player.getEntityData())) send(REFUSED);
+        else if (edit.operation == RESERVE || edit.operation == RELEASE) {
+            if (changeSite(player, display, sites, draft, edit.operation == RELEASE)) {
+                sites = SiteReservations.read(player.getEntityData());
+                send(SITES);
+            } else send(REFUSED);
+        } else if (edit.operation == STORE) {
             if (!draft.same(saved) || !fresh(player, display, draft, false)
                 || !versions.store(player.getEntityData(), edit.slot, edit.name, saved)) send(REFUSED);
             else {
@@ -121,8 +133,19 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
         return fresh(player, display, draft, false) && draft.same(PlatformDraft.read(player.getEntityData()));
     }
 
-    static boolean fresh(EntityPlayer player, SurveyUI.Display display, PlatformDraft draft, boolean grading) {
+    static boolean changeSite(EntityPlayer player, SurveyUI.Display display, SiteReservations expected,
+        PlatformDraft area, boolean release) {
         return display.source != null && SurveyUI.INSTANCE.canInteractWith(player, display)
+            && area.fits(display.page)
+            && (release || SiteReservations.visible(display.page, area, pos -> Survey.inspect(player, pos)))
+            && expected != null
+            && expected.update(player.getEntityData(), area, release);
+    }
+
+    static boolean fresh(EntityPlayer player, SurveyUI.Display display, PlatformDraft draft, boolean grading) {
+        if (display.source == null || !SurveyUI.INSTANCE.canInteractWith(player, display)) return false;
+        SiteReservations current = SiteReservations.read(player.getEntityData());
+        return current != null && current.intersecting(draft) == null
             && draft.unchanged(display.page, pos -> Survey.inspect(player, pos), grading);
     }
 
@@ -134,6 +157,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             if (status == REFUSED) return;
             buf.writeBoolean(saved != PlatformDraft.EMPTY);
             for (int value : saved.encode()) buf.writeInt(value);
+            sites.write(buf);
             versions.write(buf);
         });
     }
@@ -148,19 +172,20 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             return;
         }
         revision = buffer.readLong();
-        if ((id == STATE || id == SAVED || id == PROJECTED || id == GRADED || id == STORED) && buffer.isReadable()) {
+        if ((id == STATE || id == SAVED || id == PROJECTED || id == GRADED || id == STORED || id == SITES)
+            && buffer.isReadable()) {
             int present = buffer.readUnsignedByte();
-            if (present == 0 && (id == STATE || id == GRADED)) draft = PlatformDraft.EMPTY;
+            if (present == 0 && (id == STATE || id == GRADED || id == SITES)) draft = PlatformDraft.EMPTY;
             if (present == 1 && buffer.readableBytes() >= 28) {
-                int[] raw = new int[7];
-                for (int i = 0; i < raw.length; i++) raw[i] = buffer.readInt();
-                draft = PlatformDraft.decode(raw);
+                draft = PlatformDraft.readPlan(buffer);
             }
         }
-        versions = draft == null ? null : PlatformBook.decode(buffer);
+        sites = draft == null ? null : SiteReservations.read(buffer);
+        versions = sites == null ? null : PlatformBook.decode(buffer);
         if (versions == null) draft = null;
         saved = draft;
         state = draft == null ? REFUSED : id;
+        if (state == SITES) ArchitectOverlay.exclude(display.getPlayer(), sites);
         if (state == PROJECTED && draft.fits(display.page) && isValid()) {
             ArchitectOverlay.show(display, draft, this);
         }
@@ -201,6 +226,16 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     }
 
     @SideOnly(Side.CLIENT)
+    SiteReservations sites() {
+        return sites == null ? SiteReservations.EMPTY : sites;
+    }
+
+    @SideOnly(Side.CLIENT)
+    boolean changeSite(PlatformDraft area, boolean release) {
+        return request(release ? RELEASE : RESERVE, area);
+    }
+
+    @SideOnly(Side.CLIENT)
     PlatformBook book() {
         return versions;
     }
@@ -227,6 +262,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
             buf.writeByte(draft.corner.z - display.page.origin.z);
             buf.writeByte(draft.width);
             buf.writeByte(draft.depth);
+            buf.writeByte(draft.finish.code);
             if (id == STORE) {
                 buf.writeByte(slot);
                 PlatformBook.writeName(buf, name);

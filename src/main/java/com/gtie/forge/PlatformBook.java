@@ -95,9 +95,7 @@ final class PlatformBook {
             if (name == null) return null;
             if (name.isEmpty()) continue;
             if (!valid(name) || in.readableBytes() < 28) return null;
-            int[] raw = new int[7];
-            for (int j = 0; j < raw.length; j++) raw[j] = in.readInt();
-            book.plans[i] = PlatformDraft.decode(raw);
+            book.plans[i] = PlatformDraft.readPlan(in);
             if (book.plans[i] == null) return null;
             book.names[i] = name;
         }

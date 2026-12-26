@@ -43,6 +43,14 @@ public final class ArchitectOverlay {
             .register(INSTANCE);
     }
 
+    static void exclude(EntityPlayer player, SiteReservations sites) {
+        INSTANCE.pending = () -> {
+            Guide guide = INSTANCE.active;
+            if (guide != null && guide.player == player && sites.intersecting(guide.plan) != null)
+                INSTANCE.active = null;
+        };
+    }
+
     static void show(SurveyUI.Display display, PlatformDraft draft, PlatformSync channel) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
@@ -99,14 +107,15 @@ public final class ArchitectOverlay {
             }
         }
 
-        // WorldClient supplies EmptyChunk for missing chunks. Never ask for tiles or read metadata.
+        // WorldClient supplies EmptyChunk for missing chunks. Only compare the visible floor finish. Never query tiles.
         private int inspect(int x, int y, int z) {
             Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
             if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return 0;
             x &= 15;
             z &= 15;
             Block floor = chunk.getBlock(x, y, z);
-            if (floor != Blocks.air && floor != Blocks.cobblestone) return BLOCKED;
+            if (floor != Blocks.air && Survey.surface(floor, chunk.getBlockMetadata(x, y, z)) != plan.finish.cell)
+                return BLOCKED;
             if (chunk.getBlock(x, y + 1, z) != Blocks.air || chunk.getBlock(x, y + 2, z) != Blocks.air) return LOW;
             return floor == Blocks.air ? ADD : DONE;
         }
@@ -143,6 +152,10 @@ public final class ArchitectOverlay {
         int y = event.resolution.getScaledHeight() - 74;
         Gui.drawRect(x - 4, y - 3, x + Scada.width(stats) + 4, y + 11, 0xd50b1c22);
         Scada.text(stats, x, y, Scada.TEXT);
+        String finish = I18n.format("gtie.plan." + active.plan.finish.key);
+        int left = (event.resolution.getScaledWidth() - Scada.width(finish)) / 2;
+        Gui.drawRect(left - 4, y - 16, left + Scada.width(finish) + 4, y - 3, 0xd50b1c22);
+        Scada.text(finish, left, y - 14, Scada.ACTION);
     }
 
     @SubscribeEvent
