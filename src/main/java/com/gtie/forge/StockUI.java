@@ -57,10 +57,15 @@ final class StockUI implements UIFactory<GuiData> {
         FILLED,
         CHANGED,
         CANCELLED,
-        COMPLETE_SHORT;
+        COMPLETE_SHORT,
+        MISSING_INPUT;
 
         boolean canPlan() {
-            return this == AVAILABLE || this == REJECTED || this == MISSING || this == CHANGED || this == NO_CPU;
+            return this == AVAILABLE || this == REJECTED
+                || this == MISSING
+                || this == MISSING_INPUT
+                || this == CHANGED
+                || this == NO_CPU;
         }
     }
 
@@ -82,11 +87,13 @@ final class StockUI implements UIFactory<GuiData> {
         final StockPlan[] rows;
         final boolean freeCpu;
         final Line[] lines;
+        final StockInput[] inputs;
         StockDelivery[] deliveries = new StockDelivery[0];
 
         Snapshot(StockPlan[] rows, boolean freeCpu) {
             this.rows = rows;
             lines = new Line[rows.length];
+            inputs = new StockInput[rows.length];
             java.util.Arrays.fill(lines, Line.NONE);
             this.freeCpu = freeCpu;
         }
@@ -228,13 +235,15 @@ final class StockUI implements UIFactory<GuiData> {
                     out.writeLong(plan.held);
                     out.writeLong(plan.incoming);
                     out.writeLong(plan.batch);
-                    out.writeByte(snapshot.lines[index++].ordinal());
+                    out.writeByte(snapshot.lines[index].ordinal());
                 } else out.writeInt(row.held((TileEntityChest) tile));
                 int matching = 0;
                 for (int i = 0; i < samples.length; i++) {
                     if (StockTargets.matches(row.sample, getPlayer().inventory.mainInventory[i])) matching |= 1 << i;
                 }
                 out.writeShort(matching);
+                if (me && snapshot.lines[index] == Line.MISSING_INPUT) snapshot.inputs[index].write(out);
+                index++;
             }
             if (me && snapshot.deliveries.length > 0) {
                 out.writeByte(snapshot.deliveries.length);

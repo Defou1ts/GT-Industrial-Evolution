@@ -64,8 +64,9 @@ final class StockView extends Widget<StockView> {
             if (in.readableBytes() < (me ? 22 : 21)) return null;
             Page page = new Page(in, me);
             int count = page.names.length;
-            if (count > StockTargets.LIMIT || in.readableBytes() < count * (me ? 40 : 19)) return null;
+            if (count > StockTargets.LIMIT) return null;
             for (int i = 0; i < count; i++) {
+                if (in.readableBytes() < (me ? 40 : 19)) return null;
                 Item item = Item.getItemById(in.readInt());
                 int damage = in.readInt();
                 boolean tagged = in.readBoolean();
@@ -81,7 +82,9 @@ final class StockView extends Widget<StockView> {
                     || plan.incoming < -1
                     || plan.batch < -1
                     || mask > 511) return null;
-                if (!page.review.add(i, new Row(plan, goal, Line.values()[state]))) return null;
+                Line line = Line.values()[state];
+                StockInput input = line == Line.MISSING_INPUT ? StockInput.read(in) : null;
+                if (!page.review.add(i, new Row(plan, goal, line, input))) return null;
                 page.masks[i] = mask;
                 // The wire format deliberately omits NBT. Do not invent an icon for a tagged variant.
                 ItemStack stack = new ItemStack(item, 1, damage);
@@ -261,6 +264,8 @@ final class StockView extends Widget<StockView> {
                             && Scada.width(drawn.names[row]) > nameWidth(row)) {
                             t.addLine(IKey.str(drawn.names[row]));
                         }
+                        if (drawn != null && row < drawn.names.length && drawn.review.rows[row].input != null)
+                            t.addLine(IKey.str(inputName(drawn.review.rows[row].input)));
                     })
                     .tooltipAutoUpdate(true)
                     .onMousePressed(key -> {
@@ -387,7 +392,9 @@ final class StockView extends Widget<StockView> {
                 this::review).right(7)
                     .top(194)
                     .size(164, 19)
-                    .setEnabledIf(w -> step == Step.LIST && detail < 0));
+                    .setEnabledIf(
+                        w -> detail < 0 && (step == Step.LIST
+                            || step == Step.REVIEW && drawn != null && drawn.review.canRecalculateInputs())));
         // Deliberately different hit boxes: a second click on review cannot approve an order.
         panel.child(
             button(this::confirmLabel, () -> current() && drawn.review.enabled(true), () -> true, this::confirm)
@@ -468,9 +475,10 @@ final class StockView extends Widget<StockView> {
                 alignRight(cpu, right, 156, review.freeCpu ? MUTED : WARN);
             }
             text(total, 8, 156, quoted ? GOOD : TEXT);
-            String hint = step == Step.REVIEW && review.enabled(false) ? "replan" : review.advice();
+            String hint = review.canRecalculateInputs() ? "input_hint"
+                : step == Step.REVIEW && review.enabled(false) ? "replan" : review.advice();
             wrapped(tr(waiting == null ? hint : "refresh"), 8, 173, w - 16, MUTED);
-            if (step == Step.REVIEW)
+            if (step == Step.REVIEW && !review.canRecalculateInputs())
                 alignRight(tr(review.freeCpu ? "cpu_free" : "cpu_busy"), w - 8, 199, review.freeCpu ? MUTED : WARN);
         }
     }
@@ -531,7 +539,12 @@ final class StockView extends Widget<StockView> {
         }
     }
 
+    private static String inputName(StockInput input) {
+        return input.missing + " × " + name(input.sample);
+    }
+
     private static String remedy(Row row) {
+        if (row.input != null) return inputName(row.input);
         return row.remedy()
             .equals("batch") ? tr("batch", row.plan.batch, amount(row.rounded)) : tr(row.remedy());
     }
@@ -560,7 +573,8 @@ final class StockView extends Widget<StockView> {
             String result = result(row);
             text(fit(drawn.names[i], end - x - Scada.width(result) - 5), x, y, TEXT);
             alignRight(result, end, y, tint(row));
-            wrapped(remedy(row), x, y + 11, end - x, MUTED);
+            if (row.input != null) text(fit(remedy(row), end - x), x, y + 11, WARN);
+            else wrapped(remedy(row), x, y + 11, end - x, MUTED);
         }
     }
 
@@ -617,8 +631,18 @@ final class StockView extends Widget<StockView> {
             metric("inbound", row.plan.incoming, 109, w);
             metric("lot", row.plan.batch, 122, w);
             metric("rounded", row.rounded, 135, w);
-            text(tr(row.status()), 9, 151, tint(row));
-            wrapped(remedy(row), 9, 165, w - 18, MUTED);
+            if (row.input != null) {
+                text(tr("input_at_review"), 9, 151, WARN);
+                List<String> lines = font().listFormattedStringToWidth(remedy(row), w - 18);
+                for (int i = 0; i < Math.min(3, lines.size()); i++) {
+                    String part = lines.get(i);
+                    if (i == 2 && lines.size() > 3) part = fit(part, w - 30) + "...";
+                    text(part, 9, 165 + i * 10, TEXT);
+                }
+            } else {
+                text(tr(row.status()), 9, 151, tint(row));
+                wrapped(remedy(row), 9, 165, w - 18, MUTED);
+            }
         } else wrapped(tr("local"), 9, 126, w - 18, MUTED);
         alignRight(tr("choose"), w - 9, 199, MUTED);
     }

@@ -10,9 +10,15 @@ final class StockReview {
         final StockPlan plan;
         final int goal;
         final Line line;
+        final StockInput input;
         final long missing, rounded;
 
         Row(StockPlan plan, int goal, Line line) {
+            this(plan, goal, line, null);
+        }
+
+        Row(StockPlan plan, int goal, Line line, StockInput input) {
+            this.input = input;
             this.plan = plan;
             this.goal = goal;
             this.line = line;
@@ -48,6 +54,8 @@ final class StockReview {
                     return "state.cancelled";
                 case CHECK:
                     return "state.check";
+                case MISSING_INPUT:
+                    return "state.input";
                 case MISSING:
                     return "state.missing";
                 case REJECTED:
@@ -78,6 +86,8 @@ final class StockReview {
                     return "check_job";
                 case TRACKED:
                     return "wait_job";
+                case MISSING_INPUT:
+                    return "input_hint";
                 case MISSING:
                     return "check_inputs";
                 case REJECTED:
@@ -99,7 +109,7 @@ final class StockReview {
     final Row[] rows;
     final boolean freeCpu;
     int ready;
-    private boolean canPlan;
+    private boolean canPlan, missingInput;
     boolean calculating;
 
     StockReview(int count, boolean freeCpu) {
@@ -108,7 +118,10 @@ final class StockReview {
     }
 
     boolean add(int index, Row row) {
+        if ((row.line == Line.MISSING_INPUT) != (row.input != null)
+            || row.input != null && (!freeCpu || !row.eligible())) return false;
         rows[index] = row;
+        missingInput |= row.input != null;
         if (row.line == Line.READY) {
             if (!freeCpu || !row.eligible()) return false;
             ready++;
@@ -120,6 +133,10 @@ final class StockReview {
 
     boolean enabled(boolean confirm) {
         return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
+    }
+
+    boolean canRecalculateInputs() {
+        return missingInput && enabled(false);
     }
 
     long total() {

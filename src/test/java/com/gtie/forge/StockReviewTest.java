@@ -92,6 +92,17 @@ public class StockReviewTest {
     }
 
     @Test
+    public void simulatedRowsRequireAnInputAndCanOnlyRecalculate() {
+        Row simulated = plates(Line.MISSING_INPUT, 1);
+        assertEquals(0, simulated.units(false));
+        assertEquals(0, simulated.units(true));
+        assertTrue(simulated.line.canPlan());
+        assertEquals("state.input", simulated.status());
+        assertEquals("input_hint", simulated.remedy());
+        assertFalse(new StockReview(1, true).add(0, simulated));
+    }
+
+    @Test
     public void completedJobIsNotAnOrderForTheNewGap() {
         StockReview page = new StockReview(1, true);
         Row item = new Row(new StockPlan(1, 0, 1), 2, Line.COMPLETE_SHORT);

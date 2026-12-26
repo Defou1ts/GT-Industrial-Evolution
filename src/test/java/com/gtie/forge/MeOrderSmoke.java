@@ -35,6 +35,7 @@ final class MeOrderSmoke implements BooleanSupplier {
     private final long[] held = new long[3], incoming = new long[3];
     private StockUI.Opening window;
     private int phase;
+    private StockInput missing;
 
     MeOrderSmoke(WorldServer world, int x, int y, int z) {
         MeStockSmoke.place(world, x, y, z);
@@ -120,7 +121,11 @@ final class MeOrderSmoke implements BooleanSupplier {
         try {
             window.write(packet);
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
-            require(packet.readableBytes() == 142 + suffix, "snapshot");
+            require(
+                packet.readableBytes() == 142 + suffix
+                    || phase == -1 && packet.readableBytes() == 142 + StockInput.BYTES,
+                "snapshot");
+            missing = null;
             packet.skipBytes(22);
             for (int i = 0; i < 3; i++) {
                 packet.skipBytes(13);
@@ -129,6 +134,11 @@ final class MeOrderSmoke implements BooleanSupplier {
                 packet.skipBytes(8);
                 lines[i] = Line.values()[packet.readUnsignedByte()];
                 packet.skipBytes(2);
+                if (lines[i] == Line.MISSING_INPUT) {
+                    require(i == 0 && phase == -1, "only steel is short");
+                    missing = StockInput.read(packet);
+                    require(missing != null, "input payload");
+                }
             }
             if (receipts > 0) {
                 require(packet.readUnsignedByte() == receipts, "active receipt count");
@@ -170,14 +180,50 @@ final class MeOrderSmoke implements BooleanSupplier {
                 require(window.edit(window.revision, i + 1, goals[i]), "save");
                 MeStockSmoke.put(player, drive, bar[i + 1], amounts[i]);
             }
-            MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 48);
+            MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 47);
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 1), 40);
             plan();
-            phase++;
+            phase = -1;
             return false;
         }
         read(0);
         if (lines[0] == Line.CALCULATING) return false;
+        // The plate job is one ingot short while the wire job is ready. Neither may start on preview.
+        if (phase == -1) {
+            ItemStack ingot = GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1);
+            require(
+                lines[0] == Line.MISSING_INPUT && lines[1] == Line.READY
+                    && missing != null
+                    && missing.missing == 1
+                    && StockTargets.matches(missing.sample, ingot)
+                    && held[0] == 80
+                    && incoming[0] == 0,
+                "one missing ingot " + Arrays.toString(lines));
+            checkInputPacket(ingot);
+            StockReview review = new StockReview(2, true);
+            require(
+                review.add(0, new StockReview.Row(new StockPlan(80, 0, 6), 128, lines[0], missing))
+                    && review.canRecalculateInputs()
+                    && !review.enabled(true)
+                    && review.rows[0].units(false) == 0,
+                "recalculate only");
+            require(
+                review.add(1, new StockReview.Row(new StockPlan(24, 0, 1), 64, lines[1]))
+                    && !review.canRecalculateInputs()
+                    && review.enabled(true)
+                    && review.total() == 40,
+                "only wire ready");
+            StockLedger ledger = StockLedger.open(player);
+            require(
+                ledger.find(bar[1]) == null && ledger.find(bar[2]) == null && incoming[1] == 0,
+                "simulation submitted");
+            require(window.edit(window.revision, 1, 128), "discard mixed quote without ordering");
+            MeStockSmoke.put(player, drive, ingot, 1);
+            phase = 1;
+            plan();
+            System.out.println("GTIE PASS: S3e one missing steel ingot, wire ready, no implicit order");
+            return false;
+        }
         require(
             lines[0] == Line.READY && lines[1] == Line.READY && lines[2] == Line.NONE,
             "two eligible " + phase + " " + Arrays.toString(lines));
@@ -357,6 +403,33 @@ final class MeOrderSmoke implements BooleanSupplier {
         System.out.println("GTIE PASS: S3b two live observers, missing proof, wrong identity, replay and late event");
         System.out
             .println("GTIE PASS: S3a hidden jobs, wrong grid, uncertain intent, changed stock, access, receipt replay");
+    }
+
+    private static void checkInputPacket(ItemStack ingot) {
+        ItemStack tagged = ingot.copy();
+        tagged.setTagCompound(new NBTTagCompound());
+        require(StockInput.of(tagged, 1) == null, "no tagged input exposed");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            StockInput.of(ingot, Long.MAX_VALUE)
+                .write(packet);
+            require(
+                packet.readableBytes() == StockInput.BYTES && StockInput.read(packet).missing == Long.MAX_VALUE,
+                "full input count");
+            packet.readerIndex(0);
+            packet.setLong(8, 0);
+            require(StockInput.read(packet) == null, "empty input");
+            packet.readerIndex(0);
+            packet.setLong(8, 1);
+            packet.setInt(4, 32767);
+            require(StockInput.read(packet) == null, "wildcard input");
+            packet.readerIndex(0);
+            packet.setInt(4, ingot.getItemDamage());
+            packet.writerIndex(StockInput.BYTES - 1);
+            require(StockInput.read(packet) == null, "truncated input");
+        } finally {
+            packet.release();
+        }
     }
 
     private void checkShortCompletion(ItemStack iron, long storage) throws IOException {

@@ -17,6 +17,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import org.apache.logging.log4j.LogManager;
 
 import appeng.api.AEApi;
+import appeng.api.config.Actionable;
 import appeng.api.config.CraftingAllow;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.networking.IGrid;
@@ -33,12 +34,15 @@ import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
+import appeng.crafting.MECraftingInventory;
+import appeng.crafting.v2.CraftingJobV2;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 
 /** Optional AE2 bridge. No grid, item key or quantity is supplied by a client. */
 final class MeStock implements StockUI.Source {
 
     private static final int MAX_CPUS = 256, MAX_PATTERNS = 64, MAX_OUTPUTS = 64;
+    private static final int MAX_PLAN_PARTS = 64;
     final TileEntity drive;
     private final IGridNode node;
     final IGrid grid;
@@ -265,6 +269,38 @@ final class MeStock implements StockUI.Source {
             rows[i] = new StockPlan(held, pending[i], size);
         }
         return rows;
+    }
+
+    // Like AE2's confirmation screen, compare a simulated plan with its starting inventory, never the live bus.
+    static StockInput missingInput(CraftingJobV2<?> job) {
+        if (!job.isSimulation() || job.isCancelled()
+            || job.getContext()
+                .getResolvedTasks()
+                .size() > MAX_PLAN_PARTS)
+            return null;
+        MECraftingInventory initial = job.getStorageAtBeginning();
+        if (initial == null) return null;
+        IItemList<IAEStack<?>> plan = AEApi.instance()
+            .storage()
+            .createAEStackList();
+        job.populatePlan(plan);
+        int scanned = 0;
+        for (IAEStack<?> part : plan) {
+            if (++scanned > MAX_PLAN_PARTS) break;
+            if (!(part instanceof IAEItemStack) || part.getStackSize() <= 0) continue;
+            IAEItemStack request = ((IAEItemStack) part).copy();
+            request.reset();
+            request.setStackSize(part.getStackSize());
+            ItemStack sample = item(request.copy());
+            if (sample.hasTagCompound()) continue;
+            IAEItemStack found = initial.extractItems(request, Actionable.SIMULATE);
+            if (found != null && (!StockTargets.matches(sample, item(found.copy())) || found.getStackSize() < 0))
+                continue;
+            StockInput shortage = StockInput
+                .of(sample, part.getStackSize() - (found == null ? 0 : found.getStackSize()));
+            if (shortage != null) return shortage;
+        }
+        return null;
     }
 
     // AE craftable-only entries can have a physical size of zero. Compare identity on a fresh copy.

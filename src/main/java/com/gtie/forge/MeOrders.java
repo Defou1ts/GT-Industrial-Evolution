@@ -25,6 +25,7 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.crafting.v2.CraftingJobV2;
 
 /** One window, one short-lived review. Only confirm() can pass work to an AE CPU. */
 final class MeOrders {
@@ -46,6 +47,7 @@ final class MeOrders {
         final Future<ICraftingJob> calculation;
         ICraftingJob<?> job;
         ICraftingCPU cpu;
+        StockInput shortage;
 
         Task(long units, Future<ICraftingJob> calculation) {
             this.units = units;
@@ -101,8 +103,14 @@ final class MeOrders {
                     Arrays.fill(result, Line.CHANGED);
                 } else if (!calculated) poll(targets);
             }
-            for (int i = 0; i < targets.rows.size(); i++)
-                current.view.lines[i] = status(current, targets.rows.get(i), i);
+            for (int i = 0; i < targets.rows.size(); i++) {
+                Line line = status(current, targets.rows.get(i), i);
+                if (line == Line.MISSING && tasks != null && tasks[i] != null && tasks[i].shortage != null) {
+                    current.view.inputs[i] = tasks[i].shortage;
+                    line = Line.MISSING_INPUT;
+                }
+                current.view.lines[i] = line;
+            }
         } catch (IOException | RuntimeException failure) {
             lock(failure);
         }
@@ -228,6 +236,18 @@ final class MeOrders {
                 discard();
                 return;
             }
+            if (task.job instanceof CraftingJobV2 && task.job.isSimulation()
+                && task.job.getCraftingMode() == CraftingMode.STANDARD
+                && matchesOutput(task, targets.rows.get(i).sample)) {
+                try {
+                    task.shortage = MeStock.missingInput((CraftingJobV2<?>) task.job);
+                } catch (RuntimeException unavailable) {
+                    // A third-party resolver may not support plan inspection. Keep this row excluded.
+                    LogManager.getLogger(GtieMod.ID)
+                        .debug("Cannot inspect simulated ME inputs", unavailable);
+                }
+                continue;
+            }
             if (!usable(task, targets.rows.get(i).sample)) continue;
             for (ICraftingCPU cpu : idle) {
                 if (cpu.getAvailableStorage() >= task.job.getByteTotal() && task.job.supportsCPUCluster(cpu)
@@ -247,7 +267,11 @@ final class MeOrders {
         if (job == null || job.isSimulation()
             || job.getCraftingMode() != CraftingMode.STANDARD
             || job.getByteTotal() < 0) return false;
-        IAEStack<?> output = job.getOutput();
+        return matchesOutput(task, sample);
+    }
+
+    private static boolean matchesOutput(Task task, ItemStack sample) {
+        IAEStack<?> output = task.job.getOutput();
         return output instanceof IAEItemStack && output.getStackSize() == task.units
             && StockTargets.matches(sample, MeStock.item((IAEItemStack) output));
     }
