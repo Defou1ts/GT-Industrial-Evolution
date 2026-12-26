@@ -33,6 +33,12 @@ Back up the entire stopped world together. The server writes an owner-specific o
 
 A missing reply, conflicting events, a different storage number or consumption before the expected amount is present can also require a check. Restore a consistent backup for damaged data. Do not delete the journal to retry. At 32 unresolved entries new orders pause. Update both sides together. Keep the pre-upgrade backup for rollback, including CPU chunks and world data.
 
+### Finding a missing ingredient
+
+If a standard AE2 calculation can only simulate an order, **Input short** shows one known missing item and the count for that row. Open the row for the calculation snapshot. With two plates held, four wanted and a one-to-one pattern, a single ingot in ME leaves one ingot missing. Supply it, then press **Calculate** directly in review if no rows are ready. Check the new total and confirm separately. If another row is ready, only that row can be ordered. The missing input is a snapshot for one calculation. Shared supplies can change before confirmation.
+
+The server compares the simulated plan with AE2's starting inventory using a simulated extraction. Inspection is limited to 64 resolved tasks and the first 64 plan entries. It skips fluids, unregistered items, wildcard damage and NBT variants. Without a reliable item the generic reason remains. A shortage adds 16 bytes to that row in the server response only. Match both builds. [S3e checks](qa.md#d00-s3e-missing-me-ingredient)
+
 ### Following orders after removing a target
 
 After confirming an order you can remove its target and use all three slots for other items. Sneak-right-click a powered **ME Drive** on the original storage network with the **Configuration Tool**. Choose **Deliveries** and use the arrows for additional entries. The button shows receipts outside the target list. For listed targets it also shows cancellations, active orders with a recorded lot size and completed lots below the expected stock. You need the usual access rights and no sample.
