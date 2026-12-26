@@ -33,6 +33,12 @@ Back up the entire stopped world together. The server writes an owner-specific o
 
 A missing reply, conflicting events, a different storage number or consumption before the expected amount is present can also require a check. Restore a consistent backup for damaged data. Do not delete the journal to retry. At 32 unresolved entries new orders pause. Update both sides together. Keep the pre-upgrade backup for rollback, including CPU chunks and world data.
 
+### Sizing an ME crafting job
+
+**Low memory** compares available bytes with the job size reported by AE2. Open the row for both numbers. The largest compatible idle player CPU still available for that row must fit the whole job. Two separate 1k CPUs cannot run one 1,200-byte order. Add enough storage to one cluster or bring another suitable CPU online. **CPU assigned** means another ready row already has the suitable CPU in this review. **CPU mismatch** means no idle player CPU supports the job.
+
+GTIE chooses the smallest adequate CPU in target order. A capacity change invalidates the calculation even if the cluster identity stays the same. **Quote expired** also requires a new calculation. If nothing is ready, use **Calculate** directly in review once an eligible CPU is available. Confirm the new total separately. The server sends two additional longs only for a memory shortage. Update client and server together. Existing saves and recipes stay unchanged. [S3f checks](qa.md#d00-s3f-crafting-cpu-capacity)
+
 ### Finding a missing ingredient
 
 If a standard AE2 calculation can only simulate an order, **Input short** shows one known missing item and the count for that row. Open the row for the calculation snapshot. With two plates held, four wanted and a one-to-one pattern, a single ingot in ME leaves one ingot missing. Supply it, then press **Calculate** directly in review if no rows are ready. Check the new total and confirm separately. If another row is ready, only that row can be ordered. The missing input is a snapshot for one calculation. Shared supplies can change before confirmation.

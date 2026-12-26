@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- S3f shows [how much memory one ME crafting CPU needs](docs/forge-integration.md#sizing-an-me-crafting-job). Recalculate a blocked or expired order directly in review and confirm the new total separately. [Checks](docs/qa.md#d00-s3f-crafting-cpu-capacity) · [Демо](docs/demo-ru.md#память-для-заказа-мэ)
 - S3e shows [a missing ingredient and its count](docs/forge-integration.md#finding-a-missing-ingredient) for a blocked ME order. Supply it, recalculate in review when nothing is ready and confirm separately. [Checks](docs/qa.md#d00-s3e-missing-me-ingredient) · [Демо](docs/demo-ru.md#нехватка-сырья-для-заказа)
 - S3d lets you [clear a completed order after taking stock](docs/forge-integration.md#following-orders-after-removing-a-target). Check the CPU return and the remaining stock, then calculate and approve only the new shortage. Missing evidence keeps the order locked. [Checks](docs/qa.md#d00-s3d-stock-used-before-review) · [Демо](docs/demo-ru.md#пополнение-после-выдачи)
 - S3c separates [progress on your ME order](docs/forge-integration.md#following-orders-after-removing-a-target) from total stock. Check a partial return before or after removing the goal. Cancellation keeps the last observed count. Update both sides together. [Checks](docs/qa.md#d00-s3c-partial-returns) · [Демо](docs/demo-ru.md#поставки-после-удаления-цели)
