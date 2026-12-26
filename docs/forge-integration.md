@@ -31,11 +31,21 @@ The server starts up to three standard AE2 calculations and polls completed futu
 
 Back up the entire stopped world together. The server writes an owner-specific order journal in world data. It flushes an intent to a temporary file and atomically replaces the journal before each submission, then records the standalone AE2 job ID. Opening a window never replays the file. A matching active ID means accepted. Physical stock and remaining job output update separately. For each accepted ID, GTIE registers completion and cancellation listeners on its AE2 CPU. The CPU saves these with the job. The v1 journal reads the outcome, ordered quantity and last observed partial return when present. When upgrading, open the original network while an older job is still active so GTIE can match its ID and output. A previously finished job with no recorded event stays at **Check order**, even if the stock count looks right.
 
-A missing reply, conflicting events, a different storage number or consumption before the expected amount is present can also require a check. Restore a consistent backup for damaged data. Do not delete the journal to retry. At 32 unresolved entries new orders pause. Update both sides together. Keep the pre-upgrade backup for rollback, including CPU chunks and world data.
+A missing reply, conflicting events, a different storage number or consumption before the expected amount is present can also require a check. Restore a consistent backup for damaged data. Do not delete the journal to retry. Update both sides together. Keep the pre-upgrade backup for rollback, including CPU chunks and world data.
+
+### ME receipt limit
+
+Each new job needs a free entry in your journal. The 32 entries cover all your ME networks. With one free entry, only the first eligible job appears in the approval total. **Receipt limit** marks the rest. With no space, no new job can start.
+
+Go back to **Deliveries** on the original network. Check the machine and clear a verified receipt. Only that network's receipts are visible there. An uncertain order stays locked. Calculate again and approve the new total separately. The server checks capacity and the planned items again before submitting the first job. [Limit checks](qa.md#d00-s3l-receipt-limit)
 
 ### Shared ME ingredients
 
 **Shared input** shows how much more of each reported ingredient this row needs if you also order all ready rows. GTIE assigns stock and CPUs to complete jobs in target order. It then checks each excluded row against the remaining stock, even if the ready job comes later. For example, with 47 ingots, a ready job using 12 and another needing 48, supply 13 in either order. A blocked job consumes nothing. If several jobs are blocked, each amount covers that row alongside the ready jobs. Do not add these estimates together.
+
+**Total to add** combines the full costs of two or more blocked jobs with the ready jobs and subtracts available stock once. For 32 seeds and 64 melon blocks, 20 slices in storage leave individual gaps of 12 and 556. Both estimates credit those same 20 slices. [Add 588 slices](images/s3k-total.png) to reach 608. Use the arrows for other ingredients. Recalculate after restocking and check the jobs and CPUs before approval.
+
+GTIE omits the combined figure if the costs are incomplete, observations conflict or more than 64 ingredients are missing. An optional ME review extension uses a zero byte before a count of 1–64 and 16 bytes per ingredient, followed by the usual optional delivery list. Match client and server versions. The journal format is unchanged. [Refill checks](qa.md#d00-s3k-combined-me-refill)
 
 You can confirm the ready rows now. After delivery, add the shortage, calculate again and confirm the remaining work. Alternatively, replenish the reported shortage before approval. That invalidates the old review. Calculate again and check the new total before confirming.
 
