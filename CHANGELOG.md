@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- S3d lets you [clear a completed order after taking stock](docs/forge-integration.md#following-orders-after-removing-a-target). Check the CPU return and the remaining stock, then calculate and approve only the new shortage. Missing evidence keeps the order locked. [Checks](docs/qa.md#d00-s3d-stock-used-before-review) · [Демо](docs/demo-ru.md#пополнение-после-выдачи)
 - S3c separates [progress on your ME order](docs/forge-integration.md#following-orders-after-removing-a-target) from total stock. Check a partial return before or after removing the goal. Cancellation keeps the last observed count. Update both sides together. [Checks](docs/qa.md#d00-s3c-partial-returns) · [Демо](docs/demo-ru.md#поставки-после-удаления-цели)
 - S3b shows [AE2 cancellations](docs/forge-integration.md#following-orders-after-removing-a-target) even when another source supplies the same item. Check the machine and clear the cancellation separately. Unverified receipts stay locked. Back up the stopped world before updating both sides. [Checks](docs/qa.md#d00-s3b-job-outcomes) · [Демо](docs/demo-ru.md#поставки-после-удаления-цели)
 - S3a keeps [ME orders outside the three stock targets](docs/forge-integration.md#following-orders-after-removing-a-target) visible on the original grid. Inspect incoming and physical counts, then clear a verified receipt without moving items. Interrupted submissions stay locked even after re-adding the target. Update both sides together.

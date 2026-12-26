@@ -35,7 +35,7 @@ A missing reply, conflicting events, a different storage number or consumption b
 
 ### Following orders after removing a target
 
-After confirming an order you can remove its target and use all three slots for other items. Sneak-right-click a powered **ME Drive** on the original storage network with the **Configuration Tool**. Choose **Deliveries** and use the arrows for additional entries. The button shows active orders with a recorded lot size, receipts outside the target list and cancellations even for listed targets. You need the usual access rights and no sample.
+After confirming an order you can remove its target and use all three slots for other items. Sneak-right-click a powered **ME Drive** on the original storage network with the **Configuration Tool**. Choose **Deliveries** and use the arrows for additional entries. The button shows receipts outside the target list. For listed targets it also shows cancellations, active orders with a recorded lot size and completed lots below the expected stock. You need the usual access rights and no sample.
 
 For a new order, **Returned for this job** tracks the exact CPU job. For example, if 86 plates were already in ME and you ordered 42, the counter starts at 0 / 42. After six return, it reads 6 / 42. Moving plates out of storage changes the physical count without undoing that progress. An older receipt with no recorded lot size has no counter. A question mark means the CPU could not confirm a reliable count.
 
@@ -44,9 +44,10 @@ On cancellation **Last CPU report before cancel** shows the last partial return 
 Compare expected stock at submission with physical stock and incoming output across the network. When the CPU is idle for this order and no matching output is pending, check the result.
 
 - **Job complete, stock in ME** requires a completion event for this order and at least the expected stock. A listed target reconciles automatically on refresh.
+- **Done, stock lower** means the CPU confirmed the exact lot and the current stock is below the original threshold. For example, a pipe may have taken one of two plates. Check **Returned for this job**, **Expected stock** and **Held**. The stock difference alone cannot tell you where the items went. If the original lot size or completion proof is missing, the lower count keeps the order locked.
 - **Job cancelled** remains visible even if someone supplies the same item. Check the processing machine for inputs or unfinished work before ordering again.
 
-**Clear receipt** rechecks the displayed result and removes only that entry. Items stay in place. Clearing cannot submit or cancel an order. A new order requires a fresh review and confirmation. [Checks for removed targets](qa.md#d00-s3a-orders-outside-the-target-list) · [Cancellation and restart](qa.md#d00-s3b-job-outcomes)
+**Clear receipt** rechecks the displayed result and removes only that entry. Items stay in place. Clearing cannot submit or cancel an order. To replenish a listed target, go **Back**, **Calculate**, review the new gap and confirm. Normal batch rounding still applies. [Withdrawal before review](qa.md#d00-s3d-stock-used-before-review) · [Checks for removed targets](qa.md#d00-s3a-orders-outside-the-target-list) · [Cancellation and restart](qa.md#d00-s3b-job-outcomes)
 
 ## D00 experimental apiary collection
 
