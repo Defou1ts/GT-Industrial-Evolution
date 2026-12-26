@@ -262,8 +262,12 @@ public final class AssetTest {
                     || key.equals("gtie.harvest.controller")
                     || key.equals("gtie.harvest.recipe")
                     || key.equals("gtie.survey.scanning")
+                    || key.equals("gtie.plan.outlet")
+                    || key.equals("gtie.plan.service")
+                    || key.equals("gtie.plan.estimate")
                     || key.equals("gtie.harvest.charge")) arguments = 1;
                 if (key.equals("gtie.apiary.reserve") || key.equals("gtie.diagnostic.active")
+                    || key.equals("gtie.plan.sides")
                     || key.equals("gtie.diagnostic.idle")
                     || key.equals("gtie.diagnostic.energy_stall")
                     || key.equals("gtie.terminal.help.precharge")

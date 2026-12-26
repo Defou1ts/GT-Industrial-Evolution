@@ -38,6 +38,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     }
 
     private long next;
+    private int preferred = -1;
     private boolean sent;
     private volatile PlatformDraft saved;
     private volatile PlatformBook versions;
@@ -149,7 +150,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
         if (display.source == null || !SurveyUI.INSTANCE.canInteractWith(player, display)) return false;
         SiteReservations current = SiteReservations.read(player.getEntityData());
         return current != null && current.intersecting(draft) == null
-            && draft.unchanged(display.page, pos -> Survey.inspect(player, pos), grading);
+            && draft.recheck(display.page, pos -> Survey.sample(player, pos), grading);
     }
 
     private void send(int status) {
@@ -259,8 +260,21 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     }
 
     @SideOnly(Side.CLIENT)
+    PlatformDraft recall(int slot) {
+        preferred = slot;
+        return versions.plan(slot);
+    }
+
+    @SideOnly(Side.CLIENT)
+    String title(PlatformDraft draft) {
+        return versions == null ? "" : versions.label(draft, preferred);
+    }
+
+    @SideOnly(Side.CLIENT)
     boolean store(PlatformDraft draft, int slot, String name) {
-        return draft.same(saved) && PlatformBook.valid(name) && request(STORE, draft, slot, name);
+        if (!draft.same(saved) || !PlatformBook.valid(name) || !request(STORE, draft, slot, name)) return false;
+        preferred = slot;
+        return true;
     }
 
     @SideOnly(Side.CLIENT)

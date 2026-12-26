@@ -23,6 +23,13 @@ final class PlatformBook {
         return plans[slot];
     }
 
+    // Only use names of exact copies. Prefer the last slot selected in this window on duplicate geometry.
+    String label(PlatformDraft draft, int preferred) {
+        if (preferred >= 0 && preferred < SIZE && draft.same(plans[preferred])) return names[preferred];
+        for (int i = 0; i < SIZE; i++) if (draft.same(plans[i])) return names[i];
+        return "";
+    }
+
     static boolean valid(String name) {
         return name != null && NAME.matcher(name)
             .matches()

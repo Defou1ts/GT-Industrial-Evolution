@@ -1,6 +1,8 @@
 package com.gtie.forge;
 
-import java.util.function.Function;
+import java.util.function.ToIntFunction;
+
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.Survey.Cell;
@@ -38,6 +40,22 @@ final class WorkshopBay {
         }
         if (!facade) return Cell.AIR;
         return lane == 1 ? window : frame;
+    }
+
+    // Minimum block light at foot level, for the finished lamp row over an unobstructed air aisle.
+    int aisleLight(PlatformDraft plan) {
+        int minimum = 15;
+        for (int x = 0; x < plan.width; x++) for (int z = 0; z < plan.depth; z++) {
+            if (target(plan, x, 1, z) != Cell.AIR) continue;
+            int light = 0;
+            for (int i = 0; i < plan.width; i++) {
+                int lampZ = option(FACE) ? plan.depth - 2 : 1;
+                if (target(plan, i, 3, lampZ) == Cell.GLOW)
+                    light = Math.max(light, 15 - 2 - Math.abs(i - x) - Math.abs(lampZ - z));
+            }
+            minimum = Math.min(minimum, light);
+        }
+        return minimum;
     }
 
     static String key(Cell material) {
@@ -96,7 +114,12 @@ final class WorkshopBay {
         int add, done, blocked, unknown, aisle, edge;
         boolean changed, outside;
 
-        Bill(Survey page, PlatformDraft plan, Function<Pos, Cell> check) {
+        Pos conflict;
+        ForgeDirection face;
+        boolean outlet;
+        int ports;
+
+        Bill(Survey page, PlatformDraft plan, ToIntFunction<Pos> check) {
             Pos c = plan.corner;
             int x0 = c.x - page.origin.x, y0 = c.y - page.origin.y, z0 = c.z - page.origin.z;
             outside = x0 < 1 || z0 < 1
@@ -108,14 +131,19 @@ final class WorkshopBay {
             for (int x = -1; x <= plan.width; x++) {
                 for (int z = -1; z <= plan.depth; z++) {
                     for (int y = 0; y < 4; y++) {
-                        Cell actual = page.at(x0 + x, y0 + y, z0 + z);
-                        if (check != null && check.apply(new Pos(c.dimension, c.x + x, c.y + y, c.z + z)) != actual) {
+                        int code = page.code(x0 + x, y0 + y, z0 + z);
+                        Cell actual = Survey.type(code);
+                        if (check != null
+                            && check.applyAsInt(new Pos(c.dimension, c.x + x, c.y + y, c.z + z)) != code) {
                             changed = true;
                             return;
                         }
                         if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE || actual == Cell.UNSUPPORTED) {
                             unknown++;
                             continue;
+                        }
+                        if (MachineFaces.present(code)) {
+                            checkFace(plan, x, y, z, code, 1);
                         }
                         if (x < 0 || x == plan.width || z < 0 || z == plan.depth) {
                             if (!margin(actual, y)) edge++;
@@ -132,10 +160,66 @@ final class WorkshopBay {
                     }
                 }
             }
+            // Only the additional strips *inside* the survey. Horizontal neighbors are already in the margin.
+            for (int x = 0; x < plan.width; x++) {
+                for (int y = 0; y < 4; y++) {
+                    approach(page, plan, check, x, y, -2);
+                    approach(page, plan, check, x, y, plan.depth + 1);
+                }
+                for (int z = 0; z < plan.depth; z++) {
+                    approach(page, plan, check, x, -1, z);
+                    approach(page, plan, check, x, 4, z);
+                }
+            }
+            for (int z = 0; z < plan.depth; z++) for (int y = 0; y < 4; y++) {
+                approach(page, plan, check, -2, y, z);
+                approach(page, plan, check, plan.width + 1, y, z);
+            }
+        }
+
+        private void approach(Survey page, PlatformDraft plan, ToIntFunction<Pos> check, int x, int y, int z) {
+            Pos c = plan.corner;
+            int px = c.x + x - page.origin.x, py = c.y + y - page.origin.y, pz = c.z + z - page.origin.z;
+            if (changed || px < 0 || px >= page.width || py < 0 || py >= page.height || pz < 0 || pz >= page.depth)
+                return;
+            int code = page.code(px, py, pz);
+            if (check != null && check.applyAsInt(new Pos(c.dimension, c.x + x, c.y + y, c.z + z)) != code) {
+                changed = true;
+                return;
+            }
+            if (MachineFaces.present(code)) {
+                checkFace(plan, x, y, z, code, y < 0 || y >= 4 ? 1 : 2);
+                return;
+            }
+            Cell actual = Survey.type(code);
+            if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE
+                || actual == Cell.UNSUPPORTED
+                || actual == Cell.ACTIVE
+                || actual == Cell.IDLE) unknown++;
+        }
+
+        private void checkFace(PlatformDraft plan, int x, int y, int z, int code, int reach) {
+            for (int i = 0; i < 2; i++) {
+                ForgeDirection side = i == 0 ? MachineFaces.main(code) : MachineFaces.output(code);
+                int tx = x + reach * side.offsetX, ty = y + reach * side.offsetY, tz = z + reach * side.offsetZ;
+                if (tx < 0 || tx >= plan.width
+                    || tz < 0
+                    || tz >= plan.depth
+                    || ty < 0
+                    || ty >= 4
+                    || plan.bay.target(plan, tx, ty, tz) == Cell.AIR) continue;
+                ports++;
+                if (conflict == null) {
+                    Pos c = plan.corner;
+                    conflict = new Pos(c.dimension, c.x + x, c.y + y, c.z + z);
+                    face = side;
+                    outlet = i == 1;
+                }
+            }
         }
 
         boolean clear() {
-            return !outside && !changed && blocked + unknown + aisle + edge == 0;
+            return !outside && !changed && blocked + unknown + aisle + edge + ports == 0;
         }
     }
 }

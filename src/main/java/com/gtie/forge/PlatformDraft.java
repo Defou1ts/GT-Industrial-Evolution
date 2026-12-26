@@ -219,10 +219,19 @@ final class PlatformDraft {
     }
 
     boolean canGrade(Survey page) {
-        return fits(page) && width * depth * page.height + (bay == null ? 0 : (width + 2) * (depth + 2) * 4) <= 1024;
+        return fits(page) && width * depth * page.height
+            + (bay == null ? 0 : (width + 2) * (depth + 2) * 4 + MachineFaces.budget(page, this)) <= 1024;
     }
 
     boolean unchanged(Survey page, java.util.function.Function<Pos, Cell> reader, boolean grading) {
+        return recheck(
+            page,
+            pos -> reader.apply(pos)
+                .ordinal(),
+            grading);
+    }
+
+    boolean recheck(Survey page, java.util.function.ToIntFunction<Pos> reader, boolean grading) {
         if (!fits(page) || grading && !canGrade(page)) return false;
         if (bay != null && !new WorkshopBay.Bill(page, this, reader).clear()) return false;
         if (bay != null && !grading) return true;
@@ -231,8 +240,8 @@ final class PlatformDraft {
         for (int x = corner.x; x < corner.x + width; x++) {
             for (int z = corner.z; z < corner.z + depth; z++) {
                 for (int y = from; y < end; y++) {
-                    Cell before = page.at(x - page.origin.x, y - page.origin.y, z - page.origin.z);
-                    if (before != reader.apply(new Pos(corner.dimension, x, y, z))) return false;
+                    int before = page.code(x - page.origin.x, y - page.origin.y, z - page.origin.z);
+                    if (before != reader.applyAsInt(new Pos(corner.dimension, x, y, z))) return false;
                 }
             }
         }

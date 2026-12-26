@@ -68,6 +68,9 @@ final class ApiarySmoke implements BooleanSupplier {
     public boolean getAsBoolean() {
         if (++ticks < 25) return false;
         if (ticks == 41) {
+            // Orient the disposable SurveySmoke host before loading or powering the recipe.
+            require(machine.setMainFacing(ForgeDirection.SOUTH), "service panel");
+            assembler.setFrontFacing(ForgeDirection.WEST);
             ItemStack[] inputs = { ItemList.Conveyor_Module_MV.get(1), ItemList.Sensor_MV.get(1),
                 new ItemStack(GtieMod.controlProcessor), GTOreDictUnificator.get("plateAluminium", 2),
                 GTUtility.getIntegratedCircuit(13) };

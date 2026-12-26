@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.factory.GuiData;
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -116,6 +117,40 @@ final class SurveySmoke {
                 && Survey.surface(net.minecraft.init.Blocks.stained_hardened_clay, 9) == Cell.CYAN
                 && Survey.surface(net.minecraft.init.Blocks.stained_hardened_clay, 4) == Cell.YELLOW,
             "bay materials");
+        Pos south = new Pos(owner.dimension, first.x - 2, first.y - 1, first.z);
+        Pos far = new Pos(owner.dimension, first.x + 2, first.y + 2, first.z + 5);
+        Survey service = Survey.begin(south, far)
+            .sample(pos -> Survey.sample(owner, pos), 256);
+        int state = service.code(2, 1, 0);
+        require(
+            MachineFaces.present(state) && MachineFaces.main(state) == ForgeDirection.SOUTH
+                && MachineFaces.output(state) == ForgeDirection.WEST,
+            "panel and output");
+        require(Survey.sample(other, first) == Cell.PRIVATE.ordinal(), "foreign faces");
+        SurveyUI.Selection scope = new SurveyUI.Selection(owner);
+        scope.first = far;
+        scope.last = south;
+        SurveyUI.Display shown = new SurveyUI.Display(owner, service, scope);
+        PlatformDraft facade = PlatformDraft.local(service, 1, 0, 2, 3, 2)
+            .withStyle(1);
+        WorkshopBay.Bill rejected = new WorkshopBay.Bill(service, facade, null);
+        require(
+            first.equals(rejected.conflict) && !rejected.outlet
+                && rejected.ports == 1
+                && rejected.blocked + rejected.aisle + rejected.edge + rejected.unknown == 0,
+            "single panel conflict");
+        require(
+            !PlatformSync.save(owner, shown, facade, deck) && deck.same(PlatformDraft.read(owner.getEntityData())),
+            "preserve deck at service face");
+        require(
+            PlatformSync.fresh(owner, shown, facade.withStyle(9), false) && PlatformSync.fresh(
+                owner,
+                shown,
+                PlatformDraft.local(service, 1, 0, 3, 3, 2)
+                    .withStyle(1),
+                false),
+            "open aisle or move bay");
+        System.out.println("GTIE PASS: AR-15 real panel conflict, foreign faces private, flip or move clear");
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out
             .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");

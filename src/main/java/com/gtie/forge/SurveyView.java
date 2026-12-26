@@ -150,7 +150,12 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         if (pin == null) return I18n.format(
             sync.sites()
                 .size() > 0 ? "gtie.plan.site_legend" : "gtie.plan.pin");
-        Cell type = page.at(pin.x - page.origin.x, pin.y - page.origin.y, pin.z - page.origin.z);
+        int code = page.code(pin.x - page.origin.x, pin.y - page.origin.y, pin.z - page.origin.z);
+        if (MachineFaces.present(code)) return I18n.format(
+            "gtie.plan.sides",
+            MachineFaces.axis(MachineFaces.main(code)),
+            MachineFaces.axis(MachineFaces.output(code)));
+        Cell type = Survey.type(code);
         return I18n.format("gtie.plan.pinned") + " "
             + I18n.format(
                 "gtie.survey." + category(type).name()
@@ -236,9 +241,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         .fits(page),
                 () -> false,
                 () -> {
-                    edit(
-                        sync.book()
-                            .plan(slot));
+                    edit(sync.recall(slot));
                     library = false;
                     return true;
                 })
@@ -431,12 +434,23 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             return;
         }
         Scada.text(draft.width / 3 + " × 3 × " + draft.depth + " × 4", 6, 64, CYAN);
-        Scada.text(I18n.format("gtie.plan.repeat"), 86, 64, TEXT);
+        if (bill.conflict != null) {
+            Pos pos = bill.conflict;
+            Scada.text(
+                I18n.format(bill.outlet ? "gtie.plan.outlet" : "gtie.plan.service", MachineFaces.axis(bill.face)),
+                6,
+                81,
+                Scada.BLOCKED);
+            Scada.text("GT  " + pos.x + " / " + pos.y + " / " + pos.z, 6, 95, TEXT);
+            Scada.text(I18n.format("gtie.plan.move"), 6, 109, Scada.WARN);
+            return;
+        }
         if (!bill.clear()) {
             Scada.text(I18n.format(bill.outside ? "gtie.plan.space" : "gtie.plan.shift"), 6, 82, Scada.WARN);
             Scada.text(I18n.format("gtie.plan.border1"), 6, 100, TEXT);
             return;
         }
+        Scada.text(I18n.format("gtie.plan.estimate", draft.bay.aisleLight(draft)), 86, 64, TEXT);
         if (!sync.checked(draft)) return;
         int index = 0;
         for (Cell cell : Cell.values()) {
@@ -597,6 +611,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         if (bill == null) return I18n.format("gtie.plan." + label) + "  " + quantity(row);
         if (bill.outside) return I18n.format("gtie.plan.border" + row);
         if (row == 1) return I18n.format("gtie.plan.collision") + "  " + bill.blocked;
+        if (row == 2 && bill.ports > 0) return I18n.format("gtie.plan.ports") + "  " + bill.ports;
         if (row == 2) return I18n.format("gtie.plan.aisle") + "  " + (bill.aisle + bill.edge);
         return I18n.format("gtie.plan.unknown") + "  " + bill.unknown;
     }
@@ -871,6 +886,15 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     double extent = Math.max(3, unit * .38);
                     face(mesh, 0xffda62, v.x, v.y, extent, 0, 0, extent);
                     face(mesh, 0x21363c, v.x, v.y, extent * .55, 0, 0, extent * .55);
+                    continue;
+                }
+                if (bill != null && bill.conflict != null
+                    && v.col == bill.conflict.x - page.origin.x
+                    && v.row == bill.conflict.z - page.origin.z
+                    && v.level == bill.conflict.y - page.origin.y) {
+                    double size = Math.max(3, unit * .35);
+                    face(mesh, Scada.BLOCKED, v.x, v.y, size, 0, 0, size);
+                    face(mesh, 0x21363c, v.x, v.y, size * .6, 0, 0, size * .6);
                     continue;
                 }
                 if (v.type != Cell.ACTIVE) continue;

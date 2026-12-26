@@ -165,7 +165,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
                 ServerInteractionItem.tell(player, "gtie.survey.failed");
                 continue;
             }
-            Survey page = selection.scan.advance(pos -> Survey.inspect(player, pos), 256);
+            Survey page = selection.scan.sample(pos -> Survey.sample(player, pos), 256);
             if (page == null) pending.put(player, selection);
             else GuiManager.open(this, new Display(player, page, selection), player);
         }

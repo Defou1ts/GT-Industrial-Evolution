@@ -4,6 +4,7 @@ import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
@@ -59,7 +60,7 @@ public final class ArchitectOverlay {
                 || mc.thePlayer.openContainer != channel.getSyncManager()
                     .getContainer())
                 return;
-            INSTANCE.active = new Guide(mc.thePlayer, display.page, draft);
+            INSTANCE.active = new Guide(mc.thePlayer, display.page, draft, channel.title(draft));
             mc.thePlayer.closeScreen();
         };
     }
@@ -69,6 +70,7 @@ public final class ArchitectOverlay {
         final EntityPlayer player;
         final World world;
         final PlatformDraft plan;
+        final String title;
         final boolean[][] known;
         final int[][] tint;
         int[][][] structure;
@@ -76,7 +78,8 @@ public final class ArchitectOverlay {
         int nx, ny, nz;
         int ticks, add, done, blocked, low, missing;
 
-        Guide(EntityPlayer player, Survey page, PlatformDraft plan) {
+        Guide(EntityPlayer player, Survey page, PlatformDraft plan, String title) {
+            this.title = title;
             this.player = player;
             world = player.worldObj;
             this.plan = plan;
@@ -165,6 +168,11 @@ public final class ArchitectOverlay {
             }
         }
 
+        String section(int number) {
+            String prefix = title.isEmpty() ? I18n.format("gtie.plan.bay") : title;
+            return prefix + "  " + number + "/" + plan.width / 3;
+        }
+
         String bayHint() {
             if (missing > 0) return I18n.format("gtie.plan.refused");
             if (low + blocked > 0) return I18n.format("gtie.plan.shift");
@@ -229,6 +237,12 @@ public final class ArchitectOverlay {
         int left = (event.resolution.getScaledWidth() - Scada.width(finish)) / 2;
         Gui.drawRect(left - 4, y - 16, left + Scada.width(finish) + 4, y - 3, 0xd50b1c22);
         Scada.text(finish, left, y - 14, Scada.ACTION);
+        if (active.structure != null && active.next != null && active.missing + active.low + active.blocked == 0) {
+            String section = active.section(active.nx / 3 + 1);
+            int start = (event.resolution.getScaledWidth() - Scada.width(section)) / 2;
+            Gui.drawRect(start - 4, y - 29, start + Scada.width(section) + 4, y - 16, Scada.SURFACE);
+            Scada.text(section, start, y - 27, Scada.TEXT);
+        }
     }
 
     @SubscribeEvent
@@ -243,7 +257,9 @@ public final class ArchitectOverlay {
             GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT
                 | GL11.GL_DEPTH_BUFFER_BIT
                 | GL11.GL_COLOR_BUFFER_BIT
-                | GL11.GL_LINE_BIT);
+                | GL11.GL_LINE_BIT
+                | GL11.GL_TEXTURE_BIT
+                | GL11.GL_TRANSFORM_BIT);
         try {
             GL11.glTranslated(
                 c.x - eye.lastTickPosX - (eye.posX - eye.lastTickPosX) * event.partialTicks,
@@ -273,8 +289,33 @@ public final class ArchitectOverlay {
                 }
             }
             mesh.draw();
+            if (active.structure != null && !active.player.isSneaking() && !mc.gameSettings.hideGUI) {
+                GL11.glEnable(GL11.GL_TEXTURE_2D);
+                for (int i = 0; i < active.plan.width / 3; i++) label(active, i);
+            }
         } finally {
             GL11.glPopAttrib();
+            GL11.glPopMatrix();
+        }
+    }
+
+    // Depth-tested local signs just above each color band. No sign tiles, no server writes.
+    private static void label(Guide guide, int index) {
+        String text = guide.section(index + 1);
+        int half = Scada.width(text) / 2;
+        double scale = Math.min(.022, 2.6 / (half * 2 + 10));
+        GL11.glPushMatrix();
+        try {
+            GL11.glTranslated(
+                index * 3 + 1.5,
+                4.23,
+                guide.plan.bay.option(WorkshopBay.FACE) ? guide.plan.depth - .5 : .5);
+            GL11.glRotatef(-RenderManager.instance.playerViewY, 0, 1, 0);
+            GL11.glRotatef(RenderManager.instance.playerViewX, 1, 0, 0);
+            GL11.glScaled(-scale, -scale, scale);
+            Gui.drawRect(-half - 4, -7, half + 4, 7, Scada.CANVAS);
+            Scada.text(text, -half, -4, Scada.ACTION);
+        } finally {
             GL11.glPopMatrix();
         }
     }

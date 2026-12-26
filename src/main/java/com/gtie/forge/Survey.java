@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
@@ -14,6 +15,7 @@ import net.minecraft.world.chunk.Chunk;
 import com.gtie.domain.IndustrialNetwork.Pos;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 
 /** One bounded, immutable page. Never serialize tile data, inventories, identities or raw block states. */
 final class Survey {
@@ -90,6 +92,13 @@ final class Survey {
         }
 
         Survey advance(Function<Pos, Cell> reader, int budget) {
+            return sample(
+                pos -> reader.apply(pos)
+                    .ordinal(),
+                budget);
+        }
+
+        Survey sample(ToIntFunction<Pos> reader, int budget) {
             Pos o = page.origin;
             while (index < page.cells.length && budget-- > 0) {
                 int row = index / page.width;
@@ -98,8 +107,7 @@ final class Survey {
                     o.x + index % page.width,
                     o.y + row / page.depth,
                     o.z + row % page.depth);
-                page.cells[index] = (byte) reader.apply(pos)
-                    .ordinal();
+                page.cells[index] = (byte) reader.applyAsInt(pos);
                 index++;
             }
             return index == page.cells.length ? page : null;
@@ -111,7 +119,15 @@ final class Survey {
     }
 
     Cell at(int x, int y, int z) {
-        return TYPES[cells[(y * depth + z) * width + x]];
+        return type(code(x, y, z));
+    }
+
+    int code(int x, int y, int z) {
+        return cells[(y * depth + z) * width + x];
+    }
+
+    static Cell type(int code) {
+        return MachineFaces.present(code) ? ((code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE) : TYPES[code];
     }
 
     // Only the plain decorative variants qualify. Never substitute a functional casing.
@@ -132,36 +148,43 @@ final class Survey {
     }
 
     static Cell inspect(EntityPlayer player, Pos pos) {
+        return type(sample(player, pos));
+    }
+
+    static int sample(EntityPlayer player, Pos pos) {
         World world = player.worldObj;
         if (world.isRemote || pos.dimension != world.provider.dimensionId || !world.blockExists(pos.x, pos.y, pos.z))
-            return Cell.UNKNOWN;
+            return Cell.UNKNOWN.ordinal();
         if (!player.capabilities.allowEdit || !ConfigurationTool.editableOnAllSides(player, player.getHeldItem(), pos))
-            return Cell.PRIVATE;
+            return Cell.PRIVATE.ordinal();
         // Chunk.getTileEntity can instantiate a missing tile or remove an invalid one.
         Chunk chunk = world.getChunkFromChunkCoords(pos.x >> 4, pos.z >> 4);
         int x = pos.x & 15, z = pos.z & 15;
         Block block = chunk.getBlock(x, pos.y, z);
         TileEntity tile = chunk.chunkTileEntityMap.get(new ChunkPosition(x, pos.y, z));
         if (tile == null) {
-            if (block.hasTileEntity(chunk.getBlockMetadata(x, pos.y, z))) return Cell.UNSUPPORTED;
-            return surface(block, chunk.getBlockMetadata(x, pos.y, z));
+            if (block.hasTileEntity(chunk.getBlockMetadata(x, pos.y, z))) return Cell.UNSUPPORTED.ordinal();
+            return surface(block, chunk.getBlockMetadata(x, pos.y, z)).ordinal();
         }
         if (tile.isInvalid() || tile.getWorldObj() != world
             || tile.xCoord != pos.x
             || tile.yCoord != pos.y
-            || tile.zCoord != pos.z) return Cell.UNSUPPORTED;
+            || tile.zCoord != pos.z) return Cell.UNSUPPORTED.ordinal();
         if (tile instanceof NetworkTile)
-            return ((NetworkTile) tile).ownedBy(player.getUniqueID()) ? Cell.NETWORK : Cell.PRIVATE;
-        if (!(tile instanceof BaseMetaTileEntity)) return Cell.UNSUPPORTED;
+            return ((NetworkTile) tile).ownedBy(player.getUniqueID()) ? Cell.NETWORK.ordinal() : Cell.PRIVATE.ordinal();
+        if (!(tile instanceof BaseMetaTileEntity)) return Cell.UNSUPPORTED.ordinal();
         BaseMetaTileEntity gt = (BaseMetaTileEntity) tile;
         if (!player.getUniqueID()
-            .equals(gt.getOwnerUuid())) return Cell.PRIVATE;
+            .equals(gt.getOwnerUuid())) return Cell.PRIVATE.ordinal();
         if (gt.isDead() || !gt.canAccessData()
             || gt.getMetaTileEntity() == null
             || gt.getMetaTileEntity()
                 .getBaseMetaTileEntity() != gt)
-            return Cell.UNSUPPORTED;
-        return gt.isActive() ? Cell.ACTIVE : Cell.IDLE;
+            return Cell.UNSUPPORTED.ordinal();
+        Cell state = gt.isActive() ? Cell.ACTIVE : Cell.IDLE;
+        if (!(gt.getMetaTileEntity() instanceof MTEBasicMachine)) return state.ordinal();
+        MTEBasicMachine machine = (MTEBasicMachine) gt.getMetaTileEntity();
+        return MachineFaces.encode(state, machine.mMainFacing, gt.getFrontFacing());
     }
 
     void write(PacketBuffer out) {
@@ -182,7 +205,7 @@ final class Survey {
         if (!valid(min.x, min.y, min.z, w, h, d) || in.readableBytes() != w * h * d) return null;
         Survey result = new Survey(min, w, h, d);
         in.readBytes(result.cells);
-        for (byte cell : result.cells) if (cell < 0 || cell >= TYPES.length) return null;
+        for (byte cell : result.cells) if (cell < 0 || cell >= TYPES.length && !MachineFaces.present(cell)) return null;
         return result;
     }
 }
