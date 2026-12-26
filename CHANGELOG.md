@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- S3j lists [several missing ingredients of one ME order](docs/forge-integration.md#finding-a-missing-ingredient). Restock them together and recalculate before confirming. Update both sides. [Checks](docs/qa.md#d00-s3j-several-missing-ingredients) · [Демо](docs/demo-ru.md#несколько-компонентов-одного-заказа)
 - S3i shows the [shared ingredient top-up](docs/forge-integration.md#shared-me-ingredients) for a simulated ME job together with all ready rows, in either target order. The ingredient icon distinguishes items with the same translated name. Refill, recalculate and approve the new total. [Checks](docs/qa.md#d00-s3i-shared-stock-in-simulated-jobs) · [Демо](docs/demo-ru.md#общее-сырьё-для-двух-заказов)
 - S3h lets you [refill an independent shortage](docs/forge-integration.md#finding-a-missing-ingredient) while another item is ready. Recalculate in the same review and approve both together. [Checks](docs/qa.md#d00-s3h-replenishing-a-mixed-review)
 - S3g checks [shared ME ingredients](docs/forge-integration.md#shared-me-ingredients) across ready rows before approval. Order what fits or supply the shortfall and review the new total. [Checks](docs/qa.md#d00-s3g-shared-me-ingredients) · [Демо](docs/demo-ru.md#общее-сырьё-для-двух-заказов)

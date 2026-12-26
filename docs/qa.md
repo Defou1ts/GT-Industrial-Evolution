@@ -3362,3 +3362,26 @@ Through 05:57 UTC the two matched clients and a 640 × 480 run with blocks first
 **UX-01 follow-up · 52f704c.** In RU the slice and block are both named «Арбуз». The review now renders the exact untagged ingredient next to the count. JDK 25 Spotless, Checkstyle, 141 tests without skips and both JAR checks passed again. Comparing the production and dev JARs against 7866266 found only the client StockView class and the version in Tags changed. Reused the dedicated run above. In the 854 × 480 client the slice was distinct from the output block, the amount stayed at 48 and the same two jobs completed.
 
 At [640 × 480 with blocks first](images/s3i-compact.png) the [detail view](images/s3i-detail.png) also identified the slice. Open and Back added two optional actions there. Checked RU, EN and DE status widths with the icon and a 19-digit quantity. Both final clients through 06:06 UTC passed the same stopped-save checks. Restored the 74-file result in full and from a delta again. All five reduced runs loaded 71 mods and logged 918 other errors each including GT-ERR-01, zero GTIE/BQ/GTNL or fatal errors. No authenticated dedicated login or new GT power measurement.
+
+## D00 S3j several missing ingredients
+
+**26 December 2026 UTC · af935ea.** From a saved target, calculate a job with multiple known shortages. Supply the listed amounts together, recalculate and explicitly order once. Verify one ID and physical delivery with exact debits. Also change a later ingredient before approving an independent ready line and verify that nothing starts.
+
+**Build and protocol.** JDK 21 domain 1,351 + 13. Gradle 9.3.1 on JDK 25 passed Spotless, Checkstyle, 143 tests without skips and both JAR checks. Standard AE2 V2 plans only, up to 64 tasks and 64 entries. The two appended reply states carry a count and 2–64 distinct plain item records. Single shortages retain the original 16-byte record. Use matching builds. No new requests, permissions, recipes or save fields.
+
+**Dedicated, 06:49–06:53 UTC.** Isolated GTNH 2.9.0 + GTNL 0.2.7, 301 mods on loopback, online mode, fake owners. A first setup stopped before planning because it used hotbar slots to remove rows. Corrected the test to use row indices and started a fresh world with the same pack. With 40 copper, one tin and no zinc, the wire job needs all 40 copper. A test processing pattern for four units needs eight copper, four tin and 12 zinc. Review showed all three gaps (8, 3, 12) and allowed only 40 wire. Adding one unit to a later non-copper ingredient before refresh invalidated consent with no wire job. No processing machine or compass recipe installed by the fixture.
+
+Truncated, duplicate and invalid counts (0, 1, 65, 255) rejected. Existing shared steel in both orders, 42/40 submissions, access denial, stale plan, replay and unresolved receipt passed. 191 markers. Stopped cleanly, restored and verified 504 files. 44 other logged errors, zero GTIE/BQ/GTNL or fatal errors.
+
+**Matched order, 06:53–06:59 UTC.** Two copies of the same 74-file S3f world in reduced RU integrated Survival at 854 × 480. Powered ME Drive, Interface, Molecular Assembler with five acceleration cards, free 1k and 4k CPUs, creative AE power. The recipe manager and AE2 accepted one pumpkin, one sugar and one egg per pie here. Full-pack recipe availability unverified. Start with the saved 64-pie target, none held or incoming, 64 pumpkins, 37 sugar, 20 eggs. Add only the reported shortages while review is open.
+
+| Build | Stock screen actions to one accepted job | Restock by fixture | Confirmations included |
+| --- | --- | --- | --- |
+| 7192bd3 | Calculate → Calculate → Calculate → confirm (4) | [27 sugar](images/s3j-before.png), then [44 eggs](images/s3j-again.png) | 1 |
+| af935ea | Calculate → Calculate → confirm (3) | [27 sugar and 44 eggs together](images/s3j-pair.png) | 1 |
+
+Opening the list with the selected tool adds sneak and use in each run. Closing and reopening after acceptance adds three actions in each. Setup, target entry, manual restocking and machine wait unmeasured. No debit before confirmation. Each refill [invalidated approval](images/s3j-refresh.png). One [new confirmation](images/s3j-revised.png) produced [one receipt](images/s3j-accepted.png), still present on reopening. [All 64 delivered](images/s3j-filled.png), no pending orders. Each saved result had 64 pies, zero remaining inputs, empty assembler and two idle CPUs.
+
+**Compact, through 07:02 UTC.** With 45 pumpkins, [640 × 480](images/s3j-compact.png) showed two amounts and +1. Open, [next](images/s3j-next.png), [previous](images/s3j-detail.png) and Back added four inspection actions. One refill including 19 pumpkins, one explicit approval and the same exact delivery. Checked the overflow hint for 64 ingredients in RU/EN/DE (78/76/62 pixels), a 19-digit quantity and long names.
+
+All three stopped saves preserved original targets, player inventory, other journal, 34 nodes, 12 BQ completions, four Invar plates, 1,152 wheat and prior GT balances. Verified all 74 files of the normal result from a full archive and independently from S3f plus a delta. Each 71-mod client logged 918 other errors including GT-ERR-01, zero GTIE/BQ/GTNL or fatal errors. No authenticated dedicated login or new GT power measurement.
