@@ -50,6 +50,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     private PlatformSync sync;
     private boolean comparing, library, reserving, sections;
     private WorkshopBay.Bill bill;
+    private boolean staged;
     private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
         .setPattern(java.util.regex.Pattern.compile("[\\p{L}\\p{Nd} _-]*"));
     private PlatformGrade lower, upper;
@@ -142,13 +143,13 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         view.bays(panel);
         panel.child(
             view.control(8, "<", -15, 0)
-                .setEnabledIf(w -> !view.capacity.open()));
+                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl()));
         panel.child(
             TerminalView.label(IKey.dynamic(() -> view.angle + "°"), 40, 196, 40, INK)
-                .setEnabledIf(w -> !view.capacity.open()));
+                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl()));
         panel.child(
             view.control(80, ">", 15, 0)
-                .setEnabledIf(w -> !view.capacity.open()));
+                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl()));
         panel.child(
             view.control(190, "-", 0, -1)
                 .setEnabledIf(w -> !view.capacity.open()));
@@ -246,6 +247,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         if (history.size() == 32) history.removeLast();
         history.push(draft);
         draft = value;
+        staged = false;
         comparing = false;
         layers = page.height;
         project();
@@ -448,7 +450,35 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 .withStyle(next));
     }
 
+    private boolean stageControl() {
+        return sections && bill != null && bill.stages != null;
+    }
+
+    private boolean staging() {
+        return staged && stageControl();
+    }
+
+    private boolean canProject() {
+        if (!planning || reserving || !safe() || locked() || !"saved".equals(sync.label(draft))) return false;
+        if (!staging()) return true;
+        int next = bill.nextStage();
+        return sync.checked(draft) && next >= 0 && next < bill.stages.missing.length;
+    }
+
     private void bays(ModularPanel panel) {
+        panel.child(
+            Scada.button(
+                () -> I18n.format(staging() ? "gtie.plan.whole" : "gtie.plan.phases"),
+                () -> staging() || canProject(),
+                this::staging,
+                () -> {
+                    if (!staging() && !sync.checkBill(draft)) return false;
+                    staged = !staged;
+                    return true;
+                })
+                .pos(8, 191)
+                .size(97, 19)
+                .setEnabledIf(w -> stageControl()));
         panel.child(
             Scada.button(
                 () -> I18n.format(sections ? "gtie.plan.model" : "gtie.plan.bays"),
@@ -457,6 +487,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 () -> {
                     comparing = library = reserving = false;
                     sections = !sections;
+                    staged = false;
                     return true;
                 })
                 .pos(109, 191)
@@ -471,7 +502,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     () -> edit(draft.bay == null ? firstBay() : draft.withStyle(0)))
                 .pos(10, 24)
                 .size(184, 17)
-                .setEnabledIf(w -> sections));
+                .setEnabledIf(w -> sections && !staging()));
         panel.child(
             Scada
                 .button(
@@ -497,7 +528,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     () -> sync.checkBill(draft))
                 .pos(10, 104)
                 .size(184, 20)
-                .setEnabledIf(w -> sections && bill != null && safe() && !sync.checked(draft)));
+                .setEnabledIf(w -> sections && !staging() && bill != null && safe() && !sync.checked(draft)));
         for (int i = 0; i < 4; i++) {
             int flag = 1 << i;
             panel.child(
@@ -509,7 +540,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         () -> toggle(flag))
                     .pos(10 + i % 2 * 94, 43 + i / 2 * 19)
                     .size(90, 17)
-                    .setEnabledIf(w -> sections && draft.bay != null));
+                    .setEnabledIf(w -> sections && !staging() && draft.bay != null));
         }
     }
 
@@ -536,7 +567,31 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         return I18n.format("gtie.plan." + WorkshopBay.key(type));
     }
 
+    private void stageDetails() {
+        if (!sync.checked(draft)) {
+            Scada.text(I18n.format("gtie.plan." + sync.label(draft)), 6, 12, Scada.WARN);
+            return;
+        }
+        int next = bill.nextStage();
+        int count = bill.stages.missing.length;
+        if (next < 0 || next == count) {
+            Scada.text(I18n.format(next < 0 ? "gtie.plan.refused" : "gtie.plan.ready"), 6, 12, TEXT);
+            return;
+        }
+        int x = draft.corner.x + next * 3;
+        int add = bill.stages.missing[next];
+        Scada.text(I18n.format("gtie.plan.phase", next + 1, count, add), 6, 8, CYAN);
+        Scada.text("X " + x + " .. " + (x + 2), 6, 23, TEXT);
+        materials(bill.stages.needs[next], 43);
+        Scada.text(I18n.format("gtie.plan.later", bill.add - add), 6, 92, TEXT);
+        Scada.text(I18n.format("gtie.plan.resurvey"), 6, 108, Scada.WARN);
+    }
+
     private void bayDetails() {
+        if (staging()) {
+            stageDetails();
+            return;
+        }
         if (bill == null) {
             Scada.text(I18n.format(room() ? "gtie.plan.start" : "gtie.plan.space"), 6, 74, room() ? TEXT : Scada.WARN);
             Scada.text(I18n.format("gtie.plan.bridge_size"), 6, 88, galleryRoom() ? TEXT : Scada.WARN);
@@ -592,13 +647,17 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             TEXT);
         else Scada.text(I18n.format("gtie.plan.estimate", draft.bay.aisleLight(draft)), 86, 64, TEXT);
         if (!sync.checked(draft)) return;
+        materials(bill.needs, 79);
+    }
+
+    private void materials(int[] needs, int top) {
         int index = 0;
         for (Cell cell : Cell.values()) {
             if (cell == Cell.STEPS_WEST) continue;
-            int count = bill.needs[cell.ordinal()];
-            if (cell == Cell.STEPS_EAST) count += bill.needs[Cell.STEPS_WEST.ordinal()];
+            int count = needs[cell.ordinal()];
+            if (cell == Cell.STEPS_EAST) count += needs[Cell.STEPS_WEST.ordinal()];
             if (count == 0) continue;
-            int x = 6 + (index % 2) * 94, y = 79 + index / 2 * 13;
+            int x = 6 + (index % 2) * 94, y = top + index / 2 * 13;
             Scada.text(Gallery.stair(cell) ? I18n.format("gtie.plan.steps") : material(cell), x, y, TEXT);
             String n = String.valueOf(count);
             Scada.text(n, x + 86 - Scada.width(n), y, Scada.ACTION);
@@ -679,10 +738,10 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         panel.child(
             Scada
                 .button(
-                    () -> I18n.format("gtie.plan.world"),
-                    () -> planning && !reserving && safe() && !locked() && "saved".equals(sync.label(draft)),
+                    () -> I18n.format(staging() ? "gtie.plan.send_phase" : "gtie.plan.world"),
+                    this::canProject,
                     () -> true,
-                    () -> sync.project(draft))
+                    () -> sync.project(draft, staging()))
                 .pos(119, 148)
                 .size(77, 18)
                 .setEnabledIf(w -> planning));
@@ -717,7 +776,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     () -> edit(draft.withFinish(draft.finish.next())))
                 .pos(203, 106)
                 .size(96, 15)
-                .setEnabledIf(w -> planning));
+                .setEnabledIf(w -> planning && !staging()));
         for (int i = 1; i < 4; i++) {
             final int row = i;
             panel.child(

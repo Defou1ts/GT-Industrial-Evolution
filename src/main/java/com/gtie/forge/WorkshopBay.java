@@ -138,6 +138,41 @@ final class WorkshopBay {
         }
     }
 
+    // Build outward from the -X end. Progress belongs to the survey, never to the save.
+    static final class Stages {
+
+        final int[][] needs;
+        final int[] missing;
+        private final int[] dependencies;
+
+        Stages(int count) {
+            needs = new int[count][Cell.values().length];
+            missing = new int[count];
+            dependencies = new int[count];
+            for (int i = 1; i < count; i++) dependencies[i] = 1 << (i - 1);
+        }
+
+        void add(int x, Cell required) {
+            needs[x / 3][required.ordinal()]++;
+            missing[x / 3]++;
+        }
+
+        // Validate even completed and later bays before offering the first incomplete one.
+        static int next(int[] dependencies, int[] missing) {
+            int count = dependencies.length;
+            if (count < 2 || count > 5 || count != missing.length) return -1;
+            int visited = 0, first = count;
+            for (int step = 0; step < count; step++) {
+                int i = 0;
+                while (i < count && ((visited & (1 << i)) != 0 || (dependencies[i] & ~visited) != 0)) i++;
+                if (i == count) return -1;
+                visited |= 1 << i;
+                if (first == count && missing[i] > 0) first = i;
+            }
+            return first;
+        }
+    }
+
     // A one-block service and extension margin is part of the check, never part of the bill.
     static boolean margin(Cell actual, int y) {
         return actual == Cell.AIR || y == 0
@@ -146,6 +181,7 @@ final class WorkshopBay {
 
     static final class Bill {
 
+        final Stages stages;
         final int[] needs = new int[Cell.values().length];
         int add, done, blocked, unknown, aisle, edge;
         boolean changed, outside;
@@ -166,6 +202,7 @@ final class WorkshopBay {
 
         Bill(Survey page, PlatformDraft plan, ToIntFunction<Pos> check) {
             Pos c = plan.corner;
+            stages = version(plan.style()) == 3 && plan.width >= 6 ? new Stages(plan.width / 3) : null;
             int x0 = c.x - page.origin.x, y0 = c.y - page.origin.y, z0 = c.z - page.origin.z;
             outside = x0 < 1 || z0 < 1
                 || y0 < 0
@@ -207,6 +244,7 @@ final class WorkshopBay {
                             }
                         } else if (actual == Cell.AIR) {
                             needs[required.ordinal()]++;
+                            if (stages != null) stages.add(x, required);
                             add++;
                         } else if (actual == required) done++;
                         else {
@@ -281,6 +319,10 @@ final class WorkshopBay {
                     outlet = i == 1;
                 }
             }
+        }
+
+        int nextStage() {
+            return stages == null || !clear() ? -1 : Stages.next(stages.dependencies, stages.missing);
         }
 
         boolean clear() {

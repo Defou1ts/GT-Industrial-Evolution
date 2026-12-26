@@ -151,6 +151,25 @@ final class SurveySmoke {
                 false),
             "open aisle or move bay");
         System.out.println("GTIE PASS: AR-15 real panel conflict, foreign faces private, flip or move clear");
+        SurveyUI.Selection extension = new SurveyUI.Selection(owner);
+        extension.first = new Pos(owner.dimension, first.x - 3, first.y + 4, first.z + 4);
+        extension.last = new Pos(owner.dimension, first.x + 4, first.y + 1, first.z + 1);
+        Survey site = Survey.begin(extension.first, extension.last)
+            .sample(pos -> Survey.sample(owner, pos), 128);
+        SurveyUI.Display shop = new SurveyUI.Display(owner, site, extension);
+        PlatformDraft pair = PlatformDraft.local(site, 1, 0, 1, 6, 2)
+            .withStyle(1);
+        WorkshopBay.Bill stages = new WorkshopBay.Bill(site, pair, null);
+        require(stages.nextStage() == 0 && stages.stages.missing[0] == 18 && stages.add == 36, "extension bill");
+        require(
+            PlatformSync.save(owner, shop, pair, deck) && PlatformSync.project(owner, shop, pair),
+            "saved extension");
+        require(!PlatformSync.project(other, shop, pair), "private extension");
+        owner.capabilities.allowEdit = false;
+        require(!PlatformSync.project(owner, shop, pair), "revoked extension");
+        owner.capabilities.allowEdit = true;
+        require(PlatformSync.save(owner, display, deck, pair), "restore original draft");
+        System.out.println("GTIE PASS: AR-13 saved two bays, first 18 of 36, visitor and revoked denied");
         GallerySmoke.exercise(world, owner, other, host, deck);
         require(
             Survey.surface(net.minecraft.init.Blocks.leaves, 4) == Cell.HEDGE

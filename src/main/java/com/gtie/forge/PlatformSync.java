@@ -45,6 +45,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     private volatile SiteReservations sites;
     private volatile int state;
     private volatile PlatformDraft compared;
+    private volatile boolean stagedProjection;
 
     PlatformSync(SurveyUI.Display display) {
         this.display = display;
@@ -196,7 +197,7 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
         state = draft == null ? REFUSED : id;
         if (state == SITES) ArchitectOverlay.exclude(display.getPlayer(), sites);
         if (state == PROJECTED && draft.fits(display.page) && isValid()) {
-            ArchitectOverlay.show(display, draft, this);
+            ArchitectOverlay.show(display, draft, this, stagedProjection);
         }
     }
 
@@ -220,8 +221,11 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
     }
 
     @SideOnly(Side.CLIENT)
-    boolean project(PlatformDraft draft) {
-        return draft.same(saved) && request(PROJECT, draft);
+    boolean project(PlatformDraft draft, boolean staged) {
+        if (state == 0 || !draft.same(saved) || staged && !checked(draft)) return false;
+        // Local display choice only. PROJECT always rechecks the entire saved plan.
+        stagedProjection = staged;
+        return request(PROJECT, draft);
     }
 
     @SideOnly(Side.CLIENT)

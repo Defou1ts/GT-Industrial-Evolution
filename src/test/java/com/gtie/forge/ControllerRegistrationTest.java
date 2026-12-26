@@ -428,6 +428,12 @@ public final class ControllerRegistrationTest {
             "gtie.plan.save",
             "gtie.plan.replace",
             "gtie.plan.saved",
+            "gtie.plan.phases",
+            "gtie.plan.whole",
+            "gtie.plan.phase",
+            "gtie.plan.later",
+            "gtie.plan.resurvey",
+            "gtie.plan.send_phase",
             "gtie.plan.wait",
             "gtie.plan.refused");
     }

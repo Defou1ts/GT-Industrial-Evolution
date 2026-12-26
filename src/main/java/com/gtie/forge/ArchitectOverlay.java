@@ -52,7 +52,7 @@ public final class ArchitectOverlay {
         };
     }
 
-    static void show(SurveyUI.Display display, PlatformDraft draft, PlatformSync channel) {
+    static void show(SurveyUI.Display display, PlatformDraft draft, PlatformSync channel, boolean staged) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -60,7 +60,13 @@ public final class ArchitectOverlay {
                 || mc.thePlayer.openContainer != channel.getSyncManager()
                     .getContainer())
                 return;
-            INSTANCE.active = new Guide(mc.thePlayer, display.page, draft, channel.title(draft));
+            int stage = -1;
+            if (staged) {
+                if (draft.bay == null) return;
+                stage = new WorkshopBay.Bill(display.page, draft, null).nextStage();
+                if (stage < 0 || stage >= draft.width / 3) return;
+            }
+            INSTANCE.active = new Guide(mc.thePlayer, display.page, draft, channel.title(draft), stage);
             mc.thePlayer.closeScreen();
         };
     }
@@ -71,6 +77,7 @@ public final class ArchitectOverlay {
         final World world;
         final PlatformDraft plan;
         final String title;
+        final int stage;
         final boolean[][] known;
         private final Survey survey;
         final int[][] tint;
@@ -79,7 +86,8 @@ public final class ArchitectOverlay {
         int nx, ny, nz;
         int ticks, add, done, blocked, low, missing;
 
-        Guide(EntityPlayer player, Survey page, PlatformDraft plan, String title) {
+        Guide(EntityPlayer player, Survey page, PlatformDraft plan, String title, int stage) {
+            this.stage = stage;
             this.title = title;
             survey = page;
             this.player = player;
@@ -152,6 +160,12 @@ public final class ArchitectOverlay {
                             continue;
                         }
                         Cell target = plan.bay.target(plan, x, y, z);
+                        if (stage >= 0 && x / 3 != stage) {
+                            // A damaged prerequisite or a changed future bay requires a new survey.
+                            if (now != survey.at(wx - survey.origin.x, wy - survey.origin.y, wz - survey.origin.z))
+                                missing++;
+                            continue;
+                        }
                         int color = 0;
                         if (now == target) {
                             if (target != Cell.AIR) {
@@ -189,6 +203,7 @@ public final class ArchitectOverlay {
         String bayHint() {
             if (missing > 0) return I18n.format("gtie.plan.refused");
             if (low + blocked > 0) return I18n.format("gtie.plan.shift");
+            if (next == null && stage >= 0) return I18n.format("gtie.plan.resurvey");
             if (next == null) return I18n.format(plan.bay.control() ? "gtie.plan.inspect" : "gtie.plan.ready");
             Pos c = plan.corner;
             return I18n.format("gtie.plan." + WorkshopBay.key(next)) + "  "
@@ -289,6 +304,7 @@ public final class ArchitectOverlay {
             Tessellator mesh = Tessellator.instance;
             mesh.startDrawing(GL11.GL_LINES);
             for (int x = 0; x < active.plan.width; x++) {
+                if (active.stage >= 0 && x / 3 != active.stage) continue;
                 for (int z = 0; z < active.plan.depth; z++) {
                     if (active.structure == null) {
                         box(mesh, x, 0, z, active.tint[x][z], false, false);
@@ -321,7 +337,8 @@ public final class ArchitectOverlay {
             mesh.draw();
             if (active.structure != null && !active.player.isSneaking() && !mc.gameSettings.hideGUI) {
                 GL11.glEnable(GL11.GL_TEXTURE_2D);
-                for (int i = 0; i < active.plan.width / 3; i++) label(active, i);
+                if (active.stage >= 0) label(active, active.stage);
+                else for (int i = 0; i < active.plan.width / 3; i++) label(active, i);
             }
         } finally {
             GL11.glPopAttrib();
