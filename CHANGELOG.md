@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect bridge routes](docs/demo-ru.md#кабель-в-шахтах-моста) trace one manual run between two shafts. Select the ends above or below, check MV or ME faces and see cable length and nominal copper loss. Use matching versions on both sides. [Checks](docs/qa.md#d06-bridge-routes)
 - [Architect staged expansion](docs/demo-ru.md#стройка-по-этапам) lists and projects the first unfinished section of a saved workshop. Survey again to advance or repair an earlier bay. Both ends and the whole aisle must stay clear. [Checks](docs/qa.md#d06-staged-expansion)
 - [Architect machine pairs](docs/demo-ru.md#выпуск-и-ограничения) compare two running Benders or Wiremills on the same recipe. See how many more items the second machine can make with its own EU, feed and free output space. Update both sides. [Checks](docs/qa.md#d06-workshop-pairs)
 - [Architect throughput](docs/demo-ru.md#выпуск-и-ограничения) sizes a future workshop from a running MV/HV Bender or Wiremill. Check the current machine’s limits separately, including remaining cycle cost and space for whole products. Update both sides. [Checks](docs/qa.md#d06-workshop-capacity)
