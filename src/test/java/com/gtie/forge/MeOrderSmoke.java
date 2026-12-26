@@ -42,7 +42,8 @@ final class MeOrderSmoke implements BooleanSupplier {
     private final Line[] lines = new Line[3];
     private final long[] held = new long[3], incoming = new long[3];
     private StockUI.Opening window;
-    private int phase;
+    private int phase, production;
+    private ItemStack circuit;
     private StockInput missing;
     private StockInput[] shortages;
     private StockCapacity capacity;
@@ -93,6 +94,8 @@ final class MeOrderSmoke implements BooleanSupplier {
         pattern(iface, 4, bar[6], 1, bar[8]);
         pattern(iface, 5, bar[7], 1, bar[8]);
         pattern(iface, 6, bar[8], 1, new ItemStack(Items.reeds));
+        pattern(iface, 7, new ItemStack(Items.brick), 2, ingot(Materials.Copper, 2));
+        pattern(iface, 8, new ItemStack(Items.brick), 4, ingot(Materials.Copper, 4));
         bar[5] = new ItemStack(Items.compass);
         pattern(iface, 3, bar[5], 1, ingot(Materials.Copper, 2), ingot(Materials.Tin, 1), ingot(Materials.Zinc, 3));
     }
@@ -149,7 +152,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             window.write(packet);
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
             require(
-                packet.readableBytes() == 142 + suffix
+                packet.readableBytes() == 142 + suffix || phase == -23 && packet.readableBytes() == 146
                     || (phase == -18 || phase == -19 || phase == -16) && packet.readableBytes() == 167
                     || phase == -15 && packet.readableBytes() == 167 + StockInput.BYTES
                     || (phase == -1 || phase == -3 || phase == -6 || phase == -7 || phase == -15 || phase == -17)
@@ -161,14 +164,19 @@ final class MeOrderSmoke implements BooleanSupplier {
             missing = null;
             shortages = null;
             capacity = null;
+            production = 0;
             packet.skipBytes(22);
             for (int i = 0; i < 3; i++) {
                 packet.skipBytes(13);
                 held[i] = packet.readLong();
                 incoming[i] = packet.readLong();
-                packet.skipBytes(8);
+                long batch = packet.readLong();
                 lines[i] = Line.values()[packet.readUnsignedByte()];
                 packet.skipBytes(2);
+                if (batch == StockPlan.VARIABLE && lines[i] == Line.READY) {
+                    require(i == 2 && phase == -23, "only brick has competing yields");
+                    production = packet.readInt();
+                }
                 if (lines[i] == Line.CPU_SMALL) {
                     require(i == 0 && phase == -2, "only steel exceeds capacity");
                     capacity = StockCapacity.read(packet);
@@ -328,6 +336,36 @@ final class MeOrderSmoke implements BooleanSupplier {
             MeStockSmoke.put(player, drive, new ItemStack(Items.reeds), 1);
             MeStockSmoke.put(player, drive, new ItemStack(Items.paper).setStackDisplayName("other"), 1);
             MeStockSmoke.put(player, drive, new ItemStack(Items.paper), 1);
+            circuit = bar[3];
+            bar[3] = new ItemStack(Items.brick);
+            window = new StockUI.Opening(player, pos, drive, 1);
+            require(
+                window.edit(window.revision, 2, 0) && window.edit(window.revision, 1, 80)
+                    && window.edit(window.revision, 2, 24)
+                    && window.edit(window.revision, 3, 5),
+                "five from lots of two or four");
+            phase = -23;
+            plan();
+            return false;
+        }
+        read(0);
+        if (Arrays.asList(lines)
+            .contains(Line.CALCULATING)) return false;
+        if (phase == -23) {
+            require(
+                lines[0] == Line.NONE && lines[1] == Line.NONE
+                    && lines[2] == Line.READY
+                    && (production == 6 || production == 8),
+                "whole AE output " + production + " " + Arrays.toString(lines));
+            withdraw(Materials.Copper, 35);
+            require(
+                !window.action(window.revision, StockUI.Request.CONFIRM) && StockLedger.open(player)
+                    .remaining() == StockLedger.LIMIT,
+                "five inputs cannot pay for the displayed lot");
+            MeStockSmoke.put(player, drive, ingot(Materials.Copper, 1), 35);
+            System.out.println("GTIE PASS: S3s need five, AE quoted " + production + ", five inputs denied");
+            bar[3] = circuit;
+            window = new StockUI.Opening(player, pos, drive, 1);
             require(
                 window.edit(window.revision, 0, 0) && window.edit(window.revision, 0, 0)
                     && window.edit(window.revision, 0, 0)
@@ -339,9 +377,6 @@ final class MeOrderSmoke implements BooleanSupplier {
             plan();
             return false;
         }
-        read(0);
-        if (Arrays.asList(lines)
-            .contains(Line.CALCULATING)) return false;
         if (phase == -20) {
             require(
                 held[0] == 3 && lines[0] == Line.READY && lines[1] == Line.DEPENDENT && lines[2] == Line.DEPENDENT,

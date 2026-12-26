@@ -68,7 +68,8 @@ final class StockUI implements UIFactory<GuiData> {
         SHARED_INPUTS,
         RECEIPT_LIMIT,
         DEFERRED,
-        DEPENDENT;
+        DEPENDENT,
+        UNRESOLVED;
 
         boolean selectable() {
             return this == AVAILABLE || this == READY
@@ -78,6 +79,7 @@ final class StockUI implements UIFactory<GuiData> {
                 || this == RECEIPT_LIMIT
                 || this == REJECTED
                 || this == EXPIRED
+                || this == UNRESOLVED
                 || this == CHANGED
                 || shared();
         }
@@ -112,6 +114,7 @@ final class StockUI implements UIFactory<GuiData> {
                 || this == MISSING
                 || this == MISSING_INPUT
                 || this == MISSING_INPUTS
+                || this == UNRESOLVED
                 || this == CHANGED
                 || this == NO_CPU
                 || this == EXPIRED
@@ -145,6 +148,7 @@ final class StockUI implements UIFactory<GuiData> {
         final StockPlan[] rows;
         final boolean freeCpu;
         final Line[] lines;
+        final int[] production;
         final StockInput[][] inputs;
         StockInput[] refill;
         long[] debits;
@@ -154,6 +158,7 @@ final class StockUI implements UIFactory<GuiData> {
         Snapshot(StockPlan[] rows, boolean freeCpu) {
             this.rows = rows;
             lines = new Line[rows.length];
+            production = new int[rows.length];
             inputs = new StockInput[rows.length][];
             capacities = new StockCapacity[rows.length];
             java.util.Arrays.fill(lines, Line.NONE);
@@ -311,6 +316,8 @@ final class StockUI implements UIFactory<GuiData> {
                     if (StockTargets.matches(row.sample, getPlayer().inventory.mainInventory[i])) matching |= 1 << i;
                 }
                 out.writeShort(matching);
+                if (me && snapshot.rows[index].batch == StockPlan.VARIABLE && snapshot.lines[index] == Line.READY)
+                    out.writeInt(snapshot.production[index]);
                 if (me && snapshot.lines[index].hasInput())
                     StockInput.writeAll(out, snapshot.inputs[index], getPlayer().inventory.mainInventory);
                 if (me && snapshot.lines[index] == Line.CPU_SMALL) snapshot.capacities[index].write(out);

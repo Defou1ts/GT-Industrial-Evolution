@@ -15,6 +15,46 @@ import io.netty.buffer.Unpooled;
 
 public class StockReviewTest {
 
+    @Test
+    public void alternativePreviewUsesTheGapAndApprovalUsesTheWholeLot() {
+        StockPlan plan = new StockPlan(4, 0, StockPlan.VARIABLE);
+        StockReview preview = new StockReview(1, true);
+        assertTrue(preview.add(0, new Row(plan, 9, Line.AVAILABLE)));
+        assertEquals("mixed_hint", preview.advice());
+        assertEquals(5, preview.total());
+        assertTrue(preview.enabled(false));
+        assertTrue(preview.selectable(0));
+        assertFalse(preview.enabled(true));
+        for (int units : new int[] { 5, 6, 8, 999999 }) {
+            StockReview review = new StockReview(2, true);
+            assertTrue(review.add(0, new Row(plan, 9, Line.READY, null, null, units)));
+            assertTrue(review.add(1, plates(Line.READY, 6)));
+            assertEquals(36 + units, review.total());
+            assertEquals("yield", review.rows[0].remedy());
+            assertTrue(review.enabled(true));
+        }
+        StockReview rejected = new StockReview(1, true);
+        assertTrue(rejected.add(0, new Row(plan, 9, Line.REJECTED)));
+        assertTrue(rejected.refusedOnly());
+        assertEquals(5, rejected.total());
+    }
+
+    @Test
+    public void noApprovalForUnprovenOrInvalidLots() {
+        StockPlan plan = new StockPlan(4, 0, StockPlan.VARIABLE);
+        StockReview blocked = new StockReview(1, true);
+        assertTrue(blocked.add(0, new Row(plan, 9, Line.UNRESOLVED)));
+        assertEquals("check_batch", blocked.advice());
+        assertFalse(blocked.enabled(true));
+        assertTrue(blocked.enabled(false));
+        assertEquals(0, blocked.total());
+        for (int units : new int[] { -1, 0, 4, 1000000, Integer.MAX_VALUE })
+            assertFalse(new StockReview(1, true).add(0, new Row(plan, 9, Line.READY, null, null, units)));
+        assertFalse(new StockReview(1, true).add(0, new Row(plan, 4, Line.READY, null, null, 6)));
+        assertFalse(new StockReview(1, false).add(0, new Row(plan, 9, Line.READY, null, null, 6)));
+        assertFalse(new StockReview(1, true).add(0, plates(Line.UNRESOLVED, 2)));
+    }
+
     private static Row plates(Line line, int batch) {
         return new Row(new StockPlan(80, 16, batch), 128, line);
     }

@@ -149,6 +149,8 @@ final class MeOrders {
                 Line line = status(current, targets.rows.get(i), i);
                 if (line.hasInput()) current.view.inputs[i] = tasks[i].shortages;
                 if (line == Line.CPU_SMALL) current.view.capacities[i] = tasks[i].capacity;
+                if (line == Line.READY && current.view.rows[i].batch == StockPlan.VARIABLE)
+                    current.view.production[i] = (int) tasks[i].units;
                 current.view.lines[i] = line;
                 if (exact && !line.canRefill(current.view.rows[i].shortage(targets.rows.get(i).goal))) exact = false;
             }
@@ -221,7 +223,7 @@ final class MeOrders {
             ledger.retire(entry);
             result[index] = Line.FILLED;
         }
-        long units = quantities.rounded(target.goal);
+        long units = quantities.request(target.goal);
         if (units <= 0) return result[index] == Line.FILLED ? Line.FILLED : Line.NONE;
         if (units > StockTargets.MAX_GOAL) return Line.CHECK;
         if (ledger.full()) return Line.RECEIPT_LIMIT;
@@ -291,15 +293,9 @@ final class MeOrders {
         for (int i = 0; i < tasks.length; i++) {
             if (selectingRow && i != rowIndex || refusedOnly && shown[i] != Line.REJECTED) continue;
             StockTargets.Target row = targets.rows.get(i);
-            long units = basis.view.rows[i].rounded(row.goal);
+            long units = basis.view.rows[i].request(row.goal);
             if (units <= 0 || units > StockTargets.MAX_GOAL || ledger.find(row.sample) != null) continue;
-            IAEStack<?> output = AEApi.instance()
-                .storage()
-                .createItemStack(row.sample.copy())
-                .setStackSize(units);
-            tasks[i] = new Task(
-                units,
-                basis.crafting.beginCraftingJob(player.worldObj, source.grid, actor, output, null));
+            tasks[i] = begin(row, units);
             result[i] = Line.CALCULATING;
             started = true;
         }
@@ -307,16 +303,21 @@ final class MeOrders {
         return started;
     }
 
+    private Task begin(StockTargets.Target row, long units) {
+        IAEStack<?> output = AEApi.instance()
+            .storage()
+            .createItemStack(row.sample.copy())
+            .setStackSize(units);
+        return new Task(units, basis.crafting.beginCraftingJob(player.worldObj, source.grid, actor, output, null));
+    }
+
     // AE2 schedules the calculation on ticks. Do not wait on the server thread or submit from a callback.
     private void poll(StockTargets targets, Reading current) {
         for (Task task : tasks) if (task != null && !task.calculation.isDone()) return;
-        inputs = new StockBudget<>();
-        Set<ICraftingCPU> assigned = new HashSet<>();
+        boolean refining = false;
         for (int i = 0; i < tasks.length; i++) {
             Task task = tasks[i];
-            if (task == null) continue;
-            result[i] = Line.MISSING;
-            if (task.calculation.isCancelled()) continue;
+            if (task == null || task.job != null || task.calculation.isCancelled()) continue;
             try {
                 task.job = task.calculation.get();
             } catch (ExecutionException failed) {
@@ -327,7 +328,32 @@ final class MeOrders {
                 discard();
                 return;
             }
-            if (!usable(task, targets.rows.get(i).sample)) continue;
+            StockTargets.Target target = targets.rows.get(i);
+            StockPlan plan = basis.view.rows[i];
+            // Requote at most once. The CPU, receipt and approval must all use the whole physical output.
+            if (plan.batch == StockPlan.VARIABLE && task.units == plan.shortage(target.goal)
+                && usable(task, target.sample)) {
+                long made = basis.alternatives(i)
+                    .produced(task.job, target.sample);
+                if (made > task.units) {
+                    tasks[i] = begin(target, made);
+                    refining = true;
+                }
+            }
+        }
+        if (refining) return;
+        inputs = new StockBudget<>();
+        Set<ICraftingCPU> assigned = new HashSet<>();
+        for (int i = 0; i < tasks.length; i++) {
+            Task task = tasks[i];
+            if (task == null) continue;
+            result[i] = Line.MISSING;
+            ItemStack sample = targets.rows.get(i).sample;
+            if (!usable(task, sample)) continue;
+            if (!fitsYield(task, current, i, sample)) {
+                result[i] = Line.UNRESOLVED;
+                continue;
+            }
             // Each admitted row consumes one CPU and one durable receipt. Excluded rows consume neither.
             if (assigned.size() >= receiptSlots) {
                 result[i] = Line.RECEIPT_LIMIT;
@@ -337,6 +363,10 @@ final class MeOrders {
             if (result[i] != Line.READY) continue;
             if (task.job instanceof CraftingJobV2) {
                 task.cost = MeStock.inputs((CraftingJobV2<?>) task.job, inputs);
+                if (current.view.rows[i].batch == StockPlan.VARIABLE && (task.cost.isEmpty() || !inputs.complete())) {
+                    result[i] = Line.UNRESOLVED;
+                    continue;
+                }
                 StockBudget.Admission admission = inputs
                     .admit((IAEItemStack) task.job.getOutput(), task.cost, current::held);
                 if (admission != StockBudget.Admission.READY) {
@@ -389,6 +419,12 @@ final class MeOrders {
         return items;
     }
 
+    private static boolean fitsYield(Task task, Reading current, int i, ItemStack sample) {
+        if (current.view.rows[i].batch != StockPlan.VARIABLE) return true;
+        MeYield options = current.alternatives(i);
+        return options != null && options.produced(task.job, sample) == task.units;
+    }
+
     private static boolean usable(Task task, ItemStack sample) {
         ICraftingJob<?> job = task.job;
         if (job == null || job.isSimulation()
@@ -418,6 +454,7 @@ final class MeOrders {
             if (outcome[i] == Line.CPU_SMALL || outcome[i] == Line.CPU_ASSIGNED
                 || outcome[i] == Line.CPU_INCOMPATIBLE
                 || outcome[i] == Line.RECEIPT_LIMIT
+                || outcome[i] == Line.UNRESOLVED
                 || outcome[i] == Line.DEPENDENT
                 || outcome[i].shared()) outcome[i] = Line.CHANGED;
             if (outcome[i].hasInput()) outcome[i] = Line.MISSING;
@@ -435,6 +472,7 @@ final class MeOrders {
                 || task.cpu.getAvailableStorage() < task.job.getByteTotal()
                 || !task.job.supportsCPUCluster(task.cpu)
                 || !usable(task, target.sample)
+                || !fitsYield(task, current, i, target.sample)
                 || ledger.full()
                 || ledger.find(target.sample) != null) {
                 outcome[i] = Line.CHANGED;

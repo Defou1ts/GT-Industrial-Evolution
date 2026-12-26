@@ -81,12 +81,17 @@ final class StockView extends Widget<StockView> {
                     || goal > StockTargets.MAX_GOAL
                     || plan.held < (me ? -1 : 0)
                     || plan.incoming < -1
-                    || plan.batch < -1
+                    || plan.batch < StockPlan.VARIABLE
                     || mask > 511) return null;
                 Line line = Line.values()[state];
                 StockInput[] inputs = line.hasInput() ? StockInput.readAll(in, line.multiple()) : null;
                 StockCapacity capacity = line == Line.CPU_SMALL ? StockCapacity.read(in) : null;
-                if (!page.review.add(i, new Row(plan, goal, line, inputs, capacity))) return null;
+                int production = 0;
+                if (plan.batch == StockPlan.VARIABLE && line == Line.READY) {
+                    if (in.readableBytes() < Integer.BYTES) return null;
+                    production = in.readInt();
+                }
+                if (!page.review.add(i, new Row(plan, goal, line, inputs, capacity, production))) return null;
                 page.masks[i] = mask;
                 // The wire format deliberately omits NBT. Do not invent an icon for a tagged variant.
                 ItemStack stack = new ItemStack(item, 1, damage);
@@ -690,6 +695,7 @@ final class StockView extends Widget<StockView> {
     private static String remedy(Row row) {
         if (row.inputs != null) return inputName(row.inputs[0]);
         if (row.capacity != null) return tr("cpu_bytes", row.capacity.available, row.capacity.required);
+        if ("yield".equals(row.remedy())) return tr("yield", row.missing, row.rounded - row.missing);
         return row.remedy()
             .equals("batch") ? tr("batch", row.plan.batch, amount(row.rounded)) : tr(row.remedy());
     }
@@ -800,7 +806,8 @@ final class StockView extends Widget<StockView> {
         metric("gap", row.missing, 96, w);
         if (sync.me) {
             metric("inbound", row.plan.incoming, 109, w);
-            metric("lot", row.plan.batch, 122, w);
+            if (row.plan.batch == StockPlan.VARIABLE) text(tr("mixed"), 9, 122, INCOMING);
+            else metric("lot", row.plan.batch, 122, w);
             metric("rounded", row.rounded, 135, w);
             if (row.debit > 0) {
                 metric("spent", row.debit, 151, w);

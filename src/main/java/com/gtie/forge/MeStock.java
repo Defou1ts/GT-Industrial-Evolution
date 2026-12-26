@@ -43,7 +43,7 @@ import appeng.me.cluster.implementations.CraftingCPUCluster;
 final class MeStock implements StockUI.Source {
 
     private static final int MAX_CPUS = 256, MAX_PATTERNS = 64, MAX_OUTPUTS = 64;
-    private static final int MAX_PLAN_PARTS = StockInput.LIMIT;
+    static final int MAX_PLAN_PARTS = StockInput.LIMIT;
     final TileEntity drive;
     private final IGridNode node;
     final IGrid grid;
@@ -112,6 +112,7 @@ final class MeStock implements StockUI.Source {
         final ICraftingGrid crafting;
         final long storage;
         final Object patterns;
+        private final MeYield[] alternatives = new MeYield[StockTargets.LIMIT];
         private final IItemList<IAEItemStack> items;
         // A cluster can change capacity without changing its identity.
         final Map<ICraftingCPU, Long> idle = new HashMap<>();
@@ -140,6 +141,10 @@ final class MeStock implements StockUI.Source {
                 else if (jobs.put(link.getCraftingID(), cpu) != null)
                     throw new IllegalStateException("Duplicate ME job ID");
             }
+        }
+
+        MeYield alternatives(int row) {
+            return alternatives[row];
         }
 
         int reported(StockLedger.Entry entry) {
@@ -186,7 +191,10 @@ final class MeStock implements StockUI.Source {
 
         boolean sameLine(Reading other, int i) {
             StockPlan a = view.rows[i], b = other.view.rows[i];
-            return a.held == b.held && a.incoming == b.incoming && a.batch == b.batch;
+            return a.held == b.held && a.incoming == b.incoming
+                && a.batch == b.batch
+                && (a.batch != StockPlan.VARIABLE
+                    || alternatives[i] != null && alternatives[i].same(other.alternatives[i]));
         }
     }
 
@@ -213,6 +221,14 @@ final class MeStock implements StockUI.Source {
             StockUI.Snapshot view = snapshot(targets, stock, cpus, patterns);
             if (view == null) return null;
             Reading reading = new Reading(view, crafting, saved.getLong("g"), patterns, cpus, stock);
+            for (int i = 0; i < view.rows.length; i++) {
+                if (view.rows[i].batch != StockPlan.VARIABLE) continue;
+                ItemStack sample = targets.rows.get(i).sample;
+                IAEItemStack key = AEApi.instance()
+                    .storage()
+                    .createItemStack(sample.copy());
+                reading.alternatives[i] = new MeYield(sample, patterns.get(key));
+            }
             if (ledger != null) {
                 List<StockLedger.Entry> entries = ledger.deliveries(reading.storage, targets, view.rows);
                 if (!entries.isEmpty()) {
@@ -355,17 +371,24 @@ final class MeStock implements StockUI.Source {
         if (patterns.size() > MAX_PATTERNS) return StockPlan.UNKNOWN;
         long size = 0;
         for (ICraftingPatternDetails pattern : patterns) {
-            IAEStack<?>[] outputs = pattern.getCondensedAEOutputs();
-            if (outputs == null || outputs.length > MAX_OUTPUTS) return StockPlan.UNKNOWN;
-            long units = 0;
-            for (IAEStack<?> output : outputs) {
-                if (output instanceof IAEItemStack && StockTargets.matches(sample, item((IAEItemStack) output)))
-                    units = StockPlan.add(units, output.getStackSize());
-            }
-            // Differing alternatives need a real crafting calculation before rounding is known.
-            if (units <= 0 || size != 0 && size != units) return StockPlan.UNKNOWN;
-            size = units;
+            long units = outputUnits(sample, pattern);
+            if (units <= 0) return StockPlan.UNKNOWN;
+            // Keep checking later patterns. One malformed output makes the whole set unknown.
+            size = size == 0 || size == units ? units : StockPlan.VARIABLE;
         }
         return size;
+    }
+
+    static long outputUnits(ItemStack sample, ICraftingPatternDetails pattern) {
+        if (pattern == null) return StockPlan.UNKNOWN;
+        IAEStack<?>[] outputs = pattern.getCondensedAEOutputs();
+        if (outputs == null || outputs.length > MAX_OUTPUTS) return StockPlan.UNKNOWN;
+        long units = 0;
+        for (IAEStack<?> output : outputs) {
+            if (output == null || output.getStackSize() <= 0) return StockPlan.UNKNOWN;
+            if (output instanceof IAEItemStack && StockTargets.matches(sample, item((IAEItemStack) output)))
+                units = StockPlan.add(units, output.getStackSize());
+        }
+        return units;
     }
 }

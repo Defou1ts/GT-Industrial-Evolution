@@ -31,6 +31,10 @@ final class StockBudget<K> {
     private boolean inconsistent;
 
     // Partial evidence still helps individual rows but cannot establish a shopping list for all jobs.
+    boolean complete() {
+        return !incomplete;
+    }
+
     void incomplete() {
         incomplete = true;
     }
@@ -86,7 +90,7 @@ final class StockBudget<K> {
 
     long committed(K key) {
         // Partial plans cannot establish how much of another goal will remain.
-        return incomplete ? StockPlan.UNKNOWN : used.getOrDefault(key, 0L);
+        return complete() ? used.getOrDefault(key, 0L) : StockPlan.UNKNOWN;
     }
 
     boolean shared(K key) {

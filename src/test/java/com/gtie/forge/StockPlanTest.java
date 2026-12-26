@@ -7,6 +7,23 @@ import org.junit.Test;
 public class StockPlanTest {
 
     @Test
+    public void alternativesNeedAProvenPhysicalOutput() {
+        StockPlan plan = new StockPlan(3, 1, StockPlan.VARIABLE);
+        assertEquals(5, plan.request(9));
+        assertEquals(-1, plan.rounded(9));
+        assertEquals(0, plan.request(4));
+        assertEquals(6, StockPlan.production(0, 2, 3));
+        assertEquals(8, StockPlan.production(4, 4, 1));
+        assertEquals(999999, StockPlan.production(1, 2, 499999));
+        assertEquals(-1, StockPlan.production(2, 2, 499999));
+        assertEquals(-1, StockPlan.production(0, Long.MAX_VALUE, 2));
+        assertEquals(-1, StockPlan.production(0, 2, Long.MAX_VALUE));
+        assertEquals(-1, StockPlan.production(-1, 2, 1));
+        assertEquals(-1, StockPlan.production(1, 0, 1));
+        assertEquals(-1, StockPlan.production(1, 2, -1));
+    }
+
+    @Test
     public void netDemandSurvivesPartialDelivery() {
         for (int delivered = 0; delivered <= 16; delivered++) {
             StockPlan plan = new StockPlan(80 + delivered, 16 - delivered, 6);

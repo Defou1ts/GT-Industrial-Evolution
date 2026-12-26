@@ -233,8 +233,13 @@ final class MeStockSmoke {
         require(
             !before.same(new MeStock.Reading(plan, null, 1, patterns, single, stock)),
             "same cluster changed capacity");
-        plates.setSuspended(true);
         patterns.put(stack(plate, 1), Arrays.asList(pattern(plate, 6), pattern(plate, 4)));
+        plan = MeStock.snapshot(targets, stock, cpus, patterns);
+        require(plan.rows[0].batch == StockPlan.VARIABLE && plan.rows[0].request(128) == 32, "ask AE for the gap");
+        plates.setSuspended(true);
+        plan = MeStock.snapshot(targets, stock, cpus, patterns);
+        require(plan.rows[0].request(128) == -1, "unknown incoming still blocks");
+        patterns.put(stack(plate, 1), Arrays.asList(pattern(plate, 6), pattern(plate, 4), pattern(other, 6)));
         plan = MeStock.snapshot(targets, stock, cpus, patterns);
         require(plan.freeCpu && plan.rows[0].shortage(128) == -1 && plan.rows[0].batch == -1, "ambiguous");
     }

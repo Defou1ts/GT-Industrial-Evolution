@@ -4,6 +4,8 @@ package com.gtie.forge;
 final class StockPlan {
 
     static final long UNKNOWN = -1;
+    // Multiple valid yields. Only AE can choose the pattern and determine the actual lot.
+    static final long VARIABLE = -2;
     final long held, incoming, batch;
 
     StockPlan(long held, long incoming, long batch) {
@@ -20,6 +22,15 @@ final class StockPlan {
         if (debit < 0 || held < debit || incoming < 0) return UNKNOWN;
         // Only stored items can pay for this review. Count inbound coverage once, after the debit.
         return Math.max(0, Math.max(0, goal - (held - debit)) - incoming);
+    }
+
+    long request(int goal) {
+        return batch == VARIABLE ? shortage(goal) : rounded(goal);
+    }
+
+    static long production(long total, long perRun, long runs) {
+        if (total < 0 || perRun <= 0 || runs <= 0 || runs > (StockTargets.MAX_GOAL - total) / perRun) return UNKNOWN;
+        return total + perRun * runs;
     }
 
     long rounded(int goal) {

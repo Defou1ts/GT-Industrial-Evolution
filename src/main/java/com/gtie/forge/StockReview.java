@@ -32,23 +32,28 @@ final class StockReview {
         }
 
         Row(StockPlan plan, int goal, Line line, StockInput[] inputs, StockCapacity capacity) {
+            this(plan, goal, line, inputs, capacity, 0);
+        }
+
+        Row(StockPlan plan, int goal, Line line, StockInput[] inputs, StockCapacity capacity, int production) {
             this.capacity = capacity;
             this.inputs = inputs;
             this.plan = plan;
             this.goal = goal;
             this.line = line;
             missing = plan.shortage(goal);
-            rounded = plan.rounded(goal);
+            rounded = plan.batch == StockPlan.VARIABLE && line == Line.READY ? production : plan.rounded(goal);
         }
 
         boolean eligible() {
-            return rounded > 0 && rounded <= StockTargets.MAX_GOAL;
+            long units = line == Line.READY ? rounded : plan.request(goal);
+            return missing > 0 && units >= missing && units <= StockTargets.MAX_GOAL;
         }
 
         long units(boolean quoted) {
             if (!eligible()) return 0;
             if (quoted) return line == Line.READY ? rounded : 0;
-            return line == Line.AVAILABLE ? rounded : 0;
+            return line == Line.AVAILABLE ? plan.request(goal) : 0;
         }
 
         int heldWidth(int width) {
@@ -61,6 +66,8 @@ final class StockReview {
 
         String status() {
             switch (line) {
+                case UNRESOLVED:
+                    return "no_batch";
                 case DEPENDENT:
                     return "state.dependent";
                 case DEFERRED:
@@ -110,7 +117,11 @@ final class StockReview {
         }
 
         String remedy() {
+            if (plan.batch == StockPlan.VARIABLE && line == Line.READY) return "yield";
+            if (plan.batch == StockPlan.VARIABLE && line == Line.AVAILABLE) return "mixed";
             switch (line) {
+                case UNRESOLVED:
+                    return "check_batch";
                 case DEPENDENT:
                     return "separate";
                 case DEFERRED:
@@ -173,13 +184,14 @@ final class StockReview {
             || (row.inputs != null || row.capacity != null) && (!freeCpu || !row.eligible())) return false;
         if (row.inputs != null && (row.inputs.length == 0 || row.inputs.length > StockInput.LIMIT
             || row.line.multiple() != (row.inputs.length > 1))) return false;
+        if (row.line == Line.UNRESOLVED && row.plan.batch != StockPlan.VARIABLE) return false;
         if (row.line == Line.DEPENDENT && (ready == 0 || !row.eligible())) return false;
         rows[index] = row;
         if (row.line == Line.READY) {
             if (!freeCpu || !row.eligible()) return false;
             ready++;
         }
-        if (row.line == Line.REJECTED && row.eligible()) refused += row.rounded;
+        if (row.line == Line.REJECTED && row.eligible()) refused += row.plan.request(row.goal);
         deferred |= row.line == Line.DEFERRED;
         canPlan |= row.line.canPlan() && row.eligible();
         calculating |= row.line == Line.CALCULATING;
@@ -251,7 +263,11 @@ final class StockReview {
             for (Row row : rows)
                 if (row.capacity != null || row.inputs != null || row.line == Line.EXPIRED) return row.remedy();
         }
-        if (total() > 0 && freeCpu) return "preview";
+        if (total() > 0 && freeCpu) {
+            for (Row row : rows)
+                if (row.line == Line.AVAILABLE && row.plan.batch == StockPlan.VARIABLE) return "mixed_hint";
+            return "preview";
+        }
         for (Row row : rows) if (!row.remedy()
             .equals("covered")) return row.remedy();
         return "covered";
