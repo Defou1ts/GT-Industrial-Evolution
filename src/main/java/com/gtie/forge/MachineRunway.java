@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import net.minecraft.network.PacketBuffer;
+
 /** Isolated machine, no replenishment or extraction. Limits count new products, never the output slot stock. */
 final class MachineRunway {
 
@@ -14,6 +16,28 @@ final class MachineRunway {
 
     int units() {
         return Math.min(Math.min(time, energy), Math.min(feed, space));
+    }
+
+    void write(PacketBuffer buf) {
+        buf.writeInt(time)
+            .writeInt(energy)
+            .writeInt(feed)
+            .writeInt(space);
+    }
+
+    static MachineRunway read(PacketBuffer buf, int n) {
+        if (buf.readableBytes() < 16 || n < 1 || n > 64) return null;
+        MachineRunway now = new MachineRunway(buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt());
+        if (now.units() < 0 || now.time > 1200 * n
+            || now.energy > 32768 * n
+            || now.feed < 2 * n
+            || now.feed > 65 * n
+            || now.space > 64
+            || now.time % n != 0
+            || now.energy % n != 0
+            || now.feed % n != 0
+            || now.space % n != 0) return null;
+        return now;
     }
 
     static MachineRunway bound(int ticks, int progress, int eut, long stored, long start, int batches, int room,

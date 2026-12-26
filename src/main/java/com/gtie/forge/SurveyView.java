@@ -42,7 +42,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     private int angle = 45, layers;
     private PlatformDraft draft;
     private PlatformDraft.Quote quote;
-    private boolean planning, machines;
+    private boolean planning;
+    private final List<Pos> machines = new ArrayList<>();
     private CapacityView capacity;
     private final Deque<PlatformDraft> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private Pos pin;
@@ -68,19 +69,14 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         }
         SurveyView view = new SurveyView(page);
         view.sync = sync;
-        view.capacity = new CapacityView(process);
+        view.capacity = new CapacityView(process, view.machines);
         panel.child(
             TerminalView.label(
                 IKey.dynamic(
-                    () -> view.planning ? ""
-                        : view.capacity.open() ? I18n.format("gtie.capacity.open")
-                            : view.machineSelected() ? I18n.format("gtie.capacity.machine")
-                                : I18n.format("gtie.survey.title") + "   "
-                                    + page.width
-                                    + " x "
-                                    + page.height
-                                    + " x "
-                                    + page.depth),
+                    () -> view.planning || view.capacity.open() ? ""
+                        : view.machineSelected() ? I18n.format("gtie.capacity.machine")
+                            : I18n.format(
+                                "gtie.survey.title") + "   " + page.width + " x " + page.height + " x " + page.depth),
                 9,
                 6,
                 185,
@@ -187,26 +183,13 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     }
 
     private boolean hasMachines() {
-        return machines;
+        return !machines.isEmpty();
     }
 
     // Pick even an occluded machine without changing the cut or the camera.
     private boolean nextMachine() {
-        Pos first = null;
-        boolean after = false;
-        Pos o = page.origin;
-        for (Voxel v : visible) {
-            if (!MachineFaces.present(page.code(v.col, v.level, v.row))) continue;
-            Pos pos = new Pos(o.dimension, o.x + v.col, o.y + v.level, o.z + v.row);
-            if (first == null) first = pos;
-            if (after) {
-                pin = pos;
-                return true;
-            }
-            after = pos.equals(pin);
-        }
-        if (first == null) return false;
-        pin = first;
+        if (machines.isEmpty()) return false;
+        pin = machines.get((machines.indexOf(pin) + 1) % machines.size());
         return true;
     }
 
@@ -871,7 +854,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
 
     private void project() {
         visible.clear();
-        machines = false;
+        machines.clear();
         quote = planning ? new PlatformDraft.Quote(page, draft) : null;
         bill = planning && draft.bay != null ? new WorkshopBay.Bill(page, draft, null) : null;
         java.util.Arrays.fill(counts, 0);
@@ -899,13 +882,17 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         }
                     } else if (type != Cell.AIR) {
                         counts[category(type).ordinal()]++;
-                        machines |= MachineFaces.present(page.code(x, y, z));
                         visible.add(new Voxel(x, z, y, type));
                     }
                 }
             }
         }
         visible.sort(Comparator.comparingDouble(v -> v.distance));
+        Pos o = page.origin;
+        for (Voxel v : visible) {
+            if (MachineFaces.present(page.code(v.col, v.level, v.row)))
+                machines.add(new Pos(o.dimension, o.x + v.col, o.y + v.level, o.z + v.row));
+        }
     }
 
     private static int shade(int rgb, double factor) {

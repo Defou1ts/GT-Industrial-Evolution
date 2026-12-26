@@ -100,6 +100,54 @@ public final class LanePlanTest {
     }
 
     @Test
+    public void pairRequestHasExactlyTwoPositions() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeInt(42)
+                .writeByte(1)
+                .writeByte(3)
+                .writeByte(2);
+            assertNull(CapacitySync.decode(3, buf));
+            assertEquals(4, CapacitySync.decode(1, buf).length);
+            buf.readerIndex(0);
+            buf.writeByte(6)
+                .writeByte(7)
+                .writeByte(255);
+            assertNull(CapacitySync.decode(1, buf));
+            assertNull(CapacitySync.decode(4, buf));
+            int[] pair = CapacitySync.decode(3, buf);
+            assertEquals(7, pair.length);
+            assertEquals(42, pair[0]);
+            assertEquals(255, pair[6]);
+            buf.readerIndex(0);
+            buf.writeByte(0);
+            assertNull(CapacitySync.decode(3, buf));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    public void independentBottlenecks() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            MachineRunway.bound(28, 8, 96, 8192, 1024, 11, 64, 1)
+                .write(buf);
+            MachineRunway.bound(28, 8, 96, 8192, 1024, 11, 1, 1)
+                .write(buf);
+            MachineRunway a = MachineRunway.read(buf, 1), b = MachineRunway.read(buf, 1);
+            assertEquals(3, a.units());
+            assertEquals(1, b.units());
+            assertEquals(4, a.units() + b.units());
+            assertNull(MachineRunway.read(buf, 1));
+            buf.readerIndex(0);
+            assertNull(MachineRunway.read(buf, 4));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void proposedStructureGates() {
         assertEquals("HV", LanePlan.tier(4));
         assertEquals("EV", LanePlan.tier(5));

@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -29,11 +30,13 @@ final class CapacityView extends Widget<CapacityView> {
     private static final String[] FIELDS = { "target", "load", "sections", "utilities" };
     private final TextFieldWidget[] fields = new TextFieldWidget[4];
     private final CapacitySync sync;
-    private Pos selected;
+    private final List<Pos> machines;
+    private Pos selected, other;
     private int[] reviewed;
     private boolean limits;
 
-    CapacityView(CapacitySync sync) {
+    CapacityView(CapacitySync sync, List<Pos> machines) {
+        this.machines = machines;
         this.sync = sync;
     }
 
@@ -44,6 +47,7 @@ final class CapacityView extends Widget<CapacityView> {
     boolean show(Pos pin) {
         limits = false;
         reviewed = null;
+        other = null;
         selected = pin;
         if (values() == null || calculate()) return true;
         selected = null;
@@ -62,8 +66,21 @@ final class CapacityView extends Widget<CapacityView> {
     }
 
     private boolean calculate() {
+        return calculate(other);
+    }
+
+    private boolean nextPair() {
+        if (machines.size() < 2) return false;
+        int i = machines.indexOf(other == null ? selected : other);
+        Pos next = machines.get((i + 1) % machines.size());
+        if (next.equals(selected)) next = machines.get((i + 2) % machines.size());
+        return calculate(next);
+    }
+
+    private boolean calculate(Pos partner) {
         int[] values = values();
-        if (values == null || !sync.refresh(selected)) return false;
+        if (values == null || !sync.refresh(selected, partner)) return false;
+        other = partner;
         reviewed = values;
         return true;
     }
@@ -78,7 +95,25 @@ final class CapacityView extends Widget<CapacityView> {
                 .setEnabledIf(w -> open()));
         panel.child(
             TerminalView.label(IKey.dynamic(this::balance), 10, 196, 170, Scada.WARN)
+                .setEnabledIf(w -> open() && other == null));
+        panel.child(
+            Scada.button(
+                () -> label(other != null ? "edit" : machines.size() < 2 ? "two_needed" : "pair"),
+                () -> !sync.waiting() && values() != null && machines.size() >= 2,
+                () -> false,
+                () -> {
+                    boolean refreshed = other == null ? nextPair() : calculate(null);
+                    if (refreshed) limits = false;
+                    return refreshed;
+                })
+                .pos(8, 2)
+                .size(108, 16)
                 .setEnabledIf(w -> open()));
+        panel.child(
+            Scada.button(() -> label("partner"), () -> !sync.waiting(), () -> false, this::nextPair)
+                .pos(8, 191)
+                .size(170, 19)
+                .setEnabledIf(w -> open() && other != null && machines.size() > 2));
         String[] defaults = { "100", "100", "1", "0" };
         int[] lengths = { 5, 3, 2, 3 };
         for (int i = 0; i < fields.length; i++) {
@@ -88,7 +123,7 @@ final class CapacityView extends Widget<CapacityView> {
             panel.child(
                 fields[i].pos(104 + (i % 2) * 148, 88 + (i / 2) * 21)
                     .size(44, 18)
-                    .setEnabledIf(w -> open() && !limits));
+                    .setEnabledIf(w -> open() && !limits && other == null));
         }
         panel.child(
             Scada.button(
@@ -96,7 +131,7 @@ final class CapacityView extends Widget<CapacityView> {
                 () -> limits || !sync.waiting() && values() != null,
                 () -> false,
                 () -> {
-                    if (!limits && !calculate()) return false;
+                    if (!limits && !calculate(null)) return false;
                     limits = !limits;
                     return true;
                 })
@@ -159,12 +194,41 @@ final class CapacityView extends Widget<CapacityView> {
         line(label("future"), 149, Scada.WARN);
     }
 
+    private static String position(String name, Pos pos) {
+        return name + "    X " + pos.x + "   Y " + pos.y + "   Z " + pos.z;
+    }
+
+    private static void comparison(String key, int y, String first, String second) {
+        Scada.text(Scada.fit(label(key), 190), 6, y, Scada.MUTED);
+        Scada.alignRight(first, 244, y, Scada.TEXT);
+        Scada.alignRight(second, 292, y, Scada.TEXT);
+    }
+
+    private void compare(ProcessProfile profile, int target) {
+        MachineRunway a = profile.now, b = profile.second;
+        int total = a.units() + b.units();
+        line("→ " + item(profile.output), 4, Scada.ACTION);
+        line(position("A", selected), 19, Scada.TEXT);
+        line(position("B", other), 34, Scada.TEXT);
+        comparison("independent", 51, "A", "B");
+        comparison("power", 66, String.valueOf(a.energy), String.valueOf(b.energy));
+        comparison("material", 81, String.valueOf(a.feed), String.valueOf(b.feed));
+        comparison("space", 96, String.valueOf(a.space), String.valueOf(b.space));
+        comparison("time", 111, String.valueOf(a.time), String.valueOf(b.time));
+        pair("combined", a.units() + " + " + b.units() + " = " + total, 130, Scada.INCOMING);
+        int gap = Math.max(0, target - total);
+        pair("remaining", gap + " / " + target, 147, gap > 0 ? Scada.WARN : Scada.TEXT);
+    }
+
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
         GuiDraw.drawRect(0, 0, 298, 167, Scada.CANVAS);
-        GuiDraw.drawRect(0, limits ? 32 : 67, 298, limits ? 78 : 43, Scada.SURFACE);
-        GuiDraw.drawRect(0, 110, 298, 1, Scada.RULE);
-        if (!limits) for (int i = 0; i < fields.length; i++)
+        if (other != null) GuiDraw.drawRect(0, 48, 298, 76, Scada.SURFACE);
+        else {
+            GuiDraw.drawRect(0, limits ? 32 : 67, 298, limits ? 78 : 43, Scada.SURFACE);
+            GuiDraw.drawRect(0, 110, 298, 1, Scada.RULE);
+        }
+        if (!limits && other == null) for (int i = 0; i < fields.length; i++)
             Scada.text(label(FIELDS[i]), 6 + (i % 2) * 148, 74 + (i / 2) * 21, Scada.TEXT);
         int[] values = values();
         ProcessProfile profile = sync.result();
@@ -181,6 +245,10 @@ final class CapacityView extends Widget<CapacityView> {
             line(label("unknown"), 9, Scada.WARN);
             line(label(key), 28, Scada.TEXT);
             line(label("support"), 46, Scada.MUTED);
+            if (other != null) {
+                line(position("A", selected), 70, Scada.TEXT);
+                line(position("B", other), 89, Scada.TEXT);
+            }
             line(label("limits"), 119, Scada.MUTED);
             line(label("future"), 138, Scada.WARN);
             return;
@@ -188,6 +256,10 @@ final class CapacityView extends Widget<CapacityView> {
 
         LanePlan plan = LanePlan
             .size(profile.output.stackSize, profile.ticks, profile.eut, values[0], values[1], values[2], values[3]);
+        if (other != null) {
+            compare(profile, values[0]);
+            return;
+        }
         if (limits) {
             conditions(profile, plan);
             return;

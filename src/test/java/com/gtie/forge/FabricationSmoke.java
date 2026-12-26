@@ -34,7 +34,7 @@ final class FabricationSmoke {
     private final MTEBasicMachine[] stations = new MTEBasicMachine[4];
     private final int[] completed = new int[4];
     private int ticks;
-    private boolean overlap;
+    private boolean overlap, compared;
     private final boolean[] profiled = new boolean[2];
     private FabricationPlan original;
 
@@ -211,6 +211,64 @@ final class FabricationSmoke {
                 + " ticks, bounds, visitor, revoked");
     }
 
+    private void compare() {
+        if (compared) return;
+        for (MTEBasicMachine station : stations) if (!station.getBaseMetaTileEntity()
+            .isActive() || station.mProgresstime <= 0) return;
+        SurveyUI.Selection source = new SurveyUI.Selection(player);
+        source.first = new Pos(pos.dimension, pos.x - 1, pos.y, pos.z);
+        source.last = new Pos(pos.dimension, pos.x + 1, pos.y, pos.z + 3);
+        Survey page = Survey.begin(source.first, source.last)
+            .sample(p -> Survey.sample(player, p), 12);
+        SurveyUI.Display display = new SurveyUI.Display(player, page, source);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (int i = 0; i < 2; i++) {
+                int x = 2 * i;
+                ProcessProfile pair = ProcessProfile.inspectPair(player, display, x, 0, 0, x, 0, 3);
+                require(pair.status == ProcessProfile.Status.READY, "AR-12 pair " + pair.status);
+                buf.clear();
+                pair.write(buf);
+                require(ProcessProfile.read(buf) == null, "pair as single");
+                buf.readerIndex(0);
+                ProcessProfile decoded = ProcessProfile.read(buf, true);
+                int n = output(i).stackSize;
+                require(decoded != null && decoded.now.units() == n && decoded.second.units() == n, "local pair");
+                buf.readerIndex(0);
+                buf.setInt(buf.writerIndex() - 4, -1);
+                require(ProcessProfile.read(buf, true) == null, "bad second limit");
+            }
+        } finally {
+            buf.release();
+        }
+        require(
+            ProcessProfile.inspectPair(player, display, 0, 0, 0, 0, 0, 0).status == ProcessProfile.Status.RESCAN,
+            "duplicate machine");
+        require(
+            ProcessProfile.inspectPair(player, display, 0, 0, 0, 0, 0, 4).status == ProcessProfile.Status.RESCAN,
+            "unseen partner");
+        require(
+            ProcessProfile.inspectPair(player, display, 0, 0, 0, 2, 0, 3).status == ProcessProfile.Status.MISMATCH,
+            "unrelated product");
+        ItemStack feed = stations[2].getStackInSlot(stations[2].getInputSlot());
+        require(!feed.hasTagCompound(), "plain feed");
+        feed.setTagCompound(new net.minecraft.nbt.NBTTagCompound());
+        try {
+            require(
+                ProcessProfile.inspectPair(player, display, 0, 0, 0, 0, 0, 3).status == ProcessProfile.Status.RECIPE,
+                "tagged partner feed");
+        } finally {
+            feed.setTagCompound(null);
+        }
+        player.capabilities.allowEdit = false;
+        require(
+            ProcessProfile.inspectPair(player, display, 0, 0, 0, 0, 0, 3).status == ProcessProfile.Status.RESCAN,
+            "pair revoked");
+        player.capabilities.allowEdit = true;
+        compared = true;
+        System.out.println("GTIE PASS: AR-12 HV 2+2 plates, 8+8 wires, duplicate, bounds, mismatch, NBT, revoked");
+    }
+
     boolean tick() {
         if (++ticks < 30) return false;
         if (ticks == 30) {
@@ -220,6 +278,7 @@ final class FabricationSmoke {
         if (stations[0].mMaxProgresstime > 0 && stations[1].mMaxProgresstime > 0) overlap = true;
         profile(0);
         profile(1);
+        compare();
         boolean done = true;
         for (int i = 0; i < 4; i++) {
             MTEBasicMachine m = stations[i];
@@ -228,7 +287,7 @@ final class FabricationSmoke {
             else if (completed[i] == 0) completed[i] = ticks - 30;
         }
         if (!done) return false;
-        require(overlap && profiled[0] && profiled[1], "parallel paid lanes");
+        require(overlap && compared && profiled[0] && profiled[1], "parallel paid lanes");
         long[] eu = new long[2];
         for (int i = 0; i < 2; i++) {
             eu[i] = CHARGE - stations[i].getBaseMetaTileEntity()

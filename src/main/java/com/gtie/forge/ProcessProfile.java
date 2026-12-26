@@ -23,17 +23,19 @@ final class ProcessProfile {
         HOST,
         START,
         FEED,
-        RECIPE
+        RECIPE,
+        MISMATCH
     }
 
     final Status status;
     final boolean wire;
     final int voltage, selector, ticks, eut;
     final ItemStack input, output;
-    final MachineRunway now;
+    final MachineRunway now, second;
 
     private ProcessProfile(Status status, boolean wire, int voltage, int selector, int ticks, int eut, ItemStack input,
-        ItemStack output, MachineRunway now) {
+        ItemStack output, MachineRunway now, MachineRunway second) {
+        this.second = second;
         this.now = now;
         this.status = status;
         this.wire = wire;
@@ -46,7 +48,7 @@ final class ProcessProfile {
     }
 
     private static ProcessProfile unavailable(Status status) {
-        return new ProcessProfile(status, false, 0, 0, 0, 0, null, null, null);
+        return new ProcessProfile(status, false, 0, 0, 0, 0, null, null, null, null);
     }
 
     static ProcessProfile inspect(EntityPlayer player, SurveyUI.Display display, int x, int y, int z) {
@@ -67,6 +69,33 @@ final class ProcessProfile {
         Object tile = player.worldObj.getChunkFromChunkCoords(pos.x >> 4, pos.z >> 4).chunkTileEntityMap
             .get(new ChunkPosition(pos.x & 15, pos.y, pos.z & 15));
         return tile instanceof BaseMetaTileEntity ? sample((BaseMetaTileEntity) tile) : unavailable(Status.RESCAN);
+    }
+
+    // Both profiles come from this server tick. Never pool stock, power or output slots.
+    static ProcessProfile inspectPair(EntityPlayer player, SurveyUI.Display display, int x, int y, int z, int bx,
+        int by, int bz) {
+        if (x == bx && y == by && z == bz) return unavailable(Status.RESCAN);
+        ProcessProfile first = inspect(player, display, x, y, z);
+        if (first.status != Status.READY) return first;
+        ProcessProfile other = inspect(player, display, bx, by, bz);
+        if (other.status != Status.READY) return other;
+        if (first.wire != other.wire || first.voltage != other.voltage
+            || first.selector != other.selector
+            || first.ticks != other.ticks
+            || first.eut != other.eut
+            || !ItemStack.areItemStacksEqual(first.input, other.input)
+            || !ItemStack.areItemStacksEqual(first.output, other.output)) return unavailable(Status.MISMATCH);
+        return new ProcessProfile(
+            Status.READY,
+            first.wire,
+            first.voltage,
+            first.selector,
+            first.ticks,
+            first.eut,
+            first.input,
+            first.output,
+            first.now,
+            other.now);
     }
 
     private static ProcessProfile sample(BaseMetaTileEntity host) {
@@ -126,7 +155,8 @@ final class ProcessProfile {
             row.rate,
             row.input,
             row.output,
-            now);
+            now,
+            null);
     }
 
     void write(PacketBuffer buf) {
@@ -139,17 +169,19 @@ final class ProcessProfile {
             .writeShort(eut);
         PatternPage.writeStack(buf, input);
         PatternPage.writeStack(buf, output);
-        buf.writeInt(now.time)
-            .writeInt(now.energy)
-            .writeInt(now.feed)
-            .writeInt(now.space);
+        now.write(buf);
+        if (second != null) second.write(buf);
     }
 
     static ProcessProfile read(PacketBuffer buf) {
+        return read(buf, false);
+    }
+
+    static ProcessProfile read(PacketBuffer buf, boolean paired) {
         if (!buf.isReadable()) return null;
         int code = buf.readUnsignedByte();
         if (code > 0 && code < Status.values().length && !buf.isReadable()) return unavailable(Status.values()[code]);
-        if (code != 0 || buf.readableBytes() != 40) return null;
+        if (code != 0 || buf.readableBytes() != (paired ? 56 : 40)) return null;
         int wire = buf.readUnsignedByte(), voltage = buf.readUnsignedShort(), selector = buf.readUnsignedByte(),
             ticks = buf.readInt(), eut = buf.readUnsignedShort();
         if (wire > 1 || voltage != 128 && voltage != 512
@@ -160,19 +192,21 @@ final class ProcessProfile {
             || eut > voltage) return null;
         try {
             ItemStack input = PatternPage.readStack(buf), output = PatternPage.readStack(buf);
-            if (!BendingRecipe.plain(input) || !BendingRecipe.plain(output) || buf.readableBytes() != 16) return null;
-            MachineRunway now = new MachineRunway(buf.readInt(), buf.readInt(), buf.readInt(), buf.readInt());
-            int n = output.stackSize;
-            if (now.units() < 0 || now.time > 1200 * n
-                || now.energy > 32768 * n
-                || now.feed < 2 * n
-                || now.feed > 65 * n
-                || now.space > 64
-                || now.time % n != 0
-                || now.energy % n != 0
-                || now.feed % n != 0
-                || now.space % n != 0) return null;
-            return new ProcessProfile(Status.READY, wire == 1, voltage, selector, ticks, eut, input, output, now);
+            if (!BendingRecipe.plain(input) || !BendingRecipe.plain(output)) return null;
+            MachineRunway now = MachineRunway.read(buf, output.stackSize);
+            MachineRunway second = paired ? MachineRunway.read(buf, output.stackSize) : null;
+            if (now == null || paired && second == null || buf.isReadable()) return null;
+            return new ProcessProfile(
+                Status.READY,
+                wire == 1,
+                voltage,
+                selector,
+                ticks,
+                eut,
+                input,
+                output,
+                now,
+                second);
         } catch (IllegalArgumentException ex) {
             return null;
         }
