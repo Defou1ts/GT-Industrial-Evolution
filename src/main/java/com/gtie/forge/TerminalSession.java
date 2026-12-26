@@ -67,7 +67,7 @@ final class TerminalSession {
         return session.valid(player) ? session : null;
     }
 
-    private static boolean localOwner(EntityPlayerMP player, TerminalTile tile) {
+    static boolean inReach(EntityPlayer player, TerminalTile tile) {
         World world = player.worldObj;
         if (tile == null || tile.nodeId() == null
             || !tile.ownedBy(player.getUniqueID())
@@ -78,9 +78,13 @@ final class TerminalSession {
             || !player.isEntityAlive()
             || !player.capabilities.allowEdit) return false;
         int x = tile.xCoord, y = tile.yCoord, z = tile.zCoord;
-        return player.getDistanceSq(x + 0.5, y + 0.5, z + 0.5) <= 64
-            && NetworkTile.loadedAt(world, x, y, z, Kind.TERMINAL) == tile
+        return player.getDistanceSq(x + 0.5, y + 0.5, z + 0.5) <= 64 && world.blockExists(x, y, z)
             && world.canMineBlock(player, x, y, z);
+    }
+
+    private static boolean localOwner(EntityPlayerMP player, TerminalTile tile) {
+        return inReach(player, tile)
+            && NetworkTile.loadedAt(player.worldObj, tile.xCoord, tile.yCoord, tile.zCoord, Kind.TERMINAL) == tile;
     }
 
     /** Called only after an opening fails. Never select, activate or rebind a network here. */

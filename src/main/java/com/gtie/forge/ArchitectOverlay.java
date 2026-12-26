@@ -72,6 +72,7 @@ public final class ArchitectOverlay {
         final PlatformDraft plan;
         final String title;
         final boolean[][] known;
+        private final Survey survey;
         final int[][] tint;
         int[][][] structure;
         Cell next;
@@ -80,6 +81,7 @@ public final class ArchitectOverlay {
 
         Guide(EntityPlayer player, Survey page, PlatformDraft plan, String title) {
             this.title = title;
+            survey = page;
             this.player = player;
             world = player.worldObj;
             this.plan = plan;
@@ -134,9 +136,17 @@ public final class ArchitectOverlay {
                             missing++;
                             continue;
                         }
-                        Cell now = Survey.surface(
-                            chunk.getBlock(wx & 15, wy, wz & 15),
-                            chunk.getBlockMetadata(wx & 15, wy, wz & 15));
+                        Block block = chunk.getBlock(wx & 15, wy, wz & 15);
+                        Cell now = Survey.surface(block, chunk.getBlockMetadata(wx & 15, wy, wz & 15));
+                        if (plan.bay.control() && (block == GtieMod.terminal || block == GtieMod.dataCable)) {
+                            // Only the server may accept a newly installed endpoint. Never read client tile data.
+                            Cell checked = survey.at(wx - survey.origin.x, wy - survey.origin.y, wz - survey.origin.z);
+                            if (checked != (block == GtieMod.terminal ? Cell.TERMINAL : Cell.CABLE)) {
+                                missing++;
+                                continue;
+                            }
+                            now = checked;
+                        }
                         if (x < 0 || x == plan.width || z < 0 || z == plan.depth) {
                             if (!plan.bay.marginClear(plan, x, y, z, now)) low++;
                             continue;
@@ -169,7 +179,9 @@ public final class ArchitectOverlay {
         }
 
         String section(int number) {
-            String prefix = title.isEmpty() ? I18n.format(plan.bay.gallery() ? "gtie.plan.gallery" : "gtie.plan.bay")
+            String prefix = title.isEmpty()
+                ? I18n.format(
+                    plan.bay.control() ? "gtie.plan.post" : plan.bay.gallery() ? "gtie.plan.gallery" : "gtie.plan.bay")
                 : title;
             return prefix + "  " + number + "/" + plan.width / 3;
         }
@@ -177,7 +189,7 @@ public final class ArchitectOverlay {
         String bayHint() {
             if (missing > 0) return I18n.format("gtie.plan.refused");
             if (low + blocked > 0) return I18n.format("gtie.plan.shift");
-            if (next == null) return I18n.format("gtie.plan.ready");
+            if (next == null) return I18n.format(plan.bay.control() ? "gtie.plan.inspect" : "gtie.plan.ready");
             Pos c = plan.corner;
             return I18n.format("gtie.plan." + WorkshopBay.key(next)) + "  "
                 + (c.x + nx)
@@ -327,8 +339,9 @@ public final class ArchitectOverlay {
             GL11.glTranslated(
                 index * 3 + 1.5,
                 4.23,
-                guide.plan.bay.gallery() ? Gallery.rail(guide.plan) * .5 + .5
-                    : guide.plan.bay.option(WorkshopBay.FACE) ? guide.plan.depth - .5 : .5);
+                guide.plan.bay.control() ? ControlWalk.panelZ(guide.plan) + .5
+                    : guide.plan.bay.gallery() ? Gallery.rail(guide.plan) * .5 + .5
+                        : guide.plan.bay.option(WorkshopBay.FACE) ? guide.plan.depth - .5 : .5);
             GL11.glRotatef(-RenderManager.instance.playerViewY, 0, 1, 0);
             GL11.glRotatef(RenderManager.instance.playerViewX, 1, 0, 0);
             GL11.glScaled(-scale, -scale, scale);

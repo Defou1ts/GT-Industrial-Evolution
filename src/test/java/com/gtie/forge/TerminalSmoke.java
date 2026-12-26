@@ -45,6 +45,11 @@ final class TerminalSmoke {
         require(tile != null && tile.connected(), "connected terminal");
         session = TerminalSession.open(owner, tile);
         require(session != null && TerminalSession.open(stranger, tile) == null, "owner only");
+        Pos location = new Pos(owner.dimension, tile.xCoord, tile.yCoord, tile.zCoord);
+        require(
+            Survey.inspect(owner, location) == Survey.Cell.TERMINAL
+                && Survey.inspect(stranger, location) == Survey.Cell.PRIVATE,
+            "Architect terminal permissions");
         TerminalUI factory = TerminalUI.INSTANCE;
         require(!factory.canInteractWith(owner, factory.readGuiData(owner, null)), "forged opening");
         TerminalUI.Opening opening = new TerminalUI.Opening(owner, session);
@@ -62,6 +67,7 @@ final class TerminalSmoke {
         require(page(owner, null) == null, "non-current container");
         owner.openContainer = container;
         require(page(stranger, null) == null, "foreign viewer");
+        System.out.println("GTIE PASS: AR-17 owned MK I, private to visitor, no foreign telemetry");
     }
 
     boolean acceptsOwner() {

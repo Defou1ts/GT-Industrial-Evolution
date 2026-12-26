@@ -29,16 +29,27 @@ final class WorkshopBay {
         return width >= 3 && width <= 15 && width % 3 == 0 && depth >= 2 && depth <= 6 && y >= 0 && y <= 252;
     }
 
+    static int version(int style) {
+        if (style >= ControlWalk.FIRST) return 5;
+        return style >= Gallery.FIRST ? 4 : 3;
+    }
+
     boolean gallery() {
-        return style >= Gallery.FIRST;
+        return version(style) == 4;
+    }
+
+    boolean control() {
+        return version(style) == 5;
     }
 
     boolean marginClear(PlatformDraft plan, int x, int y, int z, Cell actual) {
+        if (control()) return ControlWalk.margin(plan, x, y, z, actual);
         if (!margin(actual, y)) return false;
         return !gallery() || y != 0 || actual != Cell.AIR || !Gallery.needsSupport(plan, x, z);
     }
 
     Cell target(PlatformDraft plan, int x, int y, int z) {
+        if (control()) return ControlWalk.target(plan, x, y, z);
         if (gallery()) return Gallery.target(plan, x, y, z);
         if (y == 0) return plan.finish.cell;
         boolean facade = z == (option(FACE) ? plan.depth - 1 : 0);
@@ -70,6 +81,10 @@ final class WorkshopBay {
 
     static String key(Cell material) {
         switch (material) {
+            case TERMINAL:
+                return "terminal";
+            case HEDGE:
+                return "hedge";
             case STEPS_EAST:
                 return "east";
             case STEPS_WEST:
@@ -97,6 +112,10 @@ final class WorkshopBay {
 
     static int color(Cell type) {
         switch (type) {
+            case TERMINAL:
+                return 0x50e5c4;
+            case HEDGE:
+                return 0x78d351;
             case STEPS_EAST:
             case STEPS_WEST:
                 return 0x52ead2;
@@ -135,7 +154,7 @@ final class WorkshopBay {
         String reason;
 
         private void report(PlatformDraft plan, int x, int y, int z, String issue) {
-            if (!plan.bay.gallery() || problem != null) return;
+            if ((!plan.bay.gallery() && !plan.bay.control()) || problem != null) return;
             Pos c = plan.corner;
             problem = new Pos(c.dimension, c.x + x, c.y + y, c.z + z);
             reason = issue;
@@ -183,8 +202,8 @@ final class WorkshopBay {
                         if (required == Cell.AIR) {
                             if (actual != Cell.AIR) {
                                 aisle++;
-                                if (plan.bay.gallery())
-                                    report(plan, x, y, z, z > Gallery.rail(plan) ? "duct" : "clearance");
+                                boolean duct = plan.bay.gallery() && z > Gallery.rail(plan);
+                                report(plan, x, y, z, duct ? "duct" : "clearance");
                             }
                         } else if (actual == Cell.AIR) {
                             needs[required.ordinal()]++;
@@ -192,7 +211,13 @@ final class WorkshopBay {
                         } else if (actual == required) done++;
                         else {
                             blocked++;
-                            report(plan, x, y, z, Gallery.stair(required) ? key(required) : "obstacle");
+                            boolean distant = required == Cell.TERMINAL && actual == Cell.NETWORK;
+                            report(
+                                plan,
+                                x,
+                                y,
+                                z,
+                                distant ? "closer" : Gallery.stair(required) ? key(required) : "obstacle");
                         }
                     }
                 }

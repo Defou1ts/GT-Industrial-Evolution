@@ -39,7 +39,10 @@ final class Survey {
         YELLOW,
         CYAN,
         STEPS_EAST,
-        STEPS_WEST
+        STEPS_WEST,
+        HEDGE,
+        TERMINAL,
+        CABLE
     }
 
     private static final Cell[] TYPES = Cell.values();
@@ -135,6 +138,8 @@ final class Survey {
     // Only the plain decorative variants qualify. Never substitute a functional casing.
     static Cell surface(Block block, int meta) {
         if (block == Blocks.air) return Cell.AIR;
+        // Oak only. Bit 4 prevents decay, bit 8 is a transient leaf update.
+        if (block == Blocks.leaves && (meta == 4 || meta == 12)) return Cell.HEDGE;
         // Upright cobblestone stairs only. Bit 2 means upside down.
         if (block == Blocks.stone_stairs && (meta == 0 || meta == 1))
             return meta == 0 ? Cell.STEPS_EAST : Cell.STEPS_WEST;
@@ -175,8 +180,16 @@ final class Survey {
             || tile.xCoord != pos.x
             || tile.yCoord != pos.y
             || tile.zCoord != pos.z) return Cell.UNSUPPORTED.ordinal();
-        if (tile instanceof NetworkTile)
-            return ((NetworkTile) tile).ownedBy(player.getUniqueID()) ? Cell.NETWORK.ordinal() : Cell.PRIVATE.ordinal();
+        if (tile instanceof NetworkTile) {
+            NetworkTile node = (NetworkTile) tile;
+            if (!node.ownedBy(player.getUniqueID())) return Cell.PRIVATE.ordinal();
+            if (node.nodeId() == null) return Cell.UNSUPPORTED.ordinal();
+            if (tile instanceof DataCableTile && block == GtieMod.dataCable) return Cell.CABLE.ordinal();
+            if (!(tile instanceof TerminalTile) || block != GtieMod.terminal) return Cell.UNSUPPORTED.ordinal();
+            // Recognize local hardware only. Actual readings always require a fresh TerminalSession.
+            return TerminalSession.inReach(player, (TerminalTile) tile) ? Cell.TERMINAL.ordinal()
+                : Cell.NETWORK.ordinal();
+        }
         if (!(tile instanceof BaseMetaTileEntity)) return Cell.UNSUPPORTED.ordinal();
         BaseMetaTileEntity gt = (BaseMetaTileEntity) tile;
         if (!player.getUniqueID()

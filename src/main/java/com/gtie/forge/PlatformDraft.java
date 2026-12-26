@@ -65,7 +65,8 @@ final class PlatformDraft {
     PlatformDraft withStyle(int style) {
         if (corner == null) return null;
         if (style != 0 && !(style >= 1 && style <= 16 && WorkshopBay.valid(width, depth, corner.y))
-            && !Gallery.valid(style, width, depth, corner.y)) return null;
+            && !Gallery.valid(style, width, depth, corner.y)
+            && !ControlWalk.valid(style, width, depth, corner.y)) return null;
         return new PlatformDraft(corner, width, depth, finish, style == 0 ? null : new WorkshopBay(style));
     }
 
@@ -107,8 +108,8 @@ final class PlatformDraft {
 
     int[] encode() {
         if (this == EMPTY) return new int[0];
-        if (bay != null) return new int[] { bay.gallery() ? 4 : 3, corner.dimension, corner.x, corner.y, corner.z,
-            width, depth, finish.code, bay.style };
+        if (bay != null) return new int[] { WorkshopBay.version(bay.style), corner.dimension, corner.x, corner.y,
+            corner.z, width, depth, finish.code, bay.style };
         if (finish == Finish.COBBLE)
             return new int[] { 1, corner.dimension, corner.x, corner.y, corner.z, width, depth };
         return new int[] { 2, corner.dimension, corner.x, corner.y, corner.z, width, depth, finish.code };
@@ -116,10 +117,10 @@ final class PlatformDraft {
 
     static PlatformDraft decode(int[] raw) {
         Finish material = Finish.COBBLE;
-        boolean workshop = raw.length == 9 && (raw[0] == 3 || raw[0] == 4);
+        boolean workshop = raw.length == 9 && raw[0] >= 3 && raw[0] <= 5;
         if (workshop) {
             material = Finish.byCode(raw[7]);
-            if (material == null || raw[8] == 0 || (raw[0] == 4) != (raw[8] >= Gallery.FIRST)) return null;
+            if (material == null || raw[8] == 0 || raw[0] != WorkshopBay.version(raw[8])) return null;
         } else if (raw.length == 8 && raw[0] == 2) {
             material = Finish.byCode(raw[7]);
             if (material == null || material == Finish.COBBLE) return null;
@@ -140,8 +141,8 @@ final class PlatformDraft {
     static PlatformDraft readPlan(PacketBuffer in) {
         if (in.readableBytes() < 28) return null;
         int version = in.readInt();
-        if (version < 1 || version > 4) return null;
-        int length = version == 4 ? 9 : 6 + version;
+        if (version < 1 || version > 5) return null;
+        int length = version >= 4 ? 9 : 6 + version;
         if (in.readableBytes() < 4 * (length - 1)) return null;
         int[] raw = new int[length];
         raw[0] = version;

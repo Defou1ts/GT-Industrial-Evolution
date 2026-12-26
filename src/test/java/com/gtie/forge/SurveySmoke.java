@@ -152,6 +152,13 @@ final class SurveySmoke {
             "open aisle or move bay");
         System.out.println("GTIE PASS: AR-15 real panel conflict, foreign faces private, flip or move clear");
         GallerySmoke.exercise(world, owner, other, host, deck);
+        require(
+            Survey.surface(net.minecraft.init.Blocks.leaves, 4) == Cell.HEDGE
+                && Survey.surface(net.minecraft.init.Blocks.leaves, 12) == Cell.HEDGE
+                && Survey.surface(net.minecraft.init.Blocks.leaves, 0) == Cell.BLOCK
+                && Survey.surface(net.minecraft.init.Blocks.leaves, 5) == Cell.BLOCK,
+            "permanent oak only");
+        System.out.println("GTIE PASS: AR-17 persistent oak, no natural foliage credit");
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out
             .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");
