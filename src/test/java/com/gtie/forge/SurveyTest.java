@@ -17,9 +17,24 @@ public final class SurveyTest {
     @Test
     public void rejectBeforeReadingWorld() {
         Pos a = new Pos(0, 0, 0, 0);
-        for (Pos b : new Pos[] { new Pos(1, 0, 0, 0), new Pos(0, 16, 0, 0), new Pos(0, 15, 4, 15), new Pos(0, 0, -1, 0),
-            new Pos(0, Integer.MAX_VALUE, 0, Integer.MIN_VALUE) }) assertNull(Survey.capture(a, b, null));
+        for (Pos b : new Pos[] { new Pos(1, 0, 0, 0), new Pos(0, 32, 0, 0), new Pos(0, 31, 8, 31), new Pos(0, 0, 16, 0),
+            new Pos(0, 0, -1, 0), new Pos(0, Integer.MAX_VALUE, 0, Integer.MIN_VALUE) })
+            assertNull(Survey.capture(a, b, null));
         assertNull(Survey.capture(new Pos(0, Integer.MIN_VALUE, 0, 0), new Pos(0, Integer.MAX_VALUE, 0, 0), null));
+    }
+
+    @Test
+    public void shopFloorNeverExposesPartialAir() {
+        Survey.Scan scan = Survey.begin(new Pos(0, 15, 8, 15), new Pos(0, -16, 1, -16));
+        for (int tick = 1; tick < 32; tick++) {
+            assertNull(scan.advance(pos -> Cell.PRIVATE, 256));
+            assertEquals(8192 - 256 * tick, scan.remaining());
+        }
+        Survey page = scan.advance(pos -> Cell.UNKNOWN, 256);
+        assertEquals(Cell.PRIVATE, page.at(31, 7, 23));
+        assertEquals(Cell.UNKNOWN, page.at(31, 7, 31));
+        assertNull(PlatformDraft.local(page, 0, 0, 0, 17, 1));
+        assertEquals(16, PlatformDraft.local(page, 16, 0, 16, 16, 16).width);
     }
 
     @Test

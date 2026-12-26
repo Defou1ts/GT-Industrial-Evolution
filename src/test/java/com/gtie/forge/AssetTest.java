@@ -103,6 +103,7 @@ public final class AssetTest {
                     message.trim()
                         .isEmpty());
                 int arguments = 0;
+                if (key.equals("gtie.plan.hud")) arguments = 5;
                 if (key.equals("gtie.terminal.page") || key.equals("gtie.tool.selected")
                     || key.equals("gtie.stock.scope")
                     || key.equals("gtie.bath.title")
@@ -260,6 +261,7 @@ public final class AssetTest {
                     || key.equals("gtie.tool.sensor_cable")
                     || key.equals("gtie.harvest.controller")
                     || key.equals("gtie.harvest.recipe")
+                    || key.equals("gtie.survey.scanning")
                     || key.equals("gtie.harvest.charge")) arguments = 1;
                 if (key.equals("gtie.apiary.reserve") || key.equals("gtie.diagnostic.active")
                     || key.equals("gtie.diagnostic.idle")

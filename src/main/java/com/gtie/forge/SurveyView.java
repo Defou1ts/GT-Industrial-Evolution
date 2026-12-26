@@ -1,7 +1,9 @@
 package com.gtie.forge;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 
@@ -11,12 +13,15 @@ import net.minecraft.client.resources.I18n;
 import org.lwjgl.opengl.GL11;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.drawable.Rectangle;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
 import com.cleanroommc.modularui.theme.WidgetThemeEntry;
 import com.cleanroommc.modularui.widget.Widget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.Survey.Cell;
 
 import cpw.mods.fml.relauncher.Side;
@@ -24,9 +29,9 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 /** Orthographic projection of the received page. All camera and section controls are local. */
 @SideOnly(Side.CLIENT)
-final class SurveyView extends Widget<SurveyView> {
+final class SurveyView extends Widget<SurveyView> implements Interactable {
 
-    private static final int INK = 0xff192936, TEXT = 0xffd5e6eb, CYAN = 0xff71e7ef;
+    private static final int INK = Scada.TEXT, TEXT = 0xffd5e6eb, CYAN = 0xff71e7ef;
     private static final double TILT = 0.5, UP = Math.sqrt(1 - TILT * TILT);
     private static final Cell[] LEGEND = { Cell.ACTIVE, Cell.IDLE, Cell.NETWORK, Cell.BLOCK, Cell.UNSUPPORTED,
         Cell.PRIVATE, Cell.UNKNOWN };
@@ -38,6 +43,13 @@ final class SurveyView extends Widget<SurveyView> {
     private PlatformDraft draft;
     private PlatformDraft.Quote quote;
     private boolean planning;
+    private final Deque<PlatformDraft> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+    private Pos pin;
+    private PlatformSync sync;
+    private boolean comparing, library;
+    private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
+        .setPattern(java.util.regex.Pattern.compile("[\\p{L}\\p{Nd} _-]*"));
+    private PlatformGrade lower, upper;
 
     private SurveyView(Survey page) {
         this.page = page;
@@ -46,17 +58,20 @@ final class SurveyView extends Widget<SurveyView> {
     }
 
     static void populate(ModularPanel panel, Survey page, PlatformSync sync) {
+        panel.background(new Rectangle().color(Scada.CANVAS));
         panel.child(ButtonWidget.panelCloseButton());
         if (page == null) {
             panel.child(TerminalView.label(IKey.lang("gtie.survey.failed"), 8, 8, 278, INK));
             return;
         }
         SurveyView view = new SurveyView(page);
+        view.sync = sync;
         panel.child(
             TerminalView.label(
                 IKey.dynamic(
-                    () -> I18n.format(
-                        "gtie.survey.title") + "   " + page.width + " x " + page.height + " x " + page.depth),
+                    () -> view.planning ? "Architect"
+                        : I18n.format(
+                            "gtie.survey.title") + "   " + page.width + " x " + page.height + " x " + page.depth),
                 9,
                 6,
                 185,
@@ -73,7 +88,7 @@ final class SurveyView extends Widget<SurveyView> {
                 .size(104, 167));
         panel.child(
             view.pos(6, 20)
-                .size(192, 149));
+                .size(192, 125));
         panel.child(TerminalView.label(IKey.dynamic(view::coordinates), 11, 172, 184, TEXT));
         panel.child(
             TerminalView.label(IKey.lang("gtie.survey.visible"), 205, 26, 93, CYAN)
@@ -110,7 +125,11 @@ final class SurveyView extends Widget<SurveyView> {
                     92,
                     CYAN)
                 .setEnabledIf(w -> !view.planning));
+        panel.child(
+            TerminalView.label(IKey.dynamic(view::selection), 11, 151, 183, Scada.ACTION)
+                .setEnabledIf(w -> !view.planning));
         view.editor(panel, sync);
+        view.versions(panel);
         panel.child(view.control(8, "<", -15, 0));
         panel.child(
             TerminalView
@@ -128,17 +147,142 @@ final class SurveyView extends Widget<SurveyView> {
     }
 
     private String coordinates() {
-        com.gtie.domain.IndustrialNetwork.Pos pos = planning ? draft.corner : page.origin;
+        Pos pos = planning ? draft.corner : pin == null ? page.origin : pin;
         return (planning ? "+ " : "") + "X " + pos.x + "   Y " + pos.y + "   Z " + pos.z;
+    }
+
+    private String selection() {
+        if (pin == null) return I18n.format("gtie.plan.pin");
+        Cell type = page.at(pin.x - page.origin.x, pin.y - page.origin.y, pin.z - page.origin.z);
+        return I18n.format("gtie.plan.pinned") + " "
+            + I18n.format(
+                "gtie.survey." + category(type).name()
+                    .toLowerCase(Locale.ROOT));
+    }
+
+    private static Cell category(Cell type) {
+        return type == Cell.PAVING || type == Cell.EARTH ? Cell.BLOCK : type;
+    }
+
+    @Override
+    public Result onMousePressed(int button) {
+        if (planning || button != 0) return Result.IGNORE;
+        double mx = getContext().getAbsMouseX() - getArea().x;
+        double my = getContext().getAbsMouseY() - getArea().y;
+        for (int i = visible.size() - 1; i >= 0; i--) {
+            Voxel v = visible.get(i);
+            if (Math.hypot(mx - v.x, my - v.y) > Math.max(2, unit * .68)) continue;
+            Pos selected = new Pos(
+                page.origin.dimension,
+                page.origin.x + v.col,
+                page.origin.y + v.level,
+                page.origin.z + v.row);
+            pin = selected.equals(pin) ? null : selected;
+            comparing = false;
+            return Result.SUCCESS;
+        }
+        pin = null;
+        comparing = false;
+        return Result.SUCCESS;
+    }
+
+    private boolean move(PlatformDraft value, Deque<PlatformDraft> history) {
+        if (value == null || draft.same(value)) return false;
+        if (history.size() == 32) history.removeLast();
+        history.push(draft);
+        draft = value;
+        comparing = false;
+        layers = page.height;
+        project();
+        return true;
+    }
+
+    private boolean edit(PlatformDraft value) {
+        if (!move(value, undo)) return false;
+        redo.clear();
+        return true;
+    }
+
+    private void versions(ModularPanel panel) {
+        panel.child(
+            Scada.button(
+                () -> I18n.format(library ? "gtie.plan.model" : "gtie.plan.versions"),
+                () -> sync.book() != null,
+                () -> false,
+                () -> {
+                    library = !library;
+                    comparing = false;
+                    return true;
+                })
+                .pos(59, 2)
+                .size(57, 16)
+                .setEnabledIf(w -> planning));
+        panel.child(
+            TerminalView.label(IKey.lang("gtie.plan.name"), 11, 29, 57, Scada.TEXT)
+                .setEnabledIf(w -> library));
+        panel.child(
+            name.pos(71, 24)
+                .size(122, 18)
+                .setEnabledIf(w -> library));
+        for (int i = 0; i < PlatformBook.SIZE; i++) {
+            int slot = i, row = 47 + 22 * i;
+            panel.child(Scada.button(() -> {
+                PlatformBook book = sync.book();
+                String title = book == null || book.name(slot) == null ? "—" : book.name(slot);
+                return (slot + 1) + "  " + Scada.fit(title, 89);
+            },
+                () -> sync.book() != null && sync.book()
+                    .plan(slot) != null
+                    && sync.book()
+                        .plan(slot)
+                        .fits(page),
+                () -> false,
+                () -> {
+                    edit(
+                        sync.book()
+                            .plan(slot));
+                    library = false;
+                    return true;
+                })
+                .pos(11, row)
+                .size(110, 19)
+                .setEnabledIf(w -> library));
+            panel.child(
+                Scada.button(
+                    () -> I18n.format(
+                        sync.book() != null && sync.book()
+                            .plan(slot) != null ? "gtie.plan.replace" : "gtie.plan.copy"),
+                    () -> library && !locked()
+                        && "saved".equals(sync.label(draft))
+                        && PlatformBook.valid(name.getText()),
+                    () -> false,
+                    () -> sync.store(draft, slot, name.getText()))
+                    .pos(124, row)
+                    .size(69, 19)
+                    .setEnabledIf(w -> library));
+        }
+        panel.child(
+            TerminalView.label(IKey.lang("gtie.plan.recall"), 11, 116, 183, Scada.ACTION)
+                .setEnabledIf(w -> library));
+        panel.child(
+            TerminalView.label(IKey.lang("gtie.plan.copy_hint"), 11, 130, 183, Scada.MUTED)
+                .setEnabledIf(w -> library));
+    }
+
+    private boolean locked() {
+        return pin != null && pin.x >= draft.corner.x
+            && pin.x < draft.corner.x + draft.width
+            && pin.z >= draft.corner.z
+            && pin.z < draft.corner.z + draft.depth;
     }
 
     private void editor(ModularPanel panel, PlatformSync sync) {
         panel.child(
-            new ButtonWidget<>().pos(199, 2)
-                .size(86, 16)
-                .overlay(IKey.dynamic(() -> "§0" + I18n.format(planning ? "gtie.plan.back" : "gtie.plan.edit")))
-                .onMousePressed(button -> {
-                    if (button != 0) return false;
+            Scada.button(
+                () -> I18n.format(planning ? "gtie.plan.back" : "gtie.plan.edit"),
+                () -> true,
+                () -> !planning,
+                () -> {
                     if (draft == null) {
                         PlatformDraft saved = sync.saved();
                         if (saved == null && !"refused".equals(sync.label(PlatformDraft.EMPTY))) return false;
@@ -146,10 +290,65 @@ final class SurveyView extends Widget<SurveyView> {
                             : PlatformDraft.local(page, 0, 0, 0, Math.min(2, page.width), Math.min(2, page.depth));
                     }
                     planning = !planning;
+                    library = false;
+                    comparing = false;
                     layers = page.height;
                     project();
                     return true;
-                }));
+                })
+                .pos(199, 2)
+                .size(86, 16));
+        panel.child(
+            Scada.button(
+                () -> I18n.format(
+                    comparing ? "gtie.plan.model"
+                        : draft != null && !draft.canGrade(page) ? "gtie.plan.smaller" : "gtie.plan.grade"),
+                () -> planning && (comparing || draft.canGrade(page) && sync.saved() != null),
+                () -> false,
+                () -> {
+                    if (comparing) {
+                        comparing = false;
+                        return true;
+                    }
+                    if (!sync.compare(draft)) return false;
+                    library = false;
+                    comparing = true;
+                    lower = upper = null;
+                    return true;
+                })
+                .pos(119, 2)
+                .size(77, 16)
+                .setEnabledIf(w -> planning));
+        panel.child(
+            Scada
+                .button(
+                    () -> I18n.format("gtie.plan.undo"),
+                    () -> !undo.isEmpty(),
+                    () -> false,
+                    () -> move(undo.pop(), redo))
+                .pos(9, 148)
+                .size(52, 18)
+                .setEnabledIf(w -> planning));
+        panel.child(
+            Scada
+                .button(
+                    () -> I18n.format("gtie.plan.redo"),
+                    () -> !redo.isEmpty(),
+                    () -> false,
+                    () -> move(redo.pop(), undo))
+                .pos(64, 148)
+                .size(52, 18)
+                .setEnabledIf(w -> planning));
+        panel.child(
+            Scada
+                .button(
+                    () -> I18n.format("gtie.plan.world"),
+                    () -> planning && !locked() && "saved".equals(sync.label(draft)),
+                    () -> true,
+                    () -> sync.project(draft))
+                .pos(119, 148)
+                .size(77, 18)
+                .setEnabledIf(w -> planning));
         String[] axes = { "X", "Y", "Z", "X ×", "Z ×" };
         for (int index = 0; index < 5; index++) {
             final int field = index;
@@ -183,15 +382,19 @@ final class SurveyView extends Widget<SurveyView> {
                             colors[i])
                         .setEnabledIf(w -> planning));
         }
-        IKey caption = IKey
-            .dynamic(() -> "§0" + I18n.format("gtie.plan." + sync.label(draft == null ? PlatformDraft.EMPTY : draft)));
         panel.child(
-            new ButtonWidget<>().pos(204, 162)
+            Scada
+                .button(
+                    () -> I18n.format(
+                        "gtie.plan." + (draft != null && locked() ? "locked"
+                            : sync.label(draft == null ? PlatformDraft.EMPTY : draft))),
+                    () -> planning && !locked()
+                        && ("save".equals(sync.label(draft)) || "replace".equals(sync.label(draft))),
+                    () -> true,
+                    () -> sync.request(draft))
+                .pos(204, 162)
                 .size(94, 19)
-                .overlay(new Rectangle().color(0xff97e6e9), caption)
-                .hoverOverlay(new Rectangle().color(0xffdcffff), caption)
-                .setEnabledIf(w -> planning)
-                .onMousePressed(button -> button == 0 && sync.request(draft)));
+                .setEnabledIf(w -> planning));
     }
 
     private String quantity(int row) {
@@ -216,19 +419,16 @@ final class SurveyView extends Widget<SurveyView> {
                 int[] values = dimensions();
                 values[field] += delta;
                 PlatformDraft moved = PlatformDraft.local(page, values[0], values[1], values[2], values[3], values[4]);
-                if (moved != null) {
-                    draft = moved;
-                    layers = page.height;
-                    project();
-                }
+                edit(moved);
                 return true;
             });
     }
 
     private ButtonWidget<?> control(int x, String key, int turn, int delta) {
-        return new ButtonWidget<>().pos(x, 191)
+        return new ButtonWidget<>().background(new Rectangle().color(Scada.RULE))
+            .pos(x, 191)
             .size(25, 19)
-            .overlay(IKey.str("§0" + key))
+            .overlay(IKey.str(key))
             .onMousePressed(button -> {
                 if (button != 0) return false;
                 angle = (angle + turn + 360) % 360;
@@ -259,16 +459,20 @@ final class SurveyView extends Widget<SurveyView> {
 
     private final class Voxel {
 
+        final int col, row, level;
         final Cell type;
         final double x, y, distance;
 
         Voxel(int col, int row, int level, Cell type) {
+            this.col = col;
+            this.row = row;
+            this.level = level;
             this.type = type;
             double dx = col - (page.width - 1) * .5, dz = row - (page.depth - 1) * .5,
                 dy = level - (page.height - 1) * .5;
             double away = dx * sin + dz * cos;
             x = 96 + unit * (dx * cos - dz * sin);
-            y = 74 + unit * (away * TILT - dy * UP);
+            y = 62 + unit * (away * TILT - dy * UP);
             distance = away * UP + dy * TILT;
         }
 
@@ -289,13 +493,13 @@ final class SurveyView extends Widget<SurveyView> {
         sin = Math.sin(Math.toRadians(angle));
         cos = Math.cos(Math.toRadians(angle));
         double span = Math.hypot(page.width, page.depth);
-        unit = Math.min(36, Math.min(180 / span, 136 / (span * TILT + page.height * UP)));
+        unit = Math.min(36, Math.min(180 / span, 112 / (span * TILT + page.height * UP)));
         for (int y = 0; y < layers; y++) {
             for (int z = 0; z < page.depth; z++) {
                 for (int x = 0; x < page.width; x++) {
                     Cell type = page.at(x, y, z);
                     if (type != Cell.AIR) {
-                        counts[(type == Cell.PAVING ? Cell.BLOCK : type).ordinal()]++;
+                        counts[category(type).ordinal()]++;
                         visible.add(new Voxel(x, z, y, type));
                     }
                 }
@@ -349,8 +553,40 @@ final class SurveyView extends Widget<SurveyView> {
         }
     }
 
+    private void comparison() {
+        if (!sync.graded(draft)) {
+            Scada.text(I18n.format("gtie.plan." + sync.label(draft)), 8, 12, Scada.WARN);
+            return;
+        }
+        if (lower == null) {
+            lower = new PlatformGrade(page, draft, draft.corner.y, pin);
+            upper = new PlatformGrade(page, draft, draft.corner.y + 1, pin);
+        }
+        Scada.text(I18n.format("gtie.plan.terrain"), 6, 5, Scada.ACTION);
+        Scada.text("Y " + draft.corner.y, 98, 22, Scada.TEXT);
+        Scada.text("Y " + (draft.corner.y + 1), 147, 22, Scada.TEXT);
+        String[] labels = { "cut", "fill", "blocked", "unknown" };
+        for (int i = 0; i < 4; i++) Scada.text(I18n.format("gtie.plan." + labels[i]), 6, 38 + i * 15, Scada.TEXT);
+        numbers(lower, 98);
+        numbers(upper, 147);
+        Scada.text(I18n.format("gtie.plan.gross"), 6, 101, Scada.MUTED);
+        Scada.text(I18n.format("gtie.plan.clear"), 6, 114, Scada.MUTED);
+    }
+
+    private static void numbers(PlatformGrade grade, int x) {
+        Scada.text(grade.complete() ? String.valueOf(grade.cut) : "—", x, 38, Scada.TEXT);
+        Scada.text(grade.complete() ? String.valueOf(grade.fill) : "—", x, 53, Scada.TEXT);
+        Scada.text(String.valueOf(grade.blocked), x, 68, grade.blocked > 0 ? Scada.BLOCKED : Scada.GOOD);
+        Scada.text(String.valueOf(grade.unknown), x, 83, grade.unknown > 0 ? Scada.WARN : Scada.GOOD);
+    }
+
     @Override
     public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        if (library) return;
+        if (planning && comparing) {
+            comparison();
+            return;
+        }
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT);
         try {
             GL11.glDisable(GL11.GL_TEXTURE_2D);
@@ -366,7 +602,7 @@ final class SurveyView extends Widget<SurveyView> {
                         mesh,
                         (x + z) % 2 == 0 ? 0x284754 : 0x203d4b,
                         96 + unit * (dx * cos - dz * sin),
-                        74 + unit * ((dx * sin + dz * cos) * TILT + page.height * .5 * UP),
+                        62 + unit * ((dx * sin + dz * cos) * TILT + page.height * .5 * UP),
                         r * cos,
                         r * sin * TILT,
                         -r * sin,
@@ -377,6 +613,14 @@ final class SurveyView extends Widget<SurveyView> {
             overlay(mesh);
             // Keep running machine markers visible even behind walls.
             for (Voxel v : visible) {
+                if (pin != null && v.col == pin.x - page.origin.x
+                    && v.row == pin.z - page.origin.z
+                    && v.level == pin.y - page.origin.y) {
+                    double extent = Math.max(3, unit * .38);
+                    face(mesh, 0xffda62, v.x, v.y, extent, 0, 0, extent);
+                    face(mesh, 0x21363c, v.x, v.y, extent * .55, 0, 0, extent * .55);
+                    continue;
+                }
                 if (v.type != Cell.ACTIVE) continue;
                 double r = Math.max(1.5, unit * .12);
                 face(mesh, 0x11252a, v.x, v.y, r + .75, 0, 0, r + .75);

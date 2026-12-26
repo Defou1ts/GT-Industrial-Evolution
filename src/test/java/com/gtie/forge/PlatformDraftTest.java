@@ -8,11 +8,14 @@ import static org.junit.Assert.assertTrue;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
 
 import org.junit.Test;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.Survey.Cell;
+
+import io.netty.buffer.Unpooled;
 
 public final class PlatformDraftTest {
 
@@ -48,7 +51,7 @@ public final class PlatformDraftTest {
         PlatformDraft.Quote high = new PlatformDraft.Quote(page, PlatformDraft.local(page, 0, 3, 0, 6, 1));
         assertEquals(6, high.unknown);
         assertEquals(0, high.conflict);
-        assertFalse(draft.unchanged(page, Survey.capture(min, max, p -> Cell.AIR)));
+        assertFalse(draft.unchanged(page, p -> Cell.AIR, false));
         assertNull(PlatformDraft.local(page, 0, 0, 0, Integer.MAX_VALUE, 1));
         assertNull(PlatformDraft.local(page, -1, 0, 0, 2, 1));
     }
@@ -74,6 +77,79 @@ public final class PlatformDraftTest {
             42,
             data.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
                 .getInteger("other"));
+    }
+
+    @Test
+    public void compareGroundWithoutReusingCutMaterial() {
+        int[] heights = { 62, 63, 64, 63, 65, 62, 64, 63, 63 };
+        Pos a = new Pos(0, 0, 61, 0), b = new Pos(0, 2, 66, 2);
+        Survey land = Survey.capture(a, b, pos -> pos.y <= heights[pos.z * 3 + pos.x] ? Cell.EARTH : Cell.AIR);
+        PlatformDraft area = PlatformDraft.local(land, 0, 2, 0, 3, 3);
+        PlatformGrade low = new PlatformGrade(land, area, 63, null), high = new PlatformGrade(land, area, 64, null);
+        assertTrue(low.complete() && high.complete());
+        assertEquals(4, low.cut);
+        assertEquals(2, low.fill);
+        assertEquals(1, high.cut);
+        assertEquals(8, high.fill);
+        for (int y = 63; y <= 64; y++) {
+            PlatformGrade pinned = new PlatformGrade(land, area, y, new Pos(0, 1, 65, 1));
+            assertEquals(1, pinned.blocked);
+            assertFalse(pinned.complete());
+        }
+        for (Cell cell : new Cell[] { Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.PRIVATE, Cell.ACTIVE, Cell.BLOCK,
+            Cell.AIR }) {
+            java.util.function.Function<Pos, Cell> changed = pos -> pos.x == 1 && pos.y == 61 && pos.z == 1 ? cell
+                : land.at(pos.x, pos.y - 61, pos.z);
+            PlatformGrade grade = new PlatformGrade(Survey.capture(a, b, changed), area, 63, null);
+            assertFalse(grade.complete());
+            assertEquals(1, grade.blocked + grade.unknown);
+            assertEquals(
+                cell == Cell.UNKNOWN || cell == Cell.PRIVATE || cell == Cell.UNSUPPORTED ? 1 : 0,
+                grade.unknown);
+            assertTrue(area.unchanged(land, changed, false));
+            assertFalse(area.unchanged(land, changed, true));
+        }
+        assertFalse(new PlatformGrade(land, area, 65, null).complete());
+    }
+
+    @Test
+    public void namedVersionsRoundTripAndRefuseStaleChanges() {
+        NBTTagCompound data = new NBTTagCompound();
+        PlatformDraft a = PlatformDraft.local(page, 1, 0, 0, 2, 1), b = PlatformDraft.local(page, 2, 0, 0, 1, 1);
+        assertTrue(a.save(data, PlatformDraft.EMPTY));
+        PlatformBook old = PlatformBook.read(data);
+        assertTrue(old.store(data, 0, "Цех 1", a));
+        assertFalse(old.store(data, 0, "Stale", a));
+        assertTrue(b.save(data, a));
+        assertFalse(old.store(data, 1, "Old active", a));
+        assertFalse(old.store(data, 3, "Bounds", b));
+        assertFalse(old.store(data, 1, "§cText", b));
+        assertTrue(old.store(data, 1, "Halle 2", b));
+        PlatformBook saved = PlatformBook.read((NBTTagCompound) data.copy());
+        PacketBuffer wire = new PacketBuffer(Unpooled.buffer());
+        try {
+            saved.write(wire);
+            int length = wire.readableBytes();
+            PlatformBook copy = PlatformBook.decode(wire);
+            assertEquals("Цех 1", copy.name(0));
+            assertTrue(a.same(copy.plan(0)));
+            assertTrue(b.same(copy.plan(1)));
+            assertNull(copy.plan(2));
+            assertTrue(b.same(PlatformDraft.read(data)));
+            wire.setIndex(0, length - 1);
+            assertNull(PlatformBook.decode(wire));
+            wire.setIndex(0, length);
+            wire.writeByte(3);
+            assertNull(PlatformBook.decode(wire));
+        } finally {
+            wire.release();
+        }
+        NBTTagCompound tag = data.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
+            .getCompoundTag(PlatformBook.KEY);
+        tag.setInteger("version", 2);
+        assertNull(PlatformBook.read(data));
+        assertFalse(saved.store(data, 0, "Future", b));
+        assertEquals("Цех 1", tag.getString("name0"));
     }
 
     @Test

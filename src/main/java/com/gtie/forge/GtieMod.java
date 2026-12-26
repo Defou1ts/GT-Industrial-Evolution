@@ -318,6 +318,8 @@ public final class GtieMod {
         GuiManager.registerFactory(FabricationUI.INSTANCE);
         GuiManager.registerFactory(BufferRouteUI.INSTANCE);
         MinecraftForge.EVENT_BUS.register(SurveyUI.INSTANCE);
+        if (event.getSide()
+            .isClient()) ArchitectOverlay.register();
         MonitoringCover.register(new ItemStack(monitoringCover));
         ApiaryServiceCover.register(new ItemStack(apiaryService));
         LogManager.getLogger(ID)

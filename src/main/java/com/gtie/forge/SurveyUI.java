@@ -1,7 +1,8 @@
 package com.gtie.forge;
 
 import java.lang.ref.WeakReference;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -32,7 +33,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
 
     static final SurveyUI INSTANCE = new SurveyUI();
     private final Map<EntityPlayer, Selection> selections = new WeakHashMap<>();
-    private final Map<EntityPlayerMP, Selection> pending = new HashMap<>();
+    private final Map<EntityPlayerMP, Selection> pending = new LinkedHashMap<>();
     private final Map<EntityPlayer, Long> cooldown = new WeakHashMap<>();
     private WeakReference<PlayerInteractEvent> air;
 
@@ -41,6 +42,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
         final int slot, dimension;
         final long start;
         Pos first, last;
+        Survey.Scan scan;
         long next;
 
         Selection(EntityPlayer player) {
@@ -61,15 +63,15 @@ public final class SurveyUI implements UIFactory<GuiData> {
             return ConfigurationTool.editableOnAllSides(player, player.getHeldItem(), pos);
         }
 
-        Survey scan(EntityPlayer player) {
+        boolean accessible(EntityPlayer player) {
             if (!ready(player) || slot != player.inventory.currentItem
                 || dimension != player.dimension
                 || first == null
                 || last == null
                 || !near(player, last)
                 || !allowed(player, first)
-                || !allowed(player, last)) return null;
-            return Survey.capture(first, last, pos -> Survey.inspect(player, pos));
+                || !allowed(player, last)) return false;
+            return true;
         }
     }
 
@@ -140,6 +142,10 @@ public final class SurveyUI implements UIFactory<GuiData> {
         if (now >= selection.next) {
             selections.remove(player);
             selection.last = pos;
+            selection.scan = Survey.begin(selection.first, selection.last);
+            if (selection.scan == null) return ServerInteractionItem.tell(player, "gtie.survey.failed");
+            if (selection.scan.remaining() > 256)
+                ServerInteractionItem.tell(player, "gtie.survey.scanning", selection.scan.remaining());
             pending.put(player, selection);
         }
         return true;
@@ -147,13 +153,22 @@ public final class SurveyUI implements UIFactory<GuiData> {
 
     // As for StockUI, wait until the placement packet has finished its inventory resync.
     void finishTick() {
-        pending.forEach((player, selection) -> {
-            if (player.openContainer != player.inventoryContainer || player.isDead) return;
-            Survey page = selection.valid(player) ? selection.scan(player) : null;
-            if (page == null) ServerInteractionItem.tell(player, "gtie.survey.failed");
+        // Round robin. At most eight 256-cell slices per tick across all players.
+        int budget = 8;
+        for (EntityPlayerMP player : new ArrayList<>(pending.keySet())) {
+            if (budget-- == 0) break;
+            Selection selection = pending.remove(player);
+            if (player.openContainer != player.inventoryContainer || player.isDead
+                || player.playerNetServerHandler == null
+                || !player.playerNetServerHandler.netManager.isChannelOpen()) continue;
+            if (!selection.valid(player) || !selection.accessible(player)) {
+                ServerInteractionItem.tell(player, "gtie.survey.failed");
+                continue;
+            }
+            Survey page = selection.scan.advance(pos -> Survey.inspect(player, pos), 256);
+            if (page == null) pending.put(player, selection);
             else GuiManager.open(this, new Display(player, page, selection), player);
-        });
-        pending.clear();
+        }
     }
 
     void clear() {
@@ -185,12 +200,7 @@ public final class SurveyUI implements UIFactory<GuiData> {
         if (data.getPlayer() != player || !(data instanceof Display)) return false;
         Display display = (Display) data;
         Selection source = display.source;
-        return display.page != null && (data.isClient() || source != null && ready(player)
-            && source.slot == player.inventory.currentItem
-            && source.dimension == player.dimension
-            && near(player, source.last)
-            && source.allowed(player, source.first)
-            && source.allowed(player, source.last));
+        return display.page != null && (data.isClient() || source != null && source.accessible(player));
     }
 
     @Override

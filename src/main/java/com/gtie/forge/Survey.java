@@ -27,11 +27,12 @@ final class Survey {
         UNSUPPORTED,
         PRIVATE,
         UNKNOWN,
-        PAVING
+        PAVING,
+        EARTH
     }
 
     private static final Cell[] TYPES = Cell.values();
-    private static final int SIDE = 16, VOLUME = 1024;
+    private static final int SIDE = 32, VOLUME = 8192;
     final Pos origin;
     final int width, height, depth;
     private final byte[] cells;
@@ -48,7 +49,7 @@ final class Survey {
         return width >= 1 && height >= 1
             && depth >= 1
             && width <= SIDE
-            && height <= SIDE
+            && height <= 16
             && depth <= SIDE
             && width * height * depth <= VOLUME
             && x >= -30000000
@@ -60,21 +61,46 @@ final class Survey {
     }
 
     static Survey capture(Pos a, Pos b, Function<Pos, Cell> reader) {
+        Scan scan = begin(a, b);
+        return scan == null ? null : scan.advance(reader, VOLUME);
+    }
+
+    static Scan begin(Pos a, Pos b) {
         Pos min = new Pos(a.dimension, Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z));
         long w = Math.abs((long) a.x - b.x) + 1, h = Math.abs((long) a.y - b.y) + 1, d = Math.abs((long) a.z - b.z) + 1;
         if (a.dimension != b.dimension || !valid(min.x, min.y, min.z, w, h, d)) return null;
-        Survey result = new Survey(min, (int) w, (int) h, (int) d);
-        int i = 0;
-        for (int y = 0; y < h; y++) {
-            for (int z = 0; z < d; z++) {
-                for (int x = 0; x < w; x++) {
-                    Pos pos = new Pos(min.dimension, min.x + x, min.y + y, min.z + z);
-                    result.cells[i++] = (byte) reader.apply(pos)
-                        .ordinal();
-                }
-            }
+        return new Scan(new Survey(min, (int) w, (int) h, (int) d));
+    }
+
+    // Never expose partially populated arrays (the default byte would look like air).
+    static final class Scan {
+
+        private final Survey page;
+        private int index;
+
+        private Scan(Survey page) {
+            this.page = page;
         }
-        return result;
+
+        Survey advance(Function<Pos, Cell> reader, int budget) {
+            Pos o = page.origin;
+            while (index < page.cells.length && budget-- > 0) {
+                int row = index / page.width;
+                Pos pos = new Pos(
+                    o.dimension,
+                    o.x + index % page.width,
+                    o.y + row / page.depth,
+                    o.z + row % page.depth);
+                page.cells[index] = (byte) reader.apply(pos)
+                    .ordinal();
+                index++;
+            }
+            return index == page.cells.length ? page : null;
+        }
+
+        int remaining() {
+            return page.cells.length - index;
+        }
     }
 
     Cell at(int x, int y, int z) {
@@ -94,6 +120,7 @@ final class Survey {
         TileEntity tile = chunk.chunkTileEntityMap.get(new ChunkPosition(x, pos.y, z));
         if (tile == null) {
             if (block.hasTileEntity(chunk.getBlockMetadata(x, pos.y, z))) return Cell.UNSUPPORTED;
+            if (block == Blocks.stone || block == Blocks.dirt || block == Blocks.grass) return Cell.EARTH;
             if (block == Blocks.cobblestone) return Cell.PAVING;
             return block == Blocks.air ? Cell.AIR : Cell.BLOCK;
         }

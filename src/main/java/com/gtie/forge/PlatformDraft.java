@@ -26,6 +26,8 @@ final class PlatformDraft {
         if (x < 0 || y < 0
             || z < 0
             || y >= page.height
+            || width > 16
+            || depth > 16
             || width < 1
             || depth < 1
             || x > page.width - width
@@ -128,13 +130,23 @@ final class PlatformDraft {
         }
     }
 
-    boolean unchanged(Survey before, Survey after) {
-        if (after == null || !before.origin.equals(after.origin) || !fits(before) || !fits(after)) return false;
-        for (int x = corner.x - before.origin.x; x < corner.x - before.origin.x + width; x++) {
-            for (int z = corner.z - before.origin.z; z < corner.z - before.origin.z + depth; z++) {
-                for (int y = corner.y - before.origin.y; y <= corner.y - before.origin.y + 2
-                    && y < before.height; y++) {
-                    if (y >= after.height || before.at(x, y, z) != after.at(x, y, z)) return false;
+    boolean same(PlatformDraft other) {
+        return other != null && Arrays.equals(encode(), other.encode());
+    }
+
+    boolean canGrade(Survey page) {
+        return fits(page) && width * depth * page.height <= 1024;
+    }
+
+    boolean unchanged(Survey page, java.util.function.Function<Pos, Cell> reader, boolean grading) {
+        if (!fits(page) || grading && !canGrade(page)) return false;
+        int from = grading ? page.origin.y : corner.y;
+        int end = Math.min(page.origin.y + page.height, grading ? 256 : corner.y + 3);
+        for (int x = corner.x; x < corner.x + width; x++) {
+            for (int z = corner.z; z < corner.z + depth; z++) {
+                for (int y = from; y < end; y++) {
+                    Cell before = page.at(x - page.origin.x, y - page.origin.y, z - page.origin.z);
+                    if (before != reader.apply(new Pos(corner.dimension, x, y, z))) return false;
                 }
             }
         }

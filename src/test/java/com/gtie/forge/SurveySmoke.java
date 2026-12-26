@@ -45,6 +45,27 @@ final class SurveySmoke {
         } finally {
             buffer.release();
         }
+        SurveyUI.Selection source = new SurveyUI.Selection(owner);
+        source.first = first;
+        source.last = last;
+        SurveyUI.Display display = new SurveyUI.Display(owner, page, source);
+        PlatformDraft deck = PlatformDraft.local(page, 1, 0, 0, 1, 1);
+        require(PlatformSync.save(owner, display, deck, PlatformDraft.EMPTY), "active save");
+        require(
+            PlatformSync.project(owner, display, deck) && PlatformSync.fresh(owner, display, deck, true),
+            "active project");
+        require(
+            PlatformBook.read(owner.getEntityData())
+                .store(owner.getEntityData(), 0, "Bay A", deck),
+            "named save");
+        require(!PlatformSync.project(other, display, deck), "visitor");
+        require(!PlatformSync.project(owner, display, PlatformDraft.local(page, 0, 0, 0, 1, 1)), "unsaved");
+        Survey stale = Survey.capture(first, last, p -> Cell.BLOCK);
+        require(!PlatformSync.project(owner, new SurveyUI.Display(owner, stale, source), deck), "changed");
+        owner.capabilities.allowEdit = false;
+        require(!PlatformSync.project(owner, display, deck), "revoked projection");
+        owner.capabilities.allowEdit = true;
+        System.out.println("GTIE PASS: AR-09 active assembler, named save, project, stale, unsaved, foreign, revoked");
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out.println(
             "GTIE PASS: A1 active assembler, owner, revoked, unloaded, forged open, unchanged EU and progress");
@@ -59,7 +80,7 @@ final class SurveySmoke {
         SurveyUI.Selection selection = new SurveyUI.Selection(owner);
         selection.first = new Pos(owner.dimension, host.xCoord, host.yCoord, host.zCoord);
         selection.last = new Pos(owner.dimension, host.xCoord + 1, host.yCoord + 2, host.zCoord);
-        Survey page = selection.scan(owner);
+        Survey page = Survey.capture(selection.first, selection.last, pos -> Survey.inspect(owner, pos));
         require(page != null, "cold survey");
         SurveyUI.Display display = new SurveyUI.Display(owner, page, selection);
         PlatformDraft draft = PlatformDraft.local(page, 0, 0, 0, 2, 1);
@@ -76,6 +97,18 @@ final class SurveySmoke {
         require(PlatformDraft.read(owner.getEntityData()) == PlatformDraft.EMPTY, "unexpected draft");
         require(PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "save");
         require(!PlatformSync.save(owner, display, draft, PlatformDraft.EMPTY), "stale save");
+        require(PlatformSync.project(owner, display, draft), "verified saved projection");
+        require(!PlatformSync.project(owner, display, PlatformDraft.local(page, 0, 0, 0, 1, 1)), "unsaved projection");
+        require(
+            !PlatformSync.project(owner, new SurveyUI.Display(owner, changed, selection), draft),
+            "stale projection");
+        require(!PlatformSync.project(new ToolSmoke.Tester(world, "Other"), display, draft), "foreign projection");
+        owner.capabilities.allowEdit = false;
+        require(
+            !PlatformSync.project(owner, display, draft) && !PlatformSync.fresh(owner, display, draft, true),
+            "revoked access");
+        owner.capabilities.allowEdit = true;
+        System.out.println("GTIE PASS: AR-09 saved projection only, stale, foreign and revoked refused");
         require(
             PlatformDraft.read(owner.getEntityData())
                 .fits(page) && host.getStoredEU() == 8176
