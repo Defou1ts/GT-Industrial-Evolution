@@ -115,11 +115,12 @@ final class MeOrderSmoke implements BooleanSupplier {
             .setInventorySlotContents(slot, stack);
     }
 
-    private void read() {
+    private void read(int receipts) {
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {
             window.write(packet);
-            require(packet.readableBytes() == 142, "snapshot");
+            int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
+            require(packet.readableBytes() == 142 + suffix, "snapshot");
             packet.skipBytes(22);
             for (int i = 0; i < 3; i++) {
                 packet.skipBytes(13);
@@ -129,13 +130,21 @@ final class MeOrderSmoke implements BooleanSupplier {
                 lines[i] = Line.values()[packet.readUnsignedByte()];
                 packet.skipBytes(2);
             }
+            if (receipts > 0) {
+                require(packet.readUnsignedByte() == receipts, "active receipt count");
+                for (int i = 0; i < receipts; i++) {
+                    StockDelivery row = StockDelivery.read(packet);
+                    require(row != null && row.state == Line.TRACKED && row.reported == 0, "active lot");
+                }
+            }
+            require(!packet.isReadable(), "unexpected snapshot data");
         } finally {
             packet.release();
         }
     }
 
     private void plan() throws IOException {
-        read();
+        read(0);
         require(
             StockLedger.open(player)
                 .find(bar[1]) == null && incoming[0] == 0
@@ -167,7 +176,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             phase++;
             return false;
         }
-        read();
+        read(0);
         if (lines[0] == Line.CALCULATING) return false;
         require(
             lines[0] == Line.READY && lines[1] == Line.READY && lines[2] == Line.NONE,
@@ -201,7 +210,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             // Simulate a stop between durable intent and AE reply. Neither a reopen nor an old packet can retry it.
             ledger.reserve(bar[3], a.storage, 16);
             window = new StockUI.Opening(player, pos, drive, 1);
-            read();
+            read(2);
             require(
                 !window.action(consent, true) && !window.action(window.revision, false)
                     && lines[0] == Line.TRACKED
@@ -244,7 +253,7 @@ final class MeOrderSmoke implements BooleanSupplier {
 
     private void checkUnlisted(StockLedger.Entry plate, StockLedger.Entry wire) throws IOException {
         MeStockSmoke.put(player, drive, bar[3], 4);
-        read();
+        read(2);
         require(held[2] == 16 && lines[2] == Line.CHECK, "stock cannot identify an interrupted submission");
         StockDelivery[] active = deliveries(2);
         require(
