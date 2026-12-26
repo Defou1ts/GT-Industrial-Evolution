@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- S3c separates [progress on your ME order](docs/forge-integration.md#following-orders-after-removing-a-target) from total stock. Check a partial return before or after removing the goal. Cancellation keeps the last observed count. Update both sides together. [Checks](docs/qa.md#d00-s3c-partial-returns) · [Демо](docs/demo-ru.md#поставки-после-удаления-цели)
 - S3b shows [AE2 cancellations](docs/forge-integration.md#following-orders-after-removing-a-target) even when another source supplies the same item. Check the machine and clear the cancellation separately. Unverified receipts stay locked. Back up the stopped world before updating both sides. [Checks](docs/qa.md#d00-s3b-job-outcomes) · [Демо](docs/demo-ru.md#поставки-после-удаления-цели)
 - S3a keeps [ME orders outside the three stock targets](docs/forge-integration.md#following-orders-after-removing-a-target) visible on the original grid. Inspect incoming and physical counts, then clear a verified receipt without moving items. Interrupted submissions stay locked even after re-adding the target. Update both sides together.
 - E1d separates actual MK I use and ticks short of power from recipe costs. E1e shows [EU received at each end](docs/forge-integration.md#measuring-mk-i-on-a-shared-mv-line) when the same supply feeds nearby and distant loads. Use the LV tool on either cable. [Checks](docs/qa.md#d00-e1d-and-e1e-shared-mv-power) · [Демо](docs/demo-ru.md#контроллер-и-станок-на-линии-mv)
