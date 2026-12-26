@@ -199,6 +199,7 @@ final class WorkshopBay {
         ForgeDirection face;
         boolean outlet;
         int ports;
+        boolean ductPort;
 
         Bill(Survey page, PlatformDraft plan, ToIntFunction<Pos> check) {
             Pos c = plan.corner;
@@ -291,6 +292,10 @@ final class WorkshopBay {
                 checkFace(plan, x, y, z, code, y < 0 || y >= 4 ? 1 : 2);
                 return;
             }
+            // A qualified contact outside the shaft is not an obstruction in the bridge itself.
+            if ((y == -1 || y == 4) && GalleryRoute.supports(plan)
+                && Gallery.shaft(plan, x, z)
+                && (GalleryRoute.supply(code) || GalleryRoute.drive(code))) return;
             Cell actual = Survey.type(code);
             if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE
                 || actual == Cell.UNSUPPORTED
@@ -305,6 +310,12 @@ final class WorkshopBay {
             for (int i = 0; i < 2; i++) {
                 ForgeDirection side = i == 0 ? MachineFaces.main(code) : MachineFaces.output(code);
                 int tx = x + reach * side.offsetX, ty = y + reach * side.offsetY, tz = z + reach * side.offsetZ;
+                if (GalleryRoute.supports(plan) && tz == plan.depth - 1
+                    && tx >= 1
+                    && tx <= plan.width - 2
+                    && ty >= 0
+                    && ty < 4
+                    && (ty == 0 || Gallery.shaft(plan, tx, tz))) ductPort = true;
                 if (tx < 0 || tx >= plan.width
                     || tz < 0
                     || tz >= plan.depth

@@ -51,6 +51,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     private boolean comparing, library, reserving, sections;
     private WorkshopBay.Bill bill;
     private boolean staged;
+    private GalleryRoute route;
     private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
         .setPattern(java.util.regex.Pattern.compile("[\\p{L}\\p{Nd} _-]*"));
     private PlatformGrade lower, upper;
@@ -143,13 +144,13 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         view.bays(panel);
         panel.child(
             view.control(8, "<", -15, 0)
-                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl()));
+                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl() && !view.routeControl()));
         panel.child(
             TerminalView.label(IKey.dynamic(() -> view.angle + "°"), 40, 196, 40, INK)
-                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl()));
+                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl() && !view.routeControl()));
         panel.child(
             view.control(80, ">", 15, 0)
-                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl()));
+                .setEnabledIf(w -> !view.capacity.open() && !view.stageControl() && !view.routeControl()));
         panel.child(
             view.control(190, "-", 0, -1)
                 .setEnabledIf(w -> !view.capacity.open()));
@@ -247,6 +248,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         if (history.size() == 32) history.removeLast();
         history.push(draft);
         draft = value;
+        route = null;
         staged = false;
         comparing = false;
         layers = page.height;
@@ -460,12 +462,110 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
 
     private boolean canProject() {
         if (!planning || reserving || !safe() || locked() || !"saved".equals(sync.label(draft))) return false;
+        if (routing()) return sync.checked(draft) && route.problem == null;
         if (!staging()) return true;
         int next = bill.nextStage();
         return sync.checked(draft) && next >= 0 && next < bill.stages.missing.length;
     }
 
+    private boolean routeControl() {
+        return sections && GalleryRoute.supports(draft);
+    }
+
+    private boolean routing() {
+        return route != null && routeControl();
+    }
+
+    private boolean requestRoute(boolean me, boolean leftTop, boolean rightTop) {
+        if (!routeControl() || !safe() || locked() || !"saved".equals(sync.label(draft)) || !sync.checkBill(draft))
+            return false;
+        route = new GalleryRoute(page, draft, bill, me, leftTop, rightTop);
+        return true;
+    }
+
+    private void routeControls(ModularPanel panel) {
+        panel.child(
+            Scada.button(
+                () -> I18n.format(routing() ? "gtie.cable.back" : "gtie.cable.choose"),
+                () -> routing() || canProject(),
+                () -> false,
+                () -> {
+                    if (!routing()) return requestRoute(false, true, true);
+                    route = null;
+                    return true;
+                })
+                .pos(8, 191)
+                .size(97, 19)
+                .setEnabledIf(w -> routeControl()));
+        for (int i = 0; i < 2; i++) {
+            boolean second = i == 1;
+            int x = 10 + i * 94;
+            panel.child(
+                Scada
+                    .button(
+                        () -> I18n.format(second ? "gtie.cable.me" : "gtie.cable.eu"),
+                        () -> routing() && sync.checked(draft) && route.me != second,
+                        () -> routing() && route.me == second,
+                        () -> requestRoute(second, route.leftTop, route.rightTop))
+                    .pos(x, 24)
+                    .size(90, 17)
+                    .setEnabledIf(w -> routing()));
+            panel.child(
+                Scada
+                    .button(
+                        () -> !routing() ? ""
+                            : (second ? "B  " : "A  ") + "Y "
+                                + (draft.corner.y + ((second ? route.rightTop : route.leftTop) ? 4 : -1))
+                                + " >",
+                        () -> routing() && sync.checked(draft),
+                        () -> false,
+                        () -> requestRoute(
+                            route.me,
+                            second ? route.leftTop : !route.leftTop,
+                            second ? !route.rightTop : route.rightTop))
+                    .pos(x, 44)
+                    .size(90, 17)
+                    .setEnabledIf(w -> routing()));
+        }
+    }
+
+    private static String contact(GalleryRoute.Contact contact) {
+        return I18n.format(
+            "gtie.cable." + contact.name()
+                .toLowerCase(Locale.ROOT));
+    }
+
+    private void routeDetails() {
+        if (!sync.checked(draft)) {
+            Scada.text(I18n.format("gtie.plan." + sync.label(draft)), 6, 49, Scada.WARN);
+            return;
+        }
+        Scada.text(contact(route.left), 6, 46, TEXT);
+        Scada.text(contact(route.right), 100, 46, TEXT);
+        if (route.problem != null) {
+            Scada.text(I18n.format("gtie.cable." + route.problem), 6, 64, Scada.BLOCKED);
+            return;
+        }
+        Scada
+            .text(I18n.format(route.me ? "gtie.cable.glass" : "gtie.cable.copper") + " × " + route.length, 6, 63, CYAN);
+        if (!route.me) {
+            Scada.text(
+                GalleryRoute.VOLTAGE + " V / "
+                    + GalleryRoute.AMPS
+                    + " A   -"
+                    + route.loss()
+                    + " EU/"
+                    + I18n.format("gtie.cable.packet"),
+                6,
+                78,
+                TEXT);
+        }
+        Scada.text(I18n.format(route.me ? "gtie.cable.channels" : "gtie.cable.nominal"), 6, 92, TEXT);
+        Scada.text(I18n.format("gtie.cable.unverified"), 6, 107, Scada.WARN);
+    }
+
     private void bays(ModularPanel panel) {
+        routeControls(panel);
         panel.child(
             Scada.button(
                 () -> I18n.format(staging() ? "gtie.plan.whole" : "gtie.plan.phases"),
@@ -487,6 +587,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 () -> {
                     comparing = library = reserving = false;
                     sections = !sections;
+                    route = null;
                     staged = false;
                     return true;
                 })
@@ -502,7 +603,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     () -> edit(draft.bay == null ? firstBay() : draft.withStyle(0)))
                 .pos(10, 24)
                 .size(184, 17)
-                .setEnabledIf(w -> sections && !staging()));
+                .setEnabledIf(w -> sections && !routing() && !staging()));
         panel.child(
             Scada
                 .button(
@@ -528,7 +629,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     () -> sync.checkBill(draft))
                 .pos(10, 104)
                 .size(184, 20)
-                .setEnabledIf(w -> sections && !staging() && bill != null && safe() && !sync.checked(draft)));
+                .setEnabledIf(
+                    w -> sections && !routing() && !staging() && bill != null && safe() && !sync.checked(draft)));
         for (int i = 0; i < 4; i++) {
             int flag = 1 << i;
             panel.child(
@@ -540,7 +642,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         () -> toggle(flag))
                     .pos(10 + i % 2 * 94, 43 + i / 2 * 19)
                     .size(90, 17)
-                    .setEnabledIf(w -> sections && !staging() && draft.bay != null));
+                    .setEnabledIf(w -> sections && !routing() && !staging() && draft.bay != null));
         }
     }
 
@@ -588,6 +690,10 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     }
 
     private void bayDetails() {
+        if (routing()) {
+            routeDetails();
+            return;
+        }
         if (staging()) {
             stageDetails();
             return;
@@ -735,16 +841,18 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 .pos(64, 148)
                 .size(52, 18)
                 .setEnabledIf(w -> planning));
-        panel.child(
-            Scada
-                .button(
-                    () -> I18n.format(staging() ? "gtie.plan.send_phase" : "gtie.plan.world"),
-                    this::canProject,
-                    () -> true,
-                    () -> sync.project(draft, staging()))
-                .pos(119, 148)
-                .size(77, 18)
-                .setEnabledIf(w -> planning));
+        panel
+            .child(
+                Scada
+                    .button(
+                        () -> I18n.format(
+                            routing() ? "gtie.cable.show" : staging() ? "gtie.plan.send_phase" : "gtie.plan.world"),
+                        this::canProject,
+                        () -> true,
+                        () -> sync.project(draft, staging(), routing() ? route : null))
+                    .pos(119, 148)
+                    .size(77, 18)
+                    .setEnabledIf(w -> planning));
         String[] axes = { "X", "Y", "Z", "X ×", "Z ×" };
         for (int index = 0; index < 5; index++) {
             final int field = index;
@@ -776,7 +884,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     () -> edit(draft.withFinish(draft.finish.next())))
                 .pos(203, 106)
                 .size(96, 15)
-                .setEnabledIf(w -> planning && !staging()));
+                .setEnabledIf(w -> planning && !routing() && !staging()));
         for (int i = 1; i < 4; i++) {
             final int row = i;
             panel.child(

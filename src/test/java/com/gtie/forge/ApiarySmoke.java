@@ -49,7 +49,7 @@ final class ApiarySmoke implements BooleanSupplier {
         buffer.setFrontFacing(ForgeDirection.WEST);
         buffer.setInventorySlotContents(0, ItemList.Battery_RE_MV_Lithium.getWithCharge(1, 2814));
         assembler = place(ItemList.Machine_MV_Assembler.get(1), x - 2);
-        GallerySmoke.prepare(world, assembler);
+        GallerySmoke.prepare(world, assembler, player);
         machine = (MTEBasicMachine) assembler.getMetaTileEntity();
     }
 

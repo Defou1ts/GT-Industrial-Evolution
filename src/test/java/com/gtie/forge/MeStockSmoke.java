@@ -116,6 +116,7 @@ final class MeStockSmoke {
         require(StockUI.supported(tile), "recognized ME drive");
         StockUI.Opening opening = new StockUI.Opening(player, pos, tile, 1);
         require(opening.valid(), "powered ME access");
+        require(GalleryRoute.drive(GalleryDrive.sample(tile, player)), "powered vertical ME contact");
         int[] held = { 80, 24, 12 }, goals = { 128, 64, 16 };
         for (int i = 0; i < 3; i++) {
             require(opening.edit(opening.revision, i + 1, goals[i]), "set target");
@@ -145,6 +146,8 @@ final class MeStockSmoke {
         require(world.setBlockToAir(x, y - 1, z), "cut power");
         return () -> {
             require(!second.valid() && !new StockUI.Opening(player, pos, tile, 1).valid(), "unpowered");
+            require(!GalleryRoute.drive(GalleryDrive.sample(tile, player)), "unpowered ME contact");
+            System.out.println("GTIE PASS: AR-18 powered ME Drive contact, power loss refused");
             ((IInventory) tile).setInventorySlotContents(0, null);
             world.setBlockToAir(x, y, z);
             System.out

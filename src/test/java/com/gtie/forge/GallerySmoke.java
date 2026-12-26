@@ -5,13 +5,18 @@ import java.util.List;
 
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.Survey.Cell;
 
+import gregtech.api.enums.ItemList;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 
 /** Independent reference path placed only while preparing the disposable test rig, before the recipe starts. */
 final class GallerySmoke {
@@ -22,8 +27,13 @@ final class GallerySmoke {
         return new Pos(host.getWorldObj().provider.dimensionId, host.xCoord - 3, host.yCoord + 5, host.zCoord - 3);
     }
 
-    static void prepare(WorldServer world, BaseMetaTileEntity host) {
+    static void prepare(WorldServer world, BaseMetaTileEntity host, ToolSmoke.Tester player) {
         Pos o = start(host);
+        BaseMetaTileEntity source = endpoint(world, player, o, 2, ItemList.Battery_Buffer_1by1_MV);
+        source.setFrontFacing(ForgeDirection.DOWN);
+        BaseMetaTileEntity load = endpoint(world, player, o, 5, ItemList.Machine_MV_Bender);
+        require(((MTEBasicMachine) load.getMetaTileEntity()).setMainFacing(ForgeDirection.SOUTH), "load panel");
+        load.setFrontFacing(ForgeDirection.WEST);
         for (int i = 0; i < 8; i++) {
             int x = o.x + i;
             if (i == 0 || i == 7) place(world, x, o.y, o.z + 2, Blocks.stone, 0);
@@ -36,6 +46,17 @@ final class GallerySmoke {
         }
     }
 
+    private static BaseMetaTileEntity endpoint(WorldServer world, ToolSmoke.Tester owner, Pos o, int column,
+        ItemList machine) {
+        int x = o.x + column, y = o.y + 4, z = o.z + 4;
+        ItemStack item = machine.get(1);
+        require(
+            world.blockExists(x, y, z) && world.isAirBlock(x, y, z)
+                && ((ItemBlock) item.getItem()).placeBlockAt(item, owner, world, x, y, z, 1, .5F, .5F, .5F, 0),
+            "test contact");
+        return (BaseMetaTileEntity) world.getTileEntity(x, y, z);
+    }
+
     private static void place(WorldServer world, int x, int y, int z, Block block, int meta) {
         require(
             world.blockExists(x, y, z) && world.isAirBlock(x, y, z) && world.setBlock(x, y, z, block, meta, 2),
@@ -45,11 +66,11 @@ final class GallerySmoke {
     static void exercise(WorldServer world, ToolSmoke.Tester owner, ToolSmoke.Tester other, BaseMetaTileEntity host,
         PlatformDraft deck) {
         Pos o = start(host);
-        Pos end = new Pos(o.dimension, o.x + 7, o.y + 3, o.z + 5);
+        Pos end = new Pos(o.dimension, o.x + 7, o.y + 4, o.z + 5);
         Survey page = Survey.begin(o, end)
             .sample(pos -> Survey.sample(owner, pos), 256);
         SurveyUI.Selection selection = new SurveyUI.Selection(owner);
-        selection.first = new Pos(o.dimension, o.x, o.y + 3, o.z);
+        selection.first = new Pos(o.dimension, o.x, o.y + 4, o.z);
         selection.last = new Pos(o.dimension, end.x, o.y, end.z);
         SurveyUI.Display display = new SurveyUI.Display(owner, page, selection);
         PlatformDraft bridge = PlatformDraft.local(page, 1, 0, 1, 6, 4)
@@ -60,6 +81,13 @@ final class GallerySmoke {
             Survey.surface(Blocks.stone_stairs, 4) == Cell.BLOCK && Survey.surface(Blocks.stone_stairs, 2) == Cell.BLOCK
                 && Survey.surface(Blocks.stone_brick_stairs, 0) == Cell.BLOCK,
             "wrong stairs");
+        GalleryRoute route = new GalleryRoute(page, bridge, bill, false, true, true);
+        require(
+            route.left == GalleryRoute.Contact.SOURCE && route.right == GalleryRoute.Contact.LOAD
+                && route.length == 10
+                && route.loss() == 20,
+            "vertical ports " + page.code(2, 4, 4) + "/" + page.code(5, 4, 4));
+        require(new GalleryRoute(page, bridge, bill, true, true, true).length == 0, "power ports reject ME");
         // Sample actual half-step collision heights. Both flights must rise toward the middle.
         for (int i : new int[] { 2, 5 }) {
             int x = o.x + i, y = o.y + 1, z = o.z + 2;
@@ -89,6 +117,7 @@ final class GallerySmoke {
             PlatformDraft.read(owner.getEntityData())
                 .same(bridge) && bridge.recheck(page, pos -> Survey.sample(owner, pos), false),
             "unchanged gallery");
+        System.out.println("GTIE PASS: AR-18 MV buffer down to Bender, 10 copper, 20 EU per packet, ME rejected");
         System.out.println(
             "GTIE PASS: AR-16 two real stair rises, 8 done, 44 missing, shaft access, foreign, stale, revoked");
     }

@@ -52,7 +52,8 @@ public final class ArchitectOverlay {
         };
     }
 
-    static void show(SurveyUI.Display display, PlatformDraft draft, PlatformSync channel, boolean staged) {
+    static void show(SurveyUI.Display display, PlatformDraft draft, PlatformSync channel, boolean staged,
+        GalleryRoute route) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -66,7 +67,19 @@ public final class ArchitectOverlay {
                 stage = new WorkshopBay.Bill(display.page, draft, null).nextStage();
                 if (stage < 0 || stage >= draft.width / 3) return;
             }
-            INSTANCE.active = new Guide(mc.thePlayer, display.page, draft, channel.title(draft), stage);
+            GalleryRoute checked = null;
+            if (route != null) {
+                if (staged || !GalleryRoute.supports(draft)) return;
+                checked = new GalleryRoute(
+                    display.page,
+                    draft,
+                    new WorkshopBay.Bill(display.page, draft, null),
+                    route.me,
+                    route.leftTop,
+                    route.rightTop);
+                if (checked.problem != null) return;
+            }
+            INSTANCE.active = new Guide(mc.thePlayer, display.page, draft, channel.title(draft), stage, checked);
             mc.thePlayer.closeScreen();
         };
     }
@@ -78,6 +91,7 @@ public final class ArchitectOverlay {
         final PlatformDraft plan;
         final String title;
         final int stage;
+        final GalleryRoute route;
         final boolean[][] known;
         private final Survey survey;
         final int[][] tint;
@@ -86,7 +100,8 @@ public final class ArchitectOverlay {
         int nx, ny, nz;
         int ticks, add, done, blocked, low, missing;
 
-        Guide(EntityPlayer player, Survey page, PlatformDraft plan, String title, int stage) {
+        Guide(EntityPlayer player, Survey page, PlatformDraft plan, String title, int stage, GalleryRoute route) {
+            this.route = route;
             this.stage = stage;
             this.title = title;
             survey = page;
@@ -135,6 +150,10 @@ public final class ArchitectOverlay {
         private void refreshBay() {
             Pos c = plan.corner;
             next = null;
+            if (route != null) {
+                checkEnd(1, route.leftTop, route.left);
+                checkEnd(plan.width - 2, route.rightTop, route.right);
+            }
             for (int y = 0; y < 4; y++) {
                 for (int x = -1; x <= plan.width; x++) {
                     for (int z = -1; z <= plan.depth; z++) {
@@ -160,8 +179,8 @@ public final class ArchitectOverlay {
                             continue;
                         }
                         Cell target = plan.bay.target(plan, x, y, z);
-                        if (stage >= 0 && x / 3 != stage) {
-                            // A damaged prerequisite or a changed future bay requires a new survey.
+                        if (route != null || stage >= 0 && x / 3 != stage) {
+                            // Changes along a run or in another bay require a fresh server survey.
                             if (now != survey.at(wx - survey.origin.x, wy - survey.origin.y, wz - survey.origin.z))
                                 missing++;
                             continue;
@@ -190,6 +209,17 @@ public final class ArchitectOverlay {
                     }
                 }
             }
+        }
+
+        // Only check occupancy here. The local guide cannot certify an electrical or ME connection.
+        private void checkEnd(int column, boolean top, GalleryRoute.Contact contact) {
+            int x = plan.corner.x + column, z = plan.corner.z + plan.depth - 1;
+            int y = plan.corner.y + (top ? 4 : -1);
+            Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+            if (chunk == null || chunk instanceof EmptyChunk
+                || !chunk.isChunkLoaded
+                || (chunk.getBlock(x & 15, y, z & 15) == Blocks.air) != (contact == GalleryRoute.Contact.OPEN))
+                missing++;
         }
 
         String section(int number) {
@@ -255,6 +285,10 @@ public final class ArchitectOverlay {
     public void legend(RenderGameOverlayEvent.Post event) {
         if (active == null || event.type != RenderGameOverlayEvent.ElementType.ALL
             || Minecraft.getMinecraft().currentScreen != null) return;
+        if (active.route != null) {
+            routeLegend(event);
+            return;
+        }
         String stats = I18n
             .format("gtie.plan.hud", active.add, active.done, active.blocked, active.low, active.missing);
         int x = (event.resolution.getScaledWidth() - Scada.width(stats)) / 2;
@@ -273,9 +307,53 @@ public final class ArchitectOverlay {
         }
     }
 
+    private void routeLegend(RenderGameOverlayEvent.Post event) {
+        GalleryRoute route = active.route;
+        Pos c = active.plan.corner;
+        int z = c.z + active.plan.depth - 1;
+        int center = event.resolution.getScaledWidth() / 2;
+        int y = event.resolution.getScaledHeight() - 74;
+        String cable = I18n.format(route.me ? "gtie.cable.glass" : "gtie.cable.copper");
+        routeLine(cable + " × " + route.length + "    " + I18n.format("gtie.cable.unverified"), center, y, LOW);
+        if (active.missing + active.low > 0) {
+            routeLine(I18n.format("gtie.plan.refused"), center, y - 14, BLOCKED);
+            return;
+        }
+        routeLine("A   " + (c.x + 1) + " / " + (c.y + (route.leftTop ? 4 : -1)) + " / " + z, center, y - 28, ADD);
+        routeLine(
+            "B   " + (c.x + active.plan.width - 2) + " / " + (c.y + (route.rightTop ? 4 : -1)) + " / " + z,
+            center,
+            y - 14,
+            DONE);
+    }
+
+    private static void routeLine(String text, int center, int y, int color) {
+        int half = Scada.width(text) / 2;
+        Gui.drawRect(center - half - 4, y - 3, center + half + 5, y + 11, Scada.SURFACE);
+        Scada.text(text, center - half, y, color | 0xff000000);
+    }
+
+    private void drawRoute(Tessellator mesh) {
+        GalleryRoute route = active.route;
+        int z = active.plan.depth - 1;
+        int end = active.plan.width - 2;
+        int color = route.me ? 0xcf95ff : LOW;
+        for (int x = 1; x <= end; x++) for (int y = 0; y < 4; y++) {
+            if (!route.contains(active.plan, x, y, z)) continue;
+            int tint = x == 1 && y == (route.leftTop ? 3 : 0) ? ADD
+                : x == end && y == (route.rightTop ? 3 : 0) ? DONE : color;
+            box(mesh, x, y, z, tint, true, false);
+        }
+        mesh.setColorRGBA_I(color, 255);
+        line(mesh, 1.5, route.leftTop ? 4 : 0, z + .5, 1.5, .5, z + .5);
+        line(mesh, 1.5, .5, z + .5, end + .5, .5, z + .5);
+        line(mesh, end + .5, .5, z + .5, end + .5, route.rightTop ? 4 : 0, z + .5);
+    }
+
     @SubscribeEvent
     public void render(RenderWorldLastEvent event) {
         if (active == null || active.structure != null && active.missing > 0) return;
+        if (active.route != null && active.low > 0) return;
         Minecraft mc = Minecraft.getMinecraft();
         Entity eye = mc.renderViewEntity;
         if (eye == null || eye.worldObj != active.world || mc.gameSettings.hideGUI) return;
@@ -303,6 +381,11 @@ public final class ArchitectOverlay {
             GL11.glLineWidth(2);
             Tessellator mesh = Tessellator.instance;
             mesh.startDrawing(GL11.GL_LINES);
+            if (active.route != null) {
+                drawRoute(mesh);
+                mesh.draw();
+                return;
+            }
             for (int x = 0; x < active.plan.width; x++) {
                 if (active.stage >= 0 && x / 3 != active.stage) continue;
                 for (int z = 0; z < active.plan.depth; z++) {

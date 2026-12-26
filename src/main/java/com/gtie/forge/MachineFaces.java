@@ -8,6 +8,12 @@ import com.gtie.forge.Survey.Cell;
 final class MachineFaces {
 
     private static final int BASE = 32;
+    // A second disjoint range preserves both faces for a verified pair of vertical MV inputs.
+    static final int MV_OFFSET = 64;
+
+    private static int pairCode(int code) {
+        return code >= BASE + 24 + MV_OFFSET ? code - MV_OFFSET : code;
+    }
 
     private MachineFaces() {}
 
@@ -23,17 +29,23 @@ final class MachineFaces {
     }
 
     static boolean present(int code) {
+        boolean qualified = code != pairCode(code);
+        code = pairCode(code);
         if (code < BASE + 24 || code >= BASE + 72) return false;
         int pair = (code - BASE) / 2;
-        return pair / 6 != pair % 6;
+        return pair / 6 != pair % 6 && (!qualified || pair % 6 >= 2);
+    }
+
+    static boolean verticalMv(int code) {
+        return present(code) && pairCode(code) != code;
     }
 
     static ForgeDirection main(int code) {
-        return ForgeDirection.getOrientation((code - BASE) / 12);
+        return ForgeDirection.getOrientation((pairCode(code) - BASE) / 12);
     }
 
     static ForgeDirection output(int code) {
-        return ForgeDirection.getOrientation((code - BASE) / 2 % 6);
+        return ForgeDirection.getOrientation((pairCode(code) - BASE) / 2 % 6);
     }
 
     static String axis(ForgeDirection face) {

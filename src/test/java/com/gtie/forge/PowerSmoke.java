@@ -104,7 +104,13 @@ final class PowerSmoke {
             1,
             dy);
         MTECable cable = (MTECable) pipe.getMetaTileEntity();
-        check(cable.mCableLossPerMeter == 2 && cable.mVoltage == 128 && cable.mAmperage == 1, "1x copper");
+        check(
+            cable.mCableLossPerMeter == GalleryRoute.LOSS && cable.mVoltage == GalleryRoute.VOLTAGE
+                && cable.mAmperage == GalleryRoute.AMPS
+                && cable.mCableLossPerMeter == 2
+                && cable.mVoltage == 128
+                && cable.mAmperage == 1,
+            "1x copper");
         check(cable.connect(ForgeDirection.WEST) == 1 && cable.connect(ForgeDirection.EAST) == 1, "both cable ends");
     }
 

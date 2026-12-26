@@ -128,10 +128,12 @@ final class Survey {
     }
 
     int code(int x, int y, int z) {
-        return cells[(y * depth + z) * width + x];
+        return cells[(y * depth + z) * width + x] & 255;
     }
 
     static Cell type(int code) {
+        if (GalleryRoute.supply(code)) return (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE;
+        if (GalleryRoute.drive(code)) return Cell.UNSUPPORTED;
         return MachineFaces.present(code) ? ((code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE) : TYPES[code];
     }
 
@@ -190,7 +192,9 @@ final class Survey {
             return TerminalSession.inReach(player, (TerminalTile) tile) ? Cell.TERMINAL.ordinal()
                 : Cell.NETWORK.ordinal();
         }
-        if (!(tile instanceof BaseMetaTileEntity)) return Cell.UNSUPPORTED.ordinal();
+        if (!(tile instanceof BaseMetaTileEntity))
+            return cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2") ? GalleryDrive.sample(tile, player)
+                : Cell.UNSUPPORTED.ordinal();
         BaseMetaTileEntity gt = (BaseMetaTileEntity) tile;
         if (!player.getUniqueID()
             .equals(gt.getOwnerUuid())) return Cell.PRIVATE.ordinal();
@@ -200,9 +204,10 @@ final class Survey {
                 .getBaseMetaTileEntity() != gt)
             return Cell.UNSUPPORTED.ordinal();
         Cell state = gt.isActive() ? Cell.ACTIVE : Cell.IDLE;
-        if (!(gt.getMetaTileEntity() instanceof MTEBasicMachine)) return state.ordinal();
+        if (!(gt.getMetaTileEntity() instanceof MTEBasicMachine)) return GalleryRoute.supply(gt, state);
         MTEBasicMachine machine = (MTEBasicMachine) gt.getMetaTileEntity();
-        return MachineFaces.encode(state, machine.mMainFacing, gt.getFrontFacing());
+        int code = MachineFaces.encode(state, machine.mMainFacing, gt.getFrontFacing());
+        return MachineFaces.present(code) && GalleryRoute.load(gt) ? code + MachineFaces.MV_OFFSET : code;
     }
 
     void write(PacketBuffer out) {
@@ -223,7 +228,12 @@ final class Survey {
         if (!valid(min.x, min.y, min.z, w, h, d) || in.readableBytes() != w * h * d) return null;
         Survey result = new Survey(min, w, h, d);
         in.readBytes(result.cells);
-        for (byte cell : result.cells) if (cell < 0 || cell >= TYPES.length && !MachineFaces.present(cell)) return null;
+        for (byte cell : result.cells) {
+            int code = cell & 255;
+            if (code >= TYPES.length && !MachineFaces.present(code)
+                && !GalleryRoute.supply(code)
+                && !GalleryRoute.drive(code)) return null;
+        }
         return result;
     }
 }
