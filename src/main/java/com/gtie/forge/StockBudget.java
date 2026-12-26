@@ -75,6 +75,11 @@ final class StockBudget<K> {
         return refill;
     }
 
+    long committed(K key) {
+        // Partial plans cannot establish how much of another goal will remain.
+        return incomplete ? StockPlan.UNKNOWN : used.getOrDefault(key, 0L);
+    }
+
     boolean shared(K key) {
         return used.containsKey(key);
     }

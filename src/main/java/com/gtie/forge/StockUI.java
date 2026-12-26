@@ -97,6 +97,10 @@ final class StockUI implements UIFactory<GuiData> {
             return this == MISSING_INPUT || this == MISSING_INPUTS || shared();
         }
 
+        boolean covered(long gap) {
+            return gap == 0 && (this == NONE || this == FILLED || this == TRACKED);
+        }
+
         boolean canRefill(long gap) {
             return hasInput() || this == READY || gap == 0 && (this == NONE || this == FILLED);
         }
@@ -141,6 +145,7 @@ final class StockUI implements UIFactory<GuiData> {
         final Line[] lines;
         final StockInput[][] inputs;
         StockInput[] refill;
+        long[] debits;
         final StockCapacity[] capacities;
         StockDelivery[] deliveries = new StockDelivery[0];
 
@@ -308,6 +313,11 @@ final class StockUI implements UIFactory<GuiData> {
                     StockInput.writeAll(out, snapshot.inputs[index], getPlayer().inventory.mainInventory);
                 if (me && snapshot.lines[index] == Line.CPU_SMALL) snapshot.capacities[index].write(out);
                 index++;
+            }
+            if (me && snapshot.debits != null) {
+                // Outside both the receipt count range and the combined refill marker.
+                out.writeByte(StockReview.DEBITS);
+                for (long debit : snapshot.debits) out.writeLong(debit);
             }
             if (me && snapshot.refill != null) {
                 // Zero is never a valid receipt count. Old clients reject this extension.

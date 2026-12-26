@@ -29,6 +29,18 @@ public class StockBudgetTest {
     }
 
     @Test
+    public void projectedDebitsCountOnlyReadyWorkWithCompleteEvidence() {
+        StockBudget<String> budget = new StockBudget<>();
+        assertTrue(budget.include(singletonMap("slice A", 12L), key -> 36));
+        assertFalse(budget.include(singletonMap("slice A", 36L), key -> 36));
+        assertTrue(budget.include(singletonMap("slice A", 9L), key -> 36));
+        assertEquals(21, budget.committed("slice A"));
+        assertEquals(0, budget.committed("slice B"));
+        budget.incomplete();
+        assertEquals(StockPlan.UNKNOWN, budget.committed("slice A"));
+    }
+
+    @Test
     public void exactFitAndSurplusRemainValidUntilSomethingIsShort() {
         StockBudget<String> budget = new StockBudget<>();
         assertTrue(budget.include(singletonMap("steel", 48L), key -> 60));

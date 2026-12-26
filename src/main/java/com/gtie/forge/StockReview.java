@@ -1,9 +1,13 @@
 package com.gtie.forge;
 
+import net.minecraft.network.PacketBuffer;
+
 import com.gtie.forge.StockUI.Line;
 
 /** Client projection of one server snapshot. A forecast is never a ready order. */
 final class StockReview {
+
+    static final int DEBITS = 255;
 
     static final class Row {
 
@@ -13,6 +17,11 @@ final class StockReview {
         final StockInput[] inputs;
         final StockCapacity capacity;
         final long missing, rounded;
+        long debit;
+
+        long afterGap() {
+            return plan.shortageAfter(goal, debit);
+        }
 
         Row(StockPlan plan, int goal, Line line) {
             this(plan, goal, line, null);
@@ -174,6 +183,20 @@ final class StockReview {
         return (!calculating || ready == 0) && (index < rows.length - 1 || !shared || ready > 0);
     }
 
+    // Optional ME-only suffix. No item identity or tag is sent a second time.
+    boolean readDebits(PacketBuffer in) {
+        if (ready == 0 || in.readableBytes() < rows.length * Long.BYTES) return false;
+        boolean any = false;
+        for (Row row : rows) {
+            long debit = in.readLong();
+            if (debit == 0) continue;
+            if (!row.line.covered(row.missing) || debit < 0 || debit > row.plan.held) return false;
+            any = true;
+            row.debit = debit;
+        }
+        return any;
+    }
+
     boolean canRefill() {
         int blocked = 0;
         for (Row row : rows) {
@@ -207,6 +230,7 @@ final class StockReview {
     String advice() {
         if (calculating) return "wait_plan";
         if (refusedOnly()) return "refused_hint";
+        for (Row row : rows) if (row.debit > 0 && row.afterGap() > 0) return "spend_hint";
         for (Row row : rows) if (row.line == Line.RECEIPT_LIMIT) return row.remedy();
         if (ready > 0) return shared ? "shared_hint" : "review_ready";
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";

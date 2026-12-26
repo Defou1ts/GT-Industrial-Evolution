@@ -94,6 +94,10 @@ final class StockView extends Widget<StockView> {
                 String slot = mask == 0 ? "" : "[" + (Integer.numberOfTrailingZeros(mask) + 1) + "] ";
                 page.names[i] = slot + name(stack) + (tagged ? " *" : "");
             }
+            if (me && in.isReadable() && in.getUnsignedByte(in.readerIndex()) == StockReview.DEBITS) {
+                in.skipBytes(1);
+                if (!page.review.readDebits(in)) return null;
+            }
             if (me && in.isReadable() && in.getUnsignedByte(in.readerIndex()) == 0) {
                 in.skipBytes(1);
                 if (!page.review.canRefill()) return null;
@@ -618,7 +622,8 @@ final class StockView extends Widget<StockView> {
             String item = result(row);
             alignRight(item, end, y + 23, tint(row));
             int space = width - Scada.width(item) - 6;
-            if (row.inputs != null) inputLine(context, row.inputs, start, y + 19, space);
+            if (row.debit > 0) text(spendEffect(row), start, y + 23, tint(row));
+            else if (row.inputs != null) inputLine(context, row.inputs, start, y + 19, space);
             else text(fit(remedy(row), space), start, y + 23, MUTED);
         } else {
             alignRight(shortage, end, y + 23, color);
@@ -689,13 +694,19 @@ final class StockView extends Widget<StockView> {
             .equals("batch") ? tr("batch", row.plan.batch, amount(row.rounded)) : tr(row.remedy());
     }
 
+    private static String spendEffect(Row row) {
+        return row.afterGap() > 0 ? tr("after_gap", row.afterGap()) : tr("still_covered");
+    }
+
     private String result(Row row) {
+        if (row.debit > 0) return "-" + row.debit;
         if (drawn.review.refusedOnly()) return tr(row.status());
         long units = row.units(drawn.review.ready > 0);
         return units > 0 ? "+" + units : tr(row.status());
     }
 
     private static int tint(Row row) {
+        if (row.debit > 0) return row.afterGap() > 0 ? WARN : GOOD;
         if (row.line == Line.DEFERRED) return MUTED;
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
         if (row.line == Line.COMPLETE_SHORT || row.line.shared() || row.capacity != null || row.line == Line.EXPIRED)
@@ -716,7 +727,8 @@ final class StockView extends Widget<StockView> {
             String result = result(row);
             text(fit(drawn.names[i], end - x - Scada.width(result) - 5), x, y, TEXT);
             alignRight(result, end, y, tint(row));
-            if (row.inputs != null) inputLine(context, row.inputs, x, y + 10, end - x);
+            if (row.debit > 0) text(spendEffect(row), x, y + 11, tint(row));
+            else if (row.inputs != null) inputLine(context, row.inputs, x, y + 10, end - x);
             else if (row.capacity != null) text(fit(remedy(row), end - x), x, y + 11, WARN);
             else wrapped(remedy(row), x, y + 11, end - x, MUTED);
         }
@@ -788,7 +800,11 @@ final class StockView extends Widget<StockView> {
             metric("inbound", row.plan.incoming, 109, w);
             metric("lot", row.plan.batch, 122, w);
             metric("rounded", row.rounded, 135, w);
-            if (row.capacity != null) {
+            if (row.debit > 0) {
+                metric("spent", row.debit, 151, w);
+                metric("after_stock", row.plan.held - row.debit, 164, w);
+                metric("after_short", row.afterGap(), 177, w);
+            } else if (row.capacity != null) {
                 metric("cpu_required", row.capacity.required, 151, w);
                 metric("cpu_available", row.capacity.available, 164, w);
                 text(tr("cpu_expand"), 9, 179, WARN);

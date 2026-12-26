@@ -46,6 +46,7 @@ final class MeOrderSmoke implements BooleanSupplier {
     private StockInput missing;
     private StockInput[] shortages;
     private StockCapacity capacity;
+    private final long[] debits = new long[3];
 
     MeOrderSmoke(WorldServer world, int x, int y, int z) {
         MeStockSmoke.place(world, x, y, z);
@@ -148,6 +149,8 @@ final class MeOrderSmoke implements BooleanSupplier {
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
             require(
                 packet.readableBytes() == 142 + suffix
+                    || (phase == -18 || phase == -19 || phase == -16) && packet.readableBytes() == 167
+                    || phase == -15 && packet.readableBytes() == 167 + StockInput.BYTES
                     || (phase == -1 || phase == -3 || phase == -6 || phase == -7 || phase == -15 || phase == -17)
                         && packet.readableBytes() == 142 + StockInput.BYTES
                     || phase == -9 && packet.readableBytes() == 143 + 3 * StockInput.BYTES
@@ -185,6 +188,11 @@ final class MeOrderSmoke implements BooleanSupplier {
                     if (phase == -10) require(missing.missing == (i == 0 ? 1 : 13), "individual steel");
                 }
             }
+            Arrays.fill(debits, 0L);
+            if (packet.isReadable() && packet.getUnsignedByte(packet.readerIndex()) == StockReview.DEBITS) {
+                packet.skipBytes(1);
+                for (int i = 0; i < 3; i++) debits[i] = packet.readLong();
+            }
             if (phase == -10 && lines[0] == Line.MISSING_INPUT) {
                 require(packet.readUnsignedByte() == 0, "refill marker");
                 StockInput[] refill = StockInput.readList(packet, 1);
@@ -220,6 +228,19 @@ final class MeOrderSmoke implements BooleanSupplier {
         ledger.accepted(entry, "cancelled-" + i);
         ledger.watching(entry, 1);
         require(ledger.finish(entry.operation, storage, entry.job, null, 0, true), "cancelled test receipt");
+    }
+
+    private void withdrawPaper() {
+        IAEItemStack removed = MeStockSmoke.monitor(drive)
+            .extractItems(
+                AEApi.instance()
+                    .storage()
+                    .createItemStack(bar[8].copy()),
+                Actionable.MODULATE,
+                new PlayerSource(player, (IActionHost) drive));
+        require(
+            removed != null && removed.getStackSize() == 1 && StockTargets.matches(bar[8], removed.getItemStack()),
+            "withdraw only the exact variant");
     }
 
     private void withdraw(Materials material, int count) {
@@ -302,24 +323,51 @@ final class MeOrderSmoke implements BooleanSupplier {
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 47);
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 1), 40);
             MeStockSmoke.put(player, drive, ingot(Materials.Tin, 1), 1);
-            MeStockSmoke.put(player, drive, bar[8], 1);
+            MeStockSmoke.put(player, drive, bar[8], 3);
             MeStockSmoke.put(player, drive, new ItemStack(Items.paper).setStackDisplayName("other"), 1);
             MeStockSmoke.put(player, drive, new ItemStack(Items.paper), 1);
             require(
                 window.edit(window.revision, 0, 0) && window.edit(window.revision, 0, 0)
                     && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 8, 2)
                     && window.edit(window.revision, 6, 1)
-                    && window.edit(window.revision, 7, 1)
-                    && window.edit(window.revision, 3, 16),
-                "tagged targets");
-            phase = -15;
+                    && window.edit(window.revision, 7, 1),
+                "covered ingredient first");
+            phase = -18;
             plan();
             return false;
         }
         read(0);
         if (Arrays.asList(lines)
             .contains(Line.CALCULATING)) return false;
+        if (phase == -18 || phase == -19) {
+            require(
+                held[0] == 3 && lines[1] == Line.READY
+                    && lines[2] == Line.READY
+                    && Arrays.equals(debits, new long[] { 2, 0, 0 }),
+                "two ready rows spend two exact samples");
+            if (phase == -18) {
+                require(window.edit(window.revision, 8, 1), "one spare covers goal");
+                phase = -19;
+                plan();
+                return false;
+            }
+            // Both jobs still fit. Only the effect on the covered goal has changed.
+            withdrawPaper();
+            require(
+                !window.action(window.revision, StockUI.Request.CONFIRM) && StockLedger.open(player)
+                    .remaining() == StockLedger.LIMIT,
+                "changed reserve revokes approval");
+            withdrawPaper();
+            require(
+                window.edit(window.revision, 0, 0) && window.edit(window.revision, 8, 1),
+                "covered ingredient last");
+            phase = -15;
+            plan();
+            return false;
+        }
         if (phase == -15) {
+            require(held[2] == 1 && Arrays.equals(debits, new long[] { 0, 0, 1 }), "blocked row spends nothing");
             require(
                 lines[0] == Line.READY && lines[1] == Line.SHARED_INPUT
                     && missing != null
@@ -335,19 +383,13 @@ final class MeOrderSmoke implements BooleanSupplier {
         }
         if (phase == -16) {
             require(lines[0] == Line.DEFERRED && lines[1] == Line.READY, "second job fits alone");
-            IAEItemStack removed = MeStockSmoke.monitor(drive)
-                .extractItems(
-                    AEApi.instance()
-                        .storage()
-                        .createItemStack(bar[8].copy()),
-                    Actionable.MODULATE,
-                    new PlayerSource(player, (IActionHost) drive));
+            require(Arrays.equals(debits, new long[] { 0, 0, 1 }), "single review only");
+            System.out.println(
+                "GTIE PASS: S3q covered ingredient first and last, two ready, surplus, withdrawal and one selected");
+            withdrawPaper();
             require(
-                removed != null && removed.getStackSize() == 1
-                    && StockTargets.matches(bar[8], removed.getItemStack())
-                    && !window.action(window.revision, StockUI.Request.CONFIRM)
-                    && StockLedger.open(player)
-                        .remaining() == StockLedger.LIMIT,
+                !window.action(window.revision, StockUI.Request.CONFIRM) && StockLedger.open(player)
+                    .remaining() == StockLedger.LIMIT,
                 "tagged withdrawal invalidates approval");
             System.out.println(
                 "GTIE PASS: S3o one tagged input, exact hotbar slot, private tag, withdrawal blocks confirmation");

@@ -19,6 +19,66 @@ public class StockReviewTest {
         return new Row(new StockPlan(80, 16, batch), 128, line);
     }
 
+    private static StockReview order(long held, long incoming, Line line) {
+        StockReview review = new StockReview(2, true);
+        assertTrue(review.add(0, new Row(new StockPlan(held, incoming, 0), 36, line)));
+        assertTrue(review.add(1, new Row(new StockPlan(0, 0, 1), 36, Line.READY)));
+        return review;
+    }
+
+    private static boolean debits(StockReview review, long... values) {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (long value : values) packet.writeLong(value);
+            return review.readDebits(packet);
+        } finally {
+            packet.release();
+        }
+    }
+
+    @Test
+    public void debitExposesNewShortageWithoutChangingLiveAmountsOrOrderingReplacement() {
+        StockReview review = order(36, 0, Line.NONE);
+        assertTrue(debits(review, 36, 0));
+        assertEquals(36, review.rows[0].plan.held);
+        assertEquals(0, review.rows[0].missing);
+        assertEquals(36, review.rows[0].afterGap());
+        assertEquals("spend_hint", review.advice());
+        assertFalse(review.selectable(0));
+        assertEquals(1, review.ready);
+        assertEquals(36, review.total());
+        assertTrue(review.enabled(true));
+    }
+
+    @Test
+    public void onlyRealSurplusAndOutstandingUnitsCoverTheDebit() {
+        StockReview partial = order(40, 8, Line.TRACKED);
+        assertTrue(debits(partial, 36, 0));
+        assertEquals(24, partial.rows[0].afterGap());
+        assertEquals("state.tracked", partial.rows[0].status());
+        StockReview spare = order(72, 0, Line.FILLED);
+        assertTrue(debits(spare, 36, 0));
+        assertEquals(0, spare.rows[0].afterGap());
+        assertEquals("review_ready", spare.advice());
+        StockPlan huge = new StockPlan(Long.MAX_VALUE, Long.MAX_VALUE, 0);
+        assertEquals(0, huge.shortageAfter(36, Long.MAX_VALUE));
+        assertEquals(StockPlan.UNKNOWN, new StockPlan(36, -1, 0).shortageAfter(36, 36));
+    }
+
+    @Test
+    public void debitSuffixRequiresReadyWorkAndValidCoveredRows() {
+        for (long amount : new long[] { -1, 0, 37, Long.MAX_VALUE })
+            assertFalse(debits(order(36, 0, Line.NONE), amount, 0));
+        assertFalse(debits(order(36, 0, Line.NONE), 36));
+        assertFalse(debits(order(36, 0, Line.NONE), 0, 1));
+        assertFalse(debits(order(35, 0, Line.NONE), 35, 0));
+        assertFalse(debits(order(36, -1, Line.NONE), 36, 0));
+        assertFalse(debits(order(36, 0, Line.CHECK), 36, 0));
+        StockReview idle = new StockReview(1, true);
+        assertTrue(idle.add(0, new Row(new StockPlan(36, 0, 0), 36, Line.NONE)));
+        assertFalse(debits(idle, 36));
+    }
+
     @Test
     public void reopenOffersOneShortageWhileAnotherLotArrives() {
         StockReview page = new StockReview(3, true);

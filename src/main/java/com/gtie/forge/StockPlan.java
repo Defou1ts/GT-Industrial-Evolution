@@ -13,8 +13,13 @@ final class StockPlan {
     }
 
     long shortage(int goal) {
-        if (held < 0 || incoming < 0) return UNKNOWN;
-        return Math.max(0, Math.max(0, goal - held) - incoming);
+        return shortageAfter(goal, 0);
+    }
+
+    long shortageAfter(int goal, long debit) {
+        if (debit < 0 || held < debit || incoming < 0) return UNKNOWN;
+        // Only stored items can pay for this review. Count inbound coverage once, after the debit.
+        return Math.max(0, Math.max(0, goal - (held - debit)) - incoming);
     }
 
     long rounded(int goal) {

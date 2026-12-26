@@ -153,6 +153,7 @@ final class MeOrders {
                 if (exact && !line.canRefill(current.view.rows[i].shortage(targets.rows.get(i).goal))) exact = false;
             }
             if (exact) current.view.refill = refill;
+            if (calculated) projectDebits(targets, current.view);
         } catch (IOException | RuntimeException failure) {
             lock(failure);
         }
@@ -162,6 +163,24 @@ final class MeOrders {
         }
         displayed = current;
         return current.view;
+    }
+
+    // Show what the ready subset will take from other covered goals, without creating replacement work.
+    private void projectDebits(StockTargets targets, StockUI.Snapshot view) {
+        long[] debits = null;
+        for (int i = 0; i < view.rows.length; i++) {
+            StockTargets.Target target = targets.rows.get(i);
+            if (!view.lines[i].covered(view.rows[i].shortage(target.goal)) || view.rows[i].held == 0) continue;
+            IAEItemStack key = AEApi.instance()
+                .storage()
+                .createItemStack(target.sample.copy());
+            if (key == null || !StockTargets.matches(target.sample, MeStock.item(key))) continue;
+            long debit = inputs.committed(key);
+            if (debit <= 0) continue;
+            if (debits == null) debits = new long[view.rows.length];
+            debits[i] = debit;
+        }
+        view.debits = debits;
     }
 
     /** Acknowledge a verified return or explicit cancellation. No crafting or item movement. */
