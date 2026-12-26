@@ -132,11 +132,13 @@ final class MeOrders {
             }
             ledger.recordProgress(current.storage, current::reported);
             if (basis != null) {
-                boolean changed = !basis.same(current) || inputs != null && !inputs.valid(current::held);
-                if (changed || expired()) {
+                boolean changed = !basis.same(current);
+                boolean timedOut = expired();
+                if (!changed && !timedOut && !calculated) poll(targets, current);
+                if (changed || timedOut || inputs != null && !inputs.valid(current::held)) {
                     discard();
-                    Arrays.fill(result, changed ? Line.CHANGED : Line.EXPIRED);
-                } else if (!calculated) poll(targets, current);
+                    Arrays.fill(result, timedOut && !changed ? Line.EXPIRED : Line.CHANGED);
+                }
             }
             for (int i = 0; i < targets.rows.size(); i++) {
                 Line line = status(current, targets.rows.get(i), i);
@@ -256,12 +258,7 @@ final class MeOrders {
 
     // AE2 schedules the calculation on ticks. Do not wait on the server thread or submit from a callback.
     private void poll(StockTargets targets, Reading current) {
-        int count = 0;
-        for (Task task : tasks) {
-            if (task == null) continue;
-            if (!task.calculation.isDone()) return;
-            count++;
-        }
+        for (Task task : tasks) if (task != null && !task.calculation.isDone()) return;
         inputs = new StockBudget<>();
         Set<ICraftingCPU> assigned = new HashSet<>();
         for (int i = 0; i < tasks.length; i++) {
@@ -283,7 +280,7 @@ final class MeOrders {
                 && task.job.getCraftingMode() == CraftingMode.STANDARD
                 && matchesOutput(task, targets.rows.get(i).sample)) {
                 try {
-                    task.shortage = MeStock.missingInput((CraftingJobV2<?>) task.job);
+                    task.shortage = MeStock.missingInput((CraftingJobV2<?>) task.job, inputs);
                 } catch (RuntimeException unavailable) {
                     // A third-party resolver may not support plan inspection. Keep this row excluded.
                     LogManager.getLogger(GtieMod.ID)
@@ -294,7 +291,7 @@ final class MeOrders {
             if (!usable(task, targets.rows.get(i).sample)) continue;
             result[i] = task.allocate(basis, assigned);
             if (result[i] != Line.READY) continue;
-            if (count > 1 && task.job instanceof CraftingJobV2) {
+            if (task.job instanceof CraftingJobV2) {
                 task.cost = MeStock.inputs((CraftingJobV2<?>) task.job);
                 StockBudget.Shortage<IAEItemStack> gap = inputs.include(task.cost, current::held);
                 if (gap != null) {

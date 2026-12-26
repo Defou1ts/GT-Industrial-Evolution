@@ -305,7 +305,7 @@ final class MeStock implements StockUI.Source {
     }
 
     // Like AE2's confirmation screen, compare a simulated plan with its starting inventory, never the live bus.
-    static StockInput missingInput(CraftingJobV2<?> job) {
+    static StockInput missingInput(CraftingJobV2<?> job, StockBudget<IAEItemStack> inputs) {
         if (!job.isSimulation() || job.isCancelled()
             || job.getContext()
                 .getResolvedTasks()
@@ -329,9 +329,14 @@ final class MeStock implements StockUI.Source {
             IAEItemStack found = initial.extractItems(request, Actionable.SIMULATE);
             if (found != null && (!StockTargets.matches(sample, item(found.copy())) || found.getStackSize() < 0))
                 continue;
-            StockInput shortage = StockInput
-                .of(sample, part.getStackSize() - (found == null ? 0 : found.getStackSize()));
-            if (shortage != null) return shortage;
+            long available = found == null ? 0 : found.getStackSize();
+            StockInput shortage = StockInput.of(sample, part.getStackSize() - available);
+            if (shortage != null) {
+                // Watch the original quantity even if the grid changed while the job was calculating.
+                request.setStackSize(1);
+                inputs.watchShortage(request, available);
+                return shortage;
+            }
         }
         return null;
     }

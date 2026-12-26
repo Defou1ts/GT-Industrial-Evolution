@@ -23,6 +23,14 @@ final class StockBudget<K> {
     private final Map<K, Long> used = new HashMap<>();
     private final Map<K, Long> shortAt = new HashMap<>();
 
+    // Independent simulations can have different start times. Conflicting observations require a fresh review.
+    private boolean inconsistent;
+
+    void watchShortage(K key, long held) {
+        Long prior = shortAt.putIfAbsent(key, held);
+        if (prior != null && prior != held) inconsistent = true;
+    }
+
     Shortage<K> include(Map<K, Long> cost, ToLongFunction<K> stock) {
         for (Map.Entry<K, Long> input : cost.entrySet()) {
             K key = input.getKey();
@@ -32,7 +40,7 @@ final class StockBudget<K> {
             // Subtract first. The sum of two requests may exceed Long.MAX_VALUE.
             long left = held - prior;
             if (input.getValue() > left) {
-                shortAt.put(key, held);
+                watchShortage(key, held);
                 return new Shortage<>(key, input.getValue() - left, prior > 0);
             }
         }
@@ -41,6 +49,7 @@ final class StockBudget<K> {
     }
 
     boolean valid(ToLongFunction<K> stock) {
+        if (inconsistent) return false;
         for (Map.Entry<K, Long> input : used.entrySet())
             if (stock.applyAsLong(input.getKey()) < input.getValue()) return false;
         // A top-up can change the set of rows the player meant to approve.

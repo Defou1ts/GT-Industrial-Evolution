@@ -238,11 +238,24 @@ final class MeOrderSmoke implements BooleanSupplier {
             require(
                 ledger.find(bar[1]) == null && ledger.find(bar[2]) == null && incoming[1] == 0,
                 "simulation submitted");
+            System.out.println("GTIE PASS: S3e one missing steel ingot, wire ready, no implicit order");
+            MeStockSmoke.put(player, drive, ingot, 1);
+            require(!window.action(window.revision, true), "top-up before refresh must block wire-only consent");
+            phase = -5;
+            plan();
+            return false;
+        }
+        if (phase == -5) {
+            require(
+                lines[0] == Line.READY && lines[1] == Line.READY && incoming[0] == 0 && incoming[1] == 0,
+                "mixed quote renewed");
+            StockLedger ledger = StockLedger.open(player);
+            require(ledger.find(bar[1]) == null && ledger.find(bar[2]) == null, "renewal did not submit");
+            System.out.println("GTIE PASS: S3h mixed top-up blocks stale consent, 48 plates and 40 wire ready");
             require(window.edit(window.revision, 1, 680), "discard mixed quote without ordering");
-            MeStockSmoke.put(player, drive, ingot, 553);
+            MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 552);
             phase = -2;
             plan();
-            System.out.println("GTIE PASS: S3e one missing steel ingot, wire ready, no implicit order");
             return false;
         }
         if (phase == -2) {

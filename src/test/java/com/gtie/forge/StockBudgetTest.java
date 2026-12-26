@@ -43,6 +43,29 @@ public class StockBudgetTest {
     }
 
     @Test
+    public void toppingUpAnIndependentSimulationInvalidatesTheReadySubset() {
+        StockBudget<String> budget = new StockBudget<>();
+        budget.watchShortage("steel", 47);
+        assertNull(budget.include(singletonMap("copper", 40L), key -> 40));
+        assertTrue(budget.valid(key -> key.equals("steel") ? 47 : 40));
+        assertFalse(budget.valid(key -> key.equals("steel") ? 48 : 40));
+        assertFalse(budget.valid(key -> key.equals("steel") ? 47 : 39));
+        budget.watchShortage("steel", 48);
+        assertFalse(budget.valid(key -> key.equals("steel") ? 48 : 40));
+    }
+
+    @Test
+    public void zeroToOneAndSingleOrderDepletionRequireReview() {
+        StockBudget<String> budget = new StockBudget<>();
+        budget.watchShortage("steel", 0);
+        assertTrue(budget.valid(key -> 0));
+        assertFalse(budget.valid(key -> 1));
+        budget = new StockBudget<>();
+        assertNull(budget.include(singletonMap("steel", 1L), key -> 1));
+        assertFalse(budget.valid(key -> 0));
+    }
+
+    @Test
     public void combinedCostCannotWrapToFreeStock() {
         StockBudget<Integer> budget = new StockBudget<>();
         assertNull(budget.include(singletonMap(1, Long.MAX_VALUE - 1), key -> Long.MAX_VALUE));
