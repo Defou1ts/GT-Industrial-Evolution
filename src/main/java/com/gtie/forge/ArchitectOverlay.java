@@ -9,12 +9,14 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.EmptyChunk;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
@@ -27,6 +29,8 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.GregTechAPI;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 
 /** A temporary local guide. The server only attests the snapshot, never a placement or resource claim. */
 @SideOnly(Side.CLIENT)
@@ -96,6 +100,7 @@ public final class ArchitectOverlay {
         private final Survey survey;
         final int[][] tint;
         int[][][] structure;
+        final GalleryCopper.Observation copper;
         Cell next;
         int nx, ny, nz;
         int ticks, add, done, blocked, low, missing;
@@ -105,6 +110,7 @@ public final class ArchitectOverlay {
             this.stage = stage;
             this.title = title;
             survey = page;
+            copper = GalleryRoute.supports(plan) ? new GalleryCopper.Observation(plan.width) : null;
             this.player = player;
             world = player.worldObj;
             this.plan = plan;
@@ -165,6 +171,19 @@ public final class ArchitectOverlay {
                         }
                         Block block = chunk.getBlock(wx & 15, wy, wz & 15);
                         Cell now = Survey.surface(block, chunk.getBlockMetadata(wx & 15, wy, wz & 15));
+                        if (GalleryCopper.duct(plan, x, y, z)) {
+                            int code = survey.code(wx - survey.origin.x, wy - survey.origin.y, wz - survey.origin.z);
+                            if (GalleryCopper.present(code)) {
+                                // Client occupancy can invalidate a quote, never grant new credit.
+                                Object tile = chunk.chunkTileEntityMap.get(new ChunkPosition(wx & 15, wy, wz & 15));
+                                if (block != GregTechAPI.sBlockMachines || !(tile instanceof BaseMetaPipeEntity)
+                                    || ((BaseMetaPipeEntity) tile).isInvalid()
+                                    || ((BaseMetaPipeEntity) tile).getMetaTileID() != GalleryCopper.ID
+                                    || !copper.stable(x, y, ((BaseMetaPipeEntity) tile).getConnections(), code))
+                                    missing++;
+                                continue;
+                            }
+                        }
                         if (plan.bay.control() && (block == GtieMod.terminal || block == GtieMod.dataCable)) {
                             // Only the server may accept a newly installed endpoint. Never read client tile data.
                             Cell checked = survey.at(wx - survey.origin.x, wy - survey.origin.y, wz - survey.origin.z);
@@ -314,11 +333,13 @@ public final class ArchitectOverlay {
         int center = event.resolution.getScaledWidth() / 2;
         int y = event.resolution.getScaledHeight() - 74;
         String cable = I18n.format(route.me ? "gtie.cable.glass" : "gtie.cable.copper");
-        routeLine(cable + " × " + route.length + "    " + I18n.format("gtie.cable.unverified"), center, y, LOW);
         if (active.missing + active.low > 0) {
-            routeLine(I18n.format("gtie.plan.refused"), center, y - 14, BLOCKED);
+            routeLine(I18n.format("gtie.plan.resurvey"), center, y, BLOCKED);
             return;
         }
+        routeLine(cable + " × " + route.remaining() + "    " + I18n.format("gtie.cable.unverified"), center, y, LOW);
+        if (route.repairs() > 0)
+            routeLine(I18n.format("gtie.cable.repair") + " " + route.repairs(), center, y - 42, BLOCKED);
         routeLine("A   " + (c.x + 1) + " / " + (c.y + (route.leftTop ? 4 : -1)) + " / " + z, center, y - 28, ADD);
         routeLine(
             "B   " + (c.x + active.plan.width - 2) + " / " + (c.y + (route.rightTop ? 4 : -1)) + " / " + z,
@@ -340,14 +361,19 @@ public final class ArchitectOverlay {
         int color = route.me ? 0xcf95ff : LOW;
         for (int x = 1; x <= end; x++) for (int y = 0; y < 4; y++) {
             if (!route.contains(active.plan, x, y, z)) continue;
+            if (route.placed(x, y)) {
+                if (route.reconnect(x, y)) box(mesh, x, y, z, BLOCKED, true, false);
+                continue;
+            }
             int tint = x == 1 && y == (route.leftTop ? 3 : 0) ? ADD
                 : x == end && y == (route.rightTop ? 3 : 0) ? DONE : color;
             box(mesh, x, y, z, tint, true, false);
+            mesh.setColorRGBA_I(color, 255);
+            for (int side = 0; side < 2; side++) {
+                ForgeDirection face = route.toward(active.plan, x, y, side == 1);
+                line(mesh, x + .5, y + .5, z + .5, x + .5 + .5 * face.offsetX, y + .5 + .5 * face.offsetY, z + .5);
+            }
         }
-        mesh.setColorRGBA_I(color, 255);
-        line(mesh, 1.5, route.leftTop ? 4 : 0, z + .5, 1.5, .5, z + .5);
-        line(mesh, 1.5, .5, z + .5, end + .5, .5, z + .5);
-        line(mesh, end + .5, .5, z + .5, end + .5, route.rightTop ? 4 : 0, z + .5);
     }
 
     @SubscribeEvent

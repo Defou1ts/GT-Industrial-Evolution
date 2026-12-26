@@ -14,6 +14,8 @@ import net.minecraft.world.chunk.Chunk;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 
+import gregtech.api.GregTechAPI;
+import gregtech.api.metatileentity.BaseMetaPipeEntity;
 import gregtech.api.metatileentity.BaseMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 
@@ -133,7 +135,7 @@ final class Survey {
 
     static Cell type(int code) {
         if (GalleryRoute.supply(code)) return (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE;
-        if (GalleryRoute.drive(code)) return Cell.UNSUPPORTED;
+        if (GalleryRoute.drive(code) || GalleryCopper.present(code)) return Cell.UNSUPPORTED;
         return MachineFaces.present(code) ? ((code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE) : TYPES[code];
     }
 
@@ -192,6 +194,8 @@ final class Survey {
             return TerminalSession.inReach(player, (TerminalTile) tile) ? Cell.TERMINAL.ordinal()
                 : Cell.NETWORK.ordinal();
         }
+        if (tile instanceof BaseMetaPipeEntity && block == GregTechAPI.sBlockMachines)
+            return GalleryCopper.sample((BaseMetaPipeEntity) tile);
         if (!(tile instanceof BaseMetaTileEntity))
             return cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2") ? GalleryDrive.sample(tile, player)
                 : Cell.UNSUPPORTED.ordinal();
@@ -232,7 +236,8 @@ final class Survey {
             int code = cell & 255;
             if (code >= TYPES.length && !MachineFaces.present(code)
                 && !GalleryRoute.supply(code)
-                && !GalleryRoute.drive(code)) return null;
+                && !GalleryRoute.drive(code)
+                && !GalleryCopper.present(code)) return null;
         }
         return result;
     }

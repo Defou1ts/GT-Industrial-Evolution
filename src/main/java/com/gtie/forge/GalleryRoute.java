@@ -31,6 +31,29 @@ final class GalleryRoute {
     final int length;
     final String problem;
 
+    // The largest bay is 15 × 4 cells in this plane. Keep material and disconnected ends separate.
+    private long installed, loose;
+
+    private static long mark(int x, int y) {
+        return 1L << (4 * x + y);
+    }
+
+    int remaining() {
+        return problem == null ? length - Long.bitCount(installed) : 0;
+    }
+
+    boolean placed(int x, int y) {
+        return (installed & mark(x, y)) != 0;
+    }
+
+    boolean reconnect(int x, int y) {
+        return (loose & mark(x, y)) != 0;
+    }
+
+    int repairs() {
+        return Long.bitCount(loose);
+    }
+
     static boolean supports(PlatformDraft plan) {
         return plan != null && plan.bay != null && plan.bay.gallery() && plan.bay.option(WorkshopBay.FACE);
     }
@@ -83,8 +106,42 @@ final class GalleryRoute {
         else if (left == Contact.UNKNOWN || right == Contact.UNKNOWN) problem = "extend";
         else if (left == Contact.BLOCKED || right == Contact.BLOCKED) problem = "change";
         else if (!me && left == right && left != Contact.OPEN) problem = "pair";
-        else problem = null;
+        else problem = inspect(page, plan);
         length = problem == null ? plan.width - 2 + (leftTop ? 3 : 0) + (rightTop ? 3 : 0) : 0;
+    }
+
+    // A cable pointing at an empty planned cell is fine. Never count an off-axis branch,
+    // an unused riser or a different material as part of a proposed run.
+    private String inspect(Survey page, PlatformDraft plan) {
+        int end = plan.width - 2, z = plan.depth - 1;
+        int ox = plan.corner.x - page.origin.x, oy = plan.corner.y - page.origin.y;
+        int pz = plan.corner.z - page.origin.z + z;
+        for (int x = 1; x <= end; x++) for (int y = 0; y <= 3; y++) {
+            int code = page.code(ox + x, oy + y, pz);
+            if (!GalleryCopper.present(code)) continue;
+            if (me) return "occupied";
+            if (y > 0 && !(x == 1 ? leftTop : rightTop)) return "height";
+            ForgeDirection a = toward(plan, x, y, false), b = toward(plan, x, y, true);
+            int mask = code - GalleryCopper.BASE;
+            if ((mask & ~(GalleryCopper.bit(a) | GalleryCopper.bit(b))) != 0) return "branch";
+            installed |= mark(x, y);
+            if (detached(page, ox + x, oy + y, pz, a, mask) || detached(page, ox + x, oy + y, pz, b, mask))
+                loose |= mark(x, y);
+        }
+        return null;
+    }
+
+    ForgeDirection toward(PlatformDraft plan, int x, int y, boolean rightEnd) {
+        int end = rightEnd ? plan.width - 2 : 1;
+        if (x == end) return (rightEnd ? rightTop : leftTop) ? ForgeDirection.UP : ForgeDirection.DOWN;
+        if (y > 0) return ForgeDirection.DOWN;
+        return rightEnd ? ForgeDirection.EAST : ForgeDirection.WEST;
+    }
+
+    // The bill and contact checks guarantee a known neighbor on both sides of this run.
+    private static boolean detached(Survey page, int x, int y, int z, ForgeDirection side, int mask) {
+        return (mask & GalleryCopper.bit(side)) == 0
+            && page.code(x + side.offsetX, y + side.offsetY, z) != Cell.AIR.ordinal();
     }
 
     private Contact contact(Survey page, PlatformDraft plan, int x, boolean top) {
@@ -101,10 +158,7 @@ final class GalleryRoute {
 
     // The two elbows are included once in the horizontal span.
     boolean contains(PlatformDraft plan, int x, int y, int z) {
-        return problem == null && z == plan.depth - 1
-            && x >= 1
-            && x <= plan.width - 2
-            && (y == 0 || y >= 1 && y <= 3 && (x == 1 && leftTop || x == plan.width - 2 && rightTop));
+        return problem == null && GalleryCopper.duct(plan, x, y, z) && (y == 0 || (x == 1 ? leftTop : rightTop));
     }
 
     int loss() {

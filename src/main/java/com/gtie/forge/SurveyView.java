@@ -546,8 +546,11 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             Scada.text(I18n.format("gtie.cable." + route.problem), 6, 64, Scada.BLOCKED);
             return;
         }
-        Scada
-            .text(I18n.format(route.me ? "gtie.cable.glass" : "gtie.cable.copper") + " × " + route.length, 6, 63, CYAN);
+        Scada.text(
+            I18n.format(route.me ? "gtie.cable.glass" : "gtie.cable.copper") + " × " + route.remaining(),
+            6,
+            60,
+            CYAN);
         if (!route.me) {
             Scada.text(
                 GalleryRoute.VOLTAGE + " V / "
@@ -557,11 +560,18 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     + " EU/"
                     + I18n.format("gtie.cable.packet"),
                 6,
-                78,
+                73,
+                TEXT);
+            Scada.text(
+                I18n.format("gtie.cable.laid") + " " + (route.length - route.remaining()) + "/" + route.length,
+                6,
+                86,
                 TEXT);
         }
-        Scada.text(I18n.format(route.me ? "gtie.cable.channels" : "gtie.cable.nominal"), 6, 92, TEXT);
-        Scada.text(I18n.format("gtie.cable.unverified"), 6, 107, Scada.WARN);
+        if (route.repairs() > 0)
+            Scada.text(I18n.format("gtie.cable.repair") + " " + route.repairs(), 6, 99, Scada.BLOCKED);
+        else Scada.text(I18n.format(route.me ? "gtie.cable.channels" : "gtie.cable.nominal"), 6, 99, TEXT);
+        Scada.text(I18n.format("gtie.cable.unverified"), 6, 112, Scada.WARN);
     }
 
     private void bays(ModularPanel panel) {

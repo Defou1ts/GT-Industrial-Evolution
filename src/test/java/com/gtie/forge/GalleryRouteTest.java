@@ -102,6 +102,102 @@ public final class GalleryRouteTest {
         assertNull(route(endpoints(28, 30), true, true, true).problem);
     }
 
+    private static int copper(ForgeDirection... sides) {
+        int mask = 0;
+        for (ForgeDirection side : sides) mask |= GalleryCopper.bit(side);
+        return GalleryCopper.BASE + mask;
+    }
+
+    private static Survey wired(int... path) {
+        return page(pos -> {
+            if (pos.z != 4 || pos.x < 2 || pos.x > 5) return rig(pos);
+            if (pos.y == 68) return pos.x == 2 ? GalleryRoute.FEED : pos.x == 5 ? IN : AIR;
+            if (pos.y != 64 && (pos.x != 2 && pos.x != 5 || pos.y < 64)) return AIR;
+            int index = pos.x == 2 ? 67 - pos.y : pos.x == 5 ? 6 + pos.y - 64 : 3 + pos.x - 2;
+            return index < path.length ? path[index] : AIR;
+        });
+    }
+
+    @Test
+    public void installedCopperReducesTheBillButNotTheLossOrRepairCount() {
+        int vertical = copper(ForgeDirection.UP, ForgeDirection.DOWN);
+        int span = copper(ForgeDirection.WEST, ForgeDirection.EAST);
+        int a = copper(ForgeDirection.UP, ForgeDirection.EAST);
+        int b = copper(ForgeDirection.UP, ForgeDirection.WEST);
+        int[] full = { vertical, vertical, vertical, a, span, span, b, vertical, vertical, vertical };
+        for (int count = 0; count <= full.length; count++) {
+            Survey page = wired(java.util.Arrays.copyOf(full, count));
+            GalleryRoute r = route(page, false, true, true);
+            assertNull(r.problem);
+            assertEquals(10 - count, r.remaining());
+            assertEquals(0, r.repairs());
+            assertEquals(20, r.loss());
+            int boxes = 0;
+            for (int x = 1; x <= 4; x++)
+                for (int y = 0; y < 4; y++) if (r.contains(plan, x, y, 3) && !r.placed(x, y)) boxes++;
+            assertEquals(10 - count, boxes);
+        }
+        Survey original = wired(full);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            original.write(buf);
+            Survey copy = Survey.read(buf);
+            assertEquals(span, copy.code(3, 1, 4));
+            assertEquals(0, route(copy, false, true, true).remaining());
+            assertTrue(plan.recheck(copy, pos -> original.code(pos.x, pos.y - 63, pos.z), false));
+            full[4] = copper(ForgeDirection.WEST);
+            Survey loose = wired(full);
+            assertFalse(plan.recheck(copy, pos -> loose.code(pos.x, pos.y - 63, pos.z), false));
+            GalleryRoute fix = route(loose, false, true, true);
+            assertEquals(1, fix.repairs());
+            assertTrue(fix.reconnect(2, 0));
+            assertEquals(0, fix.remaining());
+            full[4] = AIR;
+            GalleryRoute gap = route(wired(full), false, true, true);
+            assertEquals(1, gap.remaining());
+            assertEquals(0, gap.repairs());
+            assertFalse(gap.placed(2, 0));
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    public void isolatedCableCanRetainItsPlacementFaceUntilSync() {
+        GalleryCopper.Observation view = new GalleryCopper.Observation(15);
+        assertTrue(view.stable(1, 1, 1, copper()));
+        assertTrue(view.stable(1, 1, 1, copper()));
+        assertFalse(view.stable(1, 1, 2, copper()));
+        assertFalse(view.stable(1, 2, 3, copper()));
+        assertFalse(view.stable(1, 3, 1, copper(ForgeDirection.UP)));
+        assertTrue(view.stable(1, 1, 0, copper()));
+        assertFalse(view.stable(1, 1, 1, copper()));
+        assertTrue(view.stable(13, 3, ForgeDirection.UP.flag, copper(ForgeDirection.UP)));
+        assertFalse(view.stable(13, 3, 0, copper(ForgeDirection.UP)));
+    }
+
+    @Test
+    public void incompatibleRunsCannotConsumeTheDuctOrBypassAccess() {
+        assertEquals("branch", route(wired(copper(ForgeDirection.NORTH)), false, true, true).problem);
+        assertEquals("height", route(wired(copper()), false, false, true).problem);
+        assertEquals("occupied", route(wired(copper()), true, false, false).problem);
+        assertEquals("branch", route(wired(AIR, AIR, AIR, copper(ForgeDirection.DOWN)), false, true, true).problem);
+        GalleryRoute bottom = route(wired(AIR, AIR, AIR, copper(ForgeDirection.DOWN)), false, false, false);
+        assertEquals(3, bottom.remaining());
+        assertEquals(0, bottom.repairs());
+        assertEquals(1, route(wired(copper(ForgeDirection.DOWN)), false, true, true).repairs());
+        Survey cable = wired(copper());
+        for (Cell state : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED }) {
+            Survey changed = wired(state.ordinal());
+            assertFalse(plan.recheck(cable, pos -> changed.code(pos.x, pos.y - 63, pos.z), false));
+            assertEquals(0, route(changed, false, true, true).length);
+        }
+        Survey aisle = page(pos -> pos.x == 2 && pos.z == 2 && pos.y == 66 ? copper() : rig(pos));
+        assertFalse(new WorkshopBay.Bill(aisle, plan, null).clear());
+        assertEquals(Cell.UNSUPPORTED, Survey.type(copper()));
+        assertFalse(GalleryCopper.present(GalleryCopper.BASE + 64));
+    }
+
     @Test
     public void rejectTruncatedSurveyObstructionAndAccessConflicts() {
         Survey cut = Survey.begin(FIRST, new Pos(0, 7, 67, 6))
