@@ -33,6 +33,14 @@ Back up the entire stopped world together. The server writes an owner-specific o
 
 A missing reply, conflicting events, a different storage number or consumption before the expected amount is present can also require a check. Restore a consistent backup for damaged data. Do not delete the journal to retry. Update both sides together. Keep the pre-upgrade backup for rollback, including CPU chunks and world data.
 
+### Choosing one ME target
+
+With two shortages and one free crafting CPU, **Calculate** normally assigns it to the first eligible target. To choose a different item, open its row in the list or review and click **This item only**. Check the rounded quantity. **Set aside** means the other goal stays saved and will not be submitted. Confirm with **Order**. To reconsider before ordering, use **Back** and **Calculate all**. Changing the review invalidates the previous confirmation button.
+
+The same choice works after reopening the original ME Drive. The server reads the saved targets again. It does not remember a temporary selection or infer refusals from missing stock. Accepted jobs retain their IDs. An uncertain job stays locked. No sample, target edit or extra CPU is required.
+
+Update both sides together. ME command 7 carries a window revision and one unsigned row index (nine bytes). The server validates the list, selected row and journal before calculation. Only a new confirmation submits. The appended deferred state is temporary. The journal and target format are unchanged. [Checks](qa.md#d00-s3n-one-me-target)
+
 ### Recovering a partial ME order
 
 If ME accepts one row and refuses another, keep the stock window open. Check the refused item and its materials. Select **Review refusals** to calculate only those rows. The number on this button is an estimate. Check the new list before pressing **Order** again. Accepted jobs keep running. Closing the window discards the refusal selection. On reopening, check the saved goals and deliveries before calculating.
