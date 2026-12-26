@@ -1,6 +1,8 @@
 package com.gtie.forge;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
@@ -18,6 +20,7 @@ import appeng.api.AEApi;
 import appeng.api.config.Actionable;
 import appeng.api.definitions.IDefinitions;
 import appeng.api.definitions.ITileDefinition;
+import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.storage.data.IAEItemStack;
@@ -231,6 +234,37 @@ final class MeOrderSmoke implements BooleanSupplier {
             "replace two targets");
     }
 
+    // Test-only change of CPU compatibility after GTIE's final check. AE2 itself returns null before extraction.
+    static void refuseAtCpu(StockUI.Opening opening, int index) {
+        try {
+            Object source = field(opening, "source").get(opening);
+            Object orders = field(source, "orders").get(source);
+            Object task = ((Object[]) field(orders, "tasks").get(orders))[index];
+            Field job = field(task, "job");
+            ICraftingJob<?> original = (ICraftingJob<?>) job.get(task);
+            int[] checks = { 0 };
+            job.set(
+                task,
+                Proxy.newProxyInstance(
+                    ICraftingJob.class.getClassLoader(),
+                    new Class<?>[] { ICraftingJob.class },
+                    (proxy, method, args) -> {
+                        if (method.getName()
+                            .equals("supportsCPUCluster") && ++checks[0] > 1) return false;
+                        return method.invoke(original, args);
+                    }));
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static Field field(Object target, String name) throws NoSuchFieldException {
+        Field result = target.getClass()
+            .getDeclaredField(name);
+        result.setAccessible(true);
+        return result;
+    }
+
     private void plan() throws IOException {
         read(0);
         require(
@@ -238,7 +272,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                 .find(bar[1]) == null && incoming[0] == 0
                 && incoming[1] == 0,
             "no implicit order");
-        require(window.action(window.revision, false), "preview " + Arrays.toString(lines));
+        require(window.action(window.revision, StockUI.Request.PLAN), "preview " + Arrays.toString(lines));
     }
 
     @Override
@@ -291,7 +325,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                 : 2];
             MeStockSmoke.put(player, drive, changed.sample, 1);
             require(
-                !window.action(window.revision, true) && StockLedger.open(player)
+                !window.action(window.revision, StockUI.Request.CONFIRM) && StockLedger.open(player)
                     .find(bar[2]) == null,
                 "later ingredient changed before confirmation");
             require(
@@ -313,7 +347,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                 "two steel jobs and wire " + Arrays.toString(lines));
             MeStockSmoke.put(player, drive, ingot(Materials.Steel, 1), 1);
             require(
-                !window.action(window.revision, true) && StockLedger.open(player)
+                !window.action(window.revision, StockUI.Request.CONFIRM) && StockLedger.open(player)
                     .find(bar[2]) == null,
                 "steel changed before wire approval");
             restoreSteel();
@@ -354,7 +388,9 @@ final class MeOrderSmoke implements BooleanSupplier {
                 "simulation submitted");
             System.out.println("GTIE PASS: S3e one missing steel ingot, wire ready, no implicit order");
             MeStockSmoke.put(player, drive, ingot, 1);
-            require(!window.action(window.revision, true), "top-up before refresh must block wire-only consent");
+            require(
+                !window.action(window.revision, StockUI.Request.CONFIRM),
+                "top-up before refresh must block wire-only consent");
             phase = -5;
             plan();
             return false;
@@ -401,7 +437,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                 phase = -7;
             } else {
                 MeStockSmoke.put(player, drive, steel, 13);
-                require(!window.action(window.revision, true), "reject stale rods-only consent");
+                require(!window.action(window.revision, StockUI.Request.CONFIRM), "reject stale rods-only consent");
                 phase = -8;
             }
             plan();
@@ -441,7 +477,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                 "one CPU only " + Arrays.toString(lines)
                     + " "
                     + (capacity == null ? "-" : capacity.required + "/" + capacity.available));
-            require(!window.action(window.revision - 1, true), "no stale approval");
+            require(!window.action(window.revision - 1, StockUI.Request.CONFIRM), "no stale approval");
             IAEItemStack steel = AEApi.instance()
                 .storage()
                 .createItemStack(GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1));
@@ -477,7 +513,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                     && StockTargets.matches(steel, missing.sample),
                 "48 steel for plates, 12 short for rods, wire eligible " + Arrays.toString(lines));
             MeStockSmoke.put(player, drive, steel, 12);
-            require(!window.action(window.revision, true), "top-up invalidates partial review");
+            require(!window.action(window.revision, StockUI.Request.CONFIRM), "top-up invalidates partial review");
             phase = -4;
             plan();
             return false;
@@ -496,7 +532,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                     new PlayerSource(player, (IActionHost) drive));
             require(
                 withdrawn != null && withdrawn.getStackSize() == 12
-                    && !window.action(window.revision, true)
+                    && !window.action(window.revision, StockUI.Request.CONFIRM)
                     && MeStockSmoke.monitor(drive)
                         .getStorageList()
                         .findPrecise(steel)
@@ -525,7 +561,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             int end = first ? StockLedger.LIMIT - 1 : StockLedger.LIMIT;
             require(ledger.remaining() == StockLedger.LIMIT - start, "free slots before change");
             for (int i = start; i < end; i++) cancelled(ledger, other, i);
-            require(!window.action(window.revision, true), "journal changed before consent");
+            require(!window.action(window.revision, StockUI.Request.CONFIRM), "journal changed before consent");
             ledger = StockLedger.open(player);
             require(
                 ledger.remaining() == StockLedger.LIMIT - end && ledger.find(bar[1]) == null
@@ -537,7 +573,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                 read(0);
                 require(
                     lines[0] == Line.RECEIPT_LIMIT && lines[1] == Line.RECEIPT_LIMIT
-                        && !window.action(window.revision, false),
+                        && !window.action(window.revision, StockUI.Request.PLAN),
                     "full journal disables planning");
                 for (int i = 0; i < end; i++) {
                     StockLedger.Entry entry = ledger.find(receiptSample(i));
@@ -560,17 +596,38 @@ final class MeOrderSmoke implements BooleanSupplier {
             "two eligible " + phase + " " + Arrays.toString(lines));
         if (phase == 1) {
             player.capabilities.allowEdit = false;
-            require(!window.action(window.revision, true), "permission revoked");
+            require(!window.action(window.revision, StockUI.Request.CONFIRM), "permission revoked");
             player.capabilities.allowEdit = true;
             window = new StockUI.Opening(player, pos, drive, 1);
             plan();
         } else if (phase == 2) {
             MeStockSmoke.put(player, drive, bar[1], 6);
-            require(!window.action(window.revision, true), "changed stock");
+            require(!window.action(window.revision, StockUI.Request.CONFIRM), "changed stock");
             plan();
+        } else if (phase == 3) {
+            require(!window.action(window.revision, StockUI.Request.REFUSED), "cannot invent a refusal");
+            refuseAtCpu(window, 0);
+            refuseAtCpu(window, 1);
+            long original = window.revision;
+            require(
+                window.action(original, StockUI.Request.CONFIRM) && !window.action(original, StockUI.Request.CONFIRM),
+                "one submission attempt");
+            read(0);
+            require(
+                lines[0] == Line.REJECTED && lines[1] == Line.REJECTED
+                    && lines[2] == Line.NONE
+                    && StockLedger.open(player)
+                        .remaining() == StockLedger.LIMIT,
+                "explicit CPU refusals, no intents");
+            long revision = window.revision;
+            require(
+                window.action(revision, StockUI.Request.REFUSED) && !window.action(revision, StockUI.Request.CONFIRM),
+                "recalculate only, no replay");
         } else {
             long consent = window.revision;
-            require(window.action(consent, true) && !window.action(consent, true), "confirm exactly once");
+            require(
+                window.action(consent, StockUI.Request.CONFIRM) && !window.action(consent, StockUI.Request.CONFIRM),
+                "confirm exactly once");
             StockLedger ledger = StockLedger.open(player);
             StockLedger.Entry a = ledger.find(bar[1]), b = ledger.find(bar[2]);
             require(
@@ -584,12 +641,15 @@ final class MeOrderSmoke implements BooleanSupplier {
                     && b.expected == 64
                     && ledger.find(bar[3]) == null,
                 "distinct receipts");
+            checkProgress(a, b);
+            System.out.println("GTIE PASS: S3m two CPU refusals, fresh approval, exact progress and no replay");
             // Simulate a stop between durable intent and AE reply. Neither a reopen nor an old packet can retry it.
             ledger.reserve(bar[3], a.storage, 16);
             window = new StockUI.Opening(player, pos, drive, 1);
             read(2);
             require(
-                !window.action(consent, true) && !window.action(window.revision, false)
+                !window.action(consent, StockUI.Request.CONFIRM)
+                    && !window.action(window.revision, StockUI.Request.PLAN)
                     && lines[0] == Line.TRACKED
                     && lines[1] == Line.TRACKED
                     && lines[2] == Line.CHECK
@@ -603,6 +663,23 @@ final class MeOrderSmoke implements BooleanSupplier {
         }
         phase++;
         return false;
+    }
+
+    private static void checkProgress(StockLedger.Entry a, StockLedger.Entry b) {
+        StockPlan initial = new StockPlan(86, 42, 6);
+        StockPlan progress = new StockPlan(92, 36, 6);
+        StockDelivery start = new StockDelivery(a, initial, true, true, 0);
+        StockDelivery next = new StockDelivery(a, progress, true, true, 6);
+        require(start.advanced(next, initial, progress), "matched CPU and stock");
+        require(
+            !next.advanced(start, progress, initial)
+                && !start.advanced(new StockDelivery(b, progress, true, true, 6), initial, progress)
+                && !start.advanced(new StockDelivery(a, progress, true, true, 5), initial, progress)
+                && !start.advanced(new StockDelivery(a, progress, true, true, -1), initial, progress)
+                && !start.advanced(next, initial, new StockPlan(92, 36, 1))
+                && !start.advanced(next, initial, new StockPlan(93, 36, 6))
+                && !start.advanced(next, initial, new StockPlan(91, 36, 6)),
+            "unsafe delivery drift");
     }
 
     private StockDelivery[] deliveries(int count) {
@@ -831,7 +908,7 @@ final class MeOrderSmoke implements BooleanSupplier {
         window = new StockUI.Opening(player, pos, drive, 1);
         require(window.edit(window.revision, 4, 6), "relist");
         require(deliveries(4)[3].state == Line.COMPLETE_SHORT, "short still visible");
-        require(!window.action(window.revision, true), "no prior review");
+        require(!window.action(window.revision, StockUI.Request.CONFIRM), "no prior review");
         deliveries(4);
         long revision = window.revision;
         require(window.acknowledge(revision, 3) && !window.acknowledge(revision, 3), "acknowledge only once");

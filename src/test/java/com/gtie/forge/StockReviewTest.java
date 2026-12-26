@@ -20,6 +20,40 @@ public class StockReviewTest {
     }
 
     @Test
+    public void onlyRefusedQuantitiesCanBeReplannedWhileAnAcceptedJobRuns() {
+        StockReview page = new StockReview(3, true);
+        assertTrue(page.add(0, new Row(new StockPlan(11, 21, 1), 32, Line.TRACKED)));
+        assertTrue(page.add(1, new Row(new StockPlan(0, 0, 1), 64, Line.REJECTED)));
+        assertTrue(page.add(2, plates(Line.AVAILABLE, 1)));
+        assertTrue(page.refusedOnly());
+        assertEquals("refused_hint", page.advice());
+        assertEquals(64, page.total());
+        assertFalse(page.enabled(true));
+
+        StockReview revised = new StockReview(3, true);
+        assertTrue(revised.add(0, new Row(new StockPlan(17, 15, 1), 32, Line.TRACKED)));
+        assertTrue(revised.add(1, new Row(new StockPlan(0, 0, 1), 64, Line.READY)));
+        assertTrue(revised.add(2, plates(Line.AVAILABLE, 1)));
+        assertFalse(revised.refusedOnly());
+        assertTrue(revised.enabled(true));
+        assertEquals(64, revised.total());
+    }
+
+    @Test
+    public void refusalsRoundSeparatelyAndNeverIncludeUncertainWork() {
+        StockReview page = new StockReview(3, true);
+        assertTrue(page.add(0, plates(Line.REJECTED, 5)));
+        assertTrue(page.add(1, plates(Line.CHECK, 1)));
+        assertTrue(page.add(2, plates(Line.REJECTED, 7)));
+        assertEquals(70, page.total());
+        assertFalse(page.enabled(true));
+        StockReview busy = new StockReview(1, false);
+        assertTrue(busy.add(0, plates(Line.REJECTED, 1)));
+        assertFalse(busy.refusedOnly());
+        assertEquals(0, busy.total());
+    }
+
+    @Test
     public void onlyReadyRowsContributeToConfirmation() {
         StockReview page = new StockReview(3, true);
         Row plate = plates(Line.READY, 1);

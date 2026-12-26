@@ -484,7 +484,7 @@ final class StockView extends Widget<StockView> {
     private String reviewLabel() {
         if (drawn == null || drawn.names.length == 0) return tr("order");
         StockReview review = drawn.review;
-        String label = tr(review.enabled(false) ? "plan" : "order");
+        String label = tr(review.refusedOnly() ? "plan_refused" : review.enabled(false) ? "plan" : "order");
         return review.total() > 0 ? label + "  ·  " + review.total() : label;
     }
 
@@ -610,7 +610,7 @@ final class StockView extends Widget<StockView> {
                 String incoming = tr("inbound") + " " + amount(row.plan.incoming);
                 String state = tr(row.status());
                 if (Scada.width(incoming + "   " + state + "   " + shortage) <= width) incoming += "   " + state;
-                text(incoming, start, y + 23, row.plan.incoming < 0 ? BLOCKED : INCOMING);
+                text(incoming, start, y + 23, row.plan.incoming < 0 || row.line == Line.REJECTED ? BLOCKED : INCOMING);
             } else text(tr("chest_only"), start, y + 23, MUTED);
         }
         drawRect(8, y + 36, end - 8, 1, RULE);
@@ -669,6 +669,7 @@ final class StockView extends Widget<StockView> {
     }
 
     private String result(Row row) {
+        if (drawn.review.refusedOnly()) return tr(row.status());
         long units = row.units(drawn.review.ready > 0);
         return units > 0 ? "+" + units : tr(row.status());
     }

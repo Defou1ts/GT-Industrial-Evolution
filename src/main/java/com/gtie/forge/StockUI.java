@@ -102,13 +102,19 @@ final class StockUI implements UIFactory<GuiData> {
         }
     }
 
+    enum Request {
+        PLAN,
+        REFUSED,
+        CONFIRM
+    }
+
     interface Source {
 
         boolean accessible(EntityPlayer player);
 
         Snapshot read(StockTargets targets);
 
-        boolean action(StockTargets targets, boolean confirm, BooleanSupplier valid);
+        boolean action(StockTargets targets, Request request, BooleanSupplier valid);
 
         boolean acknowledge(StockTargets targets, int index, BooleanSupplier valid);
 
@@ -231,11 +237,11 @@ final class StockUI implements UIFactory<GuiData> {
             return true;
         }
 
-        boolean action(long expected, boolean confirm) {
+        boolean action(long expected, Request request) {
             if (!me || revision != expected || !valid() || !targets.same(StockTargets.read(getPlayer()))) return false;
             // Consume the displayed revision even on a refusal. Nothing on the wire describes an item or CPU.
             revision++;
-            return source.action(targets, confirm, this::valid);
+            return source.action(targets, request, this::valid);
         }
 
         boolean acknowledge(long expected, int index) {
@@ -355,7 +361,7 @@ final class StockUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
-        private static final int UPDATE = 1, EDIT = 2, PLAN = 3, CONFIRM = 4, ACKNOWLEDGE = 5;
+        private static final int UPDATE = 1, EDIT = 2, PLAN = 3, CONFIRM = 4, ACKNOWLEDGE = 5, REFUSED = 6;
         private final Opening opening;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private long next;
@@ -386,7 +392,7 @@ final class StockUI implements UIFactory<GuiData> {
         public void readOnServer(int id, PacketBuffer buffer) {
             if (opening == null || pending.get() != null) return;
             if (id == EDIT && buffer.readableBytes() == 13 || me && id == ACKNOWLEDGE && buffer.readableBytes() == 9
-                || me && (id == PLAN || id == CONFIRM) && buffer.readableBytes() == 8)
+                || me && (id == PLAN || id == CONFIRM || id == REFUSED) && buffer.readableBytes() == 8)
                 pending.compareAndSet(null, new Command(id, buffer));
         }
 
@@ -406,8 +412,12 @@ final class StockUI implements UIFactory<GuiData> {
                 } else if (command.id == ACKNOWLEDGE) {
                     if (!opening.acknowledge(command.revision, command.slot))
                         ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.delivery_changed");
-                } else if (!opening.action(command.revision, command.id == CONFIRM))
-                    ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.review");
+                } else {
+                    Request request = command.id == CONFIRM ? Request.CONFIRM
+                        : command.id == REFUSED ? Request.REFUSED : Request.PLAN;
+                    if (!opening.action(command.revision, request))
+                        ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.review");
+                }
             }
             syncToClient(UPDATE, opening::write);
         }
@@ -431,7 +441,8 @@ final class StockUI implements UIFactory<GuiData> {
                 || !isValid()
                 || current.revision != shown.revision
                 || !current.review.enabled(confirm)) return false;
-            syncToServer(confirm ? CONFIRM : PLAN, buf -> buf.writeLong(current.revision));
+            int command = confirm ? CONFIRM : shown.review.refusedOnly() ? REFUSED : PLAN;
+            syncToServer(command, buf -> buf.writeLong(current.revision));
             return true;
         }
 

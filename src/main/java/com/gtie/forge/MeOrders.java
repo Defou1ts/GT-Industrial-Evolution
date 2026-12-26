@@ -210,16 +210,17 @@ final class MeOrders {
         return Line.AVAILABLE;
     }
 
-    boolean action(StockTargets targets, boolean confirm, BooleanSupplier valid) {
+    boolean action(StockTargets targets, StockUI.Request request, BooleanSupplier valid) {
         if (locked || displayed == null || !valid.getAsBoolean()) return false;
         try {
-            Reading current = source.inspect(targets);
+            ledger = StockLedger.open(player);
+            Reading current = source.inspect(targets, ledger);
             if (!displayed.same(current)) {
                 discard();
                 return false;
             }
-            ledger = StockLedger.open(player);
-            if (!confirm) return prepare(targets, current);
+            if (request != StockUI.Request.CONFIRM)
+                return prepare(targets, current, request == StockUI.Request.REFUSED);
             if (!calculated || basis == null
                 || expired()
                 || !basis.same(current)
@@ -244,10 +245,14 @@ final class MeOrders {
         return true;
     }
 
-    private boolean prepare(StockTargets targets, Reading current) {
+    private boolean prepare(StockTargets targets, Reading current, boolean refusedOnly) {
         if (!current.view.freeCpu || ledger.full()) return false;
         if (tasks != null && (!calculated || Arrays.asList(result)
             .contains(Line.READY))) return false;
+        // A refusal is scoped to this window and its last server reply. Never expand a stale request to all goals.
+        Line[] shown = displayed.view.lines;
+        if (refusedOnly && !Arrays.asList(shown)
+            .contains(Line.REJECTED)) return false;
         discard();
         basis = current;
         receiptSlots = ledger.remaining();
@@ -255,6 +260,7 @@ final class MeOrders {
         expires = GtieMod.TELEMETRY.tick() + 600;
         boolean started = false;
         for (int i = 0; i < tasks.length; i++) {
+            if (refusedOnly && shown[i] != Line.REJECTED) continue;
             StockTargets.Target row = targets.rows.get(i);
             long units = basis.view.rows[i].rounded(row.goal);
             if (units <= 0 || units > StockTargets.MAX_GOAL || ledger.find(row.sample) != null) continue;

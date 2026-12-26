@@ -64,6 +64,28 @@ final class StockDelivery {
         return StockLedger.validLot(expected, ordered, 0) ? Line.COMPLETE_SHORT : Line.CHECK;
     }
 
+    // A moving lot may accompany a separate quote only while both CPU and storage agree on every unit.
+    private boolean balanced(StockPlan plan) {
+        return state == Line.TRACKED && reported >= 0
+            && reported < ordered
+            && incoming == ordered - reported
+            && held == expected - incoming
+            && held >= 0
+            && held == plan.held
+            && incoming == plan.incoming;
+    }
+
+    boolean advanced(StockDelivery next, StockPlan before, StockPlan after) {
+        return next != null && operation != null
+            && operation.equals(next.operation)
+            && expected == next.expected
+            && ordered == next.ordered
+            && next.reported > reported
+            && before.batch == after.batch
+            && balanced(before)
+            && next.balanced(after);
+    }
+
     boolean canClear() {
         return state == Line.FILLED || state == Line.CANCELLED || state == Line.COMPLETE_SHORT;
     }

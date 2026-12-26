@@ -92,8 +92,8 @@ final class MeStock implements StockUI.Source {
     }
 
     @Override
-    public boolean action(StockTargets targets, boolean confirm, BooleanSupplier valid) {
-        return orders.action(targets, confirm, valid);
+    public boolean action(StockTargets targets, StockUI.Request request, BooleanSupplier valid) {
+        return orders.action(targets, request, valid);
     }
 
     @Override
@@ -117,10 +117,12 @@ final class MeStock implements StockUI.Source {
         final Map<ICraftingCPU, Long> idle = new HashMap<>();
         final Map<String, ICraftingCPU> jobs = new HashMap<>();
         private boolean knownJobs = true;
+        private final StockDelivery[] tracked;
 
         Reading(StockUI.Snapshot view, ICraftingGrid crafting, long storage, Object patterns, Set<ICraftingCPU> cpus,
             IItemList<IAEItemStack> items) {
             this.items = items;
+            this.tracked = new StockDelivery[view.rows.length];
             this.view = view;
             this.crafting = crafting;
             this.storage = storage;
@@ -174,7 +176,11 @@ final class MeStock implements StockUI.Source {
                 || knownJobs != other.knownJobs
                 || !jobs.equals(other.jobs)
                 || view.rows.length != other.view.rows.length) return false;
-            for (int i = 0; i < view.rows.length; i++) if (!sameLine(other, i)) return false;
+            for (int i = 0; i < view.rows.length; i++) {
+                if (sameLine(other, i)) continue;
+                if (!knownJobs || tracked[i] == null
+                    || !tracked[i].advanced(other.tracked[i], view.rows[i], other.view.rows[i])) return false;
+            }
             return true;
         }
 
@@ -215,7 +221,14 @@ final class MeStock implements StockUI.Source {
                     StockPlan[] amounts = quantities(samples, stock, cpus, null);
                     view.deliveries = new StockDelivery[samples.length];
                     for (int i = 0; i < samples.length; i++) {
-                        view.deliveries[i] = reading.delivery(entries.get(i), amounts[i]);
+                        StockDelivery delivery = reading.delivery(entries.get(i), amounts[i]);
+                        view.deliveries[i] = delivery;
+                        if (delivery.state == StockUI.Line.TRACKED) {
+                            for (int row = 0; row < targets.rows.size(); row++) {
+                                if (StockTargets.matches(delivery.sample, targets.rows.get(row).sample))
+                                    reading.tracked[row] = delivery;
+                            }
+                        }
                     }
                 }
             }

@@ -143,6 +143,7 @@ final class StockReview {
     final boolean freeCpu;
     int ready;
     private boolean canPlan, shared;
+    private long refused;
     boolean calculating;
 
     StockReview(int count, boolean freeCpu) {
@@ -160,6 +161,7 @@ final class StockReview {
             if (!freeCpu || !row.eligible()) return false;
             ready++;
         }
+        if (row.line == Line.REJECTED && row.eligible()) refused += row.rounded;
         canPlan |= row.line.canPlan() && row.eligible();
         calculating |= row.line == Line.CALCULATING;
         // A simulated shortage can precede the ready row using the same ingredient.
@@ -180,7 +182,12 @@ final class StockReview {
         return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
     }
 
+    boolean refusedOnly() {
+        return refused > 0 && enabled(false);
+    }
+
     long total() {
+        if (refusedOnly()) return refused;
         long total = 0;
         for (Row row : rows) total += row.units(ready > 0);
         return total;
@@ -188,6 +195,7 @@ final class StockReview {
 
     String advice() {
         if (calculating) return "wait_plan";
+        if (refusedOnly()) return "refused_hint";
         for (Row row : rows) if (row.line == Line.RECEIPT_LIMIT) return row.remedy();
         if (ready > 0) return shared ? "shared_hint" : "review_ready";
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";
