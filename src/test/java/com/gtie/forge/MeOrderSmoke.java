@@ -6,6 +6,7 @@ import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -85,7 +86,12 @@ final class MeOrderSmoke implements BooleanSupplier {
         pattern(iface, 1, Materials.Copper, bar[2], 1);
         pattern(iface, 2, Materials.Steel, bar[4], 1);
         // Processing fixture only. No recipe is installed in any machine or crafting registry.
-        bar[5] = new ItemStack(net.minecraft.init.Items.compass);
+        bar[6] = new ItemStack(Items.clock);
+        bar[7] = new ItemStack(Items.feather);
+        bar[8] = new ItemStack(Items.paper).setStackDisplayName("exact");
+        pattern(iface, 4, bar[6], 1, bar[8]);
+        pattern(iface, 5, bar[7], 1, bar[8]);
+        bar[5] = new ItemStack(Items.compass);
         pattern(iface, 3, bar[5], 1, ingot(Materials.Copper, 2), ingot(Materials.Tin, 1), ingot(Materials.Zinc, 3));
     }
 
@@ -142,7 +148,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
             require(
                 packet.readableBytes() == 142 + suffix
-                    || (phase == -1 || phase == -3 || phase == -6 || phase == -7)
+                    || (phase == -1 || phase == -3 || phase == -6 || phase == -7 || phase == -15)
                         && packet.readableBytes() == 142 + StockInput.BYTES
                     || phase == -9 && packet.readableBytes() == 143 + 3 * StockInput.BYTES
                     || phase == -10 && packet.readableBytes() == 144 + 3 * StockInput.BYTES
@@ -170,9 +176,9 @@ final class MeOrderSmoke implements BooleanSupplier {
                     require(shortages != null && shortages.length == 3, "three reported materials");
                 } else if (lines[i].hasInput()) {
                     require(
-                        i == 0 && (phase == -1 || phase == -6) || i == 1 && (phase == -3 || phase == -7)
+                        i == 0 && (phase == -1 || phase == -6) || i == 1 && (phase == -3 || phase == -7 || phase == -15)
                             || phase == -10 && i < 2,
-                        "only steel is short");
+                        "unexpected ingredient row");
                     missing = StockInput.read(packet);
                     require(missing != null, "input payload");
                     if (phase == -10) require(missing.missing == (i == 0 ? 1 : 13), "individual steel");
@@ -295,8 +301,59 @@ final class MeOrderSmoke implements BooleanSupplier {
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 47);
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 1), 40);
             MeStockSmoke.put(player, drive, ingot(Materials.Tin, 1), 1);
+            MeStockSmoke.put(player, drive, bar[8], 1);
+            MeStockSmoke.put(player, drive, new ItemStack(Items.paper).setStackDisplayName("other"), 1);
+            MeStockSmoke.put(player, drive, new ItemStack(Items.paper), 1);
             require(
-                window.edit(window.revision, 2, 0) && window.edit(window.revision, 0, 0)
+                window.edit(window.revision, 0, 0) && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 6, 1)
+                    && window.edit(window.revision, 7, 1)
+                    && window.edit(window.revision, 3, 16),
+                "tagged targets");
+            phase = -15;
+            plan();
+            return false;
+        }
+        read(0);
+        if (Arrays.asList(lines)
+            .contains(Line.CALCULATING)) return false;
+        if (phase == -15) {
+            require(
+                lines[0] == Line.READY && lines[1] == Line.SHARED_INPUT
+                    && missing != null
+                    && missing.missing == 1
+                    && missing.tagged()
+                    && missing.sample.getItem() == Items.paper
+                    && !missing.sample.hasTagCompound()
+                    && missing.hotbarSlot() == 9,
+                "one matching input, two variants excluded " + Arrays.toString(lines));
+            require(window.action(window.revision, StockUI.Request.SINGLE, 1), "choose second tagged recipe");
+            phase = -16;
+            return false;
+        }
+        if (phase == -16) {
+            require(lines[0] == Line.DEFERRED && lines[1] == Line.READY, "second job fits alone");
+            IAEItemStack removed = MeStockSmoke.monitor(drive)
+                .extractItems(
+                    AEApi.instance()
+                        .storage()
+                        .createItemStack(bar[8].copy()),
+                    Actionable.MODULATE,
+                    new PlayerSource(player, (IActionHost) drive));
+            require(
+                removed != null && removed.getStackSize() == 1
+                    && StockTargets.matches(bar[8], removed.getItemStack())
+                    && !window.action(window.revision, StockUI.Request.CONFIRM)
+                    && StockLedger.open(player)
+                        .remaining() == StockLedger.LIMIT,
+                "tagged withdrawal invalidates approval");
+            System.out.println(
+                "GTIE PASS: S3o one tagged input, exact hotbar slot, private tag, withdrawal blocks confirmation");
+            require(
+                window.edit(window.revision, 0, 0) && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 2, 64)
                     && window.edit(window.revision, 5, 4)
                     && window.edit(window.revision, 3, 16),
                 "mixed targets");
@@ -304,9 +361,6 @@ final class MeOrderSmoke implements BooleanSupplier {
             plan();
             return false;
         }
-        read(0);
-        if (Arrays.asList(lines)
-            .contains(Line.CALCULATING)) return false;
         if (phase == -9) {
             require(
                 lines[0] == Line.READY && lines[1] == Line.SHARED_INPUTS && shortages != null,
@@ -888,15 +942,15 @@ final class MeOrderSmoke implements BooleanSupplier {
                 require(StockInput.readList(packet, 1) == null, "invalid refill size");
                 packet.clear();
             }
-            StockInput.writeList(packet, new StockInput[] { shortages[0] });
+            StockInput.writeList(packet, new StockInput[] { shortages[0] }, bar);
             packet.writerIndex(packet.writerIndex() - 1);
             require(StockInput.readList(packet, 1) == null, "truncated refill");
             packet.clear();
-            StockInput.writeAll(packet, shortages);
+            StockInput.writeAll(packet, shortages, bar);
             packet.writerIndex(packet.writerIndex() - 1);
             require(StockInput.readAll(packet, true) == null, "truncated list");
             packet.clear();
-            StockInput.writeAll(packet, new StockInput[] { shortages[0], shortages[0] });
+            StockInput.writeAll(packet, new StockInput[] { shortages[0], shortages[0] }, bar);
             require(StockInput.readAll(packet, true) == null, "duplicate ingredient");
             for (int bad : new int[] { 0, 1, 65, 255 }) {
                 packet.clear();
@@ -911,12 +965,41 @@ final class MeOrderSmoke implements BooleanSupplier {
 
     private static void checkInputPacket(ItemStack ingot) {
         ItemStack tagged = ingot.copy();
-        tagged.setTagCompound(new NBTTagCompound());
-        require(StockInput.of(tagged, 1) == null, "no tagged input exposed");
+        tagged.setStackDisplayName("private");
+        ItemStack[] hotbar = { ingot, ingot.copy()
+            .setStackDisplayName("other") };
         PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
         try {
+            StockInput.of(tagged, 2)
+                .write(packet, hotbar);
+            require(packet.readableBytes() == StockInput.BYTES, "no tag bytes");
+            StockInput hidden = StockInput.read(packet);
+            require(
+                hidden != null && hidden.tagged()
+                    && hidden.hotbarSlot() == 0
+                    && !hidden.sample.hasTagCompound()
+                    && hidden.missing == 2,
+                "no variant match or tag disclosure");
+            packet.readerIndex(0);
+            packet.setShort(4, 11);
+            require(StockInput.read(packet) == null, "invalid tag marker");
+            packet.clear();
+            StockInput.writeAll(
+                packet,
+                new StockInput[] { StockInput.of(ingot, 1), StockInput.of(tagged, 2), StockInput.of(hotbar[1], 3) },
+                hotbar);
+            StockInput[] variants = StockInput.readAll(packet, true);
+            require(
+                variants != null && variants.length == 3
+                    && !variants[0].tagged()
+                    && variants[1].tagged()
+                    && variants[1].hotbarSlot() == 0
+                    && variants[2].hotbarSlot() == 2
+                    && !packet.isReadable(),
+                "separate public and private inputs");
+            packet.clear();
             StockInput.of(ingot, Long.MAX_VALUE)
-                .write(packet);
+                .write(packet, hotbar);
             require(
                 packet.readableBytes() == StockInput.BYTES && StockInput.read(packet).missing == Long.MAX_VALUE,
                 "full input count");

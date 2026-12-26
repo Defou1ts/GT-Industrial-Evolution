@@ -519,6 +519,7 @@ gtie.stock.receipt_hint=Освободите место в «Поставках�
 gtie.stock.refill_all=Добавить всего
 gtie.stock.more_inputs=Откройте строку · %s
 gtie.stock.input_hint=Добавьте сырьё и нажмите «Рассчитать». Подробности в строке.
+gtie.stock.match_variant=Нужен точный NBT из шаблона · [ ] слот образца
 gtie.stock.input_at_review=При расчёте не хватило
 gtie.stock.check_inputs=Сверьте рецепт и сырьё
 gtie.stock.retry_job=Сверьте МЭ и пересчитайте

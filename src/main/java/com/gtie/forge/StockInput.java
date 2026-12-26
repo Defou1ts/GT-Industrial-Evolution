@@ -5,41 +5,54 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.oredict.OreDictionary;
 
-/** One plain item the last ME calculation lacked. It grants no permission to submit a job. */
+/** One shortage. Exact tags stay on the server, and hotbar hints grant no permission to submit. */
 final class StockInput {
 
     static final int BYTES = 16;
     static final int LIMIT = 64;
 
+    // The high half of the old damage word was zero. Keep zero for plain items, 1..9 for
+    // an exact hotbar match and 10 for a tagged variant without a matching sample.
+    private static final int NO_SAMPLE = 10;
+
     final ItemStack sample;
     final long missing;
+    private final int variant;
 
-    private StockInput(ItemStack sample, long missing) {
+    private StockInput(ItemStack sample, long missing, int variant) {
         this.sample = sample;
         this.missing = missing;
+        this.variant = variant;
     }
 
-    static boolean plain(ItemStack sample) {
-        return sample != null && !sample.hasTagCompound()
-            && StockTargets.allowed(sample)
-            && sample.getItemDamage() >= 0
+    boolean tagged() {
+        return variant != 0;
+    }
+
+    int hotbarSlot() {
+        return variant == NO_SAMPLE ? 0 : variant;
+    }
+
+    static boolean supported(ItemStack sample) {
+        return StockTargets.allowed(sample) && sample.getItemDamage() >= 0
             && sample.getItemDamage() < OreDictionary.WILDCARD_VALUE;
     }
 
     static StockInput of(ItemStack sample, long missing) {
-        return missing > 0 && plain(sample) ? new StockInput(sample, missing) : null;
+        if (missing <= 0 || !supported(sample)) return null;
+        return new StockInput(sample, missing, sample.hasTagCompound() ? NO_SAMPLE : 0);
     }
 
     // Single shortages keep their original payload. Only the new multi-input states carry a count.
-    static void writeAll(PacketBuffer out, StockInput[] items) {
-        if (items.length == 1) items[0].write(out);
-        else writeList(out, items);
+    static void writeAll(PacketBuffer out, StockInput[] items, ItemStack[] hotbar) {
+        if (items.length == 1) items[0].write(out, hotbar);
+        else writeList(out, items, hotbar);
     }
 
-    static void writeList(PacketBuffer out, StockInput[] items) {
+    static void writeList(PacketBuffer out, StockInput[] items, ItemStack[] hotbar) {
         if (items.length < 1 || items.length > LIMIT) throw new IllegalArgumentException("Invalid shortage count");
         out.writeByte(items.length);
-        for (StockInput item : items) item.write(out);
+        for (StockInput item : items) item.write(out, hotbar);
     }
 
     static StockInput[] readAll(PacketBuffer in, boolean multiple) {
@@ -58,23 +71,38 @@ final class StockInput {
         for (int i = 0; i < count; i++) {
             items[i] = read(in);
             if (items[i] == null) return null;
-            for (int j = 0; j < i; j++) if (StockTargets.matches(items[i].sample, items[j].sample)) return null;
+            // Two distinct tags can have the same public item and damage and no local sample.
+            if (items[i].variant == NO_SAMPLE) continue;
+            for (int j = 0; j < i; j++)
+                if (items[i].variant == items[j].variant && StockTargets.matches(items[i].sample, items[j].sample))
+                    return null;
         }
         return items;
     }
 
-    void write(PacketBuffer out) {
+    void write(PacketBuffer out, ItemStack[] hotbar) {
+        int hint = variant;
+        if (sample.hasTagCompound()) {
+            for (int i = 0; i < Math.min(9, hotbar.length); i++) {
+                if (!StockTargets.matches(sample, hotbar[i])) continue;
+                hint = i + 1;
+                break;
+            }
+        }
         out.writeInt(Item.getIdFromItem(sample.getItem()));
-        out.writeInt(sample.getItemDamage());
+        out.writeShort(hint);
+        out.writeShort(sample.getItemDamage());
         out.writeLong(missing);
     }
 
     static StockInput read(PacketBuffer in) {
         if (in.readableBytes() < BYTES) return null;
         Item item = Item.getItemById(in.readInt());
-        int damage = in.readInt();
+        int hint = in.readUnsignedShort();
+        int damage = in.readUnsignedShort();
         long missing = in.readLong();
-        if (item == null || damage < 0 || damage >= OreDictionary.WILDCARD_VALUE) return null;
-        return of(new ItemStack(item, 1, damage), missing);
+        if (item == null || hint > NO_SAMPLE || damage >= OreDictionary.WILDCARD_VALUE || missing <= 0) return null;
+        ItemStack stack = new ItemStack(item, 1, damage);
+        return supported(stack) ? new StockInput(stack, missing, hint) : null;
     }
 }

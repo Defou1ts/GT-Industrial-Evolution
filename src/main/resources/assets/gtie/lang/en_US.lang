@@ -519,6 +519,7 @@ gtie.stock.receipt_hint=Free a receipt in Deliveries on the original ME network,
 gtie.stock.refill_all=Total to add
 gtie.stock.more_inputs=Open row · %s inputs
 gtie.stock.input_hint=Supply the input and press Calculate. Open the row for details.
+gtie.stock.match_variant=Match pattern NBT · [ ] matching hotbar slot
 gtie.stock.input_at_review=Missing input at calculation
 gtie.stock.check_inputs=Check recipe and inputs
 gtie.stock.retry_job=Check ME and recalculate

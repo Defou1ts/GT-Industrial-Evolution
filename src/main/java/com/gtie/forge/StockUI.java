@@ -304,14 +304,15 @@ final class StockUI implements UIFactory<GuiData> {
                     if (StockTargets.matches(row.sample, getPlayer().inventory.mainInventory[i])) matching |= 1 << i;
                 }
                 out.writeShort(matching);
-                if (me && snapshot.lines[index].hasInput()) StockInput.writeAll(out, snapshot.inputs[index]);
+                if (me && snapshot.lines[index].hasInput())
+                    StockInput.writeAll(out, snapshot.inputs[index], getPlayer().inventory.mainInventory);
                 if (me && snapshot.lines[index] == Line.CPU_SMALL) snapshot.capacities[index].write(out);
                 index++;
             }
             if (me && snapshot.refill != null) {
                 // Zero is never a valid receipt count. Old clients reject this extension.
                 out.writeByte(0);
-                StockInput.writeList(out, snapshot.refill);
+                StockInput.writeList(out, snapshot.refill, getPlayer().inventory.mainInventory);
             }
             if (me && snapshot.deliveries.length > 0) {
                 out.writeByte(snapshot.deliveries.length);

@@ -322,7 +322,7 @@ final class MeStock implements StockUI.Source {
             IAEItemStack key = ((IAEItemStack) part).copy();
             key.reset();
             key.setStackSize(1);
-            if (StockInput.plain(item(key.copy()))) cost.put(key, part.getStackSize());
+            if (StockInput.supported(item(key.copy()))) cost.put(key, part.getStackSize());
             else budget.incomplete();
         }
         return cost;

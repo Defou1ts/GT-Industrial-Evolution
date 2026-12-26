@@ -519,6 +519,7 @@ gtie.stock.receipt_hint=In Lieferungen im ursprünglichen ME-Netz Platz schaffen
 gtie.stock.refill_all=Nachfüllen
 gtie.stock.more_inputs=Zeile öffnen · %s
 gtie.stock.input_hint=Material nachfüllen und neu berechnen. Details in der Zeile.
+gtie.stock.match_variant=NBT wie im Muster · [ ] passender Platz
 gtie.stock.input_at_review=Bei der Berechnung fehlte
 gtie.stock.check_inputs=Rezept und Vorrat prüfen
 gtie.stock.retry_job=ME prüfen, neu berechnen

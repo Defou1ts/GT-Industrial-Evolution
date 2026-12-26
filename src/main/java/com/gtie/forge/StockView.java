@@ -643,10 +643,15 @@ final class StockView extends Widget<StockView> {
     }
 
     private static String inputName(StockInput input) {
-        return input.missing + " × " + name(input.sample);
+        return input.missing + " × " + (input.tagged() ? "NBT · " : "") + name(input.sample);
     }
 
-    // Different items can have the same translated name. StockInput only accepts exact, untagged samples.
+    // The public stack cannot render a private variant. Show the exact hotbar slot if available.
+    private static void inputIcon(ModularGuiContext context, StockInput input, int x, int y) {
+        if (!input.tagged()) GuiDraw.drawItem(input.sample, x, y, 16, 16, context.getCurrentDrawingZ());
+        else text(input.hotbarSlot() == 0 ? "*" : "[" + input.hotbarSlot() + "]", x, y + 4, WARN);
+    }
+
     private static void inputLine(ModularGuiContext context, StockInput[] inputs, int x, int y, int width) {
         if (inputs.length == 1) {
             ingredient(context, inputs[0], x, y, width);
@@ -661,7 +666,7 @@ final class StockView extends Widget<StockView> {
             return;
         }
         for (int i = 0; i < 2; i++) {
-            GuiDraw.drawItem(inputs[i].sample, x, y, 16, 16, context.getCurrentDrawingZ());
+            inputIcon(context, inputs[i], x, y);
             String count = Long.toString(inputs[i].missing);
             text(count, x + 20, y + 4, WARN);
             x += 28 + Scada.width(count);
@@ -670,7 +675,7 @@ final class StockView extends Widget<StockView> {
     }
 
     private static void ingredient(ModularGuiContext context, StockInput input, int x, int y, int width) {
-        GuiDraw.drawItem(input.sample, x, y, 16, 16, context.getCurrentDrawingZ());
+        inputIcon(context, input, x, y);
         String count = Long.toString(input.missing);
         int space = width - 20;
         String label = Scada.width(count + " × …") <= space ? fit(inputName(input), space) : count;
@@ -788,7 +793,13 @@ final class StockView extends Widget<StockView> {
                 metric("cpu_available", row.capacity.available, 164, w);
                 text(tr("cpu_expand"), 9, 179, WARN);
             } else if (row.inputs != null) {
-                text(tr(row.line.shared() ? "shared_at_review" : "input_at_review"), 9, 150, WARN);
+                boolean tagged = false;
+                for (StockInput item : row.inputs) tagged |= item.tagged();
+                text(
+                    tr(tagged ? "match_variant" : row.line.shared() ? "shared_at_review" : "input_at_review"),
+                    9,
+                    150,
+                    WARN);
                 inputPage = Math.min(inputPage, inputPages() - 1);
                 if (row.inputs.length > 1) {
                     for (int slot = 0; slot < 2; slot++) {
@@ -798,7 +809,7 @@ final class StockView extends Widget<StockView> {
                     if (inputPages() > 1) text((inputPage + 1) + " / " + inputPages(), w - 74, 199, TEXT);
                     return;
                 }
-                GuiDraw.drawItem(row.inputs[0].sample, 9, 164, 16, 16, context.getCurrentDrawingZ());
+                inputIcon(context, row.inputs[0], 9, 164);
                 List<String> lines = font().listFormattedStringToWidth(remedy(row), w - 38);
                 for (int i = 0; i < Math.min(3, lines.size()); i++) {
                     String part = lines.get(i);
