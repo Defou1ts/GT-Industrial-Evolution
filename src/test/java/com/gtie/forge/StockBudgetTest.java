@@ -119,6 +119,73 @@ public class StockBudgetTest {
     }
 
     @Test
+    public void aNewGapInOneBlockedRowInvalidatesTheReadySubsetWithoutReservingItsInputs() {
+        StockBudget<String> budget = new StockBudget<>();
+        Map<String, Long> stock = new LinkedHashMap<>();
+        stock.put("copper", 50L);
+        stock.put("tin", 1L);
+        stock.put("zinc", 13L);
+        assertTrue(budget.include(singletonMap("copper", 40L), stock::get));
+        Map<String, Long> cost = new LinkedHashMap<>();
+        cost.put("copper", 8L);
+        cost.put("tin", 4L);
+        cost.put("zinc", 12L);
+        assertEquals(singletonMap("tin", 3L), budget.shortages(cost, stock::get));
+        assertTrue(
+            budget.refill()
+                .isEmpty());
+        assertFalse(budget.shared("zinc"));
+        stock.put("copper", 48L);
+        stock.put("zinc", 12L);
+        assertTrue(budget.valid(stock::get));
+        stock.put("copper", 47L);
+        assertFalse(budget.valid(stock::get));
+        stock.put("copper", 48L);
+        stock.put("zinc", 11L);
+        assertFalse(budget.valid(stock::get));
+    }
+
+    @Test
+    public void combinedReviewAllowsOnlySurplusAboveTheCostOfAllRows() {
+        StockBudget<String> budget = new StockBudget<>();
+        Map<String, Long> stock = new LinkedHashMap<>();
+        stock.put("steel", 16L);
+        stock.put("tin", 0L);
+        assertTrue(budget.include(singletonMap("steel", 4L), stock::get));
+        Map<String, Long> cost = new LinkedHashMap<>();
+        cost.put("steel", 5L);
+        cost.put("tin", 1L);
+        for (int i = 0; i < 2; i++) assertEquals(singletonMap("tin", 1L), budget.shortages(cost, stock::get));
+        assertEquals(singletonMap("tin", 2L), budget.refill());
+        stock.put("steel", 14L);
+        assertTrue(budget.valid(stock::get));
+        stock.put("steel", 13L);
+        assertFalse(budget.valid(stock::get));
+        stock.put("steel", 16L);
+        stock.put("tin", 1L);
+        assertFalse(budget.valid(stock::get));
+    }
+
+    @Test
+    public void fullRangeThresholdDoesNotWrapOrSumMutuallyExcludedRows() {
+        StockBudget<String> budget = new StockBudget<>();
+        assertTrue(budget.include(singletonMap("shared", 1L), key -> Long.MAX_VALUE));
+        for (long units : new long[] { Long.MAX_VALUE - 1, 1 }) {
+            Map<String, Long> cost = new LinkedHashMap<>();
+            cost.put("shared", units);
+            cost.put("missing", 1L);
+            assertEquals(
+                singletonMap("missing", 1L),
+                budget.shortages(cost, key -> key.equals("shared") ? Long.MAX_VALUE : 0));
+        }
+        assertTrue(
+            budget.refill()
+                .isEmpty());
+        assertTrue(budget.valid(key -> key.equals("shared") ? Long.MAX_VALUE : 0));
+        assertFalse(budget.valid(key -> key.equals("shared") ? Long.MAX_VALUE - 1 : 0));
+    }
+
+    @Test
     public void twoSimulationsCountTheSameStockOnlyOnceInEitherOrder() {
         for (long first : new long[] { 32, 576 }) {
             StockBudget<String> budget = new StockBudget<>();

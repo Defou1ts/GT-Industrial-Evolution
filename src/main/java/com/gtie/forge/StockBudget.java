@@ -10,6 +10,7 @@ import java.util.function.ToLongFunction;
 final class StockBudget<K> {
 
     private final Map<K, Long> used = new HashMap<>();
+    private final Map<K, Long> sufficient = new HashMap<>();
     private final Map<K, Long> shortAt = new HashMap<>();
 
     private final Map<K, Long> blocked = new LinkedHashMap<>();
@@ -38,8 +39,14 @@ final class StockBudget<K> {
             Long before = observed.putIfAbsent(key, held);
             if (before != null && before != held) inconsistent = true;
             blocked.merge(key, input.getValue(), StockPlan::add);
-            long remaining = Math.max(0L, held - used.getOrDefault(key, 0L));
-            if (input.getValue() <= remaining) continue;
+            long committed = used.getOrDefault(key, 0L);
+            long remaining = Math.max(0L, held - committed);
+            if (input.getValue() <= remaining) {
+                // A second ingredient can run short while the reported gap stays unchanged.
+                // This row fits alongside the ready set, so the sum is bounded by held.
+                sufficient.merge(key, committed + input.getValue(), Math::max);
+                continue;
+            }
             shortAt.put(key, held);
             missing.put(key, input.getValue() - remaining);
         }
@@ -59,7 +66,12 @@ final class StockBudget<K> {
             if (gap > 0) refill.put(key, gap);
         }
         if (refill.size() > StockInput.LIMIT) return Collections.emptyMap();
-        shortAt.putAll(observed);
+        // Publish thresholds only after the whole list has passed the range and size checks.
+        for (Map.Entry<K, Long> input : blocked.entrySet()) {
+            K key = input.getKey();
+            if (refill.containsKey(key)) shortAt.put(key, observed.get(key));
+            else sufficient.put(key, input.getValue() + used.getOrDefault(key, 0L));
+        }
         return refill;
     }
 
@@ -84,6 +96,8 @@ final class StockBudget<K> {
     boolean valid(ToLongFunction<K> stock) {
         if (inconsistent) return false;
         for (Map.Entry<K, Long> input : used.entrySet())
+            if (stock.applyAsLong(input.getKey()) < input.getValue()) return false;
+        for (Map.Entry<K, Long> input : sufficient.entrySet())
             if (stock.applyAsLong(input.getKey()) < input.getValue()) return false;
         // A top-up can change the set of rows the player meant to approve.
         for (Map.Entry<K, Long> input : shortAt.entrySet())

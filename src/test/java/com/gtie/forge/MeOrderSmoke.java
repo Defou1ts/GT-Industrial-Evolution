@@ -148,7 +148,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
             require(
                 packet.readableBytes() == 142 + suffix
-                    || (phase == -1 || phase == -3 || phase == -6 || phase == -7 || phase == -15)
+                    || (phase == -1 || phase == -3 || phase == -6 || phase == -7 || phase == -15 || phase == -17)
                         && packet.readableBytes() == 142 + StockInput.BYTES
                     || phase == -9 && packet.readableBytes() == 143 + 3 * StockInput.BYTES
                     || phase == -10 && packet.readableBytes() == 144 + 3 * StockInput.BYTES
@@ -176,7 +176,8 @@ final class MeOrderSmoke implements BooleanSupplier {
                     require(shortages != null && shortages.length == 3, "three reported materials");
                 } else if (lines[i].hasInput()) {
                     require(
-                        i == 0 && (phase == -1 || phase == -6) || i == 1 && (phase == -3 || phase == -7 || phase == -15)
+                        i == 0 && (phase == -1 || phase == -6)
+                            || i == 1 && (phase == -3 || phase == -7 || phase == -15 || phase == -17)
                             || phase == -10 && i < 2,
                         "unexpected ingredient row");
                     missing = StockInput.read(packet);
@@ -221,15 +222,15 @@ final class MeOrderSmoke implements BooleanSupplier {
         require(ledger.finish(entry.operation, storage, entry.job, null, 0, true), "cancelled test receipt");
     }
 
-    private void restoreSteel() {
+    private void withdraw(Materials material, int count) {
         IAEItemStack removed = MeStockSmoke.monitor(drive)
             .extractItems(
                 AEApi.instance()
                     .storage()
-                    .createItemStack(GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1)),
+                    .createItemStack(ingot(material, count)),
                 Actionable.MODULATE,
                 new PlayerSource(player, (IActionHost) drive));
-        require(removed != null && removed.getStackSize() == 1, "restore 47 steel");
+        require(removed != null && removed.getStackSize() == count, "withdraw " + material);
     }
 
     private void replaceTail(int second, int secondGoal, int third, int thirdGoal) {
@@ -357,6 +358,25 @@ final class MeOrderSmoke implements BooleanSupplier {
                     && window.edit(window.revision, 5, 4)
                     && window.edit(window.revision, 3, 16),
                 "mixed targets");
+            MeStockSmoke.put(player, drive, ingot(Materials.Copper, 1), 8);
+            MeStockSmoke.put(player, drive, ingot(Materials.Zinc, 1), 12);
+            phase = -17;
+            plan();
+            return false;
+        }
+        if (phase == -17) {
+            require(
+                lines[0] == Line.READY && lines[1] == Line.MISSING_INPUT
+                    && missing != null
+                    && missing.missing == 3
+                    && StockTargets.matches(missing.sample, ingot(Materials.Tin, 1)),
+                "only tin missing before withdrawal " + Arrays.toString(lines));
+            withdraw(Materials.Copper, 8);
+            withdraw(Materials.Zinc, 12);
+            require(
+                !window.action(window.revision, StockUI.Request.CONFIRM) && StockLedger.open(player)
+                    .remaining() == StockLedger.LIMIT,
+                "new shortages revoke stale subset");
             phase = -9;
             plan();
             return false;
@@ -368,6 +388,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             checkGap(Materials.Tin, 3);
             checkGap(Materials.Zinc, 12);
             checkGap(Materials.Copper, 8);
+            System.out.println("GTIE PASS: S3p tin gap unchanged, new copper and zinc gaps require fresh approval");
             StockReview review = new StockReview(2, true);
             require(
                 review.add(0, new StockReview.Row(new StockPlan(24, 0, 1), 64, lines[0]))
@@ -405,7 +426,7 @@ final class MeOrderSmoke implements BooleanSupplier {
                 !window.action(window.revision, StockUI.Request.CONFIRM) && StockLedger.open(player)
                     .find(bar[2]) == null,
                 "steel changed before wire approval");
-            restoreSteel();
+            withdraw(Materials.Steel, 1);
             System.out
                 .println("GTIE PASS: S3k 47 steel, 48 plates and 60 rods need 61 more, stale wire approval denied");
             replaceTail(2, 64, 3, 16);
@@ -457,7 +478,7 @@ final class MeOrderSmoke implements BooleanSupplier {
             StockLedger ledger = StockLedger.open(player);
             require(ledger.find(bar[1]) == null && ledger.find(bar[2]) == null, "renewal did not submit");
             System.out.println("GTIE PASS: S3h mixed top-up blocks stale consent, 48 plates and 40 wire ready");
-            restoreSteel();
+            withdraw(Materials.Steel, 1);
             replaceTail(4, 12, 3, 16);
             phase = -6;
             plan();
