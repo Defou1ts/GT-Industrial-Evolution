@@ -12,15 +12,16 @@ import com.gtie.forge.StockUI.Line;
 /** One owner receipt on its original ME storage, separate from order proposals. */
 final class StockDelivery {
 
-    static final int BYTES = 30;
+    static final int BYTES = 38;
 
     final ItemStack sample;
     final boolean tagged;
     final long expected, held, incoming;
     final Line state;
+    final int ordered, reported;
     private final UUID operation;
 
-    StockDelivery(StockLedger.Entry entry, StockPlan amounts, boolean active, boolean knownJobs) {
+    StockDelivery(StockLedger.Entry entry, StockPlan amounts, boolean active, boolean knownJobs, int reported) {
         this(
             entry.sample,
             entry.sample.hasTagCompound(),
@@ -28,11 +29,13 @@ final class StockDelivery {
             amounts.held,
             amounts.incoming,
             status(entry.outcome, active, knownJobs, amounts.held, amounts.incoming, entry.expected),
-            entry.operation);
+            entry.operation,
+            entry.ordered,
+            reported);
     }
 
     private StockDelivery(ItemStack sample, boolean tagged, long expected, long held, long incoming, Line state,
-        UUID operation) {
+        UUID operation, int ordered, int reported) {
         this.sample = sample;
         this.tagged = tagged;
         this.expected = expected;
@@ -40,6 +43,14 @@ final class StockDelivery {
         this.incoming = incoming;
         this.state = state;
         this.operation = operation;
+        this.ordered = ordered;
+        this.reported = reported;
+    }
+
+    static int progress(int ordered, int observed, long remaining) {
+        // Only completion can prove the final unit. Reject regressing or inconsistent snapshots.
+        if (remaining <= 0 || remaining > ordered - observed) return -1;
+        return ordered - (int) remaining;
     }
 
     static Line status(Outcome outcome, boolean active, boolean knownJobs, long held, long incoming, long expected) {
@@ -66,6 +77,8 @@ final class StockDelivery {
         return canClear() && state == shown.state
             && operation != null
             && operation.equals(shown.operation)
+            && ordered == shown.ordered
+            && reported == shown.reported
             && expected == shown.expected
             && held == shown.held
             && StockTargets.matches(sample, shown.sample);
@@ -80,6 +93,8 @@ final class StockDelivery {
         out.writeLong(held);
         out.writeLong(incoming);
         out.writeByte(state.ordinal());
+        out.writeInt(ordered);
+        out.writeInt(reported);
     }
 
     static StockDelivery read(PacketBuffer in) {
@@ -88,7 +103,9 @@ final class StockDelivery {
         int damage = in.readInt(), tag = in.readUnsignedByte(), expected = in.readInt();
         long held = in.readLong(), incoming = in.readLong();
         int code = in.readUnsignedByte();
+        int ordered = in.readInt(), reported = in.readInt();
         if (item == null || tag > 1
+            || !validReport(expected, ordered, reported, code)
             || expected < 1
             || expected > StockTargets.MAX_GOAL * 2
             || held < -1
@@ -99,6 +116,23 @@ final class StockDelivery {
             if (held < 0 || incoming != 0) return null;
         } else if (state != Line.TRACKED && state != Line.CHECK
             && (state != Line.FILLED || held < expected || incoming != 0)) return null;
-        return new StockDelivery(new ItemStack(item, 1, damage), tag == 1, expected, held, incoming, state, null);
+        return new StockDelivery(
+            new ItemStack(item, 1, damage),
+            tag == 1,
+            expected,
+            held,
+            incoming,
+            state,
+            null,
+            ordered,
+            reported);
+    }
+
+    static boolean validReport(long expected, int ordered, int reported, int code) {
+        if (ordered == 0) return reported == -1;
+        if (!StockLedger.validLot(expected, ordered, 0) || reported < -1 || reported > ordered) return false;
+        if (code == Line.FILLED.ordinal()) return reported == ordered;
+        if (code == Line.CANCELLED.ordinal()) return reported != 0 && reported < ordered;
+        return code != Line.TRACKED.ordinal() || reported < ordered;
     }
 }

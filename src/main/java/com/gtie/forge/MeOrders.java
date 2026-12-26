@@ -94,6 +94,7 @@ final class MeOrders {
                 StockLedger.Entry entry = ledger.unobserved(current.storage, id);
                 if (entry != null) MeOrderListener.watch(player.getUniqueID(), ledger, entry, current.jobs.get(id), 0);
             }
+            ledger.recordProgress(current.storage, current::reported);
             if (basis != null) {
                 if (!basis.same(current) || expired()) {
                     discard();

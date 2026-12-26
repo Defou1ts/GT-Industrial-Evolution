@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -51,6 +52,8 @@ final class StockLedger {
         final ItemStack sample;
         final long storage, expected;
         String job;
+        // The stock threshold also includes pre-existing stock and other jobs. Zero means a legacy lot of unknown size.
+        int ordered, observed;
         Outcome outcome = Outcome.UNOBSERVED;
 
         Entry(UUID operation, ItemStack sample, long storage, long expected, String job) {
@@ -116,6 +119,12 @@ final class StockLedger {
                     throw new IOException("Unknown GTIE job outcome", malformed);
                 }
             }
+            if (row.hasKey("ordered") || row.hasKey("observed")) {
+                require(row.hasKey("ordered", 3) && row.hasKey("observed", 3) && entry.outcome != Outcome.UNOBSERVED);
+                entry.ordered = row.getInteger("ordered");
+                entry.observed = row.getInteger("observed");
+                require(validLot(expected, entry.ordered, entry.observed));
+            }
             entries.add(entry);
         }
     }
@@ -131,8 +140,9 @@ final class StockLedger {
             if (entry.storage != storage) continue;
             boolean listed = false;
             for (StockTargets.Target row : targets.rows) listed |= StockTargets.matches(entry.sample, row.sample);
-            // Cancellation must be acknowledged separately, even when the goal is still present.
-            if (!listed || entry.outcome == Outcome.CANCELLED) result.add(entry);
+            // A listed goal can cover several suppliers. Keep the owner's active lot separately inspectable.
+            if (!listed || entry.outcome == Outcome.CANCELLED || entry.ordered > 0 && entry.outcome == Outcome.WATCHING)
+                result.add(entry);
         }
         return result;
     }
@@ -166,10 +176,32 @@ final class StockLedger {
         save();
     }
 
-    void watching(Entry entry) throws IOException {
+    static boolean validLot(long expected, long ordered, int observed) {
+        return ordered > 0 && ordered <= StockTargets.MAX_GOAL
+            && ordered <= expected
+            && observed >= 0
+            && observed < ordered;
+    }
+
+    void watching(Entry entry, long ordered) throws IOException {
         require(entries.contains(entry) && !entry.job.isEmpty() && entry.outcome == Outcome.UNOBSERVED);
+        require(ordered == 0 || validLot(entry.expected, ordered, 0));
+        entry.ordered = (int) ordered;
         entry.outcome = Outcome.WATCHING;
         save();
+    }
+
+    // At most one write per authorized refresh. Re-reading a CPU after restart cannot credit its output twice.
+    void recordProgress(long storage, ToIntFunction<Entry> progress) throws IOException {
+        boolean changed = false;
+        for (Entry entry : entries) {
+            if (entry.storage != storage || entry.outcome != Outcome.WATCHING || entry.ordered == 0) continue;
+            int received = progress.applyAsInt(entry);
+            if (received <= entry.observed || received >= entry.ordered) continue;
+            entry.observed = received;
+            changed = true;
+        }
+        if (changed) save();
     }
 
     boolean finish(UUID operation, long storage, String job, ItemStack output, long count, boolean cancelled)
@@ -179,8 +211,9 @@ final class StockLedger {
                 || !entry.job.equals(job)
                 || entry.job.isEmpty()
                 || entry.outcome == Outcome.UNOBSERVED) continue;
-            if (!cancelled && (count <= 0 || count > entry.expected || !StockTargets.matches(entry.sample, output)))
-                return false;
+            if (!cancelled && (count <= 0 || count > entry.expected
+                || entry.ordered > 0 && count != entry.ordered
+                || !StockTargets.matches(entry.sample, output))) return false;
             Outcome result = cancelled ? Outcome.CANCELLED : Outcome.COMPLETE;
             if (entry.outcome == result || entry.outcome == Outcome.CONFLICT) return false;
             entry.outcome = entry.outcome == Outcome.WATCHING ? result : Outcome.CONFLICT;
@@ -209,6 +242,10 @@ final class StockLedger {
             row.setLong("expected", entry.expected);
             row.setString("job", entry.job);
             if (entry.outcome != Outcome.UNOBSERVED) row.setString("outcome", entry.outcome.name());
+            if (entry.ordered > 0) {
+                row.setInteger("ordered", entry.ordered);
+                row.setInteger("observed", entry.observed);
+            }
             root.setTag("entry" + i++, row);
         }
         require(

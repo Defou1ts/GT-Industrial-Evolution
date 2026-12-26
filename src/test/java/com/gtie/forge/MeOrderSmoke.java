@@ -246,10 +246,20 @@ final class MeOrderSmoke implements BooleanSupplier {
         MeStockSmoke.put(player, drive, bar[3], 4);
         read();
         require(held[2] == 16 && lines[2] == Line.CHECK, "stock cannot identify an interrupted submission");
-        require(window.edit(window.revision, 0, 0), "forget without cancelling");
-        StockDelivery first = deliveries(1)[0];
+        StockDelivery[] active = deliveries(2);
         require(
-            first.state == Line.TRACKED && StockTargets.matches(first.sample, bar[1])
+            active[0].ordered == 42 && active[0].reported == 0
+                && active[1].ordered == 40
+                && active[1].reported == 0
+                && active[0].held == 86
+                && active[1].held == 24,
+            "own lots, not grid totals");
+        require(window.edit(window.revision, 0, 0), "forget without cancelling");
+        StockDelivery first = deliveries(2)[0];
+        require(
+            first.state == Line.TRACKED && first.ordered == 42
+                && first.reported == 0
+                && StockTargets.matches(first.sample, bar[1])
                 && first.held == 86
                 && first.incoming == 42
                 && first.expected == 128,
@@ -261,14 +271,14 @@ final class MeOrderSmoke implements BooleanSupplier {
         ItemStack iron = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Iron, 1);
         ItemStack gold = GTOreDictUnificator.get(OrePrefixes.plate, Materials.Gold, 1);
         ledger.accepted(ledger.reserve(iron, plate.storage, 1), "returned");
-        ledger.accepted(ledger.reserve(gold, plate.storage + 1, 1), "other");
+        ledger.accepted(ledger.reserve(gold, plate.storage + 1, 3), "other");
         MeStockSmoke.put(player, drive, iron, 1);
         window = new StockUI.Opening(player, pos, drive, 1);
         require(
             deliveries(4)[3].state == Line.CHECK && !window.acknowledge(window.revision, 3),
             "unattributed top-up cannot complete a job");
         StockLedger.Entry receipt = ledger.find(iron);
-        ledger.watching(receipt);
+        ledger.watching(receipt, 0);
         require(
             !ledger.finish(plate.operation, receipt.storage, receipt.job, iron, 1, false)
                 && !ledger.finish(receipt.operation, receipt.storage + 1, receipt.job, iron, 1, false)
@@ -314,6 +324,26 @@ final class MeOrderSmoke implements BooleanSupplier {
         require(
             !ledger.finish(receipt.operation, receipt.storage, receipt.job, null, 0, true),
             "late cancellation cannot restore an acknowledged receipt");
+        require(
+            !ledger.finish(plate.operation, plate.storage, plate.job, plate.sample, 41, false),
+            "partial event cannot complete a larger lot");
+        // Synthetic progress on a separate storage tests journal I/O without touching either live job.
+        StockLedger.Entry other = ledger.find(gold);
+        ledger.watching(other, 3);
+        ledger.recordProgress(other.storage, entry -> 1);
+        ledger.recordProgress(other.storage, entry -> 1);
+        ledger.recordProgress(other.storage, entry -> 3);
+        ledger.recordProgress(other.storage, entry -> 0);
+        ledger = StockLedger.open(player);
+        require(
+            ledger.find(gold).observed == 1 && ledger.find(plate.sample).observed == 0,
+            "checkpoint once per storage");
+        require(ledger.finish(other.operation, other.storage, other.job, null, 0, true), "cancel partial");
+        require(
+            StockLedger.open(player)
+                .find(gold).observed == 1,
+            "last report survives cancellation");
+        System.out.println("GTIE PASS: S3c two listed lots 0/42 and 0/40, hidden lot, partial event rejected");
         System.out.println("GTIE PASS: S3b two live observers, missing proof, wrong identity, replay and late event");
         System.out
             .println("GTIE PASS: S3a hidden jobs, wrong grid, uncertain intent, changed stock, access, receipt replay");

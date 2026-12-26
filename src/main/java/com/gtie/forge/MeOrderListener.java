@@ -58,7 +58,7 @@ final class MeOrderListener implements CraftCompleteListener, CraftCancelListene
         cluster.addOnCompleteListener(listener);
         cluster.addOnCancelListener(listener);
         cluster.markDirty();
-        ledger.watching(entry);
+        ledger.watching(entry, units);
     }
 
     @Override

@@ -568,13 +568,17 @@ final class StockView extends Widget<StockView> {
     }
 
     private void deliveries(ModularGuiContext context, int w) {
-        text(tr("unlisted"), 9, 28, TEXT);
         if (!hasDeliveries()) {
+            text(tr("unlisted"), 9, 28, TEXT);
             text(tr("no_deliveries"), 9, 56, GOOD);
             return;
         }
         deliveryIndex = Math.min(deliveryIndex, drawn.deliveries.length - 1);
         StockDelivery d = delivery();
+        if (d.ordered > 0) {
+            text(tr(d.state == Line.CANCELLED ? "last_report" : "job_report"), 9, 28, TEXT);
+            alignRight(amount(d.reported) + " / " + d.ordered, w - 9, 28, d.reported < 0 ? WARN : INCOMING);
+        } else text(tr("unlisted"), 9, 28, TEXT);
         if (drawn.deliveries.length > 1)
             alignRight((deliveryIndex + 1) + "/" + drawn.deliveries.length, w - 36, 199, MUTED);
         drawRect(7, 42, w - 14, 27, SURFACE);

@@ -413,6 +413,8 @@ public final class ControllerRegistrationTest {
 
             "gtie.stock.deliveries",
             "gtie.stock.unlisted",
+            "gtie.stock.job_report",
+            "gtie.stock.last_report",
             "gtie.stock.no_deliveries",
             "gtie.stock.expected",
             "gtie.stock.network_incoming",

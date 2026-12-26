@@ -131,8 +131,24 @@ final class MeStock implements StockUI.Source {
             }
         }
 
+        int reported(StockLedger.Entry entry) {
+            if (entry.ordered == 0) return -1;
+            ICraftingCPU cpu = jobs.get(entry.job);
+            if (cpu == null) {
+                if (entry.outcome == StockLedger.Outcome.COMPLETE) return entry.ordered;
+                if (entry.outcome == StockLedger.Outcome.CANCELLED && entry.observed > 0) return entry.observed;
+                return -1;
+            }
+            if (entry.outcome != StockLedger.Outcome.WATCHING || !cpu.isCraftingLinkStandalone()) return -1;
+            // The CPU's update listener also fires for ingredients. Only its exact final output measures this lot.
+            IAEStack<?> remaining = cpu.getFinalMultiOutput();
+            if (!(remaining instanceof IAEItemStack)
+                || !StockTargets.matches(entry.sample, item((IAEItemStack) remaining))) return -1;
+            return StockDelivery.progress(entry.ordered, entry.observed, remaining.getStackSize());
+        }
+
         StockDelivery delivery(StockLedger.Entry entry, StockPlan amounts) {
-            return new StockDelivery(entry, amounts, jobs.containsKey(entry.job), knownJobs);
+            return new StockDelivery(entry, amounts, jobs.containsKey(entry.job), knownJobs, reported(entry));
         }
 
         boolean same(Reading other) {

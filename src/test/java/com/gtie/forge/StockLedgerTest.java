@@ -2,6 +2,8 @@ package com.gtie.forge;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.io.IOException;
@@ -76,6 +78,36 @@ public class StockLedgerTest {
         assertEquals(Line.CHECK, StockDelivery.status(Outcome.WATCHING, false, true, 16, 0, 16));
         assertEquals(Line.CHECK, StockDelivery.status(Outcome.CONFLICT, false, true, 16, 0, 16));
         assertEquals(Line.CHECK, StockDelivery.status(Outcome.COMPLETE, true, true, 16, 0, 16));
+    }
+
+    @Test
+    public void snapshotsAreAbsoluteAndCannotProveCompletion() {
+        assertEquals(0, StockDelivery.progress(42, 0, 42));
+        assertEquals(6, StockDelivery.progress(42, 0, 36));
+        assertEquals(6, StockDelivery.progress(42, 6, 36));
+        assertEquals(12, StockDelivery.progress(42, 6, 30));
+        assertEquals(-1, StockDelivery.progress(42, 6, 37));
+        assertEquals(-1, StockDelivery.progress(42, 6, 0));
+        assertEquals(-1, StockDelivery.progress(42, 0, Long.MAX_VALUE));
+        assertEquals(-1, StockDelivery.progress(42, 0, -1));
+        assertEquals(-1, StockDelivery.progress(0, 0, 1));
+    }
+
+    @Test
+    public void rejectImpossibleLotsAndProgressOnDiskAndWire() {
+        assertTrue(StockLedger.validLot(128, 42, 6));
+        assertFalse(StockLedger.validLot(128, 129, 0));
+        assertFalse(StockLedger.validLot(128, 42, 42));
+        assertFalse(StockLedger.validLot(128, 42, -1));
+        assertFalse(StockLedger.validLot(1999998, 1000000, 0));
+        assertTrue(StockDelivery.validReport(128, 0, -1, Line.TRACKED.ordinal()));
+        assertFalse(StockDelivery.validReport(128, 0, 0, Line.TRACKED.ordinal()));
+        assertFalse(StockDelivery.validReport(128, 42, 42, Line.TRACKED.ordinal()));
+        assertFalse(StockDelivery.validReport(128, 42, 41, Line.FILLED.ordinal()));
+        assertTrue(StockDelivery.validReport(128, 42, 42, Line.FILLED.ordinal()));
+        assertFalse(StockDelivery.validReport(128, 42, 42, Line.CANCELLED.ordinal()));
+        assertTrue(StockDelivery.validReport(128, 42, 1, Line.CANCELLED.ordinal()));
+        assertTrue(StockDelivery.validReport(128, 42, -1, Line.CANCELLED.ordinal()));
     }
 
     private static void rejected(Path file, UUID owner) throws Exception {
