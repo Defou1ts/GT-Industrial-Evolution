@@ -92,6 +92,7 @@ final class MeOrderSmoke implements BooleanSupplier {
         bar[8] = new ItemStack(Items.paper).setStackDisplayName("exact");
         pattern(iface, 4, bar[6], 1, bar[8]);
         pattern(iface, 5, bar[7], 1, bar[8]);
+        pattern(iface, 6, bar[8], 1, new ItemStack(Items.reeds));
         bar[5] = new ItemStack(Items.compass);
         pattern(iface, 3, bar[5], 1, ingot(Materials.Copper, 2), ingot(Materials.Tin, 1), ingot(Materials.Zinc, 3));
     }
@@ -324,11 +325,55 @@ final class MeOrderSmoke implements BooleanSupplier {
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 1), 40);
             MeStockSmoke.put(player, drive, ingot(Materials.Tin, 1), 1);
             MeStockSmoke.put(player, drive, bar[8], 3);
+            MeStockSmoke.put(player, drive, new ItemStack(Items.reeds), 1);
             MeStockSmoke.put(player, drive, new ItemStack(Items.paper).setStackDisplayName("other"), 1);
             MeStockSmoke.put(player, drive, new ItemStack(Items.paper), 1);
             require(
                 window.edit(window.revision, 0, 0) && window.edit(window.revision, 0, 0)
                     && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 8, 4)
+                    && window.edit(window.revision, 6, 1)
+                    && window.edit(window.revision, 7, 1),
+                "short ingredient first");
+            phase = -20;
+            plan();
+            return false;
+        }
+        read(0);
+        if (Arrays.asList(lines)
+            .contains(Line.CALCULATING)) return false;
+        if (phase == -20) {
+            require(
+                held[0] == 3 && lines[0] == Line.READY && lines[1] == Line.DEPENDENT && lines[2] == Line.DEPENDENT,
+                "protect the paper delivery count " + Arrays.toString(lines));
+            require(
+                window.edit(window.revision, 0, 0) && window.edit(window.revision, 1, 0)
+                    && window.edit(window.revision, 8, 4)
+                    && window.edit(window.revision, 7, 1),
+                "consumer first");
+            phase = -21;
+            plan();
+            return false;
+        }
+        if (phase == -21) {
+            require(
+                held[1] == 3 && lines[0] == Line.READY && lines[1] == Line.DEPENDENT && lines[2] == Line.READY,
+                "second consumer can still use the spare CPU " + Arrays.toString(lines));
+            require(window.action(window.revision, StockUI.Request.SINGLE, 1), "choose the paper order first");
+            phase = -22;
+            return false;
+        }
+        if (phase == -22) {
+            require(
+                lines[0] == Line.DEFERRED && lines[1] == Line.READY
+                    && lines[2] == Line.DEFERRED
+                    && held[1] == 3
+                    && StockLedger.open(player)
+                        .remaining() == StockLedger.LIMIT,
+                "single goal without submission");
+            System.out.println("GTIE PASS: S3r separate dependent orders both ways, reuse CPU and switch first job");
+            require(
+                window.edit(window.revision, 0, 0) && window.edit(window.revision, 1, 0)
                     && window.edit(window.revision, 8, 2)
                     && window.edit(window.revision, 6, 1)
                     && window.edit(window.revision, 7, 1),
@@ -337,9 +382,6 @@ final class MeOrderSmoke implements BooleanSupplier {
             plan();
             return false;
         }
-        read(0);
-        if (Arrays.asList(lines)
-            .contains(Line.CALCULATING)) return false;
         if (phase == -18 || phase == -19) {
             require(
                 held[0] == 3 && lines[1] == Line.READY

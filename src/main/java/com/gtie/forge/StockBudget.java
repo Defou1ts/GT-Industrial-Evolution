@@ -2,13 +2,22 @@ package com.gtie.forge;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.ToLongFunction;
 
 /** One review in target order. Only whole, eligible rows count against the same stock. */
 final class StockBudget<K> {
 
+    enum Admission {
+        READY,
+        SHORT,
+        DEPENDENT
+    }
+
+    private final Set<K> outputs = new HashSet<>();
     private final Map<K, Long> used = new HashMap<>();
     private final Map<K, Long> sufficient = new HashMap<>();
     private final Map<K, Long> shortAt = new HashMap<>();
@@ -82,6 +91,14 @@ final class StockBudget<K> {
 
     boolean shared(K key) {
         return used.containsKey(key);
+    }
+
+    // A draw from another order's target would change its approved quantity or delivery baseline.
+    Admission admit(K output, Map<K, Long> cost, ToLongFunction<K> stock) {
+        if (used.containsKey(output) || !Collections.disjoint(outputs, cost.keySet())) return Admission.DEPENDENT;
+        if (!include(cost, stock)) return Admission.SHORT;
+        outputs.add(output);
+        return Admission.READY;
     }
 
     boolean include(Map<K, Long> cost, ToLongFunction<K> stock) {

@@ -114,6 +114,23 @@ public class StockReviewTest {
     }
 
     @Test
+    public void aDependentGoalNeedsAnEarlierReadyRowAndCanBeChosenAlone() {
+        StockReview review = new StockReview(2, true);
+        assertFalse(review.add(0, plates(Line.DEPENDENT, 1)));
+        assertTrue(review.add(0, plates(Line.READY, 6)));
+        assertFalse(review.add(1, plates(Line.DEPENDENT, 0)));
+        assertTrue(review.add(1, plates(Line.DEPENDENT, 1)));
+        assertEquals(36, review.total());
+        assertEquals(1, review.ready);
+        assertTrue(review.selectable(1));
+        assertTrue(review.enabled(true));
+        assertFalse(review.enabled(false));
+        assertEquals("dependent_hint", review.advice());
+        assertEquals("state.dependent", review.rows[1].status());
+        assertEquals("separate", review.rows[1].remedy());
+    }
+
+    @Test
     public void selectionCannotReplaceReceiptsOrMissingData() {
         for (Line state : new Line[] { Line.CHECK, Line.TRACKED, Line.COMPLETE_SHORT, Line.CANCELLED,
             Line.RECEIPT_LIMIT, Line.CALCULATING, Line.NO_CPU, Line.NONE }) {

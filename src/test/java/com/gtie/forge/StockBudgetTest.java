@@ -13,6 +13,29 @@ import org.junit.Test;
 public class StockBudgetTest {
 
     @Test
+    public void separateAStockOrderFromJobsDrawingItsOutputInEitherOrder() {
+        StockBudget<String> sticks = new StockBudget<>();
+        assertEquals(StockBudget.Admission.READY, sticks.admit("sticks", singletonMap("planks", 36L), key -> 36));
+        assertEquals(StockBudget.Admission.DEPENDENT, sticks.admit("planks", singletonMap("logs", 4L), key -> 4));
+        assertEquals(0, sticks.committed("logs"));
+        assertEquals(StockBudget.Admission.READY, sticks.admit("charcoal", singletonMap("logs", 4L), key -> 4));
+
+        StockBudget<String> planks = new StockBudget<>();
+        assertEquals(StockBudget.Admission.READY, planks.admit("planks", singletonMap("logs", 4L), key -> 4));
+        assertEquals(StockBudget.Admission.DEPENDENT, planks.admit("sticks", singletonMap("planks", 36L), key -> 36));
+        assertEquals(0, planks.committed("planks"));
+        assertEquals(StockBudget.Admission.READY, planks.admit("slabs", singletonMap("other planks", 36L), key -> 36));
+    }
+
+    @Test
+    public void aShortRowDoesNotClaimItsOutputOrBlockAConsumer() {
+        StockBudget<String> budget = new StockBudget<>();
+        assertEquals(StockBudget.Admission.SHORT, budget.admit("planks", singletonMap("logs", 4L), key -> 3));
+        assertEquals(StockBudget.Admission.READY, budget.admit("sticks", singletonMap("planks", 36L), key -> 36));
+        assertEquals(36, budget.committed("planks"));
+    }
+
+    @Test
     public void failedRowTakesNothingAndSharedShortageUsesRemainingStock() {
         StockBudget<String> budget = new StockBudget<>();
         assertTrue(budget.include(singletonMap("steel", 48L), key -> 52));

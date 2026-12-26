@@ -61,6 +61,8 @@ final class StockReview {
 
         String status() {
             switch (line) {
+                case DEPENDENT:
+                    return "state.dependent";
                 case DEFERRED:
                     return "state.deferred";
                 case TRACKED:
@@ -109,6 +111,8 @@ final class StockReview {
 
         String remedy() {
             switch (line) {
+                case DEPENDENT:
+                    return "separate";
                 case DEFERRED:
                     return "kept_goal";
                 case COMPLETE_SHORT:
@@ -169,6 +173,7 @@ final class StockReview {
             || (row.inputs != null || row.capacity != null) && (!freeCpu || !row.eligible())) return false;
         if (row.inputs != null && (row.inputs.length == 0 || row.inputs.length > StockInput.LIMIT
             || row.line.multiple() != (row.inputs.length > 1))) return false;
+        if (row.line == Line.DEPENDENT && (ready == 0 || !row.eligible())) return false;
         rows[index] = row;
         if (row.line == Line.READY) {
             if (!freeCpu || !row.eligible()) return false;
@@ -231,6 +236,7 @@ final class StockReview {
         if (calculating) return "wait_plan";
         if (refusedOnly()) return "refused_hint";
         for (Row row : rows) if (row.debit > 0 && row.afterGap() > 0) return "spend_hint";
+        for (Row row : rows) if (row.line == Line.DEPENDENT) return "dependent_hint";
         for (Row row : rows) if (row.line == Line.RECEIPT_LIMIT) return row.remedy();
         if (ready > 0) return shared ? "shared_hint" : "review_ready";
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";

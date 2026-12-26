@@ -337,8 +337,10 @@ final class MeOrders {
             if (result[i] != Line.READY) continue;
             if (task.job instanceof CraftingJobV2) {
                 task.cost = MeStock.inputs((CraftingJobV2<?>) task.job, inputs);
-                if (!inputs.include(task.cost, current::held)) {
-                    result[i] = Line.MISSING;
+                StockBudget.Admission admission = inputs
+                    .admit((IAEItemStack) task.job.getOutput(), task.cost, current::held);
+                if (admission != StockBudget.Admission.READY) {
+                    result[i] = admission == StockBudget.Admission.DEPENDENT ? Line.DEPENDENT : Line.MISSING;
                     continue;
                 }
             } else inputs.incomplete();
@@ -416,6 +418,7 @@ final class MeOrders {
             if (outcome[i] == Line.CPU_SMALL || outcome[i] == Line.CPU_ASSIGNED
                 || outcome[i] == Line.CPU_INCOMPATIBLE
                 || outcome[i] == Line.RECEIPT_LIMIT
+                || outcome[i] == Line.DEPENDENT
                 || outcome[i].shared()) outcome[i] = Line.CHANGED;
             if (outcome[i].hasInput()) outcome[i] = Line.MISSING;
             if (outcome[i] != Line.READY) continue;

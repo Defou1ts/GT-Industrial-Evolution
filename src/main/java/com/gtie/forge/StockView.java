@@ -709,8 +709,10 @@ final class StockView extends Widget<StockView> {
         if (row.debit > 0) return row.afterGap() > 0 ? WARN : GOOD;
         if (row.line == Line.DEFERRED) return MUTED;
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
-        if (row.line == Line.COMPLETE_SHORT || row.line.shared() || row.capacity != null || row.line == Line.EXPIRED)
-            return WARN;
+        if (row.line == Line.COMPLETE_SHORT || row.line == Line.DEPENDENT
+            || row.line.shared()
+            || row.capacity != null
+            || row.line == Line.EXPIRED) return WARN;
         if (row.line == Line.CHECK || row.line == Line.CANCELLED) return BLOCKED;
         if (row.missing == 0) return GOOD;
         return row.units(false) > 0 || row.line == Line.READY ? ACTION : BLOCKED;

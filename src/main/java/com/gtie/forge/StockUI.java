@@ -67,12 +67,14 @@ final class StockUI implements UIFactory<GuiData> {
         MISSING_INPUTS,
         SHARED_INPUTS,
         RECEIPT_LIMIT,
-        DEFERRED;
+        DEFERRED,
+        DEPENDENT;
 
         boolean selectable() {
             return this == AVAILABLE || this == READY
                 || this == CPU_ASSIGNED
                 || this == DEFERRED
+                || this == DEPENDENT
                 || this == RECEIPT_LIMIT
                 || this == REJECTED
                 || this == EXPIRED
