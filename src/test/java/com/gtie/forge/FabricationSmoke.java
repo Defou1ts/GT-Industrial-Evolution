@@ -35,6 +35,7 @@ final class FabricationSmoke {
     private final int[] completed = new int[4];
     private int ticks;
     private boolean overlap;
+    private final boolean[] profiled = new boolean[2];
     private FabricationPlan original;
 
     static ItemStack input(int i) {
@@ -145,6 +146,71 @@ final class FabricationSmoke {
             require(((BaseMetaTileEntity) m.getBaseMetaTileEntity()).setStoredEU(CHARGE), "charge");
     }
 
+    private void profile(int index) {
+        MTEBasicMachine machine = stations[index];
+        BaseMetaTileEntity host = (BaseMetaTileEntity) machine.getBaseMetaTileEntity();
+        if (profiled[index] || !host.isActive() || machine.mProgresstime <= 0) return;
+        long eu = host.getStoredEU();
+        int progress = machine.mProgresstime;
+        Pos cell = new Pos(player.dimension, host.xCoord, host.yCoord, host.zCoord);
+        Survey page = Survey.begin(cell, cell)
+            .sample(p -> Survey.sample(player, p), 1);
+        SurveyUI.Selection source = new SurveyUI.Selection(player);
+        source.first = source.last = cell;
+        SurveyUI.Display display = new SurveyUI.Display(player, page, source);
+        ProcessProfile sample = ProcessProfile.inspect(player, display, 0, 0, 0);
+        require(sample.status == ProcessProfile.Status.READY, "AR-11 host " + index + " " + sample.status);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            sample.write(buf);
+            ProcessProfile copy = ProcessProfile.read(buf);
+            require(
+                copy != null && copy.wire == (index == 1)
+                    && copy.now.feed == output(index).stackSize
+                    && copy.now.units() == output(index).stackSize
+                    && copy.selector == 1
+                    && copy.voltage == 512
+                    && copy.ticks == original.lanes[index].ticks
+                    && copy.eut == original.lanes[index].rate
+                    && ItemStack.areItemStacksEqual(copy.input, GTUtility.copyAmount(1, input(index)))
+                    && ItemStack
+                        .areItemStacksEqual(copy.output, GTUtility.copyAmount(index == 0 ? 1 : 4, output(index))),
+                "AR-11 registered operation");
+        } finally {
+            buf.release();
+        }
+        ToolSmoke.Tester visitor = new ToolSmoke.Tester(world, "AR11visitor");
+        visitor.setPosition(player.posX, player.posY, player.posZ);
+        require(
+            ProcessProfile.inspect(visitor, display, 0, 0, 0).status == ProcessProfile.Status.RESCAN,
+            "foreign window");
+        SurveyUI.Selection theirs = new SurveyUI.Selection(visitor);
+        theirs.first = theirs.last = cell;
+        require(
+            ProcessProfile.inspect(visitor, new SurveyUI.Display(visitor, page, theirs), 0, 0, 0).status
+                == ProcessProfile.Status.RESCAN,
+            "foreign machine");
+        require(
+            ProcessProfile.inspect(player, display, 1, 0, 0).status == ProcessProfile.Status.RESCAN,
+            "outside survey");
+        player.capabilities.allowEdit = false;
+        require(
+            ProcessProfile.inspect(player, display, 0, 0, 0).status == ProcessProfile.Status.RESCAN,
+            "revoked access");
+        player.capabilities.allowEdit = true;
+        require(eu == host.getStoredEU() && progress == machine.mProgresstime, "profile changed operation");
+        profiled[index] = true;
+        System.out.println(
+            "GTIE PASS: AR-11 HV " + index
+                + " output "
+                + sample.output.stackSize
+                + " at "
+                + sample.eut
+                + " EU/t for "
+                + sample.ticks
+                + " ticks, bounds, visitor, revoked");
+    }
+
     boolean tick() {
         if (++ticks < 30) return false;
         if (ticks == 30) {
@@ -152,6 +218,8 @@ final class FabricationSmoke {
             return false;
         }
         if (stations[0].mMaxProgresstime > 0 && stations[1].mMaxProgresstime > 0) overlap = true;
+        profile(0);
+        profile(1);
         boolean done = true;
         for (int i = 0; i < 4; i++) {
             MTEBasicMachine m = stations[i];
@@ -160,7 +228,7 @@ final class FabricationSmoke {
             else if (completed[i] == 0) completed[i] = ticks - 30;
         }
         if (!done) return false;
-        require(overlap, "parallel lanes");
+        require(overlap && profiled[0] && profiled[1], "parallel paid lanes");
         long[] eu = new long[2];
         for (int i = 0; i < 2; i++) {
             eu[i] = CHARGE - stations[i].getBaseMetaTileEntity()

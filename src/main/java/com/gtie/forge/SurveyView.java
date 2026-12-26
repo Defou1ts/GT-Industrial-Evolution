@@ -42,7 +42,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
     private int angle = 45, layers;
     private PlatformDraft draft;
     private PlatformDraft.Quote quote;
-    private boolean planning;
+    private boolean planning, machines;
+    private CapacityView capacity;
     private final Deque<PlatformDraft> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private Pos pin;
     private PlatformSync sync;
@@ -58,7 +59,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         project();
     }
 
-    static void populate(ModularPanel panel, Survey page, PlatformSync sync) {
+    static void populate(ModularPanel panel, Survey page, PlatformSync sync, CapacitySync process) {
         panel.background(new Rectangle().color(Scada.CANVAS));
         panel.child(ButtonWidget.panelCloseButton());
         if (page == null) {
@@ -67,12 +68,19 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         }
         SurveyView view = new SurveyView(page);
         view.sync = sync;
+        view.capacity = new CapacityView(process);
         panel.child(
             TerminalView.label(
                 IKey.dynamic(
                     () -> view.planning ? ""
-                        : I18n.format(
-                            "gtie.survey.title") + "   " + page.width + " x " + page.height + " x " + page.depth),
+                        : view.capacity.open() ? I18n.format("gtie.capacity.open")
+                            : view.machineSelected() ? I18n.format("gtie.capacity.machine")
+                                : I18n.format("gtie.survey.title") + "   "
+                                    + page.width
+                                    + " x "
+                                    + page.height
+                                    + " x "
+                                    + page.depth),
                 9,
                 6,
                 185,
@@ -89,11 +97,14 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 .size(104, 167));
         panel.child(
             view.pos(6, 20)
-                .size(192, 125));
-        panel.child(TerminalView.label(IKey.dynamic(view::coordinates), 11, 172, 184, TEXT));
+                .size(192, 125)
+                .setEnabledIf(w -> !view.capacity.open()));
+        panel.child(
+            TerminalView.label(IKey.dynamic(view::coordinates), 11, 172, 184, TEXT)
+                .setEnabledIf(w -> !view.capacity.open()));
         panel.child(
             TerminalView.label(IKey.lang("gtie.survey.visible"), 205, 26, 93, CYAN)
-                .setEnabledIf(w -> !view.planning));
+                .setEnabledIf(w -> !view.planning && !view.capacity.open()));
         for (int i = 0; i < LEGEND.length; i++) {
             Cell type = LEGEND[i];
             int y = 44 + i * 17;
@@ -102,7 +113,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     .asWidget()
                     .pos(205, y + 1)
                     .size(7, 7)
-                    .setEnabledIf(w -> !view.planning));
+                    .setEnabledIf(w -> !view.planning && !view.capacity.open()));
             panel.child(
                 TerminalView.label(
                     IKey.lang(
@@ -112,10 +123,10 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     y,
                     60,
                     TEXT)
-                    .setEnabledIf(w -> !view.planning));
+                    .setEnabledIf(w -> !view.planning && !view.capacity.open()));
             panel.child(
                 TerminalView.label(IKey.dynamic(() -> String.valueOf(view.counts[type.ordinal()])), 277, y, 24, TEXT)
-                    .setEnabledIf(w -> !view.planning));
+                    .setEnabledIf(w -> !view.planning && !view.capacity.open()));
         }
         panel.child(
             TerminalView
@@ -125,20 +136,78 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     170,
                     92,
                     CYAN)
-                .setEnabledIf(w -> !view.planning));
+                .setEnabledIf(w -> !view.planning && !view.capacity.open()));
         panel.child(
             TerminalView.label(IKey.dynamic(view::selection), 11, 151, 183, Scada.ACTION)
-                .setEnabledIf(w -> !view.planning));
+                .setEnabledIf(w -> !view.planning && !view.capacity.open()));
         view.editor(panel, sync);
         view.versions(panel);
         view.reservations(panel);
         view.bays(panel);
-        panel.child(view.control(8, "<", -15, 0));
-        panel.child(TerminalView.label(IKey.dynamic(() -> view.angle + "°"), 40, 196, 40, INK));
-        panel.child(view.control(80, ">", 15, 0));
-        panel.child(view.control(190, "-", 0, -1));
-        panel.child(TerminalView.label(IKey.dynamic(() -> "Y " + view.layers + "/" + page.height), 220, 196, 53, INK));
-        panel.child(view.control(275, "+", 0, 1));
+        panel.child(
+            view.control(8, "<", -15, 0)
+                .setEnabledIf(w -> !view.capacity.open()));
+        panel.child(
+            TerminalView.label(IKey.dynamic(() -> view.angle + "°"), 40, 196, 40, INK)
+                .setEnabledIf(w -> !view.capacity.open()));
+        panel.child(
+            view.control(80, ">", 15, 0)
+                .setEnabledIf(w -> !view.capacity.open()));
+        panel.child(
+            view.control(190, "-", 0, -1)
+                .setEnabledIf(w -> !view.capacity.open()));
+        panel.child(
+            TerminalView.label(IKey.dynamic(() -> "Y " + view.layers + "/" + page.height), 220, 196, 53, INK)
+                .setEnabledIf(w -> !view.capacity.open()));
+        panel.child(
+            view.control(275, "+", 0, 1)
+                .setEnabledIf(w -> !view.capacity.open()));
+        panel.child(
+            Scada.button(() -> I18n.format("gtie.capacity.next"), view::hasMachines, () -> false, view::nextMachine)
+                .pos(109, 191)
+                .size(77, 19)
+                .setEnabledIf(w -> !view.planning && !view.capacity.open()));
+        panel.child(
+            Scada
+                .button(
+                    () -> I18n.format("gtie.capacity.open"),
+                    () -> !process.waiting(),
+                    () -> true,
+                    () -> view.capacity.show(view.pin))
+                .pos(119, 2)
+                .size(77, 16)
+                .setEnabledIf(w -> !view.planning && !view.capacity.open() && view.machineSelected()));
+        view.capacity.attach(panel);
+    }
+
+    private boolean machineSelected() {
+        Pos o = page.origin;
+        return pin != null && pin.y - o.y < layers
+            && MachineFaces.present(page.code(pin.x - o.x, pin.y - o.y, pin.z - o.z));
+    }
+
+    private boolean hasMachines() {
+        return machines;
+    }
+
+    // Pick even an occluded machine without changing the cut or the camera.
+    private boolean nextMachine() {
+        Pos first = null;
+        boolean after = false;
+        Pos o = page.origin;
+        for (Voxel v : visible) {
+            if (!MachineFaces.present(page.code(v.col, v.level, v.row))) continue;
+            Pos pos = new Pos(o.dimension, o.x + v.col, o.y + v.level, o.z + v.row);
+            if (first == null) first = pos;
+            if (after) {
+                pin = pos;
+                return true;
+            }
+            after = pos.equals(pin);
+        }
+        if (first == null) return false;
+        pin = first;
+        return true;
     }
 
     private String coordinates() {
@@ -559,7 +628,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             Scada.button(
                 () -> I18n.format(planning ? "gtie.plan.back" : "gtie.plan.edit"),
                 () -> true,
-                () -> !planning,
+                () -> !planning && !machineSelected(),
                 () -> {
                     if (draft == null) {
                         PlatformDraft saved = sync.saved();
@@ -576,7 +645,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                     return true;
                 })
                 .pos(199, 2)
-                .size(86, 16));
+                .size(86, 16)
+                .setEnabledIf(w -> !capacity.open()));
         panel.child(
             Scada.button(
                 () -> I18n.format(
@@ -801,6 +871,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
 
     private void project() {
         visible.clear();
+        machines = false;
         quote = planning ? new PlatformDraft.Quote(page, draft) : null;
         bill = planning && draft.bay != null ? new WorkshopBay.Bill(page, draft, null) : null;
         java.util.Arrays.fill(counts, 0);
@@ -828,6 +899,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         }
                     } else if (type != Cell.AIR) {
                         counts[category(type).ordinal()]++;
+                        machines |= MachineFaces.present(page.code(x, y, z));
                         visible.add(new Voxel(x, z, y, type));
                     }
                 }

@@ -41,6 +41,16 @@ final class BendingRecipe {
 
     static Row preview(BaseMetaTileEntity host, ForgeDirection face, ItemStack sample, int selector, RecipeMap<?> map,
         int voltage) {
+        return quote(host, face, sample, selector, map, voltage, false);
+    }
+
+    // Architect only reads the registered operation. It neither probes insertion nor promises a usable port.
+    static Row process(BaseMetaTileEntity host, ItemStack sample, int selector, RecipeMap<?> map, int voltage) {
+        return quote(host, null, sample, selector, map, voltage, true);
+    }
+
+    private static Row quote(BaseMetaTileEntity host, ForgeDirection face, ItemStack sample, int selector,
+        RecipeMap<?> map, int voltage, boolean survey) {
         if (sample == null || sample.getItem() == GtieMod.configurationTool)
             return new Row(null, null, 0, 0, State.EMPTY, -1);
         Row rejected = new Row(null, null, 0, 0, State.UNSUPPORTED, -1);
@@ -52,7 +62,13 @@ final class BendingRecipe {
             .items(input, circuit)
             .voltage(voltage)
             .find();
-        if (recipe == null || !recipe.mEnabled
+        if (recipe == null
+            || survey && (recipe.isNBTSensitive || recipe.mNeedsEmptyOutput
+                || recipe.getMetadataStorage() == null
+                || !recipe.getMetadataStorage()
+                    .getEntries()
+                    .isEmpty())
+            || !recipe.mEnabled
             || recipe.mFakeRecipe
             || recipe.mHidden
             || recipe.mSpecialItems != null
@@ -78,7 +94,7 @@ final class BendingRecipe {
             || recipe.getInputChance(index) != 10000) return rejected;
         input.stackSize = recipe.mInputs[index].stackSize;
         MTEBasicMachine machine = (MTEBasicMachine) host.getMetaTileEntity();
-        if (!host.canInsertItem(machine.getInputSlot(), input.copy(), face.ordinal())) return rejected;
+        if (!survey && !host.canInsertItem(machine.getInputSlot(), input.copy(), face.ordinal())) return rejected;
         OverclockCalculator cost = machine.getOverclockDescriber()
             .createCalculator(
                 new OverclockCalculator().setRecipeEUt(recipe.mEUt)

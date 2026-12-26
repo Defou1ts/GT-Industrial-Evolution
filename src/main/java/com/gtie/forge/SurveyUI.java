@@ -28,7 +28,7 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Ephemeral, server-selected corners. The only payload is the finished page sent to its operator. */
+/** Ephemeral, server-selected corners. Capacity requests reference only cells in the operator’s finished page. */
 public final class SurveyUI implements UIFactory<GuiData> {
 
     static final SurveyUI INSTANCE = new SurveyUI();
@@ -221,7 +221,9 @@ public final class SurveyUI implements UIFactory<GuiData> {
         manager.registerSlotGroup(new PlayerSlotGroup(PlayerSlotGroup.NAME));
         PlatformSync draft = new PlatformSync((Display) data);
         manager.syncValue("platform", 0, draft);
-        if (data.isClient()) SurveyView.populate(panel, ((Display) data).page, draft);
+        CapacitySync capacity = new CapacitySync((Display) data);
+        manager.syncValue("capacity", 0, capacity);
+        if (data.isClient()) SurveyView.populate(panel, ((Display) data).page, draft, capacity);
         return panel;
     }
 
