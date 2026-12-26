@@ -58,6 +58,24 @@ public class StockReviewTest {
     }
 
     @Test
+    public void noReceiptSlotExcludesTheRowBeforeApproval() {
+        StockReview review = new StockReview(2, true);
+        Row limited = new Row(new StockPlan(24, 0, 1), 64, Line.RECEIPT_LIMIT);
+        assertTrue(review.add(0, plates(Line.READY, 1)));
+        assertTrue(review.add(1, limited));
+        assertEquals("state.receipt_limit", limited.status());
+        assertEquals("receipt_hint", review.advice());
+        assertEquals(32, review.total());
+        assertTrue(review.enabled(true));
+        StockReview full = new StockReview(1, true);
+        assertTrue(full.add(0, limited));
+        assertEquals(0, full.total());
+        assertFalse(full.enabled(true));
+        assertFalse(full.enabled(false));
+        assertEquals("receipt_hint", full.advice());
+    }
+
+    @Test
     public void forecastsAndRoundingDoNotAuthorizeSubmission() {
         StockReview forecast = new StockReview(1, true);
         assertTrue(forecast.add(0, plates(Line.AVAILABLE, 6)));

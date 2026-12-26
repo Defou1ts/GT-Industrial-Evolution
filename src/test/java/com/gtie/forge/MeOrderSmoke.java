@@ -197,6 +197,21 @@ final class MeOrderSmoke implements BooleanSupplier {
         }
     }
 
+    // A different ME network shares this owner's journal, but its receipts must not appear on this drive.
+    static ItemStack receiptSample(int i) {
+        return new ItemStack(
+            i < 16 ? net.minecraft.init.Blocks.wool : net.minecraft.init.Blocks.stained_glass,
+            1,
+            i % 16);
+    }
+
+    static void cancelled(StockLedger ledger, long storage, int i) throws IOException {
+        StockLedger.Entry entry = ledger.reserve(receiptSample(i), storage, 1);
+        ledger.accepted(entry, "cancelled-" + i);
+        ledger.watching(entry, 1);
+        require(ledger.finish(entry.operation, storage, entry.job, null, 0, true), "cancelled test receipt");
+    }
+
     private void restoreSteel() {
         IAEItemStack removed = MeStockSmoke.monitor(drive)
             .extractItems(
@@ -492,10 +507,52 @@ final class MeOrderSmoke implements BooleanSupplier {
                 ledger.find(bar[1]) == null && ledger.find(bar[2]) == null && ledger.find(bar[4]) == null,
                 "no shared submission");
             replaceTail(2, 64, 3, 16);
-            phase = 1;
+            phase = -11;
             plan();
             System.out
                 .println("GTIE PASS: S3g 48 steel, 12 short, wire ready, top-up and withdrawal invalidate approval");
+            return false;
+        }
+        if (phase == -11 || phase == -12) {
+            StockLedger ledger = StockLedger.open(player);
+            boolean first = phase == -11;
+            require(
+                lines[0] == Line.READY && lines[1] == (first ? Line.READY : Line.RECEIPT_LIMIT)
+                    && lines[2] == Line.NONE,
+                "receipt budget " + Arrays.toString(lines));
+            long other = ((MeStock) MeStock.bind(drive, player)).inspect(window.targets).storage ^ 1L;
+            int start = first ? 0 : StockLedger.LIMIT - 1;
+            int end = first ? StockLedger.LIMIT - 1 : StockLedger.LIMIT;
+            require(ledger.remaining() == StockLedger.LIMIT - start, "free slots before change");
+            for (int i = start; i < end; i++) cancelled(ledger, other, i);
+            require(!window.action(window.revision, true), "journal changed before consent");
+            ledger = StockLedger.open(player);
+            require(
+                ledger.remaining() == StockLedger.LIMIT - end && ledger.find(bar[1]) == null
+                    && ledger.find(bar[2]) == null,
+                "no partial submission on stale receipt capacity");
+            if (first) {
+                phase = -12;
+            } else {
+                read(0);
+                require(
+                    lines[0] == Line.RECEIPT_LIMIT && lines[1] == Line.RECEIPT_LIMIT
+                        && !window.action(window.revision, false),
+                    "full journal disables planning");
+                for (int i = 0; i < end; i++) {
+                    StockLedger.Entry entry = ledger.find(receiptSample(i));
+                    require(
+                        entry.storage == other && entry.outcome == StockLedger.Outcome.CANCELLED
+                            && entry.job.equals("cancelled-" + i),
+                        "only staged cancellations");
+                    ledger.retire(entry);
+                }
+                window = new StockUI.Opening(player, pos, drive, 1);
+                System.out.println(
+                    "GTIE PASS: S3l 31 and 32 receipts on another grid, no partial debit, full journal and recovery");
+                phase = 1;
+            }
+            plan();
             return false;
         }
         require(

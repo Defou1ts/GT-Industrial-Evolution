@@ -158,8 +158,12 @@ final class StockLedger {
         return null;
     }
 
+    int remaining() {
+        return LIMIT - entries.size();
+    }
+
     boolean full() {
-        return entries.size() >= LIMIT;
+        return remaining() <= 0;
     }
 
     Entry reserve(ItemStack item, long storage, long expected) throws IOException {

@@ -42,6 +42,7 @@ final class MeOrders {
     private Task[] tasks;
     private StockBudget<IAEItemStack> inputs;
     private StockInput[] refill;
+    private int receiptSlots;
     private long expires;
     private boolean calculated;
 
@@ -134,7 +135,7 @@ final class MeOrders {
             }
             ledger.recordProgress(current.storage, current::reported);
             if (basis != null) {
-                boolean changed = !basis.same(current);
+                boolean changed = !basis.same(current) || !receiptsMatch(targets);
                 boolean timedOut = expired();
                 if (!changed && !timedOut && !calculated) poll(targets, current);
                 if (changed || timedOut || inputs != null && !inputs.valid(current::held)) {
@@ -202,7 +203,8 @@ final class MeOrders {
         }
         long units = quantities.rounded(target.goal);
         if (units <= 0) return result[index] == Line.FILLED ? Line.FILLED : Line.NONE;
-        if (ledger.full() || units > StockTargets.MAX_GOAL) return Line.CHECK;
+        if (units > StockTargets.MAX_GOAL) return Line.CHECK;
+        if (ledger.full()) return Line.RECEIPT_LIMIT;
         if (!current.view.freeCpu) return Line.NO_CPU;
         if (result[index] != null && result[index] != Line.FILLED) return result[index];
         return Line.AVAILABLE;
@@ -218,7 +220,11 @@ final class MeOrders {
             }
             ledger = StockLedger.open(player);
             if (!confirm) return prepare(targets, current);
-            if (!calculated || basis == null || expired() || !basis.same(current) || !inputs.valid(current::held)) {
+            if (!calculated || basis == null
+                || expired()
+                || !basis.same(current)
+                || !receiptsMatch(targets)
+                || !inputs.valid(current::held)) {
                 discard();
                 return false;
             }
@@ -230,12 +236,21 @@ final class MeOrders {
         }
     }
 
+    // A journal covers all ME networks of this owner. Check the entire approved set before the first debit.
+    private boolean receiptsMatch(StockTargets targets) {
+        if (receiptSlots != ledger.remaining()) return false;
+        for (int i = 0; i < tasks.length; i++)
+            if (tasks[i] != null && ledger.find(targets.rows.get(i).sample) != null) return false;
+        return true;
+    }
+
     private boolean prepare(StockTargets targets, Reading current) {
         if (!current.view.freeCpu || ledger.full()) return false;
         if (tasks != null && (!calculated || Arrays.asList(result)
             .contains(Line.READY))) return false;
         discard();
         basis = current;
+        receiptSlots = ledger.remaining();
         tasks = new Task[targets.rows.size()];
         expires = GtieMod.TELEMETRY.tick() + 600;
         boolean started = false;
@@ -278,6 +293,11 @@ final class MeOrders {
                 return;
             }
             if (!usable(task, targets.rows.get(i).sample)) continue;
+            // Each admitted row consumes one CPU and one durable receipt. Excluded rows consume neither.
+            if (assigned.size() >= receiptSlots) {
+                result[i] = Line.RECEIPT_LIMIT;
+                continue;
+            }
             result[i] = task.allocate(basis, assigned);
             if (result[i] != Line.READY) continue;
             if (task.job instanceof CraftingJobV2) {
@@ -360,6 +380,7 @@ final class MeOrders {
             // Allocation and byte counts apply only to this review.
             if (outcome[i] == Line.CPU_SMALL || outcome[i] == Line.CPU_ASSIGNED
                 || outcome[i] == Line.CPU_INCOMPATIBLE
+                || outcome[i] == Line.RECEIPT_LIMIT
                 || outcome[i].shared()) outcome[i] = Line.CHANGED;
             if (outcome[i].hasInput()) outcome[i] = Line.MISSING;
             if (outcome[i] != Line.READY) continue;

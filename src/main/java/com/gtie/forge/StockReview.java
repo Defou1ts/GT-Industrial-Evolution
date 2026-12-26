@@ -68,6 +68,8 @@ final class StockReview {
                     return "state.input";
                 case MISSING:
                     return "state.missing";
+                case RECEIPT_LIMIT:
+                    return "state.receipt_limit";
                 case REJECTED:
                     return "state.rejected";
                 case CALCULATING:
@@ -100,6 +102,8 @@ final class StockReview {
                     return "check_return";
                 case CANCELLED:
                     return "check_cancel";
+                case RECEIPT_LIMIT:
+                    return "receipt_hint";
                 case CHECK:
                     return "check_job";
                 case TRACKED:
@@ -184,6 +188,7 @@ final class StockReview {
 
     String advice() {
         if (calculating) return "wait_plan";
+        for (Row row : rows) if (row.line == Line.RECEIPT_LIMIT) return row.remedy();
         if (ready > 0) return shared ? "shared_hint" : "review_ready";
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";
         for (Row row : rows) if (row.line == Line.COMPLETE_SHORT) return row.remedy();

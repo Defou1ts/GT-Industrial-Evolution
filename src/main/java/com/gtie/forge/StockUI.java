@@ -65,7 +65,8 @@ final class StockUI implements UIFactory<GuiData> {
         EXPIRED,
         SHARED_INPUT,
         MISSING_INPUTS,
-        SHARED_INPUTS;
+        SHARED_INPUTS,
+        RECEIPT_LIMIT;
 
         static Line shortage(boolean shared, int count) {
             if (shared) return count > 1 ? SHARED_INPUTS : SHARED_INPUT;
