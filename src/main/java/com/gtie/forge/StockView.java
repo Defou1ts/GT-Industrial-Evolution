@@ -235,6 +235,16 @@ final class StockView extends Widget<StockView> {
         return change(Step.REVIEW);
     }
 
+    private boolean canSelect() {
+        return step != Step.EDIT && drawn != null && drawn.review.selectable(detail);
+    }
+
+    private boolean reviewOne() {
+        if (!current() || !canSelect() || !sync.single(drawn, detail)) return false;
+        waiting = drawn;
+        return change(Step.REVIEW);
+    }
+
     private boolean confirm() {
         if (step != Step.REVIEW || detail >= 0 || !current() || !drawn.review.enabled(true) || !sync.order(drawn, true))
             return false;
@@ -342,6 +352,10 @@ final class StockView extends Widget<StockView> {
             .size(88, 19)
             .setEnabledIf(w -> detail >= 0 || step == Step.REVIEW || step == Step.DELIVERIES));
         if (!sync.me) return;
+        panel.child(
+            button(() -> tr("plan_one"), this::current, () -> true, this::reviewOne).pos(100, 194)
+                .size(90, 19)
+                .setEnabledIf(w -> canSelect()));
         panel.child(
             new ButtonWidget<>().pos(8, 173)
                 .widthRelOffset(1, -106)
@@ -463,8 +477,9 @@ final class StockView extends Widget<StockView> {
                     .top(194)
                     .size(164, 19)
                     .setEnabledIf(
-                        w -> detail < 0 && (step == Step.LIST
-                            || step == Step.REVIEW && drawn != null && drawn.review.enabled(false))));
+                        w -> detail < 0 && (step == Step.LIST || step == Step.REVIEW && drawn != null
+                            && drawn.review.enabled(false)
+                            && !drawn.review.enabled(true))));
         // Deliberately different hit boxes: a second click on review cannot approve an order.
         panel.child(
             button(this::confirmLabel, () -> current() && drawn.review.enabled(true), () -> true, this::confirm)
@@ -484,6 +499,7 @@ final class StockView extends Widget<StockView> {
     private String reviewLabel() {
         if (drawn == null || drawn.names.length == 0) return tr("order");
         StockReview review = drawn.review;
+        if (review.deferred) return tr("plan_all");
         String label = tr(review.refusedOnly() ? "plan_refused" : review.enabled(false) ? "plan" : "order");
         return review.total() > 0 ? label + "  ·  " + review.total() : label;
     }
@@ -547,7 +563,7 @@ final class StockView extends Widget<StockView> {
             text(total, 8, 156, quoted ? GOOD : TEXT);
             if (refillCount() > 0) refill(context, w);
             else wrapped(tr(waiting == null ? review.advice() : "refresh"), 8, 173, w - 16, MUTED);
-            if (step == Step.REVIEW && !review.enabled(false))
+            if (step == Step.REVIEW && (!review.enabled(false) || review.enabled(true)))
                 alignRight(tr(review.freeCpu ? "cpu_free" : "cpu_busy"), w - 8, 199, review.freeCpu ? MUTED : WARN);
         }
     }
@@ -675,6 +691,7 @@ final class StockView extends Widget<StockView> {
     }
 
     private static int tint(Row row) {
+        if (row.line == Line.DEFERRED) return MUTED;
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
         if (row.line == Line.COMPLETE_SHORT || row.line.shared() || row.capacity != null || row.line == Line.EXPIRED)
             return WARN;
@@ -793,7 +810,7 @@ final class StockView extends Widget<StockView> {
                 wrapped(remedy(row), 9, 165, w - 18, MUTED);
             }
         } else wrapped(tr("local"), 9, 126, w - 18, MUTED);
-        alignRight(tr("choose"), w - 9, 199, MUTED);
+        if (!canSelect()) alignRight(tr("choose"), w - 9, 199, MUTED);
     }
 
     private static void metric(String key, long value, int y, int w) {

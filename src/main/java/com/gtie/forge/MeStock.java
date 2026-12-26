@@ -92,8 +92,8 @@ final class MeStock implements StockUI.Source {
     }
 
     @Override
-    public boolean action(StockTargets targets, StockUI.Request request, BooleanSupplier valid) {
-        return orders.action(targets, request, valid);
+    public boolean action(StockTargets targets, StockUI.Request request, int row, BooleanSupplier valid) {
+        return orders.action(targets, request, row, valid);
     }
 
     @Override

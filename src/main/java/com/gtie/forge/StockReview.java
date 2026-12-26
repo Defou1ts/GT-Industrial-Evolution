@@ -52,6 +52,8 @@ final class StockReview {
 
         String status() {
             switch (line) {
+                case DEFERRED:
+                    return "state.deferred";
                 case TRACKED:
                     return "state.tracked";
                 case COMPLETE_SHORT:
@@ -98,6 +100,8 @@ final class StockReview {
 
         String remedy() {
             switch (line) {
+                case DEFERRED:
+                    return "kept_goal";
                 case COMPLETE_SHORT:
                     return "check_return";
                 case CANCELLED:
@@ -144,7 +148,7 @@ final class StockReview {
     int ready;
     private boolean canPlan, shared;
     private long refused;
-    boolean calculating;
+    boolean calculating, deferred;
 
     StockReview(int count, boolean freeCpu) {
         this.rows = new Row[count];
@@ -162,6 +166,7 @@ final class StockReview {
             ready++;
         }
         if (row.line == Line.REJECTED && row.eligible()) refused += row.rounded;
+        deferred |= row.line == Line.DEFERRED;
         canPlan |= row.line.canPlan() && row.eligible();
         calculating |= row.line == Line.CALCULATING;
         // A simulated shortage can precede the ready row using the same ingredient.
@@ -178,8 +183,14 @@ final class StockReview {
         return blocked >= 2;
     }
 
+    boolean selectable(int index) {
+        if (!freeCpu || calculating || index < 0 || index >= rows.length) return false;
+        Row row = rows[index];
+        return row.line.selectable() && row.eligible() && (row.line != Line.RECEIPT_LIMIT || ready > 0);
+    }
+
     boolean enabled(boolean confirm) {
-        return !calculating && (confirm ? ready > 0 : ready == 0 && canPlan && freeCpu);
+        return !calculating && (confirm ? ready > 0 : freeCpu && (deferred || ready == 0 && canPlan));
     }
 
     boolean refusedOnly() {
@@ -200,7 +211,12 @@ final class StockReview {
         if (ready > 0) return shared ? "shared_hint" : "review_ready";
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";
         for (Row row : rows) if (row.line == Line.COMPLETE_SHORT) return row.remedy();
-        for (Row row : rows) if (row.line == Line.TRACKED) return "wait_job";
+        if (freeCpu && !deferred) {
+            int choices = 0;
+            for (int i = 0; i < rows.length; i++) if (selectable(i)) choices++;
+            if (choices > 1) return "single_hint";
+        }
+        for (Row row : rows) if (row.line == Line.TRACKED && !enabled(false)) return "wait_job";
         if (enabled(false)) {
             for (Row row : rows)
                 if (row.capacity != null || row.inputs != null || row.line == Line.EXPIRED) return row.remedy();

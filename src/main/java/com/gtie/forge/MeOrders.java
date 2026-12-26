@@ -44,7 +44,7 @@ final class MeOrders {
     private StockInput[] refill;
     private int receiptSlots;
     private long expires;
-    private boolean calculated;
+    private boolean calculated, singleReview;
 
     private static final class Task {
 
@@ -104,6 +104,7 @@ final class MeOrders {
         inputs = null;
         refill = null;
         calculated = false;
+        singleReview = false;
         basis = null;
         displayed = null;
         Arrays.fill(result, null);
@@ -206,11 +207,12 @@ final class MeOrders {
         if (units > StockTargets.MAX_GOAL) return Line.CHECK;
         if (ledger.full()) return Line.RECEIPT_LIMIT;
         if (!current.view.freeCpu) return Line.NO_CPU;
+        if (singleReview && tasks[index] == null) return Line.DEFERRED;
         if (result[index] != null && result[index] != Line.FILLED) return result[index];
         return Line.AVAILABLE;
     }
 
-    boolean action(StockTargets targets, StockUI.Request request, BooleanSupplier valid) {
+    boolean action(StockTargets targets, StockUI.Request request, int row, BooleanSupplier valid) {
         if (locked || displayed == null || !valid.getAsBoolean()) return false;
         try {
             ledger = StockLedger.open(player);
@@ -219,8 +221,7 @@ final class MeOrders {
                 discard();
                 return false;
             }
-            if (request != StockUI.Request.CONFIRM)
-                return prepare(targets, current, request == StockUI.Request.REFUSED);
+            if (request != StockUI.Request.CONFIRM) return prepare(targets, current, request, row);
             if (!calculated || basis == null
                 || expired()
                 || !basis.same(current)
@@ -245,22 +246,31 @@ final class MeOrders {
         return true;
     }
 
-    private boolean prepare(StockTargets targets, Reading current, boolean refusedOnly) {
+    private boolean prepare(StockTargets targets, Reading current, StockUI.Request request, int rowIndex) {
         if (!current.view.freeCpu || ledger.full()) return false;
-        if (tasks != null && (!calculated || Arrays.asList(result)
-            .contains(Line.READY))) return false;
-        // A refusal is scoped to this window and its last server reply. Never expand a stale request to all goals.
+        boolean selectingRow = request == StockUI.Request.SINGLE;
+        boolean refusedOnly = request == StockUI.Request.REFUSED;
+        if (tasks != null && !calculated) return false;
+        if (!selectingRow && !singleReview
+            && Arrays.asList(result)
+                .contains(Line.READY))
+            return false;
         Line[] shown = displayed.view.lines;
+        // A row can replace a review, never an accepted job. Do not fall back to all goals on a stale selection.
+        if (selectingRow && (rowIndex < 0 || rowIndex >= shown.length
+            || !shown[rowIndex].selectable()
+            || ledger.find(targets.rows.get(rowIndex).sample) != null)) return false;
         if (refusedOnly && !Arrays.asList(shown)
             .contains(Line.REJECTED)) return false;
         discard();
+        singleReview = selectingRow;
         basis = current;
         receiptSlots = ledger.remaining();
         tasks = new Task[targets.rows.size()];
         expires = GtieMod.TELEMETRY.tick() + 600;
         boolean started = false;
         for (int i = 0; i < tasks.length; i++) {
-            if (refusedOnly && shown[i] != Line.REJECTED) continue;
+            if (selectingRow && i != rowIndex || refusedOnly && shown[i] != Line.REJECTED) continue;
             StockTargets.Target row = targets.rows.get(i);
             long units = basis.view.rows[i].rounded(row.goal);
             if (units <= 0 || units > StockTargets.MAX_GOAL || ledger.find(row.sample) != null) continue;

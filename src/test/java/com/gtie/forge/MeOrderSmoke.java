@@ -305,7 +305,8 @@ final class MeOrderSmoke implements BooleanSupplier {
             return false;
         }
         read(0);
-        if (lines[0] == Line.CALCULATING) return false;
+        if (Arrays.asList(lines)
+            .contains(Line.CALCULATING)) return false;
         if (phase == -9) {
             require(
                 lines[0] == Line.READY && lines[1] == Line.SHARED_INPUTS && shortages != null,
@@ -521,6 +522,38 @@ final class MeOrderSmoke implements BooleanSupplier {
         if (phase == -4) {
             require(
                 lines[0] == Line.READY && lines[1] == Line.READY && lines[2] == Line.CPU_ASSIGNED,
+                "wire lacks its own CPU");
+            checkSelectionPacket();
+            long prior = window.revision;
+            require(
+                !window.action(prior, StockUI.Request.SINGLE, 3) && !window.action(prior, StockUI.Request.SINGLE, -1)
+                    && !window.action(prior - 1, StockUI.Request.SINGLE, 2)
+                    && window.action(prior, StockUI.Request.SINGLE, 2)
+                    && !window.action(prior, StockUI.Request.CONFIRM),
+                "replace quote, no stale submission");
+            phase = -13;
+            return false;
+        }
+        if (phase == -13) {
+            require(
+                lines[0] == Line.DEFERRED && lines[1] == Line.DEFERRED
+                    && lines[2] == Line.READY
+                    && StockLedger.open(player)
+                        .remaining() == StockLedger.LIMIT
+                    && window.targets.same(StockTargets.read(player)),
+                "only wire, no debit or edit");
+            long single = window.revision;
+            require(
+                window.action(single, StockUI.Request.PLAN) && !window.action(single, StockUI.Request.CONFIRM),
+                "replace single with all");
+            phase = -14;
+            return false;
+        }
+        if (phase == -14) {
+            System.out
+                .println("GTIE PASS: S3n choose wire over steel pair, stale, bounds, retained targets and back to all");
+            require(
+                lines[0] == Line.READY && lines[1] == Line.READY && lines[2] == Line.CPU_ASSIGNED,
                 "both steel rows fit exactly " + Arrays.toString(lines));
             IAEItemStack steel = AEApi.instance()
                 .storage()
@@ -597,6 +630,8 @@ final class MeOrderSmoke implements BooleanSupplier {
         if (phase == 1) {
             player.capabilities.allowEdit = false;
             require(!window.action(window.revision, StockUI.Request.CONFIRM), "permission revoked");
+            StockUI.Opening denied = new StockUI.Opening(player, pos, drive, 1);
+            require(!denied.action(denied.revision, StockUI.Request.SINGLE, 1), "selection without edit access");
             player.capabilities.allowEdit = true;
             window = new StockUI.Opening(player, pos, drive, 1);
             plan();
@@ -650,6 +685,8 @@ final class MeOrderSmoke implements BooleanSupplier {
             require(
                 !window.action(consent, StockUI.Request.CONFIRM)
                     && !window.action(window.revision, StockUI.Request.PLAN)
+                    && !window.action(window.revision, StockUI.Request.SINGLE, 0)
+                    && !window.action(window.revision, StockUI.Request.SINGLE, 2)
                     && lines[0] == Line.TRACKED
                     && lines[1] == Line.TRACKED
                     && lines[2] == Line.CHECK
@@ -663,6 +700,30 @@ final class MeOrderSmoke implements BooleanSupplier {
         }
         phase++;
         return false;
+    }
+
+    private void checkSelectionPacket() {
+        StockUI.Sync sync = new StockUI.Sync(window, true);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            packet.writeLong(window.revision);
+            sync.readOnServer(7, packet);
+            require(packet.readableBytes() == 8, "missing row");
+            packet.writeByte(2);
+            packet.writeByte(0);
+            sync.readOnServer(7, packet);
+            require(packet.readableBytes() == 10, "extra row");
+            packet.writerIndex(9);
+            new StockUI.Sync(window, false).readOnServer(7, packet);
+            require(packet.readableBytes() == 9, "no local orders");
+            sync.readOnServer(7, packet);
+            require(!packet.isReadable(), "one ME row");
+            packet.readerIndex(0);
+            sync.readOnServer(7, packet);
+            require(packet.readableBytes() == 9, "pending command kept");
+        } finally {
+            packet.release();
+        }
     }
 
     private static void checkProgress(StockLedger.Entry a, StockLedger.Entry b) {

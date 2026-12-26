@@ -66,7 +66,19 @@ final class StockUI implements UIFactory<GuiData> {
         SHARED_INPUT,
         MISSING_INPUTS,
         SHARED_INPUTS,
-        RECEIPT_LIMIT;
+        RECEIPT_LIMIT,
+        DEFERRED;
+
+        boolean selectable() {
+            return this == AVAILABLE || this == READY
+                || this == CPU_ASSIGNED
+                || this == DEFERRED
+                || this == RECEIPT_LIMIT
+                || this == REJECTED
+                || this == EXPIRED
+                || this == CHANGED
+                || shared();
+        }
 
         static Line shortage(boolean shared, int count) {
             if (shared) return count > 1 ? SHARED_INPUTS : SHARED_INPUT;
@@ -105,6 +117,7 @@ final class StockUI implements UIFactory<GuiData> {
     enum Request {
         PLAN,
         REFUSED,
+        SINGLE,
         CONFIRM
     }
 
@@ -114,7 +127,7 @@ final class StockUI implements UIFactory<GuiData> {
 
         Snapshot read(StockTargets targets);
 
-        boolean action(StockTargets targets, Request request, BooleanSupplier valid);
+        boolean action(StockTargets targets, Request request, int row, BooleanSupplier valid);
 
         boolean acknowledge(StockTargets targets, int index, BooleanSupplier valid);
 
@@ -238,10 +251,17 @@ final class StockUI implements UIFactory<GuiData> {
         }
 
         boolean action(long expected, Request request) {
+            return action(expected, request, -1);
+        }
+
+        boolean action(long expected, Request request, int row) {
+            if (request == Request.SINGLE) {
+                if (row < 0 || row >= StockTargets.LIMIT) return false;
+            } else if (row != -1) return false;
             if (!me || revision != expected || !valid() || !targets.same(StockTargets.read(getPlayer()))) return false;
             // Consume the displayed revision even on a refusal. Nothing on the wire describes an item or CPU.
             revision++;
-            return source.action(targets, request, this::valid);
+            return source.action(targets, request, row, this::valid);
         }
 
         boolean acknowledge(long expected, int index) {
@@ -361,7 +381,7 @@ final class StockUI implements UIFactory<GuiData> {
 
     static final class Sync extends SyncHandler<Sync> {
 
-        private static final int UPDATE = 1, EDIT = 2, PLAN = 3, CONFIRM = 4, ACKNOWLEDGE = 5, REFUSED = 6;
+        private static final int UPDATE = 1, EDIT = 2, PLAN = 3, CONFIRM = 4, ACKNOWLEDGE = 5, REFUSED = 6, SINGLE = 7;
         private final Opening opening;
         private final AtomicReference<Command> pending = new AtomicReference<>();
         private long next;
@@ -383,7 +403,7 @@ final class StockUI implements UIFactory<GuiData> {
             Command(int id, PacketBuffer buffer) {
                 this.id = id;
                 revision = buffer.readLong();
-                slot = id == EDIT || id == ACKNOWLEDGE ? buffer.readUnsignedByte() : -1;
+                slot = id == EDIT || id == ACKNOWLEDGE || id == SINGLE ? buffer.readUnsignedByte() : -1;
                 goal = id == EDIT ? buffer.readInt() : -1;
             }
         }
@@ -391,7 +411,8 @@ final class StockUI implements UIFactory<GuiData> {
         @Override
         public void readOnServer(int id, PacketBuffer buffer) {
             if (opening == null || pending.get() != null) return;
-            if (id == EDIT && buffer.readableBytes() == 13 || me && id == ACKNOWLEDGE && buffer.readableBytes() == 9
+            if (id == EDIT && buffer.readableBytes() == 13
+                || me && (id == ACKNOWLEDGE || id == SINGLE) && buffer.readableBytes() == 9
                 || me && (id == PLAN || id == CONFIRM || id == REFUSED) && buffer.readableBytes() == 8)
                 pending.compareAndSet(null, new Command(id, buffer));
         }
@@ -414,8 +435,9 @@ final class StockUI implements UIFactory<GuiData> {
                         ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.delivery_changed");
                 } else {
                     Request request = command.id == CONFIRM ? Request.CONFIRM
-                        : command.id == REFUSED ? Request.REFUSED : Request.PLAN;
-                    if (!opening.action(command.revision, request))
+                        : command.id == REFUSED ? Request.REFUSED
+                            : command.id == SINGLE ? Request.SINGLE : Request.PLAN;
+                    if (!opening.action(command.revision, request, command.slot))
                         ServerInteractionItem.tell(opening.getPlayer(), "gtie.stock.review");
                 }
             }
@@ -432,6 +454,22 @@ final class StockUI implements UIFactory<GuiData> {
         StockView.Page visible() {
             StockView.Page current = page;
             return current != null && current.fresh() ? current : null;
+        }
+
+        @SideOnly(Side.CLIENT)
+        boolean single(StockView.Page shown, int row) {
+            StockView.Page live = visible();
+            if (!me || live == null
+                || shown == null
+                || !isValid()
+                || live.revision != shown.revision
+                || !shown.review.selectable(row)
+                || !live.review.selectable(row)) return false;
+            syncToServer(SINGLE, buf -> {
+                buf.writeLong(shown.revision);
+                buf.writeByte(row);
+            });
+            return true;
         }
 
         @SideOnly(Side.CLIENT)

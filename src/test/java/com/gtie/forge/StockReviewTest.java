@@ -20,6 +20,56 @@ public class StockReviewTest {
     }
 
     @Test
+    public void reopenOffersOneShortageWhileAnotherLotArrives() {
+        StockReview page = new StockReview(3, true);
+        assertTrue(page.add(0, new Row(new StockPlan(11, 53, 1), 64, Line.TRACKED)));
+        assertTrue(page.add(1, plates(Line.AVAILABLE, 1)));
+        assertTrue(page.add(2, plates(Line.AVAILABLE, 6)));
+        assertEquals("single_hint", page.advice());
+        assertFalse(page.selectable(-1));
+        assertFalse(page.selectable(0));
+        assertTrue(page.selectable(1));
+        assertTrue(page.selectable(2));
+        assertFalse(page.selectable(3));
+        assertFalse(page.enabled(true));
+        assertEquals(68, page.total());
+    }
+
+    @Test
+    public void switchingTheReviewDefersOtherRowsAndCanReturnToAll() {
+        StockReview before = new StockReview(2, true);
+        assertTrue(before.add(0, plates(Line.READY, 1)));
+        assertTrue(before.add(1, plates(Line.CPU_ASSIGNED, 6)));
+        assertTrue(before.selectable(1));
+        assertFalse(before.enabled(false));
+        StockReview after = new StockReview(2, true);
+        assertTrue(after.add(0, plates(Line.DEFERRED, 1)));
+        assertTrue(after.add(1, plates(Line.READY, 6)));
+        assertEquals(36, after.total());
+        assertEquals("state.deferred", after.rows[0].status());
+        assertEquals("kept_goal", after.rows[0].remedy());
+        assertTrue(after.selectable(0));
+        assertTrue(after.enabled(false));
+        assertTrue(after.enabled(true));
+    }
+
+    @Test
+    public void selectionCannotReplaceReceiptsOrMissingData() {
+        for (Line state : new Line[] { Line.CHECK, Line.TRACKED, Line.COMPLETE_SHORT, Line.CANCELLED,
+            Line.RECEIPT_LIMIT, Line.CALCULATING, Line.NO_CPU, Line.NONE }) {
+            StockReview page = new StockReview(1, true);
+            assertTrue(page.add(0, plates(state, 1)));
+            assertFalse(page.selectable(0));
+        }
+        StockReview busy = new StockReview(1, false);
+        assertTrue(busy.add(0, plates(Line.AVAILABLE, 6)));
+        assertFalse(busy.selectable(0));
+        StockReview unknown = new StockReview(1, true);
+        assertTrue(unknown.add(0, plates(Line.AVAILABLE, 0)));
+        assertFalse(unknown.selectable(0));
+    }
+
+    @Test
     public void onlyRefusedQuantitiesCanBeReplannedWhileAnAcceptedJobRuns() {
         StockReview page = new StockReview(3, true);
         assertTrue(page.add(0, new Row(new StockPlan(11, 21, 1), 32, Line.TRACKED)));
