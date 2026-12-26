@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- S3q shows [what an ME order will spend](docs/forge-integration.md#spending-covered-me-stock) from a goal you already meet. Check the shortfall, then approve the expense or top up and recalculate. Match client and server versions. [Checks](docs/qa.md#d00-s3q-spending-a-covered-me-goal) · [Демо](docs/demo-ru.md#расход-запаса-на-другой-заказ)
 - S3o checks [exact NBT ingredients](docs/forge-integration.md#exact-me-ingredients) across ME jobs before approval. See the missing quantity and matching hotbar slot, choose which job to run and recalculate after replenishment. S3p also requires a fresh review if another ingredient runs short. Match client and server versions. [Checks](docs/qa.md#d00-s3o-tagged-me-ingredients) · [Демо](docs/demo-ru.md#сырьё-с-точным-nbt)
 - S3n lets you [choose one ME target](docs/forge-integration.md#choosing-one-me-target) after reopening or redirect an unconfirmed review to a different item. Other targets stay saved and existing jobs keep running. Match client and server versions. [Checks](docs/qa.md#d00-s3n-one-me-target) · [Демо](docs/demo-ru.md#одна-цель-при-свободном-процессоре)
 - S3m lets you [review refused ME jobs](docs/forge-integration.md#recovering-a-partial-me-order) while accepted items arrive. Check the new total and confirm separately. Match client and server versions. [Checks](docs/qa.md#d00-s3m-partial-me-refusal) · [Демо](docs/demo-ru.md#если-мэ-приняла-часть-заказа)
