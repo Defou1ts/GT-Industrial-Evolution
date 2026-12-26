@@ -151,7 +151,7 @@ The reserve covers this local service only. Keep spare princesses in the owner's
 A1 uses the [Configuration Tool](#d00-experimental-apiary-restart) alone. No controller, channel, network binding or power is needed for a scan. An LV Assembler makes two Data Transceivers from an LV circuit, four fine copper wires and a steel plate in 100 ticks at 30 EU/t.
 
 1. Sneak-right-click in the air. This clears previous tool selections and pending link confirmations. Repeat in the air to cancel.
-2. Release sneak. Right-click two opposite corner blocks in the same dimension with the tool in the same slot. Walk between them if needed. Both corners count. Choose at most 16 blocks per axis and 1,024 positions total within a minute.
+2. Release sneak. Right-click two opposite corner blocks in the same dimension with the tool in the same slot. Walk between them if needed. Both corners count. Choose up to 32 blocks on X and Z, 16 on Y and 8,192 positions total within a minute.
 3. The snapshot shows its size and minimum X/Y/Z. Green marks an owned active GT machine, even behind a wall. Blue marks inactive GT tiles, amber marks owned GTIE cables and terminals. Grey shows ordinary blocks. Purple means unsupported, red means private, white means unloaded. These last three categories have no usable machine data.
 4. Turn by 15 degrees with the arrows. Lower or restore the top layer with minus and plus. Counts follow the visible layers. Close and rescan for a newer reading.
 
@@ -166,6 +166,16 @@ A2 adds a ghost cobblestone platform to the [local survey](#d00-experimental-loc
 - **Save** stores geometry in one personal slot. **Replace** overwrites that slot explicitly, including a draft outside this view. To reopen, rescan a region containing the whole footprint at its elevation and open **Platform**. The quote uses the new snapshot. A smaller region starts a fresh preview without replacing the stored one.
 
 Only five bounded relative dimensions and a window revision travel back on save. The server verifies the open tool, operator, corners, surveyed columns and previous slot before writing. Rejection requires a new scan. The optional player tag `PlayerPersisted.gtiePlatform` v1 holds seven integers (version, dimension, X, Y, Z, width, depth). Unknown formats stay untouched. This is a layout preview. It neither validates structural support nor places blocks, orders materials or changes an active line.
+
+## Industrial Architect workshop preview
+
+[D06 #23](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/23) extends A1/A2 in the experimental build only. Install matching versions on both sides. This is a manual guide, with no construction or ordering API.
+
+- SurveyUI checks the held tool and both endpoints on each slice and rotates the queue after 256 positions. At most eight slices run per server tick. Unknown, unsupported and private positions stay distinct. A survey spans multiple ticks. Its maximum payload is 8,211 bytes. The snapshot is local to one viewer and may age.
+- One selected column is a temporary editor lock. The last 32 position and size changes are undoable. The active rectangle stays v1. Optional `PlayerPersisted.gtieArchitectVersions` v1 stores three personal copies, each with a 1–12 character name and a v1 rectangle. Recall is local. Explicit server writes compare the active geometry and previous destination under a fresh window revision. Unknown formats stay untouched.
+- Before saving, copying or projecting, the server compares the available floor and two headroom layers with the visible categories in the snapshot (up to 768 cells). Terrain requests recheck every surveyed layer inside the footprint, capped at 1,024 cells. Rejected edits require a new survey. Changes inside one category, such as swapping dirt for grass, are indistinguishable. No background subscription, raw tile data or inferred drops.
+- Terrain compares Y and Y+1. It assumes continuous stone, grass, dirt or plain cobble to the bottom of the survey and at least two layers above the proposed surface. Other solids, fluid, unsupported columns, cavities, locked columns and missing coverage prevent a firm estimate. Gross fill assumes cobble. Paving the deck is a separate alternative. Nothing is deducted for expected drops.
+- Forge 1.7.10 RenderWorldLastEvent draws a depth-tested local wireframe after the server verifies the saved rectangle. The HUD counts visible clear, finished, obstructed, cramped and unknown columns. WorldClient supplies block differences only within previously visible columns, never tile data or authority. Reopening after a restart requires a fresh survey. Third-party claims and continuous permission updates after the window closes remain unqualified.
 
 ## D00 experimental MV line meter
 
