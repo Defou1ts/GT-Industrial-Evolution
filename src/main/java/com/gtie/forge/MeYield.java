@@ -1,12 +1,17 @@
 package com.gtie.forge;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 import net.minecraft.item.ItemStack;
 
 import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.storage.data.IAEItemStack;
 import appeng.crafting.v2.CraftingJobV2;
+import appeng.crafting.v2.CraftingRequest;
 import appeng.crafting.v2.resolvers.CraftableItemResolver.CraftFromPatternTask;
 import appeng.crafting.v2.resolvers.CraftingTask;
 
@@ -41,26 +46,36 @@ final class MeYield {
         CraftingJobV2<?> plan = (CraftingJobV2<?>) job;
         List<CraftingTask> steps = plan.getContext()
             .getResolvedTasks();
-        if (steps.size() > MeStock.MAX_PLAN_PARTS) return StockPlan.UNKNOWN;
+        CraftingRequest root = plan.originalRequest;
+        if (steps.size() > MeStock.MAX_PLAN_PARTS || root.usedResolvers.size() > MeStock.MAX_PLAN_PARTS
+            || root.incomplete
+            || root.remainingToProcess != 0) return StockPlan.UNKNOWN;
+        // The context also lists bookkeeping steps for alternative patterns. Only fulfill() credits output.
+        Set<CraftingTask> credited = Collections.newSetFromMap(new IdentityHashMap<>());
+        long requested = 0;
+        for (CraftingRequest.UsedResolverEntry entry : root.usedResolvers) {
+            if (!(entry.task instanceof CraftFromPatternTask) || !(entry.resolvedStack instanceof IAEItemStack)
+                || !StockTargets.matches(sample, MeStock.item((IAEItemStack) entry.resolvedStack))
+                || !credited.add(entry.task)) return StockPlan.UNKNOWN;
+            requested = StockPlan.production(requested, entry.resolvedStack.getStackSize(), 1);
+        }
+        if (requested != root.stack.getStackSize()) return StockPlan.UNKNOWN;
         long total = 0;
         for (CraftingTask step : steps) {
-            if (!(step instanceof CraftFromPatternTask)) {
-                if (step.request == plan.originalRequest) return StockPlan.UNKNOWN;
-                continue;
-            }
+            if (!(step instanceof CraftFromPatternTask)) continue;
             CraftFromPatternTask craft = (CraftFromPatternTask) step;
             long runs = craft.getTotalCraftsDone();
             if (runs == 0) continue;
             long units = MeStock.outputUnits(sample, craft.pattern);
-            if (step.request != plan.originalRequest) {
+            if (step.request != root) {
                 // A matching intermediate may be consumed by a later step.
                 if (units != 0) return StockPlan.UNKNOWN;
                 continue;
             }
-            if (!contains(craft.pattern, units)) return StockPlan.UNKNOWN;
+            if (!credited.remove(craft) || !contains(craft.pattern, units)) return StockPlan.UNKNOWN;
             total = StockPlan.production(total, units, runs);
         }
-        return total > 0 ? total : StockPlan.UNKNOWN;
+        return credited.isEmpty() && total >= requested && total > 0 ? total : StockPlan.UNKNOWN;
     }
 
     private boolean contains(ICraftingPatternDetails pattern, long size) {
