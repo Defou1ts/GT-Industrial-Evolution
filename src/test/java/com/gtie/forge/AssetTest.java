@@ -302,6 +302,7 @@ public final class AssetTest {
                     || key.equals("gtie.meter.storage")
                     || key.equals("gtie.meter.split")
                     || key.equals("gtie.stock.batch")
+                    || key.equals("gtie.stock.cpu_bytes")
                     || key.equals("gtie.stock.delivery")
                     || key.equals("gtie.power.flow")
                     || key.equals("gtie.power.space")
