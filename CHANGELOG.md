@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect viewing bridges](docs/demo-ru.md#смотровой-мост) add stepped glass crossings and a separate utility channel with two shafts. Check both entrances, count missing blocks and follow the saved guide. Update both sides. [Checks](docs/qa.md#d06-viewing-bridge)
 - [Architect bay access](docs/demo-ru.md#доступ-к-станкам) flags a blocked GT panel or output in the survey, estimates light in the finished aisle and labels each projected bay from the saved version. Update both sides. [Checks](docs/qa.md#d06-machine-access)
 - [Architect workshop bays](docs/demo-ru.md#секции-цеха) add repeatable glazed facades, marked roofs, lighting and a clear aisle. Check the exact missing materials and follow the next block in the saved 1:1 projection. Use matching jars. [Checks](docs/qa.md#d06-workshop-bays)
 - [Architect](docs/demo-ru.md#industrial-architect) can now reserve a line and aisle across restarts and save different floor finishes with each plan. Plain cobble, stone bricks and quartz count separately in the projection. Update both sides. [Checks](docs/qa.md#d06-architect-service-space)
