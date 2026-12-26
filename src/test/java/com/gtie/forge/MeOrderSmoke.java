@@ -130,7 +130,8 @@ final class MeOrderSmoke implements BooleanSupplier {
             int suffix = receipts == 0 ? 0 : 1 + receipts * StockDelivery.BYTES;
             require(
                 packet.readableBytes() == 142 + suffix
-                    || (phase == -1 || phase == -3) && packet.readableBytes() == 142 + StockInput.BYTES
+                    || (phase == -1 || phase == -3 || phase == -6 || phase == -7)
+                        && packet.readableBytes() == 142 + StockInput.BYTES
                     || phase == -2 && packet.readableBytes() == 142 + StockCapacity.BYTES,
                 "snapshot");
             missing = null;
@@ -149,7 +150,9 @@ final class MeOrderSmoke implements BooleanSupplier {
                     require(capacity != null, "capacity payload");
                 }
                 if (lines[i].hasInput()) {
-                    require(i == 0 && phase == -1 || i == 1 && phase == -3, "only steel is short");
+                    require(
+                        i == 0 && (phase == -1 || phase == -6) || i == 1 && (phase == -3 || phase == -7),
+                        "only steel is short");
                     missing = StockInput.read(packet);
                     require(missing != null, "input payload");
                 }
@@ -252,8 +255,70 @@ final class MeOrderSmoke implements BooleanSupplier {
             StockLedger ledger = StockLedger.open(player);
             require(ledger.find(bar[1]) == null && ledger.find(bar[2]) == null, "renewal did not submit");
             System.out.println("GTIE PASS: S3h mixed top-up blocks stale consent, 48 plates and 40 wire ready");
-            require(window.edit(window.revision, 1, 680), "discard mixed quote without ordering");
-            MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 552);
+            IAEItemStack removed = MeStockSmoke.monitor(drive)
+                .extractItems(
+                    AEApi.instance()
+                        .storage()
+                        .createItemStack(GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1)),
+                    Actionable.MODULATE,
+                    new PlayerSource(player, (IActionHost) drive));
+            require(removed != null && removed.getStackSize() == 1, "restore 47 steel");
+            replaceTail(4, 12, 3, 16);
+            phase = -6;
+            plan();
+            return false;
+        }
+        if (phase == -6 || phase == -7) {
+            int plate = phase == -6 ? 0 : 1;
+            ItemStack steel = GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1);
+            require(
+                lines[plate] == Line.SHARED_INPUT && lines[1 - plate] == Line.READY
+                    && held[plate] == 80
+                    && missing != null
+                    && missing.missing == 13
+                    && StockTargets.matches(missing.sample, steel),
+                "47 steel, 12 rods and 48 plates " + Arrays.toString(lines));
+            StockReview review = new StockReview(2, true);
+            for (int i = 0; i < 2; i++) {
+                require(
+                    review.add(
+                        i,
+                        i == plate ? new StockReview.Row(new StockPlan(80, 0, 6), 128, lines[i], missing)
+                            : new StockReview.Row(new StockPlan(0, 0, 1), 12, lines[i])),
+                    "shared review");
+            }
+            require(review.total() == 12 && review.enabled(true) && !review.enabled(false), "only rods ready");
+            if (phase == -6) {
+                StockReview invalid = new StockReview(1, true);
+                require(!invalid.add(0, review.rows[0]), "shared shortage without ready row");
+                require(window.edit(window.revision, 0, 0), "put rods first");
+                require(window.edit(window.revision, 1, 0), "remove circuit");
+                require(window.edit(window.revision, 1, 128) && window.edit(window.revision, 3, 16), "restore goals");
+                phase = -7;
+            } else {
+                MeStockSmoke.put(player, drive, steel, 13);
+                require(!window.action(window.revision, true), "reject stale rods-only consent");
+                phase = -8;
+            }
+            plan();
+            return false;
+        }
+        if (phase == -8) {
+            StockLedger ledger = StockLedger.open(player);
+            require(
+                lines[0] == Line.READY && lines[1] == Line.READY
+                    && incoming[0] == 0
+                    && incoming[1] == 0
+                    && ledger.find(bar[1]) == null
+                    && ledger.find(bar[4]) == null,
+                "both fit without submitting");
+            System.out.println("GTIE PASS: S3i 47 steel, 12 rods and 48 plates, 13 missing both orders, one refill");
+            require(window.edit(window.revision, 0, 0) && window.edit(window.revision, 1, 680), "resize plates");
+            require(
+                window.edit(window.revision, 1, 0) && window.edit(window.revision, 2, 64)
+                    && window.edit(window.revision, 3, 16),
+                "restore wire and circuit");
+            MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 540);
             phase = -2;
             plan();
             return false;

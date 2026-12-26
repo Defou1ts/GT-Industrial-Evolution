@@ -10,13 +10,11 @@ final class StockBudget<K> {
     static final class Shortage<K> {
 
         final K key;
-        final long missing;
-        final boolean shared;
+        private final long required;
 
-        Shortage(K key, long missing, boolean shared) {
+        private Shortage(K key, long required) {
             this.key = key;
-            this.missing = missing;
-            this.shared = shared;
+            this.required = required;
         }
     }
 
@@ -26,9 +24,21 @@ final class StockBudget<K> {
     // Independent simulations can have different start times. Conflicting observations require a fresh review.
     private boolean inconsistent;
 
-    void watchShortage(K key, long held) {
+    Shortage<K> shortage(K key, long required, long held) {
         Long prior = shortAt.putIfAbsent(key, held);
         if (prior != null && prior != held) inconsistent = true;
+        return new Shortage<>(key, required);
+    }
+
+    // Price this row against all ready rows, including those allocated later. Blocked rows spend nothing.
+    long missing(Shortage<K> gap) {
+        long left = shortAt.get(gap.key) - used.getOrDefault(gap.key, 0L);
+        // Conflicting snapshots invalidate the review. Never add two potentially unbounded requests.
+        return gap.required - Math.max(0L, left);
+    }
+
+    boolean shared(Shortage<K> gap) {
+        return used.containsKey(gap.key);
     }
 
     Shortage<K> include(Map<K, Long> cost, ToLongFunction<K> stock) {
@@ -39,10 +49,7 @@ final class StockBudget<K> {
             if (held < prior || input.getValue() <= 0) throw new IllegalStateException("Invalid ME input balance");
             // Subtract first. The sum of two requests may exceed Long.MAX_VALUE.
             long left = held - prior;
-            if (input.getValue() > left) {
-                watchShortage(key, held);
-                return new Shortage<>(key, input.getValue() - left, prior > 0);
-            }
+            if (input.getValue() > left) return shortage(key, input.getValue(), held);
         }
         cost.forEach((key, units) -> used.merge(key, units, Long::sum));
         return null;

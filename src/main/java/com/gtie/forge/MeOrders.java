@@ -50,6 +50,7 @@ final class MeOrders {
         final Future<ICraftingJob> calculation;
         ICraftingJob<?> job;
         ICraftingCPU cpu;
+        StockBudget.Shortage<IAEItemStack> gap;
         StockInput shortage;
         StockCapacity capacity;
         Map<IAEItemStack, Long> cost = Collections.emptyMap();
@@ -142,11 +143,7 @@ final class MeOrders {
             }
             for (int i = 0; i < targets.rows.size(); i++) {
                 Line line = status(current, targets.rows.get(i), i);
-                if (line == Line.MISSING && tasks != null && tasks[i] != null && tasks[i].shortage != null) {
-                    current.view.inputs[i] = tasks[i].shortage;
-                    line = Line.MISSING_INPUT;
-                }
-                if (line == Line.SHARED_INPUT) current.view.inputs[i] = tasks[i].shortage;
+                if (line.hasInput()) current.view.inputs[i] = tasks[i].shortage;
                 if (line == Line.CPU_SMALL) current.view.capacities[i] = tasks[i].capacity;
                 current.view.lines[i] = line;
             }
@@ -280,7 +277,7 @@ final class MeOrders {
                 && task.job.getCraftingMode() == CraftingMode.STANDARD
                 && matchesOutput(task, targets.rows.get(i).sample)) {
                 try {
-                    task.shortage = MeStock.missingInput((CraftingJobV2<?>) task.job, inputs);
+                    task.gap = MeStock.missingInput((CraftingJobV2<?>) task.job, inputs);
                 } catch (RuntimeException unavailable) {
                     // A third-party resolver may not support plan inspection. Keep this row excluded.
                     LogManager.getLogger(GtieMod.ID)
@@ -293,15 +290,21 @@ final class MeOrders {
             if (result[i] != Line.READY) continue;
             if (task.job instanceof CraftingJobV2) {
                 task.cost = MeStock.inputs((CraftingJobV2<?>) task.job);
-                StockBudget.Shortage<IAEItemStack> gap = inputs.include(task.cost, current::held);
-                if (gap != null) {
-                    task.shortage = StockInput.of(MeStock.item(gap.key.copy()), gap.missing);
-                    result[i] = gap.shared ? Line.SHARED_INPUT : Line.MISSING;
+                task.gap = inputs.include(task.cost, current::held);
+                if (task.gap != null) {
+                    result[i] = Line.MISSING;
                     continue;
                 }
             }
             // A short row must leave both the CPU and its other ingredients for subsequent rows.
             assigned.add(task.cpu);
+        }
+        // A later ready row can draw from the same stock as an earlier simulated or excluded row.
+        for (int i = 0; i < tasks.length; i++) {
+            Task task = tasks[i];
+            if (task == null || task.gap == null) continue;
+            task.shortage = StockInput.of(MeStock.item(task.gap.key.copy()), inputs.missing(task.gap));
+            if (task.shortage != null) result[i] = inputs.shared(task.gap) ? Line.SHARED_INPUT : Line.MISSING_INPUT;
         }
         calculated = true;
     }
@@ -334,6 +337,7 @@ final class MeOrders {
             if (outcome[i] == Line.CPU_SMALL || outcome[i] == Line.CPU_ASSIGNED
                 || outcome[i] == Line.CPU_INCOMPATIBLE
                 || outcome[i] == Line.SHARED_INPUT) outcome[i] = Line.CHANGED;
+            if (outcome[i] == Line.MISSING_INPUT) outcome[i] = Line.MISSING;
             if (outcome[i] != Line.READY) continue;
             Task task = confirmed[i];
             StockTargets.Target target = targets.rows.get(i);

@@ -134,7 +134,7 @@ final class StockReview {
     final Row[] rows;
     final boolean freeCpu;
     int ready;
-    private boolean canPlan;
+    private boolean canPlan, shared;
     boolean calculating;
 
     StockReview(int count, boolean freeCpu) {
@@ -143,8 +143,7 @@ final class StockReview {
     }
 
     boolean add(int index, Row row) {
-        if (row.line.hasInput() != (row.input != null) || row.line == Line.SHARED_INPUT && ready == 0
-            || (row.line == Line.CPU_SMALL) != (row.capacity != null)
+        if (row.line.hasInput() != (row.input != null) || (row.line == Line.CPU_SMALL) != (row.capacity != null)
             || (row.input != null || row.capacity != null) && (!freeCpu || !row.eligible())) return false;
         rows[index] = row;
         if (row.line == Line.READY) {
@@ -153,7 +152,9 @@ final class StockReview {
         }
         canPlan |= row.line.canPlan() && row.eligible();
         calculating |= row.line == Line.CALCULATING;
-        return !calculating || ready == 0;
+        // A simulated shortage can precede the ready row using the same ingredient.
+        shared |= row.line == Line.SHARED_INPUT;
+        return (!calculating || ready == 0) && (index < rows.length - 1 || !shared || ready > 0);
     }
 
     boolean enabled(boolean confirm) {
@@ -168,10 +169,7 @@ final class StockReview {
 
     String advice() {
         if (calculating) return "wait_plan";
-        if (ready > 0) {
-            for (Row row : rows) if (row.line == Line.SHARED_INPUT) return row.remedy();
-            return "review_ready";
-        }
+        if (ready > 0) return shared ? "shared_hint" : "review_ready";
         for (Row row : rows) if (row.line == Line.CANCELLED) return "check_cancel";
         for (Row row : rows) if (row.line == Line.COMPLETE_SHORT) return row.remedy();
         for (Row row : rows) if (row.line == Line.TRACKED) return "wait_job";
