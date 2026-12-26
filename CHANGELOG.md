@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect staged expansion](docs/demo-ru.md#стройка-по-этапам) lists and projects the first unfinished section of a saved workshop. Survey again to advance or repair an earlier bay. Both ends and the whole aisle must stay clear. [Checks](docs/qa.md#d06-staged-expansion)
 - [Architect machine pairs](docs/demo-ru.md#выпуск-и-ограничения) compare two running Benders or Wiremills on the same recipe. See how many more items the second machine can make with its own EU, feed and free output space. Update both sides. [Checks](docs/qa.md#d06-workshop-pairs)
 - [Architect throughput](docs/demo-ru.md#выпуск-и-ограничения) sizes a future workshop from a running MV/HV Bender or Wiremill. Check the current machine’s limits separately, including remaining cycle cost and space for whole products. Update both sides. [Checks](docs/qa.md#d06-workshop-capacity)
 - [Architect roads and control rooms](docs/demo-ru.md#дорога-и-диспетчерская) add a planted approach and a glazed station. Check both entrances, mirror the MK I and see missing hardware before building. Use the terminal itself for readings. Update both sides. [Checks](docs/qa.md#d06-control-room)
