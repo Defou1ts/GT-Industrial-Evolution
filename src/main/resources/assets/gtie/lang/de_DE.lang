@@ -514,6 +514,7 @@ gtie.stock.state.shared=Geteilte Zutat
 gtie.stock.shared_at_review=Nach allen bereiten Positionen fehlt
 gtie.stock.shared_hint=Nur bereite Zeilen bestellen oder Zutaten ergänzen und neu berechnen.
 gtie.stock.state.input=Material fehlt
+gtie.stock.more_inputs=Zeile öffnen · %s
 gtie.stock.input_hint=Material nachfüllen und neu berechnen. Details in der Zeile.
 gtie.stock.input_at_review=Bei der Berechnung fehlte
 gtie.stock.check_inputs=Rezept und Vorrat prüfen

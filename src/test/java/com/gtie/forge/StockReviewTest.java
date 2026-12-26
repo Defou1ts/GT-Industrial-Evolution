@@ -120,6 +120,21 @@ public class StockReviewTest {
     }
 
     @Test
+    public void multipleShortagesCannotAuthorizeAnOrderOrOmitTheList() {
+        for (Line line : new Line[] { Line.MISSING_INPUTS, Line.SHARED_INPUTS }) {
+            Row row = plates(line, 1);
+            assertTrue(line.hasInput() && line.multiple());
+            assertEquals(line, Line.shortage(line.shared(), 2));
+            assertEquals(!line.shared(), line.canPlan());
+            assertEquals(0, row.units(false));
+            assertEquals(0, row.units(true));
+            assertFalse(new StockReview(1, true).add(0, row));
+            assertFalse(new StockReview(1, true).add(0, new Row(row.plan, 128, line, new StockInput[1], null)));
+            assertFalse(new StockReview(1, true).add(0, new Row(row.plan, 128, line, new StockInput[65], null)));
+        }
+    }
+
+    @Test
     public void cpuShortageRequiresARealDeficitAndOnlyReadyRowsCanStart() {
         StockCapacity size = StockCapacity.shortage(1280, 1024);
         Row shortRow = new Row(new StockPlan(0, 0, 9), 1152, Line.CPU_SMALL, null, size);

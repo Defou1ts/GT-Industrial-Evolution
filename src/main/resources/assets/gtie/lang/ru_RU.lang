@@ -514,6 +514,7 @@ gtie.stock.state.shared=Общее сырьё
 gtie.stock.shared_at_review=Не хватает с учётом готовых позиций
 gtie.stock.shared_hint=Закажите готовые позиции или добавьте сырьё и пересчитайте.
 gtie.stock.state.input=Нет сырья
+gtie.stock.more_inputs=Откройте строку · %s
 gtie.stock.input_hint=Добавьте сырьё и нажмите «Рассчитать». Подробности в строке.
 gtie.stock.input_at_review=При расчёте не хватило
 gtie.stock.check_inputs=Сверьте рецепт и сырьё

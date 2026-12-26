@@ -83,9 +83,9 @@ final class StockView extends Widget<StockView> {
                     || plan.batch < -1
                     || mask > 511) return null;
                 Line line = Line.values()[state];
-                StockInput input = line.hasInput() ? StockInput.read(in) : null;
+                StockInput[] inputs = line.hasInput() ? StockInput.readAll(in, line.multiple()) : null;
                 StockCapacity capacity = line == Line.CPU_SMALL ? StockCapacity.read(in) : null;
-                if (!page.review.add(i, new Row(plan, goal, line, input, capacity))) return null;
+                if (!page.review.add(i, new Row(plan, goal, line, inputs, capacity))) return null;
                 page.masks[i] = mask;
                 // The wire format deliberately omits NBT. Do not invent an icon for a tagged variant.
                 ItemStack stack = new ItemStack(item, 1, damage);
@@ -137,7 +137,7 @@ final class StockView extends Widget<StockView> {
     private final TextFieldWidget goal = new TextFieldWidget().setMaxLength(6)
         .setPattern(Pattern.compile("[0-9]*"));
     private Step step;
-    private int deliveryIndex;
+    private int deliveryIndex, inputPage;
     private int selected = -1, detail = -1;
     private Page drawn, waiting;
 
@@ -265,13 +265,19 @@ final class StockView extends Widget<StockView> {
                             && Scada.width(drawn.names[row]) > nameWidth(row)) {
                             t.addLine(IKey.str(drawn.names[row]));
                         }
-                        if (drawn != null && row < drawn.names.length && drawn.review.rows[row].input != null)
-                            t.addLine(IKey.str(inputName(drawn.review.rows[row].input)));
+                        if (drawn != null && row < drawn.names.length) {
+                            StockInput[] inputs = drawn.review.rows[row].inputs;
+                            if (inputs != null) for (int slot = 0; slot < Math.min(2, inputs.length); slot++)
+                                t.addLine(IKey.str(inputName(inputs[slot])));
+                            if (inputs != null && inputs.length > 2)
+                                t.addLine(IKey.str(tr("more_inputs", inputs.length)));
+                        }
                     })
                     .tooltipAutoUpdate(true)
                     .onMousePressed(key -> {
                         if (key != 0 || !current() || row >= drawn.names.length) return false;
                         if (goal.isFocused()) getContext().removeFocus();
+                        inputPage = 0;
                         detail = row;
                         return true;
                     }));
@@ -328,6 +334,35 @@ final class StockView extends Widget<StockView> {
             .size(88, 19)
             .setEnabledIf(w -> detail >= 0 || step == Step.REVIEW || step == Step.DELIVERIES));
         if (!sync.me) return;
+        for (int i = 0; i < 2; i++) {
+            int slot = i;
+            panel.child(
+                new ButtonWidget<>().pos(8, 160 + 17 * slot)
+                    .widthRelOffset(1, -16)
+                    .height(16)
+                    .background(IDrawable.NONE)
+                    .hoverBackground(IDrawable.NONE)
+                    .setEnabledIf(w -> detailInput(slot) != null)
+                    .tooltipDynamic(t -> {
+                        StockInput item = detailInput(slot);
+                        if (item != null) t.addLine(IKey.str(inputName(item)));
+                    })
+                    .tooltipAutoUpdate(true));
+        }
+        for (int direction : new int[] { -1, 1 }) {
+            panel.child(
+                button(
+                    () -> direction < 0 ? "<" : ">",
+                    () -> current() && inputPage + direction >= 0 && inputPage + direction < inputPages(),
+                    () -> false,
+                    () -> {
+                        inputPage += direction;
+                        return true;
+                    }).right(direction < 0 ? 79 : 7)
+                        .top(194)
+                        .size(26, 19)
+                        .setEnabledIf(w -> inputPages() > 1));
+        }
         panel.child(
             button(
                 () -> tr("deliveries") + "  " + (drawn == null ? 0 : drawn.deliveries.length),
@@ -516,7 +551,7 @@ final class StockView extends Widget<StockView> {
             String item = result(row);
             alignRight(item, end, y + 23, tint(row));
             int space = width - Scada.width(item) - 6;
-            if (row.input != null) inputLine(context, row.input, start, y + 19, space);
+            if (row.inputs != null) inputLine(context, row.inputs, start, y + 19, space);
             else text(fit(remedy(row), space), start, y + 23, MUTED);
         } else {
             alignRight(shortage, end, y + 23, color);
@@ -545,7 +580,29 @@ final class StockView extends Widget<StockView> {
     }
 
     // Different items can have the same translated name. StockInput only accepts exact, untagged samples.
-    private static void inputLine(ModularGuiContext context, StockInput input, int x, int y, int width) {
+    private static void inputLine(ModularGuiContext context, StockInput[] inputs, int x, int y, int width) {
+        if (inputs.length == 1) {
+            ingredient(context, inputs[0], x, y, width);
+            return;
+        }
+        // Show both counts in the review whenever they fit. Never truncate an amount.
+        int total = 0;
+        for (int i = 0; i < 2; i++) total += 28 + Scada.width(Long.toString(inputs[i].missing));
+        String more = inputs.length > 2 ? "+" + (inputs.length - 2) : "";
+        if (total + Scada.width(more) > width) {
+            text(fit(tr("more_inputs", inputs.length), width), x, y + 4, WARN);
+            return;
+        }
+        for (int i = 0; i < 2; i++) {
+            GuiDraw.drawItem(inputs[i].sample, x, y, 16, 16, context.getCurrentDrawingZ());
+            String count = Long.toString(inputs[i].missing);
+            text(count, x + 20, y + 4, WARN);
+            x += 28 + Scada.width(count);
+        }
+        if (!more.isEmpty()) text(more, x, y + 4, WARN);
+    }
+
+    private static void ingredient(ModularGuiContext context, StockInput input, int x, int y, int width) {
         GuiDraw.drawItem(input.sample, x, y, 16, 16, context.getCurrentDrawingZ());
         String count = Long.toString(input.missing);
         int space = width - 20;
@@ -554,7 +611,7 @@ final class StockView extends Widget<StockView> {
     }
 
     private static String remedy(Row row) {
-        if (row.input != null) return inputName(row.input);
+        if (row.inputs != null) return inputName(row.inputs[0]);
         if (row.capacity != null) return tr("cpu_bytes", row.capacity.available, row.capacity.required);
         return row.remedy()
             .equals("batch") ? tr("batch", row.plan.batch, amount(row.rounded)) : tr(row.remedy());
@@ -567,9 +624,8 @@ final class StockView extends Widget<StockView> {
 
     private static int tint(Row row) {
         if (row.line == Line.TRACKED || row.line == Line.CALCULATING) return INCOMING;
-        if (row.line == Line.COMPLETE_SHORT || row.line == Line.SHARED_INPUT
-            || row.capacity != null
-            || row.line == Line.EXPIRED) return WARN;
+        if (row.line == Line.COMPLETE_SHORT || row.line.shared() || row.capacity != null || row.line == Line.EXPIRED)
+            return WARN;
         if (row.line == Line.CHECK || row.line == Line.CANCELLED) return BLOCKED;
         if (row.missing == 0) return GOOD;
         return row.units(false) > 0 || row.line == Line.READY ? ACTION : BLOCKED;
@@ -586,7 +642,7 @@ final class StockView extends Widget<StockView> {
             String result = result(row);
             text(fit(drawn.names[i], end - x - Scada.width(result) - 5), x, y, TEXT);
             alignRight(result, end, y, tint(row));
-            if (row.input != null) inputLine(context, row.input, x, y + 10, end - x);
+            if (row.inputs != null) inputLine(context, row.inputs, x, y + 10, end - x);
             else if (row.capacity != null) text(fit(remedy(row), end - x), x, y + 11, WARN);
             else wrapped(remedy(row), x, y + 11, end - x, MUTED);
         }
@@ -635,6 +691,19 @@ final class StockView extends Widget<StockView> {
         wrapped(tr(filled ? "dismiss_hint" : active ? "delivery_wait" : "delivery_check"), 9, 141, width, MUTED);
     }
 
+    private int inputPages() {
+        if (drawn == null || detail < 0 || detail >= drawn.names.length) return 0;
+        StockInput[] inputs = drawn.review.rows[detail].inputs;
+        return inputs == null ? 0 : (inputs.length + 1) / 2;
+    }
+
+    private StockInput detailInput(int slot) {
+        if (inputPages() == 0) return null;
+        StockInput[] inputs = drawn.review.rows[detail].inputs;
+        int index = inputPage * 2 + slot;
+        return index < inputs.length ? inputs[index] : null;
+    }
+
     private void details(ModularGuiContext context, int w) {
         Row row = drawn.review.rows[detail];
         wrapped(drawn.names[detail], 9, 30, w - 18, TEXT);
@@ -649,9 +718,18 @@ final class StockView extends Widget<StockView> {
                 metric("cpu_required", row.capacity.required, 151, w);
                 metric("cpu_available", row.capacity.available, 164, w);
                 text(tr("cpu_expand"), 9, 179, WARN);
-            } else if (row.input != null) {
-                text(tr(row.line == Line.SHARED_INPUT ? "shared_at_review" : "input_at_review"), 9, 151, WARN);
-                GuiDraw.drawItem(row.input.sample, 9, 164, 16, 16, context.getCurrentDrawingZ());
+            } else if (row.inputs != null) {
+                text(tr(row.line.shared() ? "shared_at_review" : "input_at_review"), 9, 150, WARN);
+                inputPage = Math.min(inputPage, inputPages() - 1);
+                if (row.inputs.length > 1) {
+                    for (int slot = 0; slot < 2; slot++) {
+                        StockInput item = detailInput(slot);
+                        if (item != null) ingredient(context, item, 9, 160 + 17 * slot, w - 18);
+                    }
+                    if (inputPages() > 1) text((inputPage + 1) + " / " + inputPages(), w - 74, 199, TEXT);
+                    return;
+                }
+                GuiDraw.drawItem(row.inputs[0].sample, 9, 164, 16, 16, context.getCurrentDrawingZ());
                 List<String> lines = font().listFormattedStringToWidth(remedy(row), w - 38);
                 for (int i = 0; i < Math.min(3, lines.size()); i++) {
                     String part = lines.get(i);

@@ -43,7 +43,7 @@ import appeng.me.cluster.implementations.CraftingCPUCluster;
 final class MeStock implements StockUI.Source {
 
     private static final int MAX_CPUS = 256, MAX_PATTERNS = 64, MAX_OUTPUTS = 64;
-    private static final int MAX_PLAN_PARTS = 64;
+    private static final int MAX_PLAN_PARTS = StockInput.LIMIT;
     final TileEntity drive;
     private final IGridNode node;
     final IGrid grid;
@@ -305,38 +305,18 @@ final class MeStock implements StockUI.Source {
     }
 
     // Like AE2's confirmation screen, compare a simulated plan with its starting inventory, never the live bus.
-    static StockBudget.Shortage<IAEItemStack> missingInput(CraftingJobV2<?> job, StockBudget<IAEItemStack> inputs) {
-        if (!job.isSimulation() || job.isCancelled()
-            || job.getContext()
-                .getResolvedTasks()
-                .size() > MAX_PLAN_PARTS)
-            return null;
+    static Map<IAEItemStack, Long> missingInputs(CraftingJobV2<?> job, StockBudget<IAEItemStack> budget) {
+        if (!job.isSimulation() || job.isCancelled()) return Collections.emptyMap();
         MECraftingInventory initial = job.getStorageAtBeginning();
-        if (initial == null) return null;
-        IItemList<IAEStack<?>> plan = AEApi.instance()
-            .storage()
-            .createAEStackList();
-        job.populatePlan(plan);
-        int scanned = 0;
-        for (IAEStack<?> part : plan) {
-            if (++scanned > MAX_PLAN_PARTS) break;
-            if (!(part instanceof IAEItemStack) || part.getStackSize() <= 0) continue;
-            IAEItemStack request = ((IAEItemStack) part).copy();
-            request.reset();
-            request.setStackSize(part.getStackSize());
-            ItemStack sample = item(request.copy());
-            if (!StockInput.plain(sample)) continue;
+        if (initial == null) return Collections.emptyMap();
+        return budget.shortages(inputs(job), key -> {
+            // Capping the simulated read at this job's cost would hide surplus available to other ready jobs.
+            IAEItemStack request = key.copy();
+            request.setStackSize(Long.MAX_VALUE);
             IAEItemStack found = initial.extractItems(request, Actionable.SIMULATE);
-            if (found != null && (!StockTargets.matches(sample, item(found.copy())) || found.getStackSize() < 0))
-                continue;
-            long available = found == null ? 0 : found.getStackSize();
-            if (available < part.getStackSize()) {
-                // Retain the whole requirement. The isolated deficit ignores other jobs in this review.
-                request.setStackSize(1);
-                return inputs.shortage(request, part.getStackSize(), available);
-            }
-        }
-        return null;
+            if (found == null) return 0;
+            return StockTargets.matches(item(key.copy()), item(found.copy())) ? found.getStackSize() : -1;
+        });
     }
 
     // AE craftable-only entries can have a physical size of zero. Compare identity on a fresh copy.

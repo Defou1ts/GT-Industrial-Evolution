@@ -40,6 +40,7 @@ final class MeOrderSmoke implements BooleanSupplier {
     private StockUI.Opening window;
     private int phase;
     private StockInput missing;
+    private StockInput[] shortages;
     private StockCapacity capacity;
 
     MeOrderSmoke(WorldServer world, int x, int y, int z) {
@@ -80,6 +81,9 @@ final class MeOrderSmoke implements BooleanSupplier {
         pattern(iface, 0, Materials.Steel, bar[1], 6);
         pattern(iface, 1, Materials.Copper, bar[2], 1);
         pattern(iface, 2, Materials.Steel, bar[4], 1);
+        // Processing fixture only. No recipe is installed in any machine or crafting registry.
+        bar[5] = new ItemStack(net.minecraft.init.Items.compass);
+        pattern(iface, 3, bar[5], 1, ingot(Materials.Copper, 2), ingot(Materials.Tin, 1), ingot(Materials.Zinc, 3));
     }
 
     private static void place(WorldServer world, int x, int y, int z, ITileDefinition tile) {
@@ -98,6 +102,14 @@ final class MeOrderSmoke implements BooleanSupplier {
     }
 
     private static void pattern(TileInterface iface, int slot, Materials material, ItemStack sample, int batch) {
+        pattern(iface, slot, sample, batch, ingot(material, batch));
+    }
+
+    private static ItemStack ingot(Materials material, int count) {
+        return GTOreDictUnificator.get(OrePrefixes.ingot, material, count);
+    }
+
+    private static void pattern(TileInterface iface, int slot, ItemStack sample, int batch, ItemStack... inputs) {
         ItemStack stack = AEApi.instance()
             .definitions()
             .items()
@@ -108,10 +120,7 @@ final class MeOrderSmoke implements BooleanSupplier {
         NBTTagList in = new NBTTagList(), out = new NBTTagList();
         ItemStack output = sample.copy();
         output.stackSize = batch;
-        in.appendTag(
-            Platform.writeItemStackToNBT(
-                GTOreDictUnificator.get(OrePrefixes.ingot, material, batch),
-                new NBTTagCompound()));
+        for (ItemStack input : inputs) in.appendTag(Platform.writeItemStackToNBT(input, new NBTTagCompound()));
         out.appendTag(Platform.writeItemStackToNBT(output, new NBTTagCompound()));
         data.setBoolean("crafting", false);
         data.setBoolean("substitute", false);
@@ -132,9 +141,11 @@ final class MeOrderSmoke implements BooleanSupplier {
                 packet.readableBytes() == 142 + suffix
                     || (phase == -1 || phase == -3 || phase == -6 || phase == -7)
                         && packet.readableBytes() == 142 + StockInput.BYTES
+                    || phase == -9 && packet.readableBytes() == 143 + 3 * StockInput.BYTES
                     || phase == -2 && packet.readableBytes() == 142 + StockCapacity.BYTES,
                 "snapshot");
             missing = null;
+            shortages = null;
             capacity = null;
             packet.skipBytes(22);
             for (int i = 0; i < 3; i++) {
@@ -149,7 +160,11 @@ final class MeOrderSmoke implements BooleanSupplier {
                     capacity = StockCapacity.read(packet);
                     require(capacity != null, "capacity payload");
                 }
-                if (lines[i].hasInput()) {
+                if (lines[i].multiple()) {
+                    require(i == 1 && phase == -9, "multiple input row");
+                    shortages = StockInput.readAll(packet, true);
+                    require(shortages != null && shortages.length == 3, "three reported materials");
+                } else if (lines[i].hasInput()) {
                     require(
                         i == 0 && (phase == -1 || phase == -6) || i == 1 && (phase == -3 || phase == -7),
                         "only steel is short");
@@ -207,12 +222,52 @@ final class MeOrderSmoke implements BooleanSupplier {
             }
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1), 47);
             MeStockSmoke.put(player, drive, GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Copper, 1), 40);
+            MeStockSmoke.put(player, drive, ingot(Materials.Tin, 1), 1);
+            require(
+                window.edit(window.revision, 2, 0) && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 5, 4)
+                    && window.edit(window.revision, 3, 16),
+                "mixed targets");
+            phase = -9;
             plan();
-            phase = -1;
             return false;
         }
         read(0);
         if (lines[0] == Line.CALCULATING) return false;
+        if (phase == -9) {
+            require(
+                lines[0] == Line.READY && lines[1] == Line.SHARED_INPUTS && shortages != null,
+                "wire plus blocked pattern " + Arrays.toString(lines));
+            checkGap(Materials.Tin, 3);
+            checkGap(Materials.Zinc, 12);
+            checkGap(Materials.Copper, 8);
+            StockReview review = new StockReview(2, true);
+            require(
+                review.add(0, new StockReview.Row(new StockPlan(24, 0, 1), 64, lines[0]))
+                    && review.add(1, new StockReview.Row(new StockPlan(0, 0, 1), 4, lines[1], shortages, null))
+                    && review.total() == 40
+                    && review.enabled(true),
+                "only wire eligible");
+            checkMultiplePacket();
+            StockInput changed = shortages[StockTargets.matches(shortages[2].sample, ingot(Materials.Copper, 1)) ? 1
+                : 2];
+            MeStockSmoke.put(player, drive, changed.sample, 1);
+            require(
+                !window.action(window.revision, true) && StockLedger.open(player)
+                    .find(bar[2]) == null,
+                "later ingredient changed before confirmation");
+            require(
+                window.edit(window.revision, 2, 0) && window.edit(window.revision, 1, 0)
+                    && window.edit(window.revision, 0, 0)
+                    && window.edit(window.revision, 1, 128)
+                    && window.edit(window.revision, 2, 64)
+                    && window.edit(window.revision, 3, 16),
+                "restore original targets");
+            System.out.println("GTIE PASS: S3j 3 tin, 12 zinc and 8 shared copper short, stale approval blocked");
+            phase = -1;
+            plan();
+            return false;
+        }
         // The plate job is one ingot short while the wire job is ready. Neither may start on preview.
         if (phase == -1) {
             ItemStack ingot = GTOreDictUnificator.get(OrePrefixes.ingot, Materials.Steel, 1);
@@ -588,6 +643,32 @@ final class MeOrderSmoke implements BooleanSupplier {
         System.out.println("GTIE PASS: S3b two live observers, missing proof, wrong identity, replay and late event");
         System.out
             .println("GTIE PASS: S3a hidden jobs, wrong grid, uncertain intent, changed stock, access, receipt replay");
+    }
+
+    private void checkGap(Materials material, long missingUnits) {
+        for (StockInput gap : shortages)
+            if (StockTargets.matches(gap.sample, ingot(material, 1)) && gap.missing == missingUnits) return;
+        throw new AssertionError("wrong shortage for " + material);
+    }
+
+    private void checkMultiplePacket() {
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            StockInput.writeAll(packet, shortages);
+            packet.writerIndex(packet.writerIndex() - 1);
+            require(StockInput.readAll(packet, true) == null, "truncated list");
+            packet.clear();
+            StockInput.writeAll(packet, new StockInput[] { shortages[0], shortages[0] });
+            require(StockInput.readAll(packet, true) == null, "duplicate ingredient");
+            for (int bad : new int[] { 0, 1, 65, 255 }) {
+                packet.clear();
+                packet.writeByte(bad);
+                packet.writeZero(bad * StockInput.BYTES);
+                require(StockInput.readAll(packet, true) == null, "bad count");
+            }
+        } finally {
+            packet.release();
+        }
     }
 
     private static void checkInputPacket(ItemStack ingot) {

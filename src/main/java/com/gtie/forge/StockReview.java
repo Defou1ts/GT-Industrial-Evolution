@@ -10,7 +10,7 @@ final class StockReview {
         final StockPlan plan;
         final int goal;
         final Line line;
-        final StockInput input;
+        final StockInput[] inputs;
         final StockCapacity capacity;
         final long missing, rounded;
 
@@ -19,12 +19,12 @@ final class StockReview {
         }
 
         Row(StockPlan plan, int goal, Line line, StockInput input) {
-            this(plan, goal, line, input, null);
+            this(plan, goal, line, input == null ? null : new StockInput[] { input }, null);
         }
 
-        Row(StockPlan plan, int goal, Line line, StockInput input, StockCapacity capacity) {
+        Row(StockPlan plan, int goal, Line line, StockInput[] inputs, StockCapacity capacity) {
             this.capacity = capacity;
-            this.input = input;
+            this.inputs = inputs;
             this.plan = plan;
             this.goal = goal;
             this.line = line;
@@ -60,8 +60,10 @@ final class StockReview {
                     return "state.cancelled";
                 case CHECK:
                     return "state.check";
+                case SHARED_INPUTS:
                 case SHARED_INPUT:
                     return "state.shared";
+                case MISSING_INPUTS:
                 case MISSING_INPUT:
                     return "state.input";
                 case MISSING:
@@ -102,8 +104,10 @@ final class StockReview {
                     return "check_job";
                 case TRACKED:
                     return "wait_job";
+                case SHARED_INPUTS:
                 case SHARED_INPUT:
                     return "shared_hint";
+                case MISSING_INPUTS:
                 case MISSING_INPUT:
                     return "input_hint";
                 case MISSING:
@@ -143,8 +147,10 @@ final class StockReview {
     }
 
     boolean add(int index, Row row) {
-        if (row.line.hasInput() != (row.input != null) || (row.line == Line.CPU_SMALL) != (row.capacity != null)
-            || (row.input != null || row.capacity != null) && (!freeCpu || !row.eligible())) return false;
+        if (row.line.hasInput() != (row.inputs != null) || (row.line == Line.CPU_SMALL) != (row.capacity != null)
+            || (row.inputs != null || row.capacity != null) && (!freeCpu || !row.eligible())) return false;
+        if (row.inputs != null && (row.inputs.length == 0 || row.inputs.length > StockInput.LIMIT
+            || row.line.multiple() != (row.inputs.length > 1))) return false;
         rows[index] = row;
         if (row.line == Line.READY) {
             if (!freeCpu || !row.eligible()) return false;
@@ -153,7 +159,7 @@ final class StockReview {
         canPlan |= row.line.canPlan() && row.eligible();
         calculating |= row.line == Line.CALCULATING;
         // A simulated shortage can precede the ready row using the same ingredient.
-        shared |= row.line == Line.SHARED_INPUT;
+        shared |= row.line.shared();
         return (!calculating || ready == 0) && (index < rows.length - 1 || !shared || ready > 0);
     }
 
@@ -175,7 +181,7 @@ final class StockReview {
         for (Row row : rows) if (row.line == Line.TRACKED) return "wait_job";
         if (enabled(false)) {
             for (Row row : rows)
-                if (row.capacity != null || row.input != null || row.line == Line.EXPIRED) return row.remedy();
+                if (row.capacity != null || row.inputs != null || row.line == Line.EXPIRED) return row.remedy();
         }
         if (total() > 0 && freeCpu) return "preview";
         for (Row row : rows) if (!row.remedy()
