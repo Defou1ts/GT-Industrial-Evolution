@@ -67,6 +67,12 @@ You can confirm the ready rows now. After delivery, add the shortage, calculate 
 
 For single and combined reviews GTIE reads the physical extraction quantities from standard AE2 V2 plans, separately from requestable outputs. It checks plain items and [exact tagged variants](#exact-me-ingredients) on the current network monitor. As in the single-row shortage display, each plan has a limit of 64 resolved tasks and 64 entries. Fluids, tags above the stock sample limit, wildcard damage and unsupported plans still rely on AE2 at submission. GTIE does not reserve stock on the grid. The server checks the combined requirements again before the first submission and the relevant inputs before each subsequent one. Update both sides together so a client can read multiple ingredients and a blocked row before the ready one. [S3g checks](qa.md#d00-s3g-shared-me-ingredients) · [S3i checks](qa.md#d00-s3i-shared-stock-in-simulated-jobs)
 
+### Linked ME goals
+
+If two short goals have patterns and one job needs stock of the other's output, the same confirmation could change the quantity or the starting balance of a delivery. The review now offers the first eligible job in saved order. **Linked goals** marks the later row. To reverse the order, open that row and choose **This item only**. Confirm the chosen job, wait for delivery and calculate again. Approve the new quantity separately.
+
+GTIE checks both directions of the dependency using the physical extractions of standard AE2 V2 item plans. A skipped row consumes no ingredient, CPU or journal slot. Other independent jobs can still join the approval. Sharing an input alone remains subject to the [combined stock check](#shared-me-ingredients). The extra review state is appended to the wire enum. Match builds. No changes to saved targets, receipts or recipes. [S3r checks](qa.md#d00-s3r-linked-me-goals)
+
 ### Spending covered ME stock
 
 When another job draws on a goal already covered by stored or incoming items, review the negative quantity alongside **Top up** or **Goal still met**. Open the ingredient row to see the draw, the stock that will remain and the shortfall after deliveries. Only the positive ready quantities enter the approval total. Confirm to spend the stock, or add the exact ingredient and recalculate before approving. GTIE neither reserves it nor orders replacements. A change to the saved ingredient balance invalidates the review even when all jobs still fit.

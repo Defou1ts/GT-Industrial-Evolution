@@ -3497,3 +3497,26 @@ Respectively 196 and 197 pass markers, 496 and 470 stopped files restored and ha
 **640 × 480, 016acbb.** Calculate, [inspect slices](images/s3q-details.png), back. Adding 36 A by fixture [disabled approval](images/s3q-renew.png). Recalculate, check [goal still met](images/s3q-surplus.png), approve once. Five button presses excluding the refill. [36 A and 36 seeds held](images/s3q-kept.png). The longest of the two row labels with a six-digit shortage took 61/52/67 pixels in RU/EN/DE, a signed long took 80 and each warning fit one line at 288 pixels.
 
 **Stopped copies through 12:02 UTC.** All three deliveries spent exactly 36 A. Both CPUs idle and the journal empty. Checked 36 B, 36 plain, sample, inventory, other ledger, patterns, goals, plates, GT energy balances, 34 nodes, 12 completed local quests and no drops. Restored all 74 files of the last save from S3f and a verified delta. Checked 7,806 default quest files unchanged on the dedicated pack. Each reduced client logged 918 other errors including GT-ERR-01, no fatal, GTIE, BQ or GTNL errors. Authentication unavailable. No dedicated login attempt. S4 and QA-001b remain open.
+
+## D00 S3r linked ME goals
+
+**26 December 2026 UTC · [#19](https://github.com/Defou1ts/GT-Industrial-Evolution/issues/19).** On 016acbb [both jobs were marked ready](images/s3r-before.png). Ordering 36 sticks uses 36 planks. The quoted eight planks would be short by 36. Submitting the first job would change the second row's live balance before server revalidation. The reverse sequence could move stock counted towards the first receipt. Tested the safe single-row path on the old build without approving the conflicting pair.
+
+**658248d.** [Admission rule](forge-integration.md#linked-me-goals) · [Демо](demo-ru.md#связанные-цели). No changed recipes, save format or permissions. Use matched builds. Same domain inputs as S3q. Clean Gradle 9.3.1, JDK 25, Spotless, Checkstyle, both JARs and 163 tests without skips. Tests cover both orders, a third independent job, different ingredients, insufficient stock, row validation and the approval total.
+
+**Full dedicated pack, 12:11–12:15 UTC.** Isolated loopback GTNH 2.9.0 + GTNL 0.2.7 on 658248d, 301 mods, fake owners, disposable world and test processing patterns. With three pieces of named paper and a goal of four, the paper job excluded both consumers. Putting a consumer first allowed both consumers to run and deferred the paper job without taking the second CPU. Choosing the paper row alone changed only the review. No receipt, all three pieces still held. S3q, stale consent, access and replay checks passed. 199 pass markers, 44 other errors, no fatal, GTIE, GTNL or BQ errors. Port released. Restored and verified 493 files with five matching nodes and 8,176 EU.
+
+**Reduced RU integrated Survival.** Separate copies of the same 74-file S3f save, staged materials, targets and patterns, creative AE power, two free CPUs, ME Drive, Interface and accelerated Molecular Assembler. Verified the native outputs on this client before encoding. One oak log gave two planks. Two planks gave two sticks. Started with 64 logs, 36 planks, zero sticks, four Invar plates and no deliveries. Goals were 36 sticks, 44 planks and four plates. Setup, opening the list and machine wait unmeasured.
+
+**854 × 480, scale 2.** Start from the open list and calculate all targets with sticks first. Each path accepted only 36 sticks on the first approval, then [44 planks](images/s3r-revised.png) on the second. One button press per action. Counts compare the full-list review path. A separate single-item preview is also possible directly from the list.
+
+| Build | Through acceptance of 36 sticks | First order | Both orders | Approvals included |
+| --- | --- | ---: | ---: | ---: |
+| 016acbb | Calculate, open sticks, This item only, [approve](images/s3r-old-order.png) | 4 | 6 | 2 |
+| 658248d | [Calculate](images/s3r-review.png), [approve](images/s3r-accepted.png) | 2 | 4 | 2 |
+
+After delivery both runs required recalculation and a second approval. [Final stock](images/s3r-filled.png) matched on disk. No work started for the second row with the first approval. The RU/EN/DE status took 28/46/57 pixels and the remedy took 68/62/63. The advice fit one line at 288 pixels.
+
+**640 × 480 on 658248d, goals reversed.** [Planks first](images/s3r-reverse.png) offered only eight planks. Open sticks, choose [This item only](images/s3r-only.png), approve 36 sticks, recalculate after delivery and approve 44 planks. Six button presses from the list including the initial calculation and both approvals.
+
+**Stopped clients through 12:22 UTC.** All three runs ended with 36 sticks, 44 planks and 42 logs. Each used two distinct job IDs, left both CPUs idle and no open receipts. Verified plates, patterns, sample inventory, GT energy, other ledger, no drops, 34 nodes and 12 completed local quests. Restored the final 74 files from S3f and a verified delta. Checked all 7,806 default quest files on the server. Each client logged 918 other errors including GT-ERR-01, no fatal, GTIE, BQ or GTNL errors. No full-client login. S4 and QA-001b remain open.
