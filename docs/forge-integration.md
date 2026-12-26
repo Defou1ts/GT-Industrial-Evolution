@@ -33,6 +33,14 @@ Back up the entire stopped world together. The server writes an owner-specific o
 
 A missing reply, conflicting events, a different storage number or consumption before the expected amount is present can also require a check. Restore a consistent backup for damaged data. Do not delete the journal to retry. Update both sides together. Keep the pre-upgrade backup for rollback, including CPU chunks and world data.
 
+### Recovering a partial ME order
+
+If ME accepts one row and refuses another, keep the stock window open. Check the refused item and its materials. Select **Review refusals** to calculate only those rows. The number on this button is an estimate. Check the new list before pressing **Order** again. Accepted jobs keep running. Closing the window discards the refusal selection. On reopening, check the saved goals and deliveries before calculating.
+
+An active delivery can advance during review if the same receipt and CPU account for every item moving from incoming to held. A withdrawal, mismatched count, changed batch, different active jobs or changed CPU availability still invalidates the review. If a submission has no reliable reply it stays locked. Do not submit it again.
+
+Use matching builds for the new review command (ID 6, eight-byte window revision). The server selects refused rows from the current window. Only a separate confirmation can submit to ME. The journal format is unchanged. [Checks](qa.md#d00-s3m-partial-me-refusal)
+
 ### ME receipt limit
 
 Each new job needs a free entry in your journal. The 32 entries cover all your ME networks. With one free entry, only the first eligible job appears in the approval total. **Receipt limit** marks the rest. With no space, no new job can start.
