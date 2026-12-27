@@ -19,7 +19,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 /** One explicit request for one saved street route. Never accepts world coordinates or air from a client. */
 final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
-    private static final int CHECK = 1, ANSWER = 2;
+    private static final int CHECK = 1, ANSWER = 2, COPPER = 3;
     private final SurveyUI.Display display;
     private final CampusSync campus;
     private final PlatformSync platform;
@@ -31,6 +31,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private long next;
     private volatile int serial;
     private volatile Route waiting;
+    private volatile CampusFeed quoting;
 
     CampusPassageSync(SurveyUI.Display display, CampusSync campus, PlatformSync platform) {
         this.display = display;
@@ -56,6 +57,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             prior = in.readInt();
         }
 
+        boolean copper() {
+            return flags >= 4;
+        }
+
         Pos obstacle(Request previous) {
             if (previous == null || previous.serial != prior
                 || previous.ticket != ticket
@@ -79,7 +84,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             || r.slot >= CampusRooms.CAPACITY
             || r.machine < -1
             || r.machine >= 1024
-            || r.flags > 3
+            || r.flags > 5
+            || r.copper() && r.prior != 0
             || r.machine == -1 && r.flags >= 2) return null;
         return r;
     }
@@ -115,7 +121,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             finish(r, CampusPassage.RESCAN);
             return;
         }
-        if (!SurveyUI.INSTANCE.takeChecks(sites == null || check != null ? 1 : 4)) return;
+        if (!SurveyUI.INSTANCE.takeChecks(sites == null || check != null || r.copper() ? 1 : 4)) return;
         next = now + 1;
         if (sites == null) {
             sites = platform.checkedSites(player);
@@ -132,19 +138,20 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             }
             return;
         }
-        finish(r, verify(player, display, plan, sites, r, blocked[r.flags & 1]));
+        if (r.copper()) {
+            CampusService service = current(player, display, plan, sites, r)
+                ? CampusPassage.select(plan, display.page, sites, r.bay, r.slot, null, r.machine, false, null)
+                : null;
+            CampusFeed.Bill[] bills = service == null ? null
+                : new CampusFeed(service, r.flags == 5).verify(pos -> sample(player, pos));
+            finish(r, CampusPassage.RESCAN, bills);
+        } else finish(r, verify(player, display, plan, sites, r, blocked[r.flags & 1]));
     }
 
     static Result verify(EntityPlayerMP player, SurveyUI.Display display, CampusPlan plan, SiteReservations sites,
         Request r, Request previous) {
         Pos excluded = r.obstacle(previous);
-        if (!CampusSync.authorized(player, display) || plan == null
-            || plan.revision != r.revision
-            || !plan.current(player.getEntityData())
-            || sites == null
-            || !sites.current(player.getEntityData())) {
-            return CampusPassage.RESCAN;
-        }
+        if (!current(player, display, plan, sites, r)) return CampusPassage.RESCAN;
         if (r.prior != 0) {
             Survey.Cell cell = excluded == null ? Survey.Cell.UNKNOWN : Survey.type(sample(player, excluded));
             if (cell == Survey.Cell.AIR || CampusPassage.gap(cell)) {
@@ -164,10 +171,31 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         return CampusPassage.inspect(service, pos -> sample(player, pos));
     }
 
+    private static boolean current(EntityPlayerMP player, SurveyUI.Display display, CampusPlan plan,
+        SiteReservations sites, Request r) {
+        return CampusSync.authorized(player, display) && plan != null
+            && plan.revision == r.revision
+            && plan.current(player.getEntityData())
+            && sites != null
+            && sites.current(player.getEntityData());
+    }
+
     private void finish(Request request, Result result) {
+        finish(request, result, null);
+    }
+
+    private void finish(Request request, Result result, CampusFeed.Bill[] bills) {
         next = GtieMod.TELEMETRY.tick() + 10;
         check = null;
         sites = null;
+        if (request.copper()) {
+            pending.set(null);
+            syncToClient(COPPER, out -> {
+                out.writeInt(request.serial);
+                if (bills != null) for (CampusFeed.Bill bill : bills) bill.write(out);
+            });
+            return;
+        }
         if (request.prior == 0) {
             request.obstruction = result.state == State.BLOCKED ? result.point : null;
             blocked[request.flags & 1] = request.obstruction == null ? null : request;
@@ -186,7 +214,19 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     boolean busy() {
-        return waiting != null;
+        return waiting != null || quoting != null;
+    }
+
+    boolean quote(CampusFeed feed) {
+        CampusService service = feed.service;
+        if (!isValid() || busy()
+            || !campus.ready()
+            || service.layout.plan != campus.plan()
+            || !CampusFeed.available(service)) return false;
+        feed.bills = null;
+        quoting = feed;
+        send(service, ++serial, feed.zFirst ? 5 : 4, 0);
+        return true;
     }
 
     boolean request(CampusService service, Route route) {
@@ -199,6 +239,15 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int id = ++serial;
         route.inspectionId = id;
         waiting = route;
+        send(
+            service,
+            id,
+            (route.entry == Entry.F6 ? 1 : 0) | (service.outlet ? 2 : 0),
+            route.direct == null ? 0 : route.direct.inspectionId);
+        return true;
+    }
+
+    private void send(CampusService service, int id, int flags, int prior) {
         Part room = service.approach.room;
         syncToServer(CHECK, out -> {
             out.writeLong(campus.ticket());
@@ -207,15 +256,21 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             out.writeByte(room.bay.id);
             out.writeByte(room.slot);
             out.writeShort(service.target() == null ? -1 : service.selected);
-            out.writeByte((route.entry == Entry.F6 ? 1 : 0) | (service.outlet ? 2 : 0));
-            out.writeInt(route.direct == null ? 0 : route.direct.inspectionId);
+            out.writeByte(flags);
+            out.writeInt(prior);
         });
-        return true;
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer in) {
+        CampusFeed feed = quoting;
+        if (id == COPPER && feed != null && in.readableBytes() >= 4 && in.readInt() == serial) {
+            feed.bills = in.readableBytes() == 8 ? new CampusFeed.Bill[] { feed.west.read(in), feed.east.read(in) }
+                : new CampusFeed.Bill[] { CampusFeed.RESCAN, CampusFeed.RESCAN };
+            quoting = null;
+            return;
+        }
         Route route = waiting;
         if (id != ANSWER || route == null || in.readableBytes() < 6 || in.readInt() != serial) return;
         route.inspection = read(in, route, display.page.origin.dimension);

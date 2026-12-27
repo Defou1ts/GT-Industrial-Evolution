@@ -47,13 +47,15 @@ final class CampusPassage {
             || bay > 31
             || slot < 0
             || slot >= CampusRooms.CAPACITY
-            || hatch != Entry.D6 && hatch != Entry.F6) return null;
+            || hatch != null && hatch != Entry.D6 && hatch != Entry.F6) return null;
         CampusLayout layout = new CampusLayout(plan, plan.floors, page, sites);
         for (Part part : layout.parts) {
             if (part.level != 0 || !part.room() || part.bay == null || part.bay.id != bay || part.slot != slot)
                 continue;
             CampusService service = CampusService.passage(layout, part, hatch, machine, outlet, excluded);
-            return service != null && anchored(service, service.route) ? service : null;
+            if (service == null) return null;
+            if (hatch == null) return CampusFeed.available(service) ? service : null;
+            return anchored(service, service.route) ? service : null;
         }
         return null;
     }

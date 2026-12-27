@@ -228,7 +228,11 @@ public final class CampusPassageTest {
         assertNull(CampusPassageSync.decode(request(4, 7, 2, 4)));
         assertNull(CampusPassageSync.decode(request(4, -1, 2, 0)));
         assertNull(CampusPassageSync.decode(request(4, 1024, 1, 0)));
-        assertNull(CampusPassageSync.decode(request(4, 0, 4, 0)));
+        assertTrue(
+            CampusPassageSync.decode(request(4, 0, 4, 0))
+                .copper());
+        assertNull(CampusPassageSync.decode(request(4, 0, 5, 2)));
+        assertNull(CampusPassageSync.decode(request(4, 0, 6, 0)));
         data.release();
         next.release();
     }

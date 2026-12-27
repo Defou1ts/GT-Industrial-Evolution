@@ -90,7 +90,7 @@ final class CampusService {
         service.selected = Math.max(machine, 0);
         service.outlet = outlet;
         service.excluded = excluded;
-        service.route = service.new Route(hatch == Entry.F6);
+        if (hatch != null) service.route = service.new Route(hatch == Entry.F6);
         return service;
     }
 
