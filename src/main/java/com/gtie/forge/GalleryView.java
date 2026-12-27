@@ -32,6 +32,20 @@ final class GalleryView {
         return I18n.format("gtie.model." + key);
     }
 
+    boolean active() {
+        return walk != null || service.open();
+    }
+
+    boolean pick(double x, double y) {
+        return service.pick(x, y);
+    }
+
+    boolean fromStreet(CampusAvenue avenue) {
+        if (avenue.current() == null) return false;
+        service.show(avenue);
+        return true;
+    }
+
     String title() {
         return label(service.open() ? "service" : "walk");
     }

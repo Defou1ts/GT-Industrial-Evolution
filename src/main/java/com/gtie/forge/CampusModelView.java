@@ -73,7 +73,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     String title() {
         if (styles.open()) return I18n.format(styles.campus() ? "gtie.district.campus" : "gtie.district.title");
-        if (gallery.walk != null) return gallery.title();
+        if (gallery.active()) return gallery.title();
         if (avenue != null) return label(avenue.stairs == null ? "street" : "stairs");
         return Scada.fit(label("title") + " " + camera.layout.rooms + " " + label("rooms"), 78);
     }
@@ -410,7 +410,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private void button(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action, BooleanSupplier visible) {
-        viewButton(panel, x, y, width, title, enabled, action, () -> gallery.walk == null && visible.getAsBoolean());
+        viewButton(panel, x, y, width, title, enabled, action, () -> !gallery.active() && visible.getAsBoolean());
     }
 
     void viewButton(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
@@ -674,6 +674,17 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             warning = avenue.enter() || avenue.stop >= CampusAvenue.door(avenue.current()) - 1 ? null : "path";
             return true;
         }, this::door);
+        button(
+            panel,
+            64,
+            174,
+            74,
+            () -> label("service") + " >",
+            () -> true,
+            () -> gallery.fromStreet(avenue),
+            () -> avenue != null && avenue.stairs == null
+                && (!avenue.closeUp || avenue.interior != null)
+                && avenue.current() != null);
         BooleanSupplier inside = () -> avenue != null && avenue.interior != null;
         button(panel, 87, 2, 49, () -> label("street"), () -> true, () -> visit(avenue.z), inside);
         for (int delta : new int[] { -1, 1 })
@@ -696,11 +707,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         center("Y " + p.y, 56, Scada.TEXT);
         center("Z " + (camera.layout.plan.north + CampusAvenue.door(p)), 72, Scada.TEXT);
         center(label("preview"), 95, Scada.WARN);
-        Scada.text(
-            label("access") + "   " + label("unseen") + " " + avenue.unverified + "/" + avenue.entryLength,
-            2,
-            160,
-            avenue.unverified > 0 ? Scada.WARN : Scada.TEXT);
+        String count = label("unseen") + " " + avenue.unverified + "/" + avenue.entryLength;
+        GuiDraw.drawRect(1, 131, Scada.width(count) + 6, 11, Scada.CANVAS);
+        Scada.text(count, 4, 133, avenue.unverified > 0 ? Scada.WARN : Scada.TEXT);
     }
 
     private void streetControls(ModularPanel panel) {
@@ -846,6 +855,12 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 GuiDraw.drawRect(8 + 3 * i, 148, 3, 3, color);
             }
             GuiDraw.drawRect(8 + 3 * (CampusAvenue.SOUTH - avenue.z), 146, 3, 7, Scada.TEXT);
+        }
+        if (!avenue.closeUp && p != null) {
+            String count = label("unseen") + " " + avenue.missing + "/60";
+            GuiDraw.drawRect(1, 131, Scada.width(count) + 6, 11, Scada.CANVAS);
+            Scada.text(count, 4, 133, avenue.missing > 0 ? Scada.WARN : Scada.TEXT);
+            return;
         }
         if (avenue.closeUp && door()) return;
         String report = avenue.closeUp
@@ -1020,11 +1035,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     @Override
     public Result onMousePressed(int button) {
-        if (!open() || button != 0
-            || gallery.walk != null
-            || styles.open()
-            || avenue != null
-            || mouseX() < 0
+        if (!open() || button != 0 || styles.open()) return Result.IGNORE;
+        if (gallery.active()) return gallery.pick(mouseX(), mouseY()) ? Result.SUCCESS : Result.IGNORE;
+        if (avenue != null || mouseX() < 0
             || mouseX() >= CampusCamera.WIDTH
             || mouseY() < 0
             || mouseY() >= CampusCamera.HEIGHT) return Result.IGNORE;
@@ -1125,7 +1138,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             styles.draw(renderer, getArea().x, getArea().y);
             return;
         }
-        if (gallery.walk != null) {
+        if (gallery.active()) {
             gallery.draw();
             return;
         }

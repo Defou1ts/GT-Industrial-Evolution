@@ -37,7 +37,7 @@ final class ServiceScene {
     }
 
     static boolean onFloor(Route route) {
-        return route.cover >= 0 && route.index >= route.cover - 2;
+        return route.cover >= 0 && route.index >= route.firstFloorStep();
     }
 
     private static int direction(int dx, int dz) {
@@ -63,6 +63,7 @@ final class ServiceScene {
             heading = direction(-d.offsetX, -d.offsetZ);
         } else heading = route.entry == CampusWalk.Entry.D6 ? CampusWalk.EAST : CampusWalk.WEST;
         passage();
+        if (service.approach != null) avenue();
         survey();
     }
 
@@ -71,7 +72,7 @@ final class ServiceScene {
     }
 
     private void passage() {
-        for (int i = route.cover - 2; i < route.path.size(); i++) {
+        for (int i = route.firstFloorStep(); i < route.path.size(); i++) {
             Step step = route.path.get(i);
             Part p = step.part;
             if (Math.abs(p.x + 1 - x) > RANGE || Math.abs(p.z + 1 - z) > RANGE) continue;
@@ -124,6 +125,49 @@ final class ServiceScene {
         }
     }
 
+    // Match the doorway, the two reflecting pools and the clear five-wide central arch.
+    private void avenue() {
+        CampusApproach approach = service.approach;
+        Part room = approach.room;
+        Part door = approach.threshold(1);
+        if (Math.abs(door.x - x) <= RANGE && Math.abs(door.z - z) <= RANGE) {
+            int lintel = Math.min(room.height - 1, 4);
+            boolean end = approach.transverse;
+            int left = end ? door.x : CampusAvenue.insideX(room);
+            int north = end ? room.z : door.z;
+            for (int i = -4; i < 6; i++) {
+                int a = left + (end ? i : 0), b = north + (end ? 0 : i);
+                if (!room.meets(a, b, 1, 1)) continue;
+                if (i < 0 || i > 1) {
+                    boolean jamb = i == -1 || i == 2;
+                    box(jamb ? STEEL : 0x437688, a, b, 1, 1, 0, lintel);
+                    box(jamb ? GOLD : IVORY, a - .01, b - .01, 1.02, 1.02, .05, .22);
+                    if (!jamb) box(IVORY, a - .01, b - .01, 1.02, 1.02, 1.85, 2);
+                }
+                if (lintel >= 2) box(i == 0 || i == 1 ? CYAN : IVORY, a, b, 1, 1, 2, 2.25);
+            }
+        }
+        for (Part pool : service.layout.parts) {
+            if (pool.kind != CampusLayout.Kind.POND || pool.level != 0 || pool.district != 7) continue;
+            int i = pool.x;
+            if (z < 98 - RANGE || z > 116 + RANGE || x < i - RANGE || x > i + 14 + RANGE) continue;
+            box(STEEL, i, 98, 14, 18, -.4, .12);
+            box(0x247b98, i + .25, 98.25, 13.5, 17.5, .12, .14);
+            for (int n = 0; n < 6; n++) box(CYAN, i + .55, 99 + 3 * n, 12.9, .11, .14, .16);
+        }
+        if (Math.abs(z - 95) <= RANGE && service.layout.floors.get(0).height >= 4) {
+            Part arch = new Part(CampusLayout.Kind.WAY, 7, 0, 0, 68, 94, 9, 2, service.floor + 1, 3);
+            if (service.layout.protectedArea(arch) || service.layout.review(arch).solid != 0) return;
+            for (int side : new int[] { 68, 75 }) {
+                box(IVORY, side, 94, 2, 2, 0, 2.8);
+                box(STEEL, side + .32, 93.96, 1.36, 2.08, .17, 2.6);
+                box(CYAN, side + .9, 93.94, .2, 2.12, .25, 2.45);
+            }
+            box(STEEL, 68, 94, 9, 2, 2.58, 3);
+            box(LIGHT, 70, 93.96, 5, 2.08, 2.48, 2.58);
+        }
+    }
+
     private void survey() {
         Survey page = service.layout.page;
         int ox = page.origin.x - service.layout.plan.west, oz = page.origin.z - service.layout.plan.north;
@@ -132,7 +176,8 @@ final class ServiceScene {
             for (int dx = Math.max(0, (int) x - RANGE - ox); dx
                 < Math.min(page.width, (int) x + RANGE + 1 - ox); dx++) {
                     int a = ox + dx, b = oz + dz;
-                    if (CampusLayout.district(a, b) != 4) continue;
+                    int district = CampusLayout.district(a, b);
+                    if (district != 4 && (service.approach == null || district != 7)) continue;
                     if (y0 > 0 && y0 <= page.height) {
                         Cell base = page.at(dx, y0 - 1, dz);
                         if (base != Cell.AIR && !CampusLayout.protectedCell(base))

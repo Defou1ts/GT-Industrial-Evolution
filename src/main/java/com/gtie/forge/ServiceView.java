@@ -9,6 +9,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusService.Machine;
@@ -26,7 +27,7 @@ final class ServiceView {
 
     private final List<Part> markers = new ArrayList<>();
     CampusService service;
-    private boolean follow;
+    private boolean follow, comparing;
     private ServiceScene scene;
     private GalleryRenderer renderer;
 
@@ -44,8 +45,19 @@ final class ServiceView {
         walk.layout.markers(markers, 0);
     }
 
+    void show(CampusAvenue source) {
+        follow = true;
+        service = new CampusService(source.layout, source.current());
+        source.layout.markers(markers, 0);
+    }
+
+    private boolean street() {
+        return service != null && service.approach != null;
+    }
+
     boolean close() {
         overhead();
+        comparing = false;
         markers.clear();
         service = null;
         return true;
@@ -66,12 +78,25 @@ final class ServiceView {
         return true;
     }
 
+    boolean pick(double x, double y) {
+        if (!street() || scene != null || y < 16 || y >= 112) return false;
+        int left = comparing && x >= 100 ? 100 : 0;
+        if (x < left || x >= left + 96) return false;
+        Route r = comparing ? service.option(left == 0 ? Entry.D6 : Entry.F6) : service.route;
+        int hit = r.nearest(24 + x - left, 48 + y - 16);
+        if (hit < 0) return false;
+        service.choose(r.entry);
+        comparing = false;
+        go(hit);
+        return true;
+    }
+
     private boolean toggleEye() {
         Route r = service.route;
         if (scene != null) overhead();
         else {
             if (r.cover < 0) return false;
-            if (!ServiceScene.onFloor(r)) go(r.cover - 2);
+            if (!ServiceScene.onFloor(r)) go(r.firstFloorStep());
             follow = true;
             scene = new ServiceScene(service);
             scene.update();
@@ -82,7 +107,15 @@ final class ServiceView {
 
     void attach(CampusModelView host, ModularPanel panel) {
         BooleanSupplier machine = () -> service.target() != null;
-        host.viewButton(panel, 87, 2, 49, () -> label("walk"), () -> true, this::close, this::open);
+        host.viewButton(
+            panel,
+            87,
+            2,
+            49,
+            () -> label(street() ? "street" : "walk"),
+            () -> true,
+            this::close,
+            this::open);
         host.viewButton(
             panel,
             206,
@@ -95,7 +128,7 @@ final class ServiceView {
                 service.choose(service.route.entry == Entry.D6 ? Entry.F6 : Entry.D6);
                 return true;
             },
-            this::open);
+            () -> open() && !comparing);
         host.viewButton(
             panel,
             206,
@@ -132,7 +165,7 @@ final class ServiceView {
             () -> label("hatch"),
             () -> service.route.cover >= 0 && service.route.index != service.route.cover,
             () -> go(service.route.cover),
-            this::open);
+            () -> open() && !comparing);
         host.viewButton(
             panel,
             206,
@@ -141,16 +174,16 @@ final class ServiceView {
             () -> label("toMachine"),
             () -> service.route.reached && service.route.index < service.route.path.size() - 1,
             () -> go(service.route.path.size() - 1),
-            this::open);
+            () -> open() && !comparing);
         host.viewButton(
             panel,
             206,
             134,
             96,
-            () -> label("toStart"),
+            () -> label(street() ? "toThreshold" : "toStart"),
             () -> service.route.index > 0,
             () -> go(0),
-            this::open);
+            () -> open() && !comparing);
         host.viewButton(
             panel,
             206,
@@ -170,7 +203,38 @@ final class ServiceView {
             () -> label(scene == null ? "eyeView" : "pathMap"),
             () -> service.route.cover >= 0,
             this::toggleEye,
-            this::open);
+            () -> open() && !comparing);
+        host.viewButton(panel, 206, 174, 96, () -> label(comparing ? "pathMap" : "comparePaths"), () -> true, () -> {
+            overhead();
+            comparing = !comparing;
+            return true;
+        }, this::street);
+        for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
+            host.viewButton(panel, entry == Entry.D6 ? 6 : 104, 174, 96, () -> entry.name() + "  >", () -> true, () -> {
+                service.choose(entry);
+                comparing = false;
+                follow = true;
+                return true;
+            }, () -> comparing);
+        }
+        BooleanSupplier navigation = () -> street() && scene == null && !comparing;
+        host.viewButton(panel, 104, 174, 48, () -> label("firstGap"), () -> service.route.firstGap() >= 0, () -> {
+            int i = service.route.firstGap();
+            if (i == service.route.index) {
+                follow = true;
+                return true;
+            }
+            return go(i);
+        }, navigation);
+        host.viewButton(
+            panel,
+            154,
+            174,
+            48,
+            () -> label("nextSector"),
+            () -> service.route.nextSector() >= 0,
+            () -> go(service.route.nextSector()),
+            navigation);
         for (int d : new int[] { -1, 1 }) {
             host.viewButton(panel, d < 0 ? 104 : 154, 174, 48, () -> d < 0 ? "< 90°" : "90° >", () -> true, () -> {
                 scene.heading = Math.floorMod(scene.heading + d, 4);
@@ -184,7 +248,7 @@ final class ServiceView {
                 () -> d < 0 ? "-1" : "+1",
                 () -> d < 0 ? service.route.index > 0 : service.route.index + 1 < service.route.path.size(),
                 () -> go(service.route.index + d),
-                this::open);
+                () -> open() && !comparing);
         }
         host.viewButton(
             panel,
@@ -198,7 +262,7 @@ final class ServiceView {
                 follow = !follow;
                 return true;
             },
-            this::open);
+            () -> open() && !comparing);
     }
 
     private String face() {
@@ -229,13 +293,13 @@ final class ServiceView {
         }
     }
 
-    private void drawMap(Map map, boolean detail) {
+    private void drawMap(Map map, boolean detail, Route r) {
         CampusLayout layout = service.layout;
-        Route r = service.route;
         map.fill(map.x, map.z, map.size, map.size, Scada.CANVAS);
-        map.fill(48, 48, 48, 48, Scada.SURFACE);
+        map.fill(48, 48, 48, street() ? 96 : 48, Scada.SURFACE);
         map.fill(60, 60, 24, 24, Scada.CANVAS);
-        for (Part p : layout.parts) if (p.level == 0 && p.district == 4) {
+        for (Part p : layout.parts) if (p.level == 0 && (p.district == 4 || street() && p.district == 7)) {
+            if (p.kind == Kind.POND) map.mark(p, 0xff275c80);
             if (p.room() || p.kind == Kind.CORE || p.kind == Kind.RISER) map.mark(p, 0xff355763);
             if (p.kind == Kind.WAY || p.kind == Kind.WALK) map.mark(p, 0xff23444d);
         }
@@ -253,7 +317,8 @@ final class ServiceView {
                     }
             }
         }
-        for (int i = 48; i <= 96; i += 16) {
+        if (street()) map.mark(service.approach.room, 0xff467787);
+        for (int i = 48; i <= (street() ? 144 : 96); i += 16) {
             int x = i - map.x, z = i - map.z;
             int pixels = map.size * map.scale;
             if (x >= 0 && x < map.size) GuiDraw.drawRect(map.left + x * map.scale, 16, 1, pixels, Scada.RULE);
@@ -287,17 +352,47 @@ final class ServiceView {
         return "X " + (service.layout.plan.west + x) + "  Y " + y + "  Z " + (service.layout.plan.north + z);
     }
 
+    private int color(Route r) {
+        if (r.issue != null && !"scanShop".equals(r.issue)) return Scada.BLOCKED;
+        return r.tentative() || !r.reached ? Scada.WARN : Scada.GOOD;
+    }
+
+    private void compare(Entry entry, int left) {
+        Route r = service.option(entry);
+        drawMap(new Map(24, 48, 1, 96, left), false, r);
+        Scada.text(
+            entry.name() + "   " + (r.cover < 0 ? "×" : r.reached ? "> GT" : "> " + label("hatch")),
+            left + 2,
+            3,
+            color(r));
+        String steps = Integer.toString(r.path.size());
+        String gaps = Integer.toString(r.missing);
+        Scada.text(Scada.fit(label("moves"), 88 - Scada.width(steps)), left + 2, 116, Scada.MUTED);
+        Scada.text(steps, left + 92 - Scada.width(steps), 116, Scada.TEXT);
+        Scada.text(Scada.fit(label("unseen"), 88 - Scada.width(gaps)), left + 2, 129, Scada.MUTED);
+        Scada.text(gaps, left + 92 - Scada.width(gaps), 129, r.missing > 0 ? Scada.WARN : Scada.TEXT);
+        String state = color(r) == Scada.BLOCKED ? "blocked" : r.tentative() ? "preview" : "seenGap";
+        Scada.text(Scada.fit(label(state), 94), left + 2, 142, color(r));
+    }
+
     void draw() {
         Route r = service.route;
+        if (comparing) {
+            compare(Entry.D6, 0);
+            compare(Entry.F6, 100);
+            center(I18n.format("gtie.facade.room") + " " + service.approach.room.number, 4, Scada.TEXT);
+            Scada.text(Scada.fit(label("pickPath"), 192), 2, 179, Scada.INCOMING);
+            return;
+        }
         Machine m = service.target();
         Part p = r.current();
         boolean focus = m != null && (!follow || p == null);
         Part cursor = p != null ? p : r.hatch;
         int x = focus ? m.x : cursor.x, z = focus ? m.z : cursor.z;
         if (scene == null) {
-            drawMap(new Map(48, 48, 2, 48, 0), false);
-            drawMap(new Map(x - 6, z - 6, 7, 13, 103), true);
-            Scada.text("D4 - F6   " + label("northView"), 2, 3, Scada.MUTED);
+            drawMap(street() ? new Map(24, 48, 1, 96, 0) : new Map(48, 48, 2, 48, 0), false, r);
+            drawMap(new Map(x - 6, z - 6, 7, 13, 103), true, r);
+            Scada.text((street() ? "D4 - F9   " : "D4 - F6   ") + label("northView"), 2, 3, Scada.MUTED);
         } else {
             renderer.render(scene.x, scene.z, scene.heading);
             GuiDraw.drawRect(0, 0, 196, 14, Scada.CANVAS);
@@ -306,23 +401,42 @@ final class ServiceView {
         }
         String title = focus ? face()
             : p == null || r.index == r.cover ? label("hatch") : label("step") + " " + (r.index + 1);
+        if (street() && p != null && !focus) title = CampusPlan.label(r.sector(r.index)) + "  "
+            + (r.index == r.cover ? label("hatch") : (r.index + 1) + "/" + r.path.size());
         if (scene == null) Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
-        int color = r.issue != null ? Scada.BLOCKED : r.tentative() ? Scada.WARN : Scada.GOOD;
+        int color = color(r);
         String status = r.issue != null ? r.issue : r.tentative() ? "serviceSketch" : "seenGap";
         Scada.text(Scada.fit(label(status), 192), 2, scene == null ? 116 : 129, color);
-        if (m != null && scene == null)
+        Pos gap = street() && !focus ? r.gap() : null;
+        if (scene == null && gap != null) Scada.text(label("gapPoint"), 2, 129, Scada.WARN);
+        else if (m != null && scene == null)
             Scada.text(Scada.fit("GT  " + position(m.x, service.floor + 1, m.z), 192), 2, 129, Scada.INCOMING);
-        Part at = r.stop != null && !follow ? r.stop : p;
-        if (at != null) Scada.text(
+        Part at = r.stop != null && (!follow || p == null || street() && r.cover < 0) ? r.stop : p;
+        if (gap != null && at != r.stop) {
+            int sector = service.layout.plan.sector(gap.x, gap.z);
+            Scada.text(
+                Scada.fit("? " + CampusPlan.label(sector) + "  " + gap.x + " / " + gap.y + " / " + gap.z, 192),
+                2,
+                142,
+                Scada.WARN);
+        } else if (at != null) Scada.text(
             Scada.fit((at == r.stop ? "!  " : ">  ") + position(at.x, at.y, at.z), 192),
             2,
             142,
             at == r.stop ? Scada.BLOCKED : Scada.TEXT);
         String name = service.layout.floors.get(0).name;
-        center(name, 4, Scada.TEXT);
-        center(r.entry.name() + "  " + (p == null ? 0 : r.index + 1) + "/" + r.path.size(), 160, Scada.INCOMING);
-        String count = " " + r.missing + "/" + r.path.size();
-        String unseen = Scada.fit(label("unseen"), 92 - Scada.width(count)) + count;
-        Scada.text(unseen, 104, scene == null ? 160 : 3, r.missing > 0 ? Scada.WARN : Scada.TEXT);
+        center(
+            street() ? I18n.format("gtie.facade.room") + " " + service.approach.room.number + "  " + name : name,
+            4,
+            Scada.TEXT);
+        if (!street())
+            center(r.entry.name() + "  " + (p == null ? 0 : r.index + 1) + "/" + r.path.size(), 160, Scada.INCOMING);
+        if (street()) {
+            if (scene != null) Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
+        } else {
+            String count = " " + r.missing + "/" + r.path.size();
+            String unseen = Scada.fit(label("unseen"), 92 - Scada.width(count)) + count;
+            Scada.text(unseen, 104, scene == null ? 160 : 3, r.missing > 0 ? Scada.WARN : Scada.TEXT);
+        }
     }
 }

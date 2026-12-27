@@ -15,8 +15,8 @@ import com.gtie.forge.CampusWalk.Entry;
 import com.gtie.forge.Survey.Cell;
 
 /**
- * Walk down one core, then look for a two-wide approach to a surveyed machine.
- * Only the central workshop floor is searched. No world access or persisted routing decisions.
+ * From a stair or a street door, join a hatch and then a surveyed machine.
+ * Search just the two relevant districts, on demand. No world access or persisted routing decisions.
  */
 final class CampusService {
 
@@ -39,15 +39,30 @@ final class CampusService {
     final int level, floor;
     final List<Machine> machines = new ArrayList<>();
     private final List<Part> obstacles = new ArrayList<>();
-    private final Step[] cache = new Step[LIMIT];
-    private final int[] queue = new int[LIMIT], parent = new int[LIMIT];
+    final CampusApproach approach;
+    private final Step[] cache;
+    private final int[] queue, parent;
     int selected;
     boolean outlet;
     Route route;
+    private Route west, east;
 
     CampusService(CampusLayout layout, int level, Entry start) {
+        this(layout, level, start, null);
+    }
+
+    CampusService(CampusLayout layout, Part room) {
+        this(layout, 0, Entry.E6, new CampusApproach(layout, room));
+    }
+
+    private CampusService(CampusLayout layout, int level, Entry start, CampusApproach approach) {
         this.layout = layout;
         this.level = level;
+        this.approach = approach;
+        int count = approach == null ? LIMIT : SPAN * (2 * SIZE - 1);
+        cache = new Step[count];
+        parent = new int[count];
+        queue = new int[count];
         floor = layout.floors.get(0).y;
         for (Part p : layout.parts) {
             if (p.district == 4 && p.level == 0 && (p.room() || p.kind == Kind.RISER)) obstacles.add(p);
@@ -80,23 +95,42 @@ final class CampusService {
     }
 
     void choose(Entry start) {
-        route = new Route(start == Entry.F6);
-        if (start == Entry.E6) {
-            Route east = new Route(true);
-            if (east.rank() < route.rank()) route = east;
+        if (approach == null) {
+            route = new Route(start == Entry.F6);
+            if (start == Entry.E6) {
+                Route other = new Route(true);
+                if (other.rank() < route.rank()) route = other;
+            }
+            return;
         }
+        // Both previews use one immutable survey and one shared clearance cache.
+        // Changing the machine or face invalidates the pair. Switching paths retains each cursor.
+        if (west == null) {
+            west = new Route(false);
+            east = new Route(true);
+        }
+        route = start == Entry.E6 ? (east.rank() < west.rank() ? east : west) : option(start);
+    }
+
+    Route option(Entry entry) {
+        return entry == Entry.F6 ? east : west;
+    }
+
+    private void refresh() {
+        west = east = null;
+        choose(route.entry);
     }
 
     void next(int delta) {
         if (machines.isEmpty()) return;
         selected = Math.floorMod(selected + delta, machines.size());
-        choose(route.entry);
+        refresh();
     }
 
     void switchFace() {
         if (target() == null) return;
         outlet = !outlet;
-        choose(route.entry);
+        refresh();
     }
 
     // The approach ends two blocks out. The last cell belongs to the existing machine's
@@ -106,6 +140,7 @@ final class CampusService {
     }
 
     private boolean occupied(Part p) {
+        if (approach != null && approach.occupied(p, false)) return true;
         if (p.meets(60, 60, 24, 24)) return true;
         for (int x = 51; x <= 87; x += 36) for (int z = 51; z <= 87; z += 36) if (p.meets(x, z, 6, 6)) return true;
         for (Part other : obstacles) if (p.meets(other.x, other.z, other.width, other.depth)) return true;
@@ -114,7 +149,8 @@ final class CampusService {
 
     private Step at(int id) {
         if (cache[id] == null) {
-            Part p = new Part(Kind.WALK, 4, 0, 0, MIN + id % SPAN, MIN + id / SPAN, 2, 2, floor, 1);
+            int x = MIN + id % SPAN, z = MIN + id / SPAN;
+            Part p = new Part(Kind.WALK, CampusLayout.district(x, z), 0, 0, x, z, 2, 2, floor, 1);
             cache[id] = new Step(layout, p, false, occupied(p));
         }
         return cache[id];
@@ -132,20 +168,24 @@ final class CampusService {
 
         Route(boolean east) {
             entry = east ? Entry.F6 : Entry.D6;
-            CampusStair stair = new CampusStair(layout, east);
             hatch = new Part(Kind.WALK, 4, 0, 0, east ? 85 : 57, 85, 2, 2, floor, 1);
-            if (stair.upper != level || stair.top < 0) {
-                issue = "serviceLevel";
-                return;
-            }
-            if (layout.floors.get(level).height < 3 || layout.floors.get(0).height < 3) {
-                issue = "noClearance";
-                return;
-            }
-            for (int i = stair.top; i >= stair.bottom; i--) if (!append(stair.path.get(i))) return;
-            if (!append(at(id(east ? 86 : 56, 85)))) return;
             int start = id(hatch.x, hatch.z);
-            if (!append(at(start))) return;
+            if (approach != null) {
+                if (!leaveRoom()) return;
+            } else {
+                CampusStair stair = new CampusStair(layout, east);
+                if (stair.upper != level || stair.top < 0) {
+                    issue = "serviceLevel";
+                    return;
+                }
+                if (layout.floors.get(level).height < 3 || layout.floors.get(0).height < 3) {
+                    issue = "noClearance";
+                    return;
+                }
+                for (int i = stair.top; i >= stair.bottom; i--) if (!append(stair.path.get(i))) return;
+                if (!append(at(id(east ? 86 : 56, 85)))) return;
+                if (!append(at(start))) return;
+            }
             cover = path.size() - 1;
             Machine m = target();
             if (m == null) {
@@ -178,12 +218,89 @@ final class CampusService {
                 issue = "faceBlocked";
                 return;
             }
-            if (!search(start, tx, tz, false) && !search(start, tx, tz, true)) {
+            if (!connect(start, tx, tz, false)) {
                 stop = new Part(Kind.ACCESS, 4, 0, 0, tx, tz, 1, 1, floor + 1, 2);
                 issue = "noAisle";
                 return;
             }
             reached = true;
+        }
+
+        private boolean leaveRoom() {
+            if (!approach.pinned()) {
+                issue = "pinFirst";
+                return false;
+            }
+            if (approach.room.low || approach.room.height < 3) {
+                issue = "noClearance";
+                return false;
+            }
+            for (int i = 0; i <= 2; i++) {
+                Part door = approach.threshold(i);
+                if (!append(new Step(layout, door, false, approach.occupied(door, true)))) {
+                    issue = "blockedDoor";
+                    return false;
+                }
+            }
+            Part exit = approach.threshold(2);
+            if (connect(id(exit.x, exit.z), hatch.x, hatch.z, true)) return true;
+            issue = "blockedHatch";
+            if (at(id(hatch.x, hatch.z)).blocked) stop = hatch;
+            return false;
+        }
+
+        int firstFloorStep() {
+            return approach != null ? 0 : cover - 2;
+        }
+
+        int sector(int i) {
+            Part step = path.get(i).part;
+            return layout.plan.sector(layout.plan.west + step.x, layout.plan.north + step.z);
+        }
+
+        // Each overview pixel is one block. Allow a narrow picking margin at this scale.
+        int nearest(double x, double z) {
+            double best = 6.25;
+            int hit = -1;
+            for (int i = 0; i < path.size(); i++) {
+                Part p = path.get(i).part;
+                double dx = x - p.x - 1, dz = z - p.z - 1;
+                double distance = dx * dx + dz * dz;
+                if (distance < best || distance == best && hit >= 0 && Math.abs(i - index) < Math.abs(hit - index)) {
+                    hit = i;
+                    best = distance;
+                }
+            }
+            return hit;
+        }
+
+        int nextSector() {
+            if (path.isEmpty()) return -1;
+            int current = sector(index);
+            for (int i = index + 1; i < path.size(); i++) if (sector(i) != current) return i;
+            return -1;
+        }
+
+        int firstGap() {
+            if (missing > 0) for (int i = 0; i < path.size(); i++) if (path.get(i).unknown) return i;
+            return -1;
+        }
+
+        // Report the exact unsampled headroom cell, including a missing upper course.
+        Pos gap() {
+            if (current() == null || !path.get(index).unknown) return null;
+            Survey s = layout.page;
+            Part p = current();
+            for (int y = p.y + 1; y <= p.y + 2; y++)
+                for (int z = p.z; z < p.z + p.depth; z++) for (int x = p.x; x < p.x + p.width; x++) {
+                    int wx = layout.plan.west + x, wz = layout.plan.north + z;
+                    if (wx < s.origin.x || wx >= s.origin.x + s.width
+                        || wz < s.origin.z
+                        || wz >= s.origin.z + s.depth
+                        || y < s.origin.y
+                        || y >= s.origin.y + s.height) return new Pos(layout.plan.dimension, wx, y, wz);
+                }
+            return null;
         }
 
         private int id(int x, int z) {
@@ -201,8 +318,12 @@ final class CampusService {
             return true;
         }
 
-        // At most 47² candidates, once per pass. Prefer a longer observed path to a shortcut off page.
-        private boolean search(int start, int tx, int tz, boolean preview) {
+        private boolean connect(int start, int tx, int tz, boolean toHatch) {
+            return search(start, tx, tz, toHatch, false) || search(start, tx, tz, toHatch, true);
+        }
+
+        // At most 47 × 59 door candidates or 47² workshop candidates. Prefer observed headroom.
+        private boolean search(int start, int tx, int tz, boolean toHatch, boolean preview) {
             if (!preview && at(start).unknown) return false;
             Arrays.fill(parent, -1);
             parent[start] = start;
@@ -211,15 +332,26 @@ final class CampusService {
             for (int head = 0; head < count; head++) {
                 int id = queue[head];
                 Part p = at(id).part;
-                if (p.meets(tx, tz, 1, 1)) {
+                if (toHatch ? p.x == tx && p.z == tz : p.meets(tx, tz, 1, 1)) {
                     int first = path.size();
-                    for (int i = id; i != start; i = parent[i]) append(at(i));
+                    for (int i = id; i != start; i = parent[i]) {
+                        if (approach != null && path.size() == 192) {
+                            path.subList(first, path.size())
+                                .clear();
+                            missing = 0;
+                            for (Step step : path) if (step.unknown) missing++;
+                            return false;
+                        }
+                        append(at(i));
+                    }
                     Collections.reverse(path.subList(first, path.size()));
                     return true;
                 }
                 for (int n = 0; n < 4; n++) {
                     int x = p.x + DX[n], z = p.z + DZ[n];
-                    if (!inside(x, z) || !inside(x + 1, z + 1)) continue;
+                    if (x < MIN || x >= MIN + SPAN) continue;
+                    if (toHatch ? z < CampusAvenue.NORTH || z >= CampusAvenue.SOUTH : z < MIN || z >= MIN + SPAN)
+                        continue;
                     int next = id(x, z);
                     if (parent[next] >= 0) continue;
                     parent[next] = id;
@@ -231,7 +363,7 @@ final class CampusService {
         }
 
         int rank() {
-            return (reached ? 0 : cover >= 0 ? 2 : 4) * 10000 + (missing > 0 ? 5000 : 0) + path.size();
+            return (reached ? 0 : cover >= 0 ? 2 : 4) * 10000 + (tentative() ? 5000 : 0) + path.size();
         }
 
         boolean tentative() {
