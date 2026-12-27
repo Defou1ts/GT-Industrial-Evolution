@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect observation gallery](docs/demo-ru.md#смотровая-галерея) connects both upper landings to a foundry and a greenhouse at eye level. Compare two paths, inspect obstacles, decorate the foundry and pin its entrance on either wall. Walk between the planted terraces to the cascade. Decorative equipment is unverified. [Checks](docs/qa.md#d06-observation-gallery)
 - [Architect south entrance](docs/demo-ru.md#южный-вход-и-лестницы) lets you walk the avenue in preview, change one window, pin doors facing the street and inspect both interiors. Compare the D6 and F6 stairs to the next gallery. Known obstacles stop the preview and missing survey rows stay marked. Update both sides. [Checks](docs/qa.md#d06-south-entrance)
 - [Architect rooms](docs/demo-ru.md#правка-мастерской) lets you pin a workshop with a two-block approach, reshape and duplicate its neighbor across a chunk boundary, and keep both when regenerating a wing. Give each copy its own walls, windows, lights and planting. Inspect its interior or switch the doorway to another avenue on the facade. Concept only. Update client and server together. [Checks](docs/qa.md#d06-campus-rooms)
 - [Architect 3D](docs/demo-ru.md#завод-в-3d) generates a multi-level factory around an open atrium. Inspect rooms, spot low headroom, change one wing or move, rotate, mirror and copy the D4/E4 control room. Undo or save the design with the survey. Bills and holograms remain local. Update both sides. [Checks](docs/qa.md#d06-campus-model)
