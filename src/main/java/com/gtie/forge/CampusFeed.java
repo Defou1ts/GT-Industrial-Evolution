@@ -71,7 +71,14 @@ final class CampusFeed {
         final State state;
         final int index, installed, repairs;
 
+        final byte[] pieces;
+
         Bill(State state, int index, int installed, int repairs) {
+            this(state, index, installed, repairs, null);
+        }
+
+        private Bill(State state, int index, int installed, int repairs, byte[] pieces) {
+            this.pieces = pieces;
             this.state = state;
             this.index = index;
             this.installed = installed;
@@ -261,6 +268,13 @@ final class CampusFeed {
         return focusEast ? east : west;
     }
 
+    boolean projectable() {
+        Bill[] pair = bills;
+        if (shaft == null || reserve || pair == null || pair.length != 2) return false;
+        Bill bill = pair[focusEast ? 1 : 0];
+        return bill.state == State.CLEAR && bill.installed < selected().cells.size();
+    }
+
     boolean spareLane() {
         return reserve;
     }
@@ -366,6 +380,7 @@ final class CampusFeed {
         // One branch at a time. A side connection may already serve another machine. Do not count it as spare.
         Bill review(ToIntFunction<Pos> sample) {
             CampusPlan plan = service.layout.plan;
+            byte[] pieces = shaft == null ? null : new byte[cells.size()];
             int installed = 0, repairs = 0, previous = -1;
             for (int i = 0; i < cells.size() + spare.size(); i++) {
                 Pos p = point(i);
@@ -393,10 +408,11 @@ final class CampusFeed {
                 if (previous >= 0 && ((previous & bit(i - 1, i)) == 0 || (mask & back) == 0)) repairs++;
                 if (i == cells.size() - 1 && (mask & forward) == 0) repairs++;
                 if (material.pipe() && repairs != 0) return new Bill(State.DISCONNECTED, i, 0, 0);
+                if (pieces != null) pieces[i] = (byte) (1 + mask);
                 previous = mask;
                 installed++;
             }
-            return new Bill(State.CLEAR, -1, installed, repairs);
+            return new Bill(State.CLEAR, -1, installed, repairs, pieces);
         }
 
         Bill read(PacketBuffer in) {

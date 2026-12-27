@@ -222,7 +222,21 @@ final class ServiceView {
             overhead();
             comparing = !comparing;
             return true;
-        }, this::street);
+        }, () -> street() && (feed == null || feed.shaft == null));
+        host.viewButton(
+            panel,
+            206,
+            174,
+            96,
+            () -> I18n.format("gtie.cable.show") + " " + (feed.focusEast ? "B" : "A"),
+            () -> host.passage() != null && host.passage()
+                .canProject(feed),
+            () -> {
+                CampusFeed selected = feed;
+                return host.passage()
+                    .project(selected, () -> feed == selected && comparing && open());
+            },
+            () -> feed != null && feed.shaft != null);
         feedButtons(host, panel);
         for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
             host.viewButton(

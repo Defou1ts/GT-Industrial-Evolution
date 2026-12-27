@@ -397,6 +397,50 @@ public final class CampusFeedTest {
     }
 
     @Test
+    public void projectOnlyTheAgreedMasksAndNeverTheSpareLane() {
+        CampusFeed run = glass(GT).link(true);
+        Pos a = pos(90, 76, 88), b = pos(89, 76, 88);
+        int through = CampusFeed.GLASS + WEST.flag + EAST.flag;
+        int drive = GalleryRoute.DRIVE + 3;
+        run.bills = run.verifyAll(p -> p.equals(GT) ? drive : p.equals(a) ? through : 0);
+        Bill before = run.bills[0];
+        assertTrue(run.projectable());
+        assertTrue(run.switchLane());
+        assertTrue(!run.projectable());
+        assertTrue(run.switchLane());
+        Bill other = run.verifyAll(p -> p.equals(GT) ? drive : p.equals(b) ? through : 0)[0];
+        assertEquals(before.installed, other.installed);
+        assertNull(CampusProjection.confirm(before, other));
+        Bill changed = run.verifyAll(p -> p.equals(GT) ? drive : p.equals(a) ? CampusFeed.GLASS : 0)[0];
+        assertNull(CampusProjection.confirm(before, changed));
+        Bill blocked = run.verifyAll(p -> p.equals(GT) ? drive : p.equals(a) ? Cell.UNKNOWN.ordinal() : 0)[0];
+        assertNull(CampusProjection.confirm(before, blocked));
+        byte[] data = CampusProjection
+            .confirm(before, run.verifyAll(p -> p.equals(GT) ? drive : p.equals(a) ? through : 0)[0]);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        buf.writeBytes(data);
+        CampusProjection guide = CampusProjection.read(run, false, buf);
+        assertNotNull(guide);
+        assertEquals(35, guide.path.size());
+        assertEquals(34, guide.missing);
+        assertEquals(21, guide.spare.size());
+        assertEquals(GT, guide.input);
+        int at = guide.path.indexOf(a);
+        assertEquals(EAST.flag + WEST.flag, guide.mask(at));
+        assertEquals(at + 1, guide.next(at, i -> true));
+        assertEquals(-1, guide.next(0, i -> i == at));
+        assertEquals(0, guide.next(at, i -> i == 0));
+        buf.readerIndex(1);
+        assertNull(CampusProjection.read(run, false, buf));
+        for (int mask : new int[] { 0, 65, 255, NORTH.flag + 1 }) {
+            buf.readerIndex(0);
+            buf.setByte(at, mask);
+            assertNull(CampusProjection.read(run, false, buf));
+        }
+        buf.release();
+    }
+
+    @Test
     public void farCornerAndAllFourAlternativesFitOneFinalSlice() {
         Pos corner = pos(95, 81, 48);
         CampusFeed feed = glass(corner);

@@ -256,6 +256,42 @@ public final class CampusPassageTest {
     }
 
     @Test
+    public void projectionRequiresThisContainerQuoteAndTheExactSameShaft() {
+        Survey page = Survey.begin(pos(76, 81, 88), pos(76, 81, 88))
+            .sample(p -> GalleryItems.INLET, 1);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        PacketBuffer data = request(12, 0, 40, 0);
+        Request paid = CampusPassageSync.decode(data);
+        data.release();
+        CampusFeed f = paid.feed(saved, page, SiteReservations.EMPTY);
+        paid.quotes = f.verifyAll(p -> p.equals(f.service.position(f.target)) ? GalleryItems.INLET : 0);
+        for (int id : new int[] { CampusPassageSync.SHOW_A, CampusPassageSync.SHOW_B }) {
+            PacketBuffer in = request(13, 0, 40, 12);
+            Request choice = CampusPassageSync.decode(id, in);
+            assertNotNull(choice.project(paid, paid.quotes));
+            assertNull(choice.project(null, paid.quotes));
+            assertNull(choice.project(paid, null));
+            for (int offset : new int[] { 7, 15, 16, 17, 19, 20, 24 }) {
+                in.readerIndex(0);
+                int old = in.getUnsignedByte(offset);
+                in.setByte(offset, old ^ 1);
+                Request spoof = CampusPassageSync.decode(id, in);
+                if (spoof != null) assertNull(spoof.project(paid, paid.quotes));
+                in.setByte(offset, old);
+            }
+            in.release();
+            for (int invalid : new int[] { 1, 4, 5, 11, 12, 16, 31, 44, 48, 255 }) {
+                PacketBuffer bad = request(13, 0, invalid, 12);
+                assertNull(CampusPassageSync.decode(id, bad));
+                bad.release();
+            }
+            PacketBuffer first = request(13, 0, 40, 0);
+            assertNull(CampusPassageSync.decode(id, first));
+            first.release();
+        }
+    }
+
+    @Test
     public void pipePacketsBindMaterialIndexAndInputRole() {
         Survey page = Survey.begin(pos(74, 81, 88), pos(78, 81, 88))
             .sample(p -> {

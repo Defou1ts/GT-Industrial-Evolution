@@ -76,11 +76,16 @@ final class GalleryDrive {
 
     // Client render data may invalidate a projection. It cannot establish power, permissions or channels.
     static boolean visible(Object tile, int verified) {
+        int mask = visibleMask(tile);
+        return mask >= 0 && GalleryRoute.encodeGlass(mask) == verified;
+    }
+
+    static int visibleMask(Object tile) {
         PartCableGlass cable = plain(tile);
-        if (cable == null) return false;
+        if (cable == null) return -1;
         int mask = 0;
         for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) if (cable.isConnected(face)) mask |= face.flag;
-        return GalleryRoute.encodeGlass(mask) == verified;
+        return mask;
     }
 
     private static boolean accepts(TileDrive drive, AENetworkProxy proxy, ForgeDirection face) {

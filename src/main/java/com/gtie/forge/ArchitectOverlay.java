@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import java.util.function.BooleanSupplier;
+
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -40,6 +42,7 @@ public final class ArchitectOverlay {
     private static final int ADD = 0x50e5ed, DONE = 0x81d899, BLOCKED = 0xff7065, LOW = 0xffc34f;
     private volatile Runnable pending;
     private Guide active;
+    private ShaftGhost shaft;
 
     static void register() {
         MinecraftForge.EVENT_BUS.register(INSTANCE);
@@ -50,6 +53,7 @@ public final class ArchitectOverlay {
 
     static void exclude(EntityPlayer player, SiteReservations sites) {
         INSTANCE.pending = () -> {
+            if (INSTANCE.shaft != null && INSTANCE.shaft.player == player) INSTANCE.shaft = null;
             Guide guide = INSTANCE.active;
             if (guide != null && guide.player == player && sites.intersecting(guide.plan) != null)
                 INSTANCE.active = null;
@@ -83,6 +87,7 @@ public final class ArchitectOverlay {
                     route.rightTop);
                 if (checked.problem != null) return;
             }
+            INSTANCE.shaft = null;
             INSTANCE.active = new Guide(mc.thePlayer, display.page, draft, channel.title(draft), stage, checked);
             mc.thePlayer.closeScreen();
         };
@@ -102,9 +107,125 @@ public final class ArchitectOverlay {
             guide.deck = deck;
             guide.flight = flight;
             guide.facade = facade;
+            INSTANCE.shaft = null;
             INSTANCE.active = guide;
             mc.thePlayer.closeScreen();
         };
+    }
+
+    static void showShaft(SurveyUI.Display display, CampusPassageSync channel, CampusProjection plan, int start,
+        BooleanSupplier current) {
+        INSTANCE.pending = () -> {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
+                || !channel.isValid()
+                || mc.thePlayer.openContainer != channel.getSyncManager()
+                    .getContainer()
+                || !current.getAsBoolean()) return;
+            INSTANCE.active = null;
+            INSTANCE.shaft = new ShaftGhost(mc.thePlayer, plan, start);
+            mc.thePlayer.closeScreen();
+        };
+    }
+
+    // A short, local reference only. Never promote a client observation into installation credit.
+    private static final class ShaftGhost {
+
+        final EntityPlayer player;
+        final World world;
+        final CampusProjection plan;
+        final int start;
+        final Object receiver;
+        int ticks, next = -1;
+        boolean stopped;
+
+        ShaftGhost(EntityPlayer player, CampusProjection plan, int start) {
+            this.player = player;
+            this.world = player.worldObj;
+            this.plan = plan;
+            this.start = start;
+            receiver = host();
+        }
+
+        private Chunk loaded(Pos p) {
+            if (!world.blockExists(p.x, p.y, p.z)) return null;
+            Chunk chunk = world.getChunkFromChunkCoords(p.x >> 4, p.z >> 4);
+            return chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded ? null : chunk;
+        }
+
+        private Object host() {
+            Pos p = plan.input;
+            Chunk c = loaded(p);
+            return c == null ? null : c.chunkTileEntityMap.get(new ChunkPosition(p.x & 15, p.y, p.z & 15));
+        }
+
+        private boolean stable(Pos p, int mask) {
+            Chunk c = loaded(p);
+            if (c == null) return false;
+            Block b = c.getBlock(p.x & 15, p.y, p.z & 15);
+            if (mask < 0) return b == Blocks.air;
+            Object t = c.chunkTileEntityMap.get(new ChunkPosition(p.x & 15, p.y, p.z & 15));
+            if (plan.material == CampusFeed.Material.ME)
+                return cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")
+                    && GalleryDrive.visibleMask(t) == mask;
+            if (b != GregTechAPI.sBlockMachines || !(t instanceof BaseMetaPipeEntity)) return false;
+            BaseMetaPipeEntity pipe = (BaseMetaPipeEntity) t;
+            int id = plan.material == CampusFeed.Material.ITEMS ? GalleryItems.ID
+                : plan.material == CampusFeed.Material.WATER ? GalleryWater.ID : GalleryCopper.ID;
+            return !pipe.isInvalid() && pipe.getMetaTileID() == id && (pipe.getConnections() & 63) == mask;
+        }
+
+        boolean near(int i) {
+            Pos p = plan.path.get(i);
+            return player.getDistanceSq(p.x + .5, p.y + .5, p.z + .5) <= 24 * 24;
+        }
+
+        boolean keep(Minecraft mc) {
+            if (mc.thePlayer != player || mc.theWorld != world
+                || !player.isEntityAlive()
+                || player.dimension != plan.input.dimension
+                || ticks >= 1200
+                || mc.currentScreen == null && player.isSneaking() && Keyboard.isKeyDown(Keyboard.KEY_H)) return false;
+            if (ticks++ % 5 == 0 && !stopped) {
+                stopped = receiver == null || receiver != host();
+                for (int i = 0; !stopped && i < plan.path.size(); i++)
+                    stopped = !stable(plan.path.get(i), plan.mask(i));
+                for (Pos p : plan.spare) if (!stable(p, -1)) {
+                    stopped = true;
+                    break;
+                }
+                next = plan.next(start, this::near);
+            }
+            return true;
+        }
+
+        void legend(RenderGameOverlayEvent.Post event) {
+            int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
+            if (stopped) {
+                routeLine(I18n.format("gtie.plan.resurvey") + "   Shift+H", center, y, BLOCKED);
+                return;
+            }
+            int index = next < 0 ? plan.next(start, i -> true) : next;
+            Pos p = plan.path.get(index);
+            String item = I18n.format(GalleryRoute.Kind.valueOf(plan.material.name()).material);
+            routeLine(plan.name + "   " + item + " × " + plan.missing, center, y - 28, Scada.TEXT);
+            routeLine(
+                (index + 1) + "/" + plan.path.size() + "   " + p.x + " / " + p.y + " / " + p.z,
+                center,
+                y - 14,
+                next < 0 ? LOW : ADD);
+            routeLine(I18n.format("gtie.cable.unverified") + "   Shift+H", center, y, LOW);
+            if (plan.repairs > 0)
+                routeLine(I18n.format("gtie.cable.repair") + " " + plan.repairs, center, y - 42, BLOCKED);
+        }
+
+        void draw(Tessellator mesh, Pos origin) {
+            for (int i = 0; i < plan.path.size(); i++) {
+                if (plan.mask(i) >= 0 || !near(i)) continue;
+                Pos p = plan.path.get(i);
+                box(mesh, p.x - origin.x, p.y - origin.y, p.z - origin.z, ADD, true, i == next);
+            }
+        }
     }
 
     private static final class Guide {
@@ -351,6 +472,7 @@ public final class ArchitectOverlay {
             pending = null;
             start.run();
         }
+        if (shaft != null && !shaft.keep(Minecraft.getMinecraft())) shaft = null;
         if (active == null) return;
         Minecraft mc = Minecraft.getMinecraft();
         Pos c = active.plan.corner;
@@ -366,8 +488,13 @@ public final class ArchitectOverlay {
 
     @SubscribeEvent
     public void legend(RenderGameOverlayEvent.Post event) {
-        if (active == null || event.type != RenderGameOverlayEvent.ElementType.ALL
-            || Minecraft.getMinecraft().currentScreen != null) return;
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL || Minecraft.getMinecraft().currentScreen != null)
+            return;
+        if (shaft != null) {
+            shaft.legend(event);
+            return;
+        }
+        if (active == null) return;
         if (active.route != null) {
             routeLegend(event);
             return;
@@ -521,12 +648,17 @@ public final class ArchitectOverlay {
 
     @SubscribeEvent
     public void render(RenderWorldLastEvent event) {
-        if (active == null || active.stopped || active.structure != null && active.missing > 0) return;
-        if (active.route != null && active.low > 0) return;
+        if (shaft != null) {
+            if (shaft.stopped || shaft.next < 0 || Minecraft.getMinecraft().currentScreen != null) return;
+        } else {
+            if (active == null || active.stopped || active.structure != null && active.missing > 0) return;
+            if (active.route != null && active.low > 0) return;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         Entity eye = mc.renderViewEntity;
-        if (eye == null || eye.worldObj != active.world || mc.gameSettings.hideGUI) return;
-        Pos c = active.plan.corner;
+        if (eye == null || eye.worldObj != (shaft == null ? active.world : shaft.world) || mc.gameSettings.hideGUI)
+            return;
+        Pos c = shaft == null ? active.plan.corner : shaft.plan.input;
         GL11.glPushMatrix();
         GL11.glPushAttrib(
             GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT
@@ -550,6 +682,11 @@ public final class ArchitectOverlay {
             GL11.glLineWidth(2);
             Tessellator mesh = Tessellator.instance;
             mesh.startDrawing(GL11.GL_LINES);
+            if (shaft != null) {
+                shaft.draw(mesh, c);
+                mesh.draw();
+                return;
+            }
             if (active.route != null) {
                 drawRoute(mesh);
                 mesh.draw();
