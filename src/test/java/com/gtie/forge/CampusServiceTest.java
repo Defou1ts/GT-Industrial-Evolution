@@ -213,6 +213,7 @@ public final class CampusServiceTest {
             assertFalse(scene.boxes.isEmpty());
             int[] pixels = new int[GalleryRenderer.W * GalleryRenderer.H];
             view.paint(pixels, scene.x, scene.z, scene.heading);
+            assertTrue((pixels[pixels.length - 1] >> 16 & 255) < 128);
             assertTrue(
                 java.util.Arrays.stream(pixels)
                     .anyMatch(c -> (c & 0xffffff) == GalleryScene.GOLD));

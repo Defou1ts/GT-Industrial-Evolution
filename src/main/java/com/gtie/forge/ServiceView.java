@@ -306,7 +306,7 @@ final class ServiceView {
         }
         String title = focus ? face()
             : p == null || r.index == r.cover ? label("hatch") : label("step") + " " + (r.index + 1);
-        Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
+        if (scene == null) Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
         int color = r.issue != null ? Scada.BLOCKED : r.tentative() ? Scada.WARN : Scada.GOOD;
         String status = r.issue != null ? r.issue : r.tentative() ? "serviceSketch" : "seenGap";
         Scada.text(Scada.fit(label(status), 192), 2, scene == null ? 116 : 129, color);
@@ -321,11 +321,8 @@ final class ServiceView {
         String name = service.layout.floors.get(0).name;
         center(name, 4, Scada.TEXT);
         center(r.entry.name() + "  " + (p == null ? 0 : r.index + 1) + "/" + r.path.size(), 160, Scada.INCOMING);
-        Scada.text(
-            Scada.fit(label("unseen") + " " + r.missing + "/" + r.path.size(), 111),
-            2,
-            160,
-            r.missing > 0 ? Scada.WARN : Scada.TEXT);
-        Scada.text(Scada.fit(label("preview"), 76), 118, 160, Scada.MUTED);
+        String count = " " + r.missing + "/" + r.path.size();
+        String unseen = Scada.fit(label("unseen"), 92 - Scada.width(count)) + count;
+        Scada.text(unseen, 104, scene == null ? 160 : 3, r.missing > 0 ? Scada.WARN : Scada.TEXT);
     }
 }

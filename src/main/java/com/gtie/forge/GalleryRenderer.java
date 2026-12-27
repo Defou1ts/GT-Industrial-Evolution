@@ -85,7 +85,7 @@ final class GalleryRenderer {
         Arrays.fill(depth, Float.POSITIVE_INFINITY);
         for (int row = 0; row < H; row++) {
             int sky = row < horizon ? mix(0x528ab3, 0xc4e5ec, row * 254 / horizon)
-                : mix(0x70939c, 0x385566, (row - horizon) * 255 / horizon);
+                : mix(0x70939c, 0x385566, (row - horizon) * 255 / (H - horizon));
             Arrays.fill(buffer, row * W, (row + 1) * W, 0xff000000 | sky);
         }
         for (Box b : boxes) {

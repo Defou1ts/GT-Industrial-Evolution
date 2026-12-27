@@ -90,6 +90,19 @@ final class ServiceScene {
                 box(DARK, h.x + .5 + .67 * i, h.z + .87, .33, .26, .06, .08);
             }
         }
+        // Service platform at the lower landing. Leave both ends open for the two-wide approach.
+        for (int i = h.x - 2; i < h.x + 4; i++) {
+            if (Math.abs(i - x) > RANGE || Math.abs(h.z - z) > RANGE) continue;
+            Part edge = new Part(CampusLayout.Kind.WALK, 4, 0, 0, i, h.z - 1, 1, 4, service.floor + 1, 2);
+            if (service.layout.protectedArea(edge) || service.layout.review(edge).solid > 0) continue;
+            box(DARK, i, h.z - 1, 1, 4, -.55, -.12);
+            box(0x597282, i + .025, h.z - .98, .95, 3.96, -.12, -.05);
+            for (int lane = 0; lane < 2; lane++) {
+                double side = h.z - .80 + lane * 3.5;
+                box(STEEL, i, side, 1, .1, -.05, .12);
+                box(CYAN, i + .08, side, .84, .1, .12, .15);
+            }
+        }
         // The south edge of the atrium is outside the maintenance path.
         if (z >= 84 && z <= 83 + RANGE) {
             int height = service.layout.floors.get(0).height;
