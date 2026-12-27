@@ -213,6 +213,16 @@ final class CampusSync extends SyncHandler<CampusSync> {
         return true;
     }
 
+    long ticket() {
+        return ticket;
+    }
+
+    CampusPlan deckPlan(long token) {
+        return served && ticket == token && check == null && pending.get() == null && plan != null && plan.revision > 0
+            ? plan
+            : null;
+    }
+
     CampusPlan plan() {
         return state == REFUSED ? null : plan;
     }

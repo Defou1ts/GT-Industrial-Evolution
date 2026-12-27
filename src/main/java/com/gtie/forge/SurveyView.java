@@ -63,7 +63,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         project();
     }
 
-    static void populate(ModularPanel panel, Survey page, PlatformSync sync, CapacitySync process, CampusSync map) {
+    static void populate(ModularPanel panel, Survey page, PlatformSync sync, CapacitySync process, CampusSync map,
+        CampusDeckSync deck) {
         panel.background(new Rectangle().color(Scada.CANVAS));
         panel.child(ButtonWidget.panelCloseButton());
         if (page == null) {
@@ -73,7 +74,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         SurveyView view = new SurveyView(page);
         view.sync = sync;
         view.capacity = new CapacityView(process, view.machines);
-        view.campus = new CampusView(page, map, sync, view.capacity);
+        view.campus = new CampusView(page, map, sync, view.capacity, deck, () -> !view.planning);
         panel.child(
             Scada.button(() -> I18n.format("gtie.campus.open"), () -> true, () -> false, view::showMap)
                 .pos(7, 2)

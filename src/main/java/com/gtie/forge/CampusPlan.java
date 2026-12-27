@@ -238,12 +238,15 @@ final class CampusPlan {
         return saved != null && saved.revision > 0 ? saved : null;
     }
 
-    boolean store(NBTTagCompound data, CampusPlan next) {
+    boolean current(NBTTagCompound data) {
         CampusPlan actual = read(data, revision == 0 ? this : null);
-        if (actual == null || !actual.name.equals(name)
-            || !Arrays.equals(actual.encode(), encode())
-            || !Arrays.equals(actual.floors.encode(), floors.encode())
-            || next == null
+        return actual != null && actual.name.equals(name)
+            && Arrays.equals(actual.encode(), encode())
+            && Arrays.equals(actual.floors.encode(), floors.encode());
+    }
+
+    boolean store(NBTTagCompound data, CampusPlan next) {
+        if (!current(data) || next == null
             || next.floors.size() < floors.size()
             || next.dimension != dimension
             || next.west != west

@@ -353,9 +353,8 @@ final class CampusLayout {
             if (floors.copy >= 0) add(post(floors, true));
         }
         for (int side : new int[] { 0, 1 }) {
-            int edge = side == 0 ? 57 : 84;
-            add(Kind.WALK, 0, 57, edge, 30, 3, 1);
-            add(Kind.WALK, 0, edge, 60, 3, 24, 1);
+            add((side == 0 ? CampusDeck.Edge.NORTH : CampusDeck.Edge.SOUTH).band(level, floor.y));
+            add((side == 0 ? CampusDeck.Edge.WEST : CampusDeck.Edge.EAST).band(level, floor.y));
             int start = side == 0 ? 48 : 87;
             add(Kind.WAY, 0, 70, start, 5, 9, 1);
             add(Kind.WAY, 0, start, 70, 9, 5, 1);

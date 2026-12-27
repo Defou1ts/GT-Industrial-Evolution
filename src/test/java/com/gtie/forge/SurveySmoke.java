@@ -1,11 +1,13 @@
 package com.gtie.forge;
 
+import net.minecraft.init.Blocks;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.cleanroommc.modularui.factory.GuiData;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusDeck.Issue;
 import com.gtie.forge.Survey.Cell;
 
 import gregtech.api.metatileentity.BaseMetaTileEntity;
@@ -178,6 +180,7 @@ final class SurveySmoke {
                 && Survey.surface(net.minecraft.init.Blocks.leaves, 5) == Cell.BLOCK,
             "permanent oak only");
         System.out.println("GTIE PASS: AR-17 persistent oak, no natural foliage credit");
+        atrium(world, first, other);
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out
             .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");
@@ -229,6 +232,62 @@ final class SurveySmoke {
                 && !host.isAllowedToWork(),
             "reopen");
         System.out.println("GTIE PASS: A2 personal draft, revoked, stale, changed floor, cold MK I unchanged");
+    }
+
+    // Disposable fixture in the already loaded assembler chunk. Only the fixture supplies or changes blocks.
+    private static void atrium(WorldServer world, Pos host, ToolSmoke.Tester visitor) {
+        ToolSmoke.Tester player = new ToolSmoke.Tester(world, "Deck");
+        int x = (host.x & ~15) + 6, z = (host.z & ~15) + 5, y = 243;
+        player.setPosition(x + .5, y, z + .5);
+        for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) {
+            require(
+                world.blockExists(x + i, y, z + j) && world.isAirBlock(x + i, y - 1, z + j)
+                    && world.setBlock(x + i, y - 1, z + j, Blocks.stone),
+                "support fixture");
+        }
+        require(world.isAirBlock(x, y, z) && world.setBlock(x, y, z, Blocks.cobblestone), "installed fixture");
+        SurveyUI.Selection source = new SurveyUI.Selection(player);
+        source.first = new Pos(host.dimension, x - 1, y - 1, z - 1);
+        source.last = new Pos(host.dimension, x + 4, y + 2, z + 2);
+        Survey page = Survey.begin(source.first, source.last)
+            .sample(p -> Survey.sample(player, p), 96);
+        SurveyUI.Display display = new SurveyUI.Display(player, page, source);
+        CampusPlan initial = CampusPlan.start(new Pos(host.dimension, x, y, z - 16));
+        CampusPlan plan = initial.attach(page, "Mill", CampusFloors.EMPTY.edit(0, "Shop", y, 4));
+        require(initial.store(player.getEntityData(), plan), "store floor");
+        CampusDeck section = CampusDeck.fit(plan, page, 0, null, PlatformDraft.Finish.COBBLE);
+        SiteReservations sites = SiteReservations.EMPTY;
+        CampusDeck.Result bill = CampusDeckSync.verify(player, display, plan, sites, section);
+        require(bill.issue == Issue.CLEAR && bill.installed == 1 && section.length == 4, "deck quote");
+        require(CampusDeckSync.verify(visitor, display, plan, sites, section).issue == Issue.RESCAN, "visitor");
+        player.capabilities.allowEdit = false;
+        require(CampusDeckSync.verify(player, display, plan, sites, section).issue == Issue.RESCAN, "rights");
+        player.capabilities.allowEdit = true;
+        PlatformDraft strip = section.draft(plan, page);
+        require(sites.update(player.getEntityData(), strip, false), "new reservation");
+        SiteReservations reserved = SiteReservations.read(player.getEntityData());
+        require(
+            CampusDeckSync.verify(player, display, plan, sites, section).issue == Issue.RESCAN
+                && CampusDeckSync.verify(player, display, plan, reserved, section).issue == Issue.LOCK,
+            "lock");
+        require(reserved.update(player.getEntityData(), strip, true), "release test reservation");
+        require(
+            world.isAirBlock(x + 3, y + 2, z + 1) && world.setBlock(x + 3, y + 2, z + 1, Blocks.glass),
+            "new obstruction fixture");
+        require(CampusDeckSync.verify(player, display, plan, sites, section).issue == Issue.RESCAN, "stale deck");
+        Survey fresh = Survey.begin(source.first, source.last)
+            .sample(p -> Survey.sample(player, p), 96);
+        SurveyUI.Display reopened = new SurveyUI.Display(player, fresh, source);
+        require(CampusDeckSync.verify(player, reopened, plan, sites, section).issue == Issue.HEIGHT, "low deck");
+        require(
+            plan.store(player.getEntityData(), plan.attach(fresh, plan.name))
+                && CampusDeckSync.verify(player, reopened, plan, sites, section).issue == Issue.RESCAN,
+            "revision");
+        require(
+            world.getBlock(x, y, z) == Blocks.cobblestone && world.getBlock(x + 3, y + 2, z + 1) == Blocks.glass
+                && world.isAirBlock(x + 3, y, z + 1),
+            "manual build only");
+        System.out.println("GTIE PASS: AX-09 atrium 1/8, visitor, rights, reservation, changed clearance, revision");
     }
 
     private static void require(boolean condition, String reason) {

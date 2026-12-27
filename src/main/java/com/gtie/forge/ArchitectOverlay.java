@@ -88,6 +88,23 @@ public final class ArchitectOverlay {
         };
     }
 
+    static void showDeck(SurveyUI.Display display, CampusDeckSync channel, int serial, PlatformDraft strip,
+        CampusDeck deck, String title) {
+        INSTANCE.pending = () -> {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
+                || !channel.isValid()
+                || !channel.current(serial)
+                || mc.thePlayer.openContainer != channel.getSyncManager()
+                    .getContainer())
+                return;
+            Guide guide = new Guide(mc.thePlayer, display.page, strip, title, -1, null);
+            guide.deck = deck;
+            INSTANCE.active = guide;
+            mc.thePlayer.closeScreen();
+        };
+    }
+
     private static final class Guide {
 
         final EntityPlayer player;
@@ -101,6 +118,8 @@ public final class ArchitectOverlay {
         final int[][] tint;
         int[][][] structure;
         final GalleryCopper.Observation copper;
+        CampusDeck deck;
+        boolean stopped;
         Cell next;
         int nx, ny, nz;
         int ticks, add, done, blocked, low, missing;
@@ -134,6 +153,7 @@ public final class ArchitectOverlay {
         }
 
         void refresh() {
+            if (stopped) return;
             add = done = blocked = low = missing = 0;
             if (plan.bay != null) {
                 refreshBay();
@@ -143,13 +163,19 @@ public final class ArchitectOverlay {
                 for (int j = 0; j < plan.depth; j++) {
                     int color = known[i][j] ? inspect(plan.corner.x + i, plan.corner.y, plan.corner.z + j) : 0;
                     tint[i][j] = color;
-                    if (color == ADD) add++;
-                    else if (color == DONE) done++;
+                    if (color == ADD) {
+                        if (deck != null && (add == 0 || deck.index(i, j) < deck.index(nx, nz))) {
+                            nx = i;
+                            nz = j;
+                        }
+                        add++;
+                    } else if (color == DONE) done++;
                     else if (color == BLOCKED) blocked++;
                     else if (color == LOW) low++;
                     else missing++;
                 }
             }
+            stopped = deck != null && missing + low + blocked > 0;
         }
 
         // A bay is only projected after the server has checked every cell and its service margin.
@@ -283,6 +309,9 @@ public final class ArchitectOverlay {
             if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return 0;
             x &= 15;
             z &= 15;
+            if (deck != null && !CampusDeck
+                .support(Survey.surface(chunk.getBlock(x, y - 1, z), chunk.getBlockMetadata(x, y - 1, z))))
+                return BLOCKED;
             Block floor = chunk.getBlock(x, y, z);
             if (floor != Blocks.air && Survey.surface(floor, chunk.getBlockMetadata(x, y, z)) != plan.finish.cell)
                 return BLOCKED;
@@ -330,6 +359,20 @@ public final class ArchitectOverlay {
         int left = (event.resolution.getScaledWidth() - Scada.width(finish)) / 2;
         Gui.drawRect(left - 4, y - 16, left + Scada.width(finish) + 4, y - 3, 0xd50b1c22);
         Scada.text(finish, left, y - 14, Scada.ACTION);
+        if (active.deck != null) {
+            int center = event.resolution.getScaledWidth() / 2;
+            Pos c = active.plan.corner;
+            CampusDeck deck = active.deck;
+            String target = active.stopped ? I18n.format("gtie.deck.retry")
+                : active.add == 0 ? I18n.format("gtie.deck.complete")
+                    : CampusPlan.label(deck.sector(deck.index(active.nx, active.nz) / 2)) + "   "
+                        + (c.x + active.nx)
+                        + " / "
+                        + c.y
+                        + " / "
+                        + (c.z + active.nz);
+            routeLine(Scada.fit(active.title, 76) + "   " + target, center, y - 27, active.stopped ? BLOCKED : ADD);
+        }
         if (active.structure != null && active.next != null && active.missing + active.low + active.blocked == 0) {
             String section = active.section(active.nx / 3 + 1);
             int start = (event.resolution.getScaledWidth() - Scada.width(section)) / 2;
@@ -391,7 +434,7 @@ public final class ArchitectOverlay {
 
     @SubscribeEvent
     public void render(RenderWorldLastEvent event) {
-        if (active == null || active.structure != null && active.missing > 0) return;
+        if (active == null || active.stopped || active.structure != null && active.missing > 0) return;
         if (active.route != null && active.low > 0) return;
         Minecraft mc = Minecraft.getMinecraft();
         Entity eye = mc.renderViewEntity;
@@ -429,7 +472,15 @@ public final class ArchitectOverlay {
                 if (active.stage >= 0 && x / 3 != active.stage) continue;
                 for (int z = 0; z < active.plan.depth; z++) {
                     if (active.structure == null) {
-                        box(mesh, x, 0, z, active.tint[x][z], false, false);
+                        if (active.deck != null && active.tint[x][z] != ADD) continue;
+                        box(
+                            mesh,
+                            x,
+                            0,
+                            z,
+                            active.tint[x][z],
+                            false,
+                            active.deck != null && x == active.nx && z == active.nz);
                     } else for (int y = 0; y < 4; y++) {
                         boolean highlight = active.next != null && x == active.nx && y == active.ny && z == active.nz;
                         if (mc.thePlayer.isSneaking() && active.next != null

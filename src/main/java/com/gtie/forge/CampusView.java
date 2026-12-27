@@ -1,5 +1,7 @@
 package com.gtie.forge;
 
+import java.util.function.BooleanSupplier;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
@@ -30,6 +32,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private final CampusSync sync;
     private final CampusFloorView floors;
     private final CampusModelView model;
+    private final CampusDeckView deck;
     private final PlatformSync platform;
     final CapacityView capacity;
     private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
@@ -40,12 +43,14 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private final Mark[] detail = new Mark[256];
     private boolean open, zoom;
 
-    CampusView(Survey page, CampusSync sync, PlatformSync platform, CapacityView capacity) {
+    CampusView(Survey page, CampusSync sync, PlatformSync platform, CapacityView capacity, CampusDeckSync guide,
+        BooleanSupplier canLeave) {
         this.capacity = capacity;
         this.page = page;
         this.sync = sync;
         this.platform = platform;
         this.floors = new CampusFloorView(sync, elevation -> level(elevation - y));
+        this.deck = new CampusDeckView(page, sync, guide, canLeave);
         this.model = new CampusModelView(this, page, platform, sync, floors);
     }
 
@@ -102,7 +107,15 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean map() {
-        return visible() && !floors.open() && !model.open();
+        return visible() && !floors.open() && !model.open() && !deck.open();
+    }
+
+    private boolean hasDeck() {
+        return map() && sync.ready()
+            && sync.plan().revision > 0
+            && !floors.changed()
+            && floors.levels()
+                .size() > 0;
     }
 
     private String saveLabel() {
@@ -131,11 +144,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .size(65, 16)
                 .setEnabledIf(
                     w -> visible() && !model.open()
+                        && !deck.open()
                         && sync.plan() != null
                         && !sync.checking()
                         && (sync.ready() || floors.levels()
                             .size() > 0)));
-        panel.child(Scada.button(() -> label("back"), () -> true, () -> false, () -> {
+        panel.child(Scada.button(() -> label("back"), () -> !deck.waiting(), () -> false, () -> {
+            deck.close();
             if (floors.open()) floors.show(y);
             model.close();
             open = false;
@@ -175,6 +190,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .pos(187, 194)
                 .size(114, 18)
                 .setEnabledIf(w -> map() && sync.plan() != null));
+        panel.child(
+            Scada.button(() -> I18n.format("gtie.deck.open"), () -> true, () -> false, () -> deck.show(y))
+                .pos(187, 173)
+                .size(114, 18)
+                .setEnabledIf(w -> hasDeck()));
+        deck.attach(panel);
         floors.attach(panel);
         model.attach(panel);
     }
@@ -298,6 +319,10 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             return;
         }
         if (model.open()) return;
+        if (deck.open()) {
+            deck.draw();
+            return;
+        }
         if (floors.open()) {
             floors.draw();
             return;
@@ -333,6 +358,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             99,
             256 - slice.current[selected] - slice.old[selected] - slice.restricted[selected] - slice.unknown[selected]);
         center("Y " + y, 244, 138, Scada.TEXT);
-        if (plan.revision != 0 || !sync.ready()) center(Scada.fit(project(), 112), 244, 159, Scada.TEXT);
+        if (!hasDeck() && (plan.revision != 0 || !sync.ready()))
+            center(Scada.fit(project(), 112), 244, 159, Scada.TEXT);
     }
 }

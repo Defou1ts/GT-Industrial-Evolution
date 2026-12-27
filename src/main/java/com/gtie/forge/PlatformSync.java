@@ -250,6 +250,10 @@ final class PlatformSync extends SyncHandler<PlatformSync> {
         return state == GRADED && draft == compared;
     }
 
+    SiteReservations checkedSites(EntityPlayer player) {
+        return sites != null && sites.current(player.getEntityData()) ? sites : null;
+    }
+
     @SideOnly(Side.CLIENT)
     SiteReservations sites() {
         return sites == null ? SiteReservations.EMPTY : sites;
