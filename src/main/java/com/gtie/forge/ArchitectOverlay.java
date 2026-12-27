@@ -140,7 +140,7 @@ public final class ArchitectOverlay {
         final CampusProjection plan;
         final int start;
         final Object receiver, source;
-        int ticks, next = -1;
+        int ticks, next = -1, joint = -1;
         Phase phase = Phase.ALL;
         boolean held;
         boolean stopped;
@@ -150,6 +150,7 @@ public final class ArchitectOverlay {
             this.world = player.worldObj;
             this.plan = plan;
             this.start = start;
+            if (plan.missing == 0) joint = 0;
             receiver = host(plan.input);
             source = plan.supply == null ? null : host(plan.supply.output);
         }
@@ -190,7 +191,10 @@ public final class ArchitectOverlay {
         }
 
         boolean near(int i) {
-            Pos p = plan.path.get(i);
+            return near(plan.path.get(i));
+        }
+
+        private boolean near(Pos p) {
             return player.getDistanceSq(p.x + .5, p.y + .5, p.z + .5) <= 24 * 24;
         }
 
@@ -203,7 +207,13 @@ public final class ArchitectOverlay {
             boolean h = Keyboard.isKeyDown(Keyboard.KEY_H);
             boolean cycle = !stopped && !held && h && mc.currentScreen == null && GuiScreen.isCtrlKeyDown();
             held = h;
-            if (cycle) phase = plan.advance(phase);
+            if (cycle) {
+                if (joint >= 0) joint = plan.nextJoint(joint);
+                else {
+                    phase = plan.advance(phase);
+                    if (phase == Phase.ALL) joint = plan.nextJoint(-1);
+                }
+            }
             // Filtering never narrows the safety check or extends the projection lifetime.
             if ((ticks++ % 5 == 0 || cycle) && !stopped) {
                 stopped = receiver == null || receiver != host(plan.input) || sourceChanged();
@@ -224,6 +234,17 @@ public final class ArchitectOverlay {
                 routeLine(I18n.format("gtie.plan.resurvey") + "   Shift+H", center, y, BLOCKED);
                 return;
             }
+            if (joint >= 0) {
+                routeLine(
+                    plan.name + "   " + I18n.format("gtie.model.mvRepairs") + " " + (joint + 1) + "/" + plan.repairs,
+                    center,
+                    y - 28,
+                    BLOCKED);
+                routeLine(point(plan.endpoint(joint, false)), center, y - 14, Scada.TEXT);
+                routeLine(point(plan.endpoint(joint, true)), center, y, Scada.INCOMING);
+                routeLine("Ctrl+H   " + I18n.format("gtie.cable.unverified") + "   Shift+H", center, y + 14, LOW);
+                return;
+            }
             int index = next < 0 ? plan.next(start, phase, i -> true) : next;
             Pos p = plan.path.get(index);
             String item = I18n.format(GalleryRoute.Kind.valueOf(plan.material.name()).material);
@@ -236,10 +257,23 @@ public final class ArchitectOverlay {
                 next < 0 ? LOW : ADD);
             routeLine(I18n.format("gtie.cable.unverified") + "   Shift+H", center, y, LOW);
             if (plan.repairs > 0)
-                routeLine(I18n.format("gtie.cable.repair") + " " + plan.repairs, center, y - 42, BLOCKED);
+                routeLine(I18n.format("gtie.model.mvRepairs") + " " + plan.repairs, center, y - 42, BLOCKED);
+        }
+
+        private static String point(Pos p) {
+            return p.x + " / " + p.y + " / " + p.z;
+        }
+
+        private void mark(Tessellator mesh, Pos origin, Pos p, int color) {
+            if (near(p)) box(mesh, p.x - origin.x, p.y - origin.y, p.z - origin.z, color, true, false);
         }
 
         void draw(Tessellator mesh, Pos origin) {
+            if (joint >= 0) {
+                mark(mesh, origin, plan.endpoint(joint, false), Scada.TEXT);
+                mark(mesh, origin, plan.endpoint(joint, true), Scada.INCOMING);
+                return;
+            }
             for (int i = 0; i < plan.path.size(); i++) {
                 if (!plan.gap(i, phase) || !near(i)) continue;
                 Pos p = plan.path.get(i);

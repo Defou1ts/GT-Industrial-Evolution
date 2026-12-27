@@ -85,6 +85,10 @@ final class CampusFeed {
             this.repairs = repairs;
         }
 
+        boolean needsGuide(int length) {
+            return state == State.CLEAR && (installed < length || repairs > 0);
+        }
+
         void write(PacketBuffer out) {
             out.writeByte(state.ordinal());
             out.writeByte(index);
@@ -298,7 +302,7 @@ final class CampusFeed {
         Bill[] pair = bills;
         if (shaft == null || exhausted() || reserve || pair == null || pair.length != 2) return false;
         Bill bill = pair[focusEast ? 1 : 0];
-        return bill.state == State.CLEAR && bill.installed < selected().cells.size();
+        return bill.needsGuide(selected().cells.size());
     }
 
     boolean spareLane() {
@@ -411,9 +415,14 @@ final class CampusFeed {
 
         // One branch at a time. A side connection may already serve another machine. Do not count it as spare.
         Bill review(ToIntFunction<Pos> sample) {
+            return review(sample, new ArrayList<>());
+        }
+
+        // Joint i sits just before cell i. Zero and size are the two machine contacts.
+        Bill review(ToIntFunction<Pos> sample, List<Integer> joints) {
             CampusPlan plan = service.layout.plan;
             byte[] pieces = shaft == null ? null : new byte[cells.size()];
-            int installed = 0, repairs = 0, previous = -1;
+            int installed = 0, previous = -1;
             for (int i = 0; i < cells.size() + spare.size(); i++) {
                 Pos p = point(i);
                 Part cell = new Part(Kind.UTILITY, 4, 0, 0, p.x - plan.west, p.z - plan.north, 1, 1, p.y, 1);
@@ -439,15 +448,15 @@ final class CampusFeed {
                 }
                 int back = bit(i, i - 1), forward = bit(i, i + 1);
                 if ((mask & ~(back | forward)) != 0) return new Bill(State.BRANCH, i, 0, 0);
-                if (i == 0 && supply != null && (mask & back) == 0) repairs++;
-                if (previous >= 0 && ((previous & bit(i - 1, i)) == 0 || (mask & back) == 0)) repairs++;
-                if (i == cells.size() - 1 && (mask & forward) == 0) repairs++;
-                if (material.pipe() && repairs != 0) return new Bill(State.DISCONNECTED, i, 0, 0);
+                if (i == 0 && supply != null && (mask & back) == 0) joints.add(i);
+                if (previous >= 0 && ((previous & bit(i - 1, i)) == 0 || (mask & back) == 0)) joints.add(i);
+                if (i == cells.size() - 1 && (mask & forward) == 0) joints.add(i + 1);
+                if (material.pipe() && !joints.isEmpty()) return new Bill(State.DISCONNECTED, i, 0, 0);
                 if (pieces != null) pieces[i] = (byte) (1 + mask);
                 previous = mask;
                 installed++;
             }
-            return new Bill(State.CLEAR, -1, installed, repairs, pieces);
+            return new Bill(State.CLEAR, -1, installed, joints.size(), pieces);
         }
 
         Bill read(PacketBuffer in) {

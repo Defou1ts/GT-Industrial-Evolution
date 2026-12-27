@@ -130,6 +130,57 @@ public final class CampusSupplyTest {
     }
 
     @Test
+    public void allCopperInPlaceCanStillNeedBothEndsAndEverySeamChecked() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        Set<Pos> laid = new HashSet<>(run.west.cells);
+        run.bills = run.verifyAll(p -> laid.contains(p) ? GalleryCopper.BASE : sample(p));
+        Bill before = run.bills[0];
+        assertEquals(62, before.installed);
+        assertEquals(63, before.repairs);
+        assertTrue(run.projectable());
+        Bill after = run.verifyAll(p -> laid.contains(p) ? GalleryCopper.BASE : sample(p))[0];
+        PacketBuffer data = new PacketBuffer(Unpooled.wrappedBuffer(CampusProjection.confirm(before, after)));
+        CampusProjection guide = CampusProjection.read(run, false, data);
+        data.release();
+        assertNotNull(guide);
+        assertEquals(0, guide.missing);
+        assertEquals(BUFFER, guide.endpoint(0, false));
+        for (int i = 0; i < 62; i++) {
+            assertEquals(guide.path.get(i), guide.endpoint(i, true));
+            assertEquals(guide.path.get(i), guide.endpoint(i + 1, false));
+            assertEquals(i + 1, guide.nextJoint(i));
+        }
+        assertEquals(INPUT, guide.endpoint(62, true));
+        assertEquals(0, guide.nextJoint(62));
+        // Lost permission on either side of the first contact must suppress the guide.
+        assertNull(run.verifyAll(p -> p.equals(BUFFER) ? Cell.PRIVATE.ordinal() : sample(p)));
+        assertNull(
+            CampusProjection
+                .confirm(before, run.verifyAll(p -> p.equals(run.here()) ? Cell.PRIVATE.ordinal() : sample(p))[0]));
+    }
+
+    @Test
+    public void jointBetweenInstalledPiecesIsOneStopAndAirIsNeverARepair() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        Pos first = run.here(), second = run.west.cells.get(1);
+        run.bills = run.verifyAll(
+            p -> p.equals(first) ? GalleryCopper.BASE + DOWN.flag
+                : p.equals(second) ? GalleryCopper.BASE + EAST.flag : sample(p));
+        Bill quote = run.bills[0];
+        PacketBuffer data = new PacketBuffer(Unpooled.wrappedBuffer(quote.pieces));
+        CampusProjection guide = CampusProjection.read(run, false, data);
+        data.release();
+        assertNotNull(guide);
+        assertEquals(60, guide.missing);
+        assertEquals(1, guide.repairs);
+        assertEquals(first, guide.endpoint(0, false));
+        assertEquals(second, guide.endpoint(0, true));
+        assertEquals(0, guide.nextJoint(-1));
+        assertEquals(-1, guide.nextJoint(0));
+        assertEquals(25, guide.missing(Phase.SUPPLY));
+    }
+
+    @Test
     public void ceilingOutputUsesOppositeFaceAndLossIncludesExistingCopper() {
         Pos high = pos(76, 84, 83);
         assertNull(route(BUFFER, GalleryRoute.FEED, 4).connect(0, false));

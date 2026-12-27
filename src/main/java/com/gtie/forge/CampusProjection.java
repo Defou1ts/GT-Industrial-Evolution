@@ -41,14 +41,14 @@ final class CampusProjection {
     final String name;
     final int missing, repairs;
     private final byte[] pieces;
+    private final List<Integer> joints;
 
     // Encoded as 0 for verified air, 1..64 for a compatible segment and its connection mask.
     static byte[] confirm(Bill before, Bill after) {
         if (before == null || after == null
-            || before.state != State.CLEAR
             || after.state != State.CLEAR
             || before.pieces == null
-            || before.installed >= before.pieces.length
+            || !before.needsGuide(before.pieces.length)
             || !Arrays.equals(before.pieces, after.pieces)) return null;
         return after.pieces;
     }
@@ -59,22 +59,24 @@ final class CampusProjection {
         Branch branch = second ? feed.east : feed.west;
         Bill bill = pair[second ? 1 : 0];
         int size = branch.cells.size();
-        if (bill.state != State.CLEAR || bill.installed >= size || in.readableBytes() != size) return null;
+        if (!bill.needsGuide(size) || in.readableBytes() != size) return null;
         byte[] pieces = new byte[size];
         in.readBytes(pieces);
         for (byte item : pieces) if (item < 0 || item > 64) return null;
         // Validate masks, direction, joints and both counts against the reviewed branch.
         int[] cursor = { 0 };
+        List<Integer> joints = new ArrayList<>();
         Bill decoded = branch.review(p -> {
             int piece = cursor[0] < size ? pieces[cursor[0]++] : 0;
             return piece == 0 ? 0 : feed.material.base + piece - 1;
-        });
+        }, joints);
         if (decoded.state != State.CLEAR || decoded.installed != bill.installed || decoded.repairs != bill.repairs)
             return null;
-        return new CampusProjection(feed, second, branch, bill, pieces);
+        return new CampusProjection(feed, second, branch, bill, pieces, joints);
     }
 
-    private CampusProjection(CampusFeed feed, boolean second, Branch branch, Bill bill, byte[] pieces) {
+    private CampusProjection(CampusFeed feed, boolean second, Branch branch, Bill bill, byte[] pieces,
+        List<Integer> joints) {
         path = new ArrayList<>(branch.cells);
         spare = new ArrayList<>(branch.spare);
         input = feed.service.position(feed.target);
@@ -82,7 +84,8 @@ final class CampusProjection {
         material = feed.material;
         name = (feed.shaft.east ? "F6" : "D6") + (second ? " B" : " A");
         missing = path.size() - bill.installed;
-        repairs = bill.repairs;
+        this.joints = joints;
+        repairs = joints.size();
         this.pieces = pieces;
         sections = new Phase[path.size()];
         Pos top = path.get(branch.riserStart);
@@ -98,6 +101,18 @@ final class CampusProjection {
             sections[i] = phase;
             if (pieces[i] == 0) needed[phase.ordinal()]++;
         }
+    }
+
+    // A complete run with open contacts has no missing-piece view to return to.
+    int nextJoint(int current) {
+        if (current + 1 < repairs) return current + 1;
+        return missing == 0 ? 0 : -1;
+    }
+
+    Pos endpoint(int joint, boolean downstream) {
+        int index = joints.get(joint) - (downstream ? 0 : 1);
+        if (index < 0) return supply.output;
+        return index == path.size() ? input : path.get(index);
     }
 
     int missing(Phase phase) {
