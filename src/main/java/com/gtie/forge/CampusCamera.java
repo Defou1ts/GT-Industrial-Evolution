@@ -96,7 +96,7 @@ final class CampusCamera {
         if (mx < 0 || my < 0 || mx >= WIDTH || my >= HEIGHT) return null;
         for (int i = visible.size() - 1; i >= 0; i--) {
             Box box = visible.get(i);
-            if (box.contains(mx - panX, my - panY)) return box.part;
+            if (box.part.kind != Kind.CANOPY && box.contains(mx - panX, my - panY)) return box.part;
         }
         return null;
     }
@@ -179,6 +179,10 @@ final class CampusCamera {
             for (Part p : layout.parts) if (p.level == slot && (!focus || p == selected)) add(p, dy);
             visible.subList(first, visible.size())
                 .sort(Comparator.comparingDouble(b -> b.depth));
+            if (!focus && mode == Mode.STACK && slot == layout.order[layout.order.length - 1]) {
+                Floor roof = layout.floors.get(slot);
+                for (Part beam : new CampusCanopy(layout, slot, roof.height).beams) add(beam, dy + beam.y - roof.y);
+            }
             if (slot == level) for (Part marker : markers) add(marker, dy);
             gap += 10;
         }

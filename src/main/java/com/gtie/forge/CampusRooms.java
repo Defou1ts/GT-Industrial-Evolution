@@ -409,6 +409,18 @@ final class CampusRooms {
     static Bay layout(CampusFloors levels, int id) {
         Bay saved = levels.rooms.find(id);
         if (saved != null) return saved;
+        Bay generated = generate(levels, id);
+        int palette = levels.palette(generated.district);
+        if (palette == 0 || levels.get(generated.level).y < levels.get(0).y) return generated;
+        Room[] result = new Room[generated.size()];
+        for (int i = 0; i < result.length; i++) {
+            Room room = generated.room(i);
+            result[i] = room.decorate((room.finish & 48) | palette | (palette << 2));
+        }
+        return new Bay(id, generated.alternate, generated.template, result);
+    }
+
+    private static Bay generate(CampusFloors levels, int id) {
         int level = id / 36, district = id / 4 % 9, q = id % 4;
         boolean alternate = (levels.wings & CampusFloors.bit(district)) != 0;
         CampusStyle style = levels.style(district);

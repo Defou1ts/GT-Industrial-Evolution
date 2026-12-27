@@ -72,7 +72,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     String title() {
-        if (styles.open()) return I18n.format("gtie.district.title");
+        if (styles.open()) return I18n.format(styles.campus() ? "gtie.district.campus" : "gtie.district.title");
         if (gallery.walk != null) return gallery.title();
         if (avenue != null) return label(avenue.stairs == null ? "street" : "stairs");
         return Scada.fit(label("title") + " " + camera.layout.rooms + " " + label("rooms"), 78);
@@ -122,8 +122,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private boolean changed() {
         return floors.levels()
             .size() != camera.layout.floors.size()
-            || floors.levels()
-                .changedWings(camera.layout.floors) != 0
+            || !floors.levels()
+                .sameDesign(camera.layout.floors)
             || !floors.levels()
                 .samePost(camera.layout.floors)
             || floors.levels().rooms != camera.layout.floors.rooms;
@@ -955,7 +955,36 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             },
             () -> !arranging && !editing && editable());
         styles.attach(panel, sync::ready, next -> change(next, false));
-        control(panel, 206, 171, 96, () -> label("undo"), () -> !undo.isEmpty(), () -> change(undo.peek(), true));
+        control(
+            panel,
+            206,
+            171,
+            96,
+            () -> label("undo"),
+            () -> !undo.isEmpty(),
+            () -> change(undo.peek(), true),
+            () -> arranging || editing);
+        control(
+            panel,
+            206,
+            171,
+            48,
+            () -> I18n.format("gtie.district.undo"),
+            () -> !undo.isEmpty(),
+            () -> change(undo.peek(), true),
+            () -> !arranging && !editing);
+        control(
+            panel,
+            256,
+            171,
+            46,
+            () -> I18n.format("gtie.district.base") + " " + camera.layout.floors.base.symbol,
+            sync::ready,
+            () -> {
+                pressed = false;
+                return styles.showCampus(camera);
+            },
+            () -> !arranging && !editing);
         panel.child(
             Scada
                 .button(
@@ -1080,7 +1109,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
         if (styles.open()) {
-            styles.draw();
+            styles.draw(renderer, getArea().x, getArea().y);
             return;
         }
         if (gallery.walk != null) {

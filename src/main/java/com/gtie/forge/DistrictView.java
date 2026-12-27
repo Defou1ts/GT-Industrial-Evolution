@@ -14,16 +14,46 @@ import com.gtie.forge.CampusLayout.Part;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Reversible style audition. Only the chosen district enters the model's ordinary undo stack. */
+/** Detached campus or wing previews. Commit the final selection as a single model edit. */
 @SideOnly(Side.CLIENT)
 final class DistrictView {
 
     private static final double[] STOPS = { 46.5, 35.5, 24.5, 12.5 };
     private DistrictScene original, preview;
     private GalleryRenderer view;
+    private CampusPreview site;
+    private CampusFloors painted;
     private int stop, heading;
     private boolean eyes, comparing;
     private final DistrictScene[] columns = new DistrictScene[3];
+
+    CampusFloors selection() {
+        return preview.layout.floors;
+    }
+
+    boolean campus() {
+        return open() && preview.campus();
+    }
+
+    boolean showCampus(CampusCamera camera) {
+        return start(camera.layout, 4, 0);
+    }
+
+    private boolean follows() {
+        return (original.layout.floors.overrides & CampusFloors.bit(original.district)) == 0;
+    }
+
+    // Drop a manual override even when its geometry currently coincides with the base.
+    boolean follow() {
+        if (!open() || campus() || follows()) return false;
+        preview = new DistrictScene(
+            new CampusLayout(original.layout, original.district, original.level, original.layout.floors.base),
+            original.district,
+            original.level);
+        view = null;
+        comparing = false;
+        return true;
+    }
 
     private static String label(String key) {
         return I18n.format("gtie.district." + key);
@@ -35,26 +65,50 @@ final class DistrictView {
 
     boolean close() {
         preview = original = null;
+        painted = null;
         java.util.Arrays.fill(columns, null);
         view = null;
+        site = null;
         return true;
     }
 
     boolean show(CampusCamera camera, int district) {
         int mask = CampusFloors.bit(district);
         if (mask == 0 || (camera.layout.locked & mask) != 0) return false;
-        close();
         CampusLayout layout = camera.layout;
         int level = camera.level;
         if (layout.floors.get(level).y < layout.floors.get(0).y) level = 0;
+        return start(layout, district, level);
+    }
+
+    private boolean start(CampusLayout layout, int district, int level) {
+        close();
         preview = original = new DistrictScene(layout, district, level);
+        painted = layout.floors;
         stop = heading = 0;
         comparing = eyes = false;
         view = null;
+        site = null;
         return true;
     }
 
+    boolean paint() {
+        if (!campus() || original.layout.locked == 255) return false;
+        int locked = original.layout.locked;
+        int current = painted.commonPalette(locked);
+        painted = painted.paint(current == 4 ? 1 : (current + 1) % 4, locked);
+        for (int i = 0; i < columns.length; i++) {
+            if (columns[i] != null) columns[i] = candidate(columns[i].style);
+        }
+        return choose(preview.style);
+    }
+
     private DistrictScene candidate(CampusStyle style) {
+        if (campus()) {
+            CampusFloors choice = painted.preset(style, original.layout.locked);
+            if (choice.sameDesign(original.layout.floors)) return original;
+            return new DistrictScene(new CampusLayout(original.layout, 4, 0, choice), 4, 0);
+        }
         if (style == original.style) return original;
         if (style == preview.style) return preview;
         CampusLayout variant = new CampusLayout(original.layout, original.district, original.level, style);
@@ -96,6 +150,7 @@ final class DistrictView {
         preview = index < 0 ? candidate(style) : columns[index];
         if (index < 0 && comparing) columns[2] = preview;
         view = null;
+        site = null;
         return true;
     }
 
@@ -115,6 +170,26 @@ final class DistrictView {
     }
 
     void attach(ModularPanel panel, BooleanSupplier ready, Predicate<CampusFloors> commit) {
+        panel.child(
+            Scada
+                .button(
+                    () -> open() ? label("inherit") + " " + original.layout.floors.base.symbol : "",
+                    () -> open() && !campus() && !follows() && ready.getAsBoolean(),
+                    () -> false,
+                    this::follow)
+                .pos(206, 19)
+                .size(96, 15)
+                .setEnabledIf(w -> open() && !campus() && !follows()));
+        panel.child(
+            Scada
+                .button(
+                    () -> campus() ? label("palette" + painted.commonPalette(original.layout.locked)) + " >" : "",
+                    () -> campus() && original.layout.locked != 255 && ready.getAsBoolean(),
+                    () -> false,
+                    this::paint)
+                .pos(206, 19)
+                .size(96, 15)
+                .setEnabledIf(w -> campus()));
         button(panel, 87, 2, 49, () -> label(comparing ? "single" : "compare"), () -> true, false, this::compare);
         for (int i = 0; i < 3; i++) {
             int slot = i;
@@ -149,29 +224,50 @@ final class DistrictView {
             () -> label("use"),
             () -> preview != original && ready.getAsBoolean(),
             true,
-            () -> commit.test(preview.layout.floors) && close());
-        button(panel, 6, 193, 83, () -> label(eyes ? "plan" : "eyes"), () -> preview.height >= 3, false, () -> {
-            eyes = !eyes;
-            return true;
-        });
+            () -> commit.test(selection()) && close());
+        button(
+            panel,
+            6,
+            193,
+            83,
+            () -> eyes && campus() ? "3D" : label(eyes ? "plan" : "eyes"),
+            () -> preview.height >= 3,
+            false,
+            () -> {
+                eyes = !eyes;
+                return true;
+            });
         button(
             panel,
             92,
             193,
             64,
-            () -> label("point") + " " + (stop + 1) + " >",
+            () -> campus() ? label("view" + stop) + " >" : label("point") + " " + (stop + 1) + " >",
             () -> preview.height >= 3,
             false,
             () -> {
                 stop = (stop + 1) % STOPS.length;
+                if (campus()) heading = 0;
                 eyes = true;
                 return true;
             });
-        button(panel, 159, 193, 43, () -> "90° >", () -> preview.height >= 3, false, () -> {
-            heading = (heading + 1) % 4;
-            eyes = true;
-            return true;
-        });
+        button(
+            panel,
+            159,
+            193,
+            43,
+            () -> "90° >",
+            () -> campus() ? !eyes || stop != 0 : preview.height >= 3,
+            false,
+            () -> {
+                if (campus() && !eyes) {
+                    overview().turn();
+                    return true;
+                }
+                heading = (heading + 1) % 4;
+                eyes = true;
+                return true;
+            });
     }
 
     private void chart() {
@@ -183,12 +279,13 @@ final class DistrictView {
             String name = label(scene.style.symbol);
             Scada.text(name, x + (63 - Scada.width(name)) / 2, 6, color);
             GuiDraw.drawRect(x + 7, 20, 48, 48, Scada.CANVAS);
+            int scale = scene.campus() ? 3 : 1;
             for (Part p : scene.parts) {
                 GuiDraw.drawRect(
-                    x + 7 + p.x - scene.left,
-                    20 + p.z - scene.north,
-                    p.width,
-                    p.depth,
+                    x + 7 + (p.x - scene.left) / scale,
+                    20 + (p.z - scene.north) / scale,
+                    Math.max(1, p.width / scale),
+                    Math.max(1, p.depth / scale),
                     p.kind == Kind.ACCESS || p.kind == Kind.WALK ? Scada.ACTION : 0xff000000 | CampusRenderer.color(p));
             }
             Scada.text(label("rooms") + " " + scene.count, x + 3, 76, Scada.TEXT);
@@ -231,19 +328,30 @@ final class DistrictView {
         Scada.text(preview.style.symbol, 178, 5, Scada.ACTION);
     }
 
-    void draw() {
+    private CampusPreview overview() {
+        if (site == null) site = new CampusPreview(original.layout, preview.layout.floors);
+        return site;
+    }
+
+    void draw(CampusRenderer renderer, int x, int y) {
         if (comparing) chart();
+        else if (campus()) overview().draw(renderer, x, y, eyes ? stop : -1, heading);
         else if (eyes) {
             if (view == null) view = new GalleryRenderer(preview);
             view.render(24.5, STOPS[stop], heading);
         } else diagram();
         int d = preview.district;
-        String name = I18n.format("gtie.model.district" + d);
-        Scada.text(Scada.fit(name, 92), 202, 4, Scada.TEXT);
+        int fixed = preview.layout.locked | preview.layout.floors.overrides;
+        if (!campus() && follows()) {
+            Scada.text(Scada.fit(I18n.format("gtie.model.district" + d), 92), 202, 4, Scada.TEXT);
+        }
         Scada.text(label("rooms") + "  " + original.count + " > " + preview.count, 202, 119, Scada.TEXT);
         Scada.text(label("area") + "  " + original.area + " > " + preview.area, 202, 133, Scada.INCOMING);
         Scada.text(
-            "Y " + preview.layout.floors.get(preview.level).y + "   " + label(preview.height < 3 ? "low" : "sketch"),
+            "Y " + preview.layout.floors.get(preview.level).y
+                + "   "
+                + label(preview.height < 3 ? "low" : "sketch")
+                + (campus() ? "   " + label("linked") + " " + (8 - Integer.bitCount(fixed)) + "/8" : ""),
             1,
             159,
             Scada.WARN);

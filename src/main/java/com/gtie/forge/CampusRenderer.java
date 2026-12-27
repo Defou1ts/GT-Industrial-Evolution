@@ -165,6 +165,8 @@ final class CampusRenderer {
                 .wall()];
         if (p.bay != null && p.room() && p.bay.frontage()) return p.bay.id == 30 ? 0xaf6349 : 0xcfdfdc;
         switch (p.kind) {
+            case CANOPY:
+                return p.number;
             case ACCESS:
                 return 0x7fe3bf;
             case WALK:

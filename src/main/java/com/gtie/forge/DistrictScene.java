@@ -8,7 +8,7 @@ import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Room;
 import com.gtie.forge.GalleryScene.Box;
 
-/** One requested floor of one district. Coordinates are local to its north-west corner. */
+/** One floor of one wing or the combined site. Only wing previews generate close-up detail here. */
 final class DistrictScene {
 
     final List<Box> boxes = new ArrayList<>();
@@ -24,14 +24,25 @@ final class DistrictScene {
         this.layout = layout;
         this.district = district;
         this.level = level;
-        style = layout.floors.style(district);
+        style = campus() ? layout.floors.base : layout.floors.style(district);
         height = layout.floors.get(level).height;
-        left = 48 * (district % 3);
-        north = 48 * (district / 3);
+        left = campus() ? 0 : 48 * (district % 3);
+        north = campus() ? 0 : 48 * (district / 3);
         secondary = district % 3 != 1 && district / 3 != 1;
         for (Part p : layout.parts) {
-            if (p.district != district || p.level != level) continue;
+            if (p.level != level || !campus() && p.district != district) continue;
             parts.add(p);
+            if (p.district != 4 && (p.kind == Kind.ACCESS || p.kind == Kind.WALK)) {
+                approaches++;
+                length += p.width * p.depth / 2;
+            }
+            if (campus()) {
+                if (p.room() && p.bay != null) {
+                    count++;
+                    area += p.width * p.depth;
+                }
+                continue;
+            }
             int x = p.x - left, z = p.z - north;
             if (p.room()) {
                 count++;
@@ -39,8 +50,6 @@ final class DistrictScene {
             } else if (p.kind == Kind.WAY) {
                 box(0x627584, x, z, p.width, p.depth, -.4, 0);
             } else if (p.kind == Kind.ACCESS || p.kind == Kind.WALK) {
-                approaches++;
-                length += p.width * p.depth / 2;
                 box(0x79988f, x, z, p.width, p.depth, -.35, .01);
                 box(GalleryScene.CYAN, x, z, p.width == 2 ? .12 : p.width, p.width == 2 ? p.depth : .12, .01, .04);
             } else if (p.kind == Kind.POND || p.kind == Kind.GARDEN) {
@@ -49,8 +58,12 @@ final class DistrictScene {
         }
     }
 
+    boolean campus() {
+        return district == 4;
+    }
+
     void detail() {
-        if (detailed) return;
+        if (campus() || detailed) return;
         detailed = true;
         for (Part p : parts) if (p.room()) workshop(p, p.x - left, p.z - north);
         if ((layout.locked & CampusFloors.bit(district)) == 0) street();

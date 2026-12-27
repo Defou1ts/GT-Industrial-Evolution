@@ -226,6 +226,244 @@ public final class DistrictTest {
     }
 
     @Test
+    public void presetKeepsManualChoicesAcrossEqualBaseAndResetsOneAtATime() {
+        CampusFloors old = D.style(0, CampusStyle.BOULEVARD)
+            .style(1, CampusStyle.TERRACES)
+            .swap(0);
+        Bay pinned = CampusRooms.layout(old, 0)
+            .edit(0, CampusRooms.Action.PIN).bay;
+        old = old.patch(0, pinned);
+        CampusFloors mixed = CampusFloors.decode(old.encode());
+        assertEquals(3, mixed.overrides);
+        assertEquals(26, mixed.styles);
+        assertArrayEquals(old.encode(), mixed.encode());
+        CampusFloors equal = mixed.preset(CampusStyle.BOULEVARD, 0);
+        CampusFloors next = CampusFloors.decode(equal.encode())
+            .preset(CampusStyle.ATRIUM, 0);
+        assertEquals(CampusStyle.BOULEVARD, next.style(0));
+        assertEquals(CampusStyle.TERRACES, next.style(1));
+        assertEquals(CampusStyle.ATRIUM, next.style(3));
+        assertEquals(1, next.wings);
+        assertTrue(pinned.same(CampusRooms.layout(next, 0)));
+        assertArrayEquals(
+            old.encode(),
+            next.preset(CampusStyle.HYBRID, 0)
+                .encode());
+        CampusFloors reset = equal.style(0, equal.base);
+        assertFalse(reset.sameDesign(equal));
+        assertEquals(0, reset.changedWings(equal));
+        assertEquals(
+            CampusStyle.ATRIUM,
+            reset.preset(CampusStyle.ATRIUM, 0)
+                .style(0));
+        assertEquals(2, reset.overrides);
+        CampusFloors manualD = next.style(8, CampusStyle.HYBRID)
+            .preset(CampusStyle.HYBRID, 0);
+        assertEquals(
+            CampusStyle.HYBRID,
+            CampusFloors.decode(manualD.encode())
+                .preset(CampusStyle.ORBITAL, 0)
+                .style(8));
+        DistrictView view = new DistrictView();
+        assertTrue(view.show(new CampusCamera(layout(equal), 70, 0), 0));
+        assertTrue(view.follow());
+        assertTrue(
+            view.selection()
+                .sameDesign(reset));
+        assertTrue(view.close());
+        assertFalse(view.follow());
+    }
+
+    @Test
+    public void fullComparisonTracksOneBandAndNeverAppliesAPreview() {
+        CampusFloors mixed = D.style(0, CampusStyle.BOULEVARD)
+            .style(1, CampusStyle.TERRACES);
+        CampusLayout source = layout(mixed);
+        CampusCamera camera = new CampusCamera(source, 82, 40);
+        DistrictView view = new DistrictView();
+        assertTrue(view.showCampus(camera));
+        assertTrue(view.compare());
+        Set<Integer> triples = new HashSet<>();
+        for (int i = 0; i < 60; i++) {
+            int mask = 0;
+            for (int j = 0; j < 3; j++) {
+                DistrictScene option = view.option(j);
+                assertTrue(option.campus());
+                assertEquals(0, option.level);
+                mask |= 1 << option.style.code;
+                assertEquals(26, option.layout.floors.styles);
+                assertTrue(option.boxes.isEmpty());
+                assertTrue(option.count > 0 && option.parts.size() <= 320);
+                for (Part p : option.parts) assertEquals(0, p.level);
+            }
+            triples.add(mask);
+            assertEquals(3, Integer.bitCount(mask));
+            view.cycle(i * 2 % 3);
+        }
+        assertEquals(10, triples.size());
+        Set<String> plans = new HashSet<>();
+        Set<Integer> hall = new HashSet<>();
+        for (CampusStyle style : CampusStyle.values()) {
+            view.choose(style);
+            CampusFloors chosen = view.selection();
+            CampusPreview site = new CampusPreview(source, chosen);
+            CampusLayout complete = site.camera.layout;
+            DistrictScene summary = new DistrictScene(new CampusLayout(source, 4, 0, style), 4, 0);
+            DistrictScene expected = new DistrictScene(complete, 4, 0);
+            assertEquals(summary.count, expected.count);
+            assertEquals(summary.area, expected.area);
+            assertEquals(summary.approaches, expected.approaches);
+            assertEquals(summary.length, expected.length);
+            assertEquals(shape(source, 0, 0), shape(complete, 0, 0));
+            assertEquals(shape(source, 1, 0), shape(complete, 1, 0));
+            for (int district = 0; district < 9; district++) {
+                assertEquals(shape(summary.layout, district, 0), shape(complete, district, 0));
+                for (int level : new int[] { 3, 4 })
+                    assertEquals(shape(source, district, level), shape(complete, district, level));
+            }
+            assertTrue(plans.add(shape(complete, 3, 0)));
+            assertTrue(site.gate().arch);
+            site.turn();
+            assertEquals(1, site.camera.turn);
+            int[] pixels = new int[GalleryRenderer.W * GalleryRenderer.H];
+            for (int stop = 1; stop <= 3; stop++) {
+                site.eye(stop)
+                    .paint(pixels, stop == 1 ? 72.5 : 24.5, stop == 1 ? 85.5 : 35.5, CampusWalk.NORTH);
+                if (stop == 1) assertTrue(style.toString(), hall.add(Arrays.hashCode(pixels)));
+            }
+        }
+        assertTrue(view.close());
+        assertSame(mixed, camera.layout.floors);
+        assertEquals(1, camera.level);
+    }
+
+    @Test
+    public void protectedWingsAndServiceVoidsCannotBeOverwritten() {
+        CampusPlan saved = PLAN.attach(PAGE, "Works", D);
+        Pos corner = new Pos(0, PLAN.west, 70, PLAN.north);
+        Survey page = Survey.capture(corner, corner, pos -> Cell.PRIVATE);
+        Survey footprint = Survey.capture(
+            new Pos(0, PLAN.west + 95, 70, PLAN.north + 2),
+            new Pos(0, PLAN.west + 98, 70, PLAN.north + 5),
+            pos -> Cell.AIR);
+        SiteReservations locks = SiteReservations.EMPTY.with(PlatformDraft.local(footprint, 0, 0, 0, 4, 4), false);
+        CampusLayout source = new CampusLayout(saved, D, page, locks);
+        assertEquals(7, source.locked);
+        CampusFloors safe = D.paint(2, source.locked);
+        assertTrue(source.canEdit(safe));
+        assertTrue(CampusLayout.allowed(saved, page, locks, safe));
+        assertFalse(source.canEdit(D.paint(2, 0)));
+        assertFalse(CampusLayout.allowed(saved, page, locks, D.paint(2, 0)));
+        assertEquals(4, safe.commonPalette(0));
+        assertEquals(2, safe.commonPalette(source.locked));
+        assertEquals(0, safe.palette(2));
+        assertEquals(2, safe.palette(8));
+        CampusFloors permitted = D.preset(CampusStyle.TERRACES, source.locked);
+        assertTrue(source.canEdit(permitted));
+        assertTrue(CampusLayout.allowed(saved, page, locks, permitted));
+        CampusFloors forged = D.preset(CampusStyle.TERRACES, 0);
+        assertFalse(source.canEdit(forged));
+        assertFalse(CampusLayout.allowed(saved, page, locks, forged));
+        assertEquals(7, CampusFloors.decode(permitted.encode()).overrides);
+        assertEquals(CampusStyle.HYBRID, permitted.style(0));
+        assertEquals(CampusStyle.TERRACES, permitted.style(3));
+        for (CampusStyle style : CampusStyle.values()) {
+            CampusLayout layout = layout(D.preset(style, 0));
+            CampusCanopy roof = new CampusCanopy(layout, 2, 8);
+            assertFalse(roof.beams.isEmpty());
+            assertTrue(roof.beams.size() < 40);
+            for (Part beam : roof.beams) {
+                assertFalse(layout.protectedArea(beam));
+                assertTrue(beam.x >= 60 && beam.z >= 60 && beam.x + beam.width <= 84 && beam.z + beam.depth <= 84);
+                assertTrue(
+                    beam.y >= D.get(2).y + 2 && beam.y <= D.get(2)
+                        .top());
+            }
+            assertTrue(new CampusCanopy(layout, 2, 3).beams.isEmpty());
+        }
+    }
+
+    @Test
+    public void paletteFollowsAllThreePreviewsWithoutRepaintingOverridesOrChangingGeometry() {
+        CampusFloors mixed = D.style(0, CampusStyle.BOULEVARD)
+            .style(1, CampusStyle.TERRACES);
+        Bay pinned = CampusRooms.layout(mixed, 0)
+            .edit(0, CampusRooms.Action.PIN).bay;
+        mixed = mixed.patch(0, pinned);
+        assertNull(mixed.paint(-1, 0));
+        assertNull(mixed.paint(4, 0));
+        assertSame(mixed, mixed.paint(3, 255));
+        DistrictView view = new DistrictView();
+        assertTrue(view.showCampus(new CampusCamera(layout(mixed), 70, 0)));
+        assertTrue(view.compare());
+        for (int n = 1; n <= 4; n++) {
+            assertTrue(view.paint());
+            for (int j = 0; j < 3; j++) {
+                DistrictScene option = view.option(j);
+                view.choose(option.style);
+                CampusFloors picked = view.selection();
+                assertEquals(n % 4, picked.commonPalette(0));
+                assertEquals(26, picked.styles);
+                assertSame(pinned, CampusRooms.layout(picked, 0));
+                CampusFloors plain = mixed.preset(option.style, 0);
+                for (int id = 0; id < 36 * picked.size(); id++) {
+                    if (id / 4 % 9 == 4 || id == 0) continue;
+                    Bay before = CampusRooms.layout(plain, id), after = CampusRooms.layout(picked, id);
+                    if (n == 4 || picked.get(id / 36).y < picked.get(0).y) {
+                        assertTrue(before.same(after));
+                        continue;
+                    }
+                    assertEquals(before.size(), after.size());
+                    for (int k = 0; k < after.size(); k++) {
+                        CampusRooms.Room room = after.room(k);
+                        assertEquals(n, room.wall());
+                        assertEquals(n, room.light());
+                        assertEquals(room.finish & 48, before.room(k).finish & 48);
+                        assertTrue(
+                            before.room(k)
+                                .decorate(room.finish)
+                                .same(room));
+                    }
+                }
+                byte[] data = picked.encode();
+                assertArrayEquals(
+                    data,
+                    CampusFloors.decode(data)
+                        .encode());
+                if (n == 4) assertArrayEquals(plain.encode(), data);
+                else {
+                    for (int len = 0; len < data.length; len++)
+                        assertNull(CampusFloors.decode(Arrays.copyOf(data, len)));
+                    data[2] = data[3] = 0;
+                    assertNull(CampusFloors.decode(data));
+                }
+            }
+        }
+        assertTrue(view.close());
+        assertFalse(view.paint());
+        assertEquals(0, mixed.palettes);
+    }
+
+    @Test
+    public void prefixRejectsRedundantNestedOrContradictoryMasks() {
+        byte[] old = { 1, 70, 4, 1, 0, 65 };
+        CampusFloors a = CampusFloors.decode(old)
+            .style(0, CampusStyle.TERRACES)
+            .preset(CampusStyle.ATRIUM, 0);
+        byte[] good = a.encode();
+        assertEquals(2 + 3 + old.length, good.length);
+        assertTrue(a.sameDesign(CampusFloors.decode(good)));
+        for (int i = 0; i < good.length; i++) assertNull(CampusFloors.decode(Arrays.copyOf(good, i)));
+        for (int index : new int[] { 0, 1, 2 }) {
+            byte[] bad = good.clone();
+            bad[index] = index == 1 ? 0 : (byte) 0xf9;
+            assertNull(CampusFloors.decode(bad));
+        }
+        assertNull(CampusFloors.decode(new byte[] { (byte) 0xfa, 0, 0 }));
+        assertNull(CampusFloors.decode(new byte[] { (byte) 0xfe, 0, 1, 70, 4, 1, 0, 65 }));
+    }
+
+    @Test
     public void legacyDocumentAndStrictStyleEncoding() {
         byte[] legacy = { 1, 70, 4, 1, 0, 65 };
         CampusFloors old = CampusFloors.decode(legacy);

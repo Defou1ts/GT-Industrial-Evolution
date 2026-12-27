@@ -338,6 +338,25 @@ final class SurveySmoke {
                 && plan.floors.style(4) == CampusStyle.HYBRID,
             "mixed districts");
         System.out.println("GTIE PASS: AX-04f mixed B/C over D saved, visitor and stale revision refused");
+        CampusLayout layout = new CampusLayout(plan, mix, page, SiteReservations.EMPTY);
+        CampusFloors atrium = mix.preset(CampusStyle.ATRIUM, layout.locked)
+            .paint(1, layout.locked);
+        CampusPlan site = plan.attach(page, "Mill", atrium);
+        require(
+            CampusSync.authorized(player, display) && !CampusSync.authorized(visitor, display)
+                && CampusLayout.allowed(plan, page, SiteReservations.EMPTY, atrium)
+                && plan.store(player.getEntityData(), site)
+                && !plan.store(player.getEntityData(), site),
+            "preset rights");
+        plan = CampusPlan.read(player.getEntityData(), null);
+        require(
+            plan.revision == 3 && plan.floors.base == CampusStyle.ATRIUM
+                && plan.floors.style(0) == CampusStyle.BOULEVARD
+                && plan.floors.style(5) == CampusStyle.TERRACES
+                && plan.floors.sameDesign(atrium),
+            "preset reload");
+        System.out
+            .println("GTIE PASS: AX-04g base A saved with mixed B/C and palette, visitor and stale revision refused");
         CampusFlight.Choice choice = new CampusFlight.Choice(false, PlatformDraft.Finish.COBBLE);
         CampusDeckSync.Request request = new CampusDeckSync.Request(7, 1, null, choice, false);
         SiteReservations sites = SiteReservations.EMPTY;

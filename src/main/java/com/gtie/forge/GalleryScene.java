@@ -131,13 +131,10 @@ final class GalleryScene {
             }
             box(STEEL, 69, 69, 6, 6, 1.6, 1.92);
             box(0x77f8df, 70, 70, 4, 4, 1.92, 2.13);
-            // Two nested rib bands over translucent strips. Open strips frame the sky.
-            if (ceiling >= 4) for (int x = 60; x <= 84; x += 4) {
-                box(IVORY, x - .12, 60, .24, 24, ceiling - .45, ceiling - .18);
-                box(IVORY, 60, x - .12, 24, .24, ceiling - .44, ceiling - .17);
-                if (x < 84) box(0x9cdbe5, x + .13, 60, 1.12, 24, ceiling - .22, ceiling - .14);
-            }
         }
+        int high = walk.layout.order[walk.layout.order.length - 1];
+        int height = walk.layout.floors.get(high).height;
+        new CampusCanopy(walk.layout, high, height).detail(boxes, walk.y);
         for (int i = 60; i < 84; i += 4) {
             for (int e : new int[] { 60, 83 }) {
                 if (free(i, e, 1, 1)) pillar(i + .1, e + .2, down);

@@ -95,7 +95,7 @@ final class AvenueRenderer {
         for (Part p : street.features) if (p.kind == Kind.WALK && p.z < 84) gallery(p, p.y - street.floor);
         for (Part p : street.features) if (p.kind == Kind.WALK && p.z == 84) gallery(p, p.y - street.floor);
         for (Part p : street.features) if (p.kind == Kind.CORE && p.z > 84) core(p);
-        if (street.arch) gate(street.height);
+        if (street.arch) gate(street.height, street.layout.floors.base);
         for (Part p : street.fronts) workshop(street, p);
         if (street.stop >= 0) {
             double z = street.stop + .92;
@@ -180,8 +180,12 @@ final class AvenueRenderer {
         front(GOLD, z, p.x + .55, p.x + 1, 0, p.height);
     }
 
-    private void gate(int height) {
+    private void gate(int height, CampusStyle style) {
         double top = Math.min(9, height - 1), z = 96;
+        if (style != CampusStyle.HYBRID) {
+            portal(style, top, z);
+            return;
+        }
         for (int sign = -1; sign <= 1; sign += 2) {
             double x = CENTER + sign * 3.5;
             side(STEEL, x - sign, 94, z, 0, top);
@@ -198,6 +202,64 @@ final class AvenueRenderer {
         front(CYAN, z, 69, 76, top - .9, top - .75);
         front(STEEL, z, 71.45, 73.55, top - .78, top);
         for (int i = 0; i < 3; i++) front(CYAN, z, 71.9 + i * .47, 72.15 + i * .47, top - .62, top - .16);
+    }
+
+    // Inside the same checked nine-by-two portal. Keep the middle five columns open below the lintel.
+    private void portal(CampusStyle style, double top, double z) {
+        boolean steel = style == CampusStyle.BOULEVARD;
+        int trim = steel ? GOLD : style == CampusStyle.TERRACES ? 0x8cdb67 : CYAN;
+        for (double x : new double[] { 68, 75 }) {
+            double jamb = x < CENTER ? x + 2 : x;
+            side(EDGE, jamb, 94, z, 0, top);
+            side(trim, jamb, 94.2, 94.35, .5, top - .45);
+            front(steel ? EDGE : STEEL, z, x, x + 2, 0, top);
+            front(steel ? 0xab5c3c : IVORY, z, x + .13, x + 1.87, .18, top - .1);
+            front(steel ? STEEL : GLASS, z, x + .42, x + 1.58, .25, top - .23);
+            front(trim, z, x + .94, x + 1.06, .35, top - .4);
+        }
+        flat(EDGE, 68, 77, z, 94, top - .8);
+        front(STEEL, z, 68, 77, top - .8, top);
+        switch (style) {
+            case ATRIUM:
+                for (int i = 0; i < 9; i++) {
+                    double drop = Math.abs(4 - i) * .16;
+                    front(IVORY, z, 68 + i, 69 + i, top - drop - .31, top);
+                    front(CYAN, z, 68 + i, 69 + i, top - drop - .39, top - drop - .31);
+                }
+                for (double x : new double[] { 68, 75 })
+                    for (int i = 0; i < 3; i++) front(IVORY, z, x + .25 + i * .64, x + .42 + i * .64, .1, top - .5);
+                break;
+            case BOULEVARD:
+                front(GOLD, z, 68, 77, top - .66, top - .08);
+                for (int i = 0; i < 11; i++) front(EDGE, z, 68.15 + .8 * i, 68.54 + .8 * i, top - .61, top - .34);
+                for (double x : new double[] { 68, 75 }) for (int i = 0; i < 3; i++)
+                    front(i == 1 ? GOLD : 0xcd7843, z, x + .26 + i * .48, x + .52 + i * .48, 0, top - .76);
+                front(EDGE, z, 71.5, 73.5, top - .96, top - .46);
+                front(0xffe4a3, z, 71.7, 73.3, top - .89, top - .71);
+                break;
+            case TERRACES:
+                for (double x : new double[] { 68, 75 }) {
+                    for (double y = .16; y < top - 1; y += 1.2) {
+                        front(IVORY, z, x, x + 2, y, y + .27);
+                        front(0x438257, z, x + .08, x + 1.92, y + .27, y + .66);
+                        front(trim, z, x + .16, x + .85, y + .66, y + .88);
+                    }
+                }
+                for (int i = 0; i < 18; i++)
+                    front(i % 3 == 0 ? trim : 0x448c55, z, 68 + i * .5, 68.5 + i * .5, top - .92 + .14 * (i % 3), top);
+                break;
+            case ORBITAL:
+                front(IVORY, z, 68, 77, top - .63, top);
+                front(EDGE, z, 70, 75, top - .48, top - .1);
+                for (double x : new double[] { 68.2, 75.2 }) for (double y = .4; y < top - .55; y += .5) {
+                    front(EDGE, z, x, x + 1.6, y, y + .24);
+                    front(GOLD, z, x + .25, x + .52, y, y + .24);
+                }
+                for (int i = 0; i < 5; i++) front(CYAN, z, 70.45 + i * .82, 71.23 + i * .82, top - .34, top - .23);
+                break;
+            default:
+                throw new IllegalStateException();
+        }
     }
 
     private void workshop(CampusAvenue street, Part p) {

@@ -270,7 +270,15 @@ public final class CampusRoomsTest {
         }
         assertEquals(965, max.encode().length); // Legacy maximum, without district styles.
         CampusFloors styled = max.style(8, CampusStyle.ORBITAL);
-        assertEquals(CampusFloors.MAX_BYTES, styled.encode().length);
+        assertEquals(968, styled.encode().length);
+        CampusFloors full = styled.preset(CampusStyle.TERRACES, 1);
+        assertEquals(970, full.encode().length);
+        CampusFloors painted = full.paint(1, 1);
+        assertEquals(CampusFloors.MAX_BYTES, painted.encode().length);
+        assertArrayEquals(
+            full.encode(),
+            CampusFloors.decode(full.encode())
+                .encode());
         assertArrayEquals(
             styled.encode(),
             CampusFloors.decode(styled.encode())
@@ -293,6 +301,21 @@ public final class CampusRoomsTest {
             styled.write(buf);
             assertEquals(1001, buf.readableBytes());
             assertEquals(CampusStyle.ORBITAL, CampusSync.decode(2, buf).floors.style(8));
+            buf.readerIndex(0);
+            buf.writeByte(0);
+            assertNull(CampusSync.decode(2, buf));
+            buf.clear();
+            buf.writeLong(42);
+            PlatformBook.writeName(buf, "ABCDEFGHIJKL");
+            full.write(buf);
+            assertEquals(1003, buf.readableBytes());
+            assertArrayEquals(full.encode(), CampusSync.decode(2, buf).floors.encode());
+            buf.clear();
+            buf.writeLong(42);
+            PlatformBook.writeName(buf, "ABCDEFGHIJKL");
+            painted.write(buf);
+            assertEquals(1005, buf.readableBytes());
+            assertArrayEquals(painted.encode(), CampusSync.decode(2, buf).floors.encode());
             buf.readerIndex(0);
             buf.writeByte(0);
             assertNull(CampusSync.decode(2, buf));

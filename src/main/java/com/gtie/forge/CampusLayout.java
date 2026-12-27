@@ -6,7 +6,7 @@ import java.util.List;
 import com.gtie.forge.CampusFloors.Floor;
 import com.gtie.forge.Survey.Cell;
 
-/** D hybrid. Bounds are half-open in campus X/Z, absolute in Y. No placement, recipes or world access. */
+/** Industrial campus. Bounds are half-open in campus X/Z, absolute in Y. No placement, recipes or world access. */
 final class CampusLayout {
 
     enum Kind {
@@ -24,7 +24,8 @@ final class CampusLayout {
         UTILITY,
         RESERVE,
         LINE,
-        LOCK
+        LOCK,
+        CANOPY
     }
 
     static final class Part {
@@ -241,11 +242,19 @@ final class CampusLayout {
             && (floors.rooms == next.rooms || allowedRooms(floors, next, plan, page, sites, protectedRows));
     }
 
-    // Generate just one band of a style candidate. Reuse the same revision's protection mask.
-    // Rebuild the full model only when the player applies the choice.
+    // Only the requested band is needed for comparisons. District 4 denotes the campus, never an editable wing.
+    // The protected rows belong to the original immutable snapshot.
     CampusLayout(CampusLayout source, int district, int level, CampusStyle style) {
+        this(
+            source,
+            district,
+            level,
+            district == 4 ? source.floors.preset(style, source.locked) : source.floors.style(district, style));
+    }
+
+    CampusLayout(CampusLayout source, int district, int level, CampusFloors choice) {
         plan = source.plan;
-        floors = source.floors.style(district, style);
+        floors = choice;
         page = source.page;
         sites = source.sites;
         left = source.left;
@@ -256,8 +265,22 @@ final class CampusLayout {
         low = new int[floors.size()];
         this.level = level;
         floor = floors.get(level);
-        this.district = district;
-        wing(48 * (district % 3), 48 * (district / 3));
+        if (district == 4) band();
+        else {
+            this.district = district;
+            wing(48 * (district % 3), 48 * (district / 3));
+        }
+    }
+
+    CampusLayout expand(CampusFloors next) {
+        return floors == next ? this : new CampusLayout(plan, next, page, sites);
+    }
+
+    private void band() {
+        for (district = 0; district < 9; district++) {
+            if (district == 4) atrium();
+            else wing(48 * (district % 3), 48 * (district / 3));
+        }
     }
 
     CampusLayout(CampusPlan plan, CampusFloors floors, Survey page, SiteReservations sites) {
@@ -281,10 +304,7 @@ final class CampusLayout {
         for (int i : order) {
             level = i;
             floor = floors.get(level);
-            for (district = 0; district < 9; district++) {
-                if (district == 4) atrium();
-                else wing(48 * (district % 3), 48 * (district / 3));
-            }
+            band();
         }
         low = new int[order.length];
         // Two clear cells above a floor. Compare the next bands only where headroom can overlap.
