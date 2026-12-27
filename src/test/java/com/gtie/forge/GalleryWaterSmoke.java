@@ -63,7 +63,8 @@ final class GalleryWaterSmoke {
 
     static Runnable prepare(WorldServer world, int sx, int sz) {
         ToolSmoke.Tester owner = new ToolSmoke.Tester(world, "Water");
-        int x = sx & ~15, y = 235, z = (sz & ~15) + 9;
+        // The section fixtures reach local Z=9 at Y=235..236. Keep the full survey in rows 10..15.
+        int x = sx & ~15, y = 235, z = (sz & ~15) + 10;
         owner.setPosition(x + 4.5, y + .5, z + 3.5);
         for (int i = 0; i < 8; i++) {
             int pz = z + (i == 0 || i == 7 ? 2 : 5);
@@ -84,13 +85,9 @@ final class GalleryWaterSmoke {
                 .sample(pos -> Survey.sample(owner, pos), 256);
             PlatformDraft draft = PlatformDraft.local(page, 1, 0, 1, 6, 4)
                 .withStyle(Gallery.FIRST + WorkshopBay.FACE);
-            GalleryRoute route = new GalleryRoute(
-                page,
-                draft,
-                new WorkshopBay.Bill(page, draft, null),
-                GalleryRoute.Kind.WATER,
-                true,
-                true);
+            WorkshopBay.Bill bill = new WorkshopBay.Bill(page, draft, null);
+            require(bill.clear(), "bridge " + bill.reason + " at " + bill.problem);
+            GalleryRoute route = new GalleryRoute(page, draft, bill, GalleryRoute.Kind.WATER, true, true);
             require(
                 route.length == 10 && route.remaining() == 8
                     && route.repairs() == 0
