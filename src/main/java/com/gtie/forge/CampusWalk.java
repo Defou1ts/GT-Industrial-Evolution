@@ -1,0 +1,201 @@
+package com.gtie.forge;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.gtie.forge.CampusLayout.Kind;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusRooms.Action;
+import com.gtie.forge.CampusRooms.Bay;
+import com.gtie.forge.CampusRooms.Change;
+import com.gtie.forge.CampusRooms.Room;
+import com.gtie.forge.CampusStair.Step;
+
+/** Two bounded routes around the atrium. Each sample is the NW corner of a two-wide turn or stride. */
+final class CampusWalk {
+
+    static final int NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3;
+    final CampusLayout layout;
+    final int level, y, clearance;
+    final Part foundry, garden;
+    final Bay entrance, alternative;
+    final boolean terrace;
+    final Route direct, detour;
+    Route route;
+    int index, heading;
+
+    final class Route {
+
+        final List<Step> path = new ArrayList<>(160);
+        int obstruction = -1, missing, junction;
+
+        Route(boolean around) {
+            boolean right = terrace != around;
+            int x = right ? 85 : 57, exit = terrace ? 85 : 57;
+            add(72, 85, true);
+            line(x, 85);
+            if (around) {
+                line(x, 57);
+                line(exit, 57);
+            }
+            line(exit, 71);
+            junction = path.size() - 1;
+            if (terrace) {
+                line(132, 71);
+                line(132, 76);
+            } else if (entrance != null) {
+                Room room = entrance.room(foundry.slot);
+                if (room.alongX()) {
+                    line(23, 71);
+                    line(23, entrance.north + room.access - 1);
+                    line(foundry.x, last().z);
+                } else {
+                    line(entrance.left + room.access - 21, 71);
+                    line(last().x, foundry.z);
+                }
+            } else {
+                line(36, 71);
+                line(36, 74);
+            }
+            // A masked room has no traversable doorway, even if the last approach looks empty.
+            if (obstruction < 0 && (terrace ? garden == null : entrance == null)) obstruction = path.size() - 1;
+        }
+
+        private Part last() {
+            return path.get(path.size() - 1).part;
+        }
+
+        private void line(int x, int z) {
+            int dx = Integer.compare(x, last().x), dz = Integer.compare(z, last().z);
+            if (dx != 0 && dz != 0) throw new IllegalArgumentException("Diagonal gallery");
+            while (last().x != x || last().z != z) {
+                int nx = last().x + dx, nz = last().z + dz;
+                add(nx, nz, nx == x && nz == z);
+            }
+        }
+
+        private void add(int x, int z, boolean corner) {
+            Step step = new Step(
+                layout,
+                new Part(Kind.WALK, CampusLayout.district(x, z), level, 0, x, z, 2, 2, y, 1),
+                corner);
+            if (obstruction < 0 && (clearance < 3 || step.blocked)) obstruction = path.size();
+            if (step.unknown) missing++;
+            path.add(step);
+        }
+
+        int end() {
+            return obstruction < 0 ? path.size() - 1 : obstruction - 1;
+        }
+    }
+
+    CampusWalk(CampusLayout layout, int level, boolean terrace) {
+        this(layout, level, terrace, false);
+    }
+
+    CampusWalk(CampusLayout layout, int level, boolean terrace, boolean side) {
+        this.layout = layout;
+        this.level = level;
+        this.terrace = terrace;
+        y = layout.floors.get(level).y;
+        int gap = 256 - y;
+        for (int slot : layout.order) {
+            int above = layout.floors.get(slot).y - y;
+            if (above > 0) gap = Math.min(above, gap);
+        }
+        clearance = Math.min(gap, layout.floors.get(level).height);
+        Part shop = null, plants = null;
+        for (Part p : layout.parts) {
+            if (p.level != level) continue;
+            if (p.bay != null && p.bay.id == 36 * level + 15 && p.slot == 0 && p.room()) shop = p;
+            if (p.kind == Kind.GARDEN && p.district == 5 && p.z == 76) plants = p;
+        }
+        foundry = shop;
+        garden = plants;
+        if (foundry != null && !foundry.low && foundry.height >= 3) {
+            if (foundry.roomData()
+                .pinned()) {
+                entrance = foundry.bay;
+                alternative = null;
+            } else {
+                Bay preferred = door(side), other = door(!side);
+                entrance = preferred != null ? preferred : other;
+                alternative = preferred != null ? other : null;
+            }
+        } else {
+            entrance = alternative = null;
+        }
+        direct = new Route(false);
+        detour = new Route(true);
+        select(direct.obstruction >= 0 && detour.obstruction < 0 ? detour : direct);
+    }
+
+    private Bay door(boolean side) {
+        Change change = foundry.bay.edit(foundry.slot, Action.PIN, bay -> {
+            if (bay.room(foundry.slot)
+                .alongX() != side) return false;
+            Part lane = bay.part(layout.floors, foundry.slot, true);
+            Part head = side ? new Part(Kind.ACCESS, 3, level, 0, 23, lane.z, foundry.x + 2 - 23, 2, y + 1, 2)
+                : new Part(Kind.ACCESS, 3, level, 0, lane.x, 71, 2, foundry.z + 2 - 71, y + 1, 2);
+            return !layout.protectedArea(head) && layout.review(head).solid == 0;
+        });
+        return change.bay;
+    }
+
+    boolean sideDoor() {
+        return entrance != null && entrance.room(foundry.slot)
+            .alongX();
+    }
+
+    CampusWalk switchDoor() {
+        if (terrace || alternative == null) return this;
+        CampusWalk next = new CampusWalk(layout, level, false, !sideDoor());
+        next.select(route == direct ? next.direct : next.detour);
+        // Only the final approach changes. Stay on the shared stem or compare the new threshold.
+        next.go(arrived() ? next.route.end() : Math.min(index, route.junction));
+        return next;
+    }
+
+    void select(Route next) {
+        route = next;
+        index = 0;
+        heading = NORTH;
+    }
+
+    boolean arrived() {
+        return route.obstruction < 0 && index == route.end();
+    }
+
+    Part current() {
+        return route.path.get(index).part;
+    }
+
+    boolean move(int direction, boolean corner) {
+        if (direction != 1 && direction != -1) return false;
+        int next = index + direction;
+        while (corner && next > 0 && next < route.end() && !route.path.get(next).landing) next += direction;
+        if (next < 0 || next > route.end()) return false;
+        go(next);
+        return true;
+    }
+
+    void go(int position) {
+        index = Math.max(0, Math.min(position, route.end()));
+        if (index == 0) {
+            heading = NORTH;
+            return;
+        }
+        Part a = current();
+        boolean forward = index + 1 < route.path.size();
+        Part b = route.path.get(index + (forward ? 1 : -1)).part;
+        int dx = forward ? b.x - a.x : a.x - b.x, dz = forward ? b.z - a.z : a.z - b.z;
+        heading = dx > 0 ? EAST : dx < 0 ? WEST : dz > 0 ? SOUTH : NORTH;
+    }
+
+    boolean canPin() {
+        return arrived() && !terrace
+            && entrance != null
+            && !foundry.roomData()
+                .pinned();
+    }
+}

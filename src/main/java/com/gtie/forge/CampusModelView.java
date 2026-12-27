@@ -38,6 +38,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final Deque<CampusFloors> undo = new ArrayDeque<>();
     private CampusCamera camera;
     private CampusAvenue avenue;
+    private final GalleryView gallery = new GalleryView();
     private int originalSector;
     private boolean editing, arranging;
     private String warning;
@@ -66,6 +67,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     String title() {
+        if (gallery.walk != null) return label("walk");
         if (avenue != null) return label(avenue.stairs == null ? "street" : "stairs");
         return Scada.fit(label("title") + " " + camera.layout.rooms + " " + label("rooms"), 78);
     }
@@ -103,6 +105,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     void close() {
+        gallery.close();
         camera = null;
         avenue = null;
         pressed = false;
@@ -389,6 +392,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private void button(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action, BooleanSupplier visible) {
+        viewButton(panel, x, y, width, title, enabled, action, () -> gallery.walk == null && visible.getAsBoolean());
+    }
+
+    void viewButton(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
+        BooleanSupplier action, BooleanSupplier visible) {
         panel.child(
             // ModularUI may draw these buttons once more after the camera was closed.
             Scada
@@ -518,7 +526,48 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         button(panel, x, y, width, title, enabled, action, () -> avenue != null && avenue.stairs != null);
     }
 
+    private boolean upperView() {
+        return streetAvailable() && current().y > camera.layout.floors.get(0).y;
+    }
+
+    boolean pinPassage() {
+        CampusWalk walk = gallery.walk;
+        if (walk == null || !sync.ready() || walk.terrace) return false;
+        boolean restore = gallery.undoPin;
+        if (restore ? undo.isEmpty() : !walk.canPin()) return false;
+        CampusFloors next = restore ? undo.peek() : camera.layout.floors.patch(walk.entrance.id, walk.entrance);
+        CampusStair stairs = avenue == null ? null : avenue.stairs;
+        if (next == null || !change(next, restore)) {
+            gallery.error = next == null ? "limit" : "guard";
+            return true;
+        }
+        if (stairs != null) {
+            avenue.stairs = new CampusStair(camera.layout, stairs.east);
+            avenue.stairs.index = Math.max(0, avenue.stairs.end());
+        }
+        CampusWalk updated = new CampusWalk(camera.layout, walk.level, false, walk.sideDoor());
+        updated.select(walk.route == walk.direct ? updated.direct : updated.detour);
+        updated.go(walk.index);
+        updated.heading = walk.heading;
+        gallery.show(updated);
+        gallery.undoPin = !restore;
+        return true;
+    }
+
     private void stairControls(ModularPanel panel) {
+        gallery.attach(this, panel, sync::ready);
+        control(panel, 62, 174, 61, () -> label("walk"), () -> true, () -> {
+            pressed = false;
+            gallery.open(camera.layout, camera.level, false);
+            return true;
+        }, this::upperView);
+        button(panel, 132, 174, 70, () -> label("walk") + " >", () -> true, () -> {
+            gallery.open(camera.layout, avenue.stairs.upper, true);
+            return true;
+        },
+            () -> avenue != null && avenue.stairs != null
+                && avenue.stairs.obstacle < 0
+                && avenue.stairs.index == avenue.stairs.end());
         streetButton(panel, 141, 174, 61, () -> label("stairs"), () -> true, () -> {
             warning = null;
             return avenue.climb();
@@ -881,6 +930,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     @Override
     public Result onMousePressed(int button) {
         if (!open() || button != 0
+            || gallery.walk != null
             || avenue != null
             || mouseX() < 0
             || mouseX() >= CampusCamera.WIDTH
@@ -979,6 +1029,10 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (!open()) return;
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
+        if (gallery.walk != null) {
+            gallery.draw();
+            return;
+        }
         if (avenue != null && avenue.interior != null) {
             renderer.render(avenue.interior, getArea().x, getArea().y, null, null);
             entryDetails();
@@ -1024,7 +1078,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 + "°"
                 + ((pose & 4) == 0 ? "" : "  " + label("mirror"));
         }
-        int inset = streetAvailable() ? 56 : 0;
+        int inset = upperView() ? 120 : streetAvailable() ? 56 : 0;
+        if (upperView() && inBay()) pos = CampusPlan.label(sector());
         Scada.text(Scada.fit(pos, (inBay() ? 140 : 192) - inset), 2 + inset, 160, Scada.TEXT);
         if (arranging) {
             String hint = warning != null ? label(warning)
