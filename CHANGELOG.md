@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Shaft to machine](docs/demo-ru.md#от-шахты-до-станка) compares two approaches to a hatch, checks a separate empty lane and steps through corners and chunk boundaries. Project nearby missing parts at 1:1 after a fresh server check. Ctrl+H isolates each unfinished phase with its own count. Manual placement only. Update both sides together. [Evidence](docs/qa.md#d06-shaft-routes).
 - [Underfloor routes](docs/demo-ru.md#четыре-трассы-к-накопителю-мэ) compare four paths to MV inputs, ME Drives, [item buffers and water baths](docs/demo-ru.md#трубы-под-полом). Inspect shared cells and jump to the least missing material. Open pipe joints exclude a path. Power, channels and flow remain unverified. Update both sides together. [Checks](docs/qa.md#d06-street-pipes).
 - [MV cable comparison](docs/demo-ru.md#кабель-под-полом) checks two underfloor runs to one surveyed bottom input. Swap bends, locate the first obstacle and compare existing copper, missing lengths and open contacts. Supply remains unverified. Update both sides together. [Evidence](docs/qa.md#d06-street-copper).
 - [Street clearance](docs/demo-ru.md#проверка-просвета) finds the first obstruction or gap across survey boundaries. Try a detour around a measured block and return to the original route. Checks cover headroom only. Update both sides together. [Evidence](docs/qa.md#d06-street-clearance).
