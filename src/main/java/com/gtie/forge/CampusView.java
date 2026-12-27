@@ -31,6 +31,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private final CampusFloorView floors;
     private final CampusModelView model;
     private final PlatformSync platform;
+    final CapacityView capacity;
     private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
         .setPattern(java.util.regex.Pattern.compile("[\\p{L}\\p{Nd} _-]*"))
         .value(new StringValue(label("default")));
@@ -39,7 +40,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private final Mark[] detail = new Mark[256];
     private boolean open, zoom;
 
-    CampusView(Survey page, CampusSync sync, PlatformSync platform) {
+    CampusView(Survey page, CampusSync sync, PlatformSync platform, CapacityView capacity) {
+        this.capacity = capacity;
         this.page = page;
         this.sync = sync;
         this.platform = platform;
@@ -53,6 +55,10 @@ final class CampusView extends Widget<CampusView> implements Interactable {
 
     boolean open() {
         return open;
+    }
+
+    boolean visible() {
+        return open && !capacity.open();
     }
 
     boolean show(int elevation) {
@@ -96,7 +102,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean map() {
-        return open && !floors.open() && !model.open();
+        return visible() && !floors.open() && !model.open();
     }
 
     private String saveLabel() {
@@ -108,7 +114,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     void attach(ModularPanel panel) {
         panel.child(
             TerminalView.label(IKey.dynamic(this::title), 7, 6, 129, Scada.TEXT)
-                .setEnabledIf(w -> open));
+                .setEnabledIf(w -> visible()));
         panel.child(
             Scada.button(() -> "3D", () -> platform.saved() != null, () -> false, () -> model.show(selected, y))
                 .pos(102, 2)
@@ -124,7 +130,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .pos(139, 2)
                 .size(65, 16)
                 .setEnabledIf(
-                    w -> open && !model.open()
+                    w -> visible() && !model.open()
                         && sync.plan() != null
                         && !sync.checking()
                         && (sync.ready() || floors.levels()
@@ -137,10 +143,10 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         })
             .pos(208, 2)
             .size(77, 16)
-            .setEnabledIf(w -> open));
+            .setEnabledIf(w -> visible()));
         panel.child(
             pos(0, 19).size(308, 199)
-                .setEnabledIf(w -> open));
+                .setEnabledIf(w -> visible()));
         panel.child(Scada.button(() -> label(zoom ? "all" : "detail"), () -> true, () -> false, () -> {
             zoom = !zoom;
             return true;

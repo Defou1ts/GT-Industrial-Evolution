@@ -9,6 +9,7 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Action;
 import com.gtie.forge.CampusRooms.Room;
+import com.gtie.forge.CampusWalk.Entry;
 import com.gtie.forge.CampusWalk.Route;
 
 import cpw.mods.fml.relauncher.Side;
@@ -21,6 +22,7 @@ final class GalleryView {
     CampusWalk walk;
     private GalleryRenderer renderer;
     private boolean plan, fromStair, side;
+    private final ServiceView service = new ServiceView();
     private boolean editing;
     private int finishes;
     boolean undoPin;
@@ -30,14 +32,18 @@ final class GalleryView {
         return I18n.format("gtie.model." + key);
     }
 
-    void open(CampusLayout layout, int level, boolean stair) {
-        fromStair = stair;
+    String title() {
+        return label(service.open() ? "service" : "walk");
+    }
+
+    void open(CampusLayout layout, int level, Entry stair) {
+        fromStair = stair != null;
         plan = false;
         side = false;
         undoPin = false;
         editing = false;
         finishes = 0;
-        show(new CampusWalk(layout, level, false));
+        show(new CampusWalk(layout, level, false, false, fromStair ? stair : Entry.E6));
     }
 
     void show(CampusWalk next) {
@@ -48,6 +54,7 @@ final class GalleryView {
     }
 
     boolean close() {
+        service.close();
         walk = null;
         renderer = null;
         return true;
@@ -114,7 +121,18 @@ final class GalleryView {
     }
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier ready) {
-        BooleanSupplier visible = () -> walk != null && !editing;
+        BooleanSupplier visible = () -> walk != null && !editing && !service.open();
+        service.attach(host, panel);
+        for (Entry entry : Entry.values()) {
+            host.viewButton(panel, 6 + entry.ordinal() * 32, 174, 30, entry::name, () -> walk.entry != entry, () -> {
+                show(new CampusWalk(walk.layout, walk.level, walk.terrace, side, entry));
+                return true;
+            }, visible);
+        }
+        host.viewButton(panel, 103, 174, 99, () -> label("service") + " >", () -> true, () -> {
+            service.show(walk);
+            return true;
+        }, visible);
         host.viewButton(
             panel,
             87,
@@ -123,7 +141,7 @@ final class GalleryView {
             () -> fromStair ? label("stairs") : "3D",
             () -> true,
             this::close,
-            () -> walk != null);
+            () -> walk != null && !service.open());
         finishControls(host, panel, ready);
         host.viewButton(
             panel,
@@ -133,7 +151,7 @@ final class GalleryView {
             () -> label(walk.terrace ? "greenhouse" : "foundry") + " >",
             () -> true,
             () -> {
-                show(new CampusWalk(walk.layout, walk.level, !walk.terrace, side));
+                show(new CampusWalk(walk.layout, walk.level, !walk.terrace, side, walk.entry));
                 return true;
             },
             visible);
@@ -235,7 +253,7 @@ final class GalleryView {
                     walk.heading = Math.floorMod(walk.heading + d, 4);
                     return true;
                 },
-                () -> walk != null);
+                () -> walk != null && !service.open());
         }
     }
 
@@ -284,6 +302,10 @@ final class GalleryView {
     }
 
     void draw() {
+        if (service.open()) {
+            service.draw();
+            return;
+        }
         Route r = walk.route;
         boolean overhead = plan || r.end() < 0;
         if (overhead) map();
@@ -314,12 +336,13 @@ final class GalleryView {
         text(Scada.fit(status, 187), 4, 129, blocked || error != null ? Scada.BLOCKED : Scada.ACTION);
         text(Scada.fit(position, 187), 4, 142, blocked ? Scada.BLOCKED : Scada.TEXT);
         String missing = label("unseen") + " " + r.missing + "/" + r.path.size();
-        Scada.text(Scada.fit(missing, 108), 2, 160, r.missing > 0 ? Scada.WARN : Scada.TEXT);
+        String info = Scada.fit(missing, 106);
+        text(info, 192 - Scada.width(info), 116, r.missing > 0 ? Scada.WARN : Scada.TEXT);
         for (int i = 0; i < r.path.size(); i++) {
-            int start = 112 + i * 82 / r.path.size();
+            int start = 4 + i * 188 / r.path.size();
             int rgb = i == r.obstruction ? Scada.BLOCKED : r.path.get(i).unknown ? Scada.WARN : Scada.ACTION;
-            GuiDraw.drawRect(start, 162, 1 + 82 / r.path.size(), 3, rgb);
+            GuiDraw.drawRect(start, 151, 1 + 188 / r.path.size(), 2, rgb);
         }
-        GuiDraw.drawRect(112 + walk.index * 82 / r.path.size(), 160, 2, 7, Scada.TEXT);
+        GuiDraw.drawRect(4 + walk.index * 188 / r.path.size(), 150, 2, 4, Scada.TEXT);
     }
 }

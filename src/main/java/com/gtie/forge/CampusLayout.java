@@ -85,7 +85,7 @@ final class CampusLayout {
     final int[] low;
     final int locked;
     int rooms, skipped;
-    private final Survey page;
+    final Survey page;
     private final SiteReservations sites;
     private final int[] protectedRows;
     private final int left, north;
@@ -301,11 +301,24 @@ final class CampusLayout {
     private static boolean excluded(Part part, CampusPlan plan, Survey page, SiteReservations sites,
         int[] protectedRows) {
         int left = page.origin.x - plan.west, north = page.origin.z - plan.north;
+        if (reserved(part, plan, sites)) return true;
+        return protectedColumn(part, page, left, north, protectedRows);
+    }
+
+    boolean reserved(Part area) {
+        return reserved(area, plan, sites);
+    }
+
+    private static boolean reserved(Part part, CampusPlan plan, SiteReservations sites) {
         for (int i = 0; i < sites.size(); i++) {
             PlatformDraft s = sites.site(i);
             if (s.corner.dimension == plan.dimension
                 && part.meets(s.corner.x - plan.west, s.corner.z - plan.north, s.width, s.depth)) return true;
         }
+        return false;
+    }
+
+    private static boolean protectedColumn(Part part, Survey page, int left, int north, int[] protectedRows) {
         int start = Math.max(0, part.x - left - 1), end = Math.min(page.width, part.x + part.width - left + 1);
         if (start >= end) return false;
         int range = (int) ((1L << end) - (1L << start));

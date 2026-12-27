@@ -72,8 +72,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         }
         SurveyView view = new SurveyView(page);
         view.sync = sync;
-        view.campus = new CampusView(page, map, sync);
         view.capacity = new CapacityView(process, view.machines);
+        view.campus = new CampusView(page, map, sync, view.capacity);
         panel.child(
             Scada.button(() -> I18n.format("gtie.campus.open"), () -> true, () -> false, view::showMap)
                 .pos(7, 2)

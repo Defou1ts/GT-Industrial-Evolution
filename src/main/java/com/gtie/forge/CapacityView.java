@@ -30,7 +30,8 @@ final class CapacityView extends Widget<CapacityView> {
     private static final String[] FIELDS = { "target", "load", "sections", "utilities" };
     private final TextFieldWidget[] fields = new TextFieldWidget[4];
     private final CapacitySync sync;
-    private final List<Pos> machines;
+    private final List<Pos> slice;
+    private List<Pos> machines;
     private Pos selected, other;
     private int[] reviewed;
     private boolean limits, replay;
@@ -38,7 +39,8 @@ final class CapacityView extends Widget<CapacityView> {
     private int cursor;
 
     CapacityView(CapacitySync sync, List<Pos> machines) {
-        this.machines = machines;
+        this.slice = machines;
+        this.machines = slice;
         this.sync = sync;
     }
 
@@ -46,7 +48,24 @@ final class CapacityView extends Widget<CapacityView> {
         return selected != null;
     }
 
+    boolean available() {
+        return !sync.waiting();
+    }
+
     boolean show(Pos pin) {
+        return show(pin, slice);
+    }
+
+    boolean inspect(CampusService service) {
+        if (!available() || service.target() == null) return false;
+        // SurveyView's slice may hide this floor. Keep pair selection on the workshop page.
+        List<Pos> workshop = new java.util.ArrayList<>();
+        for (CampusService.Machine machine : service.machines) workshop.add(service.position(machine));
+        return show(workshop.get(service.selected), workshop);
+    }
+
+    private boolean show(Pos pin, List<Pos> group) {
+        machines = group;
         limits = false;
         replay = false;
         trace = null;
@@ -144,17 +163,22 @@ final class CapacityView extends Widget<CapacityView> {
                 .pos(119, 2)
                 .size(77, 16)
                 .setEnabledIf(w -> open() && !replay));
-        panel.child(Scada.button(() -> I18n.format("gtie.plan.back"), () -> true, () -> false, () -> {
-            replay = false;
-            trace = null;
-            selected = null;
-            other = null;
-            reviewed = null;
-            return true;
-        })
-            .pos(199, 2)
-            .size(86, 16)
-            .setEnabledIf(w -> open()));
+        panel.child(
+            Scada.button(
+                () -> I18n.format(machines == slice ? "gtie.plan.back" : "gtie.model.service"),
+                () -> true,
+                () -> false,
+                () -> {
+                    replay = false;
+                    trace = null;
+                    selected = null;
+                    other = null;
+                    reviewed = null;
+                    return true;
+                })
+                .pos(199, 2)
+                .size(86, 16)
+                .setEnabledIf(w -> open()));
         panel.child(
             Scada.button(() -> label("refresh"), () -> !sync.waiting() && values() != null, () -> true, this::calculate)
                 .pos(185, 191)

@@ -63,11 +63,15 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     boolean open() {
-        return camera != null;
+        return camera != null && map.visible();
+    }
+
+    CapacityView capacity() {
+        return map.capacity;
     }
 
     String title() {
-        if (gallery.walk != null) return label("walk");
+        if (gallery.walk != null) return gallery.title();
         if (avenue != null) return label(avenue.stairs == null ? "street" : "stairs");
         return Scada.fit(label("title") + " " + camera.layout.rooms + " " + label("rooms"), 78);
     }
@@ -551,9 +555,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         }
         if (stairs != null) {
             avenue.stairs = new CampusStair(camera.layout, stairs.east);
-            avenue.stairs.index = Math.max(0, avenue.stairs.end());
+            avenue.stairs.index = Math.max(0, Math.min(stairs.index, avenue.stairs.end()));
         }
-        CampusWalk updated = new CampusWalk(camera.layout, walk.level, false, walk.sideDoor());
+        CampusWalk updated = new CampusWalk(camera.layout, walk.level, false, walk.sideDoor(), walk.entry);
         updated.select(walk.route == walk.direct ? updated.direct : updated.detour);
         updated.go(walk.index);
         updated.heading = walk.heading;
@@ -566,16 +570,15 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         gallery.attach(this, panel, sync::ready);
         control(panel, 62, 174, 61, () -> label("walk"), () -> true, () -> {
             pressed = false;
-            gallery.open(camera.layout, camera.level, false);
+            gallery.open(camera.layout, camera.level, null);
             return true;
         }, this::upperView);
         button(panel, 132, 174, 70, () -> label("walk") + " >", () -> true, () -> {
-            gallery.open(camera.layout, avenue.stairs.upper, true);
+            CampusWalk.Entry exit = avenue.stairs.exit();
+            if (exit == null) return false;
+            gallery.open(camera.layout, avenue.stairs.upper, exit);
             return true;
-        },
-            () -> avenue != null && avenue.stairs != null
-                && avenue.stairs.obstacle < 0
-                && avenue.stairs.index == avenue.stairs.end());
+        }, () -> avenue != null && avenue.stairs != null && avenue.stairs.exit() != null);
         streetButton(panel, 141, 174, 61, () -> label("stairs"), () -> true, () -> {
             warning = null;
             return avenue.climb();

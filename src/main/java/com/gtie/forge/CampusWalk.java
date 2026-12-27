@@ -15,6 +15,21 @@ import com.gtie.forge.CampusStair.Step;
 final class CampusWalk {
 
     static final int NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3;
+
+    enum Entry {
+
+        D6(55),
+        E6(72),
+        F6(87);
+
+        final int x;
+
+        Entry(int x) {
+            this.x = x;
+        }
+    }
+
+    final Entry entry;
     final CampusLayout layout;
     final int level, y, clearance;
     final Part foundry, garden;
@@ -33,7 +48,9 @@ final class CampusWalk {
         Route(boolean around) {
             boolean right = terrace != around;
             int x = right ? 85 : 57, exit = terrace ? 85 : 57;
-            add(72, 85, true);
+            add(entry.x, 85, true);
+            // Leave a side core on its own landing. The north arc can then bypass a closed E6.
+            if (entry != Entry.E6) line(entry == Entry.F6 ? 85 : 57, 85);
             line(x, 85);
             if (around) {
                 line(x, 57);
@@ -97,6 +114,11 @@ final class CampusWalk {
     }
 
     CampusWalk(CampusLayout layout, int level, boolean terrace, boolean side) {
+        this(layout, level, terrace, side, Entry.E6);
+    }
+
+    CampusWalk(CampusLayout layout, int level, boolean terrace, boolean side, Entry entry) {
+        this.entry = entry;
         this.layout = layout;
         this.level = level;
         this.terrace = terrace;
@@ -152,7 +174,7 @@ final class CampusWalk {
 
     CampusWalk switchDoor() {
         if (terrace || alternative == null) return this;
-        CampusWalk next = new CampusWalk(layout, level, false, !sideDoor());
+        CampusWalk next = new CampusWalk(layout, level, false, !sideDoor(), entry);
         next.select(route == direct ? next.direct : next.detour);
         // Only the final approach changes. Stay on the shared stem or compare the new threshold.
         next.go(arrived() ? next.route.end() : Math.min(index, route.junction));

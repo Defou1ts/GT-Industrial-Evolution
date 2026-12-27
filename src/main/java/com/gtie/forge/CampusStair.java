@@ -17,12 +17,16 @@ final class CampusStair {
         final boolean landing, unknown, blocked;
 
         Step(CampusLayout layout, Part part, boolean landing) {
+            this(layout, part, landing, false);
+        }
+
+        Step(CampusLayout layout, Part part, boolean landing, boolean closed) {
             this.part = part;
             this.landing = landing;
             Part head = new Part(Kind.WALK, 4, 0, 0, part.x, part.z, part.width, part.depth, part.y + 1, 2);
             Review scan = layout.review(head);
             unknown = scan.missing != 0;
-            blocked = part.y > 253 || layout.protectedArea(head) || scan.solid > 0;
+            blocked = closed || part.y > 253 || layout.protectedArea(head) || scan.solid > 0;
         }
     }
 
@@ -32,6 +36,7 @@ final class CampusStair {
     final int main, upper, rise;
     final List<Step> path = new ArrayList<>(64);
     int index, obstacle = -1, unknown;
+    int bottom = -1, top = -1;
 
     CampusStair(CampusLayout layout, boolean east) {
         this.layout = layout;
@@ -49,6 +54,7 @@ final class CampusStair {
         // The middle landing crosses above the lower one on a double switchback.
         int inner = east ? 87 : 55, direction = east ? 1 : -1;
         for (int x = 72; east ? x < inner : x > inner + 1; x += direction) add(x, 85, 1, 2, main, false);
+        bottom = path.size();
         add(inner, 85, 2, 2, main, true);
         int flights = rise <= 8 ? 2 : 4;
         int y = main;
@@ -58,24 +64,36 @@ final class CampusStair {
             int edge = inner + (outward ? 0 : 4 * direction);
             for (int i = 1; i <= 4; i++) add(edge, outward ? 86 + i : 91 - i, 2, 1, y + (i * steps + 3) / 4, false);
             y += steps;
-            for (int i = 0; i < 3; i++)
-                add(edge + (outward ? 1 : -1) * direction * i * 2, outward ? 91 : 85, 2, 2, y, i == 1);
+            for (int i = 0; i < 3; i++) add(
+                edge + (outward ? 1 : -1) * direction * i * 2,
+                outward ? 91 : 85,
+                2,
+                2,
+                y,
+                i == 1 || flight == flights - 1 && i == 2);
         }
+        top = path.size() - 1;
         for (int x = inner + (east ? -1 : 2); east ? x >= 72 : x <= 72; x -= direction) add(x, 85, 1, 2, y, x == 72);
     }
 
     private void add(int x, int z, int w, int d, int y, boolean landing) {
         Part part = new Part(Kind.WALK, 4, 0, 0, x, z, w, d, y, 1);
-        Step step = new Step(layout, part, landing);
-        if (step.unknown) unknown++;
         boolean low = false;
         for (int i : layout.order) {
             Floor floor = layout.floors.get(i);
             // The core itself is open between the served levels. Check the arrival band too.
             if (floor.y > main + rise && floor.y <= y + 2) low = true;
         }
-        if (obstacle < 0 && (step.blocked || low || closed && z >= 87)) obstacle = path.size();
+        Step step = new Step(layout, part, landing, low || closed && z >= 87);
+        if (step.unknown) unknown++;
+        if (obstacle < 0 && step.blocked) obstacle = path.size();
         path.add(step);
+    }
+
+    CampusWalk.Entry exit() {
+        if (top < 0 || index > end()) return null;
+        if (index == top) return east ? CampusWalk.Entry.F6 : CampusWalk.Entry.D6;
+        return index == path.size() - 1 ? CampusWalk.Entry.E6 : null;
     }
 
     int end() {

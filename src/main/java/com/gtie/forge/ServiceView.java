@@ -1,0 +1,280 @@
+package com.gtie.forge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+import net.minecraft.client.resources.I18n;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.cleanroommc.modularui.drawable.GuiDraw;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.forge.CampusLayout.Kind;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusService.Machine;
+import com.gtie.forge.CampusService.Route;
+import com.gtie.forge.CampusStair.Step;
+import com.gtie.forge.CampusWalk.Entry;
+import com.gtie.forge.Survey.Cell;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** Central workshop overview and a bounded plan detail. North is up in both panes. */
+@SideOnly(Side.CLIENT)
+final class ServiceView {
+
+    private final List<Part> markers = new ArrayList<>();
+    CampusService service;
+    private boolean follow;
+
+    private static String label(String key) {
+        return I18n.format("gtie.model." + key);
+    }
+
+    boolean open() {
+        return service != null;
+    }
+
+    void show(CampusWalk walk) {
+        follow = false;
+        service = new CampusService(walk.layout, walk.level, walk.entry);
+        walk.layout.markers(markers, 0);
+    }
+
+    boolean close() {
+        markers.clear();
+        service = null;
+        return true;
+    }
+
+    private boolean go(int i) {
+        follow = true;
+        return service.route.jump(i);
+    }
+
+    void attach(CampusModelView host, ModularPanel panel) {
+        BooleanSupplier machine = () -> service.target() != null;
+        host.viewButton(panel, 87, 2, 49, () -> label("walk"), () -> true, this::close, this::open);
+        host.viewButton(
+            panel,
+            206,
+            34,
+            96,
+            () -> service.route.entry == Entry.D6 ? "D6  >  F6" : "F6  >  D6",
+            () -> true,
+            () -> {
+                service.choose(service.route.entry == Entry.D6 ? Entry.F6 : Entry.D6);
+                return true;
+            },
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            54,
+            96,
+            () -> "GT  " + (machine.getAsBoolean() ? service.selected + 1 : 0) + "/" + service.machines.size() + "  >",
+            () -> service.machines.size() > 1,
+            () -> {
+                service.next(1);
+                follow = false;
+                return true;
+            },
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            74,
+            96,
+            () -> machine.getAsBoolean() ? face() + " >" : label("port"),
+            machine,
+            () -> {
+                service.switchFace();
+                follow = false;
+                return true;
+            },
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            94,
+            96,
+            () -> label("hatch"),
+            () -> service.route.cover >= 0 && service.route.index != service.route.cover,
+            () -> go(service.route.cover),
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            114,
+            96,
+            () -> label("toMachine"),
+            () -> service.route.reached && service.route.index < service.route.path.size() - 1,
+            () -> go(service.route.path.size() - 1),
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            134,
+            96,
+            () -> label("toStart"),
+            () -> service.route.index > 0,
+            () -> go(0),
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            154,
+            96,
+            () -> "GT  " + I18n.format("gtie.capacity.open"),
+            () -> machine.getAsBoolean() && host.capacity()
+                .available(),
+            () -> host.capacity()
+                .inspect(service),
+            this::open);
+        for (int d : new int[] { -1, 1 }) {
+            host.viewButton(
+                panel,
+                d < 0 ? 6 : 43,
+                193,
+                35,
+                () -> d < 0 ? "-1" : "+1",
+                () -> d < 0 ? service.route.index > 0 : service.route.index + 1 < service.route.path.size(),
+                () -> go(service.route.index + d),
+                this::open);
+        }
+        host.viewButton(
+            panel,
+            80,
+            193,
+            122,
+            () -> label(follow ? "focusGT" : "followStep"),
+            () -> machine.getAsBoolean() && service.route.current() != null,
+            () -> {
+                follow = !follow;
+                return true;
+            },
+            this::open);
+    }
+
+    private String face() {
+        return label(service.outlet ? "outFace" : "panelFace") + " " + MachineFaces.axis(service.face());
+    }
+
+    private static final class Map {
+
+        final int x, z, scale, size, left;
+
+        Map(int x, int z, int scale, int size, int left) {
+            this.x = x;
+            this.z = z;
+            this.scale = scale;
+            this.size = size;
+            this.left = left;
+        }
+
+        void fill(int a, int b, int w, int d, int color) {
+            int x0 = Math.max(a, x), z0 = Math.max(b, z);
+            int width = Math.min(a + w, x + size) - x0, depth = Math.min(b + d, z + size) - z0;
+            if (width > 0 && depth > 0)
+                GuiDraw.drawRect(left + (x0 - x) * scale, 16 + (z0 - z) * scale, width * scale, depth * scale, color);
+        }
+
+        void mark(Part p, int color) {
+            fill(p.x, p.z, p.width, p.depth, color);
+        }
+    }
+
+    private void drawMap(Map map, boolean detail) {
+        CampusLayout layout = service.layout;
+        Route r = service.route;
+        map.fill(map.x, map.z, map.size, map.size, Scada.CANVAS);
+        map.fill(48, 48, 48, 48, Scada.SURFACE);
+        map.fill(60, 60, 24, 24, Scada.CANVAS);
+        for (Part p : layout.parts) if (p.level == 0 && p.district == 4) {
+            if (p.room() || p.kind == Kind.CORE || p.kind == Kind.RISER) map.mark(p, 0xff355763);
+            if (p.kind == Kind.WAY || p.kind == Kind.WALK) map.mark(p, 0xff23444d);
+        }
+        Survey s = layout.page;
+        int ox = s.origin.x - layout.plan.west, oz = s.origin.z - layout.plan.north;
+        if (detail) {
+            int y = service.floor + 1 - s.origin.y;
+            if (y >= 0 && y < s.height) {
+                for (int z = Math.max(0, map.z - oz); z < Math.min(s.depth, map.z + map.size - oz); z++)
+                    for (int x = Math.max(0, map.x - ox); x < Math.min(s.width, map.x + map.size - ox); x++) {
+                        Cell c = s.at(x, y, z);
+                        int color = c == Cell.AIR ? 0xff375a5e
+                            : CampusLayout.protectedCell(c) ? 0xff925b56 : 0xff6a7072;
+                        map.fill(ox + x, oz + z, 1, 1, color);
+                    }
+            }
+        }
+        for (int i = 48; i <= 96; i += 16) {
+            int x = i - map.x, z = i - map.z;
+            int pixels = map.size * map.scale;
+            if (x >= 0 && x < map.size) GuiDraw.drawRect(map.left + x * map.scale, 16, 1, pixels, Scada.RULE);
+            if (z >= 0 && z < map.size) GuiDraw.drawRect(map.left, 16 + z * map.scale, pixels, 1, Scada.RULE);
+        }
+        for (Part p : markers) map.mark(p, p.kind == Kind.LOCK ? 0xffb27a57 : 0xff976057);
+        for (Step step : r.path) map.mark(step.part, step.unknown ? Scada.WARN : Scada.ACTION);
+        if (r.cover >= 0) map.mark(r.hatch, Scada.INCOMING);
+        for (Machine m : service.machines) map.fill(m.x, m.z, 1, 1, Scada.MUTED);
+        Machine m = service.target();
+        if (m != null) {
+            ForgeDirection d = service.face();
+            if (d.offsetY == 0) map.fill(
+                m.x + d.offsetX,
+                m.z + d.offsetZ,
+                1,
+                1,
+                r.faceBlocked ? Scada.BLOCKED : r.faceMissing || !r.reached ? Scada.WARN : Scada.GOOD);
+            map.fill(m.x, m.z, 1, 1, 0xff36cafd);
+        }
+        if (r.stop != null) map.mark(r.stop, Scada.BLOCKED);
+        if (r.current() != null) map.mark(r.current(), Scada.TEXT);
+    }
+
+    private static void center(String value, int y, int color) {
+        String fit = Scada.fit(value, 94);
+        Scada.text(fit, 248 - Scada.width(fit) / 2, y, color);
+    }
+
+    private String position(int x, int y, int z) {
+        return "X " + (service.layout.plan.west + x) + "  Y " + y + "  Z " + (service.layout.plan.north + z);
+    }
+
+    void draw() {
+        Route r = service.route;
+        Machine m = service.target();
+        Part p = r.current();
+        boolean focus = m != null && (!follow || p == null);
+        Part cursor = p != null ? p : r.hatch;
+        int x = focus ? m.x : cursor.x, z = focus ? m.z : cursor.z;
+        drawMap(new Map(48, 48, 2, 48, 0), false);
+        drawMap(new Map(x - 6, z - 6, 7, 13, 103), true);
+        Scada.text("D4 - F6   " + label("northView"), 2, 3, Scada.MUTED);
+        String title = focus ? face()
+            : p == null || r.index == r.cover ? label("hatch") : label("step") + " " + (r.index + 1);
+        Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
+        int color = r.issue != null ? Scada.BLOCKED : r.tentative() ? Scada.WARN : Scada.GOOD;
+        String status = r.issue != null ? r.issue : r.tentative() ? "serviceSketch" : "seenGap";
+        Scada.text(Scada.fit(label(status), 192), 2, 116, color);
+        if (m != null)
+            Scada.text(Scada.fit("GT  " + position(m.x, service.floor + 1, m.z), 192), 2, 129, Scada.INCOMING);
+        Part at = r.stop != null && !follow ? r.stop : p;
+        if (at != null) Scada.text(
+            Scada.fit((at == r.stop ? "!  " : ">  ") + position(at.x, at.y, at.z), 192),
+            2,
+            142,
+            at == r.stop ? Scada.BLOCKED : Scada.TEXT);
+        String name = service.layout.floors.get(0).name;
+        center(name, 4, Scada.TEXT);
+        center(r.entry.name() + "  " + (p == null ? 0 : r.index + 1) + "/" + r.path.size(), 160, Scada.INCOMING);
+        Scada.text(
+            Scada.fit(label("unseen") + " " + r.missing + "/" + r.path.size(), 111),
+            2,
+            160,
+            r.missing > 0 ? Scada.WARN : Scada.TEXT);
+        Scada.text(Scada.fit(label("preview"), 76), 118, 160, Scada.MUTED);
+    }
+}
