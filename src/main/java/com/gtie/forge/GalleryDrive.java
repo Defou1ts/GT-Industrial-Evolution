@@ -7,32 +7,76 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.gtie.forge.Survey.Cell;
 
 import appeng.api.config.SecurityPermissions;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.parts.IPart;
 import appeng.api.util.AECableType;
+import appeng.api.util.AEColor;
 import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
+import appeng.parts.networking.PartCable;
+import appeng.tile.networking.TileCableBus;
 import appeng.tile.storage.TileDrive;
 
-/** Optional AE2 boundary. AENetworkProxy.getNode can create a node, so never call it during a survey. */
+/** Optional AE2 boundary. Read existing active nodes only. Do not wake a grid for a survey. */
 final class GalleryDrive {
 
     private GalleryDrive() {}
 
     static int sample(TileEntity tile, EntityPlayer player) {
-        if (!(tile instanceof TileDrive)) return Cell.UNSUPPORTED.ordinal();
-        TileDrive drive = (TileDrive) tile;
-        AENetworkProxy proxy = drive.getProxy();
+        TileDrive drive = tile instanceof TileDrive ? (TileDrive) tile : null;
+        PartCable cable = plain(tile);
+        if (drive == null && cable == null) return Cell.UNSUPPORTED.ordinal();
+        AENetworkProxy proxy = drive != null ? drive.getProxy() : cable.getProxy();
         try {
             if (proxy == null || !proxy.isActive()) return Cell.UNSUPPORTED.ordinal();
-            ISecurityGrid grid = proxy.getSecurity();
-            if (!MeStock.authorized(grid, player) || !grid.hasPermission(player, SecurityPermissions.BUILD))
-                return Cell.PRIVATE.ordinal();
+            // rv3-beta-1095 isActive() returns false for a null node. Read it immediately
+            // on the server thread before any permission callbacks so getNode cannot create one.
+            IGridNode node = cable == null ? null : proxy.getNode();
+            if (!authorized(proxy.getSecurity(), player)) return Cell.PRIVATE.ordinal();
+            if (cable != null) {
+                int mask = 0;
+                for (ForgeDirection side : node.getConnectedSides()) {
+                    if (side == ForgeDirection.UNKNOWN) return Cell.UNSUPPORTED.ordinal();
+                    mask |= side.flag;
+                }
+                return GalleryRoute.encodeGlass(mask);
+            }
             int down = accepts(drive, proxy, ForgeDirection.DOWN) ? 1 : 0;
             int up = accepts(drive, proxy, ForgeDirection.UP) ? 2 : 0;
             return down + up == 0 ? Cell.UNSUPPORTED.ordinal() : GalleryRoute.DRIVE + down + up;
         } catch (GridAccessException unavailable) {
             return Cell.UNSUPPORTED.ordinal();
         }
+    }
+
+    static boolean authorized(ISecurityGrid grid, EntityPlayer player) {
+        return MeStock.authorized(grid, player) && grid.hasPermission(player, SecurityPermissions.BUILD);
+    }
+
+    private static PartCable plain(Object tile) {
+        if (!(tile instanceof TileCableBus)) return null;
+        TileCableBus bus = (TileCableBus) tile;
+        if (bus.isInvalid()) return null;
+        IPart part = bus.getPart(ForgeDirection.UNKNOWN);
+        if (part == null || part.getClass() != PartCable.class) return null;
+        PartCable cable = (PartCable) part;
+        if (cable.getTile() != bus || cable.getCableColor() != AEColor.Transparent
+            || cable.getCableConnectionType() != AECableType.GLASS
+            || !bus.getFacadeContainer()
+                .isEmpty())
+            return null;
+        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) if (bus.getPart(face) != null) return null;
+        return cable;
+    }
+
+    // Client render data may invalidate a projection. It cannot establish power, permissions or channels.
+    static boolean visible(Object tile, int verified) {
+        PartCable cable = plain(tile);
+        if (cable == null) return false;
+        int mask = 0;
+        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) if (cable.isConnected(face)) mask |= face.flag;
+        return GalleryRoute.encodeGlass(mask) == verified;
     }
 
     private static boolean accepts(TileDrive drive, AENetworkProxy proxy, ForgeDirection face) {

@@ -171,8 +171,14 @@ public final class ArchitectOverlay {
                         }
                         Block block = chunk.getBlock(wx & 15, wy, wz & 15);
                         Cell now = Survey.surface(block, chunk.getBlockMetadata(wx & 15, wy, wz & 15));
-                        if (GalleryCopper.duct(plan, x, y, z)) {
+                        if (GalleryRoute.duct(plan, x, y, z)) {
                             int code = survey.code(wx - survey.origin.x, wy - survey.origin.y, wz - survey.origin.z);
+                            if (GalleryRoute.glass(code)) {
+                                Object tile = chunk.chunkTileEntityMap.get(new ChunkPosition(wx & 15, wy, wz & 15));
+                                if (!cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")
+                                    || !GalleryDrive.visible(tile, code)) missing++;
+                                continue;
+                            }
                             if (GalleryCopper.present(code)) {
                                 // Client occupancy can invalidate a quote, never grant new credit.
                                 Object tile = chunk.chunkTileEntityMap.get(new ChunkPosition(wx & 15, wy, wz & 15));

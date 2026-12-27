@@ -58,6 +58,35 @@ final class GalleryRoute {
         return plan != null && plan.bay != null && plan.bay.gallery() && plan.bay.option(WorkshopBay.FACE);
     }
 
+    static boolean duct(PlatformDraft plan, int x, int y, int z) {
+        return GalleryRoute.supports(plan) && z == plan.depth - 1
+            && x >= 1
+            && x <= plan.width - 2
+            && (y == 0 || y > 0 && y <= 3 && Gallery.shaft(plan, x, z));
+    }
+
+    // Unsigned survey codes 232..247 compress only the bridge plane (D U W E).
+    private static final int GLASS = GalleryCopper.BASE + 64;
+
+    static boolean glass(int code) {
+        return code >= GLASS && code < GLASS + 16;
+    }
+
+    static boolean cable(int code) {
+        return GalleryCopper.present(code) || glass(code);
+    }
+
+    static int encodeGlass(int mask) {
+        if ((mask & ~0x33) != 0) return Cell.UNSUPPORTED.ordinal();
+        return GLASS + ((mask & 3) | ((mask & 48) >> 2));
+    }
+
+    static int connections(int code) {
+        if (GalleryCopper.present(code)) return code - GalleryCopper.BASE;
+        int faces = code - GLASS;
+        return (faces & 3) | ((faces & 12) << 2);
+    }
+
     static boolean supply(int code) {
         return code >= FEED && code < FEED + 4;
     }
@@ -118,11 +147,11 @@ final class GalleryRoute {
         int pz = plan.corner.z - page.origin.z + z;
         for (int x = 1; x <= end; x++) for (int y = 0; y <= 3; y++) {
             int code = page.code(ox + x, oy + y, pz);
-            if (!GalleryCopper.present(code)) continue;
-            if (me) return "occupied";
+            if (!cable(code)) continue;
+            if (me != glass(code)) return me ? "occupied" : "glass_here";
             if (y > 0 && !(x == 1 ? leftTop : rightTop)) return "height";
             ForgeDirection a = toward(plan, x, y, false), b = toward(plan, x, y, true);
-            int mask = code - GalleryCopper.BASE;
+            int mask = connections(code);
             if ((mask & ~(GalleryCopper.bit(a) | GalleryCopper.bit(b))) != 0) return "branch";
             installed |= mark(x, y);
             if (detached(page, ox + x, oy + y, pz, a, mask) || detached(page, ox + x, oy + y, pz, b, mask))
@@ -158,7 +187,7 @@ final class GalleryRoute {
 
     // The two elbows are included once in the horizontal span.
     boolean contains(PlatformDraft plan, int x, int y, int z) {
-        return problem == null && GalleryCopper.duct(plan, x, y, z) && (y == 0 || (x == 1 ? leftTop : rightTop));
+        return problem == null && duct(plan, x, y, z) && (y == 0 || (x == 1 ? leftTop : rightTop));
     }
 
     int loss() {

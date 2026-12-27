@@ -569,6 +569,7 @@ gtie.cable.unverified=Link unverified
 gtie.cable.laid=Installed
 gtie.cable.repair=Reconnect cables
 gtie.cable.occupied=Copper here. Select MV
+gtie.cable.glass_here=ME cable here. Select ME
 gtie.cable.branch=Side branch in path
 gtie.cable.height=Match the wired shaft
 gtie.cable.refused=Survey the bridge again

@@ -569,6 +569,7 @@ gtie.cable.unverified=Связь не проверена
 gtie.cable.laid=Уложено
 gtie.cable.repair=Соедините кабели
 gtie.cable.occupied=Здесь медь. Выберите MV
+gtie.cable.glass_here=Кабель МЭ. Выберите МЭ
 gtie.cable.branch=В трассе есть ответвление
 gtie.cable.height=Смените высоту у кабеля
 gtie.cable.refused=Переснимите мост

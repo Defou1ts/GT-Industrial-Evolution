@@ -33,10 +33,12 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
+import appeng.api.parts.IPartHost;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
+import appeng.api.util.AEColor;
 import appeng.api.util.WorldCoord;
 import appeng.crafting.CraftingLink;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
@@ -81,6 +83,31 @@ final class MeStockSmoke {
                 .get());
     }
 
+    static void placeGlass(WorldServer world, int x, int y, int z, EntityPlayer player) {
+        IDefinitions defs = AEApi.instance()
+            .definitions();
+        require(
+            world.blockExists(x, y, z) && world.isAirBlock(x, y, z)
+                && world.setBlock(
+                    x,
+                    y,
+                    z,
+                    defs.blocks()
+                        .multiPart()
+                        .maybeBlock()
+                        .get()),
+            "glass test site");
+        IPartHost host = (IPartHost) world.getTileEntity(x, y, z);
+        require(
+            host.addPart(
+                defs.parts()
+                    .cableGlass()
+                    .stack(AEColor.Transparent, 1),
+                ForgeDirection.UNKNOWN,
+                player) == ForgeDirection.UNKNOWN,
+            "install glass cable");
+    }
+
     static IMEMonitor<IAEItemStack> monitor(TileEntity drive) {
         IGrid grid = ((IGridHost) drive).getGridNode(ForgeDirection.UNKNOWN)
             .getGrid();
@@ -117,6 +144,8 @@ final class MeStockSmoke {
         StockUI.Opening opening = new StockUI.Opening(player, pos, tile, 1);
         require(opening.valid(), "powered ME access");
         require(GalleryRoute.drive(GalleryDrive.sample(tile, player)), "powered vertical ME contact");
+        Pos glass = new Pos(root.dimension, x, y + 1, z);
+        require(Survey.sample(player, glass) == GalleryRoute.encodeGlass(ForgeDirection.DOWN.flag), "powered glass");
         int[] held = { 80, 24, 12 }, goals = { 128, 64, 16 };
         for (int i = 0; i < 3; i++) {
             require(opening.edit(opening.revision, i + 1, goals[i]), "set target");
@@ -131,15 +160,18 @@ final class MeStockSmoke {
         put(player, tile, bar[1], 8);
         check(opening, new int[] { 88, 24, 12 });
         for (SecurityPermissions denied : new SecurityPermissions[] { SecurityPermissions.EXTRACT,
-            SecurityPermissions.CRAFT }) {
+            SecurityPermissions.CRAFT, SecurityPermissions.BUILD }) {
             ISecurityGrid security = (ISecurityGrid) Proxy.newProxyInstance(
                 ISecurityGrid.class.getClassLoader(),
                 new Class<?>[] { ISecurityGrid.class },
                 (p, m, args) -> args[0] == player && args[1] != denied);
-            require(!MeStock.authorized(security, player), "permission " + denied);
+            if (denied != SecurityPermissions.BUILD)
+                require(!MeStock.authorized(security, player), "permission " + denied);
+            require(!GalleryDrive.authorized(security, player), "survey permission " + denied);
         }
         player.capabilities.allowEdit = false;
         require(!opening.edit(opening.revision, 0, 0), "access revoked");
+        require(Survey.sample(player, glass) == Survey.Cell.PRIVATE.ordinal(), "private glass");
         player.capabilities.allowEdit = true;
         StockUI.Opening second = new StockUI.Opening(player, pos, tile, 1);
         require(!opening.valid() && second.valid() && second.targets.rows.size() == 3, "reopen");
@@ -147,7 +179,10 @@ final class MeStockSmoke {
         return () -> {
             require(!second.valid() && !new StockUI.Opening(player, pos, tile, 1).valid(), "unpowered");
             require(!GalleryRoute.drive(GalleryDrive.sample(tile, player)), "unpowered ME contact");
+            require(Survey.sample(player, glass) == Survey.Cell.UNSUPPORTED.ordinal(), "unpowered glass");
+            System.out.println("GTIE PASS: AR-18 powered glass, access and power loss refused");
             System.out.println("GTIE PASS: AR-18 powered ME Drive contact, power loss refused");
+            world.setBlockToAir(x, y + 1, z);
             ((IInventory) tile).setInventorySlotContents(0, null);
             world.setBlockToAir(x, y, z);
             System.out

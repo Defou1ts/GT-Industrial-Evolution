@@ -221,8 +221,8 @@ final class WorkshopBay {
                             changed = true;
                             return;
                         }
-                        // Only a bridge duct can retain existing copper. The selected route checks its faces.
-                        if (GalleryCopper.present(code) && GalleryCopper.duct(plan, x, y, z)) continue;
+                        // Only a bridge duct can retain an existing cable. The selected route checks its faces.
+                        if (GalleryRoute.cable(code) && GalleryRoute.duct(plan, x, y, z)) continue;
                         if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE || actual == Cell.UNSUPPORTED) {
                             unknown++;
                             report(plan, x, y, z, "unread");

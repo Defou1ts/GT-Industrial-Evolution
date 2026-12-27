@@ -450,6 +450,7 @@ public final class ControllerRegistrationTest {
             "gtie.cable.laid",
             "gtie.cable.repair",
             "gtie.cable.occupied",
+            "gtie.cable.glass_here",
             "gtie.cable.branch",
             "gtie.cable.height",
             "gtie.cable.refused",

@@ -117,6 +117,7 @@ public final class ControllerSmoke {
         if ("save".equals(mode) && questWorld == null
             && cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")) {
             MeStockSmoke.place(world, x, y + 38, z);
+            MeStockSmoke.placeGlass(world, x, y + 39, z, player);
             orders = new MeOrderSmoke(world, x, y + 44, z);
             patterns = new PatternSmoke(world, x, y + 66, z, false);
             pairedPatterns = new PatternSmoke(world, x, y + 69, z, true);

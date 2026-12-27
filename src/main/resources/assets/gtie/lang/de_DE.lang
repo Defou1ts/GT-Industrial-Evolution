@@ -569,6 +569,7 @@ gtie.cable.unverified=Verbindung ungeprüft
 gtie.cable.laid=Verlegt
 gtie.cable.repair=Kabel anschließen
 gtie.cable.occupied=Kupfer liegt hier. MV wählen
+gtie.cable.glass_here=ME-Kabel. ME wählen
 gtie.cable.branch=Abzweig im Kabelweg
 gtie.cable.height=Schachthöhe anpassen
 gtie.cable.refused=Brücke erneut erfassen

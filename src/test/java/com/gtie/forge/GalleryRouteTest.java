@@ -109,9 +109,13 @@ public final class GalleryRouteTest {
     }
 
     private static Survey wired(int... path) {
+        return run(GalleryRoute.FEED, IN, path);
+    }
+
+    private static Survey run(int left, int right, int... path) {
         return page(pos -> {
             if (pos.z != 4 || pos.x < 2 || pos.x > 5) return rig(pos);
-            if (pos.y == 68) return pos.x == 2 ? GalleryRoute.FEED : pos.x == 5 ? IN : AIR;
+            if (pos.y == 68) return pos.x == 2 ? left : pos.x == 5 ? right : AIR;
             if (pos.y != 64 && (pos.x != 2 && pos.x != 5 || pos.y < 64)) return AIR;
             int index = pos.x == 2 ? 67 - pos.y : pos.x == 5 ? 6 + pos.y - 64 : 3 + pos.x - 2;
             return index < path.length ? path[index] : AIR;
@@ -160,6 +164,56 @@ public final class GalleryRouteTest {
         } finally {
             buf.release();
         }
+    }
+
+    @Test
+    public void glassUsesOnlyAuthorizedFacesInTheSurveyedPlane() {
+        for (int mask = 0; mask < 64; mask++) {
+            int code = GalleryRoute.encodeGlass(mask);
+            if ((mask & (ForgeDirection.NORTH.flag | ForgeDirection.SOUTH.flag)) != 0) {
+                assertEquals(Cell.UNSUPPORTED.ordinal(), code);
+                continue;
+            }
+            assertTrue(GalleryRoute.glass(code));
+            assertFalse(GalleryCopper.present(code));
+            assertEquals(Cell.UNSUPPORTED, Survey.type(code));
+            assertEquals(mask, GalleryRoute.connections(code));
+        }
+        assertFalse(GalleryRoute.cable(248));
+        assertFalse(GalleryRoute.cable(255));
+        int up = GalleryRoute.encodeGlass(ForgeDirection.UP.flag);
+        int vertical = GalleryRoute.encodeGlass(ForgeDirection.UP.flag | ForgeDirection.DOWN.flag);
+        int drive = GalleryRoute.DRIVE + 1;
+        Survey original = run(drive, AIR, vertical, vertical, up);
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            original.write(buf);
+            Survey copy = Survey.read(buf);
+            GalleryRoute path = route(copy, true, true, true);
+            assertEquals(GalleryRoute.Contact.ME, path.left);
+            assertEquals(10, path.length);
+            assertEquals(7, path.remaining());
+            assertEquals(0, path.repairs());
+            for (int y = 0; y <= 3; y++) assertEquals(y > 0, path.placed(1, y));
+            assertTrue(plan.recheck(copy, pos -> original.code(pos.x, pos.y - 63, pos.z), false));
+            Survey loose = run(drive, AIR, vertical, up, up);
+            assertFalse(plan.recheck(copy, pos -> loose.code(pos.x, pos.y - 63, pos.z), false));
+            assertTrue(route(loose, true, true, true).reconnect(1, 2));
+            for (Cell state : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED, Cell.AIR }) {
+                Survey changed = run(drive, AIR, vertical, vertical, state.ordinal());
+                assertFalse(plan.recheck(copy, pos -> changed.code(pos.x, pos.y - 63, pos.z), false));
+                if (state != Cell.AIR) assertEquals(0, route(changed, true, true, true).length);
+            }
+        } finally {
+            buf.release();
+        }
+        assertEquals("height", route(original, true, false, true).problem);
+        assertEquals("occupied", route(run(drive, AIR, vertical, copper()), true, true, true).problem);
+        assertEquals("glass_here", route(wired(up), false, true, true).problem);
+        int east = GalleryRoute.encodeGlass(ForgeDirection.EAST.flag);
+        assertEquals("branch", route(run(drive, AIR, east), true, true, true).problem);
+        Survey aisle = page(pos -> pos.x == 2 && pos.z == 2 && pos.y == 66 ? up : rig(pos));
+        assertFalse(new WorkshopBay.Bill(aisle, plan, null).clear());
     }
 
     @Test

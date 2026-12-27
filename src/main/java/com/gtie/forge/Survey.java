@@ -135,7 +135,7 @@ final class Survey {
 
     static Cell type(int code) {
         if (GalleryRoute.supply(code)) return (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE;
-        if (GalleryRoute.drive(code) || GalleryCopper.present(code)) return Cell.UNSUPPORTED;
+        if (GalleryRoute.drive(code) || GalleryRoute.cable(code)) return Cell.UNSUPPORTED;
         return MachineFaces.present(code) ? ((code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE) : TYPES[code];
     }
 
@@ -237,7 +237,7 @@ final class Survey {
             if (code >= TYPES.length && !MachineFaces.present(code)
                 && !GalleryRoute.supply(code)
                 && !GalleryRoute.drive(code)
-                && !GalleryCopper.present(code)) return null;
+                && !GalleryRoute.cable(code)) return null;
         }
         return result;
     }

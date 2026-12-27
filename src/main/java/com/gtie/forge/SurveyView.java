@@ -562,15 +562,15 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 6,
                 73,
                 TEXT);
-            Scada.text(
-                I18n.format("gtie.cable.laid") + " " + (route.length - route.remaining()) + "/" + route.length,
-                6,
-                86,
-                TEXT);
-        }
+        } else Scada.text(I18n.format("gtie.cable.channels"), 6, 73, TEXT);
+        Scada.text(
+            I18n.format("gtie.cable.laid") + " " + (route.length - route.remaining()) + "/" + route.length,
+            6,
+            86,
+            TEXT);
         if (route.repairs() > 0)
             Scada.text(I18n.format("gtie.cable.repair") + " " + route.repairs(), 6, 99, Scada.BLOCKED);
-        else Scada.text(I18n.format(route.me ? "gtie.cable.channels" : "gtie.cable.nominal"), 6, 99, TEXT);
+        else if (!route.me) Scada.text(I18n.format("gtie.cable.nominal"), 6, 99, TEXT);
         Scada.text(I18n.format("gtie.cable.unverified"), 6, 112, Scada.WARN);
     }
 

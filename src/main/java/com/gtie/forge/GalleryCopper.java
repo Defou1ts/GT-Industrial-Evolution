@@ -65,11 +65,4 @@ final class GalleryCopper {
             return visible[index] == observed;
         }
     }
-
-    static boolean duct(PlatformDraft plan, int x, int y, int z) {
-        return GalleryRoute.supports(plan) && z == plan.depth - 1
-            && x >= 1
-            && x <= plan.width - 2
-            && (y == 0 || y > 0 && y <= 3 && Gallery.shaft(plan, x, z));
-    }
 }
