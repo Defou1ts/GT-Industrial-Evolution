@@ -325,18 +325,10 @@ final class ServiceView {
             feed = feed == null ? new CampusFeed(service, false) : null;
             return true;
         }, () -> comparing && (feed != null || CampusFeed.available(service)));
-        host.viewButton(
-            panel,
-            206,
-            134,
-            96,
-            this::portLabel,
-            () -> CampusFeed.hasPorts(service),
-            () -> {
-                feed = CampusFeed.toPort(service, false, 0);
-                return feed != null;
-            },
-            () -> comparing && feed == null);
+        host.viewButton(panel, 206, 134, 96, this::portLabel, () -> CampusFeed.hasPorts(service), () -> {
+            feed = CampusFeed.toPort(service, false, 0);
+            return feed != null;
+        }, () -> comparing && feed == null);
         host.viewButton(
             panel,
             206,
