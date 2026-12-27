@@ -14,13 +14,42 @@ import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.Survey.Cell;
 
 /**
- * Two alternatives from hatch stubs to a surveyed bottom MV input or ME Drive.
+ * Underfloor runs from hatch stubs to a surveyed bottom input.
  * A stub is not a source. Counts describe materials only, never a connected or powered network.
  */
 final class CampusFeed {
 
-    // Live, server-only glass masks occupy 256..319, outside the persisted page byte.
-    static final int GLASS = 256;
+    // Six-bit masks for live checks only. Survey and bridge codes still fit in one byte.
+    static final int GLASS = 256, TIN = 320, BRONZE = 384;
+
+    enum Material {
+
+        MV(4, GalleryCopper.BASE, "Cu", "mvBranch"),
+        ME(6, GLASS, "ME", "meBranch"),
+        ITEMS(8, TIN, "Sn", "itemBranch"),
+        WATER(10, BRONZE, "H2O", "waterBranch");
+
+        final int flag, base;
+        final String symbol, label;
+
+        Material(int flag, int base, String symbol, String label) {
+            this.flag = flag;
+            this.base = base;
+            this.symbol = symbol;
+            this.label = label;
+        }
+
+        boolean pipe() {
+            return this == ITEMS || this == WATER;
+        }
+    }
+
+    static Material portType(int code) {
+        if (GalleryRoute.drive(code) && ((code - GalleryRoute.DRIVE) & 1) != 0) return Material.ME;
+        if ((code & ~1) == GalleryItems.INLET) return Material.ITEMS;
+        if (MachineFaces.bath(code)) return Material.WATER;
+        return null;
+    }
 
     enum State {
         RESCAN,
@@ -28,7 +57,8 @@ final class CampusFeed {
         BLOCKED,
         RESERVED,
         BRANCH,
-        CLEAR
+        CLEAR,
+        DISCONNECTED
     }
 
     static final class Bill {
@@ -55,7 +85,8 @@ final class CampusFeed {
     final CampusService service;
     final boolean zFirst;
     final Machine target;
-    final int drive;
+    final int port;
+    final Material material;
     final int shared;
     int cursor = -1;
     final Branch west, east;
@@ -70,24 +101,25 @@ final class CampusFeed {
         return pinned(s) && s.target() != null && MachineFaces.verticalMv(s.target().code);
     }
 
-    static boolean hasDrives(CampusService s) {
-        return pinned(s) && !s.drives.isEmpty();
+    static boolean hasPorts(CampusService s) {
+        return pinned(s) && !s.ports.isEmpty();
     }
 
-    static CampusFeed glass(CampusService s, boolean zFirst, int drive) {
-        if (!hasDrives(s) || drive < 0 || drive >= s.drives.size()) return null;
-        return new CampusFeed(s, zFirst, drive);
+    static CampusFeed toPort(CampusService s, boolean zFirst, int port) {
+        if (!hasPorts(s) || port < 0 || port >= s.ports.size()) return null;
+        return new CampusFeed(s, zFirst, port);
     }
 
     CampusFeed(CampusService s, boolean zFirst) {
         this(s, zFirst, -1);
     }
 
-    private CampusFeed(CampusService s, boolean zFirst, int drive) {
+    private CampusFeed(CampusService s, boolean zFirst, int port) {
         service = s;
         this.zFirst = zFirst;
-        this.drive = drive;
-        target = drive < 0 ? s.target() : s.drives.get(drive);
+        this.port = port;
+        target = port < 0 ? s.target() : s.ports.get(port);
+        material = port < 0 ? Material.MV : portType(target.code);
         west = new Branch(false);
         east = new Branch(true);
         // With equal bend order the two monotone L paths coincide only on a common suffix.
@@ -102,7 +134,7 @@ final class CampusFeed {
     }
 
     CampusFeed turn() {
-        CampusFeed other = new CampusFeed(service, !zFirst, drive);
+        CampusFeed other = new CampusFeed(service, !zFirst, port);
         Bill[] pair = bills;
         if (pair != null && pair.length == 4 && other.target == target) {
             other.bills = new Bill[] { pair[2], pair[3], pair[0], pair[1] };
@@ -112,16 +144,16 @@ final class CampusFeed {
     }
 
     boolean valid() {
-        if (drive < 0) return available(service) && target == service.target();
-        return hasDrives(service) && drive < service.drives.size() && target == service.drives.get(drive);
+        if (port < 0) return available(service) && target == service.target();
+        return hasPorts(service) && port < service.ports.size() && target == service.ports.get(port);
     }
 
     Bill[] verify(ToIntFunction<Pos> sample) {
         if (!valid()) return null;
         int code = sample.applyAsInt(service.position(target));
-        if (drive >= 0) {
+        if (material == Material.ME) {
             if (code != target.code) return null;
-        } else if (!MachineFaces.verticalMv(code) || (code & ~1) != (target.code & ~1)) return null;
+        } else if ((code & ~1) != (target.code & ~1)) return null;
         return new Bill[] { west.review(sample), east.review(sample) };
     }
 
@@ -230,17 +262,18 @@ final class CampusFeed {
                     previous = -1;
                     continue;
                 }
-                boolean glass = code >= GLASS && code < GLASS + 64;
-                if (drive >= 0 ? !glass : !GalleryCopper.present(code)) {
-                    if (glass || GalleryRoute.conduit(code)) return new Bill(State.BLOCKED, i, 0, 0);
+                int mask = code - material.base;
+                if (mask < 0 || mask >= 64) {
+                    boolean other = code >= GLASS && code < BRONZE + 64;
+                    if (other || GalleryRoute.conduit(code)) return new Bill(State.BLOCKED, i, 0, 0);
                     boolean gap = code >= GLASS || CampusPassage.gap(Survey.type(code));
                     return new Bill(gap ? State.GAP : State.BLOCKED, i, 0, 0);
                 }
-                int mask = glass ? code - GLASS : GalleryRoute.connections(code);
                 int back = bit(i, i - 1), forward = bit(i, i + 1);
                 if ((mask & ~(back | forward)) != 0) return new Bill(State.BRANCH, i, 0, 0);
                 if (previous >= 0 && ((previous & bit(i - 1, i)) == 0 || (mask & back) == 0)) repairs++;
                 if (i == cells.size() - 1 && (mask & forward) == 0) repairs++;
+                if (material.pipe() && repairs != 0) return new Bill(State.DISCONNECTED, i, 0, 0);
                 previous = mask;
                 installed++;
             }
@@ -252,9 +285,11 @@ final class CampusFeed {
             int installed = in.readUnsignedByte(), repairs = in.readUnsignedByte();
             if (code >= State.values().length) return RESCAN;
             State state = State.values()[code];
-            if (state == State.CLEAR) return index == 255 && installed <= cells.size() && repairs <= installed
-                ? new Bill(state, -1, installed, repairs)
-                : RESCAN;
+            if (state == State.CLEAR) {
+                if (index != 255 || installed > cells.size() || repairs > installed) return RESCAN;
+                if (material.pipe() && repairs != 0) return RESCAN;
+                return new Bill(state, -1, installed, repairs);
+            }
             if (index >= cells.size() || installed != 0 || repairs != 0) return RESCAN;
             return new Bill(state, index, 0, 0);
         }

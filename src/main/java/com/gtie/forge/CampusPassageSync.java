@@ -61,15 +61,16 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             return flags >= 4;
         }
 
-        boolean glass() {
-            return flags == 6 || flags == 7;
+        boolean port() {
+            return flags >= 6;
         }
 
         CampusFeed feed(CampusPlan plan, Survey page, SiteReservations sites) {
             if (!cable() || plan == null || plan.revision != revision) return null;
-            if (glass()) {
+            if (port()) {
                 CampusService s = CampusPassage.street(plan, page, sites, bay, slot);
-                return CampusFeed.glass(s, flags == 7, machine);
+                CampusFeed run = CampusFeed.toPort(s, (flags & 1) != 0, machine);
+                return run != null && run.material.flag == (flags & ~1) ? run : null;
             }
             CampusService s = CampusPassage.select(plan, page, sites, bay, slot, null, machine, false, null);
             return s == null ? null : new CampusFeed(s, flags == 5);
@@ -98,7 +99,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             || r.slot >= CampusRooms.CAPACITY
             || r.machine < -1
             || r.machine >= 1024
-            || r.flags > 7
+            || r.flags > 11
             || r.cable() && r.prior != 0
             || r.machine == -1 && r.flags >= 2) return null;
         return r;
@@ -115,11 +116,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         return sample(player, pos, false);
     }
 
-    private static int sample(EntityPlayerMP player, Pos pos, boolean fullGlass) {
+    private static int sample(EntityPlayerMP player, Pos pos, boolean fullFaces) {
         if (!player.getServerForPlayer()
             .getPlayerManager()
             .isPlayerWatchingChunk(player, pos.x >> 4, pos.z >> 4)) return Survey.Cell.UNKNOWN.ordinal();
-        return Survey.sample(player, pos, fullGlass);
+        return Survey.sample(player, pos, fullFaces);
     }
 
     @Override
@@ -162,7 +163,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 return;
             }
             CampusFeed feed = r.feed(plan, display.page, sites);
-            CampusFeed.Bill[] bills = feed == null ? null : feed.verifyAll(pos -> sample(player, pos, r.glass()));
+            CampusFeed.Bill[] bills = feed == null ? null : feed.verifyAll(pos -> sample(player, pos, true));
             finish(r, CampusPassage.RESCAN, bills);
         } else finish(r, verify(player, display, plan, sites, r, blocked[r.flags & 1]));
     }
@@ -242,8 +243,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             return false;
         feed.bills = null;
         quoting = feed;
-        int flags = (feed.drive < 0 ? 4 : 6) + (feed.zFirst ? 1 : 0);
-        send(service, ++serial, flags, 0, feed.drive < 0 ? service.selected : feed.drive);
+        int flags = feed.material.flag + (feed.zFirst ? 1 : 0);
+        send(service, ++serial, flags, 0, feed.port < 0 ? service.selected : feed.port);
         return true;
     }
 

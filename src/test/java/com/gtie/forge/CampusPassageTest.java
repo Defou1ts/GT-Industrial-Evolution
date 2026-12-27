@@ -219,16 +219,41 @@ public final class CampusPassageTest {
         CampusFeed feed = r.feed(saved, page, SiteReservations.EMPTY);
         assertNotNull(feed);
         assertTrue(feed.service.machines.isEmpty());
-        assertEquals(2, feed.service.drives.size());
-        assertEquals(1, feed.drive);
+        assertEquals(2, feed.service.ports.size());
+        assertEquals(1, feed.port);
         assertTrue(feed.zFirst);
         assertEquals(pos(76, 81, 88), feed.service.position(feed.target));
         assertNull(r.feed(PLAN, page, SiteReservations.EMPTY));
         assertNull(r.feed(saved, page, null));
         assertNull(r.feed(saved, DOOR, SiteReservations.EMPTY));
-        assertNull(CampusFeed.glass(feed.service, true, 2));
-        assertNull(CampusFeed.glass(feed.service, true, -1));
+        assertNull(CampusFeed.toPort(feed.service, true, 2));
+        assertNull(CampusFeed.toPort(feed.service, true, -1));
         data.release();
+    }
+
+    @Test
+    public void pipePacketsBindMaterialIndexAndInputRole() {
+        Survey page = Survey.begin(pos(74, 81, 88), pos(78, 81, 88))
+            .sample(p -> {
+                if (p.x == ORIGIN.west + 74) return GalleryItems.DOWN;
+                if (p.x == ORIGIN.west + 75) return GalleryItems.INLET;
+                if (p.x == ORIGIN.west + 76) return GalleryWater.TANK;
+                if (p.x == ORIGIN.west + 77) return 34;
+                return 0;
+            }, 5);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        for (int flags = 6; flags < 12; flags++) for (int index = 0; index < 3; index++) {
+            PacketBuffer data = request(17, index, flags, 0);
+            Request r = CampusPassageSync.decode(data);
+            CampusFeed feed = r.feed(saved, page, SiteReservations.EMPTY);
+            if (flags / 2 == 4 + index) {
+                assertNotNull(feed);
+                assertEquals((flags & 1) != 0, feed.zFirst);
+                assertEquals(2, feed.service.ports.size());
+                assertEquals(index, feed.port);
+            } else assertNull(feed);
+            data.release();
+        }
     }
 
     @Test
@@ -260,10 +285,12 @@ public final class CampusPassageTest {
                 .cable());
         assertNull(CampusPassageSync.decode(request(4, 0, 5, 2)));
         Request glass = CampusPassageSync.decode(request(4, 0, 6, 0));
-        assertTrue(glass.cable() && glass.glass());
+        assertTrue(glass.cable() && glass.port());
         assertNull(CampusPassageSync.decode(request(4, -1, 6, 0)));
         assertNull(CampusPassageSync.decode(request(4, 0, 7, 2)));
-        assertNull(CampusPassageSync.decode(request(4, 0, 8, 0)));
+        assertNull(CampusPassageSync.decode(request(4, 0, 8, 2)));
+        assertNull(CampusPassageSync.decode(request(4, -1, 11, 0)));
+        assertNull(CampusPassageSync.decode(request(4, 0, 12, 0)));
         data.release();
         next.release();
     }

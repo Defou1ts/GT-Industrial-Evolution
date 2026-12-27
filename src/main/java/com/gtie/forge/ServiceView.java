@@ -11,6 +11,7 @@ import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusApproach.Patch;
+import com.gtie.forge.CampusFeed.Material;
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusPassage.Result;
@@ -155,7 +156,7 @@ final class ServiceView {
                 follow = false;
                 return true;
             },
-            () -> open() && (feed == null || feed.drive < 0));
+            () -> open() && (feed == null || feed.port < 0));
         host.viewButton(
             panel,
             206,
@@ -312,6 +313,13 @@ final class ServiceView {
         return label("feedBest") + (best % 2 == 0 ? " D6 " : " F6 ") + (z ? "Z>X" : "X>Z");
     }
 
+    private String portLabel() {
+        if (!CampusFeed.hasPorts(service)) return label("meScan");
+        if (service.ports.size() > 1) return label("allPorts");
+        Machine first = service.ports.get(0);
+        return label(CampusFeed.portType(first.code).label);
+    }
+
     private void feedButtons(CampusModelView host, ModularPanel panel) {
         host.viewButton(panel, 206, 34, 96, () -> label(feed == null ? "mvBranch" : "airCheck"), () -> true, () -> {
             feed = feed == null ? new CampusFeed(service, false) : null;
@@ -322,10 +330,10 @@ final class ServiceView {
             206,
             134,
             96,
-            () -> label(CampusFeed.hasDrives(service) ? "meBranch" : "meScan"),
-            () -> CampusFeed.hasDrives(service),
+            this::portLabel,
+            () -> CampusFeed.hasPorts(service),
             () -> {
-                feed = CampusFeed.glass(service, false, 0);
+                feed = CampusFeed.toPort(service, false, 0);
                 return feed != null;
             },
             () -> comparing && feed == null);
@@ -334,14 +342,14 @@ final class ServiceView {
             206,
             54,
             96,
-            () -> "ME  " + (feed.drive + 1) + "/" + service.drives.size() + "  >",
-            () -> service.drives.size() > 1,
+            () -> feed.material.symbol + " " + (feed.port + 1) + "/" + service.ports.size() + " >",
+            () -> service.ports.size() > 1,
             () -> {
-                int next = (feed.drive + 1) % service.drives.size();
-                feed = CampusFeed.glass(service, feed.zFirst, next);
+                int next = (feed.port + 1) % service.ports.size();
+                feed = CampusFeed.toPort(service, feed.zFirst, next);
                 return feed != null;
             },
-            () -> feed != null && feed.drive >= 0);
+            () -> feed != null && feed.port >= 0);
         host.viewButton(
             panel,
             206,
@@ -596,7 +604,7 @@ final class ServiceView {
         map.fill(m.x - 1, m.z - 1, 3, 3, Scada.TEXT);
         Pos common = feed.common();
         if (common != null) map.fill(common.x - plan.west - 1, common.z - plan.north - 1, 3, 3, Scada.WARN);
-        String material = feed.drive < 0 ? " × Cu" : " × ME";
+        String material = " × " + feed.material.symbol;
         Scada.text(hatch + "   " + branch.cells.size() + material, left + 2, 3, Scada.TEXT);
         if (bill == null) {
             Scada.text(label("preview"), left + 2, 116, Scada.WARN);
@@ -617,6 +625,9 @@ final class ServiceView {
                     break;
                 case RESERVED:
                     key = "mvReserved";
+                    break;
+                case DISCONNECTED:
+                    key = "pipeGap";
                     break;
                 case BRANCH:
                     key = "mvTee";
@@ -642,10 +653,13 @@ final class ServiceView {
         CampusFeed.Bill[] pair = feed.bills;
         feedBranch(feed.west, 0, "D6", pair == null ? null : pair[0]);
         feedBranch(feed.east, 100, "F6", pair == null ? null : pair[1]);
-        boolean me = feed.drive >= 0;
-        center((me ? "ME" : "Cu 1×") + "  ·  Y " + (service.floor - 1), 0, Scada.TEXT);
+        Material material = feed.material;
+        String type = material == Material.MV ? "Cu 1×" : material.symbol;
+        center(type + "  ·  Y " + (service.floor - 1), 0, Scada.TEXT);
         CampusPassageSync sync = host.passage();
-        String spec = me ? label("meGlass") : "128 V  ·  1 A";
+        String spec = material == Material.ME ? label("meGlass") : "128 V  ·  1 A";
+        if (material == Material.ITEMS) spec = label("itemRate");
+        if (material == Material.WATER) spec = label("waterRate");
         center(spec, 9, Scada.INCOMING);
         if (feed.best() < 0) {
             String status = pair == null ? "preview" : "noRun";
@@ -653,7 +667,8 @@ final class ServiceView {
             else if (sync.busy()) status = "checkWait";
             center(label(status), 101, Scada.WARN);
         }
-        center(label(me ? "meNoGrid" : "mvNoSource"), 137, Scada.WARN);
+        String risk = material == Material.ME ? "meNoGrid" : "mvNoSource";
+        center(label(material.pipe() ? "pipeFlow" : risk), 137, Scada.WARN);
         Integer diff = feed.difference();
         if (diff != null) {
             String delta = diff == 0 ? "D6 = F6" : (diff > 0 ? "F6 -" : "D6 -") + Math.abs(diff);

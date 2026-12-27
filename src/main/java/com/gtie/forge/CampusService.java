@@ -38,7 +38,7 @@ final class CampusService {
     final CampusLayout layout;
     final int level, floor;
     final List<Machine> machines = new ArrayList<>();
-    final List<Machine> drives = new ArrayList<>();
+    final List<Machine> ports = new ArrayList<>();
     private final List<Part> obstacles = new ArrayList<>();
     final CampusApproach approach;
     private final Step[] cache;
@@ -77,9 +77,7 @@ final class CampusService {
                 int x = page.origin.x + dx - layout.plan.west, z = page.origin.z + dz - layout.plan.north;
                 if (CampusLayout.district(x, z) != 4) continue;
                 if (MachineFaces.present(code)) machines.add(new Machine(x, z, code));
-                if (GalleryRoute.drive(code) && ((code - GalleryRoute.DRIVE) & 1) != 0) {
-                    drives.add(new Machine(x, z, code));
-                }
+                if (CampusFeed.portType(code) != null) ports.add(new Machine(x, z, code));
             }
         }
         if (start != null) choose(start);
@@ -143,8 +141,9 @@ final class CampusService {
             if (!original.canDetour()) return false;
             int index = target() == null ? -1 : selected;
             Pos point = original.inspection.point;
-            CampusService alternate = passage(layout, approach.room, entry, index, outlet, point);
-            if (alternate == null || !CampusPassage.anchored(alternate, alternate.route)) {
+            CampusService alternate = street(layout, approach.room);
+            boolean found = alternate.passage(entry, index, outlet, point);
+            if (!found || !CampusPassage.anchored(alternate, alternate.route)) {
                 original.noDetour = true;
                 return false;
             }

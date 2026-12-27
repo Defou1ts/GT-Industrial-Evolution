@@ -51,7 +51,7 @@ public final class CampusFeedTest {
         Survey page = Survey.begin(at, at)
             .sample(p -> GalleryRoute.DRIVE + 3, 1);
         CampusService s = CampusPassage.street(saved(page), page, SiteReservations.EMPTY, 30, 0);
-        return CampusFeed.glass(s, false, 0);
+        return CampusFeed.toPort(s, false, 0);
     }
 
     @Test
@@ -221,7 +221,7 @@ public final class CampusFeedTest {
         Survey page = Survey.begin(GT, GT)
             .sample(p -> GalleryRoute.DRIVE + 1, 1);
         CampusService s = CampusPassage.street(saved(page), page, sites, 30, 0);
-        CampusFeed feed = CampusFeed.glass(s, false, 0);
+        CampusFeed feed = CampusFeed.toPort(s, false, 0);
         feed.bills = feed.verifyAll(p -> {
             if (p.equals(stop)) throw new AssertionError();
             return p.equals(GT) ? GalleryRoute.DRIVE + 1 : 0;
@@ -236,6 +236,50 @@ public final class CampusFeedTest {
         assertEquals(3, mv.best());
         CampusFeed swapped = mv.turn();
         assertEquals(1, swapped.best());
+    }
+
+    @Test
+    public void receivingBufferAndWaterBathNeedDistinctPipesAndConnectedJoints() {
+        for (int code : new int[] { GalleryItems.INLET, MachineFaces.encodeBath(CODE) }) {
+            boolean water = code != GalleryItems.INLET;
+            int base = water ? CampusFeed.BRONZE : CampusFeed.TIN;
+            int wrong = water ? CampusFeed.TIN : CampusFeed.BRONZE;
+            Survey page = Survey.begin(GT, GT)
+                .sample(p -> code, 1);
+            CampusService s = CampusPassage.street(saved(page), page, SiteReservations.EMPTY, 30, 0);
+            CampusFeed feed = CampusFeed.toPort(s, true, 0);
+            assertNotNull(feed);
+            assertTrue(feed.material.pipe());
+            assertEquals(water ? 10 : 8, feed.material.flag);
+            assertEquals(water ? 1 : 0, s.machines.size());
+            Pos first = feed.east.cells.get(0), second = feed.east.cells.get(1);
+            Pos last = feed.east.cells.get(13);
+            feed.bills = feed.verifyAll(p -> {
+                if (p.equals(GT)) return code ^ 1;
+                if (p.equals(first)) return base + DOWN.flag + SOUTH.flag;
+                if (p.equals(second)) return base + NORTH.flag + SOUTH.flag;
+                if (p.equals(last)) return base + UP.flag;
+                return 0;
+            });
+            assertEquals(1, feed.best());
+            assertEquals(3, feed.bills[1].installed);
+            assertEquals(State.BRANCH, feed.bills[3].state);
+            assertEquals(Integer.valueOf(12), feed.difference());
+            assertEquals(State.BLOCKED, feed.east.review(p -> wrong).state);
+            assertEquals(State.GAP, feed.east.review(p -> Cell.PRIVATE.ordinal()).state);
+            assertEquals(State.GAP, feed.east.review(p -> Cell.UNSUPPORTED.ordinal()).state);
+            Bill open = feed.east.review(p -> p.equals(first) || p.equals(second) ? base : 0);
+            assertEquals(State.DISCONNECTED, open.state);
+            assertEquals(1, open.index);
+            assertEquals(0, open.installed);
+            assertEquals(State.DISCONNECTED, feed.east.review(p -> p.equals(last) ? base : 0).state);
+            assertNull(feed.verifyAll(p -> water ? CODE : GalleryItems.DOWN));
+            assertNull(feed.verifyAll(p -> Cell.PRIVATE.ordinal()));
+            PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+            new Bill(State.CLEAR, -1, 1, 1).write(in);
+            assertEquals(State.RESCAN, feed.east.read(in).state);
+            in.release();
+        }
     }
 
     @Test

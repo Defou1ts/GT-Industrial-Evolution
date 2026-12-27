@@ -67,6 +67,10 @@ final class GalleryItems {
     }
 
     static int sample(BaseMetaPipeEntity host) {
+        return sample(host, false);
+    }
+
+    static int sample(BaseMetaPipeEntity host, boolean fullFaces) {
         if (!host.canAccessData() || host.getTimer() <= 20
             || host.getColorization() >= 0
             || !(host.getMetaTileEntity() instanceof MTEItemPipe)) return Cell.UNSUPPORTED.ordinal();
@@ -81,6 +85,6 @@ final class GalleryItems {
             if (host.hasCoverAtSide(face)) return Cell.UNSUPPORTED.ordinal();
             if (pipe.isConnectedAtSide(face)) mask |= face.flag;
         }
-        return encode(mask);
+        return fullFaces ? CampusFeed.TIN + mask : encode(mask);
     }
 }

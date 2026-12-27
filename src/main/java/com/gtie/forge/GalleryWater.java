@@ -75,6 +75,10 @@ final class GalleryWater {
     }
 
     static int sample(BaseMetaPipeEntity host) {
+        return sample(host, false);
+    }
+
+    static int sample(BaseMetaPipeEntity host, boolean fullFaces) {
         if (!host.canAccessData() || host.getTimer() <= 20
             || host.getColorization() >= 0
             || !(host.getMetaTileEntity() instanceof MTEFluidPipe)) return Cell.UNSUPPORTED.ordinal();
@@ -91,6 +95,6 @@ final class GalleryWater {
             if (host.hasCoverAtSide(face) || pipe.isInputDisabledAtSide(face)) return Cell.UNSUPPORTED.ordinal();
             if (pipe.isConnectedAtSide(face)) mask |= face.flag;
         }
-        return encode(mask);
+        return fullFaces ? CampusFeed.BRONZE + mask : encode(mask);
     }
 }

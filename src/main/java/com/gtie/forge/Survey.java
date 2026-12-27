@@ -174,8 +174,8 @@ final class Survey {
         return sample(player, pos, false);
     }
 
-    // Only a live cable quote needs all six AE2 faces. Never write wide codes into a survey page.
-    static int sample(EntityPlayer player, Pos pos, boolean fullGlass) {
+    // Only a live utility quote needs all six faces. Never write wide codes into a survey page.
+    static int sample(EntityPlayer player, Pos pos, boolean fullFaces) {
         World world = player.worldObj;
         if (world.isRemote || pos.dimension != world.provider.dimensionId || !world.blockExists(pos.x, pos.y, pos.z))
             return Cell.UNKNOWN.ordinal();
@@ -206,13 +206,13 @@ final class Survey {
         }
         if (tile instanceof BaseMetaPipeEntity && block == GregTechAPI.sBlockMachines) {
             BaseMetaPipeEntity pipe = (BaseMetaPipeEntity) tile;
-            if (pipe.getMetaTileID() == GalleryItems.ID) return GalleryItems.sample(pipe);
-            if (pipe.getMetaTileID() == GalleryWater.ID) return GalleryWater.sample(pipe);
+            if (pipe.getMetaTileID() == GalleryItems.ID) return GalleryItems.sample(pipe, fullFaces);
+            if (pipe.getMetaTileID() == GalleryWater.ID) return GalleryWater.sample(pipe, fullFaces);
             return GalleryCopper.sample(pipe);
         }
         if (!(tile instanceof BaseMetaTileEntity)) {
             if (!cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")) return Cell.UNSUPPORTED.ordinal();
-            return GalleryDrive.sample(tile, player, fullGlass);
+            return GalleryDrive.sample(tile, player, fullFaces);
         }
         BaseMetaTileEntity gt = (BaseMetaTileEntity) tile;
         if (!player.getUniqueID()
