@@ -40,8 +40,10 @@ final class GalleryWaterSmoke {
         place(world, player, x, y, z, ItemList.Super_Tank_LV.get(1));
         BaseMetaTileEntity source = (BaseMetaTileEntity) world.getTileEntity(x, y, z);
         source.setFrontFacing(ForgeDirection.DOWN);
-        require(source.fill(ForgeDirection.WEST, Materials.Water.getFluid(4000), true) == 4000, "water");
-        ((MTESuperTank) source.getMetaTileEntity()).setOutputFluid(true);
+        // The host rejects external pipe transfers for its first five ticks. Seed the test tank before ticking.
+        MTESuperTank tank = (MTESuperTank) source.getMetaTileEntity();
+        require(tank.fill(Materials.Water.getFluid(4000), true) == 4000, "water");
+        tank.setOutputFluid(true);
         place(world, player, x + 3, y, z, ItemList.Machine_MV_ChemicalBath.get(1));
         BaseMetaTileEntity bath = (BaseMetaTileEntity) world.getTileEntity(x + 3, y, z);
         require(((MTEBasicMachine) bath.getMetaTileEntity()).setMainFacing(ForgeDirection.SOUTH), "bath front");
