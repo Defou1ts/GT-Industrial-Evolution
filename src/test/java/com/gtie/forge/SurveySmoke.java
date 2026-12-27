@@ -330,10 +330,43 @@ final class SurveySmoke {
         player.capabilities.allowEdit = false;
         require(CampusDeckSync.verifyWall(player, display, plan, sites, request) == Issue.RESCAN, "wall rights");
         player.capabilities.allowEdit = true;
+        for (int i = -18; i < -1; i++) for (int j = -1; j <= 18; j++) require(
+            world.blockExists(x + i, y, z + j) && world.isAirBlock(x + i, y, z + j)
+                && world.setBlock(x + i, y, z + j, Blocks.stone),
+            "room base");
+        SurveyUI.Selection area = new SurveyUI.Selection(player);
+        area.first = new Pos(host.dimension, x - 18, y, z - 1);
+        area.last = source.last;
+        Survey full = Survey.begin(area.first, area.last)
+            .sample(pos -> Survey.sample(player, pos), 1600);
+        SurveyUI.Display interior = new SurveyUI.Display(player, full, area);
+        CampusFacade.Choice shell = new CampusFacade.Choice(
+            30,
+            0,
+            0,
+            PlatformDraft.Finish.BRICK,
+            CampusFacade.Section.ROOM);
+        CampusDeckSync.Request guide = new CampusDeckSync.Request(7, 3, null, null, shell, true);
+        CampusFacade room = CampusFacade.select(plan, full, shell);
+        require(
+            room.points.size() == 456 && room.inspect(room::snapshot, false).done == 1
+                && CampusDeckSync.verifyWall(player, display, plan, sites, guide) == Issue.MARGIN
+                && CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.CLEAR,
+            "room quote");
+        require(CampusDeckSync.verifyWall(visitor, interior, plan, sites, guide) == Issue.RESCAN, "room visitor");
+        player.capabilities.allowEdit = false;
+        require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.RESCAN, "room permission");
+        player.capabilities.allowEdit = true;
         require(
             world.isAirBlock(x + 1, y + 1, z + 9) && world.setBlock(x + 1, y + 1, z + 9, Blocks.stone)
                 && CampusDeckSync.verifyWall(player, display, plan, sites, request) == Issue.RESCAN,
             "entry changed");
+        require(
+            CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.RESCAN
+                && world.isAirBlock(x - 17, y + 1, z)
+                && world.isAirBlock(x - 8, y + 3, z + 8),
+            "room changed");
+        System.out.println("GTIE PASS: AX-09d 1/456, short survey, visitor, revocation, changed entry, no placement");
         Survey blocked = Survey.begin(source.first, source.last)
             .sample(pos -> Survey.sample(player, pos), 240);
         SurveyUI.Display refreshed = new SurveyUI.Display(player, blocked, source);

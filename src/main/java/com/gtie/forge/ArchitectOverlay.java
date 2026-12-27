@@ -320,7 +320,10 @@ public final class ArchitectOverlay {
             Chunk chunk = world.getChunkFromChunkCoords(pos.x >> 4, pos.z >> 4);
             if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return Cell.UNKNOWN.ordinal();
             int x = pos.x & 15, z = pos.z & 15;
-            return Survey.surface(chunk.getBlock(x, pos.y, z), chunk.getBlockMetadata(x, pos.y, z))
+            Block block = chunk.getBlock(x, pos.y, z);
+            int meta = chunk.getBlockMetadata(x, pos.y, z);
+            if (facade != null && block.hasTileEntity(meta)) return Cell.UNSUPPORTED.ordinal();
+            return Survey.surface(block, meta)
                 .ordinal();
         }
 
@@ -437,10 +440,15 @@ public final class ArchitectOverlay {
         CampusFlight.Bill b = active.progress;
         if (b == null) return;
         int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
-        String side = active.facade != null ? I18n.format("gtie.facade.open") : active.flight.choice.east ? "F6" : "D6";
+        String side = active.facade != null ? I18n.format("gtie.facade." + active.facade.choice.section.key)
+            : active.flight.choice.east ? "F6" : "D6";
         String next;
         Pos pos = b.problem;
-        if (active.stopped) next = CampusDeckView.problem(b.issue);
+        if (active.stopped && active.facade != null && b.issue == CampusDeck.Issue.FLOOR)
+            next = I18n.format("gtie.facade.occupied");
+        else if (active.stopped && active.facade != null && b.issue == CampusDeck.Issue.ANCHOR)
+            next = I18n.format("gtie.facade.rim");
+        else if (active.stopped) next = CampusDeckView.problem(b.issue);
         else if (b.missing.isEmpty()) next = I18n.format("gtie.deck.complete");
         else {
             CampusFlight.Point point = b.missing.get(0);
@@ -450,7 +458,8 @@ public final class ArchitectOverlay {
                     + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
                 : I18n.format("gtie.plan." + WorkshopBay.key(point.target));
         }
-        if (pos != null && active.facade != null) side += " " + active.facade.sector(pos.z);
+        if (pos != null && active.facade != null)
+            side += " " + CampusPlan.label(active.facade.plan.sector(pos.x, pos.z));
         if (pos != null) routeLine(side + "   " + pos.x + " / " + pos.y + " / " + pos.z, center, y - 26, Scada.TEXT);
         routeLine(next, center, y - 13, active.stopped ? BLOCKED : ADD);
         String status = active.stopped ? I18n.format("gtie.deck.retry")
@@ -467,8 +476,12 @@ public final class ArchitectOverlay {
         if (active.progress == null || active.progress.missing.isEmpty()) return;
         CampusFlight.Point first = active.progress.missing.get(0);
         Pos c = active.plan.corner;
+        boolean shell = active.facade != null && active.facade.shell != null;
+        int drawn = 0;
         for (CampusFlight.Point p : active.progress.missing) {
+            if (shell && drawn >= 96) break;
             if (active.player.isSneaking() && p.pos.y != first.pos.y) continue;
+            drawn++;
             int x = p.pos.x - c.x, y = p.pos.y - c.y, z = p.pos.z - c.z;
             if (p.stair()) {
                 stairs(mesh, x, y, z, p.target == Cell.STEPS_SOUTH, true, LOW, p == first);

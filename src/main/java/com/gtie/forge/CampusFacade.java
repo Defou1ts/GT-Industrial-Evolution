@@ -14,28 +14,68 @@ import com.gtie.forge.CampusRooms.Room;
 import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
-/** One saved south-avenue wall, in full-width bands. No other room is expanded into blocks. */
+/** Only the selected room and band are expanded into blocks, from the same saved street elevation. */
 final class CampusFacade {
 
     static final int BAND = 5;
+
+    // High nibble on the wire. Zero preserves the original frontage requests byte for byte.
+    enum Section {
+
+        FRONT(0, "open"),
+        ROOM(1, "shell"),
+        WALLS(2, "walls"),
+        ROOF(3, "roof");
+
+        final int code;
+        final String key;
+
+        Section(int code, String key) {
+            this.code = code;
+            this.key = key;
+        }
+
+        static Section decode(int code) {
+            for (Section section : values()) if (section.code == code) return section;
+            return null;
+        }
+    }
 
     static final class Choice {
 
         final int bay, slot, phase;
         final Finish material;
 
+        final Section section;
+
         Choice(int bay, int slot, int phase, Finish material) {
+            this(bay, slot, phase, material, Section.FRONT);
+        }
+
+        Choice(int bay, int slot, int phase, Finish material, Section section) {
+            this.section = section;
             this.bay = bay;
             this.slot = slot;
             this.phase = phase;
             this.material = material;
         }
 
+        int band() {
+            return section == Section.FRONT ? BAND : CampusShell.BAND;
+        }
+
+        int encodedPhase() {
+            return section.code << 4 | phase;
+        }
+
         boolean valid() {
-            return (bay == 30 || bay == 31) && slot >= 0
+            return section != null && (bay == 30 || bay == 31)
+                && slot >= 0
                 && slot < 4
                 && phase >= 0
-                && phase * BAND < CampusFloors.MAX_HEIGHT - 1
+                && phase < 16
+                && phase * band() < CampusFloors.MAX_HEIGHT - 1
+                && (section != Section.ROOF || phase == 0)
                 && material != null;
         }
 
@@ -43,6 +83,7 @@ final class CampusFacade {
             return other != null && bay == other.bay
                 && slot == other.slot
                 && phase == other.phase
+                && section == other.section
                 && material == other.material;
         }
     }
@@ -53,6 +94,7 @@ final class CampusFacade {
     final Part room;
     final int x, y, z, height, phases, door;
     final PlatformDraft frame;
+    final CampusShell shell;
     final List<Point> points = new ArrayList<>();
 
     static CampusFacade select(CampusPlan plan, Survey page, Choice choice) {
@@ -64,7 +106,7 @@ final class CampusFacade {
         Bay bay = CampusRooms.layout(plan.floors, choice.bay);
         if (bay.room(choice.slot) == null) return null;
         Part room = bay.part(plan.floors, choice.slot, false);
-        if (choice.phase > 0 && choice.phase * BAND >= room.height - 1) return null;
+        if (choice.phase > 0 && choice.phase * choice.band() >= room.height - 1) return null;
         return new CampusFacade(plan, page, choice, room);
     }
 
@@ -74,15 +116,19 @@ final class CampusFacade {
         this.page = page;
         this.room = room;
         x = plan.west + CampusAvenue.insideX(room);
-        y = room.y + 1 + choice.phase * BAND;
+        int band = choice.band();
+        boolean roof = choice.section == Section.ROOF;
+        y = roof ? room.y + room.height - 1 : room.y + 1 + choice.phase * band;
         z = plan.north + room.z;
-        phases = Math.max(1, (room.height - 1 + BAND - 1) / BAND);
-        height = Math.min(BAND, room.y + room.height - y);
+        phases = roof ? 1 : Math.max(1, (room.height - 1 + band - 1) / band);
+        height = Math.min(band, room.y + room.height - y);
         door = CampusAvenue.opening(room) - room.z;
+        shell = choice.section == Section.FRONT ? null : new CampusShell(this);
         Pos o = page.origin;
         // Only use a local draft as a render origin. The strip may be longer than a 16-block platform.
-        frame = room.height >= 3 && x > o.x
-            && x + 1 < o.x + page.width
+        frame = room.height >= 3 && (shell == null || shell.available())
+            && minX() > o.x
+            && maxX() + 1 < o.x + page.width
             && z > o.z
             && z + room.depth < o.z + page.depth
             && y > o.y
@@ -90,6 +136,10 @@ final class CampusFacade {
                 ? PlatformDraft.local(page, x - o.x, y - o.y, z - o.z, 1, 1)
                     .withFinish(choice.material)
                 : null;
+        if (shell != null) {
+            if (shell.available()) shell.generate();
+            return;
+        }
         // Build the lintel from its nearest jamb, after both uprights, even for a corner door.
         for (int k = y; k < y + height; k++) {
             for (int j = 0; j < room.depth; j++) if (!threshold(j)) add(j, k);
@@ -98,6 +148,14 @@ final class CampusFacade {
                 add(door == 1 ? 0 : door, k);
             }
         }
+    }
+
+    int minX() {
+        return shell == null ? x : shell.left;
+    }
+
+    int maxX() {
+        return shell == null ? x : shell.left + room.width - 1;
     }
 
     private boolean threshold(int j) {
@@ -114,7 +172,7 @@ final class CampusFacade {
         if (rise <= 2 && threshold(j)) return Cell.AIR;
         // A transverse entrance can overlap the corner of this wall. Leave its headroom clear too.
         Room entry = CampusAvenue.entrance(room);
-        if (rise <= 2 && j == 0 && !entry.alongX()) {
+        if (rise <= 2 && j <= 1 && !entry.alongX()) {
             int edge = room.bay.left + entry.access - 20;
             int column = x - plan.west;
             if (column == edge || column == edge - 1) return Cell.AIR;
@@ -141,8 +199,8 @@ final class CampusFacade {
     Bill review(SiteReservations sites, ToIntFunction<Pos> read) {
         if (frame == null) return new Bill().fail(Issue.MARGIN, null);
         if (sites == null || CampusLayout.hidden(room, plan, page, sites)) return new Bill().fail(Issue.LOCK, null);
-        for (int dx = -1; dx <= 1; dx++) for (int j = -1; j <= room.depth; j++) {
-            if (sites.contains(plan.dimension, x + dx, z + j)) return new Bill().fail(Issue.LOCK, null);
+        for (int i = minX() - 1; i <= maxX() + 1; i++) for (int j = -1; j <= room.depth; j++) {
+            if (sites.contains(plan.dimension, i, z + j)) return new Bill().fail(Issue.LOCK, null);
         }
         return inspect(read, true);
     }
@@ -152,6 +210,7 @@ final class CampusFacade {
     Bill inspect(ToIntFunction<Pos> read, boolean compare) {
         Bill bill = new Bill();
         if (frame == null) return bill.fail(Issue.MARGIN, null);
+        if (shell != null) return shell.inspect(read, compare);
         boolean[][] installed = new boolean[height][room.depth];
         for (int k = y - 1; k < y + height; k++)
             for (int j = -1; j <= room.depth; j++) for (int dx = -1; dx <= 1; dx++) {

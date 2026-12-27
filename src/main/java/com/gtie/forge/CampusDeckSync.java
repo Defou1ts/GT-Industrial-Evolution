@@ -77,7 +77,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             if (wall != null) {
                 out.writeByte(wall.bay)
                     .writeByte(wall.slot)
-                    .writeByte(wall.phase)
+                    .writeByte(wall.encodedPhase())
                     .writeByte(wall.material.code);
                 return;
             }
@@ -106,11 +106,13 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             if (in.readableBytes() != 16) return null;
             long token = in.readLong();
             int number = in.readInt();
+            int bay = in.readUnsignedByte(), slot = in.readUnsignedByte(), phase = in.readUnsignedByte();
             CampusFacade.Choice choice = new CampusFacade.Choice(
-                in.readUnsignedByte(),
-                in.readUnsignedByte(),
-                in.readUnsignedByte(),
-                Finish.byCode(in.readUnsignedByte()));
+                bay,
+                slot,
+                phase & 15,
+                Finish.byCode(in.readUnsignedByte()),
+                CampusFacade.Section.decode(phase >>> 4));
             return choice.valid() ? new Request(token, number, null, null, choice, id == WALL_GUIDE) : null;
         }
         if (id == STAIR_QUOTE || id == STAIR_GUIDE) {
@@ -205,7 +207,11 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             finish(new Result(Issue.RESCAN, -1));
             return;
         }
-        if (!SurveyUI.INSTANCE.takeChecks(scanned && (active.flight != null || active.wall != null) ? 2 : 1)) return;
+        int slices = 1;
+        if (scanned && (active.flight != null || active.wall != null)) {
+            slices = active.wall != null && active.wall.section != CampusFacade.Section.FRONT ? 4 : 2;
+        }
+        if (!SurveyUI.INSTANCE.takeChecks(slices)) return;
         next = now + 1;
         if (!scanned) {
             scanned = check.advance(pos -> Survey.sample(player, pos));

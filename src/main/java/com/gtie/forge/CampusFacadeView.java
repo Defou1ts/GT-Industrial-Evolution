@@ -9,6 +9,7 @@ import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.forge.CampusDeck.Issue;
 import com.gtie.forge.CampusFacade.Choice;
+import com.gtie.forge.CampusFacade.Section;
 import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.CampusRooms.Bay;
@@ -26,6 +27,7 @@ final class CampusFacadeView {
     private final CampusDeckSync sync;
     private final BooleanSupplier canLeave, open;
     CampusFacade wall;
+    private int layer;
 
     CampusFacadeView(Survey page, CampusDeckSync sync, BooleanSupplier canLeave, BooleanSupplier open) {
         this.page = page;
@@ -82,12 +84,24 @@ final class CampusFacadeView {
         if (next == null) return false;
         sync.cancel();
         wall = next;
+        layer = next.y;
         return true;
     }
 
     private boolean change(int phase, Finish finish) {
         return choose(
-            CampusFacade.select(wall.plan, page, new Choice(wall.choice.bay, wall.choice.slot, phase, finish)));
+            CampusFacade.select(
+                wall.plan,
+                page,
+                new Choice(wall.choice.bay, wall.choice.slot, phase, finish, wall.choice.section)));
+    }
+
+    private boolean section() {
+        Section[] choices = Section.values();
+        Section next = choices[(wall.choice.section.ordinal() + 1) % choices.length];
+        return choose(
+            CampusFacade
+                .select(wall.plan, page, new Choice(wall.choice.bay, wall.choice.slot, 0, wall.choice.material, next)));
     }
 
     private boolean visible() {
@@ -137,6 +151,17 @@ final class CampusFacadeView {
             () -> material(wall.choice.material.cell) + " >",
             () -> true,
             () -> change(wall.choice.phase, wall.choice.material.next()));
+        button(panel, 108, () -> label(wall.choice.section.key) + " >", () -> true, this::section);
+        button(
+            panel,
+            129,
+            () -> wall.shell == null ? "Y " + wall.y + " .. " + (wall.y + wall.height - 1)
+                : label("layer") + " " + layer + (wall.height > 1 ? " >" : ""),
+            () -> wall.shell != null && wall.height > 1,
+            () -> {
+                layer = layer + 1 == wall.y + wall.height ? wall.y : layer + 1;
+                return true;
+            });
         button(panel, 171, () -> deck("quote"), () -> wall.frame != null, () -> sync.request(wall, false));
         button(
             panel,
@@ -184,39 +209,78 @@ final class CampusFacadeView {
         line(subtotal, 94, Scada.TEXT);
     }
 
+    private void footprint(Bill bill) {
+        CampusShell shell = wall.shell;
+        int pitch = Math.min(10, 100 / Math.max(shell.width, shell.depth));
+        int left = 58 - shell.width * pitch / 2, north = 56 - shell.depth * pitch / 2;
+        GuiDraw.drawRect(left, north, pitch * shell.width, pitch * shell.depth, Scada.CANVAS);
+        for (int i = 1; i < shell.width; i++) if ((shell.left + i) % 16 == 0)
+            GuiDraw.drawRect(left + pitch * i - 1, north, 1, pitch * shell.depth, Scada.MUTED);
+        for (int j = 1; j < shell.depth; j++) if ((wall.z + j) % 16 == 0)
+            GuiDraw.drawRect(left, north + pitch * j - 1, pitch * shell.width, 1, Scada.MUTED);
+        int[] remaining = new int[CampusPlan.COUNT];
+        java.util.Arrays.fill(remaining, -1);
+        Point next = bill == null || bill.missing.isEmpty() ? null : bill.missing.get(0);
+        for (Point point : wall.points) {
+            int sector = wall.plan.sector(point.pos.x, point.pos.z);
+            if (remaining[sector] < 0) remaining[sector] = 0;
+            boolean done = bill != null && Survey.type(wall.snapshot(point.pos)) == point.target;
+            if (!done) remaining[sector]++;
+            if (point.pos.y != layer) continue;
+            int x = left + pitch * (point.pos.x - shell.left), z = north + pitch * (point.pos.z - wall.z);
+            int color = point.target == Cell.GLASS ? Scada.INCOMING
+                : point.target == Cell.GLOW ? Scada.WARN : Scada.TEXT;
+            GuiDraw.drawRect(x, z, pitch - 1, pitch - 1, done ? Scada.GOOD : point == next ? Scada.ACTION : color);
+            if (!done && point != next) GuiDraw.drawRect(x + 1, z + 1, pitch - 3, pitch - 3, Scada.CANVAS);
+        }
+        Scada.text(shell.width + " × " + shell.depth, 115, 10, Scada.TEXT);
+        Scada.text("Y " + layer, 115, 24, Scada.INCOMING);
+        int row = 42;
+        for (int sector = 0; sector < remaining.length; sector++) if (remaining[sector] >= 0) {
+            Scada.text(CampusPlan.label(sector), 115, row, Scada.TEXT);
+            if (bill != null) Scada.alignRight("+" + remaining[sector], 177, row, Scada.ACTION);
+            row += 14;
+        }
+    }
+
     void draw() {
         Bill bill = sync.result(wall);
         boolean clear = bill != null && bill.issue == Issue.CLEAR;
         GuiDraw.drawRect(5, 4, 179, 105, Scada.SURFACE);
         GuiDraw.drawRect(5, 113, 179, 80, Scada.SURFACE);
         int top = wall.y + wall.height - 1, end = wall.z + wall.room.depth - 1;
-        line(label("open") + "   X " + wall.x, 9, Scada.TEXT);
-        line("Z " + wall.z + " .. " + end, 22, Scada.INCOMING);
-        elevation(clear ? bill : null);
+        if (wall.shell == null) {
+            line(label("open") + "   X " + wall.x, 9, Scada.TEXT);
+            line("Z " + wall.z + " .. " + end, 22, Scada.INCOMING);
+            elevation(clear ? bill : null);
+        } else footprint(clear ? bill : null);
         detail(
-            I18n.format(
-                "gtie.model.wall" + wall.room.roomData()
-                    .wall()),
-            96,
-            Scada.MUTED);
-        detail("Y " + wall.y + " .. " + top, 111, Scada.TEXT);
-        detail(wall.door > 0 ? label("door") + " 2×2" : label("solid"), 126, Scada.INCOMING);
-        detail(deck("manual"), 140, Scada.TEXT);
+            wall.shell != null ? deck("manual") : wall.door > 0 ? label("door") + " 2×2" : label("solid"),
+            135,
+            Scada.INCOMING);
         if (sync.waiting()) line(I18n.format("gtie.campus.checking"), 121, Scada.WARN);
         else if (wall.room.height < 3) line(label("low"), 121, Scada.WARN);
-        else if (wall.frame == null) {
+        else if (wall.shell != null && !wall.shell.available()) {
+            line(label(wall.room.height < 4 ? "short" : "pin"), 121, Scada.WARN);
+            line(I18n.format("gtie.model.street"), 141, Scada.TEXT);
+        } else if (wall.frame == null) {
             line(deck("margin"), 121, Scada.WARN);
-            line("X " + (wall.x - 1) + " .. " + (wall.x + 1), 138, Scada.TEXT);
+            line("X " + (wall.minX() - 1) + " .. " + (wall.maxX() + 1), 138, Scada.TEXT);
             line("Y " + (wall.y - 1) + " .. " + top, 154, Scada.TEXT);
             line("Z " + (wall.z - 1) + " .. " + (end + 1), 170, Scada.TEXT);
         } else if (bill == null) {
             line(deck("unverified"), 121, Scada.WARN);
-            line(wall.choice.phase == 0 ? deck("base") : label("course"), 139, Scada.TEXT);
+            line(
+                wall.choice.section == Section.ROOF ? label("rim")
+                    : wall.choice.phase == 0 ? deck("base") : label("course"),
+                139,
+                Scada.TEXT);
             line(label("passage"), 155, Scada.TEXT);
             line(deck("check"), 175, Scada.MUTED);
         } else if (!clear) {
             line(
-                bill.issue == Issue.FLOOR ? label("occupied") : CampusDeckView.problem(bill.issue),
+                bill.issue == Issue.FLOOR ? label("occupied")
+                    : bill.issue == Issue.ANCHOR ? label("rim") : CampusDeckView.problem(bill.issue),
                 121,
                 Scada.BLOCKED);
             if (bill.problem != null)
@@ -229,10 +293,8 @@ final class CampusFacadeView {
             line(material(Cell.GLOW) + "  +" + bill.lamps, 157, Scada.WARN);
             if (!bill.missing.isEmpty()) {
                 Point next = bill.missing.get(0);
-                line(
-                    canLeave.getAsBoolean() ? label("next") + "  " + next.pos.y + " / " + next.pos.z : deck("local"),
-                    175,
-                    Scada.ACTION);
+                String coords = next.pos.x + " / " + next.pos.y + " / " + next.pos.z;
+                line(canLeave.getAsBoolean() ? coords : deck("local"), 175, Scada.ACTION);
             } else line(deck("complete"), 175, Scada.GOOD);
         }
     }

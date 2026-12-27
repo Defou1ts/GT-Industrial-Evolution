@@ -19,6 +19,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusDeck.Issue;
 import com.gtie.forge.CampusDeckSync.Request;
 import com.gtie.forge.CampusFacade.Choice;
+import com.gtie.forge.CampusFacade.Section;
 import com.gtie.forge.CampusFlight.Bill;
 import com.gtie.forge.CampusFlight.Point;
 import com.gtie.forge.CampusRooms.Action;
@@ -156,6 +157,169 @@ public final class CampusFacadeTest {
                     assertEquals(Cell.AIR, front.target(front.door, 82));
                 }
             }
+        }
+    }
+
+    private static CampusFacade room(CampusFloors floors, Choice choice, Map<Pos, Cell> world) {
+        CampusPlan start = CampusPlan.start(new Pos(0, -1, 80, -49));
+        CampusLayout.Part room = CampusRooms.layout(floors, choice.bay)
+            .part(floors, choice.slot, false);
+        int x = start.west + room.x, z = start.north + room.z;
+        Survey page = Survey.capture(
+            new Pos(0, x - 1, 80, z - 1),
+            new Pos(0, x + room.width, 87, z + room.depth),
+            p -> world.getOrDefault(p, p.y == 80 ? Cell.EARTH : Cell.AIR));
+        NBTTagCompound data = new NBTTagCompound();
+        assertTrue(start.store(data, start.attach(page, "Works", floors)));
+        return CampusFacade.select(CampusPlan.read((NBTTagCompound) data.copy(), null), page, choice);
+    }
+
+    private static Choice choose(Section section) {
+        return new Choice(30, 0, 0, Finish.BRICK, section);
+    }
+
+    private static Bill review(CampusFacade wall) {
+        assertTrue(wall.shell.samples() <= 1024);
+        return wall.review(SiteReservations.EMPTY, wall::snapshot);
+    }
+
+    @Test
+    public void oneRoomAcrossZeroMatchesSeparateSectionsIncludingEveryCornerAndSkylight() {
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusFloors floors = pinned(4);
+        CampusFacade whole = room(floors, choose(Section.ROOM), world);
+        assertEquals(-4, whole.z);
+        assertEquals(456, review(whole).missing.size());
+        assertEquals(Issue.ANCHOR, review(room(floors, choose(Section.ROOF), world)).issue);
+        CampusFacade front = room(floors, WEST, world);
+        for (Point p : front.points) assertNull(world.put(p.pos, p.target));
+        CampusFacade perimeter = room(floors, choose(Section.WALLS), world);
+        Bill walls = review(perimeter);
+        assertEquals(50, walls.done);
+        assertEquals(150, walls.missing.size());
+        for (Point p : walls.missing) assertNull(world.put(p.pos, p.target));
+        CampusFacade cap = room(floors, choose(Section.ROOF), world);
+        Bill roof = review(cap);
+        assertEquals(256, roof.missing.size());
+        assertEquals(4, roof.lamps);
+        assertTrue(roof.glass > 0 && roof.solids() > 0);
+        for (Point p : roof.missing) assertNull(world.put(p.pos, p.target));
+        assertEquals(456, world.size());
+        CampusFacade loaded = room(floors, choose(Section.ROOM), world);
+        assertEquals(456, review(loaded).done);
+        assertEquals(Issue.RESCAN, whole.review(SiteReservations.EMPTY, loaded::snapshot).issue);
+        world.clear();
+        for (Point point : whole.points) {
+            assertTrue(reachable(world, point.pos));
+            assertNull(world.put(point.pos, point.target));
+        }
+        Point last = whole.points.get(whole.points.size() - 1);
+        world.remove(last.pos);
+        CampusFacade resumed = room(floors, choose(Section.ROOM), world);
+        assertEquals(455, review(resumed).done);
+        assertEquals(last.pos, review(resumed).missing.get(0).pos);
+    }
+
+    private static boolean reachable(Map<Pos, Cell> placed, Pos p) {
+        if (p.y == 81 || placed.containsKey(new Pos(0, p.x, p.y - 1, p.z))) return true;
+        for (int d : new int[] { -1, 1 })
+            if (placed.containsKey(new Pos(0, p.x + d, p.y, p.z)) || placed.containsKey(new Pos(0, p.x, p.y, p.z + d)))
+                return true;
+        return false;
+    }
+
+    @Test
+    public void cornerAndTransverseDoorsStayOpenForEveryBandAndPreset() {
+        Map<Pos, Cell> world = new HashMap<>();
+        for (int access : new int[] { 1, 10, 18, 21, 30, 39 }) {
+            CampusFloors floors = CampusFloors.EMPTY.edit(0, "Shop", 80, 4)
+                .patch(30, new Bay(30, false, new CampusRooms.Room(0, 0, 20, 19, 0, access)));
+            CampusFacade shell = room(floors, choose(Section.ROOM), world);
+            assertEquals(Issue.CLEAR, review(shell).issue);
+            assertTrue(shell.shell.samples() <= 1020);
+            for (Point p : shell.points) {
+                assertTrue(reachable(world, p.pos));
+                assertNull(world.put(p.pos, p.target));
+            }
+            int edge = access > 20 ? access - 20 : access;
+            for (int i = edge - 1; i <= edge; i++)
+                for (int y = 81; y <= 82; y++) for (int a = 0; a <= 1; a++) assertFalse(
+                    world.containsKey(
+                        new Pos(0, shell.minX() + (access > 20 ? i : 19 - a), y, shell.z + (access > 20 ? a : i))));
+            world.clear();
+        }
+        for (CampusStyle style : CampusStyle.values()) for (int id = 30; id <= 31; id++) {
+            CampusFloors floors = CampusFloors.EMPTY.edit(0, "Shop", 80, 6)
+                .style(7, style);
+            Bay layout = CampusRooms.layout(floors, id);
+            for (int slot = 0; slot < layout.size(); slot++) {
+                CampusFacade first = room(floors, new Choice(id, slot, 0, Finish.QUARTZ, Section.ROOM), world);
+                if (style == CampusStyle.HYBRID) {
+                    assertNull(first.frame);
+                    continue;
+                }
+                for (int phase = 0; phase < first.phases; phase++) {
+                    CampusFacade selected = room(
+                        floors,
+                        new Choice(id, slot, phase, Finish.QUARTZ, Section.ROOM),
+                        world);
+                    Bill bill = review(selected);
+                    assertEquals(Issue.CLEAR, bill.issue);
+                    for (Point p : bill.missing) {
+                        assertTrue(reachable(world, p.pos));
+                        assertNull(world.put(p.pos, p.target));
+                    }
+                }
+                world.clear();
+            }
+        }
+    }
+
+    @Test
+    public void staleRoofAndClosedMarginsNeverGivePartialCredit() {
+        Map<Pos, Cell> world = new HashMap<>();
+        CampusFloors floors = pinned(4);
+        CampusFacade shell = room(floors, choose(Section.ROOM), world);
+        Pos last = shell.points.get(shell.points.size() - 1).pos;
+        world.put(last, Cell.BLOCK);
+        CampusFacade blocked = room(floors, choose(Section.ROOM), world);
+        Bill denied = review(blocked);
+        assertEquals(last, denied.problem);
+        assertTrue(denied.missing.isEmpty() && denied.done == 0);
+        assertEquals(Issue.RESCAN, shell.review(SiteReservations.EMPTY, blocked::snapshot).issue);
+        world.clear();
+        for (Cell c : new Cell[] { Cell.ACTIVE, Cell.NETWORK, Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED }) {
+            world.put(new Pos(0, shell.minX() - 1, 82, 0), c);
+            assertEquals(Issue.LOCK, review(room(floors, choose(Section.ROOM), world)).issue);
+        }
+        world.clear();
+        SiteReservations sites = SiteReservations.EMPTY.with(PlatformDraft.local(shell.page, 2, 0, 2, 1, 1), false);
+        assertEquals(Issue.LOCK, shell.review(sites, shell::snapshot).issue);
+        assertNull(wall(floors, choose(Section.ROOM), world).frame);
+        assertNull(room(pinned(3), choose(Section.ROOM), world).frame);
+        CampusFacade upper = room(pinned(7), new Choice(30, 0, 1, Finish.BRICK, Section.ROOM), world);
+        assertEquals(Issue.SUPPORT, review(upper).issue);
+        world.put(new Pos(0, shell.x + 1, 81, shell.z + shell.door), Cell.BLOCK);
+        assertEquals(Issue.HEIGHT, review(room(floors, choose(Section.WALLS), world)).issue);
+    }
+
+    @Test
+    public void reviewedWallCannotBeReplayedAsAnotherPartOfTheRoom() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        Request quote = new Request(12, 1, null, null, choose(Section.ROOM), false);
+        for (Section section : Section.values()) {
+            buf.clear();
+            new Request(12, 2, null, null, choose(section), true).write(buf);
+            assertEquals(16, buf.readableBytes());
+            Request decoded = CampusDeckSync.decode(8, buf);
+            assertEquals(section, decoded.wall.section);
+            assertEquals(section == Section.ROOM, decoded.matches(quote));
+        }
+        for (int bad : new int[] { 7, 27, 49, 64, 255 }) {
+            buf.clear();
+            quote.write(buf);
+            buf.setByte(14, bad);
+            assertNull(CampusDeckSync.decode(7, buf));
         }
     }
 
