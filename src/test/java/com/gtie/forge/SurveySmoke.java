@@ -237,7 +237,7 @@ final class SurveySmoke {
     // Disposable fixture in the already loaded assembler chunk. Only the fixture supplies or changes blocks.
     private static void atrium(WorldServer world, Pos host, ToolSmoke.Tester visitor) {
         ToolSmoke.Tester player = new ToolSmoke.Tester(world, "Deck");
-        int x = (host.x & ~15) + 6, z = (host.z & ~15) + 5, y = 243;
+        int x = (host.x & ~15) + 6, z = (host.z & ~15) + 5, y = 100;
         player.setPosition(x + .5, y, z + .5);
         for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) {
             require(
