@@ -17,7 +17,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 /** Two separate player actions. Only an exact, previously reviewed selection can start a guide. */
 final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
-    private static final int QUOTE = 1, GUIDE = 2, ANSWER = 3;
+    private static final int QUOTE = 1, GUIDE = 2, ANSWER = 3, STAIR_QUOTE = 4, STAIR_GUIDE = 5, STAIR_ANSWER = 6;
     private final SurveyUI.Display display;
     private final CampusSync campus;
     private final PlatformSync platform;
@@ -26,32 +26,50 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     private CampusSync.Check check;
     private boolean scanned;
     private Request active;
-    private CampusDeck reviewed;
+    private Request reviewed;
     private SiteReservations sites;
 
     private volatile int serial;
     private volatile Request sent;
     private volatile Result result;
     private volatile CampusDeck selected;
+    private volatile CampusFlight selectedFlight;
+    private volatile CampusFlight.Bill bill;
 
     static final class Request {
 
         final long ticket;
         final int serial;
         final CampusDeck deck;
+        final CampusFlight.Choice flight;
         final boolean project;
 
         Request(long ticket, int serial, CampusDeck deck, boolean project) {
+            this(ticket, serial, deck, null, project);
+        }
+
+        Request(long ticket, int serial, CampusDeck deck, CampusFlight.Choice flight, boolean project) {
+            this.flight = flight;
             this.ticket = ticket;
             this.serial = serial;
             this.deck = deck;
             this.project = project;
         }
 
+        boolean matches(Request previous) {
+            return previous != null && previous.ticket == ticket
+                && (flight == null ? deck.same(previous.deck) : flight.same(previous.flight));
+        }
+
         void write(PacketBuffer out) {
             out.writeLong(ticket)
-                .writeInt(serial)
-                .writeByte(deck.level)
+                .writeInt(serial);
+            if (flight != null) {
+                out.writeBoolean(flight.east)
+                    .writeByte(flight.material.code);
+                return;
+            }
+            out.writeByte(deck.level)
                 .writeByte(deck.edge.ordinal())
                 .writeByte(deck.start)
                 .writeByte(deck.length)
@@ -67,6 +85,14 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
+        if (id == STAIR_QUOTE || id == STAIR_GUIDE) {
+            if (in.readableBytes() != 14) return null;
+            long token = in.readLong();
+            int number = in.readInt(), side = in.readUnsignedByte();
+            Finish finish = Finish.byCode(in.readUnsignedByte());
+            return side > 1 || finish == null ? null
+                : new Request(token, number, null, new CampusFlight.Choice(side == 1, finish), id == STAIR_GUIDE);
+        }
         if (id != QUOTE && id != GUIDE || in.readableBytes() != 17) return null;
         long ticket = in.readLong();
         int serial = in.readInt(), level = in.readUnsignedByte(), edge = in.readUnsignedByte();
@@ -89,11 +115,24 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
     static Result verify(EntityPlayer player, SurveyUI.Display display, CampusPlan plan, SiteReservations sites,
         CampusDeck deck) {
-        if (!CampusSync.authorized(player, display) || plan == null
-            || sites == null
-            || !sites.current(player.getEntityData())
-            || !plan.current(player.getEntityData())) return new Result(Issue.RESCAN, -1);
+        if (!current(player, display, plan, sites)) return new Result(Issue.RESCAN, -1);
         return deck.review(plan, display.page, sites, pos -> Survey.sample(player, pos));
+    }
+
+    private static boolean current(EntityPlayer player, SurveyUI.Display display, CampusPlan plan,
+        SiteReservations sites) {
+        return CampusSync.authorized(player, display) && plan != null
+            && sites != null
+            && sites.current(player.getEntityData())
+            && plan.current(player.getEntityData());
+    }
+
+    static Issue verifyFlight(EntityPlayer player, SurveyUI.Display display, CampusPlan plan, SiteReservations sites,
+        Request request) {
+        if (!current(player, display, plan, sites)) return Issue.RESCAN;
+        CampusFlight flight = new CampusFlight(plan, display.page, request.flight);
+        CampusFlight.Bill quote = flight.review(sites, pos -> Survey.sample(player, pos));
+        return request.project && quote.issue == Issue.CLEAR && quote.missing.isEmpty() ? Issue.RESCAN : quote.issue;
     }
 
     @Override
@@ -114,7 +153,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             active = pending.getAndSet(null);
             if (active == null) return;
             boolean allowed = !active.project
-                || active.deck.same(reviewed) && sites != null && sites.current(player.getEntityData());
+                || active.matches(reviewed) && sites != null && sites.current(player.getEntityData());
             reviewed = null;
             sites = platform.checkedSites(player);
             if (!allowed || sites == null) {
@@ -129,16 +168,22 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             finish(new Result(Issue.RESCAN, -1));
             return;
         }
-        if (!SurveyUI.INSTANCE.takeCheck()) return;
+        if (!SurveyUI.INSTANCE.takeChecks(scanned && active.flight != null ? 2 : 1)) return;
         next = now + 1;
         if (!scanned) {
             scanned = check.advance(pos -> Survey.sample(player, pos));
             if (check.stale) finish(new Result(Issue.RESCAN, -1));
             return;
         }
+        if (active.flight != null) {
+            Issue issue = verifyFlight(player, display, plan, sites, active);
+            if (issue == Issue.CLEAR && !active.project) reviewed = active;
+            finish(new Result(issue, -1));
+            return;
+        }
         Result verified = verify(player, display, plan, sites, active.deck);
         if (verified.issue == Issue.CLEAR) {
-            if (!active.project) reviewed = active.deck;
+            if (!active.project) reviewed = active;
             else if (verified.done() == active.deck.length * 2) verified = new Result(Issue.RESCAN, -1);
         }
         finish(verified);
@@ -146,9 +191,18 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
 
     private void finish(Result answer) {
         int id = active.serial;
+        boolean stairs = active.flight != null;
         next = GtieMod.TELEMETRY.tick() + 10;
         active = null;
         check = null;
+        if (stairs) {
+            // The survey is immutable. One status byte attests the exact inputs already on screen.
+            syncToClient(
+                STAIR_ANSWER,
+                out -> out.writeInt(id)
+                    .writeByte(answer.issue.ordinal()));
+            return;
+        }
         syncToClient(
             ANSWER,
             out -> out.writeInt(id)
@@ -165,6 +219,7 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
             || !deck.valid()
             || project && !canProject(deck)) return false;
         Request r = new Request(campus.ticket(), ++serial, deck, project);
+        cancel();
         selected = deck;
         result = null;
         sent = r;
@@ -172,10 +227,22 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         return true;
     }
 
+    @SideOnly(Side.CLIENT)
+    boolean request(CampusFlight flight, boolean project) {
+        if (!isValid() || sent != null || !campus.ready() || flight.frame == null || project && !canProject(flight))
+            return false;
+        Request r = new Request(campus.ticket(), ++serial, null, flight.choice, project);
+        cancel();
+        selectedFlight = flight;
+        sent = r;
+        syncToServer(project ? STAIR_GUIDE : STAIR_QUOTE, r::write);
+        return true;
+    }
+
     static Result read(PacketBuffer in, CampusDeck deck) {
         if (in.readableBytes() != 6) return null;
         int code = in.readUnsignedByte(), row = in.readByte(), bits = in.readInt();
-        if (code >= Issue.values().length || row < -1 || row >= deck.length || bits >>> (deck.length * 2) != 0)
+        if (code > Issue.HEIGHT.ordinal() || row < -1 || row >= deck.length || bits >>> (deck.length * 2) != 0)
             return null;
         Issue issue = Issue.values()[code];
         if (issue == Issue.CLEAR) return row == -1 ? new Result(bits) : null;
@@ -186,14 +253,30 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
     @Override
     public void readOnClient(int id, PacketBuffer in) {
         Request r = sent;
-        if (id != ANSWER || r == null || in.readableBytes() < 4 || in.readInt() != r.serial) return;
+        if (r == null || id != (r.flight == null ? ANSWER : STAIR_ANSWER)
+            || in.readableBytes() < 4
+            || in.readInt() != r.serial) return;
+        if (r.flight != null) {
+            CampusFlight flight = selectedFlight;
+            int code = in.readableBytes() == 1 ? in.readUnsignedByte() : -1;
+            if (flight != null && campus.ready() && r.ticket == campus.ticket() && isValid()) {
+                Issue status = code >= 0 && code < Issue.values().length ? Issue.values()[code] : Issue.RESCAN;
+                CampusFlight.Bill quote = flight.inspect(flight::snapshot, false);
+                if (quote.issue != status) quote.fail(status == Issue.CLEAR ? Issue.RESCAN : status, null);
+                bill = quote;
+                if (r.project && canProject(flight))
+                    ArchitectOverlay.showDeck(display, this, r.serial, flight.frame, null, flight, flight.bottom.name);
+            }
+            sent = null;
+            return;
+        }
         Result response = read(in, r.deck);
         result = response == null ? new Result(Issue.RESCAN, -1) : response;
         if (r.project && response != null && response.issue == Issue.CLEAR && campus.ready() && isValid()) {
             CampusPlan plan = campus.plan();
             PlatformDraft strip = r.deck.draft(plan, display.page);
-            if (strip != null && response.done() < r.deck.length * 2)
-                ArchitectOverlay.showDeck(display, this, r.serial, strip, r.deck, plan.floors.get(r.deck.level).name);
+            if (strip != null && response.done() < r.deck.length * 2) ArchitectOverlay
+                .showDeck(display, this, r.serial, strip, r.deck, null, plan.floors.get(r.deck.level).name);
         }
         sent = null;
     }
@@ -211,12 +294,23 @@ final class CampusDeckSync extends SyncHandler<CampusDeckSync> {
         return r != null && r.issue == Issue.CLEAR && r.done() < deck.length * 2;
     }
 
+    CampusFlight.Bill result(CampusFlight flight) {
+        return selectedFlight == flight ? bill : null;
+    }
+
+    boolean canProject(CampusFlight flight) {
+        CampusFlight.Bill b = result(flight);
+        return b != null && b.issue == Issue.CLEAR && !b.missing.isEmpty();
+    }
+
     boolean current(int request) {
-        return request == serial && selected != null && campus.ready();
+        return request == serial && (selected != null || selectedFlight != null) && campus.ready();
     }
 
     void cancel() {
         selected = null;
+        selectedFlight = null;
+        bill = null;
         result = null;
     }
 }

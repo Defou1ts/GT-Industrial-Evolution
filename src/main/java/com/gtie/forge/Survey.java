@@ -44,7 +44,9 @@ final class Survey {
         STEPS_WEST,
         HEDGE,
         TERMINAL,
-        CABLE
+        CABLE,
+        STEPS_SOUTH,
+        STEPS_NORTH
     }
 
     private static final Cell[] TYPES = Cell.values();
@@ -148,6 +150,8 @@ final class Survey {
         // Upright cobblestone stairs only. Bit 2 means upside down.
         if (block == Blocks.stone_stairs && (meta == 0 || meta == 1))
             return meta == 0 ? Cell.STEPS_EAST : Cell.STEPS_WEST;
+        if (block == Blocks.stone_stairs && (meta == 2 || meta == 3))
+            return meta == 2 ? Cell.STEPS_SOUTH : Cell.STEPS_NORTH;
         if (block == Blocks.stone || block == Blocks.dirt || block == Blocks.grass) return Cell.EARTH;
         if (block == Blocks.stained_glass && meta == 3) return Cell.BLUE_GLASS;
         if (block == Blocks.stained_hardened_clay && meta == 4) return Cell.YELLOW;

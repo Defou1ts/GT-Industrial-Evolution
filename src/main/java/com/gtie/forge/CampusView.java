@@ -89,6 +89,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
 
     private String title() {
         if (model.open()) return model.title();
+        if (deck.open()) return Scada.fit(sync.plan().name, 70);
         CampusPlan plan = sync.plan();
         if (plan == null) return label("title");
         String world = Minecraft.getMinecraft().theWorld.provider.getDimensionName();

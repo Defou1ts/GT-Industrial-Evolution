@@ -56,15 +56,30 @@ final class CampusStair {
         for (int x = 72; east ? x < inner : x > inner + 1; x += direction) add(x, 85, 1, 2, main, false);
         bottom = path.size();
         add(inner, 85, 2, 2, main, true);
+        flights(east, main, rise, this::add);
+        top = path.size() - 1;
+        for (int x = inner + (east ? -1 : 2); east ? x >= 72 : x <= 72; x -= direction)
+            add(x, 85, 1, 2, main + rise, x == 72);
+    }
+
+    interface Path {
+
+        void add(int x, int z, int width, int depth, int y, boolean landing);
+    }
+
+    // Preview and the manual guide must agree on the turn, tread heights and exit.
+    static void flights(boolean east, int main, int rise, Path path) {
+        int inner = east ? 87 : 55, direction = east ? 1 : -1;
         int flights = rise <= 8 ? 2 : 4;
         int y = main;
         for (int flight = 0; flight < flights; flight++) {
             int steps = rise / flights + (flight < rise % flights ? 1 : 0);
             boolean outward = flight % 2 == 0;
             int edge = inner + (outward ? 0 : 4 * direction);
-            for (int i = 1; i <= 4; i++) add(edge, outward ? 86 + i : 91 - i, 2, 1, y + (i * steps + 3) / 4, false);
+            for (int i = 1; i <= 4; i++)
+                path.add(edge, outward ? 86 + i : 91 - i, 2, 1, y + (i * steps + 3) / 4, false);
             y += steps;
-            for (int i = 0; i < 3; i++) add(
+            for (int i = 0; i < 3; i++) path.add(
                 edge + (outward ? 1 : -1) * direction * i * 2,
                 outward ? 91 : 85,
                 2,
@@ -72,8 +87,6 @@ final class CampusStair {
                 y,
                 i == 1 || flight == flights - 1 && i == 2);
         }
-        top = path.size() - 1;
-        for (int x = inner + (east ? -1 : 2); east ? x >= 72 : x <= 72; x -= direction) add(x, 85, 1, 2, y, x == 72);
     }
 
     private void add(int x, int z, int w, int d, int y, boolean landing) {

@@ -181,6 +181,7 @@ final class SurveySmoke {
             "permanent oak only");
         System.out.println("GTIE PASS: AR-17 persistent oak, no natural foliage credit");
         atrium(world, first, other);
+        stair(world, first, other);
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out
             .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");
@@ -288,6 +289,73 @@ final class SurveySmoke {
                 && world.isAirBlock(x + 3, y, z + 1),
             "manual build only");
         System.out.println("GTIE PASS: AX-09 atrium 1/8, visitor, rights, reservation, changed clearance, revision");
+    }
+
+    private static void stair(WorldServer world, Pos host, ToolSmoke.Tester visitor) {
+        ToolSmoke.Tester player = new ToolSmoke.Tester(world, "Flight");
+        int x = (host.x & ~15) - 48, z = (host.z & ~15) - 80, y = 112;
+        player.setPosition(x + 60.5, y + 3, z + 93.5);
+        SurveyUI.Selection source = new SurveyUI.Selection(player);
+        source.first = new Pos(host.dimension, x + 50, y - 1, z + 82);
+        source.last = new Pos(host.dimension, x + 61, y + 6, z + 94);
+        for (int i = 51; i <= 60; i++) for (int j = 83; j <= 93; j++) {
+            require(
+                world.blockExists(x + i, y, z + j) && world.isAirBlock(x + i, y - 1, z + j)
+                    && world.setBlock(x + i, y - 1, z + j, Blocks.stone),
+                "stair support");
+            if (i >= 59 && j >= 85 && j <= 86 || i >= 57 && i <= 58 && j == 83) {
+                require(
+                    world.setBlock(x + i, y, z + j, Blocks.cobblestone)
+                        && world.setBlock(x + i, y + 3, z + j, Blocks.stone)
+                        && world.setBlock(x + i, y + 4, z + j, Blocks.cobblestone),
+                    "stair deck");
+            }
+        }
+        require(world.setBlock(x + 55, y + 1, z + 87, Blocks.stone_stairs, 2, 3), "sunward stair");
+        Survey page = Survey.begin(source.first, source.last)
+            .sample(p -> Survey.sample(player, p), 1248);
+        SurveyUI.Display display = new SurveyUI.Display(player, page, source);
+        CampusPlan initial = CampusPlan.start(new Pos(host.dimension, x + 64, y, z + 64));
+        CampusPlan plan = initial.attach(
+            page,
+            "Mill",
+            CampusFloors.EMPTY.edit(0, "Shop", y, 4)
+                .edit(1, "Gallery", y + 4, 4));
+        require(initial.store(player.getEntityData(), plan), "stair store");
+        CampusFlight.Choice choice = new CampusFlight.Choice(false, PlatformDraft.Finish.COBBLE);
+        CampusDeckSync.Request request = new CampusDeckSync.Request(7, 1, null, choice, false);
+        SiteReservations sites = SiteReservations.EMPTY;
+        CampusFlight flight = new CampusFlight(plan, page, choice);
+        require(
+            CampusDeckSync.verifyFlight(player, display, plan, sites, request) == Issue.CLEAR
+                && flight.inspect(flight::snapshot, false).steps == 7,
+            "stair quote");
+        require(CampusDeckSync.verifyFlight(visitor, display, plan, sites, request) == Issue.RESCAN, "stair visitor");
+        player.capabilities.allowEdit = false;
+        require(CampusDeckSync.verifyFlight(player, display, plan, sites, request) == Issue.RESCAN, "stair revoked");
+        player.capabilities.allowEdit = true;
+        require(sites.update(player.getEntityData(), flight.frame, false), "reserve stairs");
+        SiteReservations protectedSite = SiteReservations.read(player.getEntityData());
+        require(
+            CampusDeckSync.verifyFlight(player, display, plan, sites, request) == Issue.RESCAN
+                && CampusDeckSync.verifyFlight(player, display, plan, protectedSite, request) == Issue.LOCK,
+            "protected stair");
+        require(protectedSite.update(player.getEntityData(), flight.frame, true), "release stairs");
+        require(
+            world.setBlockMetadataWithNotify(x + 55, y + 1, z + 87, 6, 3)
+                && CampusDeckSync.verifyFlight(player, display, plan, sites, request) == Issue.RESCAN,
+            "flipped");
+        Survey changed = Survey.begin(source.first, source.last)
+            .sample(p -> Survey.sample(player, p), 1248);
+        SurveyUI.Display refreshed = new SurveyUI.Display(player, changed, source);
+        require(
+            CampusDeckSync.verifyFlight(player, refreshed, plan, sites, request) == Issue.STEP
+                && world.getBlockMetadata(x + 55, y + 1, z + 87) == 6
+                && world.isAirBlock(x + 57, y, z + 85)
+                && world.isAirBlock(x + 56, y + 1, z + 87),
+            "reject inverted stair and preserve hatch");
+        System.out
+            .println("GTIE PASS: AX-09b D6 seven stairs left, guest, revoked, reservation, inverted, hatch intact");
     }
 
     private static void require(boolean condition, String reason) {

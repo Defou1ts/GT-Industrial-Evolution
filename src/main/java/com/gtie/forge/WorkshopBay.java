@@ -118,6 +118,8 @@ final class WorkshopBay {
                 return 0x78d351;
             case STEPS_EAST:
             case STEPS_WEST:
+            case STEPS_SOUTH:
+            case STEPS_NORTH:
                 return 0x52ead2;
             case GLOW:
                 return 0xffdf92;

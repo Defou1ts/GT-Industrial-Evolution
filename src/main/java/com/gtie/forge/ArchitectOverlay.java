@@ -89,7 +89,7 @@ public final class ArchitectOverlay {
     }
 
     static void showDeck(SurveyUI.Display display, CampusDeckSync channel, int serial, PlatformDraft strip,
-        CampusDeck deck, String title) {
+        CampusDeck deck, CampusFlight flight, String title) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -100,6 +100,7 @@ public final class ArchitectOverlay {
                 return;
             Guide guide = new Guide(mc.thePlayer, display.page, strip, title, -1, null);
             guide.deck = deck;
+            guide.flight = flight;
             INSTANCE.active = guide;
             mc.thePlayer.closeScreen();
         };
@@ -119,6 +120,8 @@ public final class ArchitectOverlay {
         int[][][] structure;
         final GalleryCopper.Observation copper;
         CampusDeck deck;
+        CampusFlight flight;
+        CampusFlight.Bill progress;
         boolean stopped;
         Cell next;
         int nx, ny, nz;
@@ -155,6 +158,13 @@ public final class ArchitectOverlay {
         void refresh() {
             if (stopped) return;
             add = done = blocked = low = missing = 0;
+            if (flight != null) {
+                progress = flight.inspect(this::surface, false);
+                stopped = progress.issue != CampusDeck.Issue.CLEAR;
+                done = progress.done;
+                add = progress.missing.size();
+                return;
+            }
             if (plan.bay != null) {
                 refreshBay();
                 return;
@@ -304,6 +314,14 @@ public final class ArchitectOverlay {
         }
 
         // WorldClient supplies EmptyChunk for missing chunks. Never query tiles.
+        private int surface(Pos pos) {
+            Chunk chunk = world.getChunkFromChunkCoords(pos.x >> 4, pos.z >> 4);
+            if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return Cell.UNKNOWN.ordinal();
+            int x = pos.x & 15, z = pos.z & 15;
+            return Survey.surface(chunk.getBlock(x, pos.y, z), chunk.getBlockMetadata(x, pos.y, z))
+                .ordinal();
+        }
+
         private int inspect(int x, int y, int z) {
             Chunk chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
             if (chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded) return 0;
@@ -347,6 +365,10 @@ public final class ArchitectOverlay {
             || Minecraft.getMinecraft().currentScreen != null) return;
         if (active.route != null) {
             routeLegend(event);
+            return;
+        }
+        if (active.flight != null) {
+            flightLegend(event);
             return;
         }
         String stats = I18n
@@ -409,6 +431,44 @@ public final class ArchitectOverlay {
         Scada.text(text, center - half, y, color | 0xff000000);
     }
 
+    private void flightLegend(RenderGameOverlayEvent.Post event) {
+        CampusFlight.Bill b = active.progress;
+        if (b == null) return;
+        int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
+        String side = active.flight.choice.east ? "F6" : "D6";
+        String next;
+        Pos pos = b.problem;
+        if (active.stopped) next = CampusDeckView.problem(b.issue);
+        else if (b.missing.isEmpty()) next = I18n.format("gtie.deck.complete");
+        else {
+            CampusFlight.Point point = b.missing.get(0);
+            pos = point.pos;
+            next = point.stair()
+                ? I18n.format("gtie.flight.steps") + "  "
+                    + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
+                : I18n.format("gtie.plan." + (point.target == Cell.GLASS ? "glass" : active.plan.finish.key));
+        }
+        if (pos != null) routeLine(side + "   " + pos.x + " / " + pos.y + " / " + pos.z, center, y - 26, Scada.TEXT);
+        routeLine(next, center, y - 13, active.stopped ? BLOCKED : ADD);
+        String status = active.stopped ? I18n.format("gtie.deck.retry")
+            : I18n.format(
+                "gtie.deck.done") + " " + active.done + " / " + active.flight.points.size() + "    +" + active.add;
+        routeLine(status + "    Shift+H", center, y, Scada.TEXT);
+    }
+
+    private void drawFlight(Tessellator mesh) {
+        if (active.progress == null || active.progress.missing.isEmpty()) return;
+        CampusFlight.Point first = active.progress.missing.get(0);
+        Pos c = active.plan.corner;
+        for (CampusFlight.Point p : active.progress.missing) {
+            if (active.player.isSneaking() && p.pos.y != first.pos.y) continue;
+            int x = p.pos.x - c.x, y = p.pos.y - c.y, z = p.pos.z - c.z;
+            if (p.stair()) {
+                stairs(mesh, x, y, z, p.target == Cell.STEPS_SOUTH, true, LOW, p == first);
+            } else box(mesh, x, y, z, p.target == Cell.GLASS ? 0x7daeff : ADD, true, p == first);
+        }
+    }
+
     private void drawRoute(Tessellator mesh) {
         GalleryRoute route = active.route;
         int z = active.plan.depth - 1;
@@ -468,6 +528,11 @@ public final class ArchitectOverlay {
                 mesh.draw();
                 return;
             }
+            if (active.flight != null) {
+                drawFlight(mesh);
+                mesh.draw();
+                return;
+            }
             for (int x = 0; x < active.plan.width; x++) {
                 if (active.stage >= 0 && x / 3 != active.stage) continue;
                 for (int z = 0; z < active.plan.depth; z++) {
@@ -499,7 +564,7 @@ public final class ArchitectOverlay {
                             }
                             Cell part = Gallery.target(active.plan, x, y, z);
                             if (Gallery.stair(part)) {
-                                stairs(mesh, x, y, z, part == Cell.STEPS_EAST, color, highlight);
+                                stairs(mesh, x, y, z, part == Cell.STEPS_EAST, false, color, highlight);
                                 continue;
                             }
                         }
@@ -542,17 +607,21 @@ public final class ArchitectOverlay {
         }
     }
 
-    private static void stairs(Tessellator mesh, int x, int y, int z, boolean east, int color, boolean highlight) {
+    private static void stairs(Tessellator mesh, int x, int y, int z, boolean positive, boolean alongZ, int color,
+        boolean highlight) {
         mesh.setColorRGBA_I(highlight ? 0xffffff : color, highlight ? 255 : 220);
-        double foot = x + (east ? .035 : .965), top = x + (east ? .965 : .035);
-        double[] side = { foot, foot, x + .5, x + .5, top, top };
+        int axis = alongZ ? z : x;
+        double foot = axis + (positive ? .035 : .965), top = axis + (positive ? .965 : .035);
+        double[] side = { foot, foot, axis + .5, axis + .5, top, top };
         double[] height = { .035, .5, .5, 1.015, 1.015, .035 };
         for (int i = 0; i < side.length; i++) {
             int j = (i + 1) % side.length;
-            line(mesh, side[i], y + height[i], z + .035, side[i], y + height[i], z + .965);
+            if (alongZ) line(mesh, x + .035, y + height[i], side[i], x + .965, y + height[i], side[i]);
+            else line(mesh, side[i], y + height[i], z + .035, side[i], y + height[i], z + .965);
             for (int k = 0; k < 2; k++) {
-                double edge = z + (k == 0 ? .035 : .965);
-                line(mesh, side[i], y + height[i], edge, side[j], y + height[j], edge);
+                double edge = (alongZ ? x : z) + (k == 0 ? .035 : .965);
+                if (alongZ) line(mesh, edge, y + height[i], side[i], edge, y + height[j], side[j]);
+                else line(mesh, side[i], y + height[i], edge, side[j], y + height[j], edge);
             }
         }
     }

@@ -101,7 +101,12 @@ final class GallerySmoke {
         WorkshopBay.Bill bill = new WorkshopBay.Bill(page, bridge, null);
         require(bill.clear() && bill.done == 8 && bill.add == 44, "two stairs and glass crossing");
         require(
-            Survey.surface(Blocks.stone_stairs, 4) == Cell.BLOCK && Survey.surface(Blocks.stone_stairs, 2) == Cell.BLOCK
+            Survey.surface(Blocks.stone_stairs, 4) == Cell.BLOCK
+                && Survey.surface(Blocks.stone_stairs, 2) == Cell.STEPS_SOUTH
+                && !Gallery.stair(Survey.surface(Blocks.stone_stairs, 2))
+                && Survey.surface(Blocks.stone_stairs, 3) == Cell.STEPS_NORTH
+                && Survey.surface(Blocks.stone_stairs, 6) == Cell.BLOCK
+                && Survey.surface(Blocks.stone_stairs, 7) == Cell.BLOCK
                 && Survey.surface(Blocks.stone_brick_stairs, 0) == Cell.BLOCK,
             "wrong stairs");
         GalleryRoute route = new GalleryRoute(page, bridge, bill, GalleryRoute.Kind.MV, true, true);

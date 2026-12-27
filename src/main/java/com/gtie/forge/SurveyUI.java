@@ -50,8 +50,12 @@ public final class SurveyUI implements UIFactory<GuiData> {
 
     // Share the global eight-slice budget. Leave at least four slots for new surveys.
     boolean takeCheck() {
-        if (checks >= 4) return false;
-        checks++;
+        return takeChecks(1);
+    }
+
+    boolean takeChecks(int slices) {
+        if (slices < 1 || slices > 4 - checks) return false;
+        checks += slices;
         return true;
     }
 

@@ -57,7 +57,10 @@ final class CampusDeck {
         LOCK,
         SUPPORT,
         FLOOR,
-        HEIGHT
+        HEIGHT,
+        HATCH,
+        ANCHOR,
+        STEP
     }
 
     static final class Result {
