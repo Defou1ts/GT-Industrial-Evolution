@@ -182,6 +182,7 @@ final class SurveySmoke {
         System.out.println("GTIE PASS: AR-17 persistent oak, no natural foliage credit");
         atrium(world, first, other);
         stair(world, first, other);
+        facade(world, first, other);
         require(host.isActive() && eu == host.getStoredEU() && machine.mProgresstime == progress, "machine changed");
         System.out
             .println("GTIE PASS: AR-14/15 exact bay materials, active assembler collision preserves deck and progress");
@@ -289,6 +290,63 @@ final class SurveySmoke {
                 && world.isAirBlock(x + 3, y, z + 1),
             "manual build only");
         System.out.println("GTIE PASS: AX-09 atrium 1/8, visitor, rights, reservation, changed clearance, revision");
+    }
+
+    private static void facade(WorldServer world, Pos host, ToolSmoke.Tester visitor) {
+        ToolSmoke.Tester player = new ToolSmoke.Tester(world, "Front");
+        int x = (host.x & ~15) + 3, z = (host.z & ~15) - 4, y = 126;
+        player.setPosition(x + 1.5, y + 1, z + 16.5);
+        SurveyUI.Selection source = new SurveyUI.Selection(player);
+        source.first = new Pos(host.dimension, x - 1, y, z - 1);
+        source.last = new Pos(host.dimension, x + 1, y + 3, z + 18);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 18; j++) require(
+            world.blockExists(x + i, y, z + j) && world.isAirBlock(x + i, y, z + j)
+                && world.setBlock(x + i, y, z + j, Blocks.stone),
+            "wall base");
+        require(world.isAirBlock(x, y + 1, z) && world.setBlock(x, y + 1, z, Blocks.stonebrick), "existing post");
+        Survey page = Survey.begin(source.first, source.last)
+            .sample(pos -> Survey.sample(player, pos), 240);
+        SurveyUI.Display display = new SurveyUI.Display(player, page, source);
+        CampusPlan initial = CampusPlan.start(new Pos(host.dimension, x - 3, y, z - 60));
+        CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", y, 4);
+        CampusRooms.Bay bay = CampusRooms.layout(levels, 30)
+            .window(0, 1).bay.edit(0, CampusRooms.Action.PIN).bay;
+        if (!bay.room(0)
+            .alongX()) bay = bay.edit(0, CampusRooms.Action.REROUTE).bay;
+        CampusPlan plan = initial.attach(page, "Mill", levels.patch(30, bay));
+        require(initial.store(player.getEntityData(), plan), "save facade");
+        CampusFacade.Choice choice = new CampusFacade.Choice(30, 0, 0, PlatformDraft.Finish.BRICK);
+        CampusDeckSync.Request request = new CampusDeckSync.Request(7, 2, null, null, choice, true);
+        CampusFacade wall = CampusFacade.select(plan, page, choice);
+        SiteReservations sites = SiteReservations.EMPTY;
+        require(
+            wall.x == x && wall.z == z
+                && wall.door == 9
+                && wall.points.size() == 50
+                && wall.inspect(wall::snapshot, false).done == 1
+                && CampusDeckSync.verifyWall(player, display, plan, sites, request) == Issue.CLEAR,
+            "wall quote");
+        require(CampusDeckSync.verifyWall(visitor, display, plan, sites, request) == Issue.RESCAN, "wall visitor");
+        player.capabilities.allowEdit = false;
+        require(CampusDeckSync.verifyWall(player, display, plan, sites, request) == Issue.RESCAN, "wall rights");
+        player.capabilities.allowEdit = true;
+        require(
+            world.isAirBlock(x + 1, y + 1, z + 9) && world.setBlock(x + 1, y + 1, z + 9, Blocks.stone)
+                && CampusDeckSync.verifyWall(player, display, plan, sites, request) == Issue.RESCAN,
+            "entry changed");
+        Survey blocked = Survey.begin(source.first, source.last)
+            .sample(pos -> Survey.sample(player, pos), 240);
+        SurveyUI.Display refreshed = new SurveyUI.Display(player, blocked, source);
+        require(
+            CampusDeckSync.verifyWall(player, refreshed, plan, sites, request) == Issue.HEIGHT
+                && world.getBlock(x, y + 1, z) == Blocks.stonebrick
+                && world.isAirBlock(x, y + 1, z + 9),
+            "door");
+        require(
+            plan.store(player.getEntityData(), plan.attach(blocked, "Mill", plan.floors))
+                && CampusDeckSync.verifyWall(player, refreshed, plan, sites, request) == Issue.RESCAN,
+            "wall revision");
+        System.out.println("GTIE PASS: AX-09c two sectors, 1/50, visitor, revocation, changed entry, stale revision");
     }
 
     private static void stair(WorldServer world, Pos host, ToolSmoke.Tester visitor) {

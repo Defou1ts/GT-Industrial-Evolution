@@ -89,7 +89,7 @@ public final class ArchitectOverlay {
     }
 
     static void showDeck(SurveyUI.Display display, CampusDeckSync channel, int serial, PlatformDraft strip,
-        CampusDeck deck, CampusFlight flight, String title) {
+        CampusDeck deck, CampusFlight flight, CampusFacade facade, String title) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -101,6 +101,7 @@ public final class ArchitectOverlay {
             Guide guide = new Guide(mc.thePlayer, display.page, strip, title, -1, null);
             guide.deck = deck;
             guide.flight = flight;
+            guide.facade = facade;
             INSTANCE.active = guide;
             mc.thePlayer.closeScreen();
         };
@@ -121,6 +122,7 @@ public final class ArchitectOverlay {
         final GalleryCopper.Observation copper;
         CampusDeck deck;
         CampusFlight flight;
+        CampusFacade facade;
         CampusFlight.Bill progress;
         boolean stopped;
         Cell next;
@@ -158,8 +160,8 @@ public final class ArchitectOverlay {
         void refresh() {
             if (stopped) return;
             add = done = blocked = low = missing = 0;
-            if (flight != null) {
-                progress = flight.inspect(this::surface, false);
+            if (flight != null || facade != null) {
+                progress = facade != null ? facade.inspect(this::surface, false) : flight.inspect(this::surface, false);
                 stopped = progress.issue != CampusDeck.Issue.CLEAR;
                 done = progress.done;
                 add = progress.missing.size();
@@ -367,7 +369,7 @@ public final class ArchitectOverlay {
             routeLegend(event);
             return;
         }
-        if (active.flight != null) {
+        if (active.flight != null || active.facade != null) {
             flightLegend(event);
             return;
         }
@@ -435,7 +437,7 @@ public final class ArchitectOverlay {
         CampusFlight.Bill b = active.progress;
         if (b == null) return;
         int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
-        String side = active.flight.choice.east ? "F6" : "D6";
+        String side = active.facade != null ? I18n.format("gtie.facade.open") : active.flight.choice.east ? "F6" : "D6";
         String next;
         Pos pos = b.problem;
         if (active.stopped) next = CampusDeckView.problem(b.issue);
@@ -446,13 +448,18 @@ public final class ArchitectOverlay {
             next = point.stair()
                 ? I18n.format("gtie.flight.steps") + "  "
                     + I18n.format(point.target == Cell.STEPS_SOUTH ? "gtie.model.south" : "gtie.model.northView")
-                : I18n.format("gtie.plan." + (point.target == Cell.GLASS ? "glass" : active.plan.finish.key));
+                : I18n.format("gtie.plan." + WorkshopBay.key(point.target));
         }
+        if (pos != null && active.facade != null) side += " " + active.facade.sector(pos.z);
         if (pos != null) routeLine(side + "   " + pos.x + " / " + pos.y + " / " + pos.z, center, y - 26, Scada.TEXT);
         routeLine(next, center, y - 13, active.stopped ? BLOCKED : ADD);
         String status = active.stopped ? I18n.format("gtie.deck.retry")
-            : I18n.format(
-                "gtie.deck.done") + " " + active.done + " / " + active.flight.points.size() + "    +" + active.add;
+            : I18n.format("gtie.deck.done") + " "
+                + active.done
+                + " / "
+                + (active.facade == null ? active.flight.points.size() : active.facade.points.size())
+                + "    +"
+                + active.add;
         routeLine(status + "    Shift+H", center, y, Scada.TEXT);
     }
 
@@ -465,7 +472,14 @@ public final class ArchitectOverlay {
             int x = p.pos.x - c.x, y = p.pos.y - c.y, z = p.pos.z - c.z;
             if (p.stair()) {
                 stairs(mesh, x, y, z, p.target == Cell.STEPS_SOUTH, true, LOW, p == first);
-            } else box(mesh, x, y, z, p.target == Cell.GLASS ? 0x7daeff : ADD, true, p == first);
+            } else box(
+                mesh,
+                x,
+                y,
+                z,
+                p.target == Cell.GLASS ? 0x7daeff : p.target == Cell.GLOW ? LOW : ADD,
+                true,
+                p == first);
         }
     }
 
@@ -528,7 +542,7 @@ public final class ArchitectOverlay {
                 mesh.draw();
                 return;
             }
-            if (active.flight != null) {
+            if (active.flight != null || active.facade != null) {
                 drawFlight(mesh);
                 mesh.draw();
                 return;

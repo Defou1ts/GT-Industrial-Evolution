@@ -87,6 +87,17 @@ final class CampusAvenue {
         return part.bay.north + r.access;
     }
 
+    // Generated entrances have the same two-block opening, but are not editable pins.
+    static Room entrance(Part part) {
+        Room room = part.roomData();
+        return part.bay.template == CampusStyle.HYBRID ? room : part.bay.template.door(room, part.slot);
+    }
+
+    static int opening(Part part) {
+        Room r = entrance(part);
+        return r.pinned() && r.alongX() ? part.bay.north + r.access : -1;
+    }
+
     static int insideX(Part room) {
         return wall(room) - (room.bay.id == 30 ? 1 : 0);
     }

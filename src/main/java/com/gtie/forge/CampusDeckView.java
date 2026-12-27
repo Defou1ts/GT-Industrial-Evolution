@@ -28,12 +28,14 @@ final class CampusDeckView {
     private final BooleanSupplier canLeave;
     private CampusDeck strip;
     private CampusFlight flight;
+    private final CampusFacadeView facade;
 
     CampusDeckView(Survey page, CampusSync campus, CampusDeckSync sync, BooleanSupplier canLeave) {
         this.page = page;
         this.campus = campus;
         this.sync = sync;
         this.canLeave = canLeave;
+        facade = new CampusFacadeView(page, sync, canLeave, this::open);
     }
 
     private static String label(String key) {
@@ -51,8 +53,20 @@ final class CampusDeckView {
     boolean close() {
         if (waiting()) return false;
         strip = null;
+        facade.wall = null;
         flight = null;
         sync.cancel();
+        return true;
+    }
+
+    boolean showFacade(CampusLayout.Part selected) {
+        if (!facade.select(campus.plan(), selected)) return false;
+        return show(selected.y);
+    }
+
+    boolean showFacade(int y) {
+        show(y);
+        facade.show(campus.plan());
         return true;
     }
 
@@ -137,10 +151,11 @@ final class CampusDeckView {
     }
 
     private boolean slot(int y, boolean stair) {
-        return open() && (y == 2 || y >= 171 || stair == (flight != null));
+        return open() && facade.wall == null && (y == 2 || y >= 171 || stair == (flight != null));
     }
 
     void attach(ModularPanel panel) {
+        facade.attach(panel);
         button(
             panel,
             82,
@@ -160,7 +175,11 @@ final class CampusDeckView {
             45,
             () -> I18n.format("gtie.plan." + flight.choice.material.key) + "  >",
             () -> stairs(flight.choice.east, flight.choice.material.next()));
-        button(panel, 139, 2, 65, () -> I18n.format("gtie.campus.map"), () -> true, () -> false, this::close);
+        panel.child(
+            Scada.button(() -> I18n.format("gtie.campus.map"), () -> !waiting(), () -> false, this::close)
+                .pos(139, 2)
+                .size(65, 17)
+                .setEnabledIf(w -> open()));
         button(
             panel,
             191,
@@ -356,6 +375,10 @@ final class CampusDeckView {
     }
 
     void draw() {
+        if (facade.wall != null) {
+            facade.draw();
+            return;
+        }
         if (flight != null) {
             drawFlight();
             return;

@@ -111,6 +111,12 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         return visible() && !floors.open() && !model.open() && !deck.open();
     }
 
+    boolean facade(CampusLayout.Part selected) {
+        if (!sync.ready() || floors.changed() || !deck.showFacade(selected)) return false;
+        model.close();
+        return true;
+    }
+
     private boolean hasDeck() {
         return map() && sync.ready()
             && sync.plan().revision > 0
@@ -192,9 +198,14 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .size(114, 18)
                 .setEnabledIf(w -> map() && sync.plan() != null));
         panel.child(
-            Scada.button(() -> I18n.format("gtie.deck.open"), () -> true, () -> false, () -> deck.show(y))
+            Scada.button(() -> I18n.format("gtie.flight.back"), () -> true, () -> false, () -> deck.show(y))
                 .pos(187, 173)
-                .size(114, 18)
+                .size(56, 18)
+                .setEnabledIf(w -> hasDeck()));
+        panel.child(
+            Scada.button(() -> I18n.format("gtie.facade.open"), () -> true, () -> false, () -> deck.showFacade(y))
+                .pos(245, 173)
+                .size(56, 18)
                 .setEnabledIf(w -> hasDeck()));
         deck.attach(panel);
         floors.attach(panel);

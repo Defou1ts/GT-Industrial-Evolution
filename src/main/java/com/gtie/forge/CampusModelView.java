@@ -805,6 +805,18 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             () -> label("undo"),
             () -> !undo.isEmpty() && sync.ready(),
             () -> change(undo.peek(), true));
+        button(
+            panel,
+            64,
+            174,
+            74,
+            () -> I18n.format("gtie.facade.open"),
+            () -> sync.ready() && !changed() && !floors.changed() && sync.plan().revision > 0,
+            () -> map.facade(avenue.current()),
+            () -> avenue != null && avenue.closeUp
+                && avenue.stairs == null
+                && avenue.interior == null
+                && avenue.current() != null);
         streetButton(panel, 6, 193, 23, () -> "-", () -> avenue.z < CampusAvenue.SOUTH, () -> visit(avenue.z + 1));
         streetButton(panel, 31, 193, 23, () -> "+", () -> avenue.z > avenue.limit(), () -> visit(avenue.z - 1));
         streetButton(panel, 56, 193, 39, () -> label("south"), () -> true, () -> visit(CampusAvenue.SOUTH));
@@ -835,6 +847,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             }
             GuiDraw.drawRect(8 + 3 * (CampusAvenue.SOUTH - avenue.z), 146, 3, 7, Scada.TEXT);
         }
+        if (avenue.closeUp && door()) return;
         String report = avenue.closeUp
             ? (door() ? "" : label("preview") + "   ") + CampusPlan.label(p.centerX() / 16 + 9 * (p.centerZ() / 16))
             : (door() ? "?" : label("unseen")) + " " + avenue.missing + "/60";
@@ -845,7 +858,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             Scada.text(position, start, 3, Scada.TEXT);
         }
         Scada.text(
-            Scada.fit(report, door() ? 72 : 131),
+            Scada.fit(report, avenue.closeUp ? 56 : door() ? 72 : 131),
             door() ? 61 : 2,
             160,
             avenue.closeUp || avenue.missing > 0 ? Scada.WARN : Scada.TEXT);

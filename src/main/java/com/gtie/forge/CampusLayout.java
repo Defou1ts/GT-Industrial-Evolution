@@ -338,6 +338,13 @@ final class CampusLayout {
         return index;
     }
 
+    static boolean hidden(Part room, CampusPlan plan, Survey page, SiteReservations sites) {
+        int[] rows = new int[page.depth];
+        protect(plan, page, sites, rows);
+        Part lane = room.bay.part(plan.floors, room.slot, true);
+        return excluded(room, plan, page, sites, rows) || lane != null && excluded(lane, plan, page, sites, rows);
+    }
+
     private static boolean excluded(Part part, CampusPlan plan, Survey page, SiteReservations sites,
         int[] protectedRows) {
         int left = page.origin.x - plan.west, north = page.origin.z - plan.north;

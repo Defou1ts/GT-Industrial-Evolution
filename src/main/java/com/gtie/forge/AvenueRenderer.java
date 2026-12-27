@@ -266,7 +266,7 @@ final class AvenueRenderer {
         Room room = p.roomData();
         int wall = CampusRenderer.color(p), lamp = CampusRenderer.light(p);
         double x = CampusAvenue.wall(p), start = p.z, end = start + p.depth, high = p.height, span = p.depth / 4.0;
-        int door = CampusAvenue.door(p);
+        int door = CampusAvenue.opening(p);
         side(wall, x, start, end, 0, high);
         side(STEEL, x, start, end, 0, high * .12);
         side(EDGE, x, start, end, high * .82, high * .94);

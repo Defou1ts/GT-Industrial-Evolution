@@ -48,7 +48,7 @@ final class CampusFlight {
     static final class Bill {
 
         final List<Point> missing = new ArrayList<>();
-        int done, glass, steps;
+        int done, glass, steps, lamps;
         Issue issue = Issue.CLEAR;
         Pos problem;
 
@@ -56,12 +56,12 @@ final class CampusFlight {
             issue = why;
             problem = where;
             missing.clear();
-            done = glass = steps = 0;
+            done = glass = steps = lamps = 0;
             return this;
         }
 
         int solids() {
-            return missing.size() - glass - steps;
+            return missing.size() - glass - steps - lamps;
         }
     }
 
