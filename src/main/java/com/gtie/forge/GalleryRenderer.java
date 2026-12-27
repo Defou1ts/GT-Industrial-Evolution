@@ -39,6 +39,13 @@ final class GalleryRenderer {
         focal = 202;
     }
 
+    GalleryRenderer(DistrictScene scene) {
+        scene.detail();
+        boxes = scene.boxes;
+        horizon = H / 2 + 18;
+        focal = 173;
+    }
+
     GalleryRenderer(ServiceScene scene) {
         boxes = scene.boxes;
         // Leave more room below the player's eye line for the hatch and the lower half of a port.

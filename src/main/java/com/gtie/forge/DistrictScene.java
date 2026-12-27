@@ -1,0 +1,161 @@
+package com.gtie.forge;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.gtie.forge.CampusLayout.Kind;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusRooms.Room;
+import com.gtie.forge.GalleryScene.Box;
+
+/** One requested floor of one district. Coordinates are local to its north-west corner. */
+final class DistrictScene {
+
+    final List<Box> boxes = new ArrayList<>();
+    final List<Part> parts = new ArrayList<>();
+    final CampusLayout layout;
+    final CampusStyle style;
+    final int district, level, left, north, height;
+    int count, area, approaches, length;
+    private final boolean secondary;
+    private boolean detailed;
+
+    DistrictScene(CampusLayout layout, int district, int level) {
+        this.layout = layout;
+        this.district = district;
+        this.level = level;
+        style = layout.floors.style(district);
+        height = layout.floors.get(level).height;
+        left = 48 * (district % 3);
+        north = 48 * (district / 3);
+        secondary = district % 3 != 1 && district / 3 != 1;
+        for (Part p : layout.parts) {
+            if (p.district != district || p.level != level) continue;
+            parts.add(p);
+            int x = p.x - left, z = p.z - north;
+            if (p.room()) {
+                count++;
+                area += p.width * p.depth;
+
+            } else if (p.kind == Kind.WAY) {
+                box(0x627584, x, z, p.width, p.depth, -.4, 0);
+            } else if (p.kind == Kind.ACCESS || p.kind == Kind.WALK) {
+                approaches++;
+                length += p.width * p.depth / 2;
+                box(0x79988f, x, z, p.width, p.depth, -.35, .01);
+                box(GalleryScene.CYAN, x, z, p.width == 2 ? .12 : p.width, p.width == 2 ? p.depth : .12, .01, .04);
+            } else if (p.kind == Kind.POND || p.kind == Kind.GARDEN) {
+                box(p.kind == Kind.POND ? GalleryScene.BLUE : GalleryScene.LEAF, x, z, p.width, p.depth, -.2, .21);
+            }
+        }
+    }
+
+    void detail() {
+        if (detailed) return;
+        detailed = true;
+        for (Part p : parts) if (p.room()) workshop(p, p.x - left, p.z - north);
+        if ((layout.locked & CampusFloors.bit(district)) == 0) street();
+    }
+
+    // Projected details are clipped to this band. Never imply a rated cable, a sealed room or a build order.
+    private void box(int color, double x, double z, double width, double depth, double lo, double hi) {
+        hi = Math.min(height, hi);
+        if (hi > lo && width > 0 && depth > 0) boxes.add(new Box(color, x, lo, z, x + width, hi, z + depth));
+    }
+
+    private void workshop(Part p, int x, int z) {
+        Room r = p.roomData();
+        int wall = CampusRenderer.color(p), lamp = CampusRenderer.light(p);
+        int w = p.width, d = p.depth, h = p.height;
+        double front = x < 24 ? x + w - .18 : x, side = z < 24 ? z + d - .18 : z;
+        double sill = Math.min(1, h * .25), top = Math.min(3.6, h * .76);
+        int pane = r.glass() ? GalleryScene.GLASS : GalleryScene.DARK;
+        box(wall, x + .1, z + .1, w - .2, d - .2, 0, h - .32);
+        box(GalleryScene.STEEL, x, z, w, d, 0, sill);
+        box(GalleryScene.STEEL, x, z, w, d, h - .38, h - .14);
+        box(lamp, x, z, w, d, h - .14, h);
+        for (int i = 1; i < d - 1; i++) if (i % 4 != 0) box(pane, front, z + i, .18, .93, sill, top);
+        for (int i = 1; i < w - 1; i++) if (i % 4 != 0) box(pane, x + i, side, .93, .18, sill, top);
+        for (int i = 0; i <= d; i += 4) {
+            double a = z + Math.min(i, d - .3);
+            box(GalleryScene.IVORY, front, a, .18, .25, 0, h);
+            box(lamp, front, a, .18, .25, .36, .58);
+        }
+        Room entry = p.bay.template == CampusStyle.HYBRID ? r : p.bay.template.door(r, p.slot);
+        if (entry.pinned()) {
+            Room path = entry.lane(p.bay.q, p.bay.curb());
+            boolean east = entry.alongX();
+            double a = east ? front : p.bay.left - left + path.x;
+            double b = east ? p.bay.north - north + path.z : side;
+            box(GalleryScene.DARK, a, b, east ? .18 : 2, east ? 2 : .18, 0, Math.min(2.25, h));
+            box(lamp, a, b, east ? .18 : 2, east ? 2 : .18, 2.25, Math.min(2.52, h));
+        }
+        if (r.planted()) {
+            for (int j = 0; j < d; j += 3) {
+                box(GalleryScene.LEAF, front, z + j, .18, 1, h * .62, h - .35);
+                box(GalleryScene.LIME, front, z + j, .18, .55, h * .52, h * .62);
+            }
+        }
+    }
+
+    private void street() {
+        int edge = secondary ? 23 : 22, span = secondary ? 3 : 5;
+        int accent = style == CampusStyle.BOULEVARD ? GalleryScene.GOLD
+            : style == CampusStyle.TERRACES ? GalleryScene.LIME : GalleryScene.CYAN;
+        for (int side : new int[] { edge, edge + span - 1 }) {
+            double line = side + (side == edge ? .16 : .72);
+            box(accent, line, 0, .12, 48, 0, .025);
+            box(accent, 0, line, 48, .12, 0, .025);
+        }
+        for (int i = 1; i < 48; i += 2) {
+            box(GalleryScene.STEEL, edge, i, span, .05, 0, .015);
+            box(GalleryScene.STEEL, i, edge, .05, span, 0, .015);
+            if (i % 4 == 1) box(GalleryScene.IVORY, 24.4, i, .2, .94, 0, .03);
+        }
+        if (height < 3) return;
+        double h = Math.min(height, 7);
+        switch (style) {
+            case BOULEVARD:
+                for (int z = 5; z <= 41; z += 12) {
+                    // Suspended gantries leave the service lanes below open.
+                    box(GalleryScene.STEEL, edge, z, span, 1, h - .8, h);
+                    box(GalleryScene.GOLD, edge, z, span, 1, h - .72, h - .28);
+                    for (int i = 0; i < span * 2; i += 2)
+                        box(GalleryScene.DARK, edge + i * .5, z, .46, 1, h - .37, h - .16);
+                    box(GalleryScene.LIGHT, 23.8, z, 1.4, .65, h - .95, h - .8);
+                }
+                for (int i = 0; i < 3; i++)
+                    box(i == 2 ? GalleryScene.GOLD : GalleryScene.COPPER, edge + .05 + i * .36, 0, .25, 48, h - .36, h);
+                break;
+            case ATRIUM:
+            case ORBITAL:
+                boolean hull = style == CampusStyle.ORBITAL;
+                for (int i = 0; i < 48; i += hull ? 6 : 4) {
+                    box(GalleryScene.IVORY, edge, i, span, .23, h - .66, h - .16);
+                    box(GalleryScene.CYAN, edge, i, span, .12, h - .73, h - .66);
+                    box(GalleryScene.IVORY, i, edge, .23, span, h - .66, h - .16);
+                }
+                if (hull) {
+                    box(GalleryScene.STEEL, edge, 0, span, 48, h - .14, h);
+                    box(GalleryScene.STEEL, 0, edge, 48, span, h - .14, h);
+                    for (int i = 2; i < 48; i += 6) box(GalleryScene.LIGHT, 24, i, 1, 2, h - .25, h - .14);
+                } else for (int s : new int[] { edge, edge + span - 1 }) {
+                    box(GalleryScene.GLASS, s, 0, 1, 48, h - .15, h);
+                    box(GalleryScene.GLASS, 0, s, 48, 1, h - .15, h);
+                }
+                break;
+            case TERRACES:
+                // Suspended trellises, no extra footprints in the public right of way.
+                for (int z = 3; z < 48; z += 8) {
+                    box(GalleryScene.IVORY, edge, z, span, .45, h - .2, h);
+                    for (int i = 0; i < span; i++) {
+                        box(GalleryScene.LEAF, edge + i, z, 1, .7, h - .55, h - .2);
+                        box(GalleryScene.LIME, edge + i, z, .38, .6, h - .8, h - .55);
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+}

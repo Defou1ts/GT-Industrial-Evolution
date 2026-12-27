@@ -268,7 +268,13 @@ public final class CampusRoomsTest {
             int id = i / 4 * 36 + i % 4;
             max = max.patch(id, new Bay(id, true, rooms));
         }
-        assertEquals(CampusFloors.MAX_BYTES, max.encode().length);
+        assertEquals(965, max.encode().length); // Legacy maximum, without district styles.
+        CampusFloors styled = max.style(8, CampusStyle.ORBITAL);
+        assertEquals(CampusFloors.MAX_BYTES, styled.encode().length);
+        assertArrayEquals(
+            styled.encode(),
+            CampusFloors.decode(styled.encode())
+                .encode());
         assertNull(max.patch(6, new Bay(6, true, rooms)));
         assertArrayEquals(
             max.encode(),
@@ -281,6 +287,12 @@ public final class CampusRoomsTest {
             max.write(buf);
             assertEquals(998, buf.readableBytes());
             assertEquals(24, CampusSync.decode(2, buf).floors.rooms.size());
+            buf.clear();
+            buf.writeLong(42);
+            PlatformBook.writeName(buf, "ABCDEFGHIJKL");
+            styled.write(buf);
+            assertEquals(1001, buf.readableBytes());
+            assertEquals(CampusStyle.ORBITAL, CampusSync.decode(2, buf).floors.style(8));
             buf.readerIndex(0);
             buf.writeByte(0);
             assertNull(CampusSync.decode(2, buf));

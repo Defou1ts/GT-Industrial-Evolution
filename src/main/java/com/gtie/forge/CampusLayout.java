@@ -145,7 +145,7 @@ final class CampusLayout {
 
     // The server checks the proposed layout against its own snapshot.
     static boolean allowed(CampusPlan plan, Survey page, SiteReservations sites, CampusFloors next) {
-        int changed = plan.floors.wings ^ next.wings;
+        int changed = plan.floors.changedWings(next);
         if (changed == 0 && plan.floors.samePost(next) && next.rooms.empty() && plan.floors.rooms.empty()) return true;
         int[] rows = new int[page.depth];
         return (changed & protect(plan, page, sites, rows)) == 0
@@ -236,8 +236,28 @@ final class CampusLayout {
     }
 
     boolean canEdit(CampusFloors next) {
-        return next != null && allowedPost(floors, next, plan, page, sites, protectedRows)
+        return next != null && (floors.changedWings(next) & locked) == 0
+            && allowedPost(floors, next, plan, page, sites, protectedRows)
             && (floors.rooms == next.rooms || allowedRooms(floors, next, plan, page, sites, protectedRows));
+    }
+
+    // Generate just one band of a style candidate. Reuse the same revision's protection mask.
+    // Rebuild the full model only when the player applies the choice.
+    CampusLayout(CampusLayout source, int district, int level, CampusStyle style) {
+        plan = source.plan;
+        floors = source.floors.style(district, style);
+        page = source.page;
+        sites = source.sites;
+        left = source.left;
+        north = source.north;
+        protectedRows = source.protectedRows;
+        locked = source.locked;
+        order = new int[] { level };
+        low = new int[floors.size()];
+        this.level = level;
+        floor = floors.get(level);
+        this.district = district;
+        wing(48 * (district % 3), 48 * (district / 3));
     }
 
     CampusLayout(CampusPlan plan, CampusFloors floors, Survey page, SiteReservations sites) {

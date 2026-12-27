@@ -322,6 +322,22 @@ final class SurveySmoke {
             CampusFloors.EMPTY.edit(0, "Shop", y, 4)
                 .edit(1, "Gallery", y + 4, 4));
         require(initial.store(player.getEntityData(), plan), "stair store");
+        CampusFloors mix = plan.floors.style(0, CampusStyle.BOULEVARD)
+            .style(5, CampusStyle.TERRACES);
+        CampusPlan mixed = plan.attach(page, "Mill", mix);
+        require(
+            CampusSync.authorized(player, display) && !CampusSync.authorized(visitor, display)
+                && CampusLayout.allowed(plan, page, SiteReservations.EMPTY, mix)
+                && plan.store(player.getEntityData(), mixed)
+                && !plan.store(player.getEntityData(), mixed),
+            "district revision and owner");
+        plan = CampusPlan.read(player.getEntityData(), null);
+        require(
+            plan.revision == 2 && plan.floors.style(0) == CampusStyle.BOULEVARD
+                && plan.floors.style(5) == CampusStyle.TERRACES
+                && plan.floors.style(4) == CampusStyle.HYBRID,
+            "mixed districts");
+        System.out.println("GTIE PASS: AX-04f mixed B/C over D saved, visitor and stale revision refused");
         CampusFlight.Choice choice = new CampusFlight.Choice(false, PlatformDraft.Finish.COBBLE);
         CampusDeckSync.Request request = new CampusDeckSync.Request(7, 1, null, choice, false);
         SiteReservations sites = SiteReservations.EMPTY;

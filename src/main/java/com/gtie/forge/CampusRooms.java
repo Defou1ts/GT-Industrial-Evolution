@@ -190,9 +190,16 @@ final class CampusRooms {
 
         final int id, level, district, q, left, north;
         final boolean alternate;
+        // Only generated bays have automatic approaches. Materialized rooms own their exact geometry.
+        final CampusStyle template;
         private final Room[] rooms;
 
         Bay(int id, boolean alternate, Room... rooms) {
+            this(id, alternate, CampusStyle.HYBRID, rooms);
+        }
+
+        Bay(int id, boolean alternate, CampusStyle template, Room... rooms) {
+            this.template = template;
             this.id = id;
             this.alternate = alternate;
             this.rooms = rooms;
@@ -285,6 +292,12 @@ final class CampusRooms {
             if (!hall()) height = Math.max(1, height - (q + district) % 3);
             int number = slot < 2 ? 1 + q * 2 + slot : 9 + q * 2 + slot - 2;
             if (path) {
+                if (template != CampusStyle.HYBRID) {
+                    r = template.door(r, slot)
+                        .lane(q, curb());
+                    if (r == null) return null;
+                    return new Part(Kind.WALK, district, level, number, left + r.x, north + r.z, r.w, r.d, y, 1);
+                }
                 r = r.lane(q, curb());
                 if (r == null) return null;
                 kind = Kind.ACCESS;
@@ -398,6 +411,9 @@ final class CampusRooms {
         if (saved != null) return saved;
         int level = id / 36, district = id / 4 % 9, q = id % 4;
         boolean alternate = (levels.wings & CampusFloors.bit(district)) != 0;
+        CampusStyle style = levels.style(district);
+        if (style != CampusStyle.HYBRID && levels.get(level).y >= levels.get(0).y)
+            return style.generate(id, levels, alternate);
         int inset = levels.get(level).y > levels.get(0).y ? (district == 5 ? 4 : 2) : 0;
         int x = ((q & 1) == 0 ? 1 : 0) + inset, z = (q < 2 ? 1 : 0) + inset, span = 18 - 2 * inset;
         if ((q + district) % 3 == (alternate ? 1 : 0)) return new Bay(id, alternate, new Room(x, z, span, span, 0, 0));
