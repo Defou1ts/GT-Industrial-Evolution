@@ -22,6 +22,10 @@ final class SiteReservations {
         this.sites = sites;
     }
 
+    PlatformDraft site(int index) {
+        return sites[index];
+    }
+
     int size() {
         return sites.length;
     }

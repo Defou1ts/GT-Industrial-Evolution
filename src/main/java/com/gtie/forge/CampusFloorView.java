@@ -40,6 +40,10 @@ final class CampusFloorView {
         return draft == null ? sync.plan().floors : draft;
     }
 
+    void apply(CampusFloors levels) {
+        draft = levels;
+    }
+
     boolean changed() {
         return draft != null;
     }

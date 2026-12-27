@@ -24,6 +24,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
     private Check check;
     private String title;
     private CampusFloors levels;
+    private SiteReservations sites;
     private volatile CampusPlan plan;
     private volatile int state;
 
@@ -139,6 +140,11 @@ final class CampusSync extends SyncHandler<CampusSync> {
                 finish(REFUSED);
                 return;
             }
+            sites = SiteReservations.read(player.getEntityData());
+            if (sites == null || !CampusLayout.allowed(plan, display.page, sites, request.floors)) {
+                finish(REFUSED);
+                return;
+            }
             title = request.name;
             levels = request.floors;
             check = new Check(display.page);
@@ -146,7 +152,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
         if (!SurveyUI.INSTANCE.takeCheck()) return;
         next = now + 1;
         if (!check.advance(pos -> Survey.sample(player, pos))) return;
-        if (check.stale) finish(REFUSED);
+        if (check.stale || !sites.current(player.getEntityData())) finish(REFUSED);
         else {
             CampusPlan updated = plan.attach(display.page, title, levels);
             if (updated == null) finish(FULL);
