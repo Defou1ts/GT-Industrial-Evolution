@@ -3,6 +3,7 @@ package com.gtie.forge;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import net.minecraft.network.PacketBuffer;
 
@@ -100,6 +101,124 @@ public final class LanePlanTest {
     }
 
     @Test
+    public void checkEveryEventAgainstTickByTickProduction() {
+        java.util.Random random = new java.util.Random(22);
+        for (int i = 0; i < 1200; i++) {
+            int ticks = 1 + random.nextInt(1500), progress = random.nextInt(ticks);
+            int eut = 1 + random.nextInt(128), stored = random.nextInt(8193);
+            int start = 1 + random.nextInt(1024), batches = 1 + random.nextInt(64);
+            int room = random.nextInt(65), n = 1 + random.nextInt(4);
+            MachineRunway sample = MachineRunway.bound(ticks, progress, eut, stored, start, batches, room, n);
+            CycleTrace trace = new CycleTrace(sample, null);
+            assertTrue(trace.last() <= 66);
+            int made = 0, paid = 0, time = 0;
+            for (int k = 0; k <= trace.last(); k++) {
+                CycleTrace.Frame frame = trace.at(k);
+                assertTrue(k == 0 ? frame.tick == 0 : frame.tick > time);
+                while (time < frame.tick) {
+                    time++;
+                    if (room < n || batches < 0 || stored < eut || progress == 0 && made > 0 && stored < start)
+                        continue;
+                    paid += eut;
+                    stored -= eut;
+                    if (++progress == ticks) {
+                        made += n;
+                        room -= n;
+                        progress = 0;
+                        batches--;
+                    }
+                }
+                assertEquals(made, frame.total());
+                assertEquals(paid, frame.a.paid);
+                assertEquals(progress, frame.a.progress);
+            }
+            assertEquals(1200, time);
+            assertEquals(sample.units(), made);
+        }
+    }
+
+    @Test
+    public void replayIndependentMachinesAndDebitOnlyFutureTicks() {
+        MachineRunway a = MachineRunway.bound(28, 8, 96, 8192, 1024, 11, 64, 1);
+        MachineRunway b = MachineRunway.bound(28, 0, 96, 8192, 1024, 2, 64, 1);
+        CycleTrace trace = new CycleTrace(a, b);
+        assertEquals(20, trace.at(1).tick);
+        assertEquals(
+            1,
+            trace.at(1)
+                .total());
+        assertEquals(1920, trace.at(1).a.paid);
+        assertEquals(20, trace.at(1).b.progress);
+        CycleTrace.Frame end = trace.at(trace.last());
+        assertEquals(6, end.total());
+        assertEquals(CycleTrace.State.CHARGE, end.a.state);
+        assertEquals(CycleTrace.State.FEED, end.b.state);
+        assertEquals(7296, end.a.paid);
+        assertEquals(8064, end.b.paid);
+        assertEquals(
+            0,
+            trace.at(0)
+                .total());
+        assertEquals(8, trace.at(0).a.progress);
+        CycleTrace replay = new CycleTrace(a, b);
+        for (int i = trace.last(); i >= 0; i--) {
+            assertEquals(trace.at(i).tick, replay.at(i).tick);
+            assertEquals(
+                trace.at(i)
+                    .total(),
+                replay.at(i)
+                    .total());
+            assertEquals(trace.at(i).b.paid, replay.at(i).b.paid);
+        }
+        assertEquals(8192, a.stored);
+        assertEquals(8, a.progress);
+    }
+
+    @Test
+    public void stopWithoutPhantomOutputOrOverflow() {
+        MachineRunway a = MachineRunway.bound(28, 10, 96, 191, 1024, 1, 64, 4);
+        MachineRunway b = MachineRunway.bound(28, 10, 96, 8192, 1024, 1, 3, 4);
+        CycleTrace.Frame stop = new CycleTrace(a, b).at(1);
+        assertEquals(1, stop.tick);
+        assertEquals(0, stop.total());
+        assertEquals(96, stop.a.paid);
+        assertEquals(0, stop.b.paid);
+        assertEquals(CycleTrace.State.POWER, stop.a.state);
+        assertEquals(CycleTrace.State.SPACE, stop.b.state);
+        MachineRunway longCycle = MachineRunway.bound(Integer.MAX_VALUE, Integer.MAX_VALUE - 1, 1, 32768, 1, 64, 64, 1);
+        CycleTrace.Frame last = new CycleTrace(longCycle, null).at(2);
+        assertEquals(1200, last.tick);
+        assertEquals(1, last.total());
+        assertEquals(1200, last.a.paid);
+    }
+
+    @Test
+    public void boundedSnapshotWireFormat() {
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            MachineRunway.bound(28, 8, 96, 32768, 4096, 64, 64, 4)
+                .write(buf);
+            assertEquals(12, buf.readableBytes());
+            MachineRunway copy = MachineRunway.read(buf, 28, 96, 4);
+            assertEquals(32768, copy.stored);
+            assertEquals(260, copy.feed);
+            for (int i = 0; i < MachineRunway.BYTES; i++) {
+                buf.setIndex(0, i);
+                assertNull(MachineRunway.read(buf, 28, 96, 4));
+            }
+            for (int i = 0; i < MachineRunway.BYTES; i++) {
+                buf.setIndex(0, MachineRunway.BYTES);
+                int old = buf.getUnsignedByte(i);
+                buf.setByte(i, 255);
+                assertNull(MachineRunway.read(buf, 28, 96, 4));
+                buf.setByte(i, old);
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void pairRequestHasExactlyTwoPositions() {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
@@ -135,13 +254,13 @@ public final class LanePlanTest {
                 .write(buf);
             MachineRunway.bound(28, 8, 96, 8192, 1024, 11, 1, 1)
                 .write(buf);
-            MachineRunway a = MachineRunway.read(buf, 1), b = MachineRunway.read(buf, 1);
+            MachineRunway a = MachineRunway.read(buf, 28, 96, 1), b = MachineRunway.read(buf, 28, 96, 1);
             assertEquals(3, a.units());
             assertEquals(1, b.units());
             assertEquals(4, a.units() + b.units());
-            assertNull(MachineRunway.read(buf, 1));
+            assertNull(MachineRunway.read(buf, 28, 96, 1));
             buf.readerIndex(0);
-            assertNull(MachineRunway.read(buf, 4));
+            assertNull(MachineRunway.read(buf, 28, 96, 4));
         } finally {
             buf.release();
         }

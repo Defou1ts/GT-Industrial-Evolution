@@ -176,6 +176,22 @@ final class FabricationSmoke {
                     && ItemStack
                         .areItemStacksEqual(copy.output, GTUtility.copyAmount(index == 0 ? 1 : 4, output(index))),
                 "AR-11 registered operation");
+            CycleTrace replay = new CycleTrace(copy.now, null);
+            CycleTrace.Frame end = replay.at(replay.last());
+            require(
+                copy.now.progress == progress && copy.now.stored == eu
+                    && end.tick == 1200
+                    && end.total() == output(index).stackSize
+                    && end.a.paid == (copy.ticks * (end.total() / copy.output.stackSize) - progress) * copy.eut,
+                "AR-22 productive ticks " + index);
+            System.out.println(
+                "GTIE PASS: AR-22 HV " + index
+                    + " made "
+                    + end.total()
+                    + " predicted EU "
+                    + end.a.paid
+                    + " from progress "
+                    + progress);
         } finally {
             buf.release();
         }
@@ -234,6 +250,13 @@ final class FabricationSmoke {
                 ProcessProfile decoded = ProcessProfile.read(buf, true);
                 int n = output(i).stackSize;
                 require(decoded != null && decoded.now.units() == n && decoded.second.units() == n, "local pair");
+                CycleTrace joint = new CycleTrace(decoded.now, decoded.second);
+                require(
+                    joint.at(0)
+                        .total() == 0
+                        && joint.at(joint.last())
+                            .total() == 2 * n,
+                    "AR-22 independent pair");
                 buf.readerIndex(0);
                 buf.setInt(buf.writerIndex() - 4, -1);
                 require(ProcessProfile.read(buf, true) == null, "bad second limit");

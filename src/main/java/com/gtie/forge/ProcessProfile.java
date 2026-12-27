@@ -181,7 +181,7 @@ final class ProcessProfile {
         if (!buf.isReadable()) return null;
         int code = buf.readUnsignedByte();
         if (code > 0 && code < Status.values().length && !buf.isReadable()) return unavailable(Status.values()[code]);
-        if (code != 0 || buf.readableBytes() != (paired ? 56 : 40)) return null;
+        if (code != 0 || buf.readableBytes() != 24 + (paired ? 2 : 1) * MachineRunway.BYTES) return null;
         int wire = buf.readUnsignedByte(), voltage = buf.readUnsignedShort(), selector = buf.readUnsignedByte(),
             ticks = buf.readInt(), eut = buf.readUnsignedShort();
         if (wire > 1 || voltage != 128 && voltage != 512
@@ -193,8 +193,8 @@ final class ProcessProfile {
         try {
             ItemStack input = PatternPage.readStack(buf), output = PatternPage.readStack(buf);
             if (!BendingRecipe.plain(input) || !BendingRecipe.plain(output)) return null;
-            MachineRunway now = MachineRunway.read(buf, output.stackSize);
-            MachineRunway second = paired ? MachineRunway.read(buf, output.stackSize) : null;
+            MachineRunway now = MachineRunway.read(buf, ticks, eut, output.stackSize);
+            MachineRunway second = paired ? MachineRunway.read(buf, ticks, eut, output.stackSize) : null;
             if (now == null || paired && second == null || buf.isReadable()) return null;
             return new ProcessProfile(
                 Status.READY,

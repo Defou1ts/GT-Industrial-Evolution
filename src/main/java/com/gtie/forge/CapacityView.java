@@ -33,7 +33,9 @@ final class CapacityView extends Widget<CapacityView> {
     private final List<Pos> machines;
     private Pos selected, other;
     private int[] reviewed;
-    private boolean limits;
+    private boolean limits, replay;
+    private CycleTrace trace;
+    private int cursor;
 
     CapacityView(CapacitySync sync, List<Pos> machines) {
         this.machines = machines;
@@ -46,6 +48,8 @@ final class CapacityView extends Widget<CapacityView> {
 
     boolean show(Pos pin) {
         limits = false;
+        replay = false;
+        trace = null;
         reviewed = null;
         other = null;
         selected = pin;
@@ -80,6 +84,7 @@ final class CapacityView extends Widget<CapacityView> {
     private boolean calculate(Pos partner) {
         int[] values = values();
         if (!open() || values == null || !sync.refresh(selected, partner)) return false;
+        trace = null;
         other = partner;
         reviewed = values;
         return true;
@@ -95,7 +100,7 @@ final class CapacityView extends Widget<CapacityView> {
                 .setEnabledIf(w -> open()));
         panel.child(
             TerminalView.label(IKey.dynamic(this::balance), 10, 196, 170, Scada.WARN)
-                .setEnabledIf(w -> open() && other == null));
+                .setEnabledIf(w -> open() && other == null && !limits && !replay));
         panel.child(
             Scada.button(
                 () -> label(other != null ? "edit" : machines.size() < 2 ? "two_needed" : "pair"),
@@ -108,12 +113,13 @@ final class CapacityView extends Widget<CapacityView> {
                 })
                 .pos(8, 2)
                 .size(108, 16)
-                .setEnabledIf(w -> open()));
+                .setEnabledIf(w -> open() && !replay));
         panel.child(
             Scada.button(() -> label("partner"), () -> !sync.waiting(), () -> false, this::nextPair)
                 .pos(8, 191)
-                .size(170, 19)
-                .setEnabledIf(w -> open() && other != null && machines.size() > 2));
+                .size(101, 19)
+                .setEnabledIf(w -> open() && !replay && other != null && machines.size() > 2));
+        playback(panel);
         String[] defaults = { "100", "100", "1", "0" };
         int[] lengths = { 5, 3, 2, 3 };
         for (int i = 0; i < fields.length; i++) {
@@ -123,7 +129,7 @@ final class CapacityView extends Widget<CapacityView> {
             panel.child(
                 fields[i].pos(104 + (i % 2) * 148, 88 + (i / 2) * 21)
                     .size(44, 18)
-                    .setEnabledIf(w -> open() && !limits && other == null));
+                    .setEnabledIf(w -> open() && !replay && !limits && other == null));
         }
         panel.child(
             Scada.button(
@@ -137,8 +143,10 @@ final class CapacityView extends Widget<CapacityView> {
                 })
                 .pos(119, 2)
                 .size(77, 16)
-                .setEnabledIf(w -> open()));
+                .setEnabledIf(w -> open() && !replay));
         panel.child(Scada.button(() -> I18n.format("gtie.plan.back"), () -> true, () -> false, () -> {
+            replay = false;
+            trace = null;
             selected = null;
             other = null;
             reviewed = null;
@@ -152,6 +160,81 @@ final class CapacityView extends Widget<CapacityView> {
                 .pos(185, 191)
                 .size(115, 19)
                 .setEnabledIf(w -> open()));
+    }
+
+    private void playback(ModularPanel panel) {
+        panel
+            .child(Scada.button(() -> label("simulate"), () -> !sync.waiting() && values() != null, () -> false, () -> {
+                if (!calculate()) return false;
+                replay = true;
+                return true;
+            })
+                .pos(112, 191)
+                .size(69, 19)
+                .setEnabledIf(w -> open() && !replay && (limits || other != null)));
+        panel.child(Scada.button(() -> label("summary"), () -> true, () -> false, () -> {
+            replay = false;
+            trace = null;
+            return true;
+        })
+            .pos(8, 2)
+            .size(108, 16)
+            .setEnabledIf(w -> open() && replay));
+        String[] steps = { "|<", "<", ">", ">|" };
+        for (int i = 0; i < steps.length; i++) {
+            int step = i;
+            panel.child(
+                Scada.button(
+                    () -> steps[step],
+                    () -> trace != null && (step < 2 ? cursor > 0 : cursor < trace.last()),
+                    () -> false,
+                    () -> {
+                        cursor = step == 0 ? 0 : step == 1 ? cursor - 1 : step == 2 ? cursor + 1 : trace.last();
+                        return true;
+                    })
+                    .pos(8 + 44 * i, 191)
+                    .size(41, 19)
+                    .setEnabledIf(w -> open() && replay));
+        }
+    }
+
+    private static void traceValue(String key, int y, int a, int b, boolean paired) {
+        Scada.text(label(key), 6, y, Scada.MUTED);
+        Scada.alignRight(String.valueOf(a), 216, y, Scada.TEXT);
+        if (paired) Scada.alignRight(String.valueOf(b), 292, y, Scada.TEXT);
+    }
+
+    private static void status(CycleTrace.Lane lane, int right) {
+        Scada.alignRight(
+            label(
+                "state_" + lane.state.name()
+                    .toLowerCase(Locale.ROOT)),
+            right,
+            109,
+            lane.state == CycleTrace.State.RUNNING ? Scada.GOOD : Scada.WARN);
+    }
+
+    private void playback(ProcessProfile profile) {
+        if (trace == null) {
+            trace = new CycleTrace(profile.now, profile.second);
+            cursor = trace.last();
+        }
+        CycleTrace.Frame frame = trace.at(cursor);
+        CycleTrace.Lane a = frame.a, b = frame.b;
+        line(label("isolated"), 4, Scada.ACTION);
+        line("→ " + item(profile.output), 19, Scada.TEXT);
+        Scada.text(label("tick") + " " + frame.tick + " / " + MachineRunway.HORIZON, 6, 38, Scada.INCOMING);
+        Scada.alignRight("A", 216, 38, Scada.INCOMING);
+        if (b != null) Scada.alignRight("B", 292, 38, Scada.INCOMING);
+        traceValue("made", 53, a.made, b == null ? 0 : b.made, b != null);
+        traceValue("paid", 67, a.paid, b == null ? 0 : b.paid, b != null);
+        traceValue("left", 81, profile.now.stored - a.paid, b == null ? 0 : profile.second.stored - b.paid, b != null);
+        traceValue("worked", 95, a.paid / profile.eut, b == null ? 0 : b.paid / profile.eut, b != null);
+        Scada.text(label("condition"), 6, 109, Scada.MUTED);
+        status(a, 216);
+        if (b != null) status(b, 292);
+        pair("result", String.valueOf(frame.total()), 132, Scada.INCOMING);
+        line(label("estimate"), 148, Scada.WARN);
     }
 
     private String balance() {
@@ -227,12 +310,13 @@ final class CapacityView extends Widget<CapacityView> {
         // ModularUI may draw once after Back, before reevaluating the enabled predicate.
         if (!open()) return;
         GuiDraw.drawRect(0, 0, 298, 167, Scada.CANVAS);
-        if (other != null) GuiDraw.drawRect(0, 48, 298, 76, Scada.SURFACE);
+        if (replay) GuiDraw.drawRect(0, 34, 298, 89, Scada.SURFACE);
+        else if (other != null) GuiDraw.drawRect(0, 48, 298, 76, Scada.SURFACE);
         else {
             GuiDraw.drawRect(0, limits ? 32 : 67, 298, limits ? 78 : 43, Scada.SURFACE);
             GuiDraw.drawRect(0, 110, 298, 1, Scada.RULE);
         }
-        if (!limits && other == null) for (int i = 0; i < fields.length; i++)
+        if (!replay && !limits && other == null) for (int i = 0; i < fields.length; i++)
             Scada.text(label(FIELDS[i]), 6 + (i % 2) * 148, 74 + (i / 2) * 21, Scada.TEXT);
         int[] values = values();
         ProcessProfile profile = sync.result();
@@ -258,6 +342,10 @@ final class CapacityView extends Widget<CapacityView> {
             return;
         }
 
+        if (replay) {
+            playback(profile);
+            return;
+        }
         LanePlan plan = LanePlan
             .size(profile.output.stackSize, profile.ticks, profile.eut, values[0], values[1], values[2], values[3]);
         if (other != null) {
