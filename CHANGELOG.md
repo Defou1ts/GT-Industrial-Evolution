@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Wing styles](docs/demo-ru.md#стиль-крыла) let you compare three district plans, inspect them at eye height and save a mix of five layouts around the original atrium. Edited parcels stay in place. Update client and server together. [Checks](docs/qa.md#d06-district-styles).
 - [D6 and F6 stairs](docs/demo-ru.md#лестницы-d6-и-f6) connect two saved storeys around an open hatch. Check both deck joints, count remaining supports, steps and glass, then follow the next oriented stair in a local 1:1 guide. Update client and server together. [Checks](docs/qa.md#d06-stair-connections).
 - [Architect atrium deck](docs/demo-ru.md#настил-атриума) splits a saved storey’s two-wide walk into ten sections. Fit one to a fresh survey, check installed and missing blocks per sector and follow the next missing tile across the seam. Construction stays manual.
 - [Architect service access](docs/demo-ru.md#сервисный-проход) lets you bypass a blocked E6 landing, trace a two-wide route from the gallery to a workshop hatch and inspect a surveyed GT panel or output at eye level. Read production at the selected machine and resume the walk. Unseen stretches remain provisional. [Checks](docs/qa.md#d06-service-access).
