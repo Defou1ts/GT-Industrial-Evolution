@@ -52,7 +52,7 @@ public final class ControllerSmoke {
     private BathSmoke bath, primedBath;
     private FabricationSmoke pair;
     private SectionSmoke section;
-    private Runnable checkDrive;
+    private Runnable checkDrive, checkWater;
     private java.util.function.BooleanSupplier orders, apiary;
     private CoverSmoke cover;
     private PowerSmoke power;
@@ -133,6 +133,7 @@ public final class ControllerSmoke {
             splitLine = new ControllerLineSmoke(world, x, y + 64, z, prototype.getStackForm(1), true);
         }
         if ("save".equals(mode) && questWorld == null) {
+            checkWater = GalleryWaterSmoke.prepare(world, x, z);
             bath = new BathSmoke(world, x, y + 72, z, false);
             primedBath = new BathSmoke(world, x, y + 72, z, true);
         }
@@ -235,6 +236,7 @@ public final class ControllerSmoke {
                 require(orders == null, "ME order calculation timeout");
                 require(apiary == null, "apiary timeout");
                 if (checkDrive != null) checkDrive.run();
+                if (checkWater != null) checkWater.run();
                 pass();
             }
             return;

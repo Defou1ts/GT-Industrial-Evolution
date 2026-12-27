@@ -11,7 +11,26 @@ final class MachineFaces {
     // A second disjoint range preserves both faces for a verified pair of vertical MV inputs.
     static final int MV_OFFSET = 64;
 
+    // Horizontal panel and output give 4 x 3 pairs. Keep the low activity bit
+    // and the previous face ranges intact. The last pair lives above ME glass.
+    static boolean bath(int code) {
+        return code >= 34 && code <= 55 || code == 248 || code == 249;
+    }
+
+    static int encodeBath(int mv) {
+        if (!verticalMv(mv)) throw new IllegalArgumentException();
+        int panel = main(mv).ordinal() - 2, outlet = output(mv).ordinal() - 2;
+        int pair = panel * 3 + outlet - (outlet > panel ? 1 : 0);
+        return (pair == 11 ? 248 : 34 + pair * 2) + (mv & 1);
+    }
+
     private static int pairCode(int code) {
+        if (bath(code)) {
+            int pair = code >= 248 ? 11 : (code - 34) / 2;
+            int panel = pair / 3 + 2, outlet = pair % 3 + 2;
+            if (outlet >= panel) outlet++;
+            return BASE + (panel * 6 + outlet) * 2 + (code & 1);
+        }
         return code >= BASE + 24 + MV_OFFSET ? code - MV_OFFSET : code;
     }
 

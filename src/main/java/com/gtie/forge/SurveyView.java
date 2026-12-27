@@ -476,10 +476,10 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
         return route != null && routeControl();
     }
 
-    private boolean requestRoute(boolean me, boolean leftTop, boolean rightTop) {
+    private boolean requestRoute(GalleryRoute.Kind kind, boolean leftTop, boolean rightTop) {
         if (!routeControl() || !safe() || locked() || !"saved".equals(sync.label(draft)) || !sync.checkBill(draft))
             return false;
-        route = new GalleryRoute(page, draft, bill, me, leftTop, rightTop);
+        route = new GalleryRoute(page, draft, bill, kind, leftTop, rightTop);
         return true;
     }
 
@@ -490,26 +490,28 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 () -> routing() || canProject(),
                 () -> false,
                 () -> {
-                    if (!routing()) return requestRoute(false, true, true);
+                    if (!routing()) return requestRoute(GalleryRoute.Kind.MV, true, true);
                     route = null;
                     return true;
                 })
                 .pos(8, 191)
                 .size(97, 19)
                 .setEnabledIf(w -> routeControl()));
-        for (int i = 0; i < 2; i++) {
-            boolean second = i == 1;
-            int x = 10 + i * 94;
+        for (GalleryRoute.Kind kind : GalleryRoute.Kind.values()) {
             panel.child(
                 Scada
                     .button(
-                        () -> I18n.format(second ? "gtie.cable.me" : "gtie.cable.eu"),
-                        () -> routing() && sync.checked(draft) && route.me != second,
-                        () -> routing() && route.me == second,
-                        () -> requestRoute(second, route.leftTop, route.rightTop))
-                    .pos(x, 24)
-                    .size(90, 17)
+                        () -> I18n.format(kind.label),
+                        () -> routing() && sync.checked(draft) && route.kind != kind,
+                        () -> routing() && route.kind == kind,
+                        () -> requestRoute(kind, route.leftTop, route.rightTop))
+                    .pos(10 + kind.ordinal() * 62, 24)
+                    .size(60, 17)
                     .setEnabledIf(w -> routing()));
+        }
+        for (int i = 0; i < 2; i++) {
+            boolean second = i == 1;
+            int x = 10 + i * 94;
             panel.child(
                 Scada
                     .button(
@@ -520,7 +522,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         () -> routing() && sync.checked(draft),
                         () -> false,
                         () -> requestRoute(
-                            route.me,
+                            route.kind,
                             second ? route.leftTop : !route.leftTop,
                             second ? !route.rightTop : route.rightTop))
                     .pos(x, 44)
@@ -546,12 +548,15 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             Scada.text(I18n.format("gtie.cable." + route.problem), 6, 64, Scada.BLOCKED);
             return;
         }
-        Scada.text(
-            I18n.format(route.me ? "gtie.cable.glass" : "gtie.cable.copper") + " × " + route.remaining(),
-            6,
-            60,
-            CYAN);
-        if (!route.me) {
+        Scada.text(I18n.format(route.kind.material) + " × " + route.remaining(), 6, 60, CYAN);
+        if (route.kind == GalleryRoute.Kind.WATER) {
+            Scada.text(
+                I18n.format("gtie.cable.rating") + " " + GalleryWater.RATE + " " + I18n.format("gtie.cable.lps"),
+                6,
+                73,
+                TEXT);
+            Scada.text(I18n.format("gtie.cable.unknown_flow"), 6, 99, TEXT);
+        } else if (route.kind == GalleryRoute.Kind.MV) {
             Scada.text(
                 GalleryRoute.VOLTAGE + " V / "
                     + GalleryRoute.AMPS
@@ -570,7 +575,7 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
             TEXT);
         if (route.repairs() > 0)
             Scada.text(I18n.format("gtie.cable.repair") + " " + route.repairs(), 6, 99, Scada.BLOCKED);
-        else if (!route.me) Scada.text(I18n.format("gtie.cable.nominal"), 6, 99, TEXT);
+        else if (route.kind == GalleryRoute.Kind.MV) Scada.text(I18n.format("gtie.cable.nominal"), 6, 99, TEXT);
         Scada.text(I18n.format("gtie.cable.unverified"), 6, 112, Scada.WARN);
     }
 

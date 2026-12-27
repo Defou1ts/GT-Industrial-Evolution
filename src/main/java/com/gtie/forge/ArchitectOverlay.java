@@ -78,7 +78,7 @@ public final class ArchitectOverlay {
                     display.page,
                     draft,
                     new WorkshopBay.Bill(display.page, draft, null),
-                    route.me,
+                    route.kind,
                     route.leftTop,
                     route.rightTop);
                 if (checked.problem != null) return;
@@ -179,14 +179,11 @@ public final class ArchitectOverlay {
                                     || !GalleryDrive.visible(tile, code)) missing++;
                                 continue;
                             }
-                            if (GalleryCopper.present(code)) {
+                            if (GalleryCopper.present(code) || GalleryWater.pipe(code)) {
                                 // Client occupancy can invalidate a quote, never grant new credit.
                                 Object tile = chunk.chunkTileEntityMap.get(new ChunkPosition(wx & 15, wy, wz & 15));
                                 if (block != GregTechAPI.sBlockMachines || !(tile instanceof BaseMetaPipeEntity)
-                                    || ((BaseMetaPipeEntity) tile).isInvalid()
-                                    || ((BaseMetaPipeEntity) tile).getMetaTileID() != GalleryCopper.ID
-                                    || !copper.stable(x, y, ((BaseMetaPipeEntity) tile).getConnections(), code))
-                                    missing++;
+                                    || !matchesPipe((BaseMetaPipeEntity) tile, code, x, y)) missing++;
                                 continue;
                             }
                         }
@@ -237,6 +234,13 @@ public final class ArchitectOverlay {
         }
 
         // Only check occupancy here. The local guide cannot certify an electrical or ME connection.
+        private boolean matchesPipe(BaseMetaPipeEntity pipe, int code, int x, int y) {
+            if (pipe.isInvalid()) return false;
+            if (GalleryWater.pipe(code)) return pipe.getMetaTileID() == GalleryWater.ID
+                && (pipe.getConnections() & 63) == GalleryWater.connections(code);
+            return pipe.getMetaTileID() == GalleryCopper.ID && copper.stable(x, y, pipe.getConnections(), code);
+        }
+
         private void checkEnd(int column, boolean top, GalleryRoute.Contact contact) {
             int x = plan.corner.x + column, z = plan.corner.z + plan.depth - 1;
             int y = plan.corner.y + (top ? 4 : -1);
@@ -338,7 +342,7 @@ public final class ArchitectOverlay {
         int z = c.z + active.plan.depth - 1;
         int center = event.resolution.getScaledWidth() / 2;
         int y = event.resolution.getScaledHeight() - 74;
-        String cable = I18n.format(route.me ? "gtie.cable.glass" : "gtie.cable.copper");
+        String cable = I18n.format(route.kind.material);
         if (active.missing + active.low > 0) {
             routeLine(I18n.format("gtie.plan.resurvey"), center, y, BLOCKED);
             return;
@@ -364,7 +368,8 @@ public final class ArchitectOverlay {
         GalleryRoute route = active.route;
         int z = active.plan.depth - 1;
         int end = active.plan.width - 2;
-        int color = route.me ? 0xcf95ff : LOW;
+        int color = route.kind == GalleryRoute.Kind.WATER ? 0x52c5ff
+            : route.kind == GalleryRoute.Kind.ME ? 0xcf95ff : LOW;
         for (int x = 1; x <= end; x++) for (int y = 0; y < 4; y++) {
             if (!route.contains(active.plan, x, y, z)) continue;
             if (route.placed(x, y)) {

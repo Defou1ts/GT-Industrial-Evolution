@@ -104,7 +104,7 @@ final class GallerySmoke {
             Survey.surface(Blocks.stone_stairs, 4) == Cell.BLOCK && Survey.surface(Blocks.stone_stairs, 2) == Cell.BLOCK
                 && Survey.surface(Blocks.stone_brick_stairs, 0) == Cell.BLOCK,
             "wrong stairs");
-        GalleryRoute route = new GalleryRoute(page, bridge, bill, false, true, true);
+        GalleryRoute route = new GalleryRoute(page, bridge, bill, GalleryRoute.Kind.MV, true, true);
         require(
             route.left == GalleryRoute.Contact.SOURCE && route.right == GalleryRoute.Contact.LOAD
                 && route.length == 10
@@ -114,7 +114,9 @@ final class GallerySmoke {
                 && route.placed(3, 0)
                 && route.loss() == 20,
             "vertical ports " + page.code(2, 4, 4) + "/" + page.code(5, 4, 4));
-        require(new GalleryRoute(page, bridge, bill, true, true, true).length == 0, "power ports reject ME");
+        require(
+            new GalleryRoute(page, bridge, bill, GalleryRoute.Kind.ME, true, true).length == 0,
+            "power ports reject ME");
         // Sample actual half-step collision heights. Both flights must rise toward the middle.
         for (int i : new int[] { 2, 5 }) {
             int x = o.x + i, y = o.y + 1, z = o.z + 2;

@@ -134,8 +134,8 @@ final class Survey {
     }
 
     static Cell type(int code) {
-        if (GalleryRoute.supply(code)) return (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE;
-        if (GalleryRoute.drive(code) || GalleryRoute.cable(code)) return Cell.UNSUPPORTED;
+        if (GalleryRoute.supply(code) || GalleryWater.tank(code)) return (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE;
+        if (GalleryRoute.drive(code) || GalleryRoute.conduit(code)) return Cell.UNSUPPORTED;
         return MachineFaces.present(code) ? ((code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE) : TYPES[code];
     }
 
@@ -195,7 +195,9 @@ final class Survey {
                 : Cell.NETWORK.ordinal();
         }
         if (tile instanceof BaseMetaPipeEntity && block == GregTechAPI.sBlockMachines)
-            return GalleryCopper.sample((BaseMetaPipeEntity) tile);
+            return ((BaseMetaPipeEntity) tile).getMetaTileID() == GalleryWater.ID
+                ? GalleryWater.sample((BaseMetaPipeEntity) tile)
+                : GalleryCopper.sample((BaseMetaPipeEntity) tile);
         if (!(tile instanceof BaseMetaTileEntity))
             return cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2") ? GalleryDrive.sample(tile, player)
                 : Cell.UNSUPPORTED.ordinal();
@@ -211,7 +213,9 @@ final class Survey {
         if (!(gt.getMetaTileEntity() instanceof MTEBasicMachine)) return GalleryRoute.supply(gt, state);
         MTEBasicMachine machine = (MTEBasicMachine) gt.getMetaTileEntity();
         int code = MachineFaces.encode(state, machine.mMainFacing, gt.getFrontFacing());
-        return MachineFaces.present(code) && GalleryRoute.load(gt) ? code + MachineFaces.MV_OFFSET : code;
+        if (!MachineFaces.present(code) || !GalleryRoute.load(gt)) return code;
+        int mv = code + MachineFaces.MV_OFFSET;
+        return GalleryWater.accepts(gt, machine) ? MachineFaces.encodeBath(mv) : mv;
     }
 
     void write(PacketBuffer out) {
@@ -236,8 +240,9 @@ final class Survey {
             int code = cell & 255;
             if (code >= TYPES.length && !MachineFaces.present(code)
                 && !GalleryRoute.supply(code)
+                && !GalleryWater.tank(code)
                 && !GalleryRoute.drive(code)
-                && !GalleryRoute.cable(code)) return null;
+                && !GalleryRoute.conduit(code)) return null;
         }
         return result;
     }

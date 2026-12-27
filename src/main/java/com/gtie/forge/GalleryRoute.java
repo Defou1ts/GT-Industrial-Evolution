@@ -17,16 +17,33 @@ final class GalleryRoute {
     // Pinned GT5 cableGt01Copper. PowerSmoke checks all three properties on the actual cable.
     static final int VOLTAGE = 128, AMPS = 1, LOSS = 2;
 
+    enum Kind {
+
+        MV("eu", "copper"),
+        ME("me", "glass"),
+        WATER("water", "bronze");
+
+        final String label, material;
+
+        Kind(String label, String material) {
+            this.label = "gtie.cable." + label;
+            this.material = "gtie.cable." + material;
+        }
+    }
+
     enum Contact {
         OPEN,
         SOURCE,
         LOAD,
         ME,
+        TANK,
+        BATH,
         BLOCKED,
         UNKNOWN
     }
 
-    final boolean me, leftTop, rightTop;
+    final Kind kind;
+    final boolean leftTop, rightTop;
     final Contact left, right;
     final int length;
     final String problem;
@@ -72,8 +89,8 @@ final class GalleryRoute {
         return code >= GLASS && code < GLASS + 16;
     }
 
-    static boolean cable(int code) {
-        return GalleryCopper.present(code) || glass(code);
+    static boolean conduit(int code) {
+        return GalleryCopper.present(code) || glass(code) || GalleryWater.pipe(code);
     }
 
     static int encodeGlass(int mask) {
@@ -83,6 +100,7 @@ final class GalleryRoute {
 
     static int connections(int code) {
         if (GalleryCopper.present(code)) return code - GalleryCopper.BASE;
+        if (GalleryWater.pipe(code)) return GalleryWater.connections(code);
         int faces = code - GLASS;
         return (faces & 3) | ((faces & 12) << 2);
     }
@@ -96,6 +114,7 @@ final class GalleryRoute {
     }
 
     static int supply(BaseMetaTileEntity host, Cell state) {
+        if (host.getMetaTileID() == MetaTileEntityIDs.SUPER_TANK_LV.ID) return GalleryWater.source(host, state);
         ForgeDirection face = host.getFrontFacing();
         if (host.getMetaTileID() != MetaTileEntityIDs.BATTERY_BUFFER_1_BY_1_MV.ID
             || !(host.getMetaTileEntity() instanceof MTEBasicBatteryBuffer)
@@ -118,9 +137,8 @@ final class GalleryRoute {
             && host.inputEnergyFrom(ForgeDirection.DOWN, false);
     }
 
-    GalleryRoute(Survey page, PlatformDraft plan, WorkshopBay.Bill bill, boolean me, boolean leftTop,
-        boolean rightTop) {
-        this.me = me;
+    GalleryRoute(Survey page, PlatformDraft plan, WorkshopBay.Bill bill, Kind kind, boolean leftTop, boolean rightTop) {
+        this.kind = kind;
         this.leftTop = leftTop;
         this.rightTop = rightTop;
         if (!supports(plan) || !bill.clear()) {
@@ -134,7 +152,10 @@ final class GalleryRoute {
         if (bill.ductPort) problem = "protected";
         else if (left == Contact.UNKNOWN || right == Contact.UNKNOWN) problem = "extend";
         else if (left == Contact.BLOCKED || right == Contact.BLOCKED) problem = "change";
-        else if (!me && left == right && left != Contact.OPEN) problem = "pair";
+        else if (kind == Kind.WATER
+            && !(left == Contact.TANK && right == Contact.BATH || left == Contact.BATH && right == Contact.TANK))
+            problem = "water_pair";
+        else if (kind == Kind.MV && left == right && left != Contact.OPEN) problem = "pair";
         else problem = inspect(page, plan);
         length = problem == null ? plan.width - 2 + (leftTop ? 3 : 0) + (rightTop ? 3 : 0) : 0;
     }
@@ -147,15 +168,19 @@ final class GalleryRoute {
         int pz = plan.corner.z - page.origin.z + z;
         for (int x = 1; x <= end; x++) for (int y = 0; y <= 3; y++) {
             int code = page.code(ox + x, oy + y, pz);
-            if (!cable(code)) continue;
-            if (me != glass(code)) return me ? "occupied" : "glass_here";
+            if (!conduit(code)) continue;
+            if (kind != Kind.MV && GalleryCopper.present(code)) return "occupied";
+            if (kind != Kind.ME && glass(code)) return "glass_here";
+            if (kind != Kind.WATER && GalleryWater.pipe(code)) return "pipe_here";
             if (y > 0 && !(x == 1 ? leftTop : rightTop)) return "height";
             ForgeDirection a = toward(plan, x, y, false), b = toward(plan, x, y, true);
             int mask = connections(code);
             if ((mask & ~(GalleryCopper.bit(a) | GalleryCopper.bit(b))) != 0) return "branch";
             installed |= mark(x, y);
-            if (detached(page, ox + x, oy + y, pz, a, mask) || detached(page, ox + x, oy + y, pz, b, mask))
+            if (detached(page, ox + x, oy + y, pz, a, mask) || detached(page, ox + x, oy + y, pz, b, mask)) {
+                if (kind == Kind.WATER) return "disconnected";
                 loose |= mark(x, y);
+            }
         }
         return null;
     }
@@ -179,9 +204,13 @@ final class GalleryRoute {
         if (y < 0 || y >= page.height) return Contact.UNKNOWN;
         int code = page.code(c.x - page.origin.x + x, y, c.z - page.origin.z + plan.depth - 1);
         if (code == Cell.AIR.ordinal()) return Contact.OPEN;
-        if (drive(code)) return me && ((code - DRIVE) & (top ? 1 : 2)) != 0 ? Contact.ME : Contact.BLOCKED;
-        if (supply(code)) return !me && (code < FEED + 2) == top ? Contact.SOURCE : Contact.BLOCKED;
-        if (MachineFaces.verticalMv(code) && !me) return Contact.LOAD;
+        if (kind == Kind.WATER) {
+            if (GalleryWater.tank(code) && (code < GalleryWater.TANK + 2) == top) return Contact.TANK;
+            return MachineFaces.bath(code) ? Contact.BATH : Contact.BLOCKED;
+        }
+        if (drive(code)) return kind == Kind.ME && ((code - DRIVE) & (top ? 1 : 2)) != 0 ? Contact.ME : Contact.BLOCKED;
+        if (supply(code)) return kind == Kind.MV && (code < FEED + 2) == top ? Contact.SOURCE : Contact.BLOCKED;
+        if (MachineFaces.verticalMv(code) && kind == Kind.MV) return Contact.LOAD;
         return Contact.BLOCKED;
     }
 
@@ -191,7 +220,7 @@ final class GalleryRoute {
     }
 
     int loss() {
-        if (problem != null || me) throw new IllegalStateException();
+        if (problem != null || kind != Kind.MV) throw new IllegalStateException();
         return length * LOSS;
     }
 }

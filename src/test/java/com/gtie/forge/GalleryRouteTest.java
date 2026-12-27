@@ -44,7 +44,13 @@ public final class GalleryRouteTest {
         .withStyle(Gallery.FIRST + WorkshopBay.FACE);
 
     private GalleryRoute route(Survey survey, boolean me, boolean a, boolean b) {
-        return new GalleryRoute(survey, plan, new WorkshopBay.Bill(survey, plan, null), me, a, b);
+        return new GalleryRoute(
+            survey,
+            plan,
+            new WorkshopBay.Bill(survey, plan, null),
+            me ? GalleryRoute.Kind.ME : GalleryRoute.Kind.MV,
+            a,
+            b);
     }
 
     @Test
@@ -179,8 +185,8 @@ public final class GalleryRouteTest {
             assertEquals(Cell.UNSUPPORTED, Survey.type(code));
             assertEquals(mask, GalleryRoute.connections(code));
         }
-        assertFalse(GalleryRoute.cable(248));
-        assertFalse(GalleryRoute.cable(255));
+        assertFalse(GalleryRoute.conduit(248));
+        assertFalse(GalleryRoute.conduit(255));
         int up = GalleryRoute.encodeGlass(ForgeDirection.UP.flag);
         int vertical = GalleryRoute.encodeGlass(ForgeDirection.UP.flag | ForgeDirection.DOWN.flag);
         int drive = GalleryRoute.DRIVE + 1;
@@ -214,6 +220,93 @@ public final class GalleryRouteTest {
         assertEquals("branch", route(run(drive, AIR, east), true, true, true).problem);
         Survey aisle = page(pos -> pos.x == 2 && pos.z == 2 && pos.y == 66 ? up : rig(pos));
         assertFalse(new WorkshopBay.Bill(aisle, plan, null).clear());
+    }
+
+    private GalleryRoute water(Survey page) {
+        return new GalleryRoute(
+            page,
+            plan,
+            new WorkshopBay.Bill(page, plan, null),
+            GalleryRoute.Kind.WATER,
+            true,
+            true);
+    }
+
+    @Test
+    public void waterRetainsEveryBathOrientationAndMvInputAcrossTheWire() {
+        for (ForgeDirection panel : ForgeDirection.VALID_DIRECTIONS)
+            for (ForgeDirection output : ForgeDirection.VALID_DIRECTIONS) {
+                if (panel.offsetY != 0 || output.offsetY != 0 || panel == output) continue;
+                for (Cell state : new Cell[] { Cell.ACTIVE, Cell.IDLE }) {
+                    int mv = MachineFaces.encode(state, panel, output) + MachineFaces.MV_OFFSET;
+                    int bath = MachineFaces.encodeBath(mv);
+                    Survey original = run(GalleryWater.TANK, bath);
+                    PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+                    try {
+                        original.write(buf);
+                        Survey copy = Survey.read(buf);
+                        assertEquals(bath, copy.code(5, 5, 4));
+                        assertTrue(MachineFaces.bath(bath));
+                        assertTrue(MachineFaces.verticalMv(bath));
+                        assertEquals(panel, MachineFaces.main(bath));
+                        assertEquals(output, MachineFaces.output(bath));
+                        assertEquals(state, copy.at(5, 5, 4));
+                        assertEquals(10, water(copy).remaining());
+                        assertEquals(10, route(endpoints(GalleryRoute.FEED, bath), false, true, true).length);
+                        assertEquals(10, water(endpoints(bath, GalleryWater.TANK)).length);
+                        assertFalse(
+                            plan.recheck(
+                                copy,
+                                pos -> pos.x == 5 && pos.z == 4 && pos.y == 68 ? mv
+                                    : original.code(pos.x, pos.y - 63, pos.z),
+                                false));
+                    } finally {
+                        buf.release();
+                    }
+                }
+            }
+    }
+
+    @Test
+    public void waterCountsOnlyConnectedBronzeAndRefusesSharedOrStaleRoutes() {
+        int source = GalleryWater.TANK, bath = MachineFaces.encodeBath(IN);
+        for (int mask = 0; mask < 64; mask++) {
+            int code = GalleryWater.encode(mask);
+            if ((mask & 12) != 0 || Integer.bitCount(mask) > 2) {
+                assertEquals(Cell.UNSUPPORTED.ordinal(), code);
+                continue;
+            }
+            assertTrue(GalleryWater.pipe(code));
+            assertEquals(mask, GalleryRoute.connections(code));
+            assertEquals(Cell.UNSUPPORTED, Survey.type(code));
+        }
+        int vertical = GalleryWater.encode(3), span = GalleryWater.encode(48);
+        int[] path = { vertical, vertical, vertical, GalleryWater.encode(34), span, span, GalleryWater.encode(18),
+            vertical, vertical, vertical };
+        for (int i = 0; i <= 10; i++) {
+            GalleryRoute r = water(run(source, bath, java.util.Arrays.copyOf(path, i)));
+            assertEquals(GalleryRoute.Contact.TANK, r.left);
+            assertEquals(GalleryRoute.Contact.BATH, r.right);
+            assertNull(r.problem);
+            assertEquals(10 - i, r.remaining());
+        }
+        Survey initial = run(source, bath, path);
+        path[4] = GalleryWater.encode(16);
+        Survey broken = run(source, bath, path);
+        assertEquals("disconnected", water(broken).problem);
+        assertEquals(0, water(broken).length);
+        assertFalse(plan.recheck(initial, pos -> broken.code(pos.x, pos.y - 63, pos.z), false));
+        assertEquals("branch", water(run(source, bath, span)).problem);
+        assertEquals("occupied", water(run(source, bath, copper())).problem);
+        assertEquals("glass_here", water(run(source, bath, GalleryRoute.encodeGlass(3))).problem);
+        assertEquals("pipe_here", route(wired(vertical), false, true, true).problem);
+        assertEquals("water_pair", water(endpoints(AIR, bath)).problem);
+        assertEquals("change", water(endpoints(source + 2, bath)).problem);
+        assertEquals("change", water(endpoints(source, IN)).problem);
+        for (Cell invalid : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED }) {
+            assertEquals(0, water(run(source, bath, invalid.ordinal())).length);
+            assertEquals(0, water(endpoints(invalid.ordinal(), bath)).length);
+        }
     }
 
     @Test
