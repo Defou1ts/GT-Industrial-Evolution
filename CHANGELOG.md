@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect ME bridges](docs/demo-ru.md#достройка-трассы-мэ) now credit installed transparent glass cable after an authorized survey. Project the missing pieces and keep the MV route separate. Channel capacity remains unknown. Update both sides. [Checks](docs/qa.md#d06-installed-glass).
 - [Architect copper runs](docs/demo-ru.md#достройка-трассы-mv) now subtract installed 1× copper after a new survey. Follow the remaining boxes and reconnect marked cables without buying replacements. Update both sides. [Checks](docs/qa.md#d06-installed-copper)
 - [Architect bridge routes](docs/demo-ru.md#кабель-в-шахтах-моста) trace one manual run between two shafts. Select the ends above or below, check MV or ME faces and see cable length and nominal copper loss. Use matching versions on both sides. [Checks](docs/qa.md#d06-bridge-routes)
 - [Architect staged expansion](docs/demo-ru.md#стройка-по-этапам) lists and projects the first unfinished section of a saved workshop. Survey again to advance or repair an earlier bay. Both ends and the whole aisle must stay clear. [Checks](docs/qa.md#d06-staged-expansion)
