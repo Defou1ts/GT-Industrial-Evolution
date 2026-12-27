@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
+import java.util.List;
 
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -20,27 +21,41 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class GalleryRenderer {
 
     static final int W = CampusCamera.WIDTH * 2, H = CampusCamera.HEIGHT * 2;
-    private static final int FOCAL = 202, CENTER = W / 2, HORIZON = H / 2;
+    private static final int CENTER = W / 2;
     private static final double NEAR = .08, EYE = 1.62;
     private static DynamicTexture texture;
     private static Object uploaded;
     private final Object key = new Object();
     private final float[] depth = new float[W * H];
-    private final GalleryScene scene;
-    private int x, z, dir = -1;
+    private final List<Box> boxes;
+    private final int horizon, focal;
+    private double x, z;
+    private int dir = -1;
     private int[] pixels;
 
     GalleryRenderer(CampusWalk walk) {
-        scene = new GalleryScene(walk);
+        boxes = new GalleryScene(walk).boxes;
+        horizon = H / 2;
+        focal = 202;
+    }
+
+    GalleryRenderer(ServiceScene scene) {
+        boxes = scene.boxes;
+        // Leave more room below the player's eye line for the hatch and the lower half of a port.
+        horizon = H / 4;
+        focal = 148;
     }
 
     void render(CampusWalk walk) {
+        render(walk.current().x + 1, walk.current().z + 1, walk.heading);
+    }
+
+    void render(double cx, double cz, int facing) {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
         try {
             if (texture == null) texture = new DynamicTexture(W, H);
-            int cx = walk.current().x + 1, cz = walk.current().z + 1;
-            if (uploaded != key || x != cx || z != cz || dir != walk.heading) {
-                paint(texture.getTextureData(), cx, cz, walk.heading);
+            if (uploaded != key || x != cx || z != cz || dir != facing) {
+                paint(texture.getTextureData(), cx, cz, facing);
                 texture.updateDynamicTexture();
                 uploaded = key;
             }
@@ -62,18 +77,18 @@ final class GalleryRenderer {
         }
     }
 
-    void paint(int[] buffer, int cx, int cz, int facing) {
+    void paint(int[] buffer, double cx, double cz, int facing) {
         x = cx;
         z = cz;
         dir = facing;
         pixels = buffer;
         Arrays.fill(depth, Float.POSITIVE_INFINITY);
         for (int row = 0; row < H; row++) {
-            int sky = row < HORIZON ? mix(0x528ab3, 0xc4e5ec, row * 254 / HORIZON)
-                : mix(0x70939c, 0x385566, (row - HORIZON) * 255 / HORIZON);
+            int sky = row < horizon ? mix(0x528ab3, 0xc4e5ec, row * 254 / horizon)
+                : mix(0x70939c, 0x385566, (row - horizon) * 255 / horizon);
             Arrays.fill(buffer, row * W, (row + 1) * W, 0xff000000 | sky);
         }
-        for (Box b : scene.boxes) {
+        for (Box b : boxes) {
             switch (dir) {
                 case CampusWalk.NORTH:
                     draw(b, b.x0 - x, b.x1 - x, z - b.z1, z - b.z0);
@@ -104,12 +119,12 @@ final class GalleryRenderer {
         return (rb & 0xff00ff) | (g & 0xff00);
     }
 
-    private static int px(double u, double d) {
-        return Math.max(0, Math.min(W, (int) Math.ceil(CENTER + FOCAL * u / d - .5)));
+    private int px(double u, double d) {
+        return Math.max(0, Math.min(W, (int) Math.ceil(CENTER + focal * u / d - .5)));
     }
 
-    private static int py(double h, double d) {
-        return Math.max(0, Math.min(H, (int) Math.ceil(HORIZON + FOCAL * (EYE - h) / d - .5)));
+    private int py(double h, double d) {
+        return Math.max(0, Math.min(H, (int) Math.ceil(horizon + focal * (EYE - h) / d - .5)));
     }
 
     private void span(int i, int end, int stride, double d, int rgb) {
@@ -122,8 +137,9 @@ final class GalleryRenderer {
 
     // In a cardinal view the visible faces have constant depth per row or per column.
     private void draw(Box b, double left, double right, double near, double far) {
-        if (far < NEAR || left * FOCAL >= CENTER * far || right * FOCAL <= -CENTER * far) return;
-        boolean lit = b.color == GalleryScene.CYAN || b.color == GalleryScene.LIGHT;
+        if (far < NEAR || left * focal >= CENTER * far || right * focal <= -CENTER * far) return;
+        boolean lit = b.color == GalleryScene.CYAN || b.color == GalleryScene.LIGHT
+            || b.color == ServiceScene.OUTPUT_LED;
         int face = lit ? b.color : mix(b.color, 0x122538, 24);
         if (near >= NEAR) {
             int start = px(left, near), end = px(right, near), bottom = py(b.y0, near);
@@ -135,7 +151,7 @@ final class GalleryRenderer {
             int a = px(u, near), c = px(u, far), limit = Math.max(a, c);
             int side = lit ? face : mix(b.color, 0x0d2534, 61);
             for (int i = Math.min(a, c); i < limit; i++) {
-                double d = FOCAL * u / (i + .5 - CENTER);
+                double d = focal * u / (i + .5 - CENTER);
                 if (d >= near && d <= far) span(py(b.y1, d) * W + i, py(b.y0, d) * W + i, W, d, side);
             }
         }
@@ -144,7 +160,7 @@ final class GalleryRenderer {
         int a = py(h, near), c = py(h, far), limit = Math.max(a, c);
         int color = h < EYE || lit ? b.color : mix(b.color, 0x112c3e, 84);
         for (int row = Math.min(a, c); row < limit; row++) {
-            double d = FOCAL * (EYE - h) / (row + .5 - HORIZON);
+            double d = focal * (EYE - h) / (row + .5 - horizon);
             if (d >= near && d <= far) span(row * W + px(left, d), row * W + px(right, d), 1, d, color);
         }
     }

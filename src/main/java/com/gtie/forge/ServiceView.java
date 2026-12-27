@@ -27,6 +27,8 @@ final class ServiceView {
     private final List<Part> markers = new ArrayList<>();
     CampusService service;
     private boolean follow;
+    private ServiceScene scene;
+    private GalleryRenderer renderer;
 
     private static String label(String key) {
         return I18n.format("gtie.model." + key);
@@ -43,14 +45,39 @@ final class ServiceView {
     }
 
     boolean close() {
+        overhead();
         markers.clear();
         service = null;
         return true;
     }
 
+    private void overhead() {
+        scene = null;
+        renderer = null;
+    }
+
     private boolean go(int i) {
         follow = true;
-        return service.route.jump(i);
+        if (!service.route.jump(i)) return false;
+        if (scene != null) {
+            if (ServiceScene.onFloor(service.route)) scene.update();
+            else overhead();
+        }
+        return true;
+    }
+
+    private boolean toggleEye() {
+        Route r = service.route;
+        if (scene != null) overhead();
+        else {
+            if (r.cover < 0) return false;
+            if (!ServiceScene.onFloor(r)) go(r.cover - 2);
+            follow = true;
+            scene = new ServiceScene(service);
+            scene.update();
+            renderer = new GalleryRenderer(scene);
+        }
+        return true;
     }
 
     void attach(CampusModelView host, ModularPanel panel) {
@@ -64,6 +91,7 @@ final class ServiceView {
             () -> service.route.entry == Entry.D6 ? "D6  >  F6" : "F6  >  D6",
             () -> true,
             () -> {
+                overhead();
                 service.choose(service.route.entry == Entry.D6 ? Entry.F6 : Entry.D6);
                 return true;
             },
@@ -76,6 +104,7 @@ final class ServiceView {
             () -> "GT  " + (machine.getAsBoolean() ? service.selected + 1 : 0) + "/" + service.machines.size() + "  >",
             () -> service.machines.size() > 1,
             () -> {
+                overhead();
                 service.next(1);
                 follow = false;
                 return true;
@@ -89,6 +118,7 @@ final class ServiceView {
             () -> machine.getAsBoolean() ? face() + " >" : label("port"),
             machine,
             () -> {
+                overhead();
                 service.switchFace();
                 follow = false;
                 return true;
@@ -132,7 +162,20 @@ final class ServiceView {
             () -> host.capacity()
                 .inspect(service),
             this::open);
+        host.viewButton(
+            panel,
+            6,
+            174,
+            96,
+            () -> label(scene == null ? "eyeView" : "pathMap"),
+            () -> service.route.cover >= 0,
+            this::toggleEye,
+            this::open);
         for (int d : new int[] { -1, 1 }) {
+            host.viewButton(panel, d < 0 ? 104 : 154, 174, 48, () -> d < 0 ? "< 90°" : "90° >", () -> true, () -> {
+                scene.heading = Math.floorMod(scene.heading + d, 4);
+                return true;
+            }, () -> scene != null);
             host.viewButton(
                 panel,
                 d < 0 ? 6 : 43,
@@ -151,6 +194,7 @@ final class ServiceView {
             () -> label(follow ? "focusGT" : "followStep"),
             () -> machine.getAsBoolean() && service.route.current() != null,
             () -> {
+                overhead();
                 follow = !follow;
                 return true;
             },
@@ -250,16 +294,23 @@ final class ServiceView {
         boolean focus = m != null && (!follow || p == null);
         Part cursor = p != null ? p : r.hatch;
         int x = focus ? m.x : cursor.x, z = focus ? m.z : cursor.z;
-        drawMap(new Map(48, 48, 2, 48, 0), false);
-        drawMap(new Map(x - 6, z - 6, 7, 13, 103), true);
-        Scada.text("D4 - F6   " + label("northView"), 2, 3, Scada.MUTED);
+        if (scene == null) {
+            drawMap(new Map(48, 48, 2, 48, 0), false);
+            drawMap(new Map(x - 6, z - 6, 7, 13, 103), true);
+            Scada.text("D4 - F6   " + label("northView"), 2, 3, Scada.MUTED);
+        } else {
+            renderer.render(scene.x, scene.z, scene.heading);
+            GuiDraw.drawRect(0, 0, 196, 14, Scada.CANVAS);
+            GuiDraw.drawRect(0, 126, 196, 28, Scada.CANVAS);
+            Scada.text(Scada.fit(label(GalleryView.DIRECTIONS[scene.heading]), 94), 2, 3, Scada.TEXT);
+        }
         String title = focus ? face()
             : p == null || r.index == r.cover ? label("hatch") : label("step") + " " + (r.index + 1);
         Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
         int color = r.issue != null ? Scada.BLOCKED : r.tentative() ? Scada.WARN : Scada.GOOD;
         String status = r.issue != null ? r.issue : r.tentative() ? "serviceSketch" : "seenGap";
-        Scada.text(Scada.fit(label(status), 192), 2, 116, color);
-        if (m != null)
+        Scada.text(Scada.fit(label(status), 192), 2, scene == null ? 116 : 129, color);
+        if (m != null && scene == null)
             Scada.text(Scada.fit("GT  " + position(m.x, service.floor + 1, m.z), 192), 2, 129, Scada.INCOMING);
         Part at = r.stop != null && !follow ? r.stop : p;
         if (at != null) Scada.text(

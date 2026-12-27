@@ -198,4 +198,41 @@ public final class CampusServiceTest {
             "serviceLevel",
             new CampusService(new CampusLayout(PLAN, extra, page, SiteReservations.EMPTY), 2, Entry.D6).route.issue);
     }
+
+    @Test
+    public void walkFromTheLowerLandingAndLookStraightAtEachSurveyedPort() {
+        CampusService s = service(scan(p -> p.x == 66 && p.z == 87 && p.y == 81 ? ACTIVE : 0));
+        for (boolean output : new boolean[] { false, true }) {
+            Route r = s.route;
+            ServiceScene scene = new ServiceScene(s);
+            GalleryRenderer view = new GalleryRenderer(scene);
+            assertFalse(ServiceScene.onFloor(r));
+            assertTrue(r.jump(r.cover - 2));
+            scene.update();
+            assertEquals(CampusWalk.EAST, scene.heading);
+            assertFalse(scene.boxes.isEmpty());
+            int[] pixels = new int[GalleryRenderer.W * GalleryRenderer.H];
+            view.paint(pixels, scene.x, scene.z, scene.heading);
+            assertTrue(
+                java.util.Arrays.stream(pixels)
+                    .anyMatch(c -> (c & 0xffffff) == GalleryScene.GOLD));
+            while (r.jump(r.index + 1)) {
+                scene.update();
+                assertTrue(scene.boxes.size() < 3000);
+                assertTrue(scene.x >= r.current().x && scene.x < r.current().x + 2);
+                assertTrue(scene.z >= r.current().z && scene.z < r.current().z + 2);
+            }
+            assertEquals(output ? CampusWalk.EAST : CampusWalk.NORTH, scene.heading);
+            view.paint(pixels, scene.x, scene.z, scene.heading);
+            int tint = output ? ServiceScene.OUTPUT_LED : GalleryScene.CYAN;
+            assertTrue(
+                java.util.Arrays.stream(pixels)
+                    .filter(c -> (c & 0xffffff) == tint)
+                    .count() > 400);
+            assertTrue(r.jump(0));
+            scene.update();
+            assertTrue(scene.boxes.isEmpty());
+            s.switchFace();
+        }
+    }
 }

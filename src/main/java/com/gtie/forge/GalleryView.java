@@ -18,7 +18,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class GalleryView {
 
-    private static final String[] DIRECTIONS = { "northView", "east", "south", "west" };
+    static final String[] DIRECTIONS = { "northView", "east", "south", "west" };
     CampusWalk walk;
     private GalleryRenderer renderer;
     private boolean plan, fromStair, side;
