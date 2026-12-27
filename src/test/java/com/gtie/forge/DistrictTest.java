@@ -91,6 +91,31 @@ public final class DistrictTest {
     }
 
     @Test
+    public void approachesInOtherDistrictsDoNotBecomeAtriumGalleries() {
+        CampusAvenue original = new CampusAvenue(layout(D));
+        CampusAvenue avenue = new CampusAvenue(layout(D.style(1, CampusStyle.BOULEVARD)));
+        assertEquals(original.features.size(), avenue.features.size());
+        for (Part p : avenue.features) if (p.kind == Kind.WALK) assertEquals(4, p.district);
+    }
+
+    @Test
+    public void streetSupportsAvoidDoorsAndCrossingsOnBothStreetWidths() {
+        for (int district : new int[] { 0, 1 }) for (CampusStyle style : CampusStyle.values()) {
+            if (style == CampusStyle.HYBRID) continue;
+            DistrictScene scene = new DistrictScene(layout(D.style(district, style)), district, 0);
+            scene.detail();
+            int posts = 0;
+            for (GalleryScene.Box b : scene.boxes) {
+                if (b.color != GalleryScene.IVORY || b.y0 != 0 || b.x1 - b.x0 != .5 || b.z1 - b.z0 != .5) continue;
+                posts++;
+                for (Part part : scene.parts)
+                    assertFalse(part.meets(scene.left + (int) b.x0, scene.north + (int) b.z0, 1, 1));
+            }
+            assertTrue(posts >= 8);
+        }
+    }
+
+    @Test
     public void focusPreviewUsesTheSameMetricsAndDifferentPlayerHeightScenes() {
         Set<Integer> views = new HashSet<>();
         for (CampusStyle style : CampusStyle.values()) {

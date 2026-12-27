@@ -53,7 +53,7 @@ final class CampusAvenue {
         Part portal = space(68, GATE - 1, 9, 2, Math.min(height, 10) - 1);
         arch = height >= 4 && !layout.protectedArea(portal) && layout.review(portal).solid == 0;
         for (Part p : layout.parts) {
-            if (p.kind == Kind.WALK && p.z <= 84 && p.y >= floor
+            if (p.district == 4 && p.kind == Kind.WALK && p.z <= 84 && p.y >= floor
                 || p.level == 0 && (p.kind == Kind.CORE || p.kind == Kind.POST)) {
                 features.add(p);
                 continue;

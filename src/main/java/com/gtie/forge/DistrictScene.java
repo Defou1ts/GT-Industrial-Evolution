@@ -36,7 +36,6 @@ final class DistrictScene {
             if (p.room()) {
                 count++;
                 area += p.width * p.depth;
-
             } else if (p.kind == Kind.WAY) {
                 box(0x627584, x, z, p.width, p.depth, -.4, 0);
             } else if (p.kind == Kind.ACCESS || p.kind == Kind.WALK) {
@@ -98,6 +97,42 @@ final class DistrictScene {
         }
     }
 
+    // The street itself keeps its full width. Find one clear shoulder per frontage for the overhead rails.
+    private void supports(int edge, int span, double h, int accent, boolean across) {
+        for (int side : new int[] { edge - 1, edge + span }) {
+            double beam = side < edge ? side + .25 : side;
+            box(
+                GalleryScene.STEEL,
+                across ? 0 : beam,
+                across ? beam : 0,
+                across ? 48 : .75,
+                across ? .75 : 48,
+                h - .62,
+                h);
+            for (int start : new int[] { 0, 10, 28, 38 }) {
+                for (int i = 0; i < 10; i++) {
+                    int along = start + (i + 4) % 10;
+                    int x = across ? along : side, z = across ? side : along;
+                    if (!clear(x, z)) continue;
+                    box(GalleryScene.IVORY, x + .25, z + .25, .5, .5, 0, h - .5);
+                    box(GalleryScene.STEEL, x + .1, z + .1, .8, .8, 0, .48);
+                    box(accent, x + .17, z + .17, .66, .66, .48, .68);
+                    box(GalleryScene.LIGHT, x + .12, z + .12, .76, .76, h - .8, h - .62);
+                    if (style == CampusStyle.TERRACES) {
+                        box(GalleryScene.LEAF, x + .06, z + .06, .88, .88, .68, 1.05);
+                        box(GalleryScene.LIME, x + .15, z + .15, .7, .7, 1.05, 1.23);
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    private boolean clear(int x, int z) {
+        for (Part p : parts) if (p.meets(left + x, north + z, 1, 1)) return false;
+        return true;
+    }
+
     private void street() {
         int edge = secondary ? 23 : 22, span = secondary ? 3 : 5;
         int accent = style == CampusStyle.BOULEVARD ? GalleryScene.GOLD
@@ -114,6 +149,7 @@ final class DistrictScene {
         }
         if (height < 3) return;
         double h = Math.min(height, 7);
+        if (style != CampusStyle.HYBRID) supports(edge, span, h, accent, false);
         switch (style) {
             case BOULEVARD:
                 for (int z = 5; z <= 41; z += 12) {
@@ -129,6 +165,7 @@ final class DistrictScene {
                 break;
             case ATRIUM:
             case ORBITAL:
+                supports(edge, span, h, accent, true);
                 boolean hull = style == CampusStyle.ORBITAL;
                 for (int i = 0; i < 48; i += hull ? 6 : 4) {
                     box(GalleryScene.IVORY, edge, i, span, .23, h - .66, h - .16);
@@ -145,7 +182,7 @@ final class DistrictScene {
                 }
                 break;
             case TERRACES:
-                // Suspended trellises, no extra footprints in the public right of way.
+                // Trellises span the two rails above the path.
                 for (int z = 3; z < 48; z += 8) {
                     box(GalleryScene.IVORY, edge, z, span, .45, h - .2, h);
                     for (int i = 0; i < span; i++) {
