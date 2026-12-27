@@ -45,12 +45,19 @@ final class CampusRooms {
         final int x, z, w, d, pose, access;
         // Two bits each for cladding and lighting, one each for glass and planting.
         final int finish;
+        // Four glazing sections on the street-facing wall, in world order from north to south.
+        final int panes;
 
         Room(int x, int z, int w, int d, int pose, int access) {
             this(x, z, w, d, pose, access, 0);
         }
 
         Room(int x, int z, int w, int d, int pose, int access, int finish) {
+            this(x, z, w, d, pose, access, finish, 0);
+        }
+
+        private Room(int x, int z, int w, int d, int pose, int access, int finish, int panes) {
+            this.panes = panes;
             this.finish = finish;
             this.x = x;
             this.z = z;
@@ -72,12 +79,20 @@ final class CampusRooms {
             return (finish & 16) != 0;
         }
 
+        boolean glass(int section) {
+            return glass() ^ (panes & (1 << section)) != 0;
+        }
+
+        Room windows(int mask) {
+            return new Room(x, z, w, d, pose, access, finish, mask);
+        }
+
         boolean planted() {
             return (finish & 32) != 0;
         }
 
         Room decorate(int value) {
-            return new Room(x, z, w, d, pose, access, value);
+            return new Room(x, z, w, d, pose, access, value, panes);
         }
 
         boolean pinned() {
@@ -91,7 +106,8 @@ final class CampusRooms {
                 && d == other.d
                 && pose == other.pose
                 && access == other.access
-                && finish == other.finish;
+                && finish == other.finish
+                && panes == other.panes;
         }
 
         boolean overlaps(Room other) {
@@ -107,7 +123,9 @@ final class CampusRooms {
                 && pose >= 0
                 && pose < 8
                 && finish >= 0
-                && finish < 64;
+                && finish < 64
+                && panes >= 0
+                && panes < 16;
         }
 
         boolean alongX() {
@@ -135,7 +153,7 @@ final class CampusRooms {
         }
 
         Room withAccess(int edge) {
-            return new Room(x, z, w, d, pose, edge, finish);
+            return new Room(x, z, w, d, pose, edge, finish, panes);
         }
 
         Room transform(Action action) {
@@ -219,13 +237,29 @@ final class CampusRooms {
             if (district == 8 && q == 3 || y >= main && (district == 7 && q < 2 || district == 6 && q < 3)
                 || y > main && district == 5 && (q & 1) == 1) return false;
             for (Room r : rooms) {
-                if (!r.fits() || conflict(r, r) != null) return false;
+                if (!r.fits() || r.panes != 0 && !frontage() || conflict(r, r) != null) return false;
                 if (r.pinned()) {
                     Room lane = r.lane(q, curb());
                     if (lane == null || conflict(lane, r) != null) return false;
                 }
             }
             return true;
+        }
+
+        boolean frontage() {
+            return id == 30 || id == 31;
+        }
+
+        private boolean customized() {
+            for (Room room : rooms) if (room.panes != 0) return true;
+            return false;
+        }
+
+        Change window(int slot, int section) {
+            Room r = room(slot);
+            if (!frontage() || r == null || section < 0 || section >= 4) return new Change("edge");
+            if (r.pinned()) return new Change("pinned");
+            return new Change(replacing(slot, r.windows(r.panes ^ (1 << section))), slot);
         }
 
         private String conflict(Room next, Room ignore) {
@@ -295,7 +329,7 @@ final class CampusRooms {
                 Room best = null;
                 int distance = Integer.MAX_VALUE;
                 for (int z = 0; z + old.d <= 20; z++) for (int x = 0; x + old.w <= 20; x++) {
-                    Room candidate = new Room(x, z, old.w, old.d, old.pose, 0, old.finish);
+                    Room candidate = new Room(x, z, old.w, old.d, old.pose, 0, old.finish, old.panes);
                     if (conflict(candidate, null) != null) continue;
                     int cost = Math.abs(x - old.x) + Math.abs(z - old.z);
                     if (cost < distance && clear.test(replacing(size(), candidate))) {
@@ -331,7 +365,8 @@ final class CampusRooms {
             }
             if (style != old.finish) return new Change(replacing(slot, old.decorate(style)), slot);
             Room moved = old.transform(action)
-                .decorate(old.finish);
+                .decorate(old.finish)
+                .windows(old.panes);
             if (!moved.fits()) return new Change("edge");
             String error = conflict(moved, old);
             return error == null ? new Change(replacing(slot, moved), slot) : new Change(error);
@@ -427,13 +462,14 @@ final class CampusRooms {
         out.writeByte(size());
         for (Bay bay : bays) {
             out.writeShort(bay.id);
-            out.writeByte(bay.size() | (bay.alternate ? 128 : 0));
+            // An explicit flag keeps old encodings identical and rejects stray high pose bits.
+            out.writeByte(bay.size() | (bay.alternate ? 128 : 0) | (bay.customized() ? 64 : 0));
             for (Room r : bay.rooms) {
                 out.writeByte(r.x);
                 out.writeByte(r.z);
                 out.writeByte(r.w);
                 out.writeByte(r.d);
-                out.writeByte(r.pose);
+                out.writeByte(r.pose | (r.panes << 3));
                 out.writeByte(r.access);
                 out.writeByte(r.finish);
             }
@@ -447,21 +483,30 @@ final class CampusRooms {
         Bay[] bays = new Bay[n];
         for (int i = 0; i < n; i++) {
             if (in.readableBytes() < 3) return null;
-            int id = in.readUnsignedShort(), flags = in.readUnsignedByte(), count = flags & 127;
+            int id = in.readUnsignedShort(), flags = in.readUnsignedByte(), count = flags & 63;
+            boolean windows = (flags & 64) != 0;
             if (id <= last || id >= 36 * CampusFloors.LIMIT
                 || count < 1
                 || count > CAPACITY
                 || in.readableBytes() < 7 * count) return null;
             Room[] rooms = new Room[count];
-            for (int j = 0; j < count; j++) rooms[j] = new Room(
-                in.readUnsignedByte(),
-                in.readUnsignedByte(),
-                in.readUnsignedByte(),
-                in.readUnsignedByte(),
-                in.readUnsignedByte(),
-                in.readUnsignedByte(),
-                in.readUnsignedByte());
+            for (int j = 0; j < count; j++) {
+                int x = in.readUnsignedByte(), z = in.readUnsignedByte(), width = in.readUnsignedByte(),
+                    depth = in.readUnsignedByte();
+                int pose = in.readUnsignedByte();
+                if (pose >= (windows ? 128 : 8)) return null;
+                rooms[j] = new Room(
+                    x,
+                    z,
+                    width,
+                    depth,
+                    pose & 7,
+                    in.readUnsignedByte(),
+                    in.readUnsignedByte(),
+                    pose >>> 3);
+            }
             bays[i] = new Bay(id, (flags & 128) != 0, rooms);
+            if (windows != bays[i].customized() || windows && !bays[i].frontage()) return null;
             last = id;
         }
         return new CampusRooms(bays);

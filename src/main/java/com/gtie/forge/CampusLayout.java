@@ -314,6 +314,10 @@ final class CampusLayout {
         return false;
     }
 
+    boolean protectedArea(Part area) {
+        return excluded(area, plan, page, sites, protectedRows);
+    }
+
     private void add(Kind kind, int number, int x, int z, int w, int d, int height) {
         Part part = new Part(kind, district, level, number, x, z, w, d, floor.y, Math.min(floor.height, height));
         add(part);

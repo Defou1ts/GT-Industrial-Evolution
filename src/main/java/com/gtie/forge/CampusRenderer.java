@@ -8,6 +8,7 @@ import org.lwjgl.opengl.GL11;
 
 import com.gtie.forge.CampusCamera.Box;
 import com.gtie.forge.CampusLayout.Kind;
+import com.gtie.forge.CampusLayout.Part;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -20,10 +21,11 @@ final class CampusRenderer {
         0x8cc3cb, 0x8c99bf };
     private static final int BEAM = 0xdce9e7, FRAME = 0x486573, WINDOW = 0x64cedb, GOLD = 0xffbc53;
     private final Tessellator mesh = Tessellator.instance;
+    private final AvenueRenderer street = new AvenueRenderer();
     private double x, y, ax, ay, bx, by, h;
     private int pose, sx, sz;
 
-    void render(CampusCamera camera, int screenX, int screenY, CampusLayout.Part hover) {
+    void render(CampusCamera camera, int screenX, int screenY, CampusLayout.Part hover, CampusAvenue avenue) {
         Minecraft mc = Minecraft.getMinecraft();
         int scale = new ScaledResolution(mc, mc.displayWidth, mc.displayHeight).getScaleFactor();
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_SCISSOR_BIT);
@@ -39,7 +41,9 @@ final class CampusRenderer {
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             GL11.glDisable(GL11.GL_CULL_FACE);
             mesh.startDrawingQuads();
-            for (Box b : camera.visible) {
+            if (avenue != null && avenue.stairs != null) stairs(avenue.stairs);
+            else if (avenue != null) street.render(avenue, mesh);
+            else for (Box b : camera.visible) {
                 double px = b.x + camera.panX, py = b.y + camera.panY;
                 double rx = Math.abs(b.ax) + Math.abs(b.bx), rz = Math.abs(b.ay) + Math.abs(b.by);
                 if (px + rx < 0 || px - rx > CampusCamera.WIDTH
@@ -66,6 +70,42 @@ final class CampusRenderer {
         } finally {
             GL11.glPopAttrib();
         }
+    }
+
+    // Mirror east and west so both cutaways read from the ring on the right to the stair on the left.
+    private void stairs(CampusStair route) {
+        double unit = Math.min(7.7, 119 / (route.rise * .90 + 7.7));
+        h = unit * .90;
+        for (int i = 0; i < route.path.size(); i++) {
+            CampusStair.Step step = route.path.get(i);
+            project(route, step.part, unit);
+            int color = i == route.obstacle ? 0xff7357 : step.landing ? WINDOW : i <= route.index ? BEAM : 0x829fae;
+            if (route.obstacle >= 0 && i > route.obstacle) color = FRAME;
+            block(color, 0, 0, .98, .98, -.44, 0);
+            if (step.part.width == 1) {
+                block(FRAME, 0, -.96, .98, .045, 0, .9);
+                block(WINDOW, 0, -.96, .98, .06, .9, 1);
+                block(GOLD, 0, .85, .96, .08, 0, .03);
+            } else if (step.part.depth == 1) block(GOLD, 0, .82, .96, .14, 0, .03);
+            else if (step.landing) block(BEAM, 0, 0, .46, .46, 0, .04);
+        }
+        if (route.end() < 0) return;
+        project(route, route.current().part, unit);
+        double width = .58 / route.current().part.width, depth = .58 / route.current().part.depth;
+        block(GOLD, 0, 0, width, depth, 0, 1.3);
+        block(BEAM, 0, 0, width, depth, 1.3, 1.86);
+        block(GOLD, 0, 0, width * 1.35, depth * 1.35, 2.4, 2.6);
+    }
+
+    private void project(CampusStair route, Part part, double unit) {
+        double dx = (part.x + part.width * .5 - (route.east ? 82.5 : 62)) * (route.east ? -1 : 1);
+        double dz = part.z + part.depth * .5 - 89;
+        x = 98 + (dx * .9 - dz * .43) * unit;
+        y = 79 + (dx * .19 + dz * .40 - (part.y - route.main - route.rise * .5) * .90) * unit;
+        ax = unit * .45 * part.width;
+        ay = .095 * unit * part.width;
+        bx = -unit * .215 * part.depth;
+        by = .20 * unit * part.depth;
     }
 
     private static int shade(int rgb, int weight) {
@@ -108,20 +148,22 @@ final class CampusRenderer {
     private static final int[] WALL = { 0, 0xc96a49, 0xc6e3df, 0x596675 };
     private static final int[] LAMP = { 0, 0xffb03f, 0x4cf7fa, 0xb7ec65 };
 
-    private static int light(Box b) {
-        if (b.part.bay != null && b.part.roomData()
+    static int light(Part p) {
+        if (p.bay != null && p.roomData()
             .light() != 0)
-            return LAMP[b.part.roomData()
+            return LAMP[p.roomData()
                 .light()];
-        return b.part.district == 3 ? GOLD : b.part.district == 5 ? 0x95d87a : BEAM;
+        if (p.bay != null && p.bay.frontage()) return p.bay.id == 30 ? GOLD : 0x5bfdff;
+        return p.district == 3 ? GOLD : p.district == 5 ? 0x95d87a : BEAM;
     }
 
-    private static int color(Box b) {
-        if (b.part.bay != null && b.part.roomData()
+    static int color(Part p) {
+        if (p.bay != null && p.roomData()
             .wall() != 0)
-            return WALL[b.part.roomData()
+            return WALL[p.roomData()
                 .wall()];
-        switch (b.part.kind) {
+        if (p.bay != null && p.room() && p.bay.frontage()) return p.bay.id == 30 ? 0xaf6349 : 0xcfdfdc;
+        switch (p.kind) {
             case ACCESS:
                 return 0x7fe3bf;
             case WALK:
@@ -145,14 +187,14 @@ final class CampusRenderer {
             case LOCK:
                 return 0xffcb61;
             default:
-                return DISTRICT[b.part.district];
+                return DISTRICT[p.district];
         }
     }
 
     private void draw(Box b, CampusCamera camera, boolean hover) {
         Kind kind = b.part.kind;
         boolean selected = b.part == camera.selected;
-        int rgb = color(b);
+        int rgb = color(b.part);
         boolean dim = b.part.level != camera.level;
         if (dim) rgb = shade(rgb, 166);
         if (hover) rgb = 0xffffff;
@@ -206,7 +248,7 @@ final class CampusRenderer {
         }
         if (b.part.room() && camera.mode != CampusCamera.Mode.CUT) {
             block(shade(rgb, 181), 0, 0, .83, .83, 1, 1);
-            int light = light(b);
+            int light = light(b.part);
             block(light, 0, 0, .67, .13, 1, 1);
             if (camera.scale() > 1.4) {
                 block(light, 0, -.55, .67, .09, 1, 1);
@@ -236,18 +278,21 @@ final class CampusRenderer {
 
     // Only the two visible faces of the selected room need individual mullions and lights.
     private void facade(Box b) {
-        int wall = color(b), lamp = light(b);
+        int wall = color(b.part), lamp = light(b.part);
         boolean glass = b.part.roomData()
             .glass();
         block(FRAME, 0, 0, 1, 1, 0, .12);
         block(wall, 0, 0, .98, .98, .12, .90);
         for (int side = 0; side < 2; side++) {
             boolean alongX = side == 0;
-            int panels = (alongX ? b.part.width : b.part.depth) / 4 * 2 + 1;
+            boolean streetSide = !alongX && b.part.bay.frontage() && (sx > 0) == (b.part.bay.id == 30);
+            int panels = streetSide ? 4 : (alongX ? b.part.width : b.part.depth) / 4 * 2 + 1;
             double radius = .93 / panels;
             for (int i = 0; i < panels; i++) {
                 double c = radius * (2 * i + 1 - panels);
-                double sill = glass ? .16 : .40;
+                boolean full = streetSide ? b.part.roomData()
+                    .glass(sz > 0 ? i : 3 - i) : glass;
+                double sill = full ? .16 : .40;
                 panel(alongX, 0x234559, c, .982, radius * .92, .012, sill - .04, .82);
                 panel(alongX, WINDOW, c, .997, radius * .78, .008, sill, .77);
                 panel(alongX, 0xc4f3fc, c, 1.008, radius * .78, .006, .67, .72);
@@ -289,7 +334,7 @@ final class CampusRenderer {
     }
 
     private void inside(Box b) {
-        int rgb = color(b);
+        int rgb = color(b.part);
         block(FRAME, 0, 0, 1, 1, 0, .08);
         if (b.part.kind == Kind.CORE) {
             for (int step = 0; step < 10; step++)
@@ -300,7 +345,7 @@ final class CampusRenderer {
             block(rgb, 0, 0, .95, .95, .08, .25);
             return;
         }
-        int lamp = light(b);
+        int lamp = light(b.part);
         double sill = b.part.bay != null && b.part.roomData()
             .glass() ? .16 : .4;
         // Cut away the camera-facing walls. Fittings are decorative and excluded from bills.
@@ -309,7 +354,10 @@ final class CampusRenderer {
         for (int i = 0; i < 4; i++) {
             double c = -.7 + .47 * i;
             block(WINDOW, c, -.90, .19, .02, sill, .79);
-            block(WINDOW, -.9, c, .02, .19, sill, .79);
+            boolean streetSide = b.part.bay != null && b.part.bay.frontage() && (sx < 0) == (b.part.bay.id == 30);
+            double edge = streetSide ? (b.part.roomData()
+                .glass(sz > 0 ? i : 3 - i) ? .16 : .4) : sill;
+            block(WINDOW, -.9, c, .02, .19, edge, .79);
             block(lamp, c, -.87, .17, .025, .87, .92);
             block(lamp, -.87, c, .025, .17, .87, .92);
         }

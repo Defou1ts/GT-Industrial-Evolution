@@ -37,6 +37,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     private final CampusRenderer renderer = new CampusRenderer();
     private final Deque<CampusFloors> undo = new ArrayDeque<>();
     private CampusCamera camera;
+    private CampusAvenue avenue;
     private int originalSector;
     private boolean editing, arranging;
     private String warning;
@@ -65,6 +66,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     String title() {
+        if (avenue != null) return label(avenue.stairs == null ? "street" : "stairs");
         return Scada.fit(label("title") + " " + camera.layout.rooms + " " + label("rooms"), 78);
     }
 
@@ -102,6 +104,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     void close() {
         camera = null;
+        avenue = null;
         pressed = false;
         undo.clear();
     }
@@ -252,6 +255,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         }
         next.project();
         camera = next;
+        if (avenue != null) {
+            CampusAvenue updated = new CampusAvenue(camera.layout);
+            updated.restore(avenue);
+            avenue = updated;
+        }
         if ((editing || arranging) && !camera.focus) camera.zoom(0);
         return true;
     }
@@ -376,6 +384,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private void control(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action, BooleanSupplier visible) {
+        button(panel, x, y, width, title, enabled, action, () -> avenue == null && visible.getAsBoolean());
+    }
+
+    private void button(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
+        BooleanSupplier action, BooleanSupplier visible) {
         panel.child(
             // ModularUI may draw these buttons once more after the camera was closed.
             Scada
@@ -466,6 +479,243 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             Action.PIN);
     }
 
+    private boolean streetAvailable() {
+        return !editing && !arranging && !camera.focus;
+    }
+
+    private boolean visit(int row) {
+        warning = null;
+        return avenue.move(row);
+    }
+
+    private boolean streetEdit(Action action) {
+        Part p = avenue.current();
+        if (p == null || !sync.ready()) return false;
+        Change result = action == null ? p.bay.window(p.slot, avenue.section) : camera.layout.editRoom(p, action);
+        if (result.error != null) warning = result.error;
+        else {
+            CampusFloors next = camera.layout.floors.patch(p.bay.id, result.bay);
+            if (next == null) warning = "limit";
+            else if (!change(next, false)) warning = "guard";
+        }
+        return true;
+    }
+
+    private void streetButton(ModularPanel panel, int x, int y, int width, Supplier<String> title,
+        BooleanSupplier enabled, BooleanSupplier action) {
+        button(panel, x, y, width, title, enabled, action, () -> avenue != null && avenue.stairs == null);
+    }
+
+    private void stairButton(ModularPanel panel, int x, int y, int width, Supplier<String> title,
+        BooleanSupplier enabled, BooleanSupplier action) {
+        button(panel, x, y, width, title, enabled, action, () -> avenue != null && avenue.stairs != null);
+    }
+
+    private void stairControls(ModularPanel panel) {
+        streetButton(panel, 141, 174, 61, () -> label("stairs"), () -> true, () -> {
+            warning = null;
+            return avenue.climb();
+        });
+        stairButton(panel, 87, 2, 49, () -> label("street"), () -> true, () -> visit(CampusAvenue.NORTH));
+        stairButton(panel, 206, 34, 96, () -> avenue.stairs.east ? "F6  >  D6" : "D6  >  F6", () -> true, () -> {
+            avenue.stairs = new CampusStair(camera.layout, !avenue.stairs.east);
+            return true;
+        });
+        for (int step : new int[] { -1, 1 }) {
+            BooleanSupplier can = () -> step < 0 ? avenue.stairs.index > 0 : avenue.stairs.index < avenue.stairs.end();
+            stairButton(
+                panel,
+                step < 0 ? 6 : 106,
+                193,
+                96,
+                () -> (step < 0 ? "-  " : "+  ") + label("step"),
+                can,
+                () -> avenue.stairs.advance(step, false));
+            stairButton(
+                panel,
+                206,
+                step < 0 ? 74 : 54,
+                96,
+                () -> (step < 0 ? "-  " : "+  ") + label("landing"),
+                can,
+                () -> avenue.stairs.advance(step, true));
+        }
+    }
+
+    private void stairDetails() {
+        CampusStair s = avenue.stairs;
+        CampusFloors levels = camera.layout.floors;
+        center(Scada.fit(levels.get(0).name, 93), 4, Scada.TEXT);
+        center(s.upper < 0 ? "—" : Scada.fit("> " + levels.get(s.upper).name, 93), 19, Scada.ACTION);
+        center("Y " + s.main + (s.upper < 0 ? "" : " > " + (s.main + s.rise)), 80, Scada.TEXT);
+        if (s.path.isEmpty()) {
+            Scada.text(label(s.upper < 0 ? "noUpper" : "rise"), 5, 70, Scada.WARN);
+            return;
+        }
+        boolean blocked = s.obstacle >= 0;
+        Scada.text(
+            (s.east ? "F6" : "D6") + "   " + label("preview") + "   " + (s.index + 1) + "/" + s.path.size(),
+            4,
+            3,
+            Scada.TEXT);
+        center(
+            blocked ? label("obstacle") + " " + (s.obstacle + 1) : label("step") + " " + (s.index + 1),
+            95,
+            blocked ? Scada.BLOCKED : Scada.ACTION);
+        Part at = s.path.get(blocked && s.index >= s.end() ? s.obstacle : s.index).part;
+        int color = blocked && s.index >= s.end() ? Scada.BLOCKED : Scada.TEXT;
+        center("X " + (camera.layout.plan.west + at.x), 111, color);
+        center("Y " + at.y, 125, color);
+        center("Z " + (camera.layout.plan.north + at.z), 139, color);
+        for (int i = 0; i < s.path.size(); i++) {
+            int x = 6 + 184 * i / s.path.size(), next = 6 + 184 * (i + 1) / s.path.size();
+            int rgb = i == s.obstacle ? Scada.BLOCKED : s.path.get(i).unknown ? Scada.WARN : Scada.ACTION;
+            GuiDraw.drawRect(x, 148, next - x, 3, rgb);
+            if (i == s.index) GuiDraw.drawRect(x, 146, next - x, 7, Scada.TEXT);
+        }
+        Scada.text(
+            label("unseen") + " " + s.unknown + "/" + s.path.size(),
+            2,
+            160,
+            s.unknown > 0 ? Scada.WARN : Scada.TEXT);
+    }
+
+    private void streetControls(ModularPanel panel) {
+        stairControls(panel);
+        control(panel, 6, 174, 53, () -> label("street"), () -> true, () -> {
+            avenue = new CampusAvenue(camera.layout);
+            warning = null;
+            pressed = false;
+            return true;
+        }, this::streetAvailable);
+        streetButton(panel, 87, 2, 49, () -> "3D", () -> true, () -> {
+            avenue = null;
+            warning = null;
+            return true;
+        });
+        BooleanSupplier present = () -> avenue.current() != null;
+        BooleanSupplier edit = () -> present.getAsBoolean() && sync.ready();
+        for (int step : new int[] { -1, 1 }) {
+            streetButton(panel, step < 0 ? 206 : 280, 34, 22, () -> step < 0 ? "<" : ">", present, () -> {
+                warning = null;
+                avenue.next(step);
+                if (!avenue.closeUp) avenue.move(CampusAvenue.SOUTH);
+                return true;
+            });
+        }
+        streetButton(
+            panel,
+            206,
+            54,
+            96,
+            () -> !present.getAsBoolean() ? label("locked")
+                : label(
+                    avenue.current()
+                        .roomData()
+                        .glass(avenue.section) ? "glazed" : "windows")
+                    + " >",
+            edit,
+            () -> streetEdit(null));
+        streetButton(
+            panel,
+            206,
+            74,
+            96,
+            () -> !present.getAsBoolean() ? ""
+                : label(
+                    "wall" + avenue.current()
+                        .roomData()
+                        .wall())
+                    + " >",
+            edit,
+            () -> streetEdit(Action.WALL));
+        streetButton(
+            panel,
+            206,
+            94,
+            96,
+            () -> !present.getAsBoolean() ? ""
+                : label(
+                    "light" + avenue.current()
+                        .roomData()
+                        .light())
+                    + " >",
+            edit,
+            () -> streetEdit(Action.LIGHT));
+        streetButton(
+            panel,
+            206,
+            114,
+            96,
+            () -> !present.getAsBoolean() ? ""
+                : label(
+                    avenue.current()
+                        .roomData()
+                        .planted() ? "plants" : "plain")
+                    + " >",
+            edit,
+            () -> streetEdit(Action.PLANTS));
+        streetButton(
+            panel,
+            206,
+            134,
+            96,
+            () -> !present.getAsBoolean() ? ""
+                : label(
+                    avenue.current()
+                        .roomData()
+                        .pinned() ? "unpin" : "pin"),
+            edit,
+            () -> streetEdit(Action.PIN));
+        streetButton(panel, 206, 152, 96, () -> label(avenue.closeUp ? "street" : "elevation"), present, () -> {
+            warning = null;
+            avenue.closeUp = !avenue.closeUp;
+            if (!avenue.closeUp) avenue.move(CampusAvenue.SOUTH);
+            return true;
+        });
+        streetButton(
+            panel,
+            206,
+            171,
+            96,
+            () -> label("undo"),
+            () -> !undo.isEmpty() && sync.ready(),
+            () -> change(undo.peek(), true));
+        streetButton(panel, 6, 193, 23, () -> "-", () -> avenue.z < CampusAvenue.SOUTH, () -> visit(avenue.z + 1));
+        streetButton(panel, 31, 193, 23, () -> "+", () -> avenue.z > avenue.limit(), () -> visit(avenue.z - 1));
+        streetButton(panel, 56, 193, 39, () -> label("south"), () -> true, () -> visit(CampusAvenue.SOUTH));
+        streetButton(panel, 97, 193, 38, () -> label("pools"), () -> true, () -> visit(CampusAvenue.POOLS));
+        streetButton(panel, 137, 193, 31, () -> label("gate"), () -> true, () -> visit(CampusAvenue.GATE + 9));
+        streetButton(panel, 170, 193, 32, () -> label("lobby"), () -> true, () -> visit(CampusAvenue.NORTH));
+    }
+
+    private void streetDetails() {
+        Part p = avenue.current();
+        if (p != null) {
+            String name = label(p.bay.id == 30 ? "west" : "east") + " " + p.number;
+            center(Scada.fit(name, 93), 4, Scada.TEXT);
+            center((avenue.section + 1) + " / 4", 20, Scada.ACTION);
+        } else center(label("locked"), 4, Scada.BLOCKED);
+        String hint = warning != null ? label(warning)
+            : avenue.closeUp ? label("concept") + "   " + p.depth + " × " + p.height
+                : avenue.stop != -1 ? label("obstacle") + " Z " + (camera.layout.plan.north + avenue.stop)
+                    : !avenue.arch ? label("noArch") : label("approach");
+        GuiDraw.drawRect(1, 1, Scada.width(hint) + 6, 11, Scada.CANVAS);
+        Scada.text(hint, 4, 3, warning != null || !avenue.closeUp && avenue.stop != -1 ? Scada.BLOCKED : Scada.TEXT);
+        if (!avenue.closeUp) {
+            GuiDraw.drawRect(6, 145, 184, 9, Scada.CANVAS);
+            for (int i = 0; i < avenue.unseen.length; i++) {
+                int color = avenue.blocked[i] ? Scada.BLOCKED : avenue.unseen[i] ? Scada.WARN : Scada.ACTION;
+                GuiDraw.drawRect(8 + 3 * i, 148, 3, 3, color);
+            }
+            GuiDraw.drawRect(8 + 3 * (CampusAvenue.SOUTH - avenue.z), 146, 3, 7, Scada.TEXT);
+        }
+        String report = avenue.closeUp
+            ? label("preview") + "   " + CampusPlan.label(p.centerX() / 16 + 9 * (p.centerZ() / 16))
+            : "Z " + (camera.layout.plan.north + avenue.z) + "   " + label("unseen") + " " + avenue.missing + "/60";
+        Scada.text(Scada.fit(report, 131), 2, 160, avenue.closeUp || avenue.missing > 0 ? Scada.WARN : Scada.TEXT);
+    }
+
     void attach(ModularPanel panel) {
         panel.child(
             pos(6, 19).size(296, 198)
@@ -478,6 +728,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             () -> label(arranging ? "auto" : editing ? "done" : office() == null ? "blocked" : "post"),
             () -> arranging ? sync.ready() : editing || office() != null,
             () -> arranging ? roomAction(Action.RESET) : toggleOffice());
+        streetControls(panel);
         roomControls(panel);
         finishControls(panel);
         for (int delta : new int[] { -1, 1 }) {
@@ -570,6 +821,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     @Override
     public Result onMousePressed(int button) {
         if (!open() || button != 0
+            || avenue != null
             || mouseX() < 0
             || mouseX() >= CampusCamera.WIDTH
             || mouseY() < 0
@@ -667,7 +919,17 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (!open()) return;
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
-        renderer.render(camera, getArea().x, getArea().y, camera.focus ? null : camera.pick(mouseX(), mouseY()));
+        renderer.render(
+            camera,
+            getArea().x,
+            getArea().y,
+            camera.focus || avenue != null ? null : camera.pick(mouseX(), mouseY()),
+            avenue);
+        if (avenue != null) {
+            if (avenue.stairs != null) stairDetails();
+            else streetDetails();
+            return;
+        }
         details();
         Part p = camera.selected;
         String pos = CampusPlan.label(sector()) + "  " + label("drag");
@@ -697,7 +959,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 + "°"
                 + ((pose & 4) == 0 ? "" : "  " + label("mirror"));
         }
-        Scada.text(Scada.fit(pos, inBay() ? 140 : 192), 2, 160, Scada.TEXT);
+        int inset = streetAvailable() ? 56 : 0;
+        Scada.text(Scada.fit(pos, (inBay() ? 140 : 192) - inset), 2 + inset, 160, Scada.TEXT);
         if (arranging) {
             String hint = warning != null ? label(warning)
                 : p.roomData()
