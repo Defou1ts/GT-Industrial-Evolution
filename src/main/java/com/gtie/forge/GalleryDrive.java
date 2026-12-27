@@ -14,7 +14,7 @@ import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
 import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
-import appeng.parts.networking.PartCable;
+import appeng.parts.networking.PartCableGlass;
 import appeng.tile.networking.TileCableBus;
 import appeng.tile.storage.TileDrive;
 
@@ -25,7 +25,7 @@ final class GalleryDrive {
 
     static int sample(TileEntity tile, EntityPlayer player) {
         TileDrive drive = tile instanceof TileDrive ? (TileDrive) tile : null;
-        PartCable cable = plain(tile);
+        PartCableGlass cable = plain(tile);
         if (drive == null && cable == null) return Cell.UNSUPPORTED.ordinal();
         AENetworkProxy proxy = drive != null ? drive.getProxy() : cable.getProxy();
         try {
@@ -54,13 +54,13 @@ final class GalleryDrive {
         return MeStock.authorized(grid, player) && grid.hasPermission(player, SecurityPermissions.BUILD);
     }
 
-    private static PartCable plain(Object tile) {
+    private static PartCableGlass plain(Object tile) {
         if (!(tile instanceof TileCableBus)) return null;
         TileCableBus bus = (TileCableBus) tile;
         if (bus.isInvalid()) return null;
         IPart part = bus.getPart(ForgeDirection.UNKNOWN);
-        if (part == null || part.getClass() != PartCable.class) return null;
-        PartCable cable = (PartCable) part;
+        if (part == null || part.getClass() != PartCableGlass.class) return null;
+        PartCableGlass cable = (PartCableGlass) part;
         if (cable.getTile() != bus || cable.getCableColor() != AEColor.Transparent
             || cable.getCableConnectionType() != AECableType.GLASS
             || !bus.getFacadeContainer()
@@ -72,7 +72,7 @@ final class GalleryDrive {
 
     // Client render data may invalidate a projection. It cannot establish power, permissions or channels.
     static boolean visible(Object tile, int verified) {
-        PartCable cable = plain(tile);
+        PartCableGlass cable = plain(tile);
         if (cable == null) return false;
         int mask = 0;
         for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) if (cable.isConnected(face)) mask |= face.flag;
