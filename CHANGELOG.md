@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect atrium deck](docs/demo-ru.md#настил-атриума) splits a saved storey’s two-wide walk into ten sections. Fit one to a fresh survey, check installed and missing blocks per sector and follow the next missing tile across the seam. Construction stays manual.
 - [Architect service access](docs/demo-ru.md#сервисный-проход) lets you bypass a blocked E6 landing, trace a two-wide route from the gallery to a workshop hatch and inspect a surveyed GT panel or output at eye level. Read production at the selected machine and resume the walk. Unseen stretches remain provisional. [Checks](docs/qa.md#d06-service-access).
 - [Architect observation gallery](docs/demo-ru.md#смотровая-галерея) connects both upper landings to a foundry and a greenhouse at eye level. Compare two paths, inspect obstacles, decorate the foundry and pin its entrance on either wall. Walk between the planted terraces to the cascade. Decorative equipment is unverified. [Checks](docs/qa.md#d06-observation-gallery)
 - [Architect south entrance](docs/demo-ru.md#южный-вход-и-лестницы) lets you walk the avenue in preview, change one window, pin doors facing the street and inspect both interiors. Compare the D6 and F6 stairs to the next gallery. Known obstacles stop the preview and missing survey rows stay marked. Update both sides. [Checks](docs/qa.md#d06-south-entrance)
