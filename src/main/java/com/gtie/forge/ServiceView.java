@@ -26,6 +26,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class ServiceView {
 
+    private static final Map STREET = new Map(24, 48, 1, 96, 0);
     private final List<Part> markers = new ArrayList<>();
     CampusService service;
     private boolean follow, comparing;
@@ -88,7 +89,7 @@ final class ServiceView {
         int left = comparing && x >= 100 ? 100 : 0;
         if (x < left || x >= left + 96) return false;
         Route r = comparing ? service.option(left == 0 ? Entry.D6 : Entry.F6) : service.route;
-        int hit = r.nearest(24 + x - left, 48 + y - 16);
+        int hit = r.nearest(STREET.x + x - left, STREET.z + y - 16);
         if (hit < 0) return false;
         service.choose(r.entry);
         comparing = false;
@@ -383,7 +384,7 @@ final class ServiceView {
 
     private void compare(Entry entry, int left) {
         Route r = service.option(entry);
-        drawMap(new Map(24, 48, 1, 96, left), false, r);
+        drawMap(new Map(STREET.x, STREET.z, STREET.scale, STREET.size, left), false, r);
         Scada.text(
             entry.name() + "   " + (r.cover < 0 ? "×" : r.reached ? "> GT" : "> " + label("hatch")),
             left + 2,
@@ -403,12 +404,13 @@ final class ServiceView {
         Patch strip = patches.get(patch);
         Pos gap = r.gap();
         CampusPlan plan = service.layout.plan;
-        int x = strip.from.x - plan.west + 24, z = strip.from.z - plan.north - 32;
+        // Like the path itself, pass plan coordinates to the overview for clipping and projection.
+        int x = strip.from.x - plan.west, z = strip.from.z - plan.north;
         int width = strip.to.x - strip.from.x + 1, depth = strip.to.z - strip.from.z + 1;
-        GuiDraw.drawRect(x - 1, z - 1, width + 2, 1, Scada.INCOMING);
-        GuiDraw.drawRect(x - 1, z + depth, width + 2, 1, Scada.INCOMING);
-        GuiDraw.drawRect(x - 1, z, 1, depth, Scada.INCOMING);
-        GuiDraw.drawRect(x + width, z, 1, depth, Scada.INCOMING);
+        STREET.fill(x - 1, z - 1, width + 2, 1, Scada.INCOMING);
+        STREET.fill(x - 1, z + depth, width + 2, 1, Scada.INCOMING);
+        STREET.fill(x - 1, z, 1, depth, Scada.INCOMING);
+        STREET.fill(x + width, z, 1, depth, Scada.INCOMING);
         center(label("scanArea") + " " + (patch + 1) + "/" + patches.size(), 4, Scada.INCOMING);
         Scada.text(Scada.fit(width + " × 3 × " + depth, 92), 104, 3, Scada.TEXT);
         coordinate("? " + CampusPlan.label(plan.sector(gap.x, gap.z)), gap, 116, Scada.WARN);
@@ -435,7 +437,7 @@ final class ServiceView {
         Part cursor = p != null ? p : r.hatch;
         int x = focus ? m.x : cursor.x, z = focus ? m.z : cursor.z;
         if (scene == null) {
-            drawMap(street() ? new Map(24, 48, 1, 96, 0) : new Map(48, 48, 2, 48, 0), false, r);
+            drawMap(street() ? STREET : new Map(48, 48, 2, 48, 0), false, r);
             drawMap(new Map(x - 6, z - 6, 7, 13, 103), true, r);
             Scada.text((street() ? "D4 - F9   " : "D4 - F6   ") + label("northView"), 2, 3, Scada.MUTED);
         } else {
