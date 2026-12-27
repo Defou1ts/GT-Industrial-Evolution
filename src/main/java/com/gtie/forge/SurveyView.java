@@ -505,8 +505,8 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                         () -> routing() && sync.checked(draft) && route.kind != kind,
                         () -> routing() && route.kind == kind,
                         () -> requestRoute(kind, route.leftTop, route.rightTop))
-                    .pos(10 + kind.ordinal() * 62, 24)
-                    .size(60, 17)
+                    .pos(10 + kind.ordinal() * 47, 24)
+                    .size(45, 17)
                     .setEnabledIf(w -> routing()));
         }
         for (int i = 0; i < 2; i++) {
@@ -556,6 +556,10 @@ final class SurveyView extends Widget<SurveyView> implements Interactable {
                 73,
                 TEXT);
             Scada.text(I18n.format("gtie.cable.unknown_flow"), 6, 99, TEXT);
+        } else if (route.kind == GalleryRoute.Kind.ITEMS) {
+            String direction = route.left == GalleryRoute.Contact.SEND ? "A > B" : "B > A";
+            Scada.text(direction + "   " + I18n.format("gtie.cable.batch", GalleryItems.TICKS), 6, 73, TEXT);
+            Scada.text(I18n.format("gtie.cable.unknown_items"), 6, 99, TEXT);
         } else if (route.kind == GalleryRoute.Kind.MV) {
             Scada.text(
                 GalleryRoute.VOLTAGE + " V / "

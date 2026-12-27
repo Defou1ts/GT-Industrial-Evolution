@@ -221,7 +221,7 @@ final class WorkshopBay {
                             changed = true;
                             return;
                         }
-                        // Only a bridge duct can retain an existing cable. The selected route checks its faces.
+                        // Only a bridge duct can retain an existing cable or pipe. The selected route checks its faces.
                         if (GalleryRoute.conduit(code) && GalleryRoute.duct(plan, x, y, z)) continue;
                         if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE || actual == Cell.UNSUPPORTED) {
                             unknown++;
@@ -297,7 +297,10 @@ final class WorkshopBay {
             // A qualified contact outside the shaft is not an obstruction in the bridge itself.
             if ((y == -1 || y == 4) && GalleryRoute.supports(plan)
                 && Gallery.shaft(plan, x, z)
-                && (GalleryRoute.supply(code) || GalleryRoute.drive(code) || GalleryWater.tank(code))) return;
+                && (GalleryRoute.supply(code) || GalleryRoute.drive(code)
+                    || GalleryWater.tank(code)
+                    || GalleryItems.buffer(code)))
+                return;
             Cell actual = Survey.type(code);
             if (actual == Cell.UNKNOWN || actual == Cell.PRIVATE
                 || actual == Cell.UNSUPPORTED

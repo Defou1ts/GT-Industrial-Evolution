@@ -179,7 +179,7 @@ public final class ArchitectOverlay {
                                     || !GalleryDrive.visible(tile, code)) missing++;
                                 continue;
                             }
-                            if (GalleryCopper.present(code) || GalleryWater.pipe(code)) {
+                            if (GalleryCopper.present(code) || GalleryWater.pipe(code) || GalleryItems.pipe(code)) {
                                 // Client occupancy can invalidate a quote, never grant new credit.
                                 Object tile = chunk.chunkTileEntityMap.get(new ChunkPosition(wx & 15, wy, wz & 15));
                                 if (block != GregTechAPI.sBlockMachines || !(tile instanceof BaseMetaPipeEntity)
@@ -236,6 +236,8 @@ public final class ArchitectOverlay {
         // Only check occupancy here. The local guide cannot certify an electrical or ME connection.
         private boolean matchesPipe(BaseMetaPipeEntity pipe, int code, int x, int y) {
             if (pipe.isInvalid()) return false;
+            if (GalleryItems.pipe(code)) return pipe.getMetaTileID() == GalleryItems.ID
+                && (pipe.getConnections() & 63) == GalleryItems.connections(code);
             if (GalleryWater.pipe(code)) return pipe.getMetaTileID() == GalleryWater.ID
                 && (pipe.getConnections() & 63) == GalleryWater.connections(code);
             return pipe.getMetaTileID() == GalleryCopper.ID && copper.stable(x, y, pipe.getConnections(), code);
@@ -368,8 +370,8 @@ public final class ArchitectOverlay {
         GalleryRoute route = active.route;
         int z = active.plan.depth - 1;
         int end = active.plan.width - 2;
-        int color = route.kind == GalleryRoute.Kind.WATER ? 0x52c5ff
-            : route.kind == GalleryRoute.Kind.ME ? 0xcf95ff : LOW;
+        int color = route.kind == GalleryRoute.Kind.ITEMS ? 0x6eeab1
+            : route.kind == GalleryRoute.Kind.WATER ? 0x52c5ff : route.kind == GalleryRoute.Kind.ME ? 0xcf95ff : LOW;
         for (int x = 1; x <= end; x++) for (int y = 0; y < 4; y++) {
             if (!route.contains(active.plan, x, y, z)) continue;
             if (route.placed(x, y)) {

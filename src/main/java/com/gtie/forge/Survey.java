@@ -134,7 +134,8 @@ final class Survey {
     }
 
     static Cell type(int code) {
-        if (GalleryRoute.supply(code) || GalleryWater.tank(code)) return (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE;
+        if (GalleryRoute.supply(code) || GalleryWater.tank(code) || GalleryItems.buffer(code))
+            return (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE;
         if (GalleryRoute.drive(code) || GalleryRoute.conduit(code)) return Cell.UNSUPPORTED;
         return MachineFaces.present(code) ? ((code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE) : TYPES[code];
     }
@@ -194,10 +195,12 @@ final class Survey {
             return TerminalSession.inReach(player, (TerminalTile) tile) ? Cell.TERMINAL.ordinal()
                 : Cell.NETWORK.ordinal();
         }
-        if (tile instanceof BaseMetaPipeEntity && block == GregTechAPI.sBlockMachines)
-            return ((BaseMetaPipeEntity) tile).getMetaTileID() == GalleryWater.ID
-                ? GalleryWater.sample((BaseMetaPipeEntity) tile)
-                : GalleryCopper.sample((BaseMetaPipeEntity) tile);
+        if (tile instanceof BaseMetaPipeEntity && block == GregTechAPI.sBlockMachines) {
+            BaseMetaPipeEntity pipe = (BaseMetaPipeEntity) tile;
+            if (pipe.getMetaTileID() == GalleryItems.ID) return GalleryItems.sample(pipe);
+            if (pipe.getMetaTileID() == GalleryWater.ID) return GalleryWater.sample(pipe);
+            return GalleryCopper.sample(pipe);
+        }
         if (!(tile instanceof BaseMetaTileEntity))
             return cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2") ? GalleryDrive.sample(tile, player)
                 : Cell.UNSUPPORTED.ordinal();
@@ -241,6 +244,7 @@ final class Survey {
             if (code >= TYPES.length && !MachineFaces.present(code)
                 && !GalleryRoute.supply(code)
                 && !GalleryWater.tank(code)
+                && !GalleryItems.buffer(code)
                 && !GalleryRoute.drive(code)
                 && !GalleryRoute.conduit(code)) return null;
         }

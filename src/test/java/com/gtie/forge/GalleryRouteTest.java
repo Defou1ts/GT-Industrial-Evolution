@@ -309,6 +309,91 @@ public final class GalleryRouteTest {
         }
     }
 
+    private GalleryRoute items(Survey page, boolean a, boolean b) {
+        return new GalleryRoute(page, plan, new WorkshopBay.Bill(page, plan, null), GalleryRoute.Kind.ITEMS, a, b);
+    }
+
+    @Test
+    public void itemCodesKeepTheSurveyBoundAndDoNotChangeOtherFaces() {
+        for (int code = 0; code < 256; code++) {
+            if (!GalleryItems.pipe(code) && !GalleryItems.buffer(code)) continue;
+            assertFalse(MachineFaces.present(code));
+            assertFalse(GalleryWater.pipe(code) || GalleryWater.tank(code));
+            assertFalse(GalleryCopper.present(code) || GalleryRoute.glass(code));
+            assertFalse(GalleryRoute.supply(code) || GalleryRoute.drive(code));
+            assertFalse(GalleryItems.pipe(code) && GalleryItems.buffer(code));
+            final int sample = code;
+            PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+            try {
+                Survey.begin(FIRST, FIRST)
+                    .sample(pos -> sample, 1)
+                    .write(buf);
+                assertEquals(20, buf.readableBytes());
+                Survey copy = Survey.read(buf);
+                assertEquals(code, copy.code(0, 0, 0));
+                assertEquals(
+                    GalleryItems.pipe(code) ? Cell.UNSUPPORTED : (code & 1) == 1 ? Cell.ACTIVE : Cell.IDLE,
+                    copy.at(0, 0, 0));
+            } finally {
+                buf.release();
+            }
+        }
+        for (int mask = 0; mask < 64; mask++) {
+            int code = GalleryItems.encode(mask);
+            if ((mask & 12) != 0 || Integer.bitCount(mask) > 2) {
+                assertEquals(Cell.UNSUPPORTED.ordinal(), code);
+            } else {
+                assertTrue(GalleryItems.pipe(code));
+                assertEquals(mask, GalleryRoute.connections(code));
+            }
+        }
+    }
+
+    @Test
+    public void itemBuffersNeedOppositeRolesAndEveryInstalledJoint() {
+        int out = GalleryItems.DOWN, in = GalleryItems.INLET;
+        int vertical = GalleryItems.encode(3), span = GalleryItems.encode(48);
+        int[] path = { vertical, vertical, vertical, GalleryItems.encode(34), span, span, GalleryItems.encode(18),
+            vertical, vertical, vertical };
+        for (int i = 0; i <= path.length; i++) {
+            int[] laid = java.util.Arrays.copyOf(path, i);
+            GalleryRoute forward = items(run(out, in, laid), true, true);
+            assertEquals(GalleryRoute.Contact.SEND, forward.left);
+            assertEquals(GalleryRoute.Contact.RECEIVE, forward.right);
+            assertNull(forward.problem);
+            assertEquals(10 - i, forward.remaining());
+            GalleryRoute reverse = items(run(in + 1, out + 1, laid), true, true);
+            assertEquals(GalleryRoute.Contact.SEND, reverse.right);
+            assertEquals(10 - i, reverse.remaining());
+        }
+        Survey full = run(out, in, path);
+        path[3] = GalleryItems.encode(32);
+        Survey broken = run(out, in, path);
+        assertFalse(plan.recheck(full, pos -> broken.code(pos.x, pos.y - 63, pos.z), false));
+        assertEquals("disconnected", items(broken, true, true).problem);
+        assertEquals("disconnected", items(run(out, in, GalleryItems.encode(1)), true, true).problem);
+        assertEquals("branch", items(run(out, in, span), true, true).problem);
+        assertEquals("change", items(endpoints(GalleryItems.UP, in), true, true).problem);
+        assertEquals("item_pair", items(endpoints(in, in), true, true).problem);
+        assertEquals("item_pair", items(endpoints(out, out), true, true).problem);
+        assertEquals("item_pair", items(endpoints(out, AIR), true, true).problem);
+        assertEquals("pipe_here", items(run(out, in, GalleryWater.encode(3)), true, true).problem);
+        assertEquals("occupied", items(run(out, in, copper()), true, true).problem);
+        assertEquals("glass_here", items(run(out, in, GalleryRoute.encodeGlass(3)), true, true).problem);
+        assertEquals("tin_here", water(run(GalleryWater.TANK, MachineFaces.encodeBath(IN), vertical)).problem);
+        assertEquals("tin_here", route(wired(vertical), false, true, true).problem);
+        assertEquals("tin_here", route(run(AIR, AIR, vertical), true, true, true).problem);
+        for (Cell invalid : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED }) {
+            assertEquals(0, items(run(out, in, invalid.ordinal()), true, true).length);
+            assertEquals(0, items(endpoints(out, invalid.ordinal()), true, true).length);
+        }
+        Survey lower = page(
+            pos -> pos.z == 4 && pos.x == 2 && pos.y == 63 ? GalleryItems.UP
+                : pos.z == 4 && pos.x == 5 && pos.y == 63 ? in : rig(pos));
+        assertEquals(4, items(lower, false, false).remaining());
+        assertEquals("item_pair", items(lower, true, false).problem);
+    }
+
     @Test
     public void isolatedCableCanRetainItsPlacementFaceUntilSync() {
         GalleryCopper.Observation view = new GalleryCopper.Observation(15);
