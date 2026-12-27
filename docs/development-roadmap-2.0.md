@@ -18,9 +18,11 @@ Spend less time repeating a solved job. At MV, one craftable instrument should s
 
 ## Execution order
 
+**27 December 2026 · [Industrial Architect 9 × 9](architect-9x9.md) comes first.** After critical fixes, deliver AX-01 through AX-10 as playable steps. Preserve release gates. The original S/B/A ordering below is the fallback after available Architect work.
+
 Critical regressions, loss, duplication and unauthorized writes take precedence. Keep QA-001b as a separate foundation acceptance track. Assess MV readiness on 21 Dec. Retry blocked login only on changed prerequisites. Keep the 0.1 release gate. D00 authorizes early experimental slices before acceptance, separate from 0.1 release content. Keep work in reviewable commits on the active development branch, isolate optional integrations and keep foundation independently buildable. No automatic release or merge.
 
-Take the first unmet feasible S task. On a concrete dependency blocker, record evidence, retry condition and remaining step, then switch within the same run to B, then A. Recheck conditions each run and resume the highest unblocked priority. A large task alone is not a blocker. If all three are blocked, work on a feasible downstream player outcome or report the exact impediment. Avoid repeated tool setup and cosmetic fallback work.
+Outside the Architect priority, take the first unmet feasible S task. On a concrete dependency blocker, record evidence, retry condition and remaining step, then switch within the same run to B, then A. Recheck conditions each run and resume the highest unblocked priority. A large task alone is not a blocker. If all three are blocked, work on a feasible downstream player outcome or report the exact impediment. Avoid repeated tool setup and cosmetic fallback work.
 
 ## 1 · Stock Manager · D04
 
