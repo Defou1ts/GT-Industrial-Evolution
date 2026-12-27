@@ -171,6 +171,11 @@ final class Survey {
     }
 
     static int sample(EntityPlayer player, Pos pos) {
+        return sample(player, pos, false);
+    }
+
+    // Only a live cable quote needs all six AE2 faces. Never write wide codes into a survey page.
+    static int sample(EntityPlayer player, Pos pos, boolean fullGlass) {
         World world = player.worldObj;
         if (world.isRemote || pos.dimension != world.provider.dimensionId || !world.blockExists(pos.x, pos.y, pos.z))
             return Cell.UNKNOWN.ordinal();
@@ -205,9 +210,10 @@ final class Survey {
             if (pipe.getMetaTileID() == GalleryWater.ID) return GalleryWater.sample(pipe);
             return GalleryCopper.sample(pipe);
         }
-        if (!(tile instanceof BaseMetaTileEntity))
-            return cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2") ? GalleryDrive.sample(tile, player)
-                : Cell.UNSUPPORTED.ordinal();
+        if (!(tile instanceof BaseMetaTileEntity)) {
+            if (!cpw.mods.fml.common.Loader.isModLoaded("appliedenergistics2")) return Cell.UNSUPPORTED.ordinal();
+            return GalleryDrive.sample(tile, player, fullGlass);
+        }
         BaseMetaTileEntity gt = (BaseMetaTileEntity) tile;
         if (!player.getUniqueID()
             .equals(gt.getOwnerUuid())) return Cell.PRIVATE.ordinal();

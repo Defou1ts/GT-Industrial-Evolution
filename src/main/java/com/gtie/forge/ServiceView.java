@@ -155,7 +155,7 @@ final class ServiceView {
                 follow = false;
                 return true;
             },
-            this::open);
+            () -> open() && (feed == null || feed.drive < 0));
         host.viewButton(
             panel,
             206,
@@ -207,7 +207,7 @@ final class ServiceView {
                 .available(),
             () -> host.capacity()
                 .inspect(service),
-            this::open);
+            () -> open() && feed == null);
         host.viewButton(
             panel,
             6,
@@ -305,13 +305,62 @@ final class ServiceView {
             () -> open() && !comparing);
     }
 
+    private String winner() {
+        int best = feed.best();
+        if (best < 0) return "";
+        boolean z = best < 2 ? feed.zFirst : !feed.zFirst;
+        return label("feedBest") + (best % 2 == 0 ? " D6 " : " F6 ") + (z ? "Z>X" : "X>Z");
+    }
+
     private void feedButtons(CampusModelView host, ModularPanel panel) {
         host.viewButton(panel, 206, 34, 96, () -> label(feed == null ? "mvBranch" : "airCheck"), () -> true, () -> {
             feed = feed == null ? new CampusFeed(service, false) : null;
             return true;
-        }, () -> comparing && CampusFeed.available(service));
+        }, () -> comparing && (feed != null || CampusFeed.available(service)));
+        host.viewButton(
+            panel,
+            206,
+            134,
+            96,
+            () -> label(CampusFeed.hasDrives(service) ? "meBranch" : "meScan"),
+            () -> CampusFeed.hasDrives(service),
+            () -> {
+                feed = CampusFeed.glass(service, false, 0);
+                return feed != null;
+            },
+            () -> comparing && feed == null);
+        host.viewButton(
+            panel,
+            206,
+            54,
+            96,
+            () -> "ME  " + (feed.drive + 1) + "/" + service.drives.size() + "  >",
+            () -> service.drives.size() > 1,
+            () -> {
+                int next = (feed.drive + 1) % service.drives.size();
+                feed = CampusFeed.glass(service, feed.zFirst, next);
+                return feed != null;
+            },
+            () -> feed != null && feed.drive >= 0);
+        host.viewButton(
+            panel,
+            206,
+            134,
+            96,
+            () -> label("sharedRun") + " " + feed.shared + " >",
+            () -> feed.shared > 0,
+            () -> feed.nextShared(),
+            () -> feed != null);
+        host.viewButton(panel, 206, 114, 96, this::winner, () -> true, () -> {
+            int best = feed.best();
+            if (best < 0) return false;
+            if (best >= 2) feed = feed.turn();
+            feed.focusEast = best % 2 == 1;
+            feed.cursor = -1;
+            return true;
+        }, () -> feed != null && feed.best() >= 0);
         host.viewButton(panel, 206, 74, 96, () -> feed.zFirst ? "Z > X   |   Y+" : "X > Z   |   Y+", () -> true, () -> {
-            feed = new CampusFeed(service, !feed.zFirst);
+            feed = feed.turn();
             return true;
         }, () -> feed != null);
         host.viewButton(
@@ -319,7 +368,7 @@ final class ServiceView {
             206,
             94,
             96,
-            () -> label("checkBoth"),
+            () -> label("checkFour"),
             () -> host.passage() != null && !host.passage()
                 .busy(),
             () -> host.passage() != null && host.passage()
@@ -328,6 +377,7 @@ final class ServiceView {
         for (boolean east : new boolean[] { false, true }) {
             host.viewButton(panel, east ? 104 : 6, 174, 96, () -> (east ? "F6" : "D6") + "  >  XYZ", () -> true, () -> {
                 feed.focusEast = east;
+                feed.cursor = -1;
                 return true;
             }, () -> feed != null);
         }
@@ -542,9 +592,12 @@ final class ServiceView {
         for (Pos point : branch.cells) map.fill(point.x - plan.west, point.z - plan.north, 1, 1, Scada.ACTION);
         Pos start = branch.cells.get(0);
         map.fill(start.x - plan.west - 1, start.z - plan.north - 1, 3, 3, Scada.INCOMING);
-        Machine m = service.target();
+        Machine m = feed.target;
         map.fill(m.x - 1, m.z - 1, 3, 3, Scada.TEXT);
-        Scada.text(hatch + "   " + branch.cells.size() + " × Cu", left + 2, 3, Scada.TEXT);
+        Pos common = feed.common();
+        if (common != null) map.fill(common.x - plan.west - 1, common.z - plan.north - 1, 3, 3, Scada.WARN);
+        String material = feed.drive < 0 ? " × Cu" : " × ME";
+        Scada.text(hatch + "   " + branch.cells.size() + material, left + 2, 3, Scada.TEXT);
         if (bill == null) {
             Scada.text(label("preview"), left + 2, 116, Scada.WARN);
             return;
@@ -589,13 +642,27 @@ final class ServiceView {
         CampusFeed.Bill[] pair = feed.bills;
         feedBranch(feed.west, 0, "D6", pair == null ? null : pair[0]);
         feedBranch(feed.east, 100, "F6", pair == null ? null : pair[1]);
-        center("Cu 1×  ·  Y " + (service.floor - 1), 4, Scada.TEXT);
+        boolean me = feed.drive >= 0;
+        center((me ? "ME" : "Cu 1×") + "  ·  Y " + (service.floor - 1), 0, Scada.TEXT);
         CampusPassageSync sync = host.passage();
-        center(
-            sync == null ? label("savePath") : sync.busy() ? label("checkWait") : "128 V  ·  1 A",
-            101,
-            Scada.INCOMING);
-        center(label("mvNoSource"), 121, Scada.WARN);
+        String spec = me ? label("meGlass") : "128 V  ·  1 A";
+        center(spec, 9, Scada.INCOMING);
+        if (feed.best() < 0) {
+            String status = pair == null ? "preview" : "noRun";
+            if (sync == null) status = "savePath";
+            else if (sync.busy()) status = "checkWait";
+            center(label(status), 101, Scada.WARN);
+        }
+        center(label(me ? "meNoGrid" : "mvNoSource"), 137, Scada.WARN);
+        Integer diff = feed.difference();
+        if (diff != null) {
+            String delta = diff == 0 ? "D6 = F6" : (diff > 0 ? "F6 -" : "D6 -") + Math.abs(diff);
+            center(label("feedCost") + " " + delta, 148, Scada.ACTION);
+        }
+        if (feed.common() != null) {
+            coordinate((feed.cursor + 1) + "/" + feed.shared, feed.common(), 179, Scada.WARN);
+            return;
+        }
         CampusFeed.Branch branch = feed.focusEast ? feed.east : feed.west;
         CampusFeed.Bill bill = pair == null ? null : pair[feed.focusEast ? 1 : 0];
         boolean hit = bill != null && bill.index >= 0;
@@ -612,16 +679,17 @@ final class ServiceView {
         if (comparing) {
             compare(Entry.D6, 0);
             compare(Entry.F6, 100);
-            center(I18n.format("gtie.facade.room") + " " + service.approach.room.number, 4, Scada.TEXT);
+            String room = I18n.format("gtie.facade.room") + " " + service.approach.room.number;
             CampusPassageSync sync = host.passage();
             boolean checked = service.option(Entry.D6).direct != null || service.option(Entry.F6).direct != null
                 || service.option(Entry.D6).inspection != null
                 || service.option(Entry.F6).inspection != null;
             if (!CampusFeed.available(service)) center(label("airCheck"), 21, Scada.INCOMING);
-            if (sync == null || sync.busy()) center(label(sync == null ? "savePath" : "checkWait"), 120, Scada.WARN);
+            if (sync == null || sync.busy()) center(label(sync == null ? "savePath" : "checkWait"), 4, Scada.WARN);
             else if (!CampusPassage.anchored(service, service.option(Entry.D6))
                 && !CampusPassage.anchored(service, service.option(Entry.F6)))
-                center(label("airStale"), 120, Scada.WARN);
+                center(label("airStale"), 4, Scada.WARN);
+            else center(room, 4, Scada.TEXT);
             for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
                 Route path = service.option(entry);
                 if (path.direct == null && !path.canDetour() && checked) Scada.text(

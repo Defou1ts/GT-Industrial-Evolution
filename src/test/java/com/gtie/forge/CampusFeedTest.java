@@ -3,6 +3,7 @@ package com.gtie.forge;
 import static net.minecraftforge.common.util.ForgeDirection.DOWN;
 import static net.minecraftforge.common.util.ForgeDirection.EAST;
 import static net.minecraftforge.common.util.ForgeDirection.NORTH;
+import static net.minecraftforge.common.util.ForgeDirection.SOUTH;
 import static net.minecraftforge.common.util.ForgeDirection.UP;
 import static net.minecraftforge.common.util.ForgeDirection.WEST;
 import static org.junit.Assert.assertEquals;
@@ -36,11 +37,21 @@ public final class CampusFeedTest {
     private static CampusService target(int code) {
         Survey page = Survey.begin(pos(70, 79, 84), pos(77, 83, 89))
             .sample(p -> p.equals(GT) ? code : 0, 240);
+        return CampusPassage.select(saved(page), page, SiteReservations.EMPTY, 30, 0, null, 0, false, null);
+    }
+
+    private static CampusPlan saved(Survey page) {
         CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", 80, 5);
         CampusRooms.Bay bay = CampusRooms.layout(levels, 30)
             .edit(0, CampusRooms.Action.PIN).bay;
-        CampusPlan plan = INITIAL.attach(page, "Mill", levels.patch(30, bay));
-        return CampusPassage.select(plan, page, SiteReservations.EMPTY, 30, 0, null, 0, false, null);
+        return INITIAL.attach(page, "Mill", levels.patch(30, bay));
+    }
+
+    private static CampusFeed glass(Pos at) {
+        Survey page = Survey.begin(at, at)
+            .sample(p -> GalleryRoute.DRIVE + 3, 1);
+        CampusService s = CampusPassage.street(saved(page), page, SiteReservations.EMPTY, 30, 0);
+        return CampusFeed.glass(s, false, 0);
     }
 
     @Test
@@ -106,5 +117,138 @@ public final class CampusFeedTest {
         assertEquals(State.RESCAN, feed.east.read(buf).state);
         buf.release();
         assertTrue(feed.west.cells.size() + feed.east.cells.size() + 1 <= 256);
+    }
+
+    @Test
+    public void quoteBothBendsAndFindTheClearGlassRouteAcrossZero() {
+        CampusFeed feed = glass(GT);
+        assertNotNull(feed);
+        assertEquals(-1, feed.best());
+        assertNull(feed.difference());
+        Pos obstacle = pos(82, 79, 85);
+        Pos bend = pos(85, 79, 88);
+        Pos before = pos(85, 79, 87);
+        Pos last = pos(76, 80, 88);
+        Bill[] bills = feed.verifyAll(p -> {
+            if (p.equals(GT)) return GalleryRoute.DRIVE + 3;
+            if (p.equals(obstacle)) return Cell.EARTH.ordinal();
+            if (p.equals(before)) return CampusFeed.GLASS + SOUTH.flag;
+            if (p.equals(bend)) return CampusFeed.GLASS + NORTH.flag + WEST.flag;
+            if (p.equals(last)) return CampusFeed.GLASS + UP.flag;
+            return 0;
+        });
+        assertEquals(State.BLOCKED, bills[1].state);
+        assertEquals(obstacle, feed.east.cells.get(bills[1].index));
+        assertEquals(State.CLEAR, bills[3].state);
+        assertEquals(3, bills[3].installed);
+        assertEquals(0, bills[3].repairs);
+        PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+        for (Bill bill : bills) bill.write(in);
+        assertEquals(16, in.readableBytes());
+        feed.receive(in);
+        assertNull(feed.difference());
+        assertEquals(3, feed.best());
+        CampusFeed other = feed.turn();
+        assertEquals(1, other.best());
+        assertEquals(11, other.east.cells.size() - other.bills[1].installed);
+        assertEquals(Integer.valueOf(12), other.difference());
+        in.readerIndex(0);
+        in.setByte(14, 15);
+        feed.receive(in);
+        assertEquals(-1, feed.best());
+        assertNull(feed.difference());
+        in.readerIndex(1);
+        feed.receive(in);
+        assertEquals(State.RESCAN, feed.bills[0].state);
+        in.release();
+    }
+
+    @Test
+    public void northSouthJointSideTapAndUnavailableDriveNeverGiveFalseCredit() {
+        CampusFeed feed = glass(GT)
+            .turn();
+        Pos first = feed.east.cells.get(0), second = feed.east.cells.get(1);
+        Bill open = feed.east.review(p -> p.equals(first) || p.equals(second) ? CampusFeed.GLASS : 0);
+        assertEquals(2, open.installed);
+        assertEquals(1, open.repairs);
+        for (int mask = 0; mask < 64; mask++) {
+            int cable = CampusFeed.GLASS + mask;
+            Bill result = feed.east.review(p -> p.equals(second) ? cable : 0);
+            boolean through = (mask & ~(NORTH.flag | SOUTH.flag)) == 0;
+            assertEquals(through ? State.CLEAR : State.BRANCH, result.state);
+            assertEquals(through ? 1 : 0, result.installed);
+        }
+        for (Cell unknown : new Cell[] { Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.PRIVATE }) {
+            assertNull(feed.verifyAll(p -> unknown.ordinal()));
+            Bill gap = feed.west.review(p -> unknown.ordinal());
+            assertEquals(State.GAP, gap.state);
+            assertEquals(0, gap.installed);
+        }
+        assertNull(feed.verifyAll(p -> GalleryRoute.DRIVE + 2));
+        assertEquals(State.BLOCKED, feed.east.review(p -> GalleryCopper.BASE).state);
+    }
+
+    @Test
+    public void sharedCellsArePositionsNotPermissionOrASecondBill() {
+        CampusFeed feed = new CampusFeed(target(CODE), false);
+        assertEquals(5, feed.shared);
+        assertNull(feed.common());
+        for (int n = 0; n < 5; n++) {
+            assertTrue(feed.nextShared());
+            assertEquals(feed.east.cells.get(9 + n), feed.common());
+            assertEquals(feed.west.cells.get(19 + n), feed.common());
+        }
+        assertEquals(pos(76, 80, 88), feed.common());
+        assertTrue(feed.nextShared());
+        assertEquals(pos(76, 79, 85), feed.common());
+        feed.bills = feed.verifyAll(p -> p.equals(GT) ? CODE : 0);
+        assertEquals(1, feed.best());
+        assertEquals(Integer.valueOf(10), feed.difference());
+        CampusFeed other = feed.turn();
+        assertEquals(2, other.shared);
+        assertNull(other.common());
+        assertEquals(3, other.best());
+        feed.bills = feed.verifyAll(p -> p.equals(GT) ? CODE : Cell.PRIVATE.ordinal());
+        assertEquals(-1, feed.best());
+        assertNull(feed.difference());
+    }
+
+    @Test
+    public void reservedColumnIsNotSampledAndAnOpenContactLosesATie() {
+        Pos stop = pos(82, 79, 85);
+        Survey area = Survey.capture(stop, stop, p -> Cell.AIR);
+        PlatformDraft pad = PlatformDraft.local(area, 0, 0, 0, 1, 1);
+        SiteReservations sites = SiteReservations.EMPTY.with(pad, false);
+        Survey page = Survey.begin(GT, GT)
+            .sample(p -> GalleryRoute.DRIVE + 1, 1);
+        CampusService s = CampusPassage.street(saved(page), page, sites, 30, 0);
+        CampusFeed feed = CampusFeed.glass(s, false, 0);
+        feed.bills = feed.verifyAll(p -> {
+            if (p.equals(stop)) throw new AssertionError();
+            return p.equals(GT) ? GalleryRoute.DRIVE + 1 : 0;
+        });
+        assertEquals(State.RESERVED, feed.bills[1].state);
+        assertEquals(3, feed.best());
+        assertNull(feed.difference());
+        CampusFeed mv = new CampusFeed(target(CODE), false);
+        Bill open = new Bill(State.CLEAR, -1, 3, 1);
+        Bill ready = new Bill(State.CLEAR, -1, 3, 0);
+        mv.bills = new Bill[] { ready, open, ready, ready };
+        assertEquals(3, mv.best());
+        CampusFeed swapped = mv.turn();
+        assertEquals(1, swapped.best());
+    }
+
+    @Test
+    public void farCornerAndAllFourAlternativesFitOneFinalSlice() {
+        Pos corner = pos(95, 81, 48);
+        CampusFeed feed = glass(corner);
+        AtomicInteger reads = new AtomicInteger();
+        Bill[] bills = feed.verifyAll(p -> {
+            reads.incrementAndGet();
+            return p.equals(corner) ? GalleryRoute.DRIVE + 3 : 0;
+        });
+        assertEquals(253, reads.get());
+        for (Bill b : bills) assertEquals(State.CLEAR, b.state);
     }
 }

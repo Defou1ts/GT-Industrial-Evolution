@@ -38,6 +38,7 @@ final class CampusService {
     final CampusLayout layout;
     final int level, floor;
     final List<Machine> machines = new ArrayList<>();
+    final List<Machine> drives = new ArrayList<>();
     private final List<Part> obstacles = new ArrayList<>();
     final CampusApproach approach;
     private final Step[] cache;
@@ -73,25 +74,29 @@ final class CampusService {
         if (page.origin.dimension == layout.plan.dimension && dy >= 0 && dy < page.height) {
             for (int dz = 0; dz < page.depth; dz++) for (int dx = 0; dx < page.width; dx++) {
                 int code = page.code(dx, dy, dz);
-                if (!MachineFaces.present(code)) continue;
                 int x = page.origin.x + dx - layout.plan.west, z = page.origin.z + dz - layout.plan.north;
-                if (CampusLayout.district(x, z) == 4) machines.add(new Machine(x, z, code));
+                if (CampusLayout.district(x, z) != 4) continue;
+                if (MachineFaces.present(code)) machines.add(new Machine(x, z, code));
+                if (GalleryRoute.drive(code) && ((code - GalleryRoute.DRIVE) & 1) != 0) {
+                    drives.add(new Machine(x, z, code));
+                }
             }
         }
         if (start != null) choose(start);
     }
 
+    static CampusService street(CampusLayout layout, Part room) {
+        return new CampusService(layout, 0, null, new CampusApproach(layout, room));
+    }
+
     // Reproduce just the requested alternative from the operator's saved room and current page.
-    static CampusService passage(CampusLayout layout, Part room, Entry hatch, int machine, boolean outlet,
-        Pos excluded) {
-        CampusService service = new CampusService(layout, 0, null, new CampusApproach(layout, room));
-        if (service.machines.isEmpty() ? machine != -1 || outlet : machine < 0 || machine >= service.machines.size())
-            return null;
-        service.selected = Math.max(machine, 0);
-        service.outlet = outlet;
-        service.excluded = excluded;
-        if (hatch != null) service.route = service.new Route(hatch == Entry.F6);
-        return service;
+    boolean passage(Entry hatch, int machine, boolean output, Pos obstacle) {
+        if (machines.isEmpty() ? machine != -1 || output : machine < 0 || machine >= machines.size()) return false;
+        selected = Math.max(machine, 0);
+        outlet = output;
+        excluded = obstacle;
+        if (hatch != null) route = new Route(hatch == Entry.F6);
+        return true;
     }
 
     Machine target() {

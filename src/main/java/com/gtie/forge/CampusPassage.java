@@ -39,6 +39,14 @@ final class CampusPassage {
 
     static CampusService select(CampusPlan plan, Survey page, SiteReservations sites, int bay, int slot, Entry hatch,
         int machine, boolean outlet, Pos excluded) {
+        if (hatch != null && hatch != Entry.D6 && hatch != Entry.F6) return null;
+        CampusService service = street(plan, page, sites, bay, slot);
+        if (service == null || !service.passage(hatch, machine, outlet, excluded)) return null;
+        if (hatch == null) return CampusFeed.available(service) ? service : null;
+        return anchored(service, service.route) ? service : null;
+    }
+
+    static CampusService street(CampusPlan plan, Survey page, SiteReservations sites, int bay, int slot) {
         if (plan == null || plan.revision <= 0
             || plan.floors.size() == 0
             || !plan.contains(page)
@@ -46,16 +54,12 @@ final class CampusPassage {
             || bay < 30
             || bay > 31
             || slot < 0
-            || slot >= CampusRooms.CAPACITY
-            || hatch != null && hatch != Entry.D6 && hatch != Entry.F6) return null;
+            || slot >= CampusRooms.CAPACITY) return null;
         CampusLayout layout = new CampusLayout(plan, plan.floors, page, sites);
         for (Part part : layout.parts) {
             if (part.level != 0 || !part.room() || part.bay == null || part.bay.id != bay || part.slot != slot)
                 continue;
-            CampusService service = CampusService.passage(layout, part, hatch, machine, outlet, excluded);
-            if (service == null) return null;
-            if (hatch == null) return CampusFeed.available(service) ? service : null;
-            return anchored(service, service.route) ? service : null;
+            return CampusService.street(layout, part);
         }
         return null;
     }

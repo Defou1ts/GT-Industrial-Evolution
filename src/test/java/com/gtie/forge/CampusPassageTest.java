@@ -205,6 +205,33 @@ public final class CampusPassageTest {
     }
 
     @Test
+    public void onePageCanSelectTheSecondDriveWithoutChangingTheMachineIndex() {
+        Survey page = Survey.begin(pos(74, 81, 88), pos(78, 81, 88))
+            .sample(p -> {
+                if (p.x == ORIGIN.west + 74) return GalleryRoute.DRIVE + 2;
+                if (p.x == ORIGIN.west + 75) return GalleryRoute.DRIVE + 1;
+                if (p.x == ORIGIN.west + 76) return GalleryRoute.DRIVE + 3;
+                return 0;
+            }, 5);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        PacketBuffer data = request(4, 1, 7, 0);
+        Request r = CampusPassageSync.decode(data);
+        CampusFeed feed = r.feed(saved, page, SiteReservations.EMPTY);
+        assertNotNull(feed);
+        assertTrue(feed.service.machines.isEmpty());
+        assertEquals(2, feed.service.drives.size());
+        assertEquals(1, feed.drive);
+        assertTrue(feed.zFirst);
+        assertEquals(pos(76, 81, 88), feed.service.position(feed.target));
+        assertNull(r.feed(PLAN, page, SiteReservations.EMPTY));
+        assertNull(r.feed(saved, page, null));
+        assertNull(r.feed(saved, DOOR, SiteReservations.EMPTY));
+        assertNull(CampusFeed.glass(feed.service, true, 2));
+        assertNull(CampusFeed.glass(feed.service, true, -1));
+        data.release();
+    }
+
+    @Test
     public void detourBindsToTheSameRoomRevisionTicketHatchMachineAndFace() {
         PacketBuffer data = request(3, 7, 2, 0);
         Request base = CampusPassageSync.decode(data);
@@ -230,9 +257,13 @@ public final class CampusPassageTest {
         assertNull(CampusPassageSync.decode(request(4, 1024, 1, 0)));
         assertTrue(
             CampusPassageSync.decode(request(4, 0, 4, 0))
-                .copper());
+                .cable());
         assertNull(CampusPassageSync.decode(request(4, 0, 5, 2)));
-        assertNull(CampusPassageSync.decode(request(4, 0, 6, 0)));
+        Request glass = CampusPassageSync.decode(request(4, 0, 6, 0));
+        assertTrue(glass.cable() && glass.glass());
+        assertNull(CampusPassageSync.decode(request(4, -1, 6, 0)));
+        assertNull(CampusPassageSync.decode(request(4, 0, 7, 2)));
+        assertNull(CampusPassageSync.decode(request(4, 0, 8, 0)));
         data.release();
         next.release();
     }

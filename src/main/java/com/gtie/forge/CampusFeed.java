@@ -14,10 +14,13 @@ import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.Survey.Cell;
 
 /**
- * Alternative 1x insulated copper branches from a hatch stub to the bottom of a surveyed MV load.
+ * Two alternatives from hatch stubs to a surveyed bottom MV input or ME Drive.
  * A stub is not a source. Counts describe materials only, never a connected or powered network.
  */
 final class CampusFeed {
+
+    // Live, server-only glass masks occupy 256..319, outside the persisted page byte.
+    static final int GLASS = 256;
 
     enum State {
         RESCAN,
@@ -51,30 +54,137 @@ final class CampusFeed {
     static final Bill RESCAN = new Bill(State.RESCAN, -1, 0, 0);
     final CampusService service;
     final boolean zFirst;
+    final Machine target;
+    final int drive;
+    final int shared;
+    int cursor = -1;
     final Branch west, east;
     volatile Bill[] bills;
     boolean focusEast;
 
+    private static boolean pinned(CampusService s) {
+        return s != null && s.approach != null && s.approach.pinned() && s.floor > 0;
+    }
+
     static boolean available(CampusService s) {
-        return s.approach != null && s.approach.pinned()
-            && s.floor > 0
-            && s.target() != null
-            && MachineFaces.verticalMv(s.target().code);
+        return pinned(s) && s.target() != null && MachineFaces.verticalMv(s.target().code);
+    }
+
+    static boolean hasDrives(CampusService s) {
+        return pinned(s) && !s.drives.isEmpty();
+    }
+
+    static CampusFeed glass(CampusService s, boolean zFirst, int drive) {
+        if (!hasDrives(s) || drive < 0 || drive >= s.drives.size()) return null;
+        return new CampusFeed(s, zFirst, drive);
     }
 
     CampusFeed(CampusService s, boolean zFirst) {
+        this(s, zFirst, -1);
+    }
+
+    private CampusFeed(CampusService s, boolean zFirst, int drive) {
         service = s;
         this.zFirst = zFirst;
+        this.drive = drive;
+        target = drive < 0 ? s.target() : s.drives.get(drive);
         west = new Branch(false);
         east = new Branch(true);
+        // With equal bend order the two monotone L paths coincide only on a common suffix.
+        int n = 0;
+        int limit = Math.min(west.cells.size(), east.cells.size());
+        while (n < limit) {
+            Pos point = west.tail(n);
+            if (!point.equals(east.tail(n))) break;
+            n++;
+        }
+        shared = n;
+    }
+
+    CampusFeed turn() {
+        CampusFeed other = new CampusFeed(service, !zFirst, drive);
+        Bill[] pair = bills;
+        if (pair != null && pair.length == 4 && other.target == target) {
+            other.bills = new Bill[] { pair[2], pair[3], pair[0], pair[1] };
+        }
+        other.focusEast = focusEast;
+        return other;
+    }
+
+    boolean valid() {
+        if (drive < 0) return available(service) && target == service.target();
+        return hasDrives(service) && drive < service.drives.size() && target == service.drives.get(drive);
     }
 
     Bill[] verify(ToIntFunction<Pos> sample) {
-        if (!available(service)) return null;
-        Machine m = service.target();
-        int code = sample.applyAsInt(service.position(m));
-        if (!MachineFaces.verticalMv(code) || (code & ~1) != (m.code & ~1)) return null;
+        if (!valid()) return null;
+        int code = sample.applyAsInt(service.position(target));
+        if (drive >= 0) {
+            if (code != target.code) return null;
+        } else if (!MachineFaces.verticalMv(code) || (code & ~1) != (target.code & ~1)) return null;
         return new Bill[] { west.review(sample), east.review(sample) };
+    }
+
+    // Across the central 48 x 48 district the two X distances sum to at most 48.
+    // Two Z distances <= 74, plus four end cells. Both bend orders and one port cost <= 253 reads.
+    Bill[] verifyAll(ToIntFunction<Pos> sample) {
+        if (2 * (west.cells.size() + east.cells.size()) + 1 > 256) return null;
+        Bill[] pair = verify(sample);
+        if (pair == null) return null;
+        CampusFeed other = turn();
+        return new Bill[] { pair[0], pair[1], other.west.review(sample), other.east.review(sample) };
+    }
+
+    void receive(PacketBuffer in) {
+        if (in.readableBytes() != 16) {
+            bills = new Bill[] { RESCAN, RESCAN };
+            return;
+        }
+        // Bends change positions, never lengths. Reject the entire quote on a malformed alternative.
+        Bill[] all = new Bill[4];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = (i % 2 == 0 ? west : east).read(in);
+            if (all[i].state == State.RESCAN) {
+                bills = new Bill[] { RESCAN, RESCAN };
+                return;
+            }
+        }
+        bills = all;
+    }
+
+    // Compare only accepted runs. Break ties by open contacts, then X first and D6.
+    int best() {
+        Bill[] all = bills;
+        if (all == null || all.length != 4) return -1;
+        int choice = -1, missing = Integer.MAX_VALUE;
+        for (int rank = 0; rank < 4; rank++) {
+            int i = zFirst ? rank ^ 2 : rank;
+            Bill bill = all[i];
+            if (bill.state != State.CLEAR) continue;
+            int need = (i % 2 == 0 ? west : east).cells.size() - bill.installed;
+            if (choice < 0 || need < missing || need == missing && bill.repairs < all[choice].repairs) {
+                choice = i;
+                missing = need;
+            }
+        }
+        return choice;
+    }
+
+    // Positive means F6 needs fewer new segments. A blocked or unchecked branch has no cost.
+    Integer difference() {
+        Bill[] pair = bills;
+        if (pair == null || pair[0].state != State.CLEAR || pair[1].state != State.CLEAR) return null;
+        return (west.cells.size() - pair[0].installed) - (east.cells.size() - pair[1].installed);
+    }
+
+    Pos common() {
+        return cursor < 0 ? null : west.tail(shared - 1 - cursor);
+    }
+
+    boolean nextShared() {
+        if (shared == 0) return false;
+        cursor = (cursor + 1) % shared;
+        return true;
     }
 
     final class Branch {
@@ -83,7 +193,7 @@ final class CampusFeed {
 
         Branch(boolean east) {
             CampusPlan plan = service.layout.plan;
-            Machine m = service.target();
+            Machine m = target;
             int x = east ? 85 : 57, z = 85;
             while (true) {
                 cells.add(new Pos(plan.dimension, plan.west + x, service.floor - 1, plan.north + z));
@@ -92,6 +202,10 @@ final class CampusFeed {
                 else z += Integer.signum(m.z - z);
             }
             cells.add(new Pos(plan.dimension, plan.west + m.x, service.floor, plan.north + m.z));
+        }
+
+        private Pos tail(int index) {
+            return cells.get(cells.size() - 1 - index);
         }
 
         private int bit(int i, int other) {
@@ -116,11 +230,13 @@ final class CampusFeed {
                     previous = -1;
                     continue;
                 }
-                if (!GalleryCopper.present(code)) {
-                    boolean gap = !GalleryRoute.conduit(code) && CampusPassage.gap(Survey.type(code));
+                boolean glass = code >= GLASS && code < GLASS + 64;
+                if (drive >= 0 ? !glass : !GalleryCopper.present(code)) {
+                    if (glass || GalleryRoute.conduit(code)) return new Bill(State.BLOCKED, i, 0, 0);
+                    boolean gap = code >= GLASS || CampusPassage.gap(Survey.type(code));
                     return new Bill(gap ? State.GAP : State.BLOCKED, i, 0, 0);
                 }
-                int mask = GalleryRoute.connections(code);
+                int mask = glass ? code - GLASS : GalleryRoute.connections(code);
                 int back = bit(i, i - 1), forward = bit(i, i + 1);
                 if ((mask & ~(back | forward)) != 0) return new Bill(State.BRANCH, i, 0, 0);
                 if (previous >= 0 && ((previous & bit(i - 1, i)) == 0 || (mask & back) == 0)) repairs++;

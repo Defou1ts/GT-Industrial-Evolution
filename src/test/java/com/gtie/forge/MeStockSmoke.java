@@ -146,6 +146,7 @@ final class MeStockSmoke {
         require(GalleryRoute.drive(GalleryDrive.sample(tile, player)), "powered vertical ME contact");
         Pos glass = new Pos(root.dimension, x, y + 1, z);
         require(Survey.sample(player, glass) == GalleryRoute.encodeGlass(ForgeDirection.DOWN.flag), "powered glass");
+        require(Survey.sample(player, glass, true) == CampusFeed.GLASS + ForgeDirection.DOWN.flag, "street glass");
         int[] held = { 80, 24, 12 }, goals = { 128, 64, 16 };
         for (int i = 0; i < 3; i++) {
             require(opening.edit(opening.revision, i + 1, goals[i]), "set target");
@@ -172,6 +173,7 @@ final class MeStockSmoke {
         player.capabilities.allowEdit = false;
         require(!opening.edit(opening.revision, 0, 0), "access revoked");
         require(Survey.sample(player, glass) == Survey.Cell.PRIVATE.ordinal(), "private glass");
+        require(Survey.sample(player, glass, true) == Survey.Cell.PRIVATE.ordinal(), "private street glass");
         player.capabilities.allowEdit = true;
         StockUI.Opening second = new StockUI.Opening(player, pos, tile, 1);
         require(!opening.valid() && second.valid() && second.targets.rows.size() == 3, "reopen");
@@ -180,6 +182,7 @@ final class MeStockSmoke {
             require(!second.valid() && !new StockUI.Opening(player, pos, tile, 1).valid(), "unpowered");
             require(!GalleryRoute.drive(GalleryDrive.sample(tile, player)), "unpowered ME contact");
             require(Survey.sample(player, glass) == Survey.Cell.UNSUPPORTED.ordinal(), "unpowered glass");
+            require(Survey.sample(player, glass, true) == Survey.Cell.UNSUPPORTED.ordinal(), "unpowered street glass");
             System.out.println("GTIE PASS: AR-18 powered glass, access and power loss refused");
             System.out.println("GTIE PASS: AR-18 powered ME Drive contact, power loss refused");
             world.setBlockToAir(x, y + 1, z);

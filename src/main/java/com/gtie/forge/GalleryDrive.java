@@ -24,6 +24,10 @@ final class GalleryDrive {
     private GalleryDrive() {}
 
     static int sample(TileEntity tile, EntityPlayer player) {
+        return sample(tile, player, false);
+    }
+
+    static int sample(TileEntity tile, EntityPlayer player, boolean fullGlass) {
         TileDrive drive = tile instanceof TileDrive ? (TileDrive) tile : null;
         PartCableGlass cable = plain(tile);
         if (drive == null && cable == null) return Cell.UNSUPPORTED.ordinal();
@@ -40,7 +44,7 @@ final class GalleryDrive {
                     if (side == ForgeDirection.UNKNOWN) return Cell.UNSUPPORTED.ordinal();
                     mask |= side.flag;
                 }
-                return GalleryRoute.encodeGlass(mask);
+                return fullGlass ? CampusFeed.GLASS + mask : GalleryRoute.encodeGlass(mask);
             }
             int down = accepts(drive, proxy, ForgeDirection.DOWN) ? 1 : 0;
             int up = accepts(drive, proxy, ForgeDirection.UP) ? 2 : 0;
