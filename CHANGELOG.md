@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect item runs](docs/demo-ru.md#предметная-трасса) now show where to lay medium tin pipes between LV Chest Buffers. Resurvey to subtract connected pieces. Disconnected joints, mixed ducts and branches stop the estimate. Update both sides. [Checks](docs/qa.md#d06-item-path)
 - [Architect water runs](docs/demo-ru.md#водяная-трасса) connect an LV Super Tank and an MV Chemical Bath in a manual bridge plan. Resurvey medium bronze pipes to subtract installed pieces and project the remaining positions. A broken joint stops the estimate. Update both sides. [Checks](docs/qa.md#d06-water-path)
 - [Architect ME bridges](docs/demo-ru.md#достройка-трассы-мэ) now credit installed transparent glass cable after an authorized survey. Project the missing pieces and keep the MV route separate. Channel capacity remains unknown. Update both sides. [Checks](docs/qa.md#d06-installed-glass).
 - [Architect copper runs](docs/demo-ru.md#достройка-трассы-mv) now subtract installed 1× copper after a new survey. Follow the remaining boxes and reconnect marked cables without buying replacements. Update both sides. [Checks](docs/qa.md#d06-installed-copper)
