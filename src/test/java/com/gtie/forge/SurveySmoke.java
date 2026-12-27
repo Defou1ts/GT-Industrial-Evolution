@@ -294,7 +294,8 @@ final class SurveySmoke {
 
     private static void facade(WorldServer world, Pos host, ToolSmoke.Tester visitor) {
         ToolSmoke.Tester player = new ToolSmoke.Tester(world, "Front");
-        int x = (host.x & ~15) + 3, z = (host.z & ~15) - 4, y = 126;
+        // The full footprint can include the spawn controller and cable at Y=128..129.
+        int x = (host.x & ~15) + 3, z = (host.z & ~15) - 4, y = 88;
         player.setPosition(x + 1.5, y + 1, z + 16.5);
         SurveyUI.Selection source = new SurveyUI.Selection(player);
         source.first = new Pos(host.dimension, x - 1, y, z - 1);
@@ -348,15 +349,23 @@ final class SurveySmoke {
             CampusFacade.Section.ROOM);
         CampusDeckSync.Request guide = new CampusDeckSync.Request(7, 3, null, null, shell, true);
         CampusFacade room = CampusFacade.select(plan, full, shell);
-        require(
-            room.points.size() == 456 && room.inspect(room::snapshot, false).done == 1
-                && CampusDeckSync.verifyWall(player, display, plan, sites, guide) == Issue.MARGIN
-                && CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.CLEAR,
-            "room quote");
+        require(room.points.size() == 456 && room.inspect(room::snapshot, false).done == 1, "room credit");
+        require(CampusDeckSync.verifyWall(player, display, plan, sites, guide) == Issue.MARGIN, "room margin");
+        require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.CLEAR, "room quote");
         require(CampusDeckSync.verifyWall(visitor, interior, plan, sites, guide) == Issue.RESCAN, "room visitor");
         player.capabilities.allowEdit = false;
         require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.RESCAN, "room permission");
         player.capabilities.allowEdit = true;
+        require(
+            world.isAirBlock(x - 6, y + 1, z + 6) && world.setBlock(x - 6, y + 1, z + 6, Blocks.chest),
+            "protected interior fixture");
+        Survey guarded = Survey.begin(area.first, area.last)
+            .sample(pos -> Survey.sample(player, pos), 1600);
+        SurveyUI.Display protectedRoom = new SurveyUI.Display(player, guarded, area);
+        require(CampusDeckSync.verifyWall(player, protectedRoom, plan, sites, guide) == Issue.LOCK, "protected room");
+        require(
+            world.getBlock(x - 6, y + 1, z + 6) == Blocks.chest && world.setBlockToAir(x - 6, y + 1, z + 6),
+            "clear test chest");
         require(
             world.isAirBlock(x + 1, y + 1, z + 9) && world.setBlock(x + 1, y + 1, z + 9, Blocks.stone)
                 && CampusDeckSync.verifyWall(player, display, plan, sites, request) == Issue.RESCAN,
@@ -366,7 +375,7 @@ final class SurveySmoke {
                 && world.isAirBlock(x - 17, y + 1, z)
                 && world.isAirBlock(x - 8, y + 3, z + 8),
             "room changed");
-        System.out.println("GTIE PASS: AX-09d 1/456, short survey, visitor, revocation, changed entry, no placement");
+        System.out.println("GTIE PASS: AX-09d 1/456, margin, visitor, revocation, changed entry, protected interior");
         Survey blocked = Survey.begin(source.first, source.last)
             .sample(pos -> Survey.sample(player, pos), 240);
         SurveyUI.Display refreshed = new SurveyUI.Display(player, blocked, source);
