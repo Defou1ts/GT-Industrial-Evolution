@@ -1,0 +1,448 @@
+package com.gtie.forge;
+
+import java.util.Arrays;
+
+import net.minecraft.network.PacketBuffer;
+
+import com.gtie.forge.CampusLayout.Kind;
+import com.gtie.forge.CampusLayout.Part;
+
+/**
+ * Sparse overrides for the four 20 x 20 work areas in each outer district.
+ * A room never owns the intervening streets. A pinned approach ends at the curb.
+ */
+final class CampusRooms {
+
+    static final int LIMIT = 24, CAPACITY = 4;
+    static final int MAX_BYTES = 1 + LIMIT * (3 + 7 * CAPACITY);
+    static final CampusRooms EMPTY = new CampusRooms(new Bay[0]);
+
+    enum Action {
+        WEST,
+        EAST,
+        NORTH,
+        SOUTH,
+        NARROW,
+        WIDEN,
+        SHORTEN,
+        LENGTHEN,
+        TURN,
+        MIRROR,
+        PIN,
+        COPY,
+        REMOVE,
+        WALL,
+        LIGHT,
+        GLASS,
+        PLANTS,
+        RESET
+    }
+
+    static final class Room {
+
+        final int x, z, w, d, pose, access;
+        // Two bits each for cladding and lighting, one each for glass and planting.
+        final int finish;
+
+        Room(int x, int z, int w, int d, int pose, int access) {
+            this(x, z, w, d, pose, access, 0);
+        }
+
+        Room(int x, int z, int w, int d, int pose, int access, int finish) {
+            this.finish = finish;
+            this.x = x;
+            this.z = z;
+            this.w = w;
+            this.d = d;
+            this.pose = pose;
+            this.access = access;
+        }
+
+        int wall() {
+            return finish & 3;
+        }
+
+        int light() {
+            return (finish >> 2) & 3;
+        }
+
+        boolean glass() {
+            return (finish & 16) != 0;
+        }
+
+        boolean planted() {
+            return (finish & 32) != 0;
+        }
+
+        Room decorate(int value) {
+            return new Room(x, z, w, d, pose, access, value);
+        }
+
+        boolean pinned() {
+            return access != 0;
+        }
+
+        boolean same(Room other) {
+            return other != null && x == other.x
+                && z == other.z
+                && w == other.w
+                && d == other.d
+                && pose == other.pose
+                && access == other.access
+                && finish == other.finish;
+        }
+
+        boolean overlaps(Room other) {
+            return x < other.x + other.w && other.x < x + w && z < other.z + other.d && other.z < z + d;
+        }
+
+        boolean fits() {
+            return x >= 0 && z >= 0
+                && w >= 4
+                && d >= 4
+                && x + w <= 20
+                && z + d <= 20
+                && pose >= 0
+                && pose < 8
+                && finish >= 0
+                && finish < 64;
+        }
+
+        Room lane(int q, int curb) {
+            if (!pinned()) return null;
+            // 1..19 runs along X, 21..39 along Z. Store the door, not a path supplied by a client.
+            boolean alongX = access <= 19;
+            int edge = access - (alongX ? 1 : 21);
+            int start = alongX ? z : x, end = start + (alongX ? d : w);
+            if (edge < start || edge + 2 > end) return null;
+            boolean forward = (q & (alongX ? 1 : 2)) == 0;
+            int from = alongX ? x : z, to = from + (alongX ? w : d);
+            int a = forward ? to : -curb, length = forward ? 20 + curb - to : from + curb;
+            return alongX ? new Room(a, edge, length, 2, 0, 0) : new Room(edge, a, 2, length, 0, 0);
+        }
+
+        Room withAccess(int edge) {
+            return new Room(x, z, w, d, pose, edge, finish);
+        }
+
+        Room transform(Action action) {
+            switch (action) {
+                case TURN:
+                    int left = Math.max(0, Math.min(20 - d, x + (w - d) / 2));
+                    int top = Math.max(0, Math.min(20 - w, z + (d - w) / 2));
+                    return new Room(left, top, d, w, pose & 4 | (pose + 1) & 3, 0);
+                case MIRROR:
+                    return new Room(x, z, w, d, pose ^ 4, 0);
+                case WEST:
+                    return new Room(x - 1, z, w, d, pose, 0);
+                case EAST:
+                    return new Room(x + 1, z, w, d, pose, 0);
+                case NORTH:
+                    return new Room(x, z - 1, w, d, pose, 0);
+                case SOUTH:
+                    return new Room(x, z + 1, w, d, pose, 0);
+                case NARROW:
+                    return new Room(x, z, w - 1, d, pose, 0);
+                case WIDEN:
+                    return new Room(x, z, w + 1, d, pose, 0);
+                case SHORTEN:
+                    return new Room(x, z, w, d - 1, pose, 0);
+                case LENGTHEN:
+                    return new Room(x, z, w, d + 1, pose, 0);
+                default:
+                    throw new IllegalArgumentException();
+            }
+        }
+    }
+
+    static final class Bay {
+
+        final int id, level, district, q, left, north;
+        final boolean alternate;
+        private final Room[] rooms;
+
+        Bay(int id, boolean alternate, Room... rooms) {
+            this.id = id;
+            this.alternate = alternate;
+            this.rooms = rooms;
+            level = id / 36;
+            district = id / 4 % 9;
+            q = id % 4;
+            left = district % 3 * 48 + ((q & 1) == 0 ? 1 : 28);
+            north = district / 3 * 48 + (q < 2 ? 1 : 28);
+        }
+
+        int size() {
+            return rooms.length;
+        }
+
+        Room room(int index) {
+            return index < 0 || index >= rooms.length ? null : rooms[index];
+        }
+
+        int curb() {
+            return district % 3 != 1 && district / 3 != 1 ? 2 : 1;
+        }
+
+        boolean hall() {
+            return (q + district) % 3 == (alternate ? 1 : 0);
+        }
+
+        boolean pinned() {
+            for (Room room : rooms) if (room.pinned()) return true;
+            return false;
+        }
+
+        boolean same(Bay other) {
+            if (other == null || other.id != id || other.alternate != alternate || size() != other.size()) return false;
+            for (int i = 0; i < size(); i++) if (!rooms[i].same(other.room(i))) return false;
+            return true;
+        }
+
+        boolean valid(CampusFloors levels) {
+            if (levels.get(level) == null || district == 4 || size() < (hall() ? 1 : 2) || size() > CAPACITY)
+                return false;
+            int main = levels.get(0).y, y = levels.get(level).y;
+            if (district == 8 && q == 3 || y >= main && (district == 7 && q < 2 || district == 6 && q < 3)
+                || y > main && district == 5 && (q & 1) == 1) return false;
+            for (Room r : rooms) {
+                if (!r.fits() || conflict(r, r) != null) return false;
+                if (r.pinned()) {
+                    Room lane = r.lane(q, curb());
+                    if (lane == null || conflict(lane, r) != null) return false;
+                }
+            }
+            return true;
+        }
+
+        private String conflict(Room next, Room ignore) {
+            for (Room other : rooms) if (other != ignore) {
+                if (other.overlaps(next)) return "overlap";
+                Room lane = other.lane(q, curb());
+                if (lane != null && lane.overlaps(next)) return "path";
+            }
+            return null;
+        }
+
+        private Bay replacing(int slot, Room value) {
+            Room[] changed = Arrays.copyOf(rooms, Math.max(size(), slot + 1));
+            changed[slot] = value;
+            return new Bay(id, alternate, changed);
+        }
+
+        Part part(CampusFloors levels, int slot, boolean path) {
+            Room r = rooms[slot];
+            int main = levels.get(0).y, y = levels.get(level).y;
+            int height = levels.get(level).height;
+            Kind kind = y < main ? Kind.UTILITY : y > main || district == 2 ? Kind.LAB : hall() ? Kind.HALL : Kind.SHOP;
+            if (!hall()) height = Math.max(1, height - (q + district) % 3);
+            int number = slot < 2 ? 1 + q * 2 + slot : 9 + q * 2 + slot - 2;
+            if (path) {
+                r = r.lane(q, curb());
+                if (r == null) return null;
+                kind = Kind.ACCESS;
+                height = 1;
+            }
+            Part part = new Part(kind, district, level, number, left + r.x, north + r.z, r.w, r.d, y, height);
+            part.bay = this;
+            part.slot = slot;
+            return part;
+        }
+
+        Change edit(int slot, Action action) {
+            Room old = room(slot);
+            if (old == null) return new Change("edge");
+            if (action == Action.RESET) return pinned() ? new Change("pinned") : new Change(null, 0);
+            if (action == Action.PIN) {
+                if (old.pinned()) return new Change(replacing(slot, old.withAccess(0)), slot);
+                Room best = null;
+                int distance = Integer.MAX_VALUE;
+                for (int edge = 1; edge <= 39; edge++) {
+                    Room candidate = old.withAccess(edge);
+                    Room lane = candidate.lane(q, curb());
+                    if (lane == null || conflict(lane, old) != null) continue;
+                    int cost = lane.w + lane.d;
+                    if (cost < distance) {
+                        distance = cost;
+                        best = candidate;
+                    }
+                }
+                return best == null ? new Change("path") : new Change(replacing(slot, best), slot);
+            }
+            if (action == Action.COPY) {
+                if (size() == CAPACITY) return new Change("full");
+                Room best = null;
+                int distance = Integer.MAX_VALUE;
+                for (int z = 0; z + old.d <= 20; z++) for (int x = 0; x + old.w <= 20; x++) {
+                    Room candidate = new Room(x, z, old.w, old.d, old.pose, 0, old.finish);
+                    if (conflict(candidate, null) != null) continue;
+                    int cost = Math.abs(x - old.x) + Math.abs(z - old.z);
+                    if (cost < distance) {
+                        distance = cost;
+                        best = candidate;
+                    }
+                }
+                return best == null ? new Change("space") : new Change(replacing(size(), best), size());
+            }
+            if (old.pinned()) return new Change("pinned");
+            if (action == Action.REMOVE) {
+                if (slot < (hall() ? 1 : 2)) return new Change("original");
+                Room[] remaining = Arrays.copyOf(rooms, size() - 1);
+                System.arraycopy(rooms, slot + 1, remaining, slot, size() - slot - 1);
+                return new Change(new Bay(id, alternate, remaining), 0);
+            }
+            int style = old.finish;
+            switch (action) {
+                case WALL:
+                    style = (style & ~3) | ((old.wall() + 1) & 3);
+                    break;
+                case LIGHT:
+                    style = (style & ~12) | (((old.light() + 1) & 3) << 2);
+                    break;
+                case GLASS:
+                    style ^= 16;
+                    break;
+                case PLANTS:
+                    style ^= 32;
+                    break;
+                default:
+                    break;
+            }
+            if (style != old.finish) return new Change(replacing(slot, old.decorate(style)), slot);
+            Room moved = old.transform(action)
+                .decorate(old.finish);
+            if (!moved.fits()) return new Change("edge");
+            String error = conflict(moved, old);
+            return error == null ? new Change(replacing(slot, moved), slot) : new Change(error);
+        }
+    }
+
+    static final class Change {
+
+        final String error;
+        final Bay bay;
+        final int slot;
+
+        Change(String error) {
+            this.error = error;
+            bay = null;
+            slot = -1;
+        }
+
+        Change(Bay bay, int slot) {
+            this.bay = bay;
+            this.slot = slot;
+            error = null;
+        }
+    }
+
+    // A materialized area retains its original subdivision when the rest of the wing changes.
+    static Bay layout(CampusFloors levels, int id) {
+        Bay saved = levels.rooms.find(id);
+        if (saved != null) return saved;
+        int level = id / 36, district = id / 4 % 9, q = id % 4;
+        boolean alternate = (levels.wings & CampusFloors.bit(district)) != 0;
+        int inset = levels.get(level).y > levels.get(0).y ? (district == 5 ? 4 : 2) : 0;
+        int x = ((q & 1) == 0 ? 1 : 0) + inset, z = (q < 2 ? 1 : 0) + inset, span = 18 - 2 * inset;
+        if ((q + district) % 3 == (alternate ? 1 : 0)) return new Bay(id, alternate, new Room(x, z, span, span, 0, 0));
+        int half = span / 2 - 1;
+        boolean parallel = ((q + district) % 2 == 0) ^ alternate;
+        int w = parallel ? half : span, d = parallel ? span : half;
+        return new Bay(
+            id,
+            alternate,
+            new Room(x, z, w, d, 0, 0),
+            new Room(x + (parallel ? half + 2 : 0), z + (parallel ? 0 : half + 2), w, d, 0, 0));
+    }
+
+    private final Bay[] bays;
+
+    private CampusRooms(Bay[] bays) {
+        this.bays = bays;
+    }
+
+    boolean empty() {
+        return bays.length == 0;
+    }
+
+    int size() {
+        return bays.length;
+    }
+
+    Bay at(int i) {
+        return bays[i];
+    }
+
+    Bay find(int id) {
+        for (Bay bay : bays) if (bay.id == id) return bay;
+        return null;
+    }
+
+    CampusRooms replace(int id, Bay value) {
+        int i = 0;
+        while (i < bays.length && bays[i].id < id) i++;
+        boolean present = i < bays.length && bays[i].id == id;
+        if (!present && value == null) return this;
+        int n = size() + (value == null ? -1 : present ? 0 : 1);
+        if (n > LIMIT) return null;
+        Bay[] next = Arrays.copyOf(bays, n);
+        int start = i + (present ? 1 : 0);
+        System.arraycopy(bays, start, next, i + (value == null ? 0 : 1), size() - start);
+        if (value != null) next[i] = value;
+        return new CampusRooms(next);
+    }
+
+    boolean valid(CampusFloors floors) {
+        for (Bay bay : bays) if (!bay.valid(floors)) return false;
+        return true;
+    }
+
+    boolean pinned(int level) {
+        for (Bay bay : bays) if (bay.level == level && bay.pinned()) return true;
+        return false;
+    }
+
+    void write(PacketBuffer out) {
+        out.writeByte(size());
+        for (Bay bay : bays) {
+            out.writeShort(bay.id);
+            out.writeByte(bay.size() | (bay.alternate ? 128 : 0));
+            for (Room r : bay.rooms) {
+                out.writeByte(r.x);
+                out.writeByte(r.z);
+                out.writeByte(r.w);
+                out.writeByte(r.d);
+                out.writeByte(r.pose);
+                out.writeByte(r.access);
+                out.writeByte(r.finish);
+            }
+        }
+    }
+
+    static CampusRooms read(PacketBuffer in) {
+        if (!in.isReadable()) return null;
+        int n = in.readUnsignedByte(), last = -1;
+        if (n < 1 || n > LIMIT) return null;
+        Bay[] bays = new Bay[n];
+        for (int i = 0; i < n; i++) {
+            if (in.readableBytes() < 3) return null;
+            int id = in.readUnsignedShort(), flags = in.readUnsignedByte(), count = flags & 127;
+            if (id <= last || id >= 36 * CampusFloors.LIMIT
+                || count < 1
+                || count > CAPACITY
+                || in.readableBytes() < 7 * count) return null;
+            Room[] rooms = new Room[count];
+            for (int j = 0; j < count; j++) rooms[j] = new Room(
+                in.readUnsignedByte(),
+                in.readUnsignedByte(),
+                in.readUnsignedByte(),
+                in.readUnsignedByte(),
+                in.readUnsignedByte(),
+                in.readUnsignedByte(),
+                in.readUnsignedByte());
+            bays[i] = new Bay(id, (flags & 128) != 0, rooms);
+            last = id;
+        }
+        return new CampusRooms(bays);
+    }
+}

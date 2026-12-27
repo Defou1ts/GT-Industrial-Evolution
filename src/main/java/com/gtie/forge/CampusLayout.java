@@ -18,6 +18,7 @@ final class CampusLayout {
         POND,
         WAY,
         WALK,
+        ACCESS,
         CORE,
         RISER,
         UTILITY,
@@ -30,6 +31,13 @@ final class CampusLayout {
 
         final Kind kind;
         boolean low;
+        CampusRooms.Bay bay;
+        int slot;
+
+        CampusRooms.Room roomData() {
+            return bay == null ? null : bay.room(slot);
+        }
+
         final int district, level, number, x, z, width, depth, y, height;
 
         Part(Kind kind, int district, int level, int number, int x, int z, int width, int depth, int y, int height) {
@@ -138,10 +146,11 @@ final class CampusLayout {
     // The server compares intent against its own snapshot. No client-supplied geometry.
     static boolean allowed(CampusPlan plan, Survey page, SiteReservations sites, CampusFloors next) {
         int changed = plan.floors.wings ^ next.wings;
-        if (changed == 0 && plan.floors.samePost(next)) return true;
+        if (changed == 0 && plan.floors.samePost(next) && next.rooms.empty() && plan.floors.rooms.empty()) return true;
         int[] rows = new int[page.depth];
         return (changed & protect(plan, page, sites, rows)) == 0
-            && allowedPost(plan.floors, next, plan, page, sites, rows);
+            && allowedPost(plan.floors, next, plan, page, sites, rows)
+            && allowedRooms(plan.floors, next, plan, page, sites, rows);
     }
 
     // Constrain the two rooms to the clear strips north of the gallery on either side of the main avenue.
@@ -179,8 +188,47 @@ final class CampusLayout {
         return true;
     }
 
+    private static boolean allowedRooms(CampusFloors old, CampusFloors next, CampusPlan plan, Survey page,
+        SiteReservations sites, int[] rows) {
+        if (!next.rooms.valid(next)) return false;
+        for (int i = 0; i < old.rooms.size(); i++) {
+            CampusRooms.Bay bay = old.rooms.at(i);
+            CampusRooms.Bay updated = next.rooms.find(bay.id);
+            Floor before = old.get(bay.level), after = next.get(bay.level);
+            if (after == null) return false;
+            boolean moved = before.y != after.y || before.height != after.height;
+            if (moved && bay.pinned()) return false;
+            if (!moved && bay.same(updated)) continue;
+            if (!available(old, bay, plan, page, sites, rows)) return false;
+            if (updated == null && !available(next, CampusRooms.layout(next, bay.id), plan, page, sites, rows))
+                return false;
+        }
+        for (int i = 0; i < next.rooms.size(); i++) {
+            CampusRooms.Bay bay = next.rooms.at(i);
+            CampusRooms.Bay previous = old.rooms.find(bay.id);
+            if (previous == null && old.get(bay.level) != null) {
+                if (!available(old, CampusRooms.layout(old, bay.id), plan, page, sites, rows)) return false;
+            } else if (previous != null && previous.same(bay)
+                && old.get(bay.level).y == next.get(bay.level).y
+                && old.get(bay.level).height == next.get(bay.level).height) continue;
+            if (!available(next, bay, plan, page, sites, rows)) return false;
+        }
+        return true;
+    }
+
+    private static boolean available(CampusFloors floors, CampusRooms.Bay bay, CampusPlan plan, Survey page,
+        SiteReservations sites, int[] rows) {
+        for (int slot = 0; slot < bay.size(); slot++) {
+            if (excluded(bay.part(floors, slot, false), plan, page, sites, rows)) return false;
+            Part lane = bay.part(floors, slot, true);
+            if (lane != null && excluded(lane, plan, page, sites, rows)) return false;
+        }
+        return true;
+    }
+
     boolean canEdit(CampusFloors next) {
-        return next != null && allowedPost(floors, next, plan, page, sites, protectedRows);
+        return next != null && allowedPost(floors, next, plan, page, sites, protectedRows)
+            && (floors.rooms == next.rooms || allowedRooms(floors, next, plan, page, sites, protectedRows));
     }
 
     CampusLayout(CampusPlan plan, CampusFloors floors, Survey page, SiteReservations sites) {
@@ -215,7 +263,9 @@ final class CampusLayout {
             int y = floors.get(order[i]).y;
             if (y <= 253 && (i + 1 == order.length || floors.get(order[i + 1]).y > y + 2)) continue;
             for (Part lower : parts) {
-                if (lower.y != y || !(lower.room() || lower.kind == Kind.WAY || lower.kind == Kind.WALK)) continue;
+                if (lower.y != y || !(lower.room() || lower.kind == Kind.WAY
+                    || lower.kind == Kind.WALK
+                    || lower.kind == Kind.ACCESS)) continue;
                 lower.low = y > 253;
                 if (!lower.low) for (Part upper : parts) {
                     if (upper.y > y + 2) break;
@@ -300,7 +350,6 @@ final class CampusLayout {
         add(Kind.WAY, 0, x, z + mid, 48, width, 1);
         add(Kind.WAY, 0, x + mid, z, width, mid, 1);
         add(Kind.WAY, 0, x + mid, z + mid + width, width, 48 - mid - width, 1);
-        boolean alternate = (floors.wings & CampusFloors.bit(district)) != 0;
         int main = floors.get(0).y;
         for (int q = 0; q < 4; q++) {
             int a = x + ((q & 1) == 0 ? 2 : 28), b = z + (q < 2 ? 2 : 28), n = 1 + 2 * q;
@@ -317,29 +366,17 @@ final class CampusLayout {
                 add(Kind.GARDEN, n, a, b, 18, 18, 2);
                 continue;
             }
-            // Stepped east frontage and smaller upper labs leave open terraces.
-            int inset = high ? district == 5 ? 4 : 2 : 0;
-            a += inset;
-            b += inset;
-            int span = 18 - 2 * inset;
-            int height = Math.max(1, floor.height - ((q + district) % 3));
-            Kind role = floor.y < main ? Kind.UTILITY : high || district == 2 ? Kind.LAB : Kind.SHOP;
-            if ((q + district) % 3 == (alternate ? 1 : 0)) {
-                add(role == Kind.SHOP ? Kind.HALL : role, n, a, b, span, span, floor.height);
-            } else {
-                int half = span / 2 - 1;
-                boolean parallel = ((q + district) % 2 == 0) ^ alternate;
-                for (int i = 0; i < 2; i++) {
-                    int delta = (half + 2) * i;
-                    add(
-                        role,
-                        n + i,
-                        a + (parallel ? delta : 0),
-                        b + (parallel ? 0 : delta),
-                        parallel ? half : span,
-                        parallel ? span : half,
-                        height);
+            CampusRooms.Bay bay = CampusRooms.layout(floors, level * 36 + district * 4 + q);
+            for (int slot = 0; slot < bay.size(); slot++) {
+                Part room = bay.part(floors, slot, false);
+                Part approach = bay.part(floors, slot, true);
+                if (approach != null && (excluded(approach, plan, page, sites, protectedRows)
+                    || excluded(room, plan, page, sites, protectedRows))) {
+                    skipped += 2;
+                    continue;
                 }
+                add(room);
+                if (approach != null) add(approach);
             }
         }
     }

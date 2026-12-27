@@ -168,7 +168,8 @@ final class CampusFloorView {
             if (candidate() == null) center(
                 !PlatformBook.valid(
                     name.getText()
-                        .trim()) ? label("invalid") : label("overlapFloor"),
+                        .trim()) ? label("invalid")
+                            : levels().rooms.pinned(index) ? I18n.format("gtie.model.floorPin") : label("overlapFloor"),
                 117,
                 Scada.WARN);
             else center("Y " + base + " … " + (base + height - 1), 117, Scada.ACTION);

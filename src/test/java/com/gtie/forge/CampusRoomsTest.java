@@ -1,0 +1,256 @@
+package com.gtie.forge;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Arrays;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.PacketBuffer;
+
+import org.junit.Test;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusLayout.Kind;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusRooms.Action;
+import com.gtie.forge.CampusRooms.Bay;
+import com.gtie.forge.CampusRooms.Change;
+import com.gtie.forge.CampusRooms.Room;
+import com.gtie.forge.Survey.Cell;
+
+import io.netty.buffer.Unpooled;
+
+public final class CampusRoomsTest {
+
+    private static final CampusPlan PLAN = CampusPlan.start(new Pos(0, 48, 80, 48));
+    private static final CampusFloors LEVELS = CampusFloors.EMPTY.edit(0, "Works", 80, 5)
+        .edit(1, "Deck", 85, 5)
+        .swap(0);
+
+    private static Survey local(int x, int z, Cell cell) {
+        Pos pos = new Pos(0, PLAN.west + x, 80, PLAN.north + z);
+        return Survey.capture(pos, pos, p -> cell);
+    }
+
+    private static CampusFloors change(CampusFloors levels, int slot, Action action) {
+        Change change = CampusRooms.layout(levels, 0)
+            .edit(slot, action);
+        assertNull(change.error);
+        CampusFloors next = levels.patch(0, change.bay);
+        assertNotNull(next);
+        return next;
+    }
+
+    @Test
+    public void editAtZeroAndPreserveLockedApproachAcrossAnotherPageAndRegeneration() {
+        assertEquals(-16, PLAN.west);
+        Survey page = local(63, 66, Cell.ACTIVE);
+        CampusPlan legacy = PLAN.attach(page, "Works", LEVELS);
+        CampusFloors pinned = change(LEVELS, 0, Action.PIN);
+        Bay initial = pinned.rooms.find(0);
+        Part lane = initial.part(pinned, 0, true);
+        assertEquals(Kind.ACCESS, lane.kind);
+        assertEquals(2, lane.depth);
+        assertEquals(23, lane.x + lane.width);
+        assertEquals("pinned", initial.edit(0, Action.TURN).error);
+        assertEquals("pinned", initial.edit(1, Action.RESET).error);
+        assertNull(pinned.edit(0, "Works", 79, 5));
+        assertNotNull(pinned.edit(0, "Foundry", 80, 5));
+        CampusFloors crowded = change(change(pinned, 1, Action.NORTH), 1, Action.NORTH);
+        assertEquals(
+            "overlap",
+            crowded.rooms.find(0)
+                .edit(1, Action.NORTH).error);
+        CampusFloors moved = pinned;
+        for (int i = 0; i < 10; i++) moved = change(moved, 1, Action.NARROW);
+        moved = change(moved, 1, Action.TURN);
+        moved = change(moved, 1, Action.MIRROR);
+        moved = change(moved, 1, Action.COPY);
+        Part before = moved.rooms.find(0)
+            .part(moved, 2, false);
+        assertEquals(-6, PLAN.west + before.x);
+        assertTrue(before.x + before.width > 16);
+        moved = change(moved, 2, Action.EAST);
+        assertEquals(
+            5,
+            moved.rooms.find(0)
+                .room(2).pose);
+        assertTrue(CampusLayout.allowed(legacy, page, SiteReservations.EMPTY, moved));
+        NBTTagCompound owner = new NBTTagCompound();
+        assertTrue(PLAN.store(owner, legacy));
+        CampusPlan saved = legacy.attach(page, "Works", moved);
+        assertTrue(legacy.store(owner, saved));
+        assertFalse(legacy.store(owner, legacy.attach(page, "Works", pinned)));
+        CampusPlan loaded = CampusPlan.read((NBTTagCompound) owner.copy(), null);
+        assertArrayEquals(moved.encode(), loaded.floors.encode());
+        Survey other = local(50, 65, Cell.AIR);
+        CampusFloors refreshed = loaded.floors.swap(0);
+        assertTrue(CampusLayout.allowed(loaded, other, SiteReservations.EMPTY, refreshed));
+        assertTrue(loaded.store(owner, loaded.attach(other, "Works", refreshed)));
+        CampusPlan after = CampusPlan.read(owner, null);
+        assertTrue(
+            moved.rooms.find(0)
+                .same(after.floors.rooms.find(0)));
+        assertTrue(
+            initial.room(0)
+                .same(
+                    after.floors.rooms.find(0)
+                        .room(0)));
+        CampusLayout actual = new CampusLayout(after, after.floors, other, SiteReservations.EMPTY);
+        int pieces = 0;
+        for (Part p : actual.parts) if (p.bay != null && p.bay.id == 0) {
+            if (p.kind == Kind.ACCESS) assertEquals(lane.x, p.x);
+            if (p.slot == 2) assertEquals(-5, PLAN.west + p.x);
+            pieces++;
+        }
+        assertEquals(4, pieces);
+        CampusFloors removed = change(after.floors, 2, Action.REMOVE);
+        assertEquals(
+            2,
+            removed.rooms.find(0)
+                .size());
+        assertTrue(change(change(removed, 0, Action.PIN), 0, Action.RESET).rooms.empty());
+    }
+
+    @Test
+    public void protectedCellsAndReservationsBlockRoomOrDoorChanges() {
+        Survey page = local(63, 66, Cell.ACTIVE);
+        CampusPlan legacy = PLAN.attach(page, "Works", LEVELS);
+        CampusFloors changed = change(LEVELS, 0, Action.PIN);
+        for (Cell cell : new Cell[] { Cell.CABLE, Cell.ACTIVE, Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED }) {
+            Survey blocked = local(22, 2, cell);
+            assertFalse(CampusLayout.allowed(legacy, blocked, SiteReservations.EMPTY, changed));
+            assertFalse(new CampusLayout(legacy, LEVELS, blocked, SiteReservations.EMPTY).canEdit(changed));
+            CampusLayout suppressed = new CampusLayout(legacy, changed, blocked, SiteReservations.EMPTY);
+            for (Part p : suppressed.parts) if (p.bay != null && p.bay.id == 0) assertEquals(1, p.slot);
+        }
+        Survey sitePage = Survey.capture(
+            new Pos(0, PLAN.west + 22, 80, PLAN.north + 2),
+            new Pos(0, PLAN.west + 29, 80, PLAN.north + 9),
+            p -> Cell.AIR);
+        SiteReservations locked = SiteReservations.EMPTY.with(PlatformDraft.local(sitePage, 0, 0, 0, 8, 8), false);
+        assertFalse(CampusLayout.allowed(legacy, page, locked, changed));
+        CampusPlan fixed = legacy.attach(page, "Works", changed);
+        assertFalse(CampusLayout.allowed(fixed, page, locked, LEVELS));
+        assertTrue(CampusLayout.allowed(fixed, page, locked, changed));
+        CampusFloors shifted = LEVELS.edit(0, "Works", 79, 5);
+        assertFalse(CampusLayout.allowed(fixed, page, SiteReservations.EMPTY, shifted));
+    }
+
+    @Test
+    public void collisionWithApproachIsDifferentFromWallAndCopyCapacity() {
+        Room left = new Room(0, 0, 6, 6, 0, 1);
+        Room right = new Room(12, 2, 6, 6, 0, 0);
+        Bay bay = new Bay(0, true, left, right);
+        assertTrue(bay.valid(LEVELS));
+        assertEquals("path", bay.edit(1, Action.NORTH).error);
+        assertEquals("edge", bay.edit(1, Action.EAST).bay.edit(1, Action.EAST).bay.edit(1, Action.EAST).error);
+        assertEquals("original", bay.edit(1, Action.REMOVE).error);
+        Bay four = bay.edit(1, Action.COPY).bay.edit(1, Action.COPY).bay;
+        assertTrue(four.valid(LEVELS));
+        assertEquals("full", four.edit(1, Action.COPY).error);
+        assertFalse(new Bay(0, true, left, new Room(12, 1, 6, 6, 0, 0)).valid(LEVELS));
+        assertFalse(new Bay(0, true, left, new Room(0, 1, 6, 6, 0, 0)).valid(LEVELS));
+    }
+
+    @Test
+    public void allAutomaticRoomsProduceLegalIsolatedEdits() {
+        CampusFloors floors = CampusModelView.proposal(80, new String[] { "A", "B", "C", "D", "E" });
+        for (int variant = 0; variant < 2; variant++) {
+            CampusLayout layout = new CampusLayout(PLAN, floors, local(65, 65, Cell.AIR), SiteReservations.EMPTY);
+            for (Part room : layout.parts) if (room.bay != null) {
+                Bay bay = room.bay;
+                assertTrue(bay.valid(floors));
+                Change pinned = bay.edit(room.slot, Action.PIN);
+                if (pinned.error != null) {
+                    assertEquals("path", pinned.error);
+                    continue;
+                }
+                assertTrue(pinned.bay.valid(floors));
+                Part lane = pinned.bay.part(floors, room.slot, true);
+                assertTrue(lane.width == 2 || lane.depth == 2);
+                for (Part p : layout.parts)
+                    if (p.level == room.level) assertFalse(lane.meets(p.x, p.z, p.width, p.depth));
+            }
+            for (int d = 0; d < 9; d++) if (d != 4) floors = floors.swap(d);
+        }
+    }
+
+    @Test
+    public void designChoicesRemainLocalAndCopiesCanDiverge() {
+        CampusFloors next = LEVELS;
+        for (int i = 0; i < 10; i++) next = change(next, 1, Action.NARROW);
+        for (Action a : new Action[] { Action.WALL, Action.LIGHT, Action.LIGHT, Action.GLASS, Action.PLANTS,
+            Action.TURN, Action.MIRROR, Action.COPY }) next = change(next, 1, a);
+        Bay bay = next.rooms.find(0);
+        assertEquals(0, bay.room(0).finish);
+        assertEquals(57, bay.room(1).finish);
+        assertEquals(57, bay.room(2).finish);
+        assertEquals(5, bay.room(2).pose);
+        next = change(change(next, 2, Action.WALL), 2, Action.PIN).swap(0);
+        Bay restored = CampusFloors.decode(next.encode()).rooms.find(0);
+        assertEquals(57, restored.room(1).finish);
+        assertEquals(58, restored.room(2).finish);
+        assertTrue(
+            restored.room(2)
+                .pinned());
+        assertEquals("pinned", restored.edit(2, Action.GLASS).error);
+        for (int style = 0; style < 64; style++) {
+            Room decorated = bay.room(0)
+                .decorate(style);
+            assertEquals(
+                style,
+                decorated.wall() + 4 * decorated.light()
+                    + (decorated.glass() ? 16 : 0)
+                    + (decorated.planted() ? 32 : 0));
+        }
+    }
+
+    @Test
+    public void boundedCanonicalExtensionAndMalformedRooms() {
+        CampusFloors max = CampusFloors.EMPTY;
+        for (int i = 0; i < 8; i++) max = max.edit(i, "ABCDEFGHIJK" + i, i * 32, 32);
+        max = max.swap(0)
+            .place(23, 23);
+        assertEquals(220, max.encode().length);
+        Room[] rooms = { new Room(0, 0, 5, 5, 0, 0), new Room(10, 0, 5, 5, 1, 0), new Room(0, 10, 5, 5, 2, 0),
+            new Room(10, 10, 5, 5, 7, 0) };
+        for (int i = 0; i < 24; i++) {
+            int id = i / 4 * 36 + i % 4;
+            max = max.patch(id, new Bay(id, true, rooms));
+        }
+        assertEquals(CampusFloors.MAX_BYTES, max.encode().length);
+        assertNull(max.patch(6, new Bay(6, true, rooms)));
+        assertArrayEquals(
+            max.encode(),
+            CampusFloors.decode(max.encode())
+                .encode());
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeLong(42);
+            PlatformBook.writeName(buf, "ABCDEFGHIJKL");
+            max.write(buf);
+            assertEquals(998, buf.readableBytes());
+            assertEquals(24, CampusSync.decode(2, buf).floors.rooms.size());
+            buf.readerIndex(0);
+            buf.writeByte(0);
+            assertNull(CampusSync.decode(2, buf));
+        } finally {
+            buf.release();
+        }
+        byte[] encoded = max.encode();
+        for (int i = 0; i < encoded.length; i++) assertNull(CampusFloors.decode(Arrays.copyOf(encoded, i)));
+        // Count, first bay ID, room count, position, span, pose, door, duplicate second ID.
+        for (int[] at : new int[][] { { 4, 0 }, { 4, 25 }, { 5, 2 }, { 6, 16 }, { 7, 0 }, { 7, 5 }, { 8, 20 },
+            { 10, 3 }, { 12, 8 }, { 13, 255 }, { 14, 64 }, { 37, 0 } }) {
+            byte[] corrupt = encoded.clone();
+            corrupt[at[0]] = (byte) at[1];
+            assertNull(Arrays.toString(at), CampusFloors.decode(corrupt));
+        }
+    }
+}

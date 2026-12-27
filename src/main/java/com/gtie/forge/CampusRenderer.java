@@ -52,12 +52,14 @@ final class CampusRenderer {
                 ay = Math.abs(b.ay);
                 bx = b.by > 0 ? b.bx : -b.bx;
                 by = Math.abs(b.by);
-                if (b.part.kind == Kind.POST) {
-                    pose = b.part.number == 1 ? camera.layout.floors.post : camera.layout.floors.copy;
+                if (b.part.room()) {
+                    pose = b.part.bay != null ? b.part.roomData().pose
+                        : b.part.number == 1 ? camera.layout.floors.post : camera.layout.floors.copy;
                     sx = b.ay > 0 ? 1 : -1;
                     sz = b.by > 0 ? 1 : -1;
                 }
-                if (camera.focus) inside(b);
+                if (camera.focus && camera.facade && b.part.bay != null && b.part.room()) facade(b);
+                else if (camera.focus) inside(b);
                 else draw(b, camera, hover == b.part);
             }
             mesh.draw();
@@ -103,8 +105,25 @@ final class CampusRenderer {
         block(rgb, u * sx, v * sz, du, dv, base, top);
     }
 
+    private static final int[] WALL = { 0, 0xc96a49, 0xc6e3df, 0x596675 };
+    private static final int[] LAMP = { 0, 0xffb03f, 0x4cf7fa, 0xb7ec65 };
+
+    private static int light(Box b) {
+        if (b.part.bay != null && b.part.roomData()
+            .light() != 0)
+            return LAMP[b.part.roomData()
+                .light()];
+        return b.part.district == 3 ? GOLD : b.part.district == 5 ? 0x95d87a : BEAM;
+    }
+
     private static int color(Box b) {
+        if (b.part.bay != null && b.part.roomData()
+            .wall() != 0)
+            return WALL[b.part.roomData()
+                .wall()];
         switch (b.part.kind) {
+            case ACCESS:
+                return 0x7fe3bf;
             case WALK:
                 return WINDOW;
             case WAY:
@@ -147,6 +166,11 @@ final class CampusRenderer {
             block(rgb, 0, 0, 1, 1, 0, 1);
             return;
         }
+        if (kind == Kind.ACCESS) {
+            block(rgb, 0, 0, 1, 1, 0, 1);
+            block(FRAME, 0, 0, b.part.width == 2 ? .4 : 1, b.part.width == 2 ? 1 : .4, 1, 1);
+            return;
+        }
         if (kind == Kind.WAY || kind == Kind.WALK) {
             block(rgb, 0, 0, 1, 1, 0, 1);
             if (!dim) block(
@@ -175,12 +199,14 @@ final class CampusRenderer {
         }
         block(rgb, 0, 0, 1, 1, 0, 1);
         if (h > 3 && b.part.room()) {
-            face(0x356374, x + ax, y + ay - h * .58, bx * .9, by * .9, 0, h * .14);
-            face(WINDOW, x + bx, y + by - h * .58, ax * .9, ay * .9, 0, h * .14);
+            double band = b.part.bay != null && b.part.roomData()
+                .glass() ? .30 : .14;
+            face(0x356374, x + ax, y + ay - h * .58, bx * .9, by * .9, 0, h * band);
+            face(WINDOW, x + bx, y + by - h * .58, ax * .9, ay * .9, 0, h * band);
         }
         if (b.part.room() && camera.mode != CampusCamera.Mode.CUT) {
             block(shade(rgb, 181), 0, 0, .83, .83, 1, 1);
-            int light = b.part.district == 3 ? GOLD : b.part.district == 5 ? 0x95d87a : BEAM;
+            int light = light(b);
             block(light, 0, 0, .67, .13, 1, 1);
             if (camera.scale() > 1.4) {
                 block(light, 0, -.55, .67, .09, 1, 1);
@@ -190,11 +216,61 @@ final class CampusRenderer {
             block(0x1d3d4a, 0, 0, .78, .78, 1, 1);
             block(rgb, -.56, 0, .1, .57, 1, 1);
         }
-        if (kind == Kind.POST) {
+        if (b.part.bay != null && b.part.roomData()
+            .pinned()) {
+            block(0x56ffbe, 0, 0, .98, .98, 1, 1);
+            block(FRAME, 0, 0, .81, .81, 1, 1);
+        }
+        if (kind == Kind.POST || b.part.bay != null && (pose != 0 || selected)) {
             fitting(GOLD, -.46, .14, .14, .66, 1, 1);
             fitting(GOLD, -.14, .66, .32, .14, 1, 1);
         }
         if (selected || hover) block(hover ? 0xffffff : 0xffe083, 0, 0, .27, .27, 1, 1);
+    }
+
+    private void panel(boolean alongX, int color, double center, double offset, double width, double depth, double lo,
+        double hi) {
+        if (alongX) block(color, center, offset, width, depth, lo, hi);
+        else block(color, offset, center, depth, width, lo, hi);
+    }
+
+    // Only the two visible faces of the selected room need individual mullions and lights.
+    private void facade(Box b) {
+        int wall = color(b), lamp = light(b);
+        boolean glass = b.part.roomData()
+            .glass();
+        block(FRAME, 0, 0, 1, 1, 0, .12);
+        block(wall, 0, 0, .98, .98, .12, .90);
+        for (int side = 0; side < 2; side++) {
+            boolean alongX = side == 0;
+            int panels = (alongX ? b.part.width : b.part.depth) / 4 * 2 + 1;
+            double radius = .93 / panels;
+            for (int i = 0; i < panels; i++) {
+                double c = radius * (2 * i + 1 - panels);
+                double sill = glass ? .16 : .40;
+                panel(alongX, 0x234559, c, .982, radius * .92, .012, sill - .04, .82);
+                panel(alongX, WINDOW, c, .997, radius * .78, .008, sill, .77);
+                panel(alongX, 0xc4f3fc, c, 1.008, radius * .78, .006, .67, .72);
+                panel(alongX, BEAM, c - radius, 1.0, .016, .026, .10, .9);
+            }
+            panel(alongX, BEAM, .93, 1, .016, .026, .1, .9);
+            panel(alongX, lamp, 0, 1, .94, .018, .85, .89);
+            if (b.part.roomData()
+                .planted()) {
+                for (int sign = -1; sign <= 1; sign += 2) {
+                    panel(alongX, FRAME, sign * .59, 1.04, .24, .062, 0, .14);
+                    panel(alongX, 0x7ab852, sign * .59, 1.04, .23, .055, .14, .24);
+                }
+            }
+        }
+        block(FRAME, 0, 0, 1.02, 1.02, .9, .97);
+        block(wall, 0, 0, .95, .95, .97, 1);
+        block(0x355060, 0, 0, .79, .78, 1, 1);
+        for (int row = -1; row <= 1; row++) {
+            block(BEAM, 0, row * .48, .66, .17, 1, 1.08);
+            block(WINDOW, 0, row * .48, .62, .135, 1.08, 1.1);
+            for (int i = -1; i <= 1; i++) block(FRAME, i * .32, row * .48, .015, .135, 1.1, 1.1);
+        }
     }
 
     private void inside(Box b) {
@@ -209,15 +285,18 @@ final class CampusRenderer {
             block(rgb, 0, 0, .95, .95, .08, .25);
             return;
         }
-        // Cut away the camera-facing walls. The proposal is decorative, not a counted bill.
+        int lamp = light(b);
+        double sill = b.part.bay != null && b.part.roomData()
+            .glass() ? .16 : .4;
+        // Cut away the camera-facing walls. Fittings are decorative and excluded from bills.
         block(rgb, 0, -.96, 1, .04, .08, 1);
         block(rgb, -.96, 0, .04, 1, .08, 1);
         for (int i = 0; i < 4; i++) {
             double c = -.7 + .47 * i;
-            block(WINDOW, c, -.90, .19, .02, .4, .79);
-            block(WINDOW, -.9, c, .02, .19, .4, .79);
-            block(BEAM, c, -.87, .17, .025, .87, .92);
-            block(BEAM, -.87, c, .025, .17, .87, .92);
+            block(WINDOW, c, -.90, .19, .02, sill, .79);
+            block(WINDOW, -.9, c, .02, .19, sill, .79);
+            block(lamp, c, -.87, .17, .025, .87, .92);
+            block(lamp, -.87, c, .025, .17, .87, .92);
         }
         if (b.part.kind == Kind.POST) {
             fitting(GOLD, -.60, 0, .04, .86, .08, .08);
@@ -233,21 +312,32 @@ final class CampusRenderer {
             return;
         }
         for (int s : new int[] { -1, 1 }) {
-            block(GOLD, s * .29, 0, .017, .89, .08, .08);
-            block(GOLD, 0, s * .29, .89, .017, .08, .08);
+            fitting(GOLD, s * .29, 0, .017, .89, .08, .08);
+            fitting(GOLD, 0, s * .29, .89, .017, .08, .08);
         }
         for (int i = 0; i < 3; i++) {
             double c = -.61 + .56 * i;
-            block(rgb, -.6, c, .19, .19, .08, .32);
-            block(BEAM, -.6, c, .22, .21, .32, .38);
-            block(FRAME, -.62, c, .13, .12, .38, .54);
-            block(WINDOW, -.48, c, .015, .085, .41, .5);
+            fitting(rgb, -.6, c, .19, .19, .08, .32);
+            fitting(lamp, -.6, c, .22, .21, .32, .38);
+            if (b.part.kind == Kind.LAB) {
+                fitting(WINDOW, -.6, c, .135, .13, .38, .67);
+                fitting(BEAM, -.6, c, .15, .15, .67, .72);
+                continue;
+            }
+            if (b.part.kind == Kind.UTILITY) {
+                for (int pipe = 0; pipe < 3; pipe++)
+                    fitting(pipe == 1 ? GOLD : FRAME, -.73 + pipe * .13, c, .045, .19, .38, .56);
+                continue;
+            }
+            fitting(FRAME, -.62, c, .13, .12, .38, .54);
+            fitting(WINDOW, -.48, c, .015, .085, .41, .5);
         }
-        block(rgb, .6, -.58, .27, .23, .08, .48);
-        block(BEAM, .6, -.58, .29, .26, .48, .54);
-        if (b.part.district == 5 || b.part.district == 6) {
-            block(FRAME, .62, .57, .17, .22, .08, .3);
-            block(0x87ce69, .62, .57, .2, .24, .3, .56);
+        fitting(rgb, .6, -.58, .27, .23, .08, .48);
+        fitting(lamp, .6, -.58, .29, .26, .48, .54);
+        if (b.part.bay != null ? b.part.roomData()
+            .planted() : b.part.district == 5 || b.part.district == 6) {
+            fitting(FRAME, .62, .57, .17, .22, .08, .3);
+            fitting(0x87ce69, .62, .57, .2, .24, .3, .56);
         }
     }
 }

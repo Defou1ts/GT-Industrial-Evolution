@@ -27,7 +27,7 @@ final class CampusCamera {
     Mode mode = Mode.STACK;
     Part selected;
     CampusLayout.Review review;
-    boolean focus;
+    boolean focus, facade;
     double panX, panY;
     private double cos, sin, unit;
 
@@ -144,6 +144,7 @@ final class CampusCamera {
     }
 
     void reset() {
+        facade = false;
         turn = zoom = 0;
         panX = panY = 0;
         focus = false;

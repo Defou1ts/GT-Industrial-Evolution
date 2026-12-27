@@ -9,8 +9,9 @@ import io.netty.buffer.Unpooled;
 /** Named design intervals. A level does not assert headroom, support or survey coverage. */
 final class CampusFloors {
 
-    static final int LIMIT = 8, MAX_HEIGHT = 32, MAX_BYTES = 4 + LIMIT * (3 + 2 * PlatformBook.LIMIT);
-    static final CampusFloors EMPTY = new CampusFloors(new Floor[0], 0, 0, -1);
+    static final int LIMIT = 8, MAX_HEIGHT = 32,
+        MAX_BYTES = 4 + CampusRooms.MAX_BYTES + LIMIT * (3 + 2 * PlatformBook.LIMIT);
+    static final CampusFloors EMPTY = new CampusFloors(new Floor[0], 0, 0, -1, CampusRooms.EMPTY);
 
     static final class Floor {
 
@@ -35,8 +36,10 @@ final class CampusFloors {
 
     // Ground-floor control room. Each pose has three positions, four rotations and a mirrored desk.
     final int post, copy;
+    final CampusRooms rooms;
 
-    private CampusFloors(Floor[] floors, int wings, int post, int copy) {
+    private CampusFloors(Floor[] floors, int wings, int post, int copy, CampusRooms rooms) {
+        this.rooms = rooms;
         this.post = post;
         this.copy = copy;
         this.wings = wings;
@@ -45,7 +48,13 @@ final class CampusFloors {
 
     CampusFloors place(int pose, int twin) {
         if (size() == 0 || pose < 0 || pose >= 24 || twin < -1 || twin >= 24) return null;
-        return new CampusFloors(floors, wings, pose, twin);
+        return new CampusFloors(floors, wings, pose, twin, rooms);
+    }
+
+    CampusFloors patch(int id, CampusRooms.Bay bay) {
+        if (bay != null && (bay.id != id || !bay.valid(this))) return null;
+        CampusRooms next = rooms.replace(id, bay);
+        return next == null ? null : new CampusFloors(floors, wings, post, copy, next);
     }
 
     boolean samePost(CampusFloors other) {
@@ -59,7 +68,7 @@ final class CampusFloors {
 
     CampusFloors swap(int district) {
         if (size() == 0 || bit(district) == 0) return null;
-        return new CampusFloors(floors, wings ^ bit(district), post, copy);
+        return new CampusFloors(floors, wings ^ bit(district), post, copy, rooms);
     }
 
     int size() {
@@ -92,18 +101,21 @@ final class CampusFloors {
         }
         Floor[] next = Arrays.copyOf(floors, Math.max(slot + 1, size()));
         next[slot] = new Floor(name, y, height);
-        return new CampusFloors(next, wings, post, copy);
+        if (rooms.pinned(slot) && (floors[slot].y != y || floors[slot].height != height)) return null;
+        CampusFloors edited = new CampusFloors(next, wings, post, copy, rooms);
+        return rooms.valid(edited) ? edited : null;
     }
 
     void write(PacketBuffer out) {
         // Old projects retain the original wire and NBT form until a layout edit.
         boolean office = !samePost(EMPTY);
-        out.writeByte(size() | (wings == 0 ? 0 : 128) | (office ? 64 : 0));
+        out.writeByte(size() | (wings == 0 ? 0 : 128) | (office ? 64 : 0) | (rooms.empty() ? 0 : 32));
         if (wings != 0) out.writeByte(wings);
         if (office) {
             out.writeByte(post);
             out.writeByte(copy + 1);
         }
+        if (!rooms.empty()) rooms.write(out);
         for (Floor f : floors) {
             out.writeByte(f.y);
             out.writeByte(f.height);
@@ -113,7 +125,7 @@ final class CampusFloors {
 
     static CampusFloors read(PacketBuffer in) {
         if (!in.isReadable()) return null;
-        int flags = in.readUnsignedByte(), n = flags & 63;
+        int flags = in.readUnsignedByte(), n = flags & 31;
         if (n > LIMIT || n == 0 && flags != 0) return null;
         int mask = 0, pose = 0, twin = -1;
         if ((flags & 128) != 0) {
@@ -127,6 +139,8 @@ final class CampusFloors {
             twin = in.readUnsignedByte() - 1;
             if (pose >= 24 || twin >= 24 || pose == 0 && twin == -1) return null;
         }
+        CampusRooms rooms = (flags & 32) == 0 ? CampusRooms.EMPTY : CampusRooms.read(in);
+        if (rooms == null) return null;
         CampusFloors result = EMPTY;
         for (int i = 0; i < n; i++) {
             if (in.readableBytes() < 3) return null;
@@ -134,7 +148,8 @@ final class CampusFloors {
             result = result.edit(i, PlatformBook.readName(in), y, height);
             if (result == null) return null;
         }
-        return new CampusFloors(result.floors, mask, pose, twin);
+        CampusFloors value = new CampusFloors(result.floors, mask, pose, twin, rooms);
+        return rooms.valid(value) ? value : null;
     }
 
     byte[] encode() {
