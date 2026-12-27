@@ -7,6 +7,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
+
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
 
@@ -133,6 +135,68 @@ public final class CampusPlanTest {
     }
 
     @Test
+    public void stackedNamedFloorsTravelWithTheSurveyAndRejectStaleOrPartialEdits() {
+        CampusFloors one = CampusFloors.EMPTY.edit(0, "Цех", 80, 12);
+        assertNull(one.edit(1, "Цех", 92, 5));
+        assertNull(one.edit(1, "Пост", 91, 8));
+        assertNull(one.edit(1, "Пост", 255, 2));
+        assertNull(one.edit(1, "Пост", 0, 33));
+        assertNull(one.edit(1, " Пост", 92, 8));
+        assertNull(one.edit(2, "Пост", 92, 8));
+        CampusFloors both = one.edit(1, "Пост", 92, 8)
+            .edit(0, "MV", 79, 13);
+        assertEquals(-1, both.at(78));
+        assertEquals(0, both.at(91));
+        assertEquals(1, both.at(92));
+        assertEquals(1, both.at(99));
+        assertEquals(-1, both.at(100));
+        assertEquals("Цех", one.get(0).name);
+        Survey page = Survey.capture(FIRST, FIRST, p -> Cell.AIR);
+        CampusPlan initial = CampusPlan.start(FIRST);
+        CampusPlan legacy = initial.attach(page, "Base");
+        NBTTagCompound owner = new NBTTagCompound();
+        assertTrue(initial.store(owner, legacy));
+        CampusPlan saved = legacy.attach(page, "Base", both);
+        assertTrue(legacy.store(owner, saved));
+        CampusPlan restored = CampusPlan.read((NBTTagCompound) owner.copy(), null);
+        assertEquals("MV", restored.floors.get(0).name);
+        assertEquals("Пост", restored.floors.get(1).name);
+        assertNull(restored.attach(page, "Base", one));
+        assertFalse(legacy.store(owner, saved));
+        assertEquals(0, restored.slice(page, 92).total);
+        assertEquals(0, restored.slice(page, 92).saved);
+        CampusFloors full = CampusFloors.EMPTY;
+        for (int i = 0; i < 8; i++) full = full.edit(i, "ABCDEFGHIJK" + i, 32 * i, 32);
+        assertEquals(7, full.at(255));
+        assertNull(full.edit(8, "Overflow", 0, 1));
+        byte[] bytes = full.encode();
+        assertEquals(217, bytes.length);
+        for (int n = 0; n < bytes.length; n++) assertNull(CampusFloors.decode(Arrays.copyOf(bytes, n)));
+        assertNull(CampusFloors.decode(Arrays.copyOf(bytes, 218)));
+        bytes[28] = 0;
+        assertNull(CampusFloors.decode(bytes));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            buf.writeLong(77);
+            PlatformBook.writeName(buf, "ABCDEFGHIJKL");
+            full.write(buf);
+            assertEquals(250, buf.readableBytes());
+            assertEquals(7, CampusSync.decode(2, buf).floors.at(255));
+            buf.clear();
+            CampusSync.write(buf, saved, 77);
+            assertEquals(77, buf.readLong());
+            assertArrayEquals(both.encode(), CampusSync.read(buf).floors.encode());
+        } finally {
+            buf.release();
+        }
+        owner.getCompoundTag("PlayerPersisted")
+            .getCompoundTag(CampusPlan.KEY)
+            .setByteArray("floors", bytes);
+        assertNull(CampusPlan.read(owner, initial));
+        assertFalse(restored.store(owner, restored.attach(page, "Base")));
+    }
+
+    @Test
     public void cappedSparseIndexAndStrictMessages() {
         CampusPlan plan = CampusPlan.start(FIRST);
         for (int base = 0; base < 128; base += 16) {
@@ -145,7 +209,7 @@ public final class CampusPlanTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         try {
             CampusSync.write(buf, plan, 9);
-            assertEquals(9269, buf.readableBytes());
+            assertEquals(9270, buf.readableBytes());
             assertEquals(9, buf.readLong());
             assertArrayEquals(
                 plan.encode(),
@@ -154,6 +218,7 @@ public final class CampusPlanTest {
             buf.clear();
             buf.writeLong(9);
             PlatformBook.writeName(buf, "A");
+            CampusFloors.EMPTY.write(buf);
             assertNotNull(CampusSync.decode(2, buf));
             buf.readerIndex(0);
             buf.writeInt(5);

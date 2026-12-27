@@ -13,7 +13,7 @@ import com.gtie.forge.Survey.Cell;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** The client may name a project, never choose the anchor, bounds, observations or owner. */
+/** The client may name a project and define storeys, never choose the anchor, bounds, observations or owner. */
 final class CampusSync extends SyncHandler<CampusSync> {
 
     private static final int OPEN = 1, ATTACH = 2, READY = 3, SAVED = 4, REFUSED = 5, FULL = 6;
@@ -23,6 +23,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
     private boolean served;
     private Check check;
     private String title;
+    private CampusFloors levels;
     private volatile CampusPlan plan;
     private volatile int state;
 
@@ -31,7 +32,10 @@ final class CampusSync extends SyncHandler<CampusSync> {
         final long ticket;
         final String name;
 
-        Request(long ticket, String name) {
+        final CampusFloors floors;
+
+        Request(long ticket, String name, CampusFloors floors) {
+            this.floors = floors;
             this.ticket = ticket;
             this.name = name;
         }
@@ -43,11 +47,13 @@ final class CampusSync extends SyncHandler<CampusSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
-        if (id == OPEN && !in.isReadable()) return new Request(0, null);
-        if (id != ATTACH || in.readableBytes() < 11 || in.readableBytes() > 9 + 2 * PlatformBook.LIMIT) return null;
+        if (id == OPEN && !in.isReadable()) return new Request(0, null, null);
+        if (id != ATTACH || in.readableBytes() < 12
+            || in.readableBytes() > 9 + 2 * PlatformBook.LIMIT + CampusFloors.MAX_BYTES) return null;
         long token = in.readLong();
         String name = PlatformBook.readName(in);
-        return in.isReadable() || !PlatformBook.valid(name) ? null : new Request(token, name);
+        CampusFloors floors = CampusFloors.read(in);
+        return in.isReadable() || floors == null || !PlatformBook.valid(name) ? null : new Request(token, name, floors);
     }
 
     @Override
@@ -127,12 +133,14 @@ final class CampusSync extends SyncHandler<CampusSync> {
             }
             if (!served || plan == null
                 || request.ticket != ticket
+                || request.floors.size() < plan.floors.size()
                 || !plan.contains(display.page)
                 || plan.revision != 0 && !plan.name.equals(request.name)) {
                 finish(REFUSED);
                 return;
             }
             title = request.name;
+            levels = request.floors;
             check = new Check(display.page);
         }
         if (!SurveyUI.INSTANCE.takeCheck()) return;
@@ -140,7 +148,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
         if (!check.advance(pos -> Survey.sample(player, pos))) return;
         if (check.stale) finish(REFUSED);
         else {
-            CampusPlan updated = plan.attach(display.page, title);
+            CampusPlan updated = plan.attach(display.page, title, levels);
             if (updated == null) finish(FULL);
             else finish(plan.store(player.getEntityData(), updated) ? SAVED : REFUSED);
         }
@@ -156,16 +164,18 @@ final class CampusSync extends SyncHandler<CampusSync> {
     static void write(PacketBuffer out, CampusPlan value, long ticket) {
         out.writeLong(ticket);
         PlatformBook.writeName(out, value.name);
+        value.floors.write(out);
         for (int n : value.encode()) out.writeInt(n);
     }
 
     static CampusPlan read(PacketBuffer in) {
         String name = PlatformBook.readName(in);
+        CampusFloors floors = CampusFloors.read(in);
         int size = in.readableBytes();
         if (name == null || size % 4 != 0 || size > 4 * CampusPlan.MAX_INTS) return null;
         int[] words = new int[size / 4];
         for (int i = 0; i < words.length; i++) words[i] = in.readInt();
-        return CampusPlan.decode(words, name);
+        return CampusPlan.decode(words, name, floors);
     }
 
     @Override
@@ -186,18 +196,23 @@ final class CampusSync extends SyncHandler<CampusSync> {
         syncToServer(OPEN, out -> {});
     }
 
-    boolean attach(String name) {
+    boolean attach(String name, CampusFloors floors) {
         if (!isValid() || state != READY || !plan.contains(display.page) || !PlatformBook.valid(name)) return false;
         state = ATTACH;
         syncToServer(ATTACH, out -> {
             out.writeLong(ticket);
             PlatformBook.writeName(out, name);
+            floors.write(out);
         });
         return true;
     }
 
     CampusPlan plan() {
         return state == REFUSED ? null : plan;
+    }
+
+    boolean checking() {
+        return state == ATTACH;
     }
 
     boolean ready() {

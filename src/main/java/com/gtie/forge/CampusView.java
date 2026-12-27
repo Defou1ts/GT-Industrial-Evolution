@@ -28,6 +28,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         Scada.WARN };
     private final Survey page;
     private final CampusSync sync;
+    private final CampusFloorView floors;
     private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
         .setPattern(java.util.regex.Pattern.compile("[\\p{L}\\p{Nd} _-]*"))
         .value(new StringValue(label("default")));
@@ -39,6 +40,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     CampusView(Survey page, CampusSync sync) {
         this.page = page;
         this.sync = sync;
+        this.floors = new CampusFloorView(sync, elevation -> level(elevation - y));
     }
 
     private static String label(String key) {
@@ -68,7 +70,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         CampusPlan plan = sync.plan();
         if (plan == null) return label("title");
         String world = Minecraft.getMinecraft().theWorld.provider.getDimensionName();
-        return label("title") + "   " + Scada.fit(world, 68) + "  [" + plan.dimension + "]";
+        CampusFloors.Floor floor = floors.levels()
+            .get(
+                floors.levels()
+                    .at(y));
+        String dim = " [" + plan.dimension + "]";
+        String prefix = (floor == null ? label("title") : floor.name) + "  " + world;
+        return Scada.fit(prefix, 129 - Scada.width(dim)) + dim;
     }
 
     private String project() {
@@ -76,11 +84,31 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         return plan == null ? "" : plan.revision == 0 ? name.getText() : plan.name;
     }
 
+    private boolean map() {
+        return open && !floors.open();
+    }
+
+    private String saveLabel() {
+        if (!sync.ready()) return label(sync.status());
+        if (!PlatformBook.valid(project())) return label("invalid");
+        return label(floors.changed() ? "savePlan" : sync.status());
+    }
+
     void attach(ModularPanel panel) {
         panel.child(
-            TerminalView.label(IKey.dynamic(this::title), 7, 6, 199, Scada.TEXT)
+            TerminalView.label(IKey.dynamic(this::title), 7, 6, 129, Scada.TEXT)
                 .setEnabledIf(w -> open));
+        panel.child(
+            Scada.button(() -> label(floors.open() ? "map" : "floors"), () -> true, () -> false, () -> floors.show(y))
+                .pos(139, 2)
+                .size(65, 16)
+                .setEnabledIf(
+                    w -> open && sync.plan() != null
+                        && !sync.checking()
+                        && (sync.ready() || floors.levels()
+                            .size() > 0)));
         panel.child(Scada.button(() -> label("back"), () -> true, () -> false, () -> {
+            if (floors.open()) floors.show(y);
             open = false;
             return true;
         })
@@ -96,28 +124,29 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         })
             .pos(187, 131)
             .size(114, 18)
-            .setEnabledIf(w -> open && sync.plan() != null));
+            .setEnabledIf(w -> map() && sync.plan() != null));
         for (int dy : new int[] { -1, 1 }) {
             panel.child(
                 Scada.button(() -> dy < 0 ? "-" : "+", () -> y + dy >= 0 && y + dy <= 255, () -> false, () -> level(dy))
                     .pos(dy < 0 ? 187 : 275, 152)
                     .size(26, 18)
-                    .setEnabledIf(w -> open && sync.plan() != null));
+                    .setEnabledIf(w -> map() && sync.plan() != null));
         }
         panel.child(
             name.pos(187, 173)
                 .size(114, 18)
-                .setEnabledIf(w -> open && sync.ready() && sync.plan().revision == 0));
+                .setEnabledIf(w -> map() && sync.ready() && sync.plan().revision == 0));
         panel.child(
             Scada
                 .button(
-                    () -> label(sync.ready() && !PlatformBook.valid(project()) ? "invalid" : sync.status()),
+                    this::saveLabel,
                     () -> sync.ready() && PlatformBook.valid(project()),
                     () -> true,
-                    () -> sync.attach(project()))
+                    () -> sync.attach(project(), floors.levels()))
                 .pos(187, 194)
                 .size(114, 18)
-                .setEnabledIf(w -> open && sync.plan() != null));
+                .setEnabledIf(w -> map() && sync.plan() != null));
+        floors.attach(panel);
     }
 
     static int hit(int x, int z, boolean zoom) {
@@ -136,7 +165,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
 
     @Override
     public Result onMousePressed(int button) {
-        if (button != 0 || sync.plan() == null || zoom) return Result.IGNORE;
+        if (!map() || button != 0 || sync.plan() == null || zoom) return Result.IGNORE;
         int cell = hovered();
         if (cell < 0) return Result.IGNORE;
         selected = cell;
@@ -236,6 +265,10 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         CampusPlan plan = sync.plan();
         if (plan == null) {
             center(label(sync.status()), 154, 90, Scada.WARN);
+            return;
+        }
+        if (floors.open()) {
+            floors.draw();
             return;
         }
         refresh(plan);

@@ -21,21 +21,23 @@ final class CampusPlan {
 
     final int dimension, west, north, revision;
     final String name;
+    final CampusFloors floors;
     // One key per nonempty sector and height. Never allocate the intervening volume.
     private final Map<Integer, BitSet> bands = new TreeMap<>();
 
-    private CampusPlan(int dimension, int west, int north, int revision, String name) {
+    private CampusPlan(int dimension, int west, int north, int revision, String name, CampusFloors floors) {
         this.dimension = dimension;
         this.west = west;
         this.north = north;
         this.revision = revision;
         this.name = name;
+        this.floors = floors;
     }
 
     static CampusPlan start(Pos first) {
         if (first == null || first.y < 0 || first.y > 255 || !inside(first.x) || !inside(first.z)) return null;
         int x = (first.x & ~15) - 64, z = (first.z & ~15) - 64;
-        return valid(x) && valid(z) ? new CampusPlan(first.dimension, x, z, 0, "") : null;
+        return valid(x) && valid(z) ? new CampusPlan(first.dimension, x, z, 0, "", CampusFloors.EMPTY) : null;
     }
 
     private static boolean inside(int x) {
@@ -79,10 +81,16 @@ final class CampusPlan {
 
     // Only the checked page supersedes its footprint. Missing or private cells remove any older credit.
     CampusPlan attach(Survey page, String title) {
-        if (!contains(page) || !PlatformBook.valid(title)
+        return attach(page, title, floors);
+    }
+
+    CampusPlan attach(Survey page, String title, CampusFloors levels) {
+        if (levels == null || levels.size() < floors.size()
+            || !contains(page)
+            || !PlatformBook.valid(title)
             || revision == Integer.MAX_VALUE
             || revision != 0 && !name.equals(title)) return null;
-        CampusPlan next = new CampusPlan(dimension, west, north, revision + 1, title);
+        CampusPlan next = new CampusPlan(dimension, west, north, revision + 1, title, levels);
         for (Map.Entry<Integer, BitSet> e : bands.entrySet()) next.bands.put(
             e.getKey(),
             (BitSet) e.getValue()
@@ -187,14 +195,20 @@ final class CampusPlan {
     }
 
     static CampusPlan decode(int[] data, String name) {
-        if (data.length < HEADER || data.length > MAX_INTS
+        return decode(data, name, CampusFloors.EMPTY);
+    }
+
+    static CampusPlan decode(int[] data, String name, CampusFloors floors) {
+        if (floors == null || data.length < HEADER
+            || data.length > MAX_INTS
             || (data.length - HEADER) % STRIDE != 0
             || data[0] != VERSION
             || !valid(data[2])
             || !valid(data[3])
             || data[4] < 0) return null;
-        if (data[4] == 0 ? data.length != HEADER || !"".equals(name) : !PlatformBook.valid(name)) return null;
-        CampusPlan plan = new CampusPlan(data[1], data[2], data[3], data[4], name);
+        if (data[4] == 0 ? data.length != HEADER || floors.size() != 0 || !"".equals(name) : !PlatformBook.valid(name))
+            return null;
+        CampusPlan plan = new CampusPlan(data[1], data[2], data[3], data[4], name, floors);
         int last = -1;
         for (int offset = HEADER; offset < data.length; offset += STRIDE) {
             int key = data[offset];
@@ -217,7 +231,10 @@ final class CampusPlan {
         if (!owner.hasKey(KEY)) return initial;
         NBTTagCompound record = owner.getCompoundTag(KEY);
         if (!record.hasKey("coverage", 11) || !record.hasKey("name", 8)) return null;
-        CampusPlan saved = decode(record.getIntArray("coverage"), record.getString("name"));
+        if (record.hasKey("floors") && !record.hasKey("floors", 7)) return null;
+        CampusFloors levels = record.hasKey("floors") ? CampusFloors.decode(record.getByteArray("floors"))
+            : CampusFloors.EMPTY;
+        CampusPlan saved = decode(record.getIntArray("coverage"), record.getString("name"), levels);
         return saved != null && saved.revision > 0 ? saved : null;
     }
 
@@ -225,7 +242,9 @@ final class CampusPlan {
         CampusPlan actual = read(data, revision == 0 ? this : null);
         if (actual == null || !actual.name.equals(name)
             || !Arrays.equals(actual.encode(), encode())
+            || !Arrays.equals(actual.floors.encode(), floors.encode())
             || next == null
+            || next.floors.size() < floors.size()
             || next.dimension != dimension
             || next.west != west
             || next.north != north
@@ -235,6 +254,7 @@ final class CampusPlan {
         NBTTagCompound record = new NBTTagCompound();
         record.setIntArray("coverage", next.encode());
         record.setString("name", next.name);
+        if (next.floors.size() > 0) record.setByteArray("floors", next.floors.encode());
         owner.setTag(KEY, record);
         data.setTag(EntityPlayer.PERSISTED_NBT_TAG, owner);
         return true;
