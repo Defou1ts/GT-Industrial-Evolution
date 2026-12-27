@@ -24,6 +24,8 @@ final class CampusAvenue {
     int z = SOUTH, section, selected;
     boolean closeUp;
     CampusStair stairs;
+    CampusCamera interior;
+    int unverified, entryLength;
 
     CampusAvenue(CampusLayout layout) {
         this.layout = layout;
@@ -83,6 +85,53 @@ final class CampusAvenue {
         Room r = part.roomData();
         if (!r.pinned() || !r.alongX()) return -1;
         return part.bay.north + r.access;
+    }
+
+    static int insideX(Part room) {
+        return wall(room) - (room.bay.id == 30 ? 1 : 0);
+    }
+
+    static int doorWidth(Part room) {
+        return Math.abs(insideX(room) - 72) + 1;
+    }
+
+    // Cross both door rows from the centerline to the first cell inside the room.
+    private Part threshold(Part room) {
+        return space(Math.min(insideX(room), 72), door(room) - 1, doorWidth(room), 2, 2);
+    }
+
+    private boolean clear(Part room) {
+        if (room.height < 3 || room.low || door(room) < 0) return false;
+        Part access = threshold(room);
+        return !layout.protectedArea(access) && layout.review(access).solid == 0;
+    }
+
+    CampusRooms.Change pin() {
+        Part p = current();
+        if (p.roomData()
+            .pinned()) return layout.editRoom(p, CampusRooms.Action.PIN);
+        return p.bay
+            .edit(p.slot, CampusRooms.Action.PIN, bay -> !p.low && clear(bay.part(layout.floors, p.slot, false)));
+    }
+
+    boolean enter() {
+        Part p = current();
+        if (p == null || door(p) < 0) return false;
+        int target = door(p) - 1;
+        move(target);
+        if (z != target || !clear(p)) return false;
+        Part lane = threshold(p);
+        unverified = 0;
+        entryLength = SOUTH - target + 1 + lane.width;
+        for (int i = 0; i <= SOUTH - target; i++) if (unseen[i]) unverified++;
+        for (int x = lane.x; x < lane.x + lane.width; x++)
+            if (layout.review(space(x, target, 1, 2, 2)).missing > 0) unverified++;
+        interior = new CampusCamera(layout, floor, p.centerZ() / 16 * 9 + p.centerX() / 16);
+        interior.select(p);
+        interior.focus = true;
+        interior.turn = p.bay.id == 30 ? 1 : 3;
+        interior.project();
+        return true;
     }
 
     boolean available(Part p, int panel) {
@@ -149,6 +198,7 @@ final class CampusAvenue {
 
     boolean move(int target) {
         stairs = null;
+        interior = null;
         z = Math.max(limit(), Math.min(target, SOUTH));
         closeUp = false;
         return true;

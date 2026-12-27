@@ -214,6 +214,50 @@ public final class CampusAvenueTest {
     }
 
     @Test
+    public void bothEntrancesConnectAndDoNotBypassADisplacedDoorOrAClosedStreet() {
+        Survey empty = at(20, 80, 40, Cell.AIR);
+        CampusAvenue road = avenue(empty, LEVELS);
+        assertFalse(road.enter());
+        Bay west = road.pin().bay;
+        assertEquals(9, west.room(0).access);
+        assertTrue(road.choose(31));
+        Bay east = road.pin().bay;
+        assertEquals(9, east.room(0).access);
+        CampusFloors saved = LEVELS.patch(30, west)
+            .patch(31, east);
+        CampusAvenue both = avenue(empty, saved);
+        for (int id : new int[] { 30, 31 }) {
+            assertTrue(both.choose(id));
+            assertTrue(both.enter());
+            assertEquals(132, both.z);
+            assertEquals(id, both.interior.selected.bay.id);
+            assertEquals(1, both.interior.visible.size());
+            assertEquals(id == 30 ? 18 : 17, both.entryLength);
+            assertEquals(both.entryLength, both.unverified);
+            both.move(143);
+            assertNull(both.interior);
+        }
+        Survey page = Survey.capture(
+            pos(67, 81, 132),
+            pos(76, 82, 143),
+            p -> p.x == PLAN.west + 69 && p.z == PLAN.north + 132 ? Cell.BLOCK : Cell.AIR);
+        CampusAvenue blocked = avenue(page, saved);
+        assertFalse(blocked.enter());
+        assertNull(blocked.interior);
+        assertTrue(blocked.choose(31));
+        assertTrue(blocked.enter());
+        assertEquals(0, blocked.unverified);
+        CampusAvenue adjusted = avenue(page, LEVELS);
+        Bay shifted = adjusted.pin().bay;
+        assertEquals(10, shifted.room(0).access);
+        assertTrue(avenue(page, LEVELS.patch(30, shifted)).enter());
+        CampusAvenue cut = avenue(at(72, 81, 141, Cell.BLOCK), saved);
+        assertFalse(cut.enter());
+        assertEquals(142, cut.z);
+        assertEquals("path", avenue(empty, CampusFloors.EMPTY.edit(0, "Low", 80, 2)).pin().error);
+    }
+
+    @Test
     public void noHiddenWallEditsAndNoLargerPacket() {
         Survey page = at(11, 80, 12, Cell.AIR);
         CampusAvenue road = avenue(page, LEVELS);

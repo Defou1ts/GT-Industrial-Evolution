@@ -421,6 +421,8 @@ public final class ControllerRegistrationTest {
             "gtie.model.step",
             "gtie.model.noUpper",
             "gtie.model.rise",
+            "gtie.model.streetPin",
+            "gtie.model.enter",
             "gtie.model.street",
             "gtie.model.west",
             "gtie.model.east",

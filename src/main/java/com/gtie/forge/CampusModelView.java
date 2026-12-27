@@ -488,10 +488,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return avenue.move(row);
     }
 
-    private boolean streetEdit(Action action) {
+    private boolean streetEdit(Change result) {
         Part p = avenue.current();
         if (p == null || !sync.ready()) return false;
-        Change result = action == null ? p.bay.window(p.slot, avenue.section) : camera.layout.editRoom(p, action);
         if (result.error != null) warning = result.error;
         else {
             CampusFloors next = camera.layout.floors.patch(p.bay.id, result.bay);
@@ -503,7 +502,15 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     private void streetButton(ModularPanel panel, int x, int y, int width, Supplier<String> title,
         BooleanSupplier enabled, BooleanSupplier action) {
-        button(panel, x, y, width, title, enabled, action, () -> avenue != null && avenue.stairs == null);
+        button(
+            panel,
+            x,
+            y,
+            width,
+            title,
+            enabled,
+            action,
+            () -> avenue != null && avenue.stairs == null && avenue.interior == null);
     }
 
     private void stairButton(ModularPanel panel, int x, int y, int width, Supplier<String> title,
@@ -546,8 +553,8 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         CampusStair s = avenue.stairs;
         CampusFloors levels = camera.layout.floors;
         center(Scada.fit(levels.get(0).name, 93), 4, Scada.TEXT);
-        center(s.upper < 0 ? "—" : Scada.fit("> " + levels.get(s.upper).name, 93), 19, Scada.ACTION);
-        center("Y " + s.main + (s.upper < 0 ? "" : " > " + (s.main + s.rise)), 80, Scada.TEXT);
+        center(s.upper < 0 ? "—" : Scada.fit("> " + levels.get(s.upper).name, 93), 78, Scada.ACTION);
+        center("Y " + s.main + (s.upper < 0 ? "" : " > " + (s.main + s.rise)), 91, Scada.TEXT);
         if (s.path.isEmpty()) {
             Scada.text(label(s.upper < 0 ? "noUpper" : "rise"), 5, 70, Scada.WARN);
             return;
@@ -560,13 +567,13 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             Scada.TEXT);
         center(
             blocked ? label("obstacle") + " " + (s.obstacle + 1) : label("step") + " " + (s.index + 1),
-            95,
+            105,
             blocked ? Scada.BLOCKED : Scada.ACTION);
         Part at = s.path.get(blocked && s.index >= s.end() ? s.obstacle : s.index).part;
         int color = blocked && s.index >= s.end() ? Scada.BLOCKED : Scada.TEXT;
-        center("X " + (camera.layout.plan.west + at.x), 111, color);
-        center("Y " + at.y, 125, color);
-        center("Z " + (camera.layout.plan.north + at.z), 139, color);
+        center("X " + (camera.layout.plan.west + at.x), 119, color);
+        center("Y " + at.y, 133, color);
+        center("Z " + (camera.layout.plan.north + at.z), 147, color);
         for (int i = 0; i < s.path.size(); i++) {
             int x = 6 + 184 * i / s.path.size(), next = 6 + 184 * (i + 1) / s.path.size();
             int rgb = i == s.obstacle ? Scada.BLOCKED : s.path.get(i).unknown ? Scada.WARN : Scada.ACTION;
@@ -580,7 +587,49 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             s.unknown > 0 ? Scada.WARN : Scada.TEXT);
     }
 
+    private boolean door() {
+        return avenue != null && avenue.stairs == null
+            && avenue.interior == null
+            && avenue.current() != null
+            && CampusAvenue.door(avenue.current()) >= 0;
+    }
+
+    private void entryControls(ModularPanel panel) {
+        button(panel, 6, 174, 55, () -> label("enter"), () -> true, () -> {
+            warning = avenue.enter() || avenue.stop >= CampusAvenue.door(avenue.current()) - 1 ? null : "path";
+            return true;
+        }, this::door);
+        BooleanSupplier inside = () -> avenue != null && avenue.interior != null;
+        button(panel, 87, 2, 49, () -> label("street"), () -> true, () -> visit(avenue.z), inside);
+        for (int delta : new int[] { -1, 1 })
+            button(panel, delta < 0 ? 6 : 106, 193, 96, () -> delta < 0 ? "< 90°" : "90° >", () -> true, () -> {
+                avenue.interior.turn = Math.floorMod(avenue.interior.turn + delta, 4);
+                avenue.interior.project();
+                return true;
+            }, inside);
+        button(panel, 206, 134, 96, () -> label(avenue.interior.facade ? "insideView" : "facade"), () -> true, () -> {
+            avenue.interior.facade = !avenue.interior.facade;
+            return true;
+        }, inside);
+    }
+
+    private void entryDetails() {
+        Part p = avenue.current();
+        center(Scada.fit(label(p.bay.id == 30 ? "west" : "east") + " " + p.number, 93), 5, Scada.TEXT);
+        center(label("access") + " 2 × " + CampusAvenue.doorWidth(p), 21, Scada.ACTION);
+        center("X " + (camera.layout.plan.west + CampusAvenue.insideX(p)), 40, Scada.TEXT);
+        center("Y " + p.y, 56, Scada.TEXT);
+        center("Z " + (camera.layout.plan.north + CampusAvenue.door(p)), 72, Scada.TEXT);
+        center(label("preview"), 95, Scada.WARN);
+        Scada.text(
+            label("access") + "   " + label("unseen") + " " + avenue.unverified + "/" + avenue.entryLength,
+            2,
+            160,
+            avenue.unverified > 0 ? Scada.WARN : Scada.TEXT);
+    }
+
     private void streetControls(ModularPanel panel) {
+        entryControls(panel);
         stairControls(panel);
         control(panel, 6, 174, 53, () -> label("street"), () -> true, () -> {
             avenue = new CampusAvenue(camera.layout);
@@ -615,7 +664,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                         .glass(avenue.section) ? "glazed" : "windows")
                     + " >",
             edit,
-            () -> streetEdit(null));
+            () -> streetEdit(avenue.current().bay.window(avenue.current().slot, avenue.section)));
         streetButton(
             panel,
             206,
@@ -628,7 +677,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                         .wall())
                     + " >",
             edit,
-            () -> streetEdit(Action.WALL));
+            () -> streetEdit(camera.layout.editRoom(avenue.current(), Action.WALL)));
         streetButton(
             panel,
             206,
@@ -641,7 +690,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                         .light())
                     + " >",
             edit,
-            () -> streetEdit(Action.LIGHT));
+            () -> streetEdit(camera.layout.editRoom(avenue.current(), Action.LIGHT)));
         streetButton(
             panel,
             206,
@@ -654,7 +703,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                         .planted() ? "plants" : "plain")
                     + " >",
             edit,
-            () -> streetEdit(Action.PLANTS));
+            () -> streetEdit(camera.layout.editRoom(avenue.current(), Action.PLANTS)));
         streetButton(
             panel,
             206,
@@ -664,9 +713,9 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 : label(
                     avenue.current()
                         .roomData()
-                        .pinned() ? "unpin" : "pin"),
+                        .pinned() ? "unpin" : "streetPin"),
             edit,
-            () -> streetEdit(Action.PIN));
+            () -> streetEdit(avenue.pin()));
         streetButton(panel, 206, 152, 96, () -> label(avenue.closeUp ? "street" : "elevation"), present, () -> {
             warning = null;
             avenue.closeUp = !avenue.closeUp;
@@ -700,6 +749,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             : avenue.closeUp ? label("concept") + "   " + p.depth + " × " + p.height
                 : avenue.stop != -1 ? label("obstacle") + " Z " + (camera.layout.plan.north + avenue.stop)
                     : !avenue.arch ? label("noArch") : label("approach");
+        hint = Scada.fit(hint, avenue.closeUp ? 188 : 183 - Scada.width("Z " + (camera.layout.plan.north + avenue.z)));
         GuiDraw.drawRect(1, 1, Scada.width(hint) + 6, 11, Scada.CANVAS);
         Scada.text(hint, 4, 3, warning != null || !avenue.closeUp && avenue.stop != -1 ? Scada.BLOCKED : Scada.TEXT);
         if (!avenue.closeUp) {
@@ -711,9 +761,19 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             GuiDraw.drawRect(8 + 3 * (CampusAvenue.SOUTH - avenue.z), 146, 3, 7, Scada.TEXT);
         }
         String report = avenue.closeUp
-            ? label("preview") + "   " + CampusPlan.label(p.centerX() / 16 + 9 * (p.centerZ() / 16))
-            : "Z " + (camera.layout.plan.north + avenue.z) + "   " + label("unseen") + " " + avenue.missing + "/60";
-        Scada.text(Scada.fit(report, 131), 2, 160, avenue.closeUp || avenue.missing > 0 ? Scada.WARN : Scada.TEXT);
+            ? (door() ? "" : label("preview") + "   ") + CampusPlan.label(p.centerX() / 16 + 9 * (p.centerZ() / 16))
+            : (door() ? "?" : label("unseen")) + " " + avenue.missing + "/60";
+        if (!avenue.closeUp) {
+            String position = "Z " + (camera.layout.plan.north + avenue.z);
+            int start = 192 - Scada.width(position);
+            GuiDraw.drawRect(start - 3, 1, 196 - start + 2, 11, Scada.CANVAS);
+            Scada.text(position, start, 3, Scada.TEXT);
+        }
+        Scada.text(
+            Scada.fit(report, door() ? 72 : 131),
+            door() ? 61 : 2,
+            160,
+            avenue.closeUp || avenue.missing > 0 ? Scada.WARN : Scada.TEXT);
     }
 
     void attach(ModularPanel panel) {
@@ -919,6 +979,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (!open()) return;
         GuiDraw.drawRect(0, 0, 196, 154, 0xff0f2830);
         GuiDraw.drawRect(200, 0, 96, 130, Scada.SURFACE);
+        if (avenue != null && avenue.interior != null) {
+            renderer.render(avenue.interior, getArea().x, getArea().y, null, null);
+            entryDetails();
+            return;
+        }
         renderer.render(
             camera,
             getArea().x,

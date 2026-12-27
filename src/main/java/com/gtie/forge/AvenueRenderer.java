@@ -87,6 +87,10 @@ final class AvenueRenderer {
         rect(0x49606a, 0, HORIZON, 196, 154);
         ground(street);
         flat(EDGE, 60, 84, 84, 60, -.3);
+        for (int i = 62; i < 84; i += 3) {
+            flat(0x24414f, 60, 84, i + .24, i, -.28);
+            flat(0x375865, i, i + .17, 84, 60, -.28);
+        }
         for (Part p : street.features) if (p.kind == Kind.POST || p.kind == Kind.CORE && p.z < 60) core(p);
         for (Part p : street.features) if (p.kind == Kind.WALK && p.z < 84) gallery(p, p.y - street.floor);
         for (Part p : street.features) if (p.kind == Kind.WALK && p.z == 84) gallery(p, p.y - street.floor);

@@ -81,7 +81,8 @@ final class CampusRenderer {
             project(route, step.part, unit);
             int color = i == route.obstacle ? 0xff7357 : step.landing ? WINDOW : i <= route.index ? BEAM : 0x829fae;
             if (route.obstacle >= 0 && i > route.obstacle) color = FRAME;
-            block(color, 0, 0, .98, .98, -.44, 0);
+            boolean riser = i > 0 && step.part.y > route.path.get(i - 1).part.y;
+            block(color, 0, 0, 1, 1, riser ? -1.35 : -.44, 0);
             if (step.part.width == 1) {
                 block(FRAME, 0, -.96, .98, .045, 0, .9);
                 block(WINDOW, 0, -.96, .98, .06, .9, 1);
