@@ -68,6 +68,29 @@ public final class CampusFlightTest {
     }
 
     @Test
+    public void everyManualPlacementHasAnExistingNeighbourEvenOnTheReturnLanding() {
+        int[][] faces = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+        for (boolean east : new boolean[] { false, true }) for (int rise = 4; rise <= 8; rise++) {
+            Map<Pos, Cell> placed = new HashMap<>();
+            CampusFlight f = flight(east, rise, Finish.COBBLE, placed);
+            Bill b = review(f);
+            assertEquals(Issue.CLEAR, b.issue);
+            for (Point point : b.missing) {
+                Pos p = point.pos;
+                boolean supported = false;
+                for (int[] face : faces) {
+                    Pos q = new Pos(0, p.x + face[0], p.y + face[1], p.z + face[2]);
+                    if (placed.containsKey(q) || CampusDeck.support(Survey.type(f.snapshot(q)))) supported = true;
+                    // Upright stairs can always be placed on top of a full block.
+                    if (point.stair()) break;
+                }
+                assertTrue(p.x + "/" + p.y + "/" + p.z, supported);
+                placed.put(p, point.target);
+            }
+        }
+    }
+
+    @Test
     public void allRisesUseDisjointDeckHatchAndStairCellsAndSurviveAResurvey() {
         for (boolean east : new boolean[] { false, true }) for (int rise = 4; rise <= 8; rise++) {
             Map<Pos, Cell> changes = new HashMap<>();

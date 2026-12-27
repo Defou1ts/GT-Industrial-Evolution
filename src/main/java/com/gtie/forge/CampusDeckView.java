@@ -317,6 +317,8 @@ final class CampusDeckView {
             if (flight.choice.east) i = 9 - i;
             if (i != 0 && i != 4 || p.pos.z < flight.z + 2 || p.target == Cell.GLASS) continue;
             int j = p.pos.z - flight.z - 2;
+            // The upper exit crosses the lower arrival. Show it only at the end of the unfolded profile.
+            if (i == 4 && j < 2 && p.pos.y == flight.top.y) continue;
             int px = 198 + 6 * (i == 0 ? 15 - j : j);
             int py = 123 - (p.pos.y - flight.bottom.y) * 7;
             int color = p.stair() ? Scada.INCOMING : Scada.MUTED;

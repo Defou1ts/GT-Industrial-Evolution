@@ -156,7 +156,7 @@ final class CampusFlight {
 
     private void approach(int y) {
         for (int i = 59; i <= 60; i++) for (int j = 85; j <= 86; j++) walk(i, y, j, choice.material.cell);
-        for (int i = 60; i >= 55; i--) for (int j = 83; j <= 84; j++) walk(i, y, j, choice.material.cell);
+        for (int i = 60; i >= 55; i--) for (int j = 84; j >= 83; j--) walk(i, y, j, choice.material.cell);
         if (y == bottom.y) {
             for (int i = 57; i <= 58; i++) for (int j = 85; j <= 86; j++)
                 for (int k = y; k <= top.y + 2; k++) guards.add(new Point(pos(i, k, j), Cell.AIR, Issue.HATCH));
@@ -180,7 +180,12 @@ final class CampusFlight {
             if (y == bottom.y + 1) support(u, y - 2, j);
             build(u, y - 1, j, choice.material.cell);
         }
-        for (int u = i; u < i + width; u++) for (int v = j; v < j + depth; v++) walk(u, y, v, part);
+        // Grow each landing from the preceding edge. This gives every next block a face to click.
+        for (int u = 0; u < width; u++) for (int v = 0; v < depth; v++) {
+            int x = j == 91 ? i + width - 1 - u : i + u;
+            int z = j == 85 ? j + depth - 1 - v : j + v;
+            walk(x, y, z, part);
+        }
     }
 
     private void rail(int i, int y, int j) {
