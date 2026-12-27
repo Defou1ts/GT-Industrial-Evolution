@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect rooms](docs/demo-ru.md#правка-мастерской) lets you pin a workshop with a two-block approach, reshape and duplicate its neighbor across a chunk boundary, and keep both when regenerating a wing. Give each copy its own walls, windows, lights and planting. Inspect its interior or switch the doorway to another avenue on the facade. Concept only. Update client and server together. [Checks](docs/qa.md#d06-campus-rooms)
 - [Architect 3D](docs/demo-ru.md#завод-в-3d) generates a multi-level factory around an open atrium. Inspect rooms, spot low headroom, change one wing or move, rotate, mirror and copy the D4/E4 control room. Undo or save the design with the survey. Bills and holograms remain local. Update both sides. [Checks](docs/qa.md#d06-campus-model)
 - [Architect 9×9](docs/demo-ru.md#генплан-99) opens a 144 × 144 sector map from a survey or draft. Inspect world coordinates down to one block, save neighboring survey footprints, name storeys, jump to a floor and return to the same edit. Only the local model supports bills and projection. Update both sides. [Checks](docs/qa.md#d06-campus-surveys).
 - [Architect production forecast](docs/demo-ru.md#прогноз-на-1200-тиков) shows when one or two working MV/HV Benders or Wiremills run out of local resources. Step through events from one authorized snapshot and compare new output, paid EU and stop reasons. Update both sides. [Checks](docs/qa.md#d06-cycle-replay)
