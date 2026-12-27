@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Avenue facades](docs/demo-ru.md#фасад-мастерской) now use a saved room’s door and window sections for a cross-chunk bill and a manual 1:1 guide. Pick a wall finish, inspect installed blocks and proceed one course at a time. Update both sides together. [Checks](docs/qa.md#d06-avenue-facades).
 - [Factory styles](docs/demo-ru.md#стиль-завода) let you compare three 9×9 layouts, inspect the entrance, atrium, workshops and upper greenhouse at eye height, then apply one of five presets with a separate wall and light palette. Keep custom rooms and district choices, undo or save. Update client and server together. [Checks](docs/qa.md#d06-campus-presets).
 - [Wing styles](docs/demo-ru.md#стиль-крыла) let you compare three district plans, inspect them at eye height and save a mix of five layouts around the original atrium. Edited parcels stay in place. Update client and server together. [Checks](docs/qa.md#d06-district-styles).
 - [D6 and F6 stairs](docs/demo-ru.md#лестницы-d6-и-f6) connect two saved storeys around an open hatch. Check both deck joints, count remaining supports, steps and glass, then follow the next oriented stair in a local 1:1 guide. Update client and server together. [Checks](docs/qa.md#d06-stair-connections).
