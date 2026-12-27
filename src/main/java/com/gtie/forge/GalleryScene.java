@@ -131,6 +131,7 @@ final class GalleryScene {
             }
             box(STEEL, 69, 69, 6, 6, 1.6, 1.92);
             box(0x77f8df, 70, 70, 4, 4, 1.92, 2.13);
+            display(walk.layout.floors.base);
         }
         int high = walk.layout.order[walk.layout.order.length - 1];
         int height = walk.layout.floors.get(high).height;
@@ -149,10 +150,77 @@ final class GalleryScene {
         }
     }
 
+    // A second landmark below the skylight, entirely within the checked central void.
+    private void display(CampusStyle style) {
+        switch (style) {
+            case ATRIUM:
+                for (double x : new double[] { 66, 67, 76.5, 77.5 }) {
+                    double height = Math.abs(x - 71.75) < 5 ? 3.2 : 2.6;
+                    box(IVORY, x, 76, .5, .65, 0, height);
+                    box(CYAN, x + .15, 76.65, .2, .08, .3, height - .23);
+                    box(GLASS, x, 69, .5, 7, height - .18, height);
+                }
+                break;
+            case BOULEVARD:
+                for (double x : new double[] { 66, 77 }) {
+                    box(STEEL, x, 76, 1, .7, 0, 3.2);
+                    for (int i = 0; i < 3; i++) box(COPPER, x + .1 + i * .3, 76.7, .19, .2, .2, 2.7);
+                }
+                box(GOLD, 66, 76, 12, .7, 2.65, 3.2);
+                for (int i = 0; i < 12; i++) box(DARK, 66.1 + i, 76.7, .48, .06, 2.7, 2.94);
+                break;
+            case TERRACES:
+                for (double x : new double[] { 66, 75 }) for (int i = 0; i < 3; i++) {
+                    double h = 1.48 - i * .46;
+                    box(IVORY, x, 76 + i, 3, 1, 0, h);
+                    box(LEAF, x + .1, 76.1 + i, 2.8, .84, h, h + .27);
+                    box(LIME, x + .18 + i * .5, 76.2 + i, .64, .55, h + .2, h + .51);
+                    box(0x57bcdf, x + 1.8, 76 + i, .63, 1.03, 0, h + .35);
+                }
+                break;
+            case ORBITAL:
+                // Chamfered observation window with amber docking marks.
+                for (int i = 0; i < 3; i++) {
+                    double x = 65.5 + i * .58, y = 1.85 + i * .49;
+                    for (double frame : new double[] { x, 143.45 - x }) {
+                        box(IVORY, frame, 76, .55, .72, i == 0 ? 0 : y - .54, y + .51);
+                        box(GOLD, frame + .08, 76.72, .39, .08, y + .04, y + .23);
+                    }
+                }
+                box(STEEL, 67, 76, 10, .7, 2.98, 3.34);
+                box(CYAN, 68, 76.7, 8, .12, 3, 3.11);
+                for (int i = 0; i < 5; i++) box(GOLD, 70 + i * .85, 76.74, .56, .08, .36, .54);
+                break;
+            default:
+                break;
+        }
+    }
+
     private void pillar(double x, double z, double bottom) {
         box(IVORY, x, z, .48, .48, bottom, ceiling);
         box(STEEL, x - .06, z - .06, .6, .6, -.2, .48);
-        box(CYAN, x - .04, z - .04, .56, .56, 2.26, 2.51);
+        // Keep the style visible around a working line even when it excludes the entire centrepiece.
+        switch (walk.layout.floors.base) {
+            case ORBITAL:
+                box(DARK, x - .08, z - .08, .64, .64, .54, 2.62);
+                for (int i = 0; i < 4; i++)
+                    box(i == 3 ? GOLD : IVORY, x - .1, z - .1, .68, .68, .62 + i * .55, .75 + i * .55);
+                break;
+            case BOULEVARD:
+                for (int i = 0; i < 2; i++) box(COPPER, x + i * .29, z + .48, .17, .13, .45, 2.4);
+                box(GOLD, x - .07, z - .07, .62, .62, 2.26, 2.51);
+                break;
+            case TERRACES:
+                for (int i = 0; i < 4; i++)
+                    box(i % 2 == 0 ? LEAF : LIME, x - .1, z - .1, .68, .68, 1.64 + i * .24, 1.82 + i * .24);
+                break;
+            case ATRIUM:
+                box(GLASS, x - .06, z - .06, .6, .6, .45, 2.57);
+                box(CYAN, x + .18, z + .54, .12, .07, .54, 2.46);
+                break;
+            default:
+                box(CYAN, x - .04, z - .04, .56, .56, 2.26, 2.51);
+        }
         box(GLASS, x - .11, z - .11, .7, .7, ceiling - .74, ceiling - .44);
     }
 

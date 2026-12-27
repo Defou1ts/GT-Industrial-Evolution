@@ -326,15 +326,41 @@ public final class DistrictTest {
             site.turn();
             assertEquals(1, site.camera.turn);
             int[] pixels = new int[GalleryRenderer.W * GalleryRenderer.H];
-            for (int stop = 1; stop <= 3; stop++) {
+            assertTrue(site.available(CampusPreview.GREENHOUSE));
+            assertEquals(D.get(1).y, site.elevation(CampusPreview.GREENHOUSE));
+            for (int stop = site.next(0); stop != 0; stop = site.next(stop)) {
+                if (stop == CampusPreview.POOLS) continue;
                 site.eye(stop)
-                    .paint(pixels, stop == 1 ? 72.5 : 24.5, stop == 1 ? 85.5 : 35.5, CampusWalk.NORTH);
+                    .paint(pixels, site.eyeX(stop), site.eyeZ(stop), site.direction(stop, 0));
                 if (stop == 1) assertTrue(style.toString(), hall.add(Arrays.hashCode(pixels)));
             }
         }
         assertTrue(view.close());
         assertSame(mixed, camera.layout.floors);
         assertEquals(1, camera.level);
+    }
+
+    @Test
+    public void inspectionStopsFollowRoomsAndSkipMissingOrProtectedInteriors() {
+        CampusFloors single = CampusFloors.EMPTY.edit(0, "Shop", 70, 5);
+        CampusPreview shop = new CampusPreview(layout(single), single);
+        assertEquals(CampusPreview.FOUNDRY, shop.next(CampusPreview.POOLS));
+        assertEquals(0, shop.next(CampusPreview.FOUNDRY));
+        assertFalse(shop.available(CampusPreview.GREENHOUSE));
+        assertEquals(CampusWalk.SOUTH, shop.direction(CampusPreview.FOUNDRY, 0));
+        assertEquals(70, shop.elevation(CampusPreview.FOUNDRY));
+        CampusFloors stacked = single.edit(1, "Roof", 88, 4)
+            .edit(2, "Walk", 78, 5);
+        CampusPreview green = new CampusPreview(layout(stacked), stacked);
+        assertEquals(CampusPreview.GREENHOUSE, green.next(CampusPreview.FOUNDRY));
+        assertEquals(78, green.elevation(CampusPreview.GREENHOUSE));
+        assertEquals(0, green.next(CampusPreview.GREENHOUSE));
+        Pos wall = new Pos(0, PLAN.west + 32, 70, PLAN.north + 81);
+        Survey privateShop = Survey.capture(wall, wall, pos -> Cell.PRIVATE);
+        CampusLayout protectedLayout = new CampusLayout(PLAN, stacked, privateShop, SiteReservations.EMPTY);
+        CampusPreview secure = new CampusPreview(protectedLayout, stacked);
+        assertFalse(secure.available(CampusPreview.FOUNDRY));
+        assertEquals(CampusPreview.GREENHOUSE, secure.next(CampusPreview.POOLS));
     }
 
     @Test

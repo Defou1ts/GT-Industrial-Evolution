@@ -246,7 +246,7 @@ final class DistrictView {
             () -> preview.height >= 3,
             false,
             () -> {
-                stop = (stop + 1) % STOPS.length;
+                stop = campus() ? overview().next(stop) : (stop + 1) % STOPS.length;
                 if (campus()) heading = 0;
                 eyes = true;
                 return true;
@@ -257,7 +257,7 @@ final class DistrictView {
             193,
             43,
             () -> "90° >",
-            () -> campus() ? !eyes || stop != 0 : preview.height >= 3,
+            () -> campus() ? !eyes || stop != 0 && stop != CampusPreview.POOLS : preview.height >= 3,
             false,
             () -> {
                 if (campus() && !eyes) {
@@ -335,8 +335,14 @@ final class DistrictView {
 
     void draw(CampusRenderer renderer, int x, int y) {
         if (comparing) chart();
-        else if (campus()) overview().draw(renderer, x, y, eyes ? stop : -1, heading);
-        else if (eyes) {
+        else if (campus()) {
+            CampusPreview current = overview();
+            if (!current.available(stop)) {
+                stop = 0;
+                heading = 0;
+            }
+            current.draw(renderer, x, y, eyes ? stop : -1, heading);
+        } else if (eyes) {
             if (view == null) view = new GalleryRenderer(preview);
             view.render(24.5, STOPS[stop], heading);
         } else diagram();
@@ -345,10 +351,16 @@ final class DistrictView {
         if (!campus() && follows()) {
             Scada.text(Scada.fit(I18n.format("gtie.model.district" + d), 92), 202, 4, Scada.TEXT);
         }
-        Scada.text(label("rooms") + "  " + original.count + " > " + preview.count, 202, 119, Scada.TEXT);
-        Scada.text(label("area") + "  " + original.area + " > " + preview.area, 202, 133, Scada.INCOMING);
+        if (campus() && eyes && !comparing && stop == CampusPreview.GREENHOUSE) {
+            Scada.text(label("view6"), 202, 119, Scada.TEXT);
+            CampusFloors levels = preview.layout.floors;
+            Scada.text(Scada.fit(levels.get(levels.at(site.elevation(stop))).name, 92), 202, 133, Scada.INCOMING);
+        } else {
+            Scada.text(label("rooms") + "  " + original.count + " > " + preview.count, 202, 119, Scada.TEXT);
+            Scada.text(label("area") + "  " + original.area + " > " + preview.area, 202, 133, Scada.INCOMING);
+        }
         Scada.text(
-            "Y " + preview.layout.floors.get(preview.level).y
+            "Y " + (campus() && eyes && !comparing ? site.elevation(stop) : preview.layout.floors.get(preview.level).y)
                 + "   "
                 + label(preview.height < 3 ? "low" : "sketch")
                 + (campus() ? "   " + label("linked") + " " + (8 - Integer.bitCount(fixed)) + "/8" : ""),
