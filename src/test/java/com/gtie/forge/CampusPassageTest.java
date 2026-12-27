@@ -1,0 +1,235 @@
+package com.gtie.forge;
+
+import static net.minecraftforge.common.util.ForgeDirection.SOUTH;
+import static net.minecraftforge.common.util.ForgeDirection.WEST;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import net.minecraft.network.PacketBuffer;
+
+import org.junit.Test;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusPassage.Result;
+import com.gtie.forge.CampusPassage.State;
+import com.gtie.forge.CampusPassageSync.Request;
+import com.gtie.forge.CampusRooms.Action;
+import com.gtie.forge.CampusService.Route;
+import com.gtie.forge.CampusWalk.Entry;
+import com.gtie.forge.Survey.Cell;
+
+import io.netty.buffer.Unpooled;
+
+public final class CampusPassageTest {
+
+    private static final CampusPlan ORIGIN = CampusPlan.start(new Pos(0, -1, 80, -49));
+    private static final Survey DOOR = Survey.capture(pos(49, 80, 123), pos(68, 83, 142), p -> Cell.AIR);
+    private static final CampusPlan PLAN = pinned();
+
+    private static Pos pos(int x, int y, int z) {
+        return new Pos(0, ORIGIN.west + x, y, ORIGIN.north + z);
+    }
+
+    private static CampusPlan pinned() {
+        CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", 80, 4);
+        CampusRooms.Bay bay = CampusRooms.layout(levels, 30)
+            .window(0, 1).bay.edit(0, Action.PIN).bay;
+        if (!bay.room(0)
+            .alongX()) bay = bay.edit(0, Action.REROUTE).bay;
+        return ORIGIN.attach(DOOR, "Mill", levels.patch(30, bay));
+    }
+
+    private static CampusService select(Entry entry, Survey page, int machine, Pos obstacle) {
+        return CampusPassage.select(PLAN, page, SiteReservations.EMPTY, 30, 0, entry, machine, false, obstacle);
+    }
+
+    @Test
+    public void sameTickCoversBothPatchesAcrossZeroAndStopsAtTheFirstMissingUpperCell() {
+        for (Entry e : new Entry[] { Entry.D6, Entry.F6 }) {
+            CampusService s = select(e, DOOR, -1, null);
+            Route route = s.route;
+            assertTrue(route.tentative());
+            int before = route.missing;
+            List<CampusApproach.Patch> patches = CampusApproach.patches(route, PLAN);
+            assertTrue(patches.size() >= 2);
+            int seam = patches.get(1).first - 1;
+            Part overlap = route.path.get(seam).part;
+            Pos stop = pos(overlap.x, 82, overlap.z);
+            assertTrue(stop.z < 0 && pos(route.current().x, 82, route.current().z).z > 0);
+            AtomicInteger reads = new AtomicInteger();
+            Result clear = CampusPassage.inspect(s, p -> {
+                reads.incrementAndGet();
+                assertTrue(p.y == 81 || p.y == 82);
+                return Cell.AIR.ordinal();
+            });
+            assertEquals(State.CLEAR, clear.state);
+            assertEquals(8 + 4 * (route.path.size() - 1), reads.get());
+            assertTrue(reads.get() <= 772);
+            for (Cell cell : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.BLOCK }) {
+                Result first = CampusPassage.inspect(s, p -> {
+                    assertFalse(p.equals(pos(route.hatch.x, 81, route.hatch.z)));
+                    return p.equals(stop) ? cell.ordinal() : Cell.AIR.ordinal();
+                });
+                assertEquals(cell == Cell.BLOCK ? State.BLOCKED : State.GAP, first.state);
+                assertEquals(stop, first.point);
+                assertTrue(first.step <= seam);
+            }
+            Pos hatch = pos(route.hatch.x, 82, route.hatch.z);
+            Result later = CampusPassage.inspect(s, p -> p.equals(hatch) ? Cell.BRICK.ordinal() : 0);
+            assertEquals(State.BLOCKED, later.state);
+            assertEquals(before, route.missing);
+            assertTrue(route.tentative());
+            assertEquals(0, route.index);
+        }
+    }
+
+    @Test
+    public void rerouteOneHatchWithoutMovingTheOtherOrLosingTheOriginal() {
+        CampusLayout layout = new CampusLayout(PLAN, PLAN.floors, DOOR, SiteReservations.EMPTY);
+        CampusAvenue avenue = new CampusAvenue(layout);
+        CampusService preview = new CampusService(layout, avenue.current());
+        preview.choose(Entry.D6);
+        Route west = preview.route, east = preview.option(Entry.F6);
+        west.jump(20);
+        Pos low = pos(68, 82, 102);
+        west.inspection = CampusPassage.inspect(preview, p -> p.equals(low) ? Cell.EARTH.ordinal() : 0);
+        assertEquals(State.BLOCKED, west.inspection.state);
+        assertTrue(preview.detour(Entry.D6));
+        assertSame(west, preview.route.direct);
+        assertSame(east, preview.option(Entry.F6));
+        CampusService server = select(Entry.D6, DOOR, -1, low);
+        assertNotNull(server);
+        assertEquals(server.route.path.size(), preview.route.path.size());
+        for (int i = 0; i < server.route.path.size(); i++) {
+            Part part = server.route.path.get(i).part;
+            assertFalse(part.meets(68, 102, 1, 1));
+            assertEquals(part.x, preview.route.path.get(i).part.x);
+            assertEquals(part.z, preview.route.path.get(i).part.z);
+        }
+        Result bypass = CampusPassage.inspect(server, p -> p.equals(low) ? Cell.EARTH.ordinal() : 0);
+        assertEquals(State.CLEAR, bypass.state);
+        assertTrue(preview.detour(Entry.D6));
+        assertSame(west, preview.route);
+        assertEquals(20, west.index);
+        west.inspection = new Result(State.BLOCKED, 0, pos(west.hatch.x, 82, west.hatch.z));
+        assertFalse(preview.detour(Entry.D6));
+        assertTrue(west.noDetour);
+        assertSame(west, preview.route);
+        west.inspection = new Result(State.GAP, 0, low);
+        assertFalse(preview.detour(Entry.D6));
+    }
+
+    @Test
+    public void aRunningMachineMayIdleButThePanelAndItsLastUpperCellMustStillMatch() {
+        Pos gt = pos(66, 81, 87);
+        int active = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST);
+        Survey page = Survey.begin(pos(49, 80, 78), pos(80, 87, 95))
+            .sample(p -> p.equals(gt) ? active : 0, 8192);
+        int idle = MachineFaces.encode(Cell.IDLE, SOUTH, WEST);
+        CampusService s = select(Entry.F6, page, 0, null);
+        assertNotNull(s);
+        assertEquals(State.CLEAR, CampusPassage.inspect(s, p -> p.equals(gt) ? idle : 0).state);
+        int rotated = MachineFaces.encode(Cell.ACTIVE, WEST, SOUTH);
+        assertSame(CampusPassage.RESCAN, CampusPassage.inspect(s, p -> rotated));
+        assertSame(CampusPassage.RESCAN, CampusPassage.inspect(s, p -> Cell.PRIVATE.ordinal()));
+        Pos front = pos(66, 82, 88);
+        Result hit = CampusPassage.inspect(s, p -> p.equals(gt) ? idle : p.equals(front) ? Cell.GLASS.ordinal() : 0);
+        assertEquals(State.BLOCKED, hit.state);
+        assertEquals(s.route.path.size() - 1, hit.step);
+        assertEquals(front, hit.point);
+        assertNull(select(Entry.F6, page, 0, front));
+        assertNull(select(Entry.F6, page, -1, null));
+        assertNull(select(Entry.F6, page, 1, null));
+    }
+
+    @Test
+    public void unrelatedPagesUnpinnedRoomsAndUnknownChoicesCannotInitiateAnInspection() {
+        Survey other = Survey.capture(pos(1, 80, 1), pos(12, 83, 12), p -> Cell.AIR);
+        assertNull(select(Entry.F6, other, -1, null));
+        assertNull(select(Entry.E6, DOOR, -1, null));
+        assertNull(select(Entry.D6, DOOR, 0, null));
+        SiteReservations sites = SiteReservations.EMPTY;
+        assertNull(CampusPassage.select(ORIGIN, DOOR, sites, 30, 0, Entry.D6, -1, false, null));
+        assertNull(CampusPassage.select(PLAN, DOOR, sites, 31, 0, Entry.D6, -1, false, null));
+        assertNull(CampusPassage.select(PLAN, DOOR, sites, 30, 3, Entry.D6, -1, false, null));
+        assertNull(CampusPassage.select(PLAN, DOOR, null, 30, 0, Entry.D6, -1, false, null));
+    }
+
+    @Test
+    public void answerMustBeWithinTheChosenStepAndClearMustReachTheEndpoint() {
+        Route r = select(Entry.D6, DOOR, -1, null).route;
+        Pos p = pos(r.current().x, 82, r.current().z);
+        PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+        in.writeByte(State.BLOCKED.ordinal());
+        in.writeByte(0);
+        in.writeInt(p.x);
+        in.writeByte(p.y);
+        in.writeInt(p.z);
+        assertEquals(p, CampusPassageSync.read(in, r, 0).point);
+        in.readerIndex(0);
+        in.setByte(6, 80);
+        assertSame(CampusPassage.RESCAN, CampusPassageSync.read(in, r, 0));
+        in.readerIndex(0);
+        in.setByte(6, 82);
+        in.setByte(1, r.cover);
+        assertSame(CampusPassage.RESCAN, CampusPassageSync.read(in, r, 0));
+        in.clear();
+        in.writeByte(State.CLEAR.ordinal());
+        in.writeByte(0);
+        assertSame(CampusPassage.RESCAN, CampusPassageSync.read(in, r, 0));
+        in.readerIndex(0);
+        in.setByte(1, r.cover);
+        assertEquals(State.CLEAR, CampusPassageSync.read(in, r, 0).state);
+        in.release();
+    }
+
+    private static PacketBuffer request(int id, int machine, int flags, int prior) {
+        PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+        in.writeLong(123);
+        in.writeInt(id);
+        in.writeInt(2);
+        in.writeByte(30);
+        in.writeByte(0);
+        in.writeShort(machine);
+        in.writeByte(flags);
+        in.writeInt(prior);
+        return in;
+    }
+
+    @Test
+    public void detourBindsToTheSameRoomRevisionTicketHatchMachineAndFace() {
+        PacketBuffer data = request(3, 7, 2, 0);
+        Request base = CampusPassageSync.decode(data);
+        base.obstruction = pos(68, 82, 102);
+        PacketBuffer next = request(4, 7, 2, 3);
+        assertEquals(25, next.readableBytes());
+        Request detour = CampusPassageSync.decode(next);
+        assertSame(base.obstruction, detour.obstacle(base));
+        for (int offset : new int[] { 7, 15, 16, 17, 19, 20, 24 }) {
+            next.readerIndex(0);
+            int b = next.getUnsignedByte(offset);
+            next.setByte(offset, b ^ 1);
+            Request changed = CampusPassageSync.decode(next);
+            assertNull(changed.obstacle(base));
+            next.setByte(offset, b);
+        }
+        for (int n = 0; n < 25; n++) assertNull(CampusPassageSync.decode(new PacketBuffer(next.slice(0, n))));
+        next.readerIndex(0);
+        next.writeByte(1);
+        assertNull(CampusPassageSync.decode(next));
+        assertNull(CampusPassageSync.decode(request(4, 7, 2, 4)));
+        assertNull(CampusPassageSync.decode(request(4, -1, 2, 0)));
+        assertNull(CampusPassageSync.decode(request(4, 1024, 1, 0)));
+        assertNull(CampusPassageSync.decode(request(4, 0, 4, 0)));
+        data.release();
+        next.release();
+    }
+}

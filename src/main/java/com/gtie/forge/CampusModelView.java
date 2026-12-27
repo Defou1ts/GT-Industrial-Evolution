@@ -119,6 +119,10 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         undo.clear();
     }
 
+    CampusPassageSync passage() {
+        return sync.ready() && sync.plan().revision > 0 && !changed() && !floors.changed() ? sync.passage : null;
+    }
+
     private boolean changed() {
         return floors.levels()
             .size() != camera.layout.floors.size()

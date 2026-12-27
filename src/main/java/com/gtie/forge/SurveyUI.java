@@ -252,6 +252,8 @@ public final class SurveyUI implements UIFactory<GuiData> {
         manager.syncValue("campus", 0, campus);
         CampusDeckSync deck = new CampusDeckSync((Display) data, campus, draft);
         manager.syncValue("campusDeck", 0, deck);
+        campus.passage = new CampusPassageSync((Display) data, campus, draft);
+        manager.syncValue("campusPassage", 0, campus.passage);
         if (data.isClient()) SurveyView.populate(panel, ((Display) data).page, draft, capacity, campus, deck);
         return panel;
     }

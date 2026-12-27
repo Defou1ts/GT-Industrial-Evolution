@@ -20,7 +20,7 @@ import com.gtie.forge.Survey.Cell;
  */
 final class CampusService {
 
-    static final int MIN = 48, SIZE = 48;
+    static final int MIN = 48, SIZE = 48, MAX_STEPS = 192;
     private static final int SPAN = SIZE - 1, LIMIT = SPAN * SPAN;
     private static final int[] DX = { 0, 1, 0, -1 }, DZ = { -1, 0, 1, 0 };
 
@@ -46,6 +46,7 @@ final class CampusService {
     boolean outlet;
     Route route;
     private Route west, east;
+    private Pos excluded;
 
     CampusService(CampusLayout layout, int level, Entry start) {
         this(layout, level, start, null);
@@ -77,7 +78,20 @@ final class CampusService {
                 if (CampusLayout.district(x, z) == 4) machines.add(new Machine(x, z, code));
             }
         }
-        choose(start);
+        if (start != null) choose(start);
+    }
+
+    // Reproduce just the requested alternative from the operator's saved room and current page.
+    static CampusService passage(CampusLayout layout, Part room, Entry hatch, int machine, boolean outlet,
+        Pos excluded) {
+        CampusService service = new CampusService(layout, 0, null, new CampusApproach(layout, room));
+        if (service.machines.isEmpty() ? machine != -1 || outlet : machine < 0 || machine >= service.machines.size())
+            return null;
+        service.selected = Math.max(machine, 0);
+        service.outlet = outlet;
+        service.excluded = excluded;
+        service.route = service.new Route(hatch == Entry.F6);
+        return service;
     }
 
     Machine target() {
@@ -116,6 +130,28 @@ final class CampusService {
         return entry == Entry.F6 ? east : west;
     }
 
+    // Keep the original route and cursor. Never mutate its clearance cache or the other alternative.
+    boolean detour(Entry entry) {
+        Route original = option(entry);
+        Route next = original.direct;
+        if (next == null) {
+            if (!original.canDetour()) return false;
+            int index = target() == null ? -1 : selected;
+            Pos point = original.inspection.point;
+            CampusService alternate = passage(layout, approach.room, entry, index, outlet, point);
+            if (alternate == null || !CampusPassage.anchored(alternate, alternate.route)) {
+                original.noDetour = true;
+                return false;
+            }
+            next = alternate.route;
+            next.direct = original;
+        }
+        if (entry == Entry.D6) west = next;
+        else east = next;
+        if (route == original) route = next;
+        return true;
+    }
+
     private void refresh() {
         west = east = null;
         choose(route.entry);
@@ -139,7 +175,12 @@ final class CampusService {
         return x >= MIN && z >= MIN && x < MIN + SIZE && z < MIN + SIZE;
     }
 
+    private boolean excluded(Part p) {
+        return excluded != null && p.meets(excluded.x - layout.plan.west, excluded.z - layout.plan.north, 1, 1);
+    }
+
     private boolean occupied(Part p) {
+        if (excluded(p)) return true;
         if (approach != null && approach.occupied(p, false)) return true;
         if (p.meets(60, 60, 24, 24)) return true;
         for (int x = 51; x <= 87; x += 36) for (int z = 51; z <= 87; z += 36) if (p.meets(x, z, 6, 6)) return true;
@@ -165,6 +206,14 @@ final class CampusService {
         boolean reached, faceMissing, faceBlocked;
         Part stop;
         String issue;
+        volatile CampusPassage.Result inspection;
+        int inspectionId;
+        Route direct;
+        boolean noDetour;
+
+        boolean canDetour() {
+            return direct == null && inspection != null && inspection.state == CampusPassage.State.BLOCKED;
+        }
 
         Route(boolean east) {
             entry = east ? Entry.F6 : Entry.D6;
@@ -237,7 +286,7 @@ final class CampusService {
             }
             for (int i = 0; i <= 2; i++) {
                 Part door = approach.threshold(i);
-                if (!append(new Step(layout, door, false, approach.occupied(door, true)))) {
+                if (!append(new Step(layout, door, false, excluded(door) || approach.occupied(door, true)))) {
                     issue = "blockedDoor";
                     return false;
                 }
@@ -247,6 +296,16 @@ final class CampusService {
             issue = "blockedHatch";
             if (at(id(hatch.x, hatch.z)).blocked) stop = hatch;
             return false;
+        }
+
+        boolean headroom(int step, Pos point) {
+            CampusPlan plan = layout.plan;
+            if (point.dimension != plan.dimension || point.y < floor + 1 || point.y > floor + 2) return false;
+            if (step < 0 || step >= path.size()) return false;
+            int x = point.x - plan.west, z = point.z - plan.north;
+            if (path.get(step).part.meets(x, z, 1, 1)) return true;
+            if (!reached || step != path.size() - 1) return false;
+            return x == target().x + face().offsetX && z == target().z + face().offsetZ;
         }
 
         int firstFloorStep() {
@@ -335,7 +394,7 @@ final class CampusService {
                 if (toHatch ? p.x == tx && p.z == tz : p.meets(tx, tz, 1, 1)) {
                     int first = path.size();
                     for (int i = id; i != start; i = parent[i]) {
-                        if (approach != null && path.size() == 192) {
+                        if (approach != null && path.size() == MAX_STEPS) {
                             path.subList(first, path.size())
                                 .clear();
                             missing = 0;

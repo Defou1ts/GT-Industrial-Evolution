@@ -18,6 +18,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
 
     private static final int OPEN = 1, ATTACH = 2, READY = 3, SAVED = 4, REFUSED = 5, FULL = 6;
     private final SurveyUI.Display display;
+    CampusPassageSync passage;
     private final AtomicReference<Request> pending = new AtomicReference<>();
     private long next, ticket;
     private boolean served;

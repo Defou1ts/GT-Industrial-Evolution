@@ -13,6 +13,8 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusApproach.Patch;
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusPassage.Result;
+import com.gtie.forge.CampusPassage.State;
 import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.CampusService.Route;
 import com.gtie.forge.CampusStair.Step;
@@ -29,6 +31,7 @@ final class ServiceView {
     private static final Map STREET = new Map(24, 48, 1, 96, 0);
     private final List<Part> markers = new ArrayList<>();
     CampusService service;
+    private CampusModelView host;
     private boolean follow, comparing;
     private List<Patch> patches;
     private int patch;
@@ -113,6 +116,7 @@ final class ServiceView {
     }
 
     void attach(CampusModelView host, ModularPanel panel) {
+        this.host = host;
         BooleanSupplier machine = () -> service.target() != null;
         host.viewButton(
             panel,
@@ -217,10 +221,34 @@ final class ServiceView {
             return true;
         }, this::street);
         for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
+            host.viewButton(
+                panel,
+                206,
+                entry == Entry.D6 ? 94 : 114,
+                96,
+                () -> label("checkPath") + " " + entry.name(),
+                () -> host.passage() != null && !host.passage()
+                    .busy() && CampusPassage.anchored(service, service.option(entry)),
+                () -> host.passage() != null && host.passage()
+                    .request(service, service.option(entry)),
+                () -> comparing);
+            host.viewButton(
+                panel,
+                entry == Entry.D6 ? 6 : 104,
+                193,
+                96,
+                () -> detourLabel(service.option(entry)),
+                () -> host.passage() != null && !host.passage()
+                    .busy() && !service.option(entry).noDetour,
+                () -> detour(entry),
+                () -> comparing && (service.option(entry).direct != null || service.option(entry)
+                    .canDetour()));
             host.viewButton(panel, entry == Entry.D6 ? 6 : 104, 174, 96, () -> entry.name() + "  >", () -> true, () -> {
                 service.choose(entry);
                 comparing = false;
                 follow = true;
+                Result result = service.route.inspection;
+                if (result != null && result.step >= 0) go(result.step);
                 return true;
             }, () -> comparing);
         }
@@ -271,6 +299,20 @@ final class ServiceView {
                 return true;
             },
             () -> open() && !comparing);
+    }
+
+    private static String detourLabel(Route r) {
+        if (r.noDetour) return label("noDetour");
+        return label(r.direct != null ? "directPath" : "detour") + " " + r.entry.name();
+    }
+
+    private boolean detour(Entry entry) {
+        CampusPassageSync sync = host.passage();
+        if (sync == null || sync.busy() || !service.detour(entry)) return false;
+        Route route = service.option(entry);
+        if (route.direct == null || sync.request(service, route)) return true;
+        service.detour(entry);
+        return false;
     }
 
     private boolean nextScan() {
@@ -366,6 +408,15 @@ final class ServiceView {
         }
         if (r.stop != null) map.mark(r.stop, Scada.BLOCKED);
         if (r.current() != null) map.mark(r.current(), Scada.TEXT);
+        if (r.direct != null) {
+            Pos avoided = r.direct.inspection.point;
+            map.fill(avoided.x - layout.plan.west, avoided.z - layout.plan.north, 1, 1, Scada.BLOCKED);
+        }
+        Result result = r.inspection;
+        if (result != null && result.point != null) {
+            int x = result.point.x - layout.plan.west, z = result.point.z - layout.plan.north;
+            map.fill(x, z, 1, 1, resultColor(result));
+        }
     }
 
     private static void center(String value, int y, int color) {
@@ -386,7 +437,8 @@ final class ServiceView {
         Route r = service.option(entry);
         drawMap(new Map(STREET.x, STREET.z, STREET.scale, STREET.size, left), false, r);
         Scada.text(
-            entry.name() + "   " + (r.cover < 0 ? "×" : r.reached ? "> GT" : "> " + label("hatch")),
+            entry.name() + (r.direct == null ? "   " : " + ")
+                + (r.cover < 0 ? "×" : r.reached ? "> GT" : "> " + label("hatch")),
             left + 2,
             3,
             color(r));
@@ -397,7 +449,31 @@ final class ServiceView {
         Scada.text(Scada.fit(label("unseen"), 88 - Scada.width(gaps)), left + 2, 129, Scada.MUTED);
         Scada.text(gaps, left + 92 - Scada.width(gaps), 129, r.missing > 0 ? Scada.WARN : Scada.TEXT);
         String state = color(r) == Scada.BLOCKED ? "blocked" : r.tentative() ? "preview" : "seenGap";
-        Scada.text(Scada.fit(label(state), 94), left + 2, 142, color(r));
+        Result result = r.inspection;
+        if (result == null) Scada.text(Scada.fit(label(state), 94), left + 2, 142, color(r));
+        else Scada.text(Scada.fit(resultText(result), 94), left + 2, 142, resultColor(result));
+    }
+
+    private static int resultColor(Result result) {
+        return result.state == State.CLEAR ? Scada.GOOD : result.state == State.BLOCKED ? Scada.BLOCKED : Scada.WARN;
+    }
+
+    private static String resultText(Result result) {
+        if (result.state == State.CLEAR) return label("airClear");
+        if (result.state == State.BLOCKED) return label("airBlocked");
+        return label(result.state == State.GAP ? "airGap" : "airStale");
+    }
+
+    private void drawInspection(Route r, Result result) {
+        int color = resultColor(result);
+        if (scene == null) Scada.text(label("airSnapshot"), 2, 116, Scada.MUTED);
+        Scada.text(
+            (r.direct == null ? "" : label("detour") + " ") + r.entry.name() + "   " + resultText(result),
+            2,
+            129,
+            color);
+        if (result.point != null) coordinate("!", result.point, 142, color);
+        else Scada.text(label(result.state == State.CLEAR ? "airOnly" : "scanAgain"), 2, 142, Scada.INCOMING);
     }
 
     private void drawScan(Route r) {
@@ -428,7 +504,24 @@ final class ServiceView {
             compare(Entry.D6, 0);
             compare(Entry.F6, 100);
             center(I18n.format("gtie.facade.room") + " " + service.approach.room.number, 4, Scada.TEXT);
-            Scada.text(Scada.fit(label("pickPath"), 192), 2, 179, Scada.INCOMING);
+            CampusPassageSync sync = host.passage();
+            boolean checked = service.option(Entry.D6).direct != null || service.option(Entry.F6).direct != null
+                || service.option(Entry.D6).inspection != null
+                || service.option(Entry.F6).inspection != null;
+            center(label("airCheck"), 21, Scada.INCOMING);
+            if (sync == null || sync.busy()) center(label(sync == null ? "savePath" : "checkWait"), 120, Scada.WARN);
+            else if (!CampusPassage.anchored(service, service.option(Entry.D6))
+                && !CampusPassage.anchored(service, service.option(Entry.F6)))
+                center(label("airStale"), 120, Scada.WARN);
+            for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
+                Route path = service.option(entry);
+                if (path.direct == null && !path.canDetour() && checked) Scada.text(
+                    label(path.inspection == null ? "preview" : "openResult"),
+                    entry == Entry.D6 ? 2 : 101,
+                    179,
+                    Scada.INCOMING);
+            }
+            if (!checked) Scada.text(label("pickPath"), 2, 179, Scada.INCOMING);
             return;
         }
         Machine m = service.target();
@@ -441,6 +534,7 @@ final class ServiceView {
             drawMap(new Map(x - 6, z - 6, 7, 13, 103), true, r);
             Scada.text((street() ? "D4 - F9   " : "D4 - F6   ") + label("northView"), 2, 3, Scada.MUTED);
         } else {
+            scene.update();
             renderer.render(scene.x, scene.z, scene.heading);
             GuiDraw.drawRect(0, 0, 196, 14, Scada.CANVAS);
             GuiDraw.drawRect(0, 126, 196, 28, Scada.CANVAS);
@@ -455,6 +549,13 @@ final class ServiceView {
         if (street() && p != null && !focus) title = CampusPlan.label(r.sector(r.index)) + "  "
             + (r.index == r.cover ? label("hatch") : (r.index + 1) + "/" + r.path.size());
         if (scene == null) Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
+        Result result = r.inspection;
+        if (result != null && !focus && (result.step == r.index || result.state == State.RESCAN)) {
+            center(label("airCheck"), 4, Scada.INCOMING);
+            if (scene != null) Scada.text(Scada.fit(title, 92), 104, 3, Scada.TEXT);
+            drawInspection(r, result);
+            return;
+        }
         int color = color(r);
         String status = r.issue != null ? r.issue : r.tentative() ? "serviceSketch" : "seenGap";
         Scada.text(Scada.fit(label(status), 192), 2, scene == null ? 116 : 129, color);

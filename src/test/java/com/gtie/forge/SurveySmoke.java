@@ -353,8 +353,26 @@ final class SurveySmoke {
         require(CampusDeckSync.verifyWall(player, display, plan, sites, guide) == Issue.MARGIN, "room margin");
         require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.CLEAR, "room quote");
         require(CampusDeckSync.verifyWall(visitor, interior, plan, sites, guide) == Issue.RESCAN, "room visitor");
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        packet.writeLong(7);
+        packet.writeInt(1);
+        packet.writeInt(plan.revision);
+        packet.writeByte(30);
+        packet.writeByte(0);
+        packet.writeShort(-1);
+        packet.writeByte(0);
+        packet.writeInt(0);
+        CampusPassageSync.Request walk = CampusPassageSync.decode(packet);
+        packet.release();
+        CampusPassage.Result refused = CampusPassageSync.verify(visitor, interior, plan, sites, walk, null);
+        require(refused == CampusPassage.RESCAN, "street visitor");
+        // This test player has no client tracking any chunk, including the loaded one under its feet.
+        CampusPassage.Result hidden = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
+        require(hidden.state == CampusPassage.State.GAP, "street unobserved");
         player.capabilities.allowEdit = false;
         require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.RESCAN, "room permission");
+        refused = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
+        require(refused == CampusPassage.RESCAN, "street permission");
         player.capabilities.allowEdit = true;
         require(
             world.isAirBlock(x - 6, y + 1, z + 6) && world.setBlock(x - 6, y + 1, z + 6, Blocks.chest),
@@ -388,6 +406,9 @@ final class SurveySmoke {
             plan.store(player.getEntityData(), plan.attach(blocked, "Mill", plan.floors))
                 && CampusDeckSync.verifyWall(player, refreshed, plan, sites, request) == Issue.RESCAN,
             "wall revision");
+        refused = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
+        require(refused == CampusPassage.RESCAN, "street revision");
+        System.out.println("GTIE PASS: AX-07e street visitor, revocation, unwatched gap and revision");
         System.out.println("GTIE PASS: AX-09c two sectors, 1/50, visitor, revocation, changed entry, stale revision");
     }
 

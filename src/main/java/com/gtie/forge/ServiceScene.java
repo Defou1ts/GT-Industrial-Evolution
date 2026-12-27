@@ -28,6 +28,7 @@ final class ServiceScene {
     private final CampusService service;
     private final Route route;
     private int previous = -1;
+    private CampusPassage.Result last;
     double x, z;
     int heading;
 
@@ -45,7 +46,8 @@ final class ServiceScene {
     }
 
     void update() {
-        if (previous == route.index) return;
+        if (previous == route.index && last == route.inspection) return;
+        last = route.inspection;
         previous = route.index;
         boxes.clear();
         if (!onFloor(route)) return;
@@ -65,6 +67,17 @@ final class ServiceScene {
         passage();
         if (service.approach != null) avenue();
         survey();
+        if (route.direct != null) obstacle(route.direct.inspection);
+        obstacle(last);
+    }
+
+    // Red inset marks the measured obstruction, without inventing its block type or drawing a gap as solid.
+    private void obstacle(CampusPassage.Result result) {
+        if (result == null || result.state != CampusPassage.State.BLOCKED) return;
+        int left = result.point.x - service.layout.plan.west, north = result.point.z - service.layout.plan.north;
+        if (Math.abs(left - x) > RANGE || Math.abs(north - z) > RANGE) return;
+        int low = result.point.y - service.floor - 1;
+        box(0xe45344, left + .03, north + .03, .94, .94, low + .02, low + .98);
     }
 
     private void box(int rgb, double left, double north, double w, double d, double low, double high) {
