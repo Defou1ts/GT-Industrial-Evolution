@@ -1,0 +1,274 @@
+package com.gtie.forge;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.entity.player.EntityPlayer;
+
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.Interactable;
+import com.cleanroommc.modularui.drawable.GuiDraw;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.viewport.ModularGuiContext;
+import com.cleanroommc.modularui.theme.WidgetThemeEntry;
+import com.cleanroommc.modularui.value.StringValue;
+import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtie.forge.CampusPlan.Mark;
+import com.gtie.forge.CampusPlan.Slice;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** North-up coverage atlas. No world lookup, projection or terrain edit, even in the block inset. */
+@SideOnly(Side.CLIENT)
+final class CampusView extends Widget<CampusView> implements Interactable {
+
+    private static final int GRID_X = 17, GRID_Y = 14, PITCH = 18, INSET = 10;
+    private static final int[] COLORS = { 0xff253e46, Scada.MUTED, Scada.ACTION, Scada.INCOMING, Scada.BLOCKED,
+        Scada.WARN };
+    private final Survey page;
+    private final CampusSync sync;
+    private final TextFieldWidget name = new TextFieldWidget().setMaxLength(PlatformBook.LIMIT)
+        .setPattern(java.util.regex.Pattern.compile("[\\p{L}\\p{Nd} _-]*"))
+        .value(new StringValue(label("default")));
+    private int selected = CampusPlan.CENTER, y = -1;
+    private Slice slice;
+    private final Mark[] detail = new Mark[256];
+    private boolean open, zoom;
+
+    CampusView(Survey page, CampusSync sync) {
+        this.page = page;
+        this.sync = sync;
+    }
+
+    private static String label(String key) {
+        return I18n.format("gtie.campus." + key);
+    }
+
+    boolean open() {
+        return open;
+    }
+
+    boolean show(int elevation) {
+        open = true;
+        zoom = false;
+        y = elevation;
+        slice = null;
+        sync.open();
+        return true;
+    }
+
+    private boolean level(int delta) {
+        y += delta;
+        slice = null;
+        return true;
+    }
+
+    private String title() {
+        CampusPlan plan = sync.plan();
+        if (plan == null) return label("title");
+        String world = Minecraft.getMinecraft().theWorld.provider.getDimensionName();
+        return label("title") + "   " + Scada.fit(world, 68) + "  [" + plan.dimension + "]";
+    }
+
+    private String project() {
+        CampusPlan plan = sync.plan();
+        return plan == null ? "" : plan.revision == 0 ? name.getText() : plan.name;
+    }
+
+    void attach(ModularPanel panel) {
+        panel.child(
+            TerminalView.label(IKey.dynamic(this::title), 7, 6, 199, Scada.TEXT)
+                .setEnabledIf(w -> open));
+        panel.child(Scada.button(() -> label("back"), () -> true, () -> false, () -> {
+            open = false;
+            return true;
+        })
+            .pos(208, 2)
+            .size(77, 16)
+            .setEnabledIf(w -> open));
+        panel.child(
+            pos(0, 19).size(308, 199)
+                .setEnabledIf(w -> open));
+        panel.child(Scada.button(() -> label(zoom ? "all" : "detail"), () -> true, () -> false, () -> {
+            zoom = !zoom;
+            return true;
+        })
+            .pos(187, 131)
+            .size(114, 18)
+            .setEnabledIf(w -> open && sync.plan() != null));
+        for (int dy : new int[] { -1, 1 }) {
+            panel.child(
+                Scada.button(() -> dy < 0 ? "-" : "+", () -> y + dy >= 0 && y + dy <= 255, () -> false, () -> level(dy))
+                    .pos(dy < 0 ? 187 : 275, 152)
+                    .size(26, 18)
+                    .setEnabledIf(w -> open && sync.plan() != null));
+        }
+        panel.child(
+            name.pos(187, 173)
+                .size(114, 18)
+                .setEnabledIf(w -> open && sync.ready() && sync.plan().revision == 0));
+        panel.child(
+            Scada
+                .button(
+                    () -> label(sync.ready() && !PlatformBook.valid(project()) ? "invalid" : sync.status()),
+                    () -> sync.ready() && PlatformBook.valid(project()),
+                    () -> true,
+                    () -> sync.attach(project()))
+                .pos(187, 194)
+                .size(114, 18)
+                .setEnabledIf(w -> open && sync.plan() != null));
+    }
+
+    static int hit(int x, int z, boolean zoom) {
+        int pitch = zoom ? INSET : PITCH, n = zoom ? 16 : CampusPlan.SIDE;
+        x -= GRID_X;
+        z -= GRID_Y;
+        return x < 0 || z < 0 || x >= pitch * n || z >= pitch * n ? -1 : z / pitch * n + x / pitch;
+    }
+
+    private int hovered() {
+        return hit(
+            (int) Math.floor(getContext().getAbsMouseX() - getArea().x),
+            (int) Math.floor(getContext().getAbsMouseY() - getArea().y),
+            zoom);
+    }
+
+    @Override
+    public Result onMousePressed(int button) {
+        if (button != 0 || sync.plan() == null || zoom) return Result.IGNORE;
+        int cell = hovered();
+        if (cell < 0) return Result.IGNORE;
+        selected = cell;
+        slice = null;
+        return Result.SUCCESS;
+    }
+
+    private void refresh(CampusPlan plan) {
+        if (slice != null) return;
+        slice = plan.slice(page, y);
+        for (int i = 0; i < detail.length; i++) {
+            detail[i] = plan.mark(page, plan.x(selected) + i % 16, y, plan.z(selected) + i / 16);
+        }
+    }
+
+    private static void center(String s, int x, int y, int color) {
+        Scada.text(s, x - Scada.width(s) / 2, y, color);
+    }
+
+    private static void marker(int x, int z) {
+        GuiDraw.drawRect(x - 3, z - 3, 7, 7, Scada.CANVAS);
+        GuiDraw.drawRect(x - 2, z - 2, 5, 5, Scada.TEXT);
+    }
+
+    private void overview(int player, int hover) {
+        for (int i = 0; i < 9; i++) {
+            center(String.valueOf((char) ('A' + i)), GRID_X + PITCH * i + 8, 2, Scada.MUTED);
+            center(String.valueOf(i + 1), 8, GRID_Y + PITCH * i + 4, Scada.MUTED);
+        }
+        for (int i = 0; i < CampusPlan.COUNT; i++) {
+            int col = i % 9, row = i / 9;
+            int x = GRID_X + col * PITCH, z = GRID_Y + row * PITCH;
+            int bg = (col / 3 + row / 3) % 2 == 0 ? COLORS[0] : Scada.SURFACE;
+            int border = i == hover ? Scada.TEXT : selected == i ? Scada.ACTION : bg;
+            GuiDraw.drawRect(x, z, 17, 17, border);
+            if (i == hover || selected == i) GuiDraw.drawRect(x + 1, z + 1, 15, 15, bg);
+            if (slice.old[i] > 0) GuiDraw.drawRect(x + 2, z + 2, 13, 2, Scada.MUTED);
+            if (slice.current[i] > 0) {
+                int width = Math.max(1, slice.current[i] * 13 / 256);
+                GuiDraw.drawRect(x + 2, z + 13, width, 2, slice.overlap[i] > 0 ? Scada.INCOMING : Scada.ACTION);
+            }
+            if (slice.restricted[i] > 0 || slice.unknown[i] > 0)
+                GuiDraw.drawRect(x + 12, z + 5, 3, 5, slice.restricted[i] > 0 ? Scada.BLOCKED : Scada.WARN);
+            if (player == i) marker(x + 8, z + 8);
+        }
+        for (int i = 3; i <= 6; i += 3) {
+            GuiDraw.drawRect(GRID_X + i * PITCH - 1, GRID_Y, 1, 161, Scada.MUTED);
+            GuiDraw.drawRect(GRID_X, GRID_Y + i * PITCH - 1, 161, 1, Scada.MUTED);
+        }
+        Scada.text(label("level") + " " + slice.total + " / 20736", 8, 182, Scada.ACTION);
+        if (slice.saved > 0) Scada.alignRight(label("history") + " " + slice.saved, 177, 182, Scada.MUTED);
+    }
+
+    private void blocks(CampusPlan plan, int px, int pz, int player, int hover) {
+        Scada.text(CampusPlan.label(selected) + "   16 × 16", GRID_X, 2, Scada.TEXT);
+        for (int i = 0; i < 256; i++) {
+            int x = GRID_X + i % 16 * INSET, z = GRID_Y + i / 16 * INSET;
+            GuiDraw.drawRect(x, z, 9, 9, i == hover ? Scada.TEXT : COLORS[detail[i].ordinal()]);
+        }
+        if (selected == player) marker(GRID_X + (px & 15) * INSET + 4, GRID_Y + (pz & 15) * INSET + 4);
+        if (hover < 0) Scada.text(label("inspect"), 8, 182, Scada.MUTED);
+        else {
+            String pos = "X " + (plan.x(selected) + hover % 16) + "  Z " + (plan.z(selected) + hover / 16);
+            Scada.text(pos, 8, 182, Scada.TEXT);
+            Scada.alignRight(
+                label(key(detail[hover])),
+                177,
+                2,
+                COLORS[detail[hover].ordinal()] == COLORS[0] ? Scada.MUTED : COLORS[detail[hover].ordinal()]);
+        }
+    }
+
+    private static String key(Mark mark) {
+        return mark.name()
+            .toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static void count(Mark mark, int z, int value) {
+        int color = COLORS[mark.ordinal()];
+        GuiDraw.drawRect(189, z + 1, 6, 6, color);
+        Scada.text(label(key(mark)), 199, z, Scada.TEXT);
+        Scada.alignRight(String.valueOf(value), 299, z, mark == Mark.UNSEEN ? Scada.MUTED : color);
+    }
+
+    private static String range(String axis, int start) {
+        return axis + " " + start + " … " + (start + 15);
+    }
+
+    private static void splitRange(String axis, int start, int z) {
+        Scada.text(axis + " " + start, 189, z, Scada.TEXT);
+        Scada.alignRight("… " + (start + 15), 299, z + 9, Scada.TEXT);
+    }
+
+    @Override
+    public void draw(ModularGuiContext context, WidgetThemeEntry<?> theme) {
+        GuiDraw.drawRect(0, 0, 308, 199, Scada.CANVAS);
+        CampusPlan plan = sync.plan();
+        if (plan == null) {
+            center(label(sync.status()), 154, 90, Scada.WARN);
+            return;
+        }
+        refresh(plan);
+        EntityPlayer player = Minecraft.getMinecraft().thePlayer;
+        int px = (int) Math.floor(player.posX), pz = (int) Math.floor(player.posZ);
+        int here = player.dimension == plan.dimension ? plan.sector(px, pz) : -1;
+        if (zoom) blocks(plan, px, pz, here, hovered());
+        else overview(here, hovered());
+        GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
+        int x = plan.x(selected), z = plan.z(selected);
+        boolean split = Scada.width(range("X", x)) > 110 || Scada.width(range("Z", z)) > 110;
+        int top = split ? 1 : 4;
+        Scada.text(CampusPlan.label(selected), 189, top, Scada.ACTION);
+        Scada.alignRight(label("you") + " " + CampusPlan.label(here), 299, top, Scada.TEXT);
+        if (split) {
+            splitRange("X", x, 11);
+            splitRange("Z", z, 29);
+        } else {
+            Scada.text(range("X", x), 189, 17, Scada.TEXT);
+            Scada.text(range("Z", z), 189, 29, Scada.TEXT);
+        }
+        int pitch = split ? 10 : 11;
+        GuiDraw.drawRect(189, 97 - 5 * pitch, 110, 1, Scada.RULE);
+        count(Mark.PAGE, 99 - 5 * pitch, slice.current[selected] - slice.overlap[selected]);
+        count(Mark.OVERLAP, 99 - 4 * pitch, slice.overlap[selected]);
+        count(Mark.HISTORY, 99 - 3 * pitch, slice.old[selected]);
+        count(Mark.PRIVATE, 99 - 2 * pitch, slice.restricted[selected]);
+        count(Mark.UNKNOWN, 99 - pitch, slice.unknown[selected]);
+        count(
+            Mark.UNSEEN,
+            99,
+            256 - slice.current[selected] - slice.old[selected] - slice.restricted[selected] - slice.unknown[selected]);
+        center("Y " + y, 244, 138, Scada.TEXT);
+        if (plan.revision != 0 || !sync.ready()) center(Scada.fit(project(), 112), 244, 159, Scada.TEXT);
+    }
+}

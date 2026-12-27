@@ -1,0 +1,215 @@
+package com.gtie.forge;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.network.PacketBuffer;
+
+import com.cleanroommc.modularui.value.sync.SyncHandler;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.Survey.Cell;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** The client may name a project, never choose the anchor, bounds, observations or owner. */
+final class CampusSync extends SyncHandler<CampusSync> {
+
+    private static final int OPEN = 1, ATTACH = 2, READY = 3, SAVED = 4, REFUSED = 5, FULL = 6;
+    private final SurveyUI.Display display;
+    private final AtomicReference<Request> pending = new AtomicReference<>();
+    private long next, ticket;
+    private boolean served;
+    private Check check;
+    private String title;
+    private volatile CampusPlan plan;
+    private volatile int state;
+
+    static final class Request {
+
+        final long ticket;
+        final String name;
+
+        Request(long ticket, String name) {
+            this.ticket = ticket;
+            this.name = name;
+        }
+    }
+
+    CampusSync(SurveyUI.Display display) {
+        this.display = display;
+        allowC2S();
+    }
+
+    static Request decode(int id, PacketBuffer in) {
+        if (id == OPEN && !in.isReadable()) return new Request(0, null);
+        if (id != ATTACH || in.readableBytes() < 11 || in.readableBytes() > 9 + 2 * PlatformBook.LIMIT) return null;
+        long token = in.readLong();
+        String name = PlatformBook.readName(in);
+        return in.isReadable() || !PlatformBook.valid(name) ? null : new Request(token, name);
+    }
+
+    @Override
+    public void readOnServer(int id, PacketBuffer in) {
+        if (display.source == null || pending.get() != null) return;
+        Request request = decode(id, in);
+        if (request != null) pending.compareAndSet(null, request);
+    }
+
+    // Only eligibility matters for the index. Active/idle changes on a running line are harmless.
+    static final class Check {
+
+        private final Survey page;
+        private int index;
+        boolean stale;
+
+        Check(Survey page) {
+            this.page = page;
+        }
+
+        boolean advance(java.util.function.ToIntFunction<Pos> sample) {
+            Pos o = page.origin;
+            int volume = page.width * page.depth * page.height;
+            int end = Math.min(volume, index + 256);
+            while (index < end && !stale) {
+                int row = index / page.width;
+                int x = index % page.width, z = row % page.depth, y = row / page.depth;
+                int before = page.code(x, y, z);
+                int after = sample.applyAsInt(new Pos(o.dimension, o.x + x, o.y + y, o.z + z));
+                if (before != after) {
+                    Cell a = Survey.type(before), b = Survey.type(after);
+                    stale = !((a == Cell.ACTIVE || a == Cell.IDLE) && (b == Cell.ACTIVE || b == Cell.IDLE)
+                        && (before & ~1) == (after & ~1));
+                }
+                index++;
+            }
+            return index == volume || stale;
+        }
+    }
+
+    static boolean authorized(EntityPlayer player, SurveyUI.Display display) {
+        return display.source != null && display.source.first != null
+            && display.page != null
+            && display.page.origin.dimension == player.dimension
+            && SurveyUI.INSTANCE.canInteractWith(player, display);
+    }
+
+    @Override
+    public void detectAndSendChanges(boolean init) {
+        if (check == null && pending.get() == null) return;
+        long now = GtieMod.TELEMETRY.tick();
+        if (now < next) return;
+        EntityPlayer player = display.getPlayer();
+        if (getSyncManager().getPlayer() != player || player.openContainer != getSyncManager().getContainer()
+            || !authorized(player, display)) {
+            check = null;
+            pending.set(null);
+            return;
+        }
+        if (check == null) {
+            Request request = pending.getAndSet(null);
+            if (request == null) return;
+            if (request.name == null) {
+                if (served) return;
+                served = true;
+                next = now + 5;
+                CampusPlan initial = SurveyUI.INSTANCE.preview(player, display.source.first);
+                plan = CampusPlan.read(player.getEntityData(), initial);
+                if (plan == null || plan.dimension != player.dimension) {
+                    finish(REFUSED);
+                    return;
+                }
+                ticket = UUID.randomUUID()
+                    .getLeastSignificantBits();
+                syncToClient(READY, out -> write(out, plan, ticket));
+                return;
+            }
+            if (!served || plan == null
+                || request.ticket != ticket
+                || !plan.contains(display.page)
+                || plan.revision != 0 && !plan.name.equals(request.name)) {
+                finish(REFUSED);
+                return;
+            }
+            title = request.name;
+            check = new Check(display.page);
+        }
+        if (!SurveyUI.INSTANCE.takeCheck()) return;
+        next = now + 1;
+        if (!check.advance(pos -> Survey.sample(player, pos))) return;
+        if (check.stale) finish(REFUSED);
+        else {
+            CampusPlan updated = plan.attach(display.page, title);
+            if (updated == null) finish(FULL);
+            else finish(plan.store(player.getEntityData(), updated) ? SAVED : REFUSED);
+        }
+    }
+
+    private void finish(int id) {
+        check = null;
+        plan = null;
+        next = GtieMod.TELEMETRY.tick() + 10;
+        syncToClient(id, out -> {});
+    }
+
+    static void write(PacketBuffer out, CampusPlan value, long ticket) {
+        out.writeLong(ticket);
+        PlatformBook.writeName(out, value.name);
+        for (int n : value.encode()) out.writeInt(n);
+    }
+
+    static CampusPlan read(PacketBuffer in) {
+        String name = PlatformBook.readName(in);
+        int size = in.readableBytes();
+        if (name == null || size % 4 != 0 || size > 4 * CampusPlan.MAX_INTS) return null;
+        int[] words = new int[size / 4];
+        for (int i = 0; i < words.length; i++) words[i] = in.readInt();
+        return CampusPlan.decode(words, name);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void readOnClient(int id, PacketBuffer in) {
+        if (state == OPEN && id == READY && in.readableBytes() >= 9) {
+            ticket = in.readLong();
+            plan = read(in);
+            state = plan != null && plan.dimension == display.page.origin.dimension ? READY : REFUSED;
+        } else if (state == OPEN && id == REFUSED || state == ATTACH && (id == REFUSED || id == SAVED || id == FULL)) {
+            state = in.isReadable() ? REFUSED : id;
+        }
+    }
+
+    void open() {
+        if (state != 0 || !isValid()) return;
+        state = OPEN;
+        syncToServer(OPEN, out -> {});
+    }
+
+    boolean attach(String name) {
+        if (!isValid() || state != READY || !plan.contains(display.page) || !PlatformBook.valid(name)) return false;
+        state = ATTACH;
+        syncToServer(ATTACH, out -> {
+            out.writeLong(ticket);
+            PlatformBook.writeName(out, name);
+        });
+        return true;
+    }
+
+    CampusPlan plan() {
+        return state == REFUSED ? null : plan;
+    }
+
+    boolean ready() {
+        return state == READY && plan.contains(display.page);
+    }
+
+    String status() {
+        if (state == SAVED) return "saved";
+        if (state == FULL) return "full";
+        if (state == REFUSED) return "refused";
+        if (state == ATTACH) return "checking";
+        if (state == READY) return ready() ? "attach" : "outside";
+        return "wait";
+    }
+}

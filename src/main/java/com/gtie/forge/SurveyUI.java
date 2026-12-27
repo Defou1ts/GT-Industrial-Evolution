@@ -36,6 +36,24 @@ public final class SurveyUI implements UIFactory<GuiData> {
     private final Map<EntityPlayerMP, Selection> pending = new LinkedHashMap<>();
     private final Map<EntityPlayer, Long> cooldown = new WeakHashMap<>();
     private WeakReference<PlayerInteractEvent> air;
+    private final Map<EntityPlayer, CampusPlan> previews = new WeakHashMap<>();
+    private int checks;
+
+    CampusPlan preview(EntityPlayer player, Pos first) {
+        CampusPlan anchor = previews.get(player);
+        if (anchor == null || anchor.dimension != first.dimension) {
+            anchor = CampusPlan.start(first);
+            if (anchor != null) previews.put(player, anchor);
+        }
+        return anchor;
+    }
+
+    // Share the global eight-slice budget. Leave at least four slots for new surveys.
+    boolean takeCheck() {
+        if (checks >= 4) return false;
+        checks++;
+        return true;
+    }
 
     static final class Selection {
 
@@ -154,7 +172,8 @@ public final class SurveyUI implements UIFactory<GuiData> {
     // As for StockUI, wait until the placement packet has finished its inventory resync.
     void finishTick() {
         // Round robin. At most eight 256-cell slices per tick across all players.
-        int budget = 8;
+        int budget = 8 - checks;
+        checks = 0;
         for (EntityPlayerMP player : new ArrayList<>(pending.keySet())) {
             if (budget-- == 0) break;
             Selection selection = pending.remove(player);
@@ -175,6 +194,8 @@ public final class SurveyUI implements UIFactory<GuiData> {
         pending.clear();
         selections.clear();
         cooldown.clear();
+        previews.clear();
+        checks = 0;
         air = null;
     }
 
@@ -223,7 +244,9 @@ public final class SurveyUI implements UIFactory<GuiData> {
         manager.syncValue("platform", 0, draft);
         CapacitySync capacity = new CapacitySync((Display) data);
         manager.syncValue("capacity", 0, capacity);
-        if (data.isClient()) SurveyView.populate(panel, ((Display) data).page, draft, capacity);
+        CampusSync campus = new CampusSync((Display) data);
+        manager.syncValue("campus", 0, campus);
+        if (data.isClient()) SurveyView.populate(panel, ((Display) data).page, draft, capacity, campus);
         return panel;
     }
 
