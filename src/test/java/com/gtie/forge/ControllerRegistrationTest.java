@@ -433,6 +433,8 @@ public final class ControllerRegistrationTest {
             "gtie.model.toStart",
             "gtie.model.toDoor",
             "gtie.model.toStop",
+            "gtie.model.furnish",
+            "gtie.model.cascade",
             "gtie.model.turnPoint",
             "gtie.model.street",
             "gtie.model.west",

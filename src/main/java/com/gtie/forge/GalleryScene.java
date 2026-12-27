@@ -221,6 +221,7 @@ final class GalleryScene {
             }
         }
         if (h < 3 || p.width < 8 || p.depth < 8) return;
+        finishShop(p, wall, light);
         // Lift beam above the door and outside the two clear walking cells.
         double beam = h - .85;
         for (double a : new double[] { x + .35, far - .8 }) {
@@ -259,6 +260,45 @@ final class GalleryScene {
         }
     }
 
+    private void finishShop(Part p, int wall, int light) {
+        int x = p.x, z = p.z, far = x + p.width, end = z + p.depth;
+        double h = p.height;
+        Room room = p.roomData();
+        // High windows and a service rack on the two walls opposite the entrances.
+        double sill = room.glass() ? 1.68 : 2.45;
+        for (int i = 1; i < p.width - 1; i++) {
+            int pane = i % 4 == 0 ? wall : i % 2 == 0 ? GLASS : 0x73acbf;
+            box(pane, x + i, end - .38, 1, .08, sill, h - .55);
+            if (i % 4 == 0) box(STEEL, x + i, end - .5, .28, .2, .1, h);
+        }
+        for (int i = 1; i < p.depth - 1; i++) {
+            int pane = i % 4 == 0 ? wall : i % 2 == 0 ? GLASS : 0x73acbf;
+            box(pane, far - .38, z + i, .08, 1, sill, h - .55);
+            if (i % 4 == 0) box(STEEL, far - .5, z + i, .2, .28, .1, h);
+        }
+        if (h >= 4) {
+            for (int i = z + 1; i < end; i += 3) {
+                box(STEEL, x, i, p.width, .24, h - .31, h);
+                box(light, x + 1, i, p.width - 2, .24, h - .37, h - .31);
+                box(0x99d5ea, x, i + .24, p.width, 1.19, h - .19, h - .11);
+            }
+            box(light, x, end - .55, p.width, .25, h - .64, h - .46);
+            box(light, far - .55, z, .25, p.depth, h - .64, h - .46);
+        }
+        for (int a = 1; a < p.depth - 1; a++) {
+            int paint = a % 3 == 0 ? DARK : GOLD;
+            for (double i : new double[] { x + 2.86, far - 3 }) box(paint, i, z + a, .14, 1, .01, .03);
+        }
+        for (int a = 1; a < p.width - 1; a++) {
+            for (double i : new double[] { z + 2, end - 2.14 }) box(STEEL, x + a, i, 1, .14, .01, .02);
+        }
+        if (room.planted()) for (int i = x + 1; i < far - 2; i += 3) {
+            box(wall, i, end - 1.82, 1.66, .83, 0, .6);
+            box(LEAF, i + .08, end - 1.78, 1.5, .75, .6, 1);
+            box(LIME, i + .37, end - 1.66, .79, .48, 1, 1.39);
+        }
+    }
+
     private void terraces(Part p) {
         for (int i = 0; i < 3; i++) {
             double x = p.x + 5 * i, h = .42 + i * .63;
@@ -281,8 +321,11 @@ final class GalleryScene {
                 int row = x + (side == 0 ? 6 - 3 * j : 10 + 3 * j);
                 box(IVORY, row, z + 1, 2, p.depth - 2, 0, h);
                 box(LEAF, row + .11, z + 1.1, 1.78, p.depth - 2.2, h, h + .38);
-                for (int k = 2; k < 16; k += 3)
-                    box(k % 2 == 0 ? LIME : 0x68af65, row + .4, z + k, .96, 1.5, h + .38, h + 1.17);
+                for (int k = 2; k < 16; k += 3) {
+                    double top = h + .72 + (k + side) % 4 * .13;
+                    box(k % 2 == 0 ? LIME : 0x68af65, row + .4, z + k, .96, 1.1, h + .38, top);
+                    box(k % 2 == 0 ? LIGHT : 0xff8351, row + .61, z + k + .2, .34, .37, top, top + .22);
+                }
             }
             double a = end - 4 + j;
             box(STEEL, x + 6, a, 6, 1, 0, h);
@@ -296,5 +339,18 @@ final class GalleryScene {
             if (j < end) box(0x99dded, x + 1, j, 15, 1.25, ceiling - .5, ceiling - .41);
         }
         box(GLASS, x, end - .22, p.width, .22, 0, ceiling);
+        for (int i = 1; i < p.width; i += 2) {
+            box(IVORY, x + i, end - .34, .16, .16, 0, ceiling - .5);
+            box(LEAF, x + i, end - .56, .94, .22, ceiling - 1.43 - i % 3 * .25, ceiling - .6);
+        }
+        for (int j = z + 1; j < end - 4; j++) {
+            box(0x98b3ac, x + 8, j, 2, .06, .04, .05);
+            for (double i : new double[] { x + 8, x + 9.88 }) box(j % 4 == 0 ? LIGHT : STEEL, i, j, .12, 1, .04, .06);
+        }
+        for (int j = 0; j < 3; j++) {
+            for (int a = 0; a < 5; a++) {
+                box(a % 2 == 0 ? CYAN : 0x379ddd, x + 7.26 + a * .75, end - 4.2 + j, .24, .04, .56 * j, .56 * (j + 1));
+            }
+        }
     }
 }

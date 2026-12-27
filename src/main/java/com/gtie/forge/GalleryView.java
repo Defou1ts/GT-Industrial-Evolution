@@ -7,6 +7,8 @@ import net.minecraft.client.resources.I18n;
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusRooms.Action;
+import com.gtie.forge.CampusRooms.Room;
 import com.gtie.forge.CampusWalk.Route;
 
 import cpw.mods.fml.relauncher.Side;
@@ -19,6 +21,8 @@ final class GalleryView {
     CampusWalk walk;
     private GalleryRenderer renderer;
     private boolean plan, fromStair, side;
+    private boolean editing;
+    private int finishes;
     boolean undoPin;
     String error;
 
@@ -31,6 +35,8 @@ final class GalleryView {
         plan = false;
         side = false;
         undoPin = false;
+        editing = false;
+        finishes = 0;
         show(new CampusWalk(layout, level, false));
     }
 
@@ -47,9 +53,78 @@ final class GalleryView {
         return true;
     }
 
+    boolean canUndo() {
+        return editing ? finishes > 0 : undoPin;
+    }
+
+    void changed(Action action, int history) {
+        if (editing) finishes = Math.min(history, finishes + (action == null ? -1 : 1));
+        else undoPin = action == Action.PIN;
+    }
+
+    private String option(Action action) {
+        Room r = walk.foundry.roomData();
+        switch (action) {
+            case WALL:
+                return label("wall" + r.wall());
+            case LIGHT:
+                return label("light" + r.light());
+            case GLASS:
+                return label(r.glass() ? "glazed" : "windows");
+            default:
+                return label(r.planted() ? "plants" : "plain");
+        }
+    }
+
+    private void finishControls(CampusModelView host, ModularPanel panel, BooleanSupplier ready) {
+        BooleanSupplier show = () -> walk != null && editing;
+        int y = 34;
+        for (Action action : new Action[] { Action.WALL, Action.LIGHT, Action.GLASS, Action.PLANTS }) {
+            host.viewButton(
+                panel,
+                206,
+                y,
+                96,
+                () -> option(action) + " >",
+                ready,
+                () -> host.editGallery(action),
+                show);
+            y += 20;
+        }
+        host.viewButton(
+            panel,
+            206,
+            114,
+            96,
+            () -> label("undo"),
+            () -> canUndo() && ready.getAsBoolean(),
+            () -> host.editGallery(null),
+            show);
+        host.viewButton(panel, 206, 134, 96, () -> label("done"), () -> true, () -> {
+            editing = false;
+            return true;
+        }, show);
+    }
+
+    private String destination() {
+        if (walk.canPin()) return label("furnish");
+        if (walk.nextStop() < walk.route.door) return label("toStop");
+        if (walk.nextStop() == walk.route.door) return label("toDoor");
+        return label(walk.route.obstruction < 0 ? "cascade" : "toStop");
+    }
+
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier ready) {
-        BooleanSupplier visible = () -> walk != null;
-        host.viewButton(panel, 87, 2, 49, () -> fromStair ? label("stairs") : "3D", () -> true, this::close, visible);
+        BooleanSupplier visible = () -> walk != null && !editing;
+        host.viewButton(
+            panel,
+            87,
+            2,
+            49,
+            () -> fromStair ? label("stairs") : "3D",
+            () -> true,
+            this::close,
+            () -> walk != null);
+        finishControls(host, panel, ready);
         host.viewButton(
             panel,
             206,
@@ -94,10 +169,13 @@ final class GalleryView {
             206,
             94,
             96,
-            () -> label(walk.route.obstruction < 0 ? "toDoor" : "toStop"),
-            () -> walk.index < walk.route.end(),
+            this::destination,
+            () -> walk.canPin() || walk.nextStop() >= 0 && walk.nextStop() != walk.index,
             () -> {
-                walk.go(walk.route.end());
+                if (walk.canPin()) {
+                    editing = true;
+                    plan = false;
+                } else walk.go(walk.nextStop());
                 return true;
             },
             visible);
@@ -112,8 +190,8 @@ final class GalleryView {
             96,
             () -> label(undoPin ? "undo" : "pin"),
             ready,
-            host::pinPassage,
-            () -> walk != null && !walk.terrace && (undoPin || walk.canPin()));
+            () -> host.editGallery(undoPin ? null : Action.PIN),
+            () -> visible.getAsBoolean() && !walk.terrace && (undoPin || walk.canPin()));
         host.viewButton(
             panel,
             206,
@@ -125,7 +203,7 @@ final class GalleryView {
                 show(walk.switchDoor());
                 return true;
             },
-            () -> walk != null && !walk.terrace && walk.alternative != null);
+            () -> visible.getAsBoolean() && !walk.terrace && walk.alternative != null);
         for (int d : new int[] { -1, 1 }) {
             BooleanSupplier move = () -> d < 0 ? walk.index > 0 : walk.index < walk.route.end();
             host.viewButton(
@@ -157,7 +235,7 @@ final class GalleryView {
                     walk.heading = Math.floorMod(walk.heading + d, 4);
                     return true;
                 },
-                visible);
+                () -> walk != null);
         }
     }
 
@@ -226,7 +304,8 @@ final class GalleryView {
             + "  Z "
             + (walk.layout.plan.north + at.z);
         String status = blocked ? label("obstacle") + "  " + r.obstruction
-            : walk.arrived() ? label(walk.terrace ? "greenhouse" : "foundry") : label("walk");
+            : walk.arrived() ? label(walk.terrace ? "cascade" : "foundry")
+                : walk.index >= r.door ? label("greenhouse") : label("walk");
         if (error != null) status = label(error);
         else if (!walk.terrace && walk.arrived()
             && walk.foundry.roomData()

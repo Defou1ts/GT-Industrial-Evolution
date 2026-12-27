@@ -47,7 +47,8 @@ public final class CampusWalkTest {
             assertEquals(85, stair.current().part.y);
             for (boolean terrace : new boolean[] { false, true }) {
                 CampusWalk view = new CampusWalk(model, stair.upper, terrace);
-                assertEquals(terrace ? 79 : 57, view.direct.end());
+                assertEquals(terrace ? 79 : 57, view.nextStop());
+                assertEquals(terrace ? 90 : 57, view.direct.end());
                 for (CampusWalk.Route route : new CampusWalk.Route[] { view.direct, view.detour }) {
                     view.select(route);
                     assertEquals(stair.current().part.x, view.current().x);
@@ -67,7 +68,7 @@ public final class CampusWalkTest {
                     assertTrue(view.arrived());
                     assertEquals(!terrace, view.canPin());
                     assertEquals(terrace ? 132 : 36, view.current().x);
-                    assertEquals(terrace ? 76 : 78, view.current().z);
+                    assertEquals(terrace ? 87 : 78, view.current().z);
                     assertEquals(CampusWalk.SOUTH, view.heading);
                     while (view.move(-1, true)) assertTrue(route.path.get(view.index).landing);
                     assertEquals(0, view.index);
@@ -205,6 +206,44 @@ public final class CampusWalkTest {
         CampusFloors shortRoom = CampusFloors.EMPTY.edit(0, "One", 80, 4)
             .edit(1, "Two", 85, 2);
         assertEquals(-1, new CampusWalk(layout(shortRoom, page), 1, true).route.end());
+    }
+
+    @Test
+    public void inspectCascadeStopAtHeadObstructionAndWalkBackToGreenhouse() {
+        for (boolean blocked : new boolean[] { false, true }) {
+            Survey page = sample(133, 85, blocked ? Cell.BLOCK : Cell.AIR);
+            CampusWalk view = new CampusWalk(layout(LEVELS, page), 1, true);
+            for (CampusWalk.Route route : new CampusWalk.Route[] { view.direct, view.detour }) {
+                view.select(route);
+                view.go(view.nextStop());
+                assertEquals(76, view.current().z);
+                assertFalse(view.arrived());
+                view.go(view.nextStop());
+                assertEquals(blocked ? 83 : 87, view.current().z);
+                assertEquals(!blocked, view.arrived());
+                assertFalse(view.move(1, true));
+                view.go(view.nextStop());
+                assertEquals(76, view.current().z);
+            }
+        }
+    }
+
+    @Test
+    public void eachFinishChangesTheProjectionWhileKeepingTheDoorwayClear() {
+        Survey page = sample(3, 4, Cell.AIR);
+        CampusWalk view = new CampusWalk(layout(LEVELS, page), 1, false);
+        int[] a = new int[GalleryRenderer.W * GalleryRenderer.H], b = new int[a.length];
+        new GalleryRenderer(view).paint(a, 37, 79, CampusWalk.SOUTH);
+        for (Action action : new Action[] { Action.WALL, Action.LIGHT, Action.GLASS, Action.PLANTS }) {
+            Bay edited = view.foundry.bay.edit(0, action).bay;
+            CampusWalk updated = new CampusWalk(layout(LEVELS.patch(51, edited), page), 1, false);
+            updated.go(999);
+            assertTrue(updated.canPin());
+            assertEquals(29, updated.entrance.room(0).access);
+            new GalleryRenderer(updated).paint(b, 37, 79, CampusWalk.SOUTH);
+            assertFalse(action.name(), Arrays.equals(a, b));
+            assertTrue(updated.entrance.edit(0, action).error != null);
+        }
     }
 
     @Test

@@ -27,7 +27,8 @@ final class CampusWalk {
     final class Route {
 
         final List<Step> path = new ArrayList<>(160);
-        int obstruction = -1, missing, junction;
+        final int junction, door;
+        int obstruction = -1, missing;
 
         Route(boolean around) {
             boolean right = terrace != around;
@@ -57,6 +58,8 @@ final class CampusWalk {
                 line(36, 71);
                 line(36, 74);
             }
+            door = path.size() - 1;
+            if (terrace && garden != null) line(132, 87);
             // A masked room has no traversable doorway, even if the last approach looks empty.
             if (obstruction < 0 && (terrace ? garden == null : entrance == null)) obstruction = path.size() - 1;
         }
@@ -160,6 +163,12 @@ final class CampusWalk {
         route = next;
         index = 0;
         heading = NORTH;
+    }
+
+    // Visit the greenhouse entrance before the cascade. Return to the door from inside.
+    int nextStop() {
+        if (index < route.door || index == route.end()) return Math.min(route.door, route.end());
+        return route.end();
     }
 
     boolean arrived() {

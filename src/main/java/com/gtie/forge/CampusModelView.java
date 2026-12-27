@@ -530,12 +530,20 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return streetAvailable() && current().y > camera.layout.floors.get(0).y;
     }
 
-    boolean pinPassage() {
+    boolean editGallery(Action action) {
         CampusWalk walk = gallery.walk;
         if (walk == null || !sync.ready() || walk.terrace) return false;
-        boolean restore = gallery.undoPin;
-        if (restore ? undo.isEmpty() : !walk.canPin()) return false;
-        CampusFloors next = restore ? undo.peek() : camera.layout.floors.patch(walk.entrance.id, walk.entrance);
+        boolean restore = action == null;
+        if (restore ? undo.isEmpty() || !gallery.canUndo() : !walk.canPin()) return false;
+        CampusFloors next;
+        if (restore) next = undo.peek();
+        else if (action == Action.PIN) next = camera.layout.floors.patch(walk.entrance.id, walk.entrance);
+        else {
+            Part shop = walk.foundry;
+            Change finish = shop.bay.edit(shop.slot, action);
+            if (finish.error != null) return false;
+            next = camera.layout.floors.patch(shop.bay.id, finish.bay);
+        }
         CampusStair stairs = avenue == null ? null : avenue.stairs;
         if (next == null || !change(next, restore)) {
             gallery.error = next == null ? "limit" : "guard";
@@ -550,7 +558,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         updated.go(walk.index);
         updated.heading = walk.heading;
         gallery.show(updated);
-        gallery.undoPin = !restore;
+        gallery.changed(action, undo.size());
         return true;
     }
 
