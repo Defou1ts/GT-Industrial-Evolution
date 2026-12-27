@@ -165,8 +165,7 @@ public final class CampusFeedTest {
 
     @Test
     public void northSouthJointSideTapAndUnavailableDriveNeverGiveFalseCredit() {
-        CampusFeed feed = glass(GT)
-            .turn();
+        CampusFeed feed = glass(GT).turn();
         Pos first = feed.east.cells.get(0), second = feed.east.cells.get(1);
         Bill open = feed.east.review(p -> p.equals(first) || p.equals(second) ? CampusFeed.GLASS : 0);
         assertEquals(2, open.installed);

@@ -687,8 +687,7 @@ final class ServiceView {
             if (!CampusFeed.available(service)) center(label("airCheck"), 21, Scada.INCOMING);
             if (sync == null || sync.busy()) center(label(sync == null ? "savePath" : "checkWait"), 4, Scada.WARN);
             else if (!CampusPassage.anchored(service, service.option(Entry.D6))
-                && !CampusPassage.anchored(service, service.option(Entry.F6)))
-                center(label("airStale"), 4, Scada.WARN);
+                && !CampusPassage.anchored(service, service.option(Entry.F6))) center(label("airStale"), 4, Scada.WARN);
             else center(room, 4, Scada.TEXT);
             for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
                 Route path = service.option(entry);

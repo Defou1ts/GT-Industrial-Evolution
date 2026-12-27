@@ -238,10 +238,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
     boolean quote(CampusFeed feed) {
         CampusService service = feed.service;
-        if (!isValid() || busy()
-            || !campus.ready()
-            || service.layout.plan != campus.plan()
-            || !feed.valid()) return false;
+        if (!isValid() || busy() || !campus.ready() || service.layout.plan != campus.plan() || !feed.valid())
+            return false;
         feed.bills = null;
         quoting = feed;
         int flags = (feed.drive < 0 ? 4 : 6) + (feed.zFirst ? 1 : 0);
