@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect 3D](docs/demo-ru.md#завод-в-3d) generates a multi-level factory around an open atrium. Inspect rooms, spot low headroom, change one wing or move, rotate, mirror and copy the D4/E4 control room. Undo or save the design with the survey. Bills and holograms remain local. Update both sides. [Checks](docs/qa.md#d06-campus-model)
 - [Architect 9×9](docs/demo-ru.md#генплан-99) opens a 144 × 144 sector map from a survey or draft. Inspect world coordinates down to one block, save neighboring survey footprints, name storeys, jump to a floor and return to the same edit. Only the local model supports bills and projection. Update both sides. [Checks](docs/qa.md#d06-campus-surveys).
 - [Architect production forecast](docs/demo-ru.md#прогноз-на-1200-тиков) shows when one or two working MV/HV Benders or Wiremills run out of local resources. Step through events from one authorized snapshot and compare new output, paid EU and stop reasons. Update both sides. [Checks](docs/qa.md#d06-cycle-replay)
 - [Architect item runs](docs/demo-ru.md#предметная-трасса) now show where to lay medium tin pipes between LV Chest Buffers. Resurvey to subtract connected pieces. Disconnected joints, mixed ducts and branches stop the estimate. Update both sides. [Checks](docs/qa.md#d06-item-path)
