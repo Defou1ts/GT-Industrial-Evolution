@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Street service access](docs/demo-ru.md#от-двери-до-станка) links a workshop door to the atrium and a surveyed GT face. Compare both hatch routes, click any stretch to inspect it at eye height and page through the survey corners needed to check missing headroom. Gaps stay provisional. [Checks](docs/qa.md#d06-street-service-access).
 - [Avenue workshops](docs/demo-ru.md#стены-и-крыша-зала) now have one bill and a manual guide for all four walls and a glazed, lit roof. Inspect layers and remaining blocks by sector, or build the perimeter and infill separately. The same corner counts once. Update client and server together. [Checks](docs/qa.md#d06-avenue-room-shells).
 - [Avenue facades](docs/demo-ru.md#фасад-мастерской) now use a saved room’s door and window sections for a cross-chunk bill and a manual 1:1 guide. Pick a wall finish, inspect installed blocks and proceed one course at a time. Update both sides together. [Checks](docs/qa.md#d06-avenue-facades).
 - [Factory styles](docs/demo-ru.md#стиль-завода) let you compare three 9×9 layouts, inspect the entrance, atrium, workshops and upper greenhouse at eye height, then apply one of five presets with a separate wall and light palette. Keep custom rooms and district choices, undo or save. Update client and server together. [Checks](docs/qa.md#d06-campus-presets).
