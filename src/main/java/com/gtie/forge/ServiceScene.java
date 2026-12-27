@@ -125,35 +125,82 @@ final class ServiceScene {
         }
     }
 
+    // Same quarter panels and palette as the street, leaving the two opening cells clear.
+    private void frontage(Part room) {
+        int edge = CampusAvenue.wall(room);
+        if (Math.abs(edge - x) > RANGE) return;
+        int door = CampusAvenue.opening(room);
+        int lamp = CampusRenderer.light(room);
+        double high = Math.min(6, room.height);
+        for (int i = 0; i < room.depth; i++) {
+            int row = room.z + i;
+            if (Math.abs(row - z) > RANGE) continue;
+            boolean open = door >= 0 && (row == door - 1 || row == door);
+            box(CampusRenderer.color(room), edge - .025, row, .05, 1, open ? 2 : 0, high);
+            box(DARK, edge - .04, row, .08, 1, high * .82, high * .96);
+            box(lamp, edge - .06, row, .12, 1, high * .86, high * .90);
+            if (open) {
+                box(lamp, edge - .09, row, .18, 1, 2, 2.13);
+                box(GOLD, edge - .12, row, .24, 1, .01, .04);
+                continue;
+            }
+            int panel = i * 4 / room.depth;
+            double sill = room.roomData()
+                .glass(panel) ? .15 : .43;
+            box(STEEL, edge - .04, row, .08, 1, 0, .24);
+            box(GalleryScene.GLASS, edge - .05, row, .10, 1, high * sill, high * .78);
+            box(0x97deea, edge - .06, row, .12, 1, high * .67, high * .72);
+            if (i == 0 || panel != (i - 1) * 4 / room.depth || row == door + 1)
+                box(IVORY, edge - .08, row, .16, .15, 0, high);
+            if (room.roomData()
+                .planted()) {
+                box(DARK, edge - .15, row + .1, .3, .8, .05, .33);
+                box(GalleryScene.LEAF, edge - .13, row + .12, .26, .76, .33, .6);
+                box(GalleryScene.LIME, edge - .1, row + .27, .2, .38, .56, .75);
+            }
+        }
+    }
+
     // Match the doorway, the two reflecting pools and the clear five-wide central arch.
     private void avenue() {
+        if (z < 94 - RANGE) return;
         CampusApproach approach = service.approach;
         Part room = approach.room;
         Part door = approach.threshold(1);
-        if (Math.abs(door.x - x) <= RANGE && Math.abs(door.z - z) <= RANGE) {
-            int lintel = Math.min(room.height - 1, 4);
-            boolean end = approach.transverse;
-            int left = end ? door.x : CampusAvenue.insideX(room);
-            int north = end ? room.z : door.z;
-            for (int i = -4; i < 6; i++) {
-                int a = left + (end ? i : 0), b = north + (end ? 0 : i);
-                if (!room.meets(a, b, 1, 1)) continue;
-                if (i < 0 || i > 1) {
-                    boolean jamb = i == -1 || i == 2;
-                    box(jamb ? STEEL : 0x437688, a, b, 1, 1, 0, lintel);
-                    box(jamb ? GOLD : IVORY, a - .01, b - .01, 1.02, 1.02, .05, .22);
-                    if (!jamb) box(IVORY, a - .01, b - .01, 1.02, 1.02, 1.85, 2);
-                }
-                if (lintel >= 2) box(i == 0 || i == 1 ? CYAN : IVORY, a, b, 1, 1, 2, 2.25);
+        if (approach.transverse && Math.abs(door.x - x) <= RANGE && Math.abs(door.z - z) <= RANGE) {
+            for (int a = room.x; a < room.x + room.width; a++) {
+                if (Math.abs(a - x) > RANGE) continue;
+                boolean open = a == door.x || a == door.x + 1;
+                box(CampusRenderer.color(room), a, room.z, 1, .25, open ? 2 : 0, room.height);
+                box(open ? CYAN : IVORY, a, room.z - .03, 1, .1, 2, 2.23);
             }
         }
-        for (Part pool : service.layout.parts) {
-            if (pool.kind != CampusLayout.Kind.POND || pool.level != 0 || pool.district != 7) continue;
-            int i = pool.x;
+        for (int row = Math.max(96, (int) z - RANGE); row <= Math.min(143, (int) z + RANGE); row++) {
+            Part lane = new Part(CampusLayout.Kind.WAY, 7, 0, 0, 70, row, 5, 1, service.floor + 1, 2);
+            if (service.layout.protectedArea(lane) || service.layout.review(lane).solid > 0) continue;
+            box(0x48606a, 70, row, 5, 1, -.31, -.07);
+            if (row % 3 == 0) box(IVORY, 72.43, row, .14, .9, -.07, -.06);
+            for (int side = 70; side <= 74; side += 4) {
+                box(STEEL, side, row, 1, 1, -.12, -.06);
+                box(row % 4 == 0 ? CYAN : GOLD, side + .45, row, .10, 1, -.06, -.05);
+            }
+        }
+        for (Part p : service.layout.parts) {
+            if (p.level == 0 && p.bay != null && p.bay.frontage() && p.room()) frontage(p);
+            if (p.kind != CampusLayout.Kind.POND || p.level != 0 || p.district != 7) continue;
+            int i = p.x;
             if (z < 98 - RANGE || z > 116 + RANGE || x < i - RANGE || x > i + 14 + RANGE) continue;
             box(STEEL, i, 98, 14, 18, -.4, .12);
             box(0x247b98, i + .25, 98.25, 13.5, 17.5, .12, .14);
-            for (int n = 0; n < 6; n++) box(CYAN, i + .55, 99 + 3 * n, 12.9, .11, .14, .16);
+            double rim = i == 52 ? i + 13.5 : i;
+            for (int n = 0; n < 6; n++) {
+                int row = 99 + 3 * n;
+                box(CYAN, i + .55, row, 12.9, .11, .14, .16);
+                box(DARK, rim, row, .5, .55, 0, 1.35);
+                box(LIGHT, rim + .05, row + .05, .4, .45, 1.35, 1.69);
+                box(GalleryScene.LEAF, rim, row + .65, .5, 2, .12, .58);
+                box(GalleryScene.LIME, rim + .06, row + .91, .38, 1.23, .58, .82);
+            }
         }
         if (Math.abs(z - 95) <= RANGE && service.layout.floors.get(0).height >= 4) {
             Part arch = new Part(CampusLayout.Kind.WAY, 7, 0, 0, 68, 94, 9, 2, service.floor + 1, 3);
@@ -164,6 +211,10 @@ final class ServiceScene {
                 box(CYAN, side + .9, 93.94, .2, 2.12, .25, 2.45);
             }
             box(STEEL, 68, 94, 9, 2, 2.58, 3);
+            for (int i = 0; i < 9; i++) {
+                box(i % 2 == 0 ? IVORY : DARK, 68 + i, 93.91, .95, 2.18, 2.88, 3);
+                box(i % 2 == 0 ? GOLD : STEEL, 68 + i, 93.91, .95, 2.18, 2.58, 2.73);
+            }
             box(LIGHT, 70, 93.96, 5, 2.08, 2.48, 2.58);
         }
     }

@@ -63,7 +63,7 @@ final class Survey {
         cells = new byte[width * height * depth];
     }
 
-    private static boolean valid(int x, int y, int z, long width, long height, long depth) {
+    static boolean valid(int x, int y, int z, long width, long height, long depth) {
         return width >= 1 && height >= 1
             && depth >= 1
             && width <= SIDE

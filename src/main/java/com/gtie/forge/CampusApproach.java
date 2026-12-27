@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Room;
@@ -31,6 +32,56 @@ final class CampusApproach {
                 if (room.bay.id != id || i != room.slot) neighbors.add(bay.part(layout.floors, i, false));
             }
         }
+    }
+
+    // Suggested inclusive corners only. No scan allocation, reads or permissions inferred.
+    static final class Patch {
+
+        final Pos from, to;
+        final int first, last;
+
+        Patch(Pos from, Pos to, int first, int last) {
+            this.from = from;
+            this.to = to;
+            this.first = first;
+            this.last = last;
+        }
+    }
+
+    static List<Patch> patches(CampusService.Route route, CampusPlan plan) {
+        List<Patch> result = new ArrayList<>();
+        int i = route.firstGap();
+        while (i >= 0 && i < route.path.size()) {
+            if (!route.path.get(i).unknown) {
+                i++;
+                continue;
+            }
+            int first = i;
+            // Include the preceding two-wide pad at each seam, even on a turn.
+            Part anchor = route.path.get(Math.max(0, i - 1)).part;
+            int x = plan.west + anchor.x, z = plan.north + anchor.z, y = anchor.y;
+            int right = x + 1, bottom = z + 1;
+            while (i < route.path.size() && route.path.get(i).unknown) {
+                Part step = route.path.get(i).part;
+                int a = plan.west + step.x, b = plan.north + step.z;
+                int left = Math.min(a, x), north = Math.min(b, z);
+                int east = Math.max(a + 1, right), south = Math.max(b + 1, bottom);
+                if (!Survey.valid(left, y, north, east - left + 1, 3, south - north + 1)) break;
+                x = left;
+                z = north;
+                right = east;
+                bottom = south;
+                i++;
+            }
+            if (i == first) return java.util.Collections.emptyList();
+            result.add(
+                new Patch(
+                    new Pos(plan.dimension, x, y, z),
+                    new Pos(plan.dimension, right, y + 2, bottom),
+                    first,
+                    i - 1));
+        }
+        return result;
     }
 
     boolean pinned() {

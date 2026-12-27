@@ -534,6 +534,8 @@ public final class ControllerRegistrationTest {
             "gtie.model.blockedDoor",
             "gtie.model.blockedHatch",
             "gtie.model.toThreshold",
+            "gtie.model.scanArea",
+            "gtie.model.nextScan",
             "gtie.model.firstGap",
             "gtie.model.nextSector",
             "gtie.model.gapPoint",

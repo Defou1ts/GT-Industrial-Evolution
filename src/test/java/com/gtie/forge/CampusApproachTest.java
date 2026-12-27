@@ -133,6 +133,37 @@ public final class CampusApproachTest {
     }
 
     @Test
+    public void resurveyCornersCoverAllMissingPadsAndOverlapAtEverySplit() {
+        for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
+            // Leave Z=0 outside this page so that the first proposed scan must cross it.
+            Survey threshold = Survey.capture(pos(49, 80, 130), pos(80, 82, 143), p -> Cell.AIR);
+            CampusService s = service(30, pinned(30, true), threshold);
+            Route r = s.option(entry);
+            int next = r.firstGap(), count = 0;
+            boolean crossesZero = false;
+            for (CampusApproach.Patch patch : CampusApproach.patches(r, PLAN)) {
+                assertEquals(next, patch.first);
+                assertTrue(Survey.begin(patch.from, patch.to) != null);
+                assertEquals(80, patch.from.y);
+                assertEquals(82, patch.to.y);
+                if (patch.from.z < 0 && patch.to.z >= 0) crossesZero = true;
+                for (int i = patch.first - 1; i <= patch.last; i++) {
+                    Part p = r.path.get(i).part;
+                    assertTrue(PLAN.west + p.x >= patch.from.x && PLAN.west + p.x + 1 <= patch.to.x);
+                    assertTrue(PLAN.north + p.z >= patch.from.z && PLAN.north + p.z + 1 <= patch.to.z);
+                }
+                next = patch.last + 1;
+                count++;
+            }
+            assertTrue(crossesZero);
+            assertTrue(count >= 2);
+            assertEquals(r.path.size(), next);
+            assertEquals(0, r.index);
+            assertTrue(r.tentative());
+        }
+    }
+
+    @Test
     public void anOccupiedThresholdAndAClosedGateCannotEarnAConnection() {
         CampusFloors west = pinned(30, true);
         Survey blocked = Survey.capture(pos(67, 81, 132), pos(67, 82, 132), p -> p.y == 82 ? Cell.BLOCK : Cell.AIR);
