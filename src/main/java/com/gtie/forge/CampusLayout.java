@@ -143,7 +143,7 @@ final class CampusLayout {
         return mask;
     }
 
-    // The server compares intent against its own snapshot. No client-supplied geometry.
+    // The server checks the proposed layout against its own snapshot.
     static boolean allowed(CampusPlan plan, Survey page, SiteReservations sites, CampusFloors next) {
         int changed = plan.floors.wings ^ next.wings;
         if (changed == 0 && plan.floors.samePost(next) && next.rooms.empty() && plan.floors.rooms.empty()) return true;
@@ -224,6 +224,15 @@ final class CampusLayout {
             if (lane != null && excluded(lane, plan, page, sites, rows)) return false;
         }
         return true;
+    }
+
+    // Rank candidates against the same protected columns and reservations as the final check.
+    CampusRooms.Change editRoom(Part room, CampusRooms.Action action) {
+        return room.bay.edit(room.slot, action, bay -> {
+            boolean door = action != CampusRooms.Action.COPY;
+            Part candidate = bay.part(floors, door ? room.slot : bay.size() - 1, door);
+            return !excluded(candidate, plan, page, sites, protectedRows);
+        });
     }
 
     boolean canEdit(CampusFloors next) {

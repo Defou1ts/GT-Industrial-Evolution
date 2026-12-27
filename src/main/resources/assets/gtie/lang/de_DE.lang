@@ -581,6 +581,7 @@ gtie.model.plants=Pflanzen
 gtie.model.plain=Ohne Pflanzen
 gtie.model.facade=Fassade
 gtie.model.insideView=Innenraum
+gtie.model.exit=Ausgang
 gtie.model.concept=Stilvorschau
 gtie.model.drag=Klick · ziehen
 gtie.model.preview=Vorschau

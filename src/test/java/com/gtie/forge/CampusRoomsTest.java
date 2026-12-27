@@ -123,7 +123,7 @@ public final class CampusRoomsTest {
         CampusPlan legacy = PLAN.attach(page, "Works", LEVELS);
         CampusFloors changed = change(LEVELS, 0, Action.PIN);
         for (Cell cell : new Cell[] { Cell.CABLE, Cell.ACTIVE, Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED }) {
-            Survey blocked = local(22, 2, cell);
+            Survey blocked = local(22, 5, cell);
             assertFalse(CampusLayout.allowed(legacy, blocked, SiteReservations.EMPTY, changed));
             assertFalse(new CampusLayout(legacy, LEVELS, blocked, SiteReservations.EMPTY).canEdit(changed));
             CampusLayout suppressed = new CampusLayout(legacy, changed, blocked, SiteReservations.EMPTY);
@@ -140,6 +140,50 @@ public final class CampusRoomsTest {
         assertTrue(CampusLayout.allowed(fixed, page, locked, changed));
         CampusFloors shifted = LEVELS.edit(0, "Works", 79, 5);
         assertFalse(CampusLayout.allowed(fixed, page, SiteReservations.EMPTY, shifted));
+    }
+
+    @Test
+    public void chooseAnotherAvenueOrOffsetDoorAroundLiveColumns() {
+        Bay first = CampusRooms.layout(LEVELS, 0);
+        Bay pinned = first.edit(0, Action.PIN).bay;
+        assertEquals(5, pinned.room(0).access);
+        assertEquals(
+            0.0,
+            pinned.room(0)
+                .opening(),
+            0.0);
+        // The entire Z exit would cut through the second workshop.
+        assertEquals("path", pinned.edit(0, Action.REROUTE).error);
+        Survey blocked = local(22, 5, Cell.ACTIVE);
+        CampusPlan legacy = PLAN.attach(blocked, "Works", LEVELS);
+        CampusLayout layout = new CampusLayout(legacy, LEVELS, blocked, SiteReservations.EMPTY);
+        Bay around = layout.editRoom(first.part(LEVELS, 0, false), Action.PIN).bay;
+        assertTrue(
+            around.room(0)
+                .alongX());
+        assertTrue(
+            around.room(0)
+                .opening() != 0);
+        assertTrue(CampusLayout.allowed(legacy, blocked, SiteReservations.EMPTY, LEVELS.patch(0, around)));
+        assertFalse(CampusLayout.allowed(legacy, blocked, SiteReservations.EMPTY, LEVELS.patch(0, pinned)));
+        for (int q = 0; q < 4; q++) {
+            Bay source = new Bay(q, q == 1, new Room(6, 6, 8, 8, 5, 0, 57), new Room(0, 0, 4, 4, 0, 0));
+            assertTrue(source.valid(LEVELS));
+            Bay a = source.edit(0, Action.PIN).bay;
+            Bay b = a.edit(0, Action.REROUTE).bay;
+            Room route = b.room(0);
+            assertTrue(
+                a.room(0)
+                    .alongX());
+            assertFalse(route.alongX());
+            assertEquals(0.0, route.opening(), 0.0);
+            assertTrue(
+                source.room(0)
+                    .same(route.withAccess(0)));
+            assertEquals((q & 2) == 0 ? 14 : -source.curb(), route.lane(q, source.curb()).z);
+            assertTrue(b.edit(0, Action.REROUTE).bay.same(a));
+            assertEquals("path", a.edit(0, Action.REROUTE, proposal -> false).error);
+        }
     }
 
     @Test

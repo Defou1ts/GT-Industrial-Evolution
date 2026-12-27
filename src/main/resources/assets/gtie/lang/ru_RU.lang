@@ -581,6 +581,7 @@ gtie.model.plants=Озеленение
 gtie.model.plain=Без растений
 gtie.model.facade=Фасад
 gtie.model.insideView=Интерьер
+gtie.model.exit=Выход
 gtie.model.concept=Эскиз отделки
 gtie.model.drag=ЛКМ · тяните вид
 gtie.model.preview=Просмотр

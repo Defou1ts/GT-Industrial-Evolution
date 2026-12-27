@@ -581,6 +581,7 @@ gtie.model.plants=Planters
 gtie.model.plain=No plants
 gtie.model.facade=Facade
 gtie.model.insideView=Interior
+gtie.model.exit=Exit
 gtie.model.concept=Finish preview
 gtie.model.drag=Click · drag to pan
 gtie.model.preview=Preview

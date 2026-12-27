@@ -255,9 +255,24 @@ final class CampusRenderer {
             }
             panel(alongX, BEAM, .93, 1, .016, .026, .1, .9);
             panel(alongX, lamp, 0, 1, .94, .018, .85, .89);
-            if (b.part.roomData()
-                .planted()) {
+            CampusRooms.Room room = b.part.roomData();
+            boolean eastOrSouth = (b.part.bay.q & (alongX ? 2 : 1)) == 0;
+            boolean door = room.pinned() && room.alongX() != alongX && ((alongX ? sz : sx) > 0) == eastOrSouth;
+            double entry = room.opening() * (alongX ? sx : sz);
+            double half = 2.0 / (alongX ? room.w : room.d);
+            if (door) {
+                double lintel = Math.min(.76, 2.0 / b.part.height);
+                panel(alongX, FRAME, entry, 1.036, half, .022, 0, lintel);
+                panel(alongX, 0x102e39, entry, 1.06, half * .89, .012, 0, lintel * .94);
+                for (int sign = -1; sign <= 1; sign += 2)
+                    panel(alongX, lamp, entry + sign * half * .86, 1.08, half * .045, .01, .04, lintel * .95);
+                panel(alongX, BEAM, entry, 1.07, half, .08, lintel, lintel + .045);
+                panel(alongX, lamp, entry, 1.15, half, .01, lintel, lintel + .04);
+                panel(alongX, GOLD, entry, 1.095, half, .05, 0, .022);
+            }
+            if (room.planted()) {
                 for (int sign = -1; sign <= 1; sign += 2) {
+                    if (door && Math.abs(sign * .59 - entry) < half + .25) continue;
                     panel(alongX, FRAME, sign * .59, 1.04, .24, .062, 0, .14);
                     panel(alongX, 0x7ab852, sign * .59, 1.04, .23, .055, .14, .24);
                 }

@@ -1,6 +1,7 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
+import java.util.function.Predicate;
 
 import net.minecraft.network.PacketBuffer;
 
@@ -29,6 +30,7 @@ final class CampusRooms {
         TURN,
         MIRROR,
         PIN,
+        REROUTE,
         COPY,
         REMOVE,
         WALL,
@@ -108,10 +110,21 @@ final class CampusRooms {
                 && finish < 64;
         }
 
+        boolean alongX() {
+            return access <= 19;
+        }
+
+        // Door center relative to the midpoint of the wall, normalized like the facade.
+        double opening() {
+            int wall = alongX() ? d : w;
+            int center = alongX() ? access - z : access - 20 - x;
+            return 2.0 * center / wall - 1;
+        }
+
         Room lane(int q, int curb) {
             if (!pinned()) return null;
             // 1..19 runs along X, 21..39 along Z. Store the door, not a path supplied by a client.
-            boolean alongX = access <= 19;
+            boolean alongX = alongX();
             int edge = access - (alongX ? 1 : 21);
             int start = alongX ? z : x, end = start + (alongX ? d : w);
             if (edge < start || edge + 2 > end) return null;
@@ -250,19 +263,27 @@ final class CampusRooms {
         }
 
         Change edit(int slot, Action action) {
+            return edit(slot, action, bay -> true);
+        }
+
+        Change edit(int slot, Action action, Predicate<Bay> clear) {
             Room old = room(slot);
             if (old == null) return new Change("edge");
             if (action == Action.RESET) return pinned() ? new Change("pinned") : new Change(null, 0);
-            if (action == Action.PIN) {
-                if (old.pinned()) return new Change(replacing(slot, old.withAccess(0)), slot);
+            if (action == Action.PIN || action == Action.REROUTE) {
+                boolean reroute = action == Action.REROUTE;
+                if (reroute && !old.pinned()) return new Change("path");
+                if (!reroute && old.pinned()) return new Change(replacing(slot, old.withAccess(0)), slot);
                 Room best = null;
                 int distance = Integer.MAX_VALUE;
                 for (int edge = 1; edge <= 39; edge++) {
                     Room candidate = old.withAccess(edge);
+                    if (reroute && candidate.alongX() == old.alongX()) continue;
                     Room lane = candidate.lane(q, curb());
                     if (lane == null || conflict(lane, old) != null) continue;
-                    int cost = lane.w + lane.d;
-                    if (cost < distance) {
+                    // Shortest clear route, then the most central door on that wall.
+                    int cost = (lane.w + lane.d) * 32 + (int) Math.round(Math.abs(candidate.opening()) * 20);
+                    if (cost < distance && clear.test(replacing(slot, candidate))) {
                         distance = cost;
                         best = candidate;
                     }
@@ -277,7 +298,7 @@ final class CampusRooms {
                     Room candidate = new Room(x, z, old.w, old.d, old.pose, 0, old.finish);
                     if (conflict(candidate, null) != null) continue;
                     int cost = Math.abs(x - old.x) + Math.abs(z - old.z);
-                    if (cost < distance) {
+                    if (cost < distance && clear.test(replacing(size(), candidate))) {
                         distance = cost;
                         best = candidate;
                     }

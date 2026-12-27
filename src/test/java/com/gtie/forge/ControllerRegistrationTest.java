@@ -415,6 +415,7 @@ public final class ControllerRegistrationTest {
             "gtie.model.plain",
             "gtie.model.facade",
             "gtie.model.insideView",
+            "gtie.model.exit",
             "gtie.model.concept",
             "gtie.model.drag",
             "gtie.model.preview",
