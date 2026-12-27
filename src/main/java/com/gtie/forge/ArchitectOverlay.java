@@ -5,6 +5,7 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.resources.I18n;
@@ -24,6 +25,7 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusProjection.Phase;
 import com.gtie.forge.Survey.Cell;
 
 import cpw.mods.fml.common.FMLCommonHandler;
@@ -137,6 +139,8 @@ public final class ArchitectOverlay {
         final int start;
         final Object receiver;
         int ticks, next = -1;
+        Phase phase = Phase.ALL;
+        boolean held;
         boolean stopped;
 
         ShaftGhost(EntityPlayer player, CampusProjection plan, int start) {
@@ -186,7 +190,12 @@ public final class ArchitectOverlay {
                 || player.dimension != plan.input.dimension
                 || ticks >= 1200
                 || mc.currentScreen == null && player.isSneaking() && Keyboard.isKeyDown(Keyboard.KEY_H)) return false;
-            if (ticks++ % 5 == 0 && !stopped) {
+            boolean h = Keyboard.isKeyDown(Keyboard.KEY_H);
+            boolean cycle = !stopped && !held && h && mc.currentScreen == null && GuiScreen.isCtrlKeyDown();
+            held = h;
+            if (cycle) phase = plan.advance(phase);
+            // Filtering never narrows the safety check or extends the projection lifetime.
+            if ((ticks++ % 5 == 0 || cycle) && !stopped) {
                 stopped = receiver == null || receiver != host();
                 for (int i = 0; !stopped && i < plan.path.size(); i++)
                     stopped = !stable(plan.path.get(i), plan.mask(i));
@@ -194,7 +203,7 @@ public final class ArchitectOverlay {
                     stopped = true;
                     break;
                 }
-                next = plan.next(start, this::near);
+                next = plan.next(start, phase, this::near);
             }
             return true;
         }
@@ -205,10 +214,11 @@ public final class ArchitectOverlay {
                 routeLine(I18n.format("gtie.plan.resurvey") + "   Shift+H", center, y, BLOCKED);
                 return;
             }
-            int index = next < 0 ? plan.next(start, i -> true) : next;
+            int index = next < 0 ? plan.next(start, phase, i -> true) : next;
             Pos p = plan.path.get(index);
             String item = I18n.format(GalleryRoute.Kind.valueOf(plan.material.name()).material);
-            routeLine(plan.name + "   " + item + " × " + plan.missing, center, y - 28, Scada.TEXT);
+            routeLine(plan.name + "   " + item + " × " + plan.missing(phase), center, y - 28, Scada.TEXT);
+            routeLine("Ctrl+H   " + I18n.format(phase.key), center, y + 14, Scada.INCOMING);
             routeLine(
                 (index + 1) + "/" + plan.path.size() + "   " + p.x + " / " + p.y + " / " + p.z,
                 center,
@@ -221,7 +231,7 @@ public final class ArchitectOverlay {
 
         void draw(Tessellator mesh, Pos origin) {
             for (int i = 0; i < plan.path.size(); i++) {
-                if (plan.mask(i) >= 0 || !near(i)) continue;
+                if (!plan.gap(i, phase) || !near(i)) continue;
                 Pos p = plan.path.get(i);
                 box(mesh, p.x - origin.x, p.y - origin.y, p.z - origin.z, ADD, true, i == next);
             }

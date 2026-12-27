@@ -333,6 +333,7 @@ final class CampusFeed {
         final List<Pos> cells = new ArrayList<>();
 
         final List<Pos> spare = new ArrayList<>();
+        final int branchStart;
         private final int collision;
 
         Branch(boolean second) {
@@ -343,6 +344,7 @@ final class CampusFeed {
                 shaft.trace(cells, hatch, second, false);
                 shaft.trace(spare, hatch, second, true);
             }
+            branchStart = cells.size();
             int x = hatch.x, z = hatch.z;
             while (true) {
                 cells.add(new Pos(plan.dimension, plan.west + x, service.floor - 1, plan.north + z));

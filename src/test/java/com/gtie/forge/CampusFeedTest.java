@@ -20,6 +20,7 @@ import org.junit.Test;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusFeed.Bill;
 import com.gtie.forge.CampusFeed.State;
+import com.gtie.forge.CampusProjection.Phase;
 import com.gtie.forge.Survey.Cell;
 
 import io.netty.buffer.Unpooled;
@@ -397,6 +398,60 @@ public final class CampusFeedTest {
     }
 
     @Test
+    public void missingPiecesBelongToExactlyOnePhaseIncludingWetShaftElbows() {
+        for (int code : new int[] { CODE, GalleryRoute.DRIVE + 1, GalleryItems.INLET, MachineFaces.encodeBath(CODE) }) {
+            Survey page = Survey.begin(GT, GT)
+                .sample(p -> code, 1);
+            CampusService s = CampusPassage.street(saved(page), page, SiteReservations.EMPTY, 30, 0);
+            CampusFeed base = code == CODE ? new CampusFeed(s, false) : CampusFeed.toPort(s, false, 0);
+            for (boolean east : new boolean[] { false, true }) {
+                CampusFeed f = base.link(east);
+                f.bills = f.verifyAll(p -> p.equals(GT) ? code : 0);
+                for (int i = 0; i < 2; i++) {
+                    Bill bill = f.bills[i];
+                    PacketBuffer buf = new PacketBuffer(Unpooled.wrappedBuffer(bill.pieces));
+                    CampusProjection guide = CampusProjection.read(f, i == 1, buf);
+                    buf.release();
+                    assertNotNull(guide);
+                    boolean wet = MachineFaces.bath(code);
+                    assertEquals(wet ? 14 : 6, guide.missing(Phase.RISER));
+                    assertEquals(wet ? 10 : 2, guide.missing(Phase.HATCH));
+                    assertEquals(east ? 14 : 24, guide.missing(Phase.BRANCH));
+                    java.util.Set<Pos> used = new java.util.HashSet<>();
+                    int total = 0;
+                    for (Phase phase = guide.advance(Phase.ALL); phase != Phase.ALL; phase = guide.advance(phase)) {
+                        int n = 0;
+                        for (int j = 0; j < guide.path.size(); j++) if (guide.gap(j, phase)) {
+                            assertTrue(used.add(guide.path.get(j)));
+                            n++;
+                        }
+                        assertEquals(guide.missing(phase), n);
+                        total += n;
+                    }
+                    assertEquals(guide.missing, total);
+                    assertEquals(guide.path.size(), total);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void skipACompletedHatchWithoutBillingItsElbowsTwice() {
+        CampusFeed f = glass(GT).link(true);
+        int mask = CampusFeed.GLASS + UP.flag + DOWN.flag;
+        f.bills = f.verifyAll(
+            p -> p.equals(GT) ? GalleryRoute.DRIVE + 3
+                : p.equals(pos(85, 77, 85)) || p.equals(pos(85, 78, 85)) ? mask : 0);
+        PacketBuffer buf = new PacketBuffer(Unpooled.wrappedBuffer(f.bills[1].pieces));
+        CampusProjection guide = CampusProjection.read(f, true, buf);
+        buf.release();
+        assertEquals(33, guide.missing(Phase.ALL));
+        assertEquals(0, guide.missing(Phase.HATCH));
+        assertEquals(Phase.BRANCH, guide.advance(Phase.SHELF));
+        assertEquals(Phase.ALL, guide.advance(Phase.BRANCH));
+    }
+
+    @Test
     public void projectOnlyTheAgreedMasksAndNeverTheSpareLane() {
         CampusFeed run = glass(GT).link(true);
         Pos a = pos(90, 76, 88), b = pos(89, 76, 88);
@@ -425,11 +480,18 @@ public final class CampusFeedTest {
         assertEquals(34, guide.missing);
         assertEquals(21, guide.spare.size());
         assertEquals(GT, guide.input);
+        assertEquals(6, guide.missing(Phase.RISER));
+        assertEquals(12, guide.missing(Phase.SHELF));
+        assertEquals(2, guide.missing(Phase.HATCH));
+        assertEquals(14, guide.missing(Phase.BRANCH));
+        assertEquals(27, guide.next(27, Phase.BRANCH, i -> true));
+        assertEquals(19, guide.next(27, Phase.HATCH, i -> true));
+        assertEquals(-1, guide.next(27, Phase.HATCH, i -> i > 20));
         int at = guide.path.indexOf(a);
         assertEquals(EAST.flag + WEST.flag, guide.mask(at));
-        assertEquals(at + 1, guide.next(at, i -> true));
-        assertEquals(-1, guide.next(0, i -> i == at));
-        assertEquals(0, guide.next(at, i -> i == 0));
+        assertEquals(at + 1, guide.next(at, Phase.ALL, i -> true));
+        assertEquals(-1, guide.next(0, Phase.ALL, i -> i == at));
+        assertEquals(0, guide.next(at, Phase.ALL, i -> i == 0));
         buf.readerIndex(1);
         assertNull(CampusProjection.read(run, false, buf));
         for (int mask : new int[] { 0, 65, 255, NORTH.flag + 1 }) {

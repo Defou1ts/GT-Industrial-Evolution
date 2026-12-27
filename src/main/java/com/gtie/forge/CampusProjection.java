@@ -16,6 +16,23 @@ import com.gtie.forge.CampusFeed.State;
 /** Single-use, server-reviewed construction reference. No blueprint, inventory or placement data. */
 final class CampusProjection {
 
+    enum Phase {
+
+        ALL("gtie.cable.fullRun"),
+        RISER("gtie.model.riser"),
+        SHELF("gtie.cable.crossing"),
+        HATCH("gtie.model.hatch"),
+        BRANCH("gtie.cable.toPort");
+
+        final String key;
+
+        Phase(String key) {
+            this.key = key;
+        }
+    }
+
+    private final Phase[] sections;
+    private final int[] needed = new int[Phase.values().length];
     final List<Pos> path, spare;
     final Pos input;
     final Material material;
@@ -64,16 +81,43 @@ final class CampusProjection {
         missing = path.size() - bill.installed;
         repairs = bill.repairs;
         this.pieces = pieces;
+        sections = new Phase[path.size()];
+        Pos top = path.get(0);
+        // The bottom elbow belongs to the riser, the last horizontal block to the shelf.
+        // The hatch ends one block before the first cell of the local branch.
+        for (int i = 0; i < sections.length; i++) {
+            Pos p = path.get(i);
+            Phase phase;
+            if (i >= branch.branchStart) phase = Phase.BRANCH;
+            else if (p.x == top.x && p.z == top.z) phase = Phase.RISER;
+            else phase = p.y == feed.shaft.shelf ? Phase.SHELF : Phase.HATCH;
+            sections[i] = phase;
+            if (pieces[i] == 0) needed[phase.ordinal()]++;
+        }
+    }
+
+    int missing(Phase phase) {
+        return phase == Phase.ALL ? missing : needed[phase.ordinal()];
+    }
+
+    Phase advance(Phase phase) {
+        Phase[] order = Phase.values();
+        for (int i = phase.ordinal() + 1; i < order.length; i++) if (needed[i] > 0) return order[i];
+        return Phase.ALL;
+    }
+
+    boolean gap(int index, Phase phase) {
+        return pieces[index] == 0 && (phase == Phase.ALL || sections[index] == phase);
     }
 
     int mask(int i) {
         return pieces[i] - 1;
     }
 
-    int next(int start, IntPredicate nearby) {
+    int next(int start, Phase phase, IntPredicate nearby) {
         for (int i = 0; i < pieces.length; i++) {
             int index = (start + i) % pieces.length;
-            if (pieces[index] == 0 && nearby.test(index)) return index;
+            if (gap(index, phase) && nearby.test(index)) return index;
         }
         return -1;
     }

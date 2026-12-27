@@ -753,12 +753,12 @@ final class ServiceView {
         feedBranch(feed.east, 100, "F6", pair == null ? null : pair[1]);
         Material material = feed.material;
         String type = material == Material.MV ? "Cu 1×" : material.symbol;
-        center(type + "  ·  Y " + (feed.shaft == null ? service.floor - 1 : feed.shaft.shelf), 0, Scada.TEXT);
+        center(type + "  ·  Y " + (feed.shaft == null ? service.floor - 1 : feed.shaft.shelf), -2, Scada.TEXT);
         CampusPassageSync sync = host.passage();
         String spec = material == Material.ME ? label("meGlass") : "128 V  ·  1 A";
         if (material == Material.ITEMS) spec = label("itemRate");
         if (material == Material.WATER) spec = label("waterRate");
-        center(spec, 9, Scada.INCOMING);
+        center(spec, 6, Scada.INCOMING);
         if (feed.best() < 0) {
             String status = pair == null ? "preview" : "noRun";
             if (sync == null) status = "savePath";
