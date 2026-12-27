@@ -62,18 +62,24 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         }
 
         boolean port() {
-            return flags >= 6;
+            return (flags & 15) >= 6;
         }
 
         CampusFeed feed(CampusPlan plan, Survey page, SiteReservations sites) {
             if (!cable() || plan == null || plan.revision != revision) return null;
+            CampusFeed run = branch(plan, page, sites);
+            if (run == null || flags < 16) return run;
+            return run.link(flags >= 32);
+        }
+
+        private CampusFeed branch(CampusPlan plan, Survey page, SiteReservations sites) {
             if (port()) {
                 CampusService s = CampusPassage.street(plan, page, sites, bay, slot);
                 CampusFeed run = CampusFeed.toPort(s, (flags & 1) != 0, machine);
-                return run != null && run.material.flag == (flags & ~1) ? run : null;
+                return run != null && run.material.flag == (flags & 14) ? run : null;
             }
             CampusService s = CampusPassage.select(plan, page, sites, bay, slot, null, machine, false, null);
-            return s == null ? null : new CampusFeed(s, flags == 5);
+            return s == null ? null : new CampusFeed(s, (flags & 1) != 0);
         }
 
         Pos obstacle(Request previous) {
@@ -99,7 +105,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             || r.slot >= CampusRooms.CAPACITY
             || r.machine < -1
             || r.machine >= 1024
-            || r.flags > 11
+            || (r.flags & 15) > 11
+            || r.flags >= 48
+            || r.flags >= 16 && (r.flags & 15) < 4
             || r.cable() && r.prior != 0
             || r.machine == -1 && r.flags >= 2) return null;
         return r;
@@ -244,6 +252,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         feed.bills = null;
         quoting = feed;
         int flags = feed.material.flag + (feed.zFirst ? 1 : 0);
+        if (feed.shaft != null) flags |= feed.shaft.east ? 32 : 16;
         send(service, ++serial, flags, 0, feed.port < 0 ? service.selected : feed.port);
         return true;
     }

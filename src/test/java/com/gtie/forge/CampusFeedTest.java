@@ -283,6 +283,120 @@ public final class CampusFeedTest {
     }
 
     @Test
+    public void shaftRoutesProtectTheSpareAndAllowASecondBayAfterAnObstruction() {
+        CampusFeed local = new CampusFeed(target(CODE), false);
+        CampusFeed feed = local.link(true);
+        assertNotNull(feed);
+        assertEquals(pos(94, 81, 89), feed.here());
+        assertEquals(35, feed.west.cells.size());
+        assertEquals(21, feed.west.spare.size());
+        assertEquals(local.east.cells, feed.west.cells.subList(21, 35));
+        assertEquals(pos(85, 78, 85), feed.west.cells.get(20));
+        Pos obstacle = pos(90, 76, 88);
+        java.util.Set<Pos> reads = new java.util.HashSet<>();
+        Bill[] results = feed.verifyAll(p -> {
+            assertTrue(reads.add(p));
+            if (GT.equals(p)) return CODE;
+            if (p.equals(obstacle)) return Cell.BLOCK.ordinal();
+            if (p.equals(pos(90, 76, 86))) return GalleryCopper.BASE + EAST.flag + WEST.flag;
+            return 0;
+        });
+        assertEquals(State.BLOCKED, results[0].state);
+        assertEquals(State.CLEAR, results[1].state);
+        assertEquals(1, results[1].installed);
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        for (Bill bill : results) bill.write(data);
+        assertEquals(8, data.readableBytes());
+        feed.receive(data);
+        assertEquals(1, feed.best());
+        feed.focus(false, true);
+        assertEquals(obstacle, feed.here());
+        assertNull(feed.difference());
+        Pos spare = pos(90, 76, 87);
+        feed.bills = feed.verifyAll(p -> p.equals(GT) ? CODE : p.equals(spare) ? GalleryCopper.BASE : 0);
+        assertEquals(State.SPARE, feed.bills[0].state);
+        feed.focus(false, true);
+        assertTrue(feed.spareLane());
+        assertEquals(spare, feed.here());
+        assertTrue(feed.switchLane());
+        assertEquals(pos(94, 81, 89), feed.here());
+        for (Cell c : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED }) {
+            feed.bills = feed.verifyAll(p -> p.equals(GT) ? CODE : p.equals(spare) ? c.ordinal() : 0);
+            assertEquals(State.GAP, feed.bills[0].state);
+            assertEquals(0, feed.bills[0].installed);
+        }
+        feed.bills = feed.verifyAll(p -> p.equals(GT) ? CODE : p.equals(pos(90, 76, 86)) ? GalleryCopper.BASE : 0);
+        assertEquals(Integer.valueOf(1), feed.difference());
+        assertNull(feed.turn().bills);
+        assertNull(feed.local().bills);
+        assertNull(feed.verifyAll(p -> Cell.PRIVATE.ordinal()));
+        data.readerIndex(0);
+        data.setByte(1, 56);
+        feed.receive(data);
+        assertEquals(-1, feed.best());
+        data.release();
+    }
+
+    @Test
+    public void manualGuideFollowsEveryBendAndChunkSeamUntilThePort() {
+        CampusFeed feed = glass(GT).link(true);
+        assertTrue(!feed.advance(-1));
+        for (Pos corner : new Pos[] { pos(94, 76, 89), pos(94, 76, 88), pos(85, 76, 88), pos(85, 76, 85),
+            pos(85, 79, 85), pos(79, 79, 85), pos(76, 79, 85), pos(76, 79, 88), pos(76, 80, 88) }) {
+            assertTrue(feed.junction());
+            assertEquals(corner, feed.here());
+        }
+        assertEquals(-1, pos(79, 79, 85).x);
+        assertTrue(!feed.junction());
+        assertTrue(feed.advance(-1));
+        assertEquals(pos(76, 79, 88), feed.here());
+        assertTrue(feed.advance(1));
+        assertTrue(!feed.advance(1));
+        feed.focus(true, false);
+        assertEquals(0, feed.step());
+        assertTrue(feed.switchLane());
+        while (feed.junction()) assertTrue(
+            feed.step() < feed.lane()
+                .size());
+        assertEquals(pos(86, 78, 85), feed.here());
+    }
+
+    @Test
+    public void bothShaftsStayBoundedIncludingWetLevelAndKeepTheirOwnContinuousSpare() {
+        for (int code : new int[] { CODE, GalleryRoute.DRIVE + 1, GalleryItems.INLET, MachineFaces.encodeBath(CODE) }) {
+            Pos corner = pos(48, 81, 48);
+            Survey page = Survey.begin(corner, corner)
+                .sample(p -> code, 1);
+            CampusService s = CampusPassage.street(saved(page), page, SiteReservations.EMPTY, 30, 0);
+            CampusFeed base = code == CODE ? new CampusFeed(s, false) : CampusFeed.toPort(s, false, 0);
+            for (boolean east : new boolean[] { true, false }) for (boolean turn : new boolean[] { true, false }) {
+                CampusFeed f = (turn ? base.turn() : base).link(east);
+                assertEquals(MachineFaces.bath(code) ? 68 : 76, f.shaft.shelf);
+                AtomicInteger reads = new AtomicInteger();
+                f.bills = f.verifyAll(p -> {
+                    reads.incrementAndGet();
+                    return p.equals(corner) ? code : 0;
+                });
+                assertTrue(reads.get() <= 256);
+                assertEquals(Integer.valueOf(0), f.difference());
+                for (CampusFeed.Branch branch : new CampusFeed.Branch[] { f.west, f.east }) {
+                    java.util.Set<Pos> used = new java.util.HashSet<>();
+                    for (java.util.List<Pos> lane : java.util.Arrays.asList(branch.cells, branch.spare)) {
+                        Pos prev = null;
+                        for (Pos p : lane) {
+                            assertTrue(used.add(p));
+                            if (prev != null) assertEquals(
+                                1,
+                                Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y) + Math.abs(p.z - prev.z));
+                            prev = p;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     public void farCornerAndAllFourAlternativesFitOneFinalSlice() {
         Pos corner = pos(95, 81, 48);
         CampusFeed feed = glass(corner);

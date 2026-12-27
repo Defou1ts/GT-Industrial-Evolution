@@ -232,6 +232,30 @@ public final class CampusPassageTest {
     }
 
     @Test
+    public void shaftPacketsCannotChangePortTypeRevisionOrWalkingRequests() {
+        Survey page = Survey.begin(pos(76, 81, 88), pos(76, 81, 88))
+            .sample(p -> GalleryItems.INLET, 1);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        for (int flags = 0; flags < 256; flags++) {
+            PacketBuffer data = request(17, 0, flags, 0);
+            Request r = CampusPassageSync.decode(data);
+            boolean legal = flags <= 11 || flags >= 20 && flags <= 27 || flags >= 36 && flags <= 43;
+            assertEquals(legal, r != null);
+            if (r != null) {
+                CampusFeed feed = r.feed(saved, page, SiteReservations.EMPTY);
+                if ((flags & 14) == 8) {
+                    assertNotNull(feed);
+                    assertEquals(flags >= 16, feed.shaft != null);
+                    if (feed.shaft != null) assertEquals(flags >= 32, feed.shaft.east);
+                    assertEquals((flags & 1) == 1, feed.zFirst);
+                    assertNull(r.feed(PLAN, page, SiteReservations.EMPTY));
+                } else assertNull(feed);
+            }
+            data.release();
+        }
+    }
+
+    @Test
     public void pipePacketsBindMaterialIndexAndInputRole() {
         Survey page = Survey.begin(pos(74, 81, 88), pos(78, 81, 88))
             .sample(p -> {

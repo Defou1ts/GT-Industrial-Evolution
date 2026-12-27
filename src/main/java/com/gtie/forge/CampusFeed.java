@@ -1,7 +1,11 @@
 package com.gtie.forge;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.ToIntFunction;
 
 import net.minecraft.network.PacketBuffer;
@@ -58,7 +62,8 @@ final class CampusFeed {
         RESERVED,
         BRANCH,
         CLEAR,
-        DISCONNECTED
+        DISCONNECTED,
+        SPARE
     }
 
     static final class Bill {
@@ -83,6 +88,7 @@ final class CampusFeed {
 
     static final Bill RESCAN = new Bill(State.RESCAN, -1, 0, 0);
     final CampusService service;
+    final CampusShaft shaft;
     final boolean zFirst;
     final Machine target;
     final int port;
@@ -115,6 +121,22 @@ final class CampusFeed {
     }
 
     private CampusFeed(CampusService s, boolean zFirst, int port) {
+        this(s, zFirst, port, null);
+    }
+
+    CampusFeed link(boolean east) {
+        CampusShaft core = CampusShaft.find(service, material, east);
+        return core == null ? null : new CampusFeed(service, zFirst, port, core);
+    }
+
+    CampusFeed local() {
+        CampusFeed run = new CampusFeed(service, zFirst, port);
+        run.focusEast = shaft.east;
+        return run;
+    }
+
+    private CampusFeed(CampusService s, boolean zFirst, int port, CampusShaft shaft) {
+        this.shaft = shaft;
         service = s;
         this.zFirst = zFirst;
         this.port = port;
@@ -134,7 +156,7 @@ final class CampusFeed {
     }
 
     CampusFeed turn() {
-        CampusFeed other = new CampusFeed(service, !zFirst, port);
+        CampusFeed other = new CampusFeed(service, !zFirst, port, shaft);
         Bill[] pair = bills;
         if (pair != null && pair.length == 4 && other.target == target) {
             other.bills = new Bill[] { pair[2], pair[3], pair[0], pair[1] };
@@ -160,6 +182,17 @@ final class CampusFeed {
     // Across the central 48 x 48 district the two X distances sum to at most 48.
     // Two Z distances <= 74, plus four end cells. Both bend orders and one port cost <= 253 reads.
     Bill[] verifyAll(ToIntFunction<Pos> sample) {
+        if (shaft != null) {
+            // Both bays share the same downstream run. Sample once, including the spare clearance.
+            Set<Pos> points = new HashSet<>();
+            for (Branch b : new Branch[] { west, east }) {
+                points.addAll(b.cells);
+                points.addAll(b.spare);
+            }
+            if (points.size() + 1 > 256) return null;
+            Map<Pos, Integer> observed = new HashMap<>();
+            return verify(p -> observed.computeIfAbsent(p, sample::applyAsInt));
+        }
         if (2 * (west.cells.size() + east.cells.size()) + 1 > 256) return null;
         Bill[] pair = verify(sample);
         if (pair == null) return null;
@@ -168,12 +201,13 @@ final class CampusFeed {
     }
 
     void receive(PacketBuffer in) {
-        if (in.readableBytes() != 16) {
+        int count = shaft == null ? 4 : 2;
+        if (in.readableBytes() != count * 4) {
             bills = new Bill[] { RESCAN, RESCAN };
             return;
         }
         // Bends change positions, never lengths. Reject the entire quote on a malformed alternative.
-        Bill[] all = new Bill[4];
+        Bill[] all = new Bill[count];
         for (int i = 0; i < all.length; i++) {
             all[i] = (i % 2 == 0 ? west : east).read(in);
             if (all[i].state == State.RESCAN) {
@@ -187,10 +221,10 @@ final class CampusFeed {
     // Compare only accepted runs. Break ties by open contacts, then X first and D6.
     int best() {
         Bill[] all = bills;
-        if (all == null || all.length != 4) return -1;
+        if (all == null || all.length != (shaft == null ? 4 : 2)) return -1;
         int choice = -1, missing = Integer.MAX_VALUE;
-        for (int rank = 0; rank < 4; rank++) {
-            int i = zFirst ? rank ^ 2 : rank;
+        for (int rank = 0; rank < all.length; rank++) {
+            int i = shaft == null && zFirst ? rank ^ 2 : rank;
             Bill bill = all[i];
             if (bill.state != State.CLEAR) continue;
             int need = (i % 2 == 0 ? west : east).cells.size() - bill.installed;
@@ -219,14 +253,83 @@ final class CampusFeed {
         return true;
     }
 
+    // A guide is local to this view. An obstruction in the empty lane has its own XYZ.
+    private boolean reserve;
+    private int step;
+
+    Branch selected() {
+        return focusEast ? east : west;
+    }
+
+    boolean spareLane() {
+        return reserve;
+    }
+
+    List<Pos> lane() {
+        return reserve ? selected().spare : selected().cells;
+    }
+
+    int step() {
+        return step;
+    }
+
+    Pos here() {
+        return lane().get(step);
+    }
+
+    void focus(boolean second, boolean obstruction) {
+        focusEast = second;
+        Bill[] pair = bills;
+        int hit = obstruction && pair != null ? pair[second ? 1 : 0].index : -1;
+        reserve = hit >= selected().cells.size();
+        step = reserve ? hit - selected().cells.size() : Math.max(0, hit);
+    }
+
+    boolean switchLane() {
+        if (shaft == null) return false;
+        reserve = !reserve;
+        step = 0;
+        return true;
+    }
+
+    boolean advance(int delta) {
+        int next = step + delta;
+        if (next < 0 || next >= lane().size()) return false;
+        step = next;
+        return true;
+    }
+
+    boolean junction() {
+        List<Pos> path = lane();
+        CampusPlan plan = service.layout.plan;
+        int sector = plan.sector(here().x, here().z);
+        if (!advance(1)) return false;
+        while (step + 1 < path.size()) {
+            Pos a = path.get(step - 1), b = here(), c = path.get(step + 1);
+            if (plan.sector(b.x, b.z) != sector || b.x - a.x != c.x - b.x
+                || b.y - a.y != c.y - b.y
+                || b.z - a.z != c.z - b.z) break;
+            step++;
+        }
+        return true;
+    }
+
     final class Branch {
 
         final List<Pos> cells = new ArrayList<>();
 
-        Branch(boolean east) {
+        final List<Pos> spare = new ArrayList<>();
+        private final int collision;
+
+        Branch(boolean second) {
             CampusPlan plan = service.layout.plan;
             Machine m = target;
-            int x = east ? 85 : 57, z = 85;
+            Part hatch = CampusService.hatch(shaft == null ? second : shaft.east, service.floor);
+            if (shaft != null) {
+                shaft.trace(cells, hatch, second, false);
+                shaft.trace(spare, hatch, second, true);
+            }
+            int x = hatch.x, z = hatch.z;
             while (true) {
                 cells.add(new Pos(plan.dimension, plan.west + x, service.floor - 1, plan.north + z));
                 if (x == m.x && z == m.z) break;
@@ -234,6 +337,17 @@ final class CampusFeed {
                 else z += Integer.signum(m.z - z);
             }
             cells.add(new Pos(plan.dimension, plan.west + m.x, service.floor, plan.north + m.z));
+            collision = shaft == null ? -1 : overlap();
+        }
+
+        private int overlap() {
+            Set<Pos> seen = new HashSet<>();
+            for (int i = 0; i < cells.size() + spare.size(); i++) if (!seen.add(point(i))) return i;
+            return -1;
+        }
+
+        Pos point(int i) {
+            return i < cells.size() ? cells.get(i) : spare.get(i - cells.size());
         }
 
         private Pos tail(int index) {
@@ -241,7 +355,7 @@ final class CampusFeed {
         }
 
         private int bit(int i, int other) {
-            if (other < 0) return GalleryCopper.bit(ForgeDirection.DOWN);
+            if (other < 0) return GalleryCopper.bit(shaft == null ? ForgeDirection.DOWN : ForgeDirection.UP);
             if (other == cells.size()) return GalleryCopper.bit(ForgeDirection.UP);
             Pos a = cells.get(i), b = cells.get(other);
             if (a.y != b.y) return GalleryCopper.bit(a.y < b.y ? ForgeDirection.UP : ForgeDirection.DOWN);
@@ -253,14 +367,19 @@ final class CampusFeed {
         Bill review(ToIntFunction<Pos> sample) {
             CampusPlan plan = service.layout.plan;
             int installed = 0, repairs = 0, previous = -1;
-            for (int i = 0; i < cells.size(); i++) {
-                Pos p = cells.get(i);
+            for (int i = 0; i < cells.size() + spare.size(); i++) {
+                Pos p = point(i);
                 Part cell = new Part(Kind.UTILITY, 4, 0, 0, p.x - plan.west, p.z - plan.north, 1, 1, p.y, 1);
-                if (service.layout.reserved(cell)) return new Bill(State.RESERVED, i, 0, 0);
+                if (i == collision || service.layout.reserved(cell) || shaft != null && shaft.occupied(cell))
+                    return new Bill(State.RESERVED, i, 0, 0);
                 int code = sample.applyAsInt(p);
                 if (code == Cell.AIR.ordinal()) {
                     previous = -1;
                     continue;
+                }
+                if (i >= cells.size()) {
+                    boolean gap = code < GLASS && !GalleryRoute.conduit(code) && CampusPassage.gap(Survey.type(code));
+                    return new Bill(gap ? State.GAP : State.SPARE, i, 0, 0);
                 }
                 int mask = code - material.base;
                 if (mask < 0 || mask >= 64) {
@@ -290,7 +409,10 @@ final class CampusFeed {
                 if (material.pipe() && repairs != 0) return RESCAN;
                 return new Bill(state, -1, installed, repairs);
             }
-            if (index >= cells.size() || installed != 0 || repairs != 0) return RESCAN;
+            if (index >= cells.size() + spare.size() || installed != 0 || repairs != 0) return RESCAN;
+            if (index >= cells.size()) {
+                if (state != State.GAP && state != State.RESERVED && state != State.SPARE) return RESCAN;
+            } else if (state == State.SPARE) return RESCAN;
             return new Bill(state, index, 0, 0);
         }
     }

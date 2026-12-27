@@ -201,6 +201,10 @@ final class CampusService {
         return cache[id];
     }
 
+    static Part hatch(boolean east, int floor) {
+        return new Part(Kind.WALK, 4, 0, 0, east ? 85 : 57, 85, 2, 2, floor, 1);
+    }
+
     final class Route {
 
         final Entry entry;
@@ -221,7 +225,7 @@ final class CampusService {
 
         Route(boolean east) {
             entry = east ? Entry.F6 : Entry.D6;
-            hatch = new Part(Kind.WALK, 4, 0, 0, east ? 85 : 57, 85, 2, 2, floor, 1);
+            hatch = hatch(east, floor);
             int start = id(hatch.x, hatch.z);
             if (approach != null) {
                 if (!leaveRoom()) return;
