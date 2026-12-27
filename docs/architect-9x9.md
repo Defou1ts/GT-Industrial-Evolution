@@ -29,6 +29,24 @@ Use AX as implementation slices of D06. Keep AR acceptance and release gates int
 | AX-09 | Generate non-overlapping material lists by room, storey and phase with installed blocks credited once. Show only the nearby projection with gaps, blockers, unknowns and next connection across the boundary. Refresh from real changes and resume after restart. |
 | AX-10 | Compare atrium, boulevard and terraced layouts from the same brief, fixed line and palette. Highlight differences in walking distances, wiring, materials, useful area and conflicts. Apply one to a reversible draft. Then continue D06 aesthetic alternatives and optional permission-scoped AI suggestions with preview, validation and undo. |
 
+## Owner choice D + F · style generation
+
+Product direction for AX-04, AX-06 and AX-10. This is a design reference, not a feature claim. Keep AX-01 and AX-02 first. The owner selects D for the personal 9 × 9 plan and F as the ability to generate all styles and combine them. F is the picker, not another layout.
+
+| Preset | Spatial rule | First-person landmarks |
+| --- | --- | --- |
+| A · Central Atrium | Four glazed arms meet a stepped central skylight. Keep the entrance axis open. | White structural ribs, cyan trim, glass galleries overlooking the ME hall. |
+| B · Industrial Boulevard | A continuous avenue with workshops on both sides, crossing gantries and service lanes. | Brick and dark steel, amber workshop lighting, marked catwalks and accessible pipe racks. |
+| C · Vertical Terraces | Staggered volumes, planted roofs, walking loops between elevations and lookout decks. | Greenhouse, stairs, glazed bridges, recessed pools and contained cascades. |
+| D · Owner hybrid | Use A for orientation, C for stepped massing and planting, B for working details. Link all three by continuous galleries. | Follow the reference walk below. |
+| Orbital complex | Enclosed central biodome, four covered links, modular hull, docking bays and observation gallery. | White and graphite pressure doors, orange markings, solar arrays, indoor garden and panoramic control deck. |
+
+**D reference walk.** Approach from the south between twin reflecting pools. Look right to the three planted terraces, cascading water and greenhouse. Look left to the foundry framed by a yellow gantry and ordered copper service racks. Enter the cyan-lit quartz arch into a tall ME hall with glass roof, planted balconies, twin stairs and reachable terminal positions. Continue along the upper observation walk into the foundry. Preserve the sightline back to the atrium and access to machines below. Hide trunk lines on the utility floors, expose deliberately organized branches in industrial rooms. Keep liquids contained in preview and flag construction hazards. The visual core is a landmark, not an assumption of a valid AE2 controller shape.
+
+**F acceptance.** Generate each preset from the same boundary, anchor and locks. Compare any three side by side. Persist base layout, palette, district overrides and seed with the project. Changing one wing's detailing must leave the rest unchanged. Offer reversible previews for layout changes. Show a player-height view at the entrance, central room and a working area as well as an overview. Geometry, circulation and interiors must differ between templates. A recolor alone fails. Respect actual block availability and ports. Never generate free machines or place blocks.
+
+**Orbital acceptance.** Keep gardens and water inside the glazed envelope, connect the dock to the biodome through the control gallery and show the exterior through windows. Aesthetic planning is available locally. D11 separately governs real orbital environments, pressure simulation, power and docking. Never claim these from decorative geometry.
+
 ## Reference project · configurable defaults
 
 This is a test brief and starter preset, not a mandatory layout. Each of the nine districts below is 3 × 3 chunks or 48 × 48 blocks. An individual room can straddle sector boundaries. Preserve the current wiring and solve the free space around it. Reserve future uses as empty volumes where equipment is locked by progression.
