@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Architect 9×9](docs/demo-ru.md#генплан-99) opens a 144 × 144 sector map from a survey or draft. Inspect world coordinates down to one block, save neighboring survey footprints, name storeys, jump to a floor and return to the same edit. Only the local model supports bills and projection. Update both sides. [Checks](docs/qa.md#d06-campus-surveys).
 - [Architect production forecast](docs/demo-ru.md#прогноз-на-1200-тиков) shows when one or two working MV/HV Benders or Wiremills run out of local resources. Step through events from one authorized snapshot and compare new output, paid EU and stop reasons. Update both sides. [Checks](docs/qa.md#d06-cycle-replay)
 - [Architect item runs](docs/demo-ru.md#предметная-трасса) now show where to lay medium tin pipes between LV Chest Buffers. Resurvey to subtract connected pieces. Disconnected joints, mixed ducts and branches stop the estimate. Update both sides. [Checks](docs/qa.md#d06-item-path)
 - [Architect water runs](docs/demo-ru.md#водяная-трасса) connect an LV Super Tank and an MV Chemical Bath in a manual bridge plan. Resurvey medium bronze pipes to subtract installed pieces and project the remaining positions. A broken joint stops the estimate. Update both sides. [Checks](docs/qa.md#d06-water-path)
