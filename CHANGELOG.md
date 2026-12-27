@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Factory styles](docs/demo-ru.md#стиль-завода) let you compare three 9×9 layouts, inspect the entrance, atrium, workshops and upper greenhouse at eye height, then apply one of five presets with a separate wall and light palette. Keep custom rooms and district choices, undo or save. Update client and server together. [Checks](docs/qa.md#d06-campus-presets).
 - [Wing styles](docs/demo-ru.md#стиль-крыла) let you compare three district plans, inspect them at eye height and save a mix of five layouts around the original atrium. Edited parcels stay in place. Update client and server together. [Checks](docs/qa.md#d06-district-styles).
 - [D6 and F6 stairs](docs/demo-ru.md#лестницы-d6-и-f6) connect two saved storeys around an open hatch. Check both deck joints, count remaining supports, steps and glass, then follow the next oriented stair in a local 1:1 guide. Update client and server together. [Checks](docs/qa.md#d06-stair-connections).
 - [Architect atrium deck](docs/demo-ru.md#настил-атриума) splits a saved storey’s two-wide walk into ten sections. Fit one to a fresh survey, check installed and missing blocks per sector and follow the next missing tile across the seam. Construction stays manual.
