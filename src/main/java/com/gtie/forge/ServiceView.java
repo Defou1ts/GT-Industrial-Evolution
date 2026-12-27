@@ -323,7 +323,11 @@ final class ServiceView {
     private String winner() {
         int best = feed.best();
         if (best < 0) return "";
-        if (feed.shaft != null) return label("feedBest") + (best == 0 ? " A" : " B");
+        if (feed.shaft != null) {
+            Integer delta = feed.difference();
+            String saving = feed.supply != null && delta != null && delta != 0 ? " -" + Math.abs(delta) : "";
+            return label("feedBest") + (best == 0 ? " A" : " B") + saving;
+        }
         boolean z = best < 2 ? feed.zFirst : !feed.zFirst;
         return label("feedBest") + (best % 2 == 0 ? " D6 " : " F6 ") + (z ? "Z>X" : "X>Z");
     }
@@ -338,6 +342,7 @@ final class ServiceView {
     private void feedButtons(CampusModelView host, ModularPanel panel) {
         BooleanSupplier trunk = () -> feed != null && feed.shaft != null;
         BooleanSupplier local = () -> feed != null && feed.shaft == null;
+        BooleanSupplier power = () -> trunk.getAsBoolean() && feed.material == Material.MV;
         host.viewButton(
             panel,
             206,
@@ -379,7 +384,32 @@ final class ServiceView {
             () -> feed.shaft.east ? "F6  >  D6" : "D6  >  F6",
             () -> canLink(!feed.shaft.east),
             () -> link(!feed.shaft.east),
-            trunk);
+            () -> trunk.getAsBoolean() && !power.getAsBoolean());
+        host.viewButton(panel, 206, 54, 60, () -> {
+            if (feed.supply == null) return service.supplies()
+                .isEmpty() ? label("scanMV") : label("sourceMV");
+            return "MV " + (feed.sourceIndex + 1) + (feed.supply.up ? " ^" : " v") + " >";
+        },
+            () -> !service.supplies()
+                .isEmpty(),
+            () -> {
+                int next = feed.sourceIndex + 1;
+                feed = feed.connect(
+                    next == service.supplies()
+                        .size() ? -1 : next,
+                    false);
+                return true;
+            },
+            power);
+        host.viewButton(
+            panel,
+            268,
+            54,
+            34,
+            () -> feed.shaft.east ? "> D6" : "> F6",
+            () -> canLink(!feed.shaft.east),
+            () -> link(!feed.shaft.east),
+            power);
         host.viewButton(
             panel,
             206,
@@ -406,8 +436,11 @@ final class ServiceView {
             feed.cursor = -1;
             return true;
         }, () -> feed != null && feed.best() >= 0);
-        host.viewButton(panel, 206, 74, 96, () -> feed.zFirst ? "Z > X   |   Y+" : "X > Z   |   Y+", () -> true, () -> {
-            feed = feed.turn();
+        host.viewButton(panel, 206, 74, 96, () -> {
+            if (feed.supply != null) return feed.swap ? "A Z>X   B X>Z" : "A X>Z   B Z>X";
+            return feed.zFirst ? "Z > X   |   Y+" : "X > Z   |   Y+";
+        }, () -> true, () -> {
+            feed = feed.supply == null ? feed.turn() : feed.connect(feed.sourceIndex, !feed.swap);
             return true;
         }, () -> feed != null);
         host.viewButton(
@@ -416,8 +449,9 @@ final class ServiceView {
             94,
             96,
             () -> label(trunk.getAsBoolean() ? "checkPair" : "checkFour"),
-            () -> host.passage() != null && !host.passage()
-                .busy(),
+            () -> !feed.exhausted() && host.passage() != null
+                && !host.passage()
+                    .busy(),
             () -> host.passage() != null && host.passage()
                 .quote(feed),
             () -> feed != null);
@@ -763,18 +797,40 @@ final class ServiceView {
             String status = pair == null ? "preview" : "noRun";
             if (sync == null) status = "savePath";
             else if (sync.busy()) status = "checkWait";
-            center(label(status), 101, Scada.WARN);
+            else if (feed.exhausted()) status = "shortenMV";
+            center(label(status), 101, feed.exhausted() ? Scada.BLOCKED : Scada.WARN);
         }
         String risk = material == Material.ME ? "meNoGrid" : "mvNoSource";
         center(label(material.pipe() ? "pipeFlow" : risk), 137, Scada.WARN);
         Integer diff = feed.difference();
-        if (diff != null) {
+        if (feed.supply != null) {
+            center(label("lossMV") + " " + feed.loss() + " EU", 148, feed.exhausted() ? Scada.BLOCKED : Scada.INCOMING);
+            if (pair == null) {
+                coordinate(
+                    I18n.format("gtie.cable.source") + (feed.supply.up ? " ^" : " v"),
+                    feed.supply.output,
+                    129,
+                    Scada.INCOMING);
+                Scada.text(label("overheadMV") + " Y " + (service.floor + 3), 2, 142, Scada.TEXT);
+            }
+        } else if (diff != null) {
             String delta = diff == 0 ? "D6 = F6" : (diff > 0 ? "F6 -" : "D6 -") + Math.abs(diff);
             if (feed.shaft != null) delta = delta.replace("F6", "B")
                 .replace("D6", "A");
             center(label("feedCost") + " " + delta, 148, Scada.ACTION);
         }
         if (feed.shaft != null) {
+            if (material == Material.MV && pair == null
+                && service.supplies()
+                    .isEmpty()) {
+                boolean low = service.layout.floors.get(0).height < 4;
+                Scada.text(label(low ? "raiseMV" : "findMV"), 2, 129, Scada.WARN);
+                if (!low) Scada.text(
+                    "MV 1×1    ^ Y " + (service.floor + 1) + "    v Y " + (service.floor + 4),
+                    2,
+                    142,
+                    Scada.INCOMING);
+            }
             String lane = feed.spareLane() ? label("spareTag") : feed.material.symbol;
             coordinate(
                 (feed.focusEast ? "B " : "A ") + lane

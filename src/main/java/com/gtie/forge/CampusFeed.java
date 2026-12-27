@@ -96,6 +96,9 @@ final class CampusFeed {
     static final Bill RESCAN = new Bill(State.RESCAN, -1, 0, 0);
     final CampusService service;
     final CampusShaft shaft;
+    final CampusSupply supply;
+    final int sourceIndex;
+    final boolean swap;
     final boolean zFirst;
     final Machine target;
     final int port;
@@ -128,12 +131,29 @@ final class CampusFeed {
     }
 
     private CampusFeed(CampusService s, boolean zFirst, int port) {
-        this(s, zFirst, port, null);
+        this(s, zFirst, port, null, -1, false);
     }
 
     CampusFeed link(boolean east) {
         CampusShaft core = CampusShaft.find(service, material, east);
-        return core == null ? null : new CampusFeed(service, zFirst, port, core);
+        return core == null ? null : new CampusFeed(service, zFirst, port, core, sourceIndex, swap);
+    }
+
+    CampusFeed connect(int index, boolean reverse) {
+        if (shaft == null || material != Material.MV
+            || index < -1
+            || index >= service.supplies()
+                .size()
+            || index < 0 && reverse) return null;
+        return new CampusFeed(service, zFirst, port, shaft, index, reverse);
+    }
+
+    int loss() {
+        return west.cells.size() * GalleryRoute.LOSS;
+    }
+
+    boolean exhausted() {
+        return supply != null && loss() >= GalleryRoute.VOLTAGE;
     }
 
     CampusFeed local() {
@@ -142,7 +162,12 @@ final class CampusFeed {
         return run;
     }
 
-    private CampusFeed(CampusService s, boolean zFirst, int port, CampusShaft shaft) {
+    private CampusFeed(CampusService s, boolean zFirst, int port, CampusShaft shaft, int index, boolean reverse) {
+        sourceIndex = index;
+        supply = index < 0 ? null
+            : s.supplies()
+                .get(index);
+        swap = reverse;
         this.shaft = shaft;
         service = s;
         this.zFirst = zFirst;
@@ -163,7 +188,7 @@ final class CampusFeed {
     }
 
     CampusFeed turn() {
-        CampusFeed other = new CampusFeed(service, !zFirst, port, shaft);
+        CampusFeed other = new CampusFeed(service, !zFirst, port, shaft, sourceIndex, swap);
         Bill[] pair = bills;
         if (pair != null && pair.length == 4 && other.target == target) {
             other.bills = new Bill[] { pair[2], pair[3], pair[0], pair[1] };
@@ -178,7 +203,8 @@ final class CampusFeed {
     }
 
     Bill[] verify(ToIntFunction<Pos> sample) {
-        if (!valid()) return null;
+        if (!valid() || exhausted()) return null;
+        if (supply != null && (sample.applyAsInt(supply.output) & ~1) != supply.code) return null;
         int code = sample.applyAsInt(service.position(target));
         if (material == Material.ME) {
             if (code != target.code) return null;
@@ -196,7 +222,7 @@ final class CampusFeed {
                 points.addAll(b.cells);
                 points.addAll(b.spare);
             }
-            if (points.size() + 1 > 256) return null;
+            if (points.size() + (supply == null ? 1 : 2) > 256) return null;
             Map<Pos, Integer> observed = new HashMap<>();
             return verify(p -> observed.computeIfAbsent(p, sample::applyAsInt));
         }
@@ -270,7 +296,7 @@ final class CampusFeed {
 
     boolean projectable() {
         Bill[] pair = bills;
-        if (shaft == null || reserve || pair == null || pair.length != 2) return false;
+        if (shaft == null || exhausted() || reserve || pair == null || pair.length != 2) return false;
         Bill bill = pair[focusEast ? 1 : 0];
         return bill.state == State.CLEAR && bill.installed < selected().cells.size();
     }
@@ -333,7 +359,7 @@ final class CampusFeed {
         final List<Pos> cells = new ArrayList<>();
 
         final List<Pos> spare = new ArrayList<>();
-        final int branchStart;
+        final int riserStart, branchStart;
         private final int collision;
 
         Branch(boolean second) {
@@ -344,6 +370,9 @@ final class CampusFeed {
                 shaft.trace(cells, hatch, second, false);
                 shaft.trace(spare, hatch, second, true);
             }
+            int trunk = cells.size();
+            if (supply != null) supply.prepend(cells, spare, second ^ swap);
+            riserStart = cells.size() - trunk;
             branchStart = cells.size();
             int x = hatch.x, z = hatch.z;
             while (true) {
@@ -371,7 +400,8 @@ final class CampusFeed {
         }
 
         private int bit(int i, int other) {
-            if (other < 0) return GalleryCopper.bit(shaft == null ? ForgeDirection.DOWN : ForgeDirection.UP);
+            if (other < 0) return GalleryCopper
+                .bit(shaft == null || supply != null && supply.up ? ForgeDirection.DOWN : ForgeDirection.UP);
             if (other == cells.size()) return GalleryCopper.bit(ForgeDirection.UP);
             Pos a = cells.get(i), b = cells.get(other);
             if (a.y != b.y) return GalleryCopper.bit(a.y < b.y ? ForgeDirection.UP : ForgeDirection.DOWN);
@@ -387,7 +417,9 @@ final class CampusFeed {
             for (int i = 0; i < cells.size() + spare.size(); i++) {
                 Pos p = point(i);
                 Part cell = new Part(Kind.UTILITY, 4, 0, 0, p.x - plan.west, p.z - plan.north, 1, 1, p.y, 1);
-                if (i == collision || service.layout.reserved(cell) || shaft != null && shaft.occupied(cell))
+                if (i == collision || service.layout.reserved(cell)
+                    || shaft != null && shaft.occupied(cell)
+                    || supply != null && p.y > service.floor + 1 && CampusSupply.obstructed(service.layout, cell))
                     return new Bill(State.RESERVED, i, 0, 0);
                 int code = sample.applyAsInt(p);
                 if (code == Cell.AIR.ordinal()) {
@@ -407,6 +439,7 @@ final class CampusFeed {
                 }
                 int back = bit(i, i - 1), forward = bit(i, i + 1);
                 if ((mask & ~(back | forward)) != 0) return new Bill(State.BRANCH, i, 0, 0);
+                if (i == 0 && supply != null && (mask & back) == 0) repairs++;
                 if (previous >= 0 && ((previous & bit(i - 1, i)) == 0 || (mask & back) == 0)) repairs++;
                 if (i == cells.size() - 1 && (mask & forward) == 0) repairs++;
                 if (material.pipe() && repairs != 0) return new Bill(State.DISCONNECTED, i, 0, 0);
@@ -423,7 +456,8 @@ final class CampusFeed {
             if (code >= State.values().length) return RESCAN;
             State state = State.values()[code];
             if (state == State.CLEAR) {
-                if (index != 255 || installed > cells.size() || repairs > installed) return RESCAN;
+                if (index != 255 || installed > cells.size()
+                    || repairs > installed + (supply != null && installed == cells.size() ? 1 : 0)) return RESCAN;
                 if (material.pipe() && repairs != 0) return RESCAN;
                 return new Bill(state, -1, installed, repairs);
             }

@@ -39,6 +39,13 @@ final class CampusService {
     final int level, floor;
     final List<Machine> machines = new ArrayList<>();
     final List<Machine> ports = new ArrayList<>();
+    private List<CampusSupply> supplies;
+
+    List<CampusSupply> supplies() {
+        if (supplies == null) supplies = CampusSupply.find(this);
+        return supplies;
+    }
+
     private final List<Part> obstacles = new ArrayList<>();
     final CampusApproach approach;
     private final Step[] cache;

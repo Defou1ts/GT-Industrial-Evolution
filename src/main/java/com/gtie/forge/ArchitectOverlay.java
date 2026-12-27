@@ -34,7 +34,9 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.MetaTileEntityIDs;
 import gregtech.api.metatileentity.BaseMetaPipeEntity;
+import gregtech.api.metatileentity.BaseMetaTileEntity;
 
 /** A temporary local guide. The server only attests the snapshot, never a placement or resource claim. */
 @SideOnly(Side.CLIENT)
@@ -137,7 +139,7 @@ public final class ArchitectOverlay {
         final World world;
         final CampusProjection plan;
         final int start;
-        final Object receiver;
+        final Object receiver, source;
         int ticks, next = -1;
         Phase phase = Phase.ALL;
         boolean held;
@@ -148,7 +150,8 @@ public final class ArchitectOverlay {
             this.world = player.worldObj;
             this.plan = plan;
             this.start = start;
-            receiver = host();
+            receiver = host(plan.input);
+            source = plan.supply == null ? null : host(plan.supply.output);
         }
 
         private Chunk loaded(Pos p) {
@@ -157,8 +160,15 @@ public final class ArchitectOverlay {
             return chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded ? null : chunk;
         }
 
-        private Object host() {
-            Pos p = plan.input;
+        private boolean sourceChanged() {
+            if (plan.supply == null) return false;
+            if (!(source instanceof BaseMetaTileEntity) || host(plan.supply.output) != source) return true;
+            BaseMetaTileEntity gt = (BaseMetaTileEntity) source;
+            return gt.isInvalid() || gt.getMetaTileID() != MetaTileEntityIDs.BATTERY_BUFFER_1_BY_1_MV.ID
+                || gt.getFrontFacing() != (plan.supply.up ? ForgeDirection.UP : ForgeDirection.DOWN);
+        }
+
+        private Object host(Pos p) {
             Chunk c = loaded(p);
             return c == null ? null : c.chunkTileEntityMap.get(new ChunkPosition(p.x & 15, p.y, p.z & 15));
         }
@@ -196,7 +206,7 @@ public final class ArchitectOverlay {
             if (cycle) phase = plan.advance(phase);
             // Filtering never narrows the safety check or extends the projection lifetime.
             if ((ticks++ % 5 == 0 || cycle) && !stopped) {
-                stopped = receiver == null || receiver != host();
+                stopped = receiver == null || receiver != host(plan.input) || sourceChanged();
                 for (int i = 0; !stopped && i < plan.path.size(); i++)
                     stopped = !stable(plan.path.get(i), plan.mask(i));
                 for (Pos p : plan.spare) if (!stable(p, -1)) {

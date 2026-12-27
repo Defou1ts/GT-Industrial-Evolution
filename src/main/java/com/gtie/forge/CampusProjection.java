@@ -19,6 +19,7 @@ final class CampusProjection {
     enum Phase {
 
         ALL("gtie.cable.fullRun"),
+        SUPPLY("gtie.cable.source"),
         RISER("gtie.model.riser"),
         SHELF("gtie.cable.crossing"),
         HATCH("gtie.model.hatch"),
@@ -35,6 +36,7 @@ final class CampusProjection {
     private final int[] needed = new int[Phase.values().length];
     final List<Pos> path, spare;
     final Pos input;
+    final CampusSupply supply;
     final Material material;
     final String name;
     final int missing, repairs;
@@ -53,7 +55,7 @@ final class CampusProjection {
 
     static CampusProjection read(CampusFeed feed, boolean second, PacketBuffer in) {
         Bill[] pair = feed.bills;
-        if (feed.shaft == null || pair == null || pair.length != 2) return null;
+        if (feed.shaft == null || feed.exhausted() || pair == null || pair.length != 2) return null;
         Branch branch = second ? feed.east : feed.west;
         Bill bill = pair[second ? 1 : 0];
         int size = branch.cells.size();
@@ -76,19 +78,21 @@ final class CampusProjection {
         path = new ArrayList<>(branch.cells);
         spare = new ArrayList<>(branch.spare);
         input = feed.service.position(feed.target);
+        supply = feed.supply;
         material = feed.material;
         name = (feed.shaft.east ? "F6" : "D6") + (second ? " B" : " A");
         missing = path.size() - bill.installed;
         repairs = bill.repairs;
         this.pieces = pieces;
         sections = new Phase[path.size()];
-        Pos top = path.get(0);
+        Pos top = path.get(branch.riserStart);
         // The bottom elbow belongs to the riser, the last horizontal block to the shelf.
         // The hatch ends one block before the first cell of the local branch.
         for (int i = 0; i < sections.length; i++) {
             Pos p = path.get(i);
             Phase phase;
-            if (i >= branch.branchStart) phase = Phase.BRANCH;
+            if (i < branch.riserStart) phase = Phase.SUPPLY;
+            else if (i >= branch.branchStart) phase = Phase.BRANCH;
             else if (p.x == top.x && p.z == top.z) phase = Phase.RISER;
             else phase = p.y == feed.shaft.shelf ? Phase.SHELF : Phase.HATCH;
             sections[i] = phase;

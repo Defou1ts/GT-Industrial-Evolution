@@ -256,6 +256,50 @@ public final class CampusPassageTest {
     }
 
     @Test
+    public void supplyRequestsAreBoundToTheExactOutputAndBendPair() {
+        Pos input = pos(76, 81, 88), source = pos(76, 81, 83), high = pos(76, 84, 83);
+        int load = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST) + MachineFaces.MV_OFFSET;
+        Survey page = Survey.begin(source, pos(76, 84, 88))
+            .sample(
+                p -> p.equals(input) ? load
+                    : p.equals(source) ? GalleryRoute.FEED + 2 : p.equals(high) ? GalleryRoute.FEED : 0,
+                24);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        for (int flags = 0; flags < 256; flags++) {
+            PacketBuffer data = request(7, 0, flags, 0);
+            data.writeShort(0);
+            Request r = CampusPassageSync.decode(data);
+            assertEquals(flags == 84 || flags == 85 || flags == 100 || flags == 101, r != null);
+            data.release();
+        }
+        PacketBuffer data = request(7, 0, 100, 0);
+        data.writeShort(0);
+        Request quote = CampusPassageSync.decode(data);
+        CampusFeed view = quote.feed(saved, page, SiteReservations.EMPTY);
+        assertEquals(source, view.supply.output);
+        quote.quotes = view.verifyAll(p -> p.equals(source) ? GalleryRoute.FEED + 2 : p.equals(input) ? load : 0);
+        for (int size = 0; size < 27; size++)
+            assertNull(CampusPassageSync.decode(new PacketBuffer(data.slice(0, size))));
+        data.release();
+        for (int value : new int[] { 0, 1, 2, 3, 4, 4095, 4096, 65535 }) {
+            PacketBuffer packet = request(8, 0, 100, 7);
+            packet.writeShort(value);
+            Request guide = CampusPassageSync.decode(CampusPassageSync.SHOW_A, packet);
+            if (value >= 4096) assertNull(guide);
+            else {
+                CampusFeed selected = guide.feed(saved, page, SiteReservations.EMPTY);
+                if (value >= 4) assertNull(selected);
+                else {
+                    assertEquals(value >= 2 ? high : source, selected.supply.output);
+                    assertEquals(value % 2 == 1, selected.swap);
+                }
+                assertEquals(value == 0, guide.project(quote, quote.quotes) != null);
+            }
+            packet.release();
+        }
+    }
+
+    @Test
     public void projectionRequiresThisContainerQuoteAndTheExactSameShaft() {
         Survey page = Survey.begin(pos(76, 81, 88), pos(76, 81, 88))
             .sample(p -> GalleryItems.INLET, 1);

@@ -52,7 +52,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         final long ticket;
         final int serial, revision, bay, slot, machine, flags, prior;
         Pos obstruction;
-        final int choice;
+        final int choice, source;
         CampusFeed.Bill[] quotes;
         SiteReservations reservations;
 
@@ -64,8 +64,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             bay = in.readUnsignedByte();
             slot = in.readUnsignedByte();
             machine = in.readShort();
-            flags = in.readUnsignedByte();
+            int header = in.readUnsignedByte();
+            flags = header & ~64;
             prior = in.readInt();
+            source = (header & 64) == 0 ? -1 : in.readableBytes() == 2 ? in.readUnsignedShort() : -2;
         }
 
         boolean cable() {
@@ -80,7 +82,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             if (!cable() || plan == null || plan.revision != revision) return null;
             CampusFeed run = branch(plan, page, sites);
             if (run == null || flags < 16) return run;
-            return run.link(flags >= 32);
+            CampusFeed trunk = run.link(flags >= 32);
+            return trunk == null || source < 0 ? trunk : trunk.connect(source >>> 1, (source & 1) != 0);
         }
 
         private CampusFeed branch(CampusPlan plan, Survey page, SiteReservations sites) {
@@ -100,6 +103,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.bay == bay
                 && previous.slot == slot
                 && previous.machine == machine
+                && previous.source == source
                 && previous.flags == flags;
         }
 
@@ -122,8 +126,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
-        if (id != CHECK && id != SHOW_A && id != SHOW_B || in.readableBytes() != 25) return null;
+        if (id != CHECK && id != SHOW_A && id != SHOW_B || in.readableBytes() != 25 && in.readableBytes() != 27)
+            return null;
         Request r = new Request(in, id == CHECK ? -1 : id - SHOW_A);
+        // Two source planes of at most 32 x 32 cells. Low bit exchanges the two incoming bends.
+        if (in.readableBytes() != 0 || r.source < -1
+            || r.source >= 4096
+            || r.source >= 0 && (r.flags < 16 || (r.flags & 14) != 4)) return null;
         if (r.choice >= 0 && (r.prior == 0 || r.flags < 16)) return null;
         if (r.serial <= 0 || r.prior < 0
             || r.prior >= r.serial
@@ -311,8 +320,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
     boolean quote(CampusFeed feed) {
         CampusService service = feed.service;
-        if (!isValid() || busy() || !campus.ready() || service.layout.plan != campus.plan() || !feed.valid())
-            return false;
+        if (!isValid() || busy()
+            || !campus.ready()
+            || service.layout.plan != campus.plan()
+            || !feed.valid()
+            || feed.exhausted()) return false;
         feed.bills = null;
         projecting = -1;
         submit(feed, 0);
@@ -325,7 +337,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         quoting = feed;
         int flags = feed.material.flag + (feed.zFirst ? 1 : 0);
         if (feed.shaft != null) flags |= feed.shaft.east ? 32 : 16;
-        send(service, ++serial, flags, prior, feed.port < 0 ? service.selected : feed.port);
+        int source = feed.supply == null ? -1 : 2 * feed.sourceIndex + (feed.swap ? 1 : 0);
+        send(service, ++serial, flags, prior, feed.port < 0 ? service.selected : feed.port, source);
     }
 
     boolean request(CampusService service, Route route) {
@@ -344,11 +357,12 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             id,
             (route.entry == Entry.F6 ? 1 : 0) | (service.outlet ? 2 : 0),
             route.direct == null ? 0 : route.direct.inspectionId,
-            service.target() == null ? -1 : service.selected);
+            service.target() == null ? -1 : service.selected,
+            -1);
         return true;
     }
 
-    private void send(CampusService service, int id, int flags, int prior, int target) {
+    private void send(CampusService service, int id, int flags, int prior, int target, int source) {
         Part room = service.approach.room;
         syncToServer(flags >= 16 && prior != 0 ? SHOW_A + projecting : CHECK, out -> {
             out.writeLong(campus.ticket());
@@ -357,8 +371,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             out.writeByte(room.bay.id);
             out.writeByte(room.slot);
             out.writeShort(target);
-            out.writeByte(flags);
+            out.writeByte(source < 0 ? flags : flags | 64);
             out.writeInt(prior);
+            if (source >= 0) out.writeShort(source);
         });
     }
 
