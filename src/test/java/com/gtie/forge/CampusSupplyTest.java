@@ -751,6 +751,72 @@ public final class CampusSupplyTest {
     }
 
     @Test
+    public void roomMapPartitionsOnlyMaterialsAndPicksTheRightSectorAcrossEveryCourse() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        for (int part : new int[] { CampusFloorBill.FRONT, CampusFloorBill.WHOLE, CampusFloorBill.BASE,
+            CampusFloorBill.WALLS, CampusFloorBill.ROOF }) {
+            CampusFloorBill bill = checkedSection(run, part);
+            CampusRoomMap map = new CampusRoomMap(bill, -1);
+            assertEquals(part == CampusFloorBill.BASE ? bill.floor : Math.max(bill.low, bill.floor + 1), map.y);
+            assertFalse(map.show(bill.low - 1));
+            assertFalse(map.show(bill.high + 1));
+            assertEquals(-1, map.pick(map.left - .1, map.top));
+            assertEquals(-1, map.pick(map.left, map.top - .1));
+            assertEquals(-1, map.pick(Double.NaN, map.top));
+            for (int sector : bill.sectors(run.sheet(), CampusCrossing.ALL)) {
+                map.select(sector);
+                for (int y = bill.low; y <= bill.high; y++) {
+                    assertTrue(map.show(y));
+                    int present = 0, gap = 0;
+                    for (int i = 0; i < bill.points.size(); i++) {
+                        Pos p = bill.points.get(i);
+                        if (p.y != y) continue;
+                        int hit = map.pick(map.left + 4 * (p.x - map.west) + 2, map.top + 4 * (p.z - map.north) + 2);
+                        if (bill.targets.get(i) == Cell.AIR) {
+                            assertEquals(-1, hit);
+                            continue;
+                        }
+                        assertEquals(i, hit);
+                        if (sector != -1 && bill.plan.sector(p.x, p.z) != sector) continue;
+                        if (bill.done(i)) present++;
+                        else gap++;
+                    }
+                    assertEquals(gap, map.needed);
+                    assertEquals(present, map.done);
+                    CampusCourse guide = new CampusCourse(bill, sector);
+                    assertEquals(gap > 0, guide.startAt(y));
+                    if (gap != 0) {
+                        assertTrue(guide.refresh(bill::expected, i -> true, false));
+                        assertEquals(y, guide.y);
+                        assertEquals(gap, guide.remaining);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void selectedSkylightStillChecksHiddenDoorwayAndCyclesBackToUnfinishedWall() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill bill = checkedSection(run, CampusFloorBill.WHOLE);
+        CampusRoomMap map = new CampusRoomMap(bill, -1);
+        assertTrue(map.show(bill.high));
+        int wall = bill.floor + 1;
+        assertEquals(wall, map.next);
+        int door = bill.targets.indexOf(Cell.AIR);
+        assertTrue(door >= 0);
+        CampusCourse guide = new CampusCourse(bill, -1);
+        assertFalse(guide.startAt(bill.floor));
+        assertFalse(guide.startAt(bill.high + 1));
+        assertTrue(guide.startAt(map.y));
+        assertFalse(guide.refresh(i -> i == door ? Cell.PAVING : bill.expected(i), i -> true, false));
+        assertTrue(guide.refresh(bill::expected, i -> true, false));
+        assertTrue(guide.needed(Cell.GLASS) > 0);
+        assertTrue(guide.refresh(bill::expected, i -> true, true));
+        assertEquals(wall, guide.y);
+    }
+
+    @Test
     public void isolateGlassWithoutHidingChangesToTheRibsOrCreditingHiddenGlass() {
         CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
         CampusFloorBill cap = checkedSection(run, CampusFloorBill.ROOF);

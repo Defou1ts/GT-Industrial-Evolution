@@ -436,14 +436,16 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && campus.plan() == floor.plan;
     }
 
-    boolean build(CampusFeed feed, int selected, int zone, BooleanSupplier view) {
+    boolean build(CampusFeed feed, int selected, int zone, int row, BooleanSupplier view) {
         if (!canBuild(feed) || selected < -1 || selected >= CampusPlan.COUNT) return false;
         CampusFloorBill floor = feed.floorBill();
         CampusFloorBill.Count count = floor.count(feed.sheet(), selected, zone);
         if (count == null || count.needed[CampusFloorBill.TOTAL] == count.needed[CampusFloorBill.RUN]) return false;
+        CampusCourse guide = new CampusCourse(floor, selected, zone);
+        if (row != -1 && !guide.startAt(row)) return false;
         room = projecting = feed.focusEast ? 1 : 0;
         part = floor.part;
-        building = new CampusCourse(floor, selected, zone);
+        building = guide;
         startPhase = Phase.ALL;
         sector = selected;
         currentView = view;

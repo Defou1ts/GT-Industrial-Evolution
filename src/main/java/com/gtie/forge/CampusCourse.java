@@ -42,6 +42,18 @@ final class CampusCourse {
         y = floor.floor;
     }
 
+    // A local starting height never narrows the server check or grants credit for hidden rows.
+    boolean startAt(int row) {
+        if (floor.pair != null || row < floor.low || row > floor.high) return false;
+        for (int i = 0; i < floor.points.size(); i++) {
+            if (floor.points.get(i).y == row && floor.missing(i, sector, zone)) {
+                y = row;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Only a rendered gap on the active row can take focus from the automatic guide.
     int at(int x, int y, int z) {
         if (this.y != y) return -1;
