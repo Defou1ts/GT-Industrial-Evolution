@@ -571,6 +571,8 @@ public final class ControllerRegistrationTest {
             "gtie.model.baseBill",
             "gtie.model.frontBill",
             "gtie.model.sectionShow",
+            "gtie.model.oneType",
+            "gtie.model.allTypes",
             "gtie.model.splitBill",
             "gtie.model.baseExcluded",
             "gtie.model.sectionHint",

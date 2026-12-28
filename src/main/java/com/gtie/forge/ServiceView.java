@@ -39,6 +39,7 @@ final class ServiceView {
     private boolean follow, comparing;
     private CampusRunSheet ledger;
     private CampusFloorBill table;
+    private CampusFeed tableFeed;
     private List<Integer> scopes;
     private int scope;
     private CampusFloorBill.Count amounts;
@@ -90,6 +91,7 @@ final class ServiceView {
     private void overhead() {
         ledger = null;
         table = null;
+        tableFeed = null;
         patches = null;
         feed = null;
         scene = null;
@@ -511,6 +513,7 @@ final class ServiceView {
         host.viewButton(panel, 6, 174, 64, () -> label("runBill"), this::idle, () -> {
             ledger = feed.sheet();
             feed.floorBill = null;
+            tableFeed = null;
             return true;
         }, this::floorOpen);
         for (int delta : new int[] { -1, 1 }) {
@@ -989,7 +992,7 @@ final class ServiceView {
             226,
             94,
             56,
-            this::wallLabel,
+            () -> I18n.format("gtie.facade.walls") + " " + (band() + 1),
             this::idle,
             () -> host.passage()
                 .quoteFloor(feed, CampusFloorBill.WALLS + band()),
@@ -1009,9 +1012,13 @@ final class ServiceView {
     private boolean readyFloor() {
         if (!floorOpen() || feed.floorBill().status != CampusFloorBill.Status.CLEAR) return false;
         if (table != feed.floorBill()) {
+            // E9 can be sixth in the combined list and fourth on the roof. Keep its sector ID, never its index.
+            boolean sameRun = tableFeed == feed && table != null && table.second == feed.focusEast;
+            int sector = sameRun ? scopes.get(scope) : -1;
+            tableFeed = feed;
             table = feed.floorBill();
             scopes = table.sectors(feed.sheet());
-            selectScope(0);
+            selectScope(Math.max(0, scopes.indexOf(sector)));
         }
         return true;
     }
