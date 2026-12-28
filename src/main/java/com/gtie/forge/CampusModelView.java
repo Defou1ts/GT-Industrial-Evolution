@@ -440,6 +440,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
 
     void viewButton(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
         BooleanSupplier action, BooleanSupplier show) {
+        viewButton(panel, x, y, width, title, enabled, action, show, () -> false);
+    }
+
+    void viewButton(ModularPanel panel, int x, int y, int width, Supplier<String> title, BooleanSupplier enabled,
+        BooleanSupplier action, BooleanSupplier show, BooleanSupplier primary) {
         BooleanSupplier visible = () -> !styles.open() && show.getAsBoolean();
         panel.child(
             // ModularUI may draw these buttons once more after the camera was closed.
@@ -447,7 +452,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 .button(
                     () -> open() && visible.getAsBoolean() ? title.get() : "",
                     () -> open() && visible.getAsBoolean() && enabled.getAsBoolean(),
-                    () -> false,
+                    primary,
                     action)
                 .pos(x, y)
                 .size(width, 17)

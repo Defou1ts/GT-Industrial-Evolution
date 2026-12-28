@@ -1,0 +1,209 @@
+package com.gtie.forge;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
+
+import net.minecraft.network.PacketBuffer;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusJourney.Path;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusPassage.State;
+import com.gtie.forge.CampusService.Machine;
+import com.gtie.forge.Survey.Cell;
+
+/** One upper walk, from the stair turn to the threshold. Each column belongs to its first stride. */
+final class CampusSpan {
+
+    static final int LIMIT = (CampusJourney.LIMIT - 1) / 3;
+    private static final Cell[] TYPES = Cell.values();
+    final List<Pad> pads = new ArrayList<>();
+    final List<Integer> sectors = new ArrayList<>();
+    final int side;
+    final CampusJourney journey;
+    volatile Bill bill;
+
+    static final class Pad {
+
+        final Pos pos;
+        final int step, sector;
+        final Cell target;
+
+        Pad(CampusPlan plan, int x, int y, int z, int step) {
+            this.step = step;
+            pos = new Pos(plan.dimension, plan.west + x, y, plan.north + z);
+            sector = plan.sector(pos.x, pos.z);
+            // A continuous inlay along one edge. Fixed at campus coordinates so a shared
+            // section gets the same lights and markings from either side.
+            boolean vertical = x == 57 || x == 85 || x == 132 || x == 23;
+            boolean horizontal = z == 57 || z == 71 || z == 83;
+            target = vertical && z % 8 == 0 || horizontal && x % 8 == 0 ? Cell.GLOW
+                : vertical || horizontal ? Cell.CYAN : Cell.BRICK;
+        }
+
+        Pos at(int height) {
+            return height == 0 ? pos : new Pos(pos.dimension, pos.x, pos.y + height, pos.z);
+        }
+
+        boolean in(int scope) {
+            return scope == -1 || sector == scope;
+        }
+    }
+
+    static CampusSpan design(CampusJourney journey, int side) {
+        if (journey == null || side < 0 || side > 1) return null;
+        Path path = journey.paths[side];
+        if (path == null || !path.anchored()) return null;
+        CampusSpan span = new CampusSpan(journey, side);
+        CampusLayout layout = journey.street.layout;
+        Set<Pos> used = new HashSet<>();
+        for (int i = path.joint; i <= path.end; i++) {
+            Part p = path.step(i).part;
+            if (p.width != 2 || p.depth != 2
+                || p.y != path.walk.y
+                || p.y > 253
+                || path.step(i).blocked
+                || layout.protectedArea(p)
+                || p.meets(57, 85, 2, 2)
+                || p.meets(85, 85, 2, 2)) return null;
+            for (int z = p.z; z <= p.z + 1; z++) for (int x = p.x; x <= p.x + 1; x++) {
+                Pad pad = new Pad(layout.plan, x, p.y, z, i);
+                if (!used.add(pad.pos)) continue;
+                if (pad.sector < 0 || span.pads.size() >= LIMIT) return null;
+                span.pads.add(pad);
+                if (!span.sectors.contains(pad.sector)) span.sectors.add(pad.sector);
+            }
+        }
+        return span.pads.isEmpty() ? null : span;
+    }
+
+    private CampusSpan(CampusJourney journey, int side) {
+        this.journey = journey;
+        this.side = side;
+    }
+
+    static final class Bill {
+
+        final State state;
+        final int stop, height;
+        private final byte[] floors;
+
+        private Bill(State state, int stop, int height, byte[] floors) {
+            this.state = state;
+            this.stop = stop;
+            this.height = height;
+            this.floors = floors;
+        }
+
+        boolean missing(int i) {
+            return state == State.CLEAR && floors[i] == Cell.AIR.ordinal();
+        }
+
+        boolean same(Bill other) {
+            return state == State.CLEAR && other != null
+                && other.state == State.CLEAR
+                && Arrays.equals(floors, other.floors);
+        }
+
+        void write(PacketBuffer out) {
+            out.writeByte(state.ordinal());
+            if (state == State.CLEAR) out.writeBytes(floors);
+            else if (stop >= 0) out.writeShort(3 * stop + height);
+        }
+    }
+
+    static final Bill RESCAN = new Bill(State.RESCAN, -1, 0, null);
+
+    Bill read(PacketBuffer in) {
+        if (!in.isReadable()) return RESCAN;
+        int state = in.readUnsignedByte();
+        if (state == State.CLEAR.ordinal() && in.readableBytes() == pads.size()) {
+            byte[] cells = new byte[pads.size()];
+            in.readBytes(cells);
+            for (byte c : cells)
+                if (c < 0 || c >= TYPES.length || TYPES[c] != Cell.AIR && !CampusJourney.walkable(TYPES[c]))
+                    return RESCAN;
+            return new Bill(State.CLEAR, -1, 0, cells);
+        }
+        if ((state == State.GAP.ordinal() || state == State.BLOCKED.ordinal()) && in.readableBytes() == 2) {
+            int hit = in.readUnsignedShort();
+            if (hit / 3 < pads.size()) return new Bill(State.values()[state], hit / 3, hit % 3, null);
+        }
+        return RESCAN;
+    }
+
+    // One granted tick, at most 340 * 3 cells plus the optional live machine anchor.
+    Bill inspect(ToIntFunction<Pos> sample) {
+        CampusService rise = journey.paths[side].rise;
+        Machine gt = CampusAscent.anchor(rise);
+        if (gt != null) {
+            int code = sample.applyAsInt(rise.position(gt));
+            if (!MachineFaces.present(code) || (code & ~1) != (gt.code & ~1)) return RESCAN;
+        }
+        byte[] floors = new byte[pads.size()];
+        for (int i = 0; i < pads.size(); i++) {
+            Pad pad = pads.get(i);
+            for (int dy = 0; dy <= 2; dy++) {
+                Cell c = Survey.type(sample.applyAsInt(pad.at(dy)));
+                if (CampusPassage.gap(c)) return new Bill(State.GAP, i, dy, null);
+                if (c != Cell.AIR && (dy != 0 || !CampusJourney.walkable(c)))
+                    return new Bill(State.BLOCKED, i, dy, null);
+                if (dy == 0) floors[i] = (byte) c.ordinal();
+            }
+        }
+        return new Bill(State.CLEAR, -1, 0, floors);
+    }
+
+    int next(int scope, int after) {
+        Bill checked = bill;
+        if (checked == null || checked.state != State.CLEAR) return -1;
+        for (int n = 1; n <= pads.size(); n++) {
+            int i = (after + n) % pads.size();
+            if (pads.get(i)
+                .in(scope) && checked.missing(i)) return i;
+        }
+        return -1;
+    }
+
+    boolean approved(Bill prior, int scope) {
+        return bill != null && bill.same(prior) && (scope == -1 || sectors.contains(scope)) && next(scope, -1) >= 0;
+    }
+
+    /** Short-lived client view. Only the prescribed floor in the chosen scope may fill a gap. */
+    static final class Guide {
+
+        final List<Pad> pads;
+        private final Bill checked;
+        final int scope;
+        final BitSet gaps = new BitSet();
+        final int start;
+
+        Guide(CampusSpan span, int scope, int start) {
+            pads = span.pads;
+            checked = span.bill;
+            this.scope = scope;
+            this.start = start;
+            for (int i = 0; i < pads.size(); i++) if (pads.get(i)
+                .in(scope) && checked.missing(i)) gaps.set(i);
+        }
+
+        boolean refresh(Function<Pos, Cell> read) {
+            for (int i = 0; i < pads.size(); i++) {
+                Pad pad = pads.get(i);
+                Cell floor = read.apply(pad.pos);
+                if (read.apply(pad.at(1)) != Cell.AIR || read.apply(pad.at(2)) != Cell.AIR) return false;
+                if (checked.missing(i) && pad.in(scope)) {
+                    if (floor == pad.target) gaps.clear(i);
+                    else if (floor != Cell.AIR || !gaps.get(i)) return false;
+                } else if (floor.ordinal() != checked.floors[i]) return false;
+            }
+            return true;
+        }
+    }
+}

@@ -26,6 +26,10 @@ final class CampusJourney {
     volatile Result[] readings;
     boolean reverse, floor;
 
+    static boolean walkable(Cell actual) {
+        return CampusDeck.support(actual) || actual == Cell.GLOW || actual == Cell.BLUE_GLASS || actual == Cell.GLASS;
+    }
+
     static final class Path {
 
         final CampusService rise;
@@ -100,10 +104,7 @@ final class CampusJourney {
             Cell actual = Survey.type(sample.applyAsInt(pos));
             if (CampusPassage.gap(actual)) return new Result(State.GAP, i, pos);
             Cell stair = tread(i);
-            boolean fits = stair != null ? actual == stair
-                : CampusDeck.support(actual) || actual == Cell.GLOW
-                    || actual == Cell.BLUE_GLASS
-                    || actual == Cell.GLASS;
+            boolean fits = stair != null ? actual == stair : walkable(actual);
             return fits ? null : new Result(State.BLOCKED, i, pos);
         }
 

@@ -18,6 +18,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class JourneyView {
 
+    private final SpanView span = new SpanView();
     private CampusModelView host;
     private CampusJourney journey;
     private int selected, index, heading, foundry;
@@ -33,7 +34,16 @@ final class JourneyView {
         return journey != null;
     }
 
+    boolean showingSpan() {
+        return span.open();
+    }
+
+    private boolean controls() {
+        return open() && !span.open();
+    }
+
     boolean close() {
+        span.close();
         journey = null;
         scene = null;
         lower = upper = null;
@@ -100,7 +110,12 @@ final class JourneyView {
 
     void attach(CampusModelView host, ModularPanel panel) {
         this.host = host;
-        host.viewButton(panel, 87, 2, 49, () -> label("walk"), () -> true, this::close, this::open);
+        span.attach(host, panel, i -> {
+            if (!go(i)) return false;
+            eye = true;
+            return true;
+        });
+        host.viewButton(panel, 87, 2, 49, () -> label("walk"), () -> true, this::close, this::controls);
         host.viewButton(
             panel,
             206,
@@ -112,7 +127,7 @@ final class JourneyView {
                 journey.street,
                 journey.destination == CampusJourney.GREENHOUSE ? foundry : CampusJourney.GREENHOUSE,
                 selected),
-            this::open);
+            this::controls);
         for (int side : new int[] { 0, 1 }) {
             host.viewButton(
                 panel,
@@ -122,7 +137,7 @@ final class JourneyView {
                 () -> caption(side),
                 () -> selected != side && journey.paths[side] != null,
                 () -> choose(side),
-                this::open);
+                this::controls);
             host.viewButton(
                 panel,
                 206,
@@ -132,7 +147,7 @@ final class JourneyView {
                 () -> idle() && path() != null && path().anchored(),
                 () -> idle() && host.passage()
                     .request(journey, selected, side == 1),
-                this::open);
+                this::controls);
         }
         host.viewButton(
             panel,
@@ -142,16 +157,25 @@ final class JourneyView {
             () -> label(journey.floor ? "toFault" : "toStop"),
             () -> result(selected) != null && result(selected).point != null,
             () -> go(result(selected).step),
-            this::open);
+            this::controls);
         host.viewButton(
             panel,
             206,
             154,
-            96,
+            50,
             () -> label("landing"),
             () -> path() != null && index != path().joint,
             () -> go(path().joint),
-            this::open);
+            this::controls);
+        host.viewButton(
+            panel,
+            258,
+            154,
+            44,
+            () -> label("runBill") + " >",
+            () -> idle() && path() != null && path().anchored(),
+            () -> span.show(journey, selected),
+            this::controls);
         host.viewButton(
             panel,
             206,
@@ -160,7 +184,7 @@ final class JourneyView {
             () -> label("toDoor"),
             () -> path() != null && index != path().end,
             () -> go(path().end),
-            this::open);
+            this::controls);
         host.viewButton(
             panel,
             206,
@@ -169,11 +193,11 @@ final class JourneyView {
             () -> label("street"),
             () -> path() != null && index > 0,
             () -> go(0),
-            this::open);
+            this::controls);
         host.viewButton(panel, 6, 174, 96, () -> label(eye ? "pathMap" : "eyeView"), () -> path() != null, () -> {
             eye = !eye;
             return true;
-        }, this::open);
+        }, this::controls);
         host.viewButton(
             panel,
             104,
@@ -187,12 +211,12 @@ final class JourneyView {
                 journey.floor = !journey.floor;
                 return true;
             },
-            () -> open() && !eye);
+            () -> controls() && !eye);
         for (int d : new int[] { -1, 1 }) {
             host.viewButton(panel, d < 0 ? 104 : 154, 174, 48, () -> d < 0 ? "< 90°" : "90° >", () -> eye, () -> {
                 heading = Math.floorMod(heading + d, 4);
                 return true;
-            }, () -> open() && eye);
+            }, () -> controls() && eye);
             host.viewButton(
                 panel,
                 d < 0 ? 6 : 43,
@@ -201,7 +225,7 @@ final class JourneyView {
                 () -> d < 0 ? "-1" : "+1",
                 () -> path() != null && (d < 0 ? index > 0 : index < path().end),
                 () -> go(index + d),
-                this::open);
+                this::controls);
             host.viewButton(
                 panel,
                 d < 0 ? 80 : 142,
@@ -210,7 +234,7 @@ final class JourneyView {
                 () -> (d < 0 ? "< " : "") + label("turnPoint") + (d > 0 ? " >" : ""),
                 () -> path() != null && path().landmark(index, d) >= 0,
                 () -> go(path().landmark(index, d)),
-                this::open);
+                this::controls);
         }
     }
 
@@ -223,6 +247,7 @@ final class JourneyView {
     }
 
     boolean pick(double x, double y) {
+        if (span.open()) return span.pick(x, y);
         if (eye || y < 15 || y >= 115) return false;
         double closest = 25;
         int hit = -1, side = selected;
@@ -334,6 +359,10 @@ final class JourneyView {
     }
 
     void draw() {
+        if (span.open()) {
+            span.draw();
+            return;
+        }
         Path path = path();
         if (path == null) {
             Scada.text(label("blockedDoor"), 4, 60, Scada.BLOCKED);

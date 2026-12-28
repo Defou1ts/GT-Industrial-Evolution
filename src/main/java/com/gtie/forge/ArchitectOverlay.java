@@ -47,7 +47,7 @@ public final class ArchitectOverlay {
     private static final int ADD = 0x50e5ed, DONE = 0x81d899, BLOCKED = 0xff7065, LOW = 0xffc34f;
     private volatile Runnable pending;
     private Guide active;
-    private ShaftGhost shaft;
+    private LocalGhost shaft;
 
     static void register() {
         MinecraftForge.EVENT_BUS.register(INSTANCE);
@@ -133,18 +133,160 @@ public final class ArchitectOverlay {
         };
     }
 
+    static void showSpan(SurveyUI.Display display, CampusPassageSync channel, CampusSpan.Guide guide,
+        BooleanSupplier current) {
+        INSTANCE.pending = () -> {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
+                || !channel.isValid()
+                || mc.thePlayer.openContainer != channel.getSyncManager()
+                    .getContainer()
+                || !current.getAsBoolean()) return;
+            INSTANCE.active = null;
+            INSTANCE.shaft = new SpanGhost(mc.thePlayer, guide);
+            mc.thePlayer.closeScreen();
+        };
+    }
+
     // A short, local reference only. Never promote a client observation into installation credit.
-    private static final class ShaftGhost {
+    private abstract static class LocalGhost {
 
         final EntityPlayer player;
         final World world;
+        final Pos origin;
+        int ticks, next = -1;
+        boolean held, stopped;
+
+        LocalGhost(EntityPlayer player, Pos origin) {
+            this.player = player;
+            world = player.worldObj;
+            this.origin = origin;
+        }
+
+        abstract boolean keep(Minecraft mc);
+
+        abstract void legend(RenderGameOverlayEvent.Post event);
+
+        abstract void draw(Tessellator mesh, Pos origin);
+
+        final boolean expired(Minecraft mc) {
+            return mc.thePlayer != player || mc.theWorld != world
+                || !player.isEntityAlive()
+                || player.dimension != origin.dimension
+                || ticks >= 1200
+                || mc.currentScreen == null && player.isSneaking() && Keyboard.isKeyDown(Keyboard.KEY_H);
+        }
+
+        final Chunk loaded(Pos p) {
+            if (!world.blockExists(p.x, p.y, p.z)) return null;
+            Chunk chunk = world.getChunkFromChunkCoords(p.x >> 4, p.z >> 4);
+            return chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded ? null : chunk;
+        }
+
+        final Cell surface(Pos p) {
+            Chunk chunk = loaded(p);
+            if (chunk == null) return Cell.UNKNOWN;
+            int x = p.x & 15, z = p.z & 15;
+            if (chunk.chunkTileEntityMap.containsKey(new ChunkPosition(x, p.y, z))) return Cell.UNSUPPORTED;
+            return Survey.surface(chunk.getBlock(x, p.y, z), chunk.getBlockMetadata(x, p.y, z));
+        }
+
+        final boolean near(Pos p) {
+            return player.getDistanceSq(p.x + .5, p.y + .5, p.z + .5) <= 24 * 24;
+        }
+
+        static String point(Pos p) {
+            return p.x + " / " + p.y + " / " + p.z;
+        }
+
+    }
+
+    private static final class SpanGhost extends LocalGhost {
+
+        final CampusSpan.Guide guide;
+        int cursor;
+
+        SpanGhost(EntityPlayer player, CampusSpan.Guide guide) {
+            super(player, guide.pads.get(guide.start).pos);
+            this.guide = guide;
+            cursor = guide.start;
+        }
+
+        @Override
+        boolean keep(Minecraft mc) {
+            if (expired(mc)) return false;
+            boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
+            boolean cycle = key && !held && mc.currentScreen == null;
+            held = key;
+            if (ticks++ % 5 == 0 && !stopped) stopped = !guide.refresh(this::surface);
+            if (stopped || guide.gaps.isEmpty()) {
+                next = -1;
+                return true;
+            }
+            if (cycle) cursor = (cursor + 1) % guide.pads.size();
+            next = -1;
+            int first = -1;
+            for (int n = 0; n < guide.pads.size(); n++) {
+                int i = (cursor + n) % guide.pads.size();
+                if (!guide.gaps.get(i)) continue;
+                if (first < 0) first = i;
+                if (near(guide.pads.get(i).pos)) {
+                    next = i;
+                    break;
+                }
+            }
+            cursor = next < 0 ? first : next;
+            return true;
+        }
+
+        @Override
+        void legend(RenderGameOverlayEvent.Post event) {
+            int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
+            if (stopped || guide.gaps.isEmpty()) {
+                routeLine(
+                    I18n.format(stopped ? "gtie.model.roomRetry" : "gtie.model.rowDone"),
+                    center,
+                    y - 14,
+                    stopped ? BLOCKED : Scada.GOOD);
+                routeLine(I18n.format("gtie.model.verifyRow") + "   Shift+H", center, y, LOW);
+                return;
+            }
+            CampusSpan.Pad pad = guide.pads.get(cursor);
+            String sector = CampusPlan.label(pad.sector);
+            String item = I18n.format("gtie.plan." + WorkshopBay.key(pad.target));
+            routeLine(
+                I18n.format("gtie.model.span") + "   "
+                    + sector
+                    + "   "
+                    + I18n.format("gtie.model.feedCost")
+                    + " "
+                    + guide.gaps.cardinality(),
+                center,
+                y - 28,
+                Scada.TEXT);
+            routeLine(item + "   " + point(pad.pos), center, y - 14, next < 0 ? LOW : ADD);
+            routeLine(I18n.format("gtie.model.noFooting") + "   H >   Shift+H", center, y, LOW);
+        }
+
+        @Override
+        void draw(Tessellator mesh, Pos origin) {
+            for (int i = guide.gaps.nextSetBit(0); i >= 0; i = guide.gaps.nextSetBit(i + 1)) {
+                CampusSpan.Pad pad = guide.pads.get(i);
+                Pos p = pad.pos;
+                if (!near(p)) continue;
+                int tint = pad.target == Cell.GLOW ? LOW : pad.target == Cell.CYAN ? Scada.INCOMING : ADD;
+                box(mesh, p.x - origin.x, p.y - origin.y, p.z - origin.z, tint, true, i == next);
+            }
+        }
+    }
+
+    private static final class ShaftGhost extends LocalGhost {
+
         final CampusProjection plan;
         final int start;
         final Object receiver, source;
-        int ticks, next = -1, joint = -1;
+        int joint = -1;
         Phase phase;
-        boolean held;
-        boolean stopped;
 
         final CampusFloorBill floor;
         final int sector;
@@ -153,23 +295,16 @@ public final class ArchitectOverlay {
 
         ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial, CampusCourse course,
             int sector) {
+            super(player, plan.input);
             this.course = course;
             this.sector = sector;
             floor = course == null ? null : course.floor;
             phase = initial;
-            this.player = player;
-            this.world = player.worldObj;
             this.plan = plan;
             this.start = start;
             if (floor == null && plan.missing == 0) joint = 0;
             receiver = host(plan.input);
             source = plan.supply == null ? null : host(plan.supply.output);
-        }
-
-        private Chunk loaded(Pos p) {
-            if (!world.blockExists(p.x, p.y, p.z)) return null;
-            Chunk chunk = world.getChunkFromChunkCoords(p.x >> 4, p.z >> 4);
-            return chunk == null || chunk instanceof EmptyChunk || !chunk.isChunkLoaded ? null : chunk;
         }
 
         private boolean sourceChanged() {
@@ -203,33 +338,16 @@ public final class ArchitectOverlay {
 
         // Recheck the complete footprint, including the opening. Draw just one horizontal course.
         private void refreshFloor(boolean cycle, boolean turn) {
-            stopped = !course.refresh(this::surface, i -> near(floor.points.get(i)), cycle, turn);
+            stopped = !course.refresh(i -> surface(floor.points.get(i)), i -> near(floor.points.get(i)), cycle, turn);
             next = course.next;
-        }
-
-        private Cell surface(int index) {
-            Pos p = floor.points.get(index);
-            Chunk chunk = loaded(p);
-            if (chunk == null) return Cell.UNKNOWN;
-            int x = p.x & 15, z = p.z & 15;
-            if (chunk.chunkTileEntityMap.containsKey(new ChunkPosition(x, p.y, z))) return Cell.UNSUPPORTED;
-            return Survey.surface(chunk.getBlock(x, p.y, z), chunk.getBlockMetadata(x, p.y, z));
         }
 
         boolean near(int i) {
             return near(plan.path.get(i));
         }
 
-        private boolean near(Pos p) {
-            return player.getDistanceSq(p.x + .5, p.y + .5, p.z + .5) <= 24 * 24;
-        }
-
         boolean keep(Minecraft mc) {
-            if (mc.thePlayer != player || mc.theWorld != world
-                || !player.isEntityAlive()
-                || player.dimension != plan.input.dimension
-                || ticks >= 1200
-                || mc.currentScreen == null && player.isSneaking() && Keyboard.isKeyDown(Keyboard.KEY_H)) return false;
+            if (expired(mc)) return false;
             boolean h = Keyboard.isKeyDown(Keyboard.KEY_H);
             boolean pressed = !stopped && !held && h && mc.currentScreen == null;
             boolean cycle = pressed && GuiScreen.isCtrlKeyDown();
@@ -332,10 +450,6 @@ public final class ArchitectOverlay {
             routeLine(I18n.format("gtie.cable.unverified") + "   Shift+H", center, y, LOW);
             if (plan.repairs > 0)
                 routeLine(I18n.format("gtie.model.mvRepairs") + " " + plan.repairs, center, y - 42, BLOCKED);
-        }
-
-        private static String point(Pos p) {
-            return p.x + " / " + p.y + " / " + p.z;
         }
 
         private void mark(Tessellator mesh, Pos origin, Pos p, int color) {
@@ -796,7 +910,7 @@ public final class ArchitectOverlay {
         Entity eye = mc.renderViewEntity;
         if (eye == null || eye.worldObj != (shaft == null ? active.world : shaft.world) || mc.gameSettings.hideGUI)
             return;
-        Pos c = shaft == null ? active.plan.corner : shaft.plan.input;
+        Pos c = shaft == null ? active.plan.corner : shaft.origin;
         GL11.glPushMatrix();
         GL11.glPushAttrib(
             GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT

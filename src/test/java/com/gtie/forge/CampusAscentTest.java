@@ -415,4 +415,187 @@ public final class CampusAscentTest {
             }
         }
     }
+
+    private CampusSpan crossing() {
+        CampusPlan zero = CampusPlan.start(new Pos(0, -1, 80, -1));
+        Survey door = Survey.capture(
+            new Pos(0, zero.west + 49, 80, zero.north + 123),
+            new Pos(0, zero.west + 68, 83, zero.north + 142),
+            p -> Cell.AIR);
+        CampusPlan plan = zero.attach(door, "Mill", plan(4).floors);
+        CampusService service = CampusAscent.select(plan, door, SiteReservations.EMPTY, 30, 0, 2, Entry.D6);
+        return CampusSpan.design(CampusJourney.select(service, 2, CampusJourney.NORTH), 0);
+    }
+
+    @Test
+    public void upperFloorsDeduplicateCornersAcrossZeroAndCreditOneHalfOfARow() {
+        CampusSpan span = crossing();
+        Pos laid = new Pos(0, -23, 84, 0);
+        Set<Pos> seen = new HashSet<>();
+        span.bill = span.inspect(p -> {
+            assertTrue(seen.add(p));
+            return p.equals(laid) ? Cell.GLASS.ordinal() : 0;
+        });
+        assertEquals(State.CLEAR, span.bill.state);
+        assertEquals(span.pads.size() * 3, seen.size());
+        assertTrue(seen.contains(laid));
+        assertTrue(seen.contains(new Pos(0, -23, 84, -1)));
+        int d6 = 48, d5 = 39, kept = 0;
+        for (int i = 0; i < span.pads.size(); i++) {
+            CampusSpan.Pad pad = span.pads.get(i);
+            if (!span.bill.missing(i)) {
+                kept++;
+                assertEquals(laid, pad.pos);
+            }
+        }
+        assertEquals(1, kept);
+        assertEquals(9, new CampusSpan.Guide(span, d6, 0).gaps.cardinality());
+        assertEquals(36, new CampusSpan.Guide(span, d5, 0).gaps.cardinality());
+        assertEquals(d5, span.pads.get(span.next(d5, -1)).sector);
+        assertTrue(span.approved(span.bill, d5));
+        assertFalse(span.approved(span.bill, 80));
+        assertFalse(span.approved(span.inspect(p -> 0), d5));
+        assertFalse(span.approved(span.inspect(p -> p.equals(laid) ? Cell.BRICK.ordinal() : 0), d5));
+        assertFalse(span.approved(span.inspect(p -> p.equals(new Pos(0, -23, 86, 0)) ? 1 : 0), d5));
+    }
+
+    @Test
+    public void allUpperDoorsStayInBudgetAndKeepTheHatchesOpen() {
+        for (int destination = 0; destination <= 2; destination++) for (int side = 0; side <= 1; side++) {
+            CampusJourney j = CampusJourney.select(select(4, Entry.D6, DOOR), 2, destination);
+            CampusSpan span = CampusSpan.design(j, side);
+            assertTrue(span != null);
+            Map<Pos, Cell> installed = new HashMap<>();
+            for (CampusSpan.Pad pad : span.pads) {
+                assertNull(installed.put(pad.pos, pad.target));
+                assertTrue(j.paths[side].contains(pad.step, pad.pos, true));
+            }
+            for (int x : new int[] { 57, 58, 85, 86 })
+                for (int z : new int[] { 85, 86 }) assertFalse(installed.containsKey(pos(x, 84, z)));
+            Set<Pos> seen = new HashSet<>();
+            span.bill = span.inspect(p -> {
+                assertTrue(seen.add(p));
+                return installed.getOrDefault(p, Cell.AIR)
+                    .ordinal();
+            });
+            assertTrue(seen.size() <= 1024);
+            assertEquals(State.CLEAR, span.bill.state);
+            assertEquals(-1, span.next(-1, -1));
+            assertFalse(span.approved(span.bill, -1));
+            for (Cell denied : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.BLOCK }) {
+                for (int height = 0; height <= 2; height++) {
+                    Pos bad = span.pads.get(7)
+                        .at(height);
+                    CampusSpan.Bill stop = span.inspect(p -> p.equals(bad) ? denied.ordinal() : 0);
+                    assertEquals(denied == Cell.BLOCK ? State.BLOCKED : State.GAP, stop.state);
+                    assertEquals(7, stop.stop);
+                    assertEquals(height, stop.height);
+                    assertFalse(stop.missing(0));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void aManualGuideAcceptsOnlyItsOwnNewBlocksAndWatchesTheOtherSector() {
+        CampusSpan span = crossing();
+        span.bill = span.inspect(p -> 0);
+        int first = span.next(48, -1);
+        CampusSpan.Pad p = span.pads.get(first);
+        CampusSpan.Pad remote = span.pads.get(span.next(39, -1));
+        CampusSpan.Guide guide = new CampusSpan.Guide(span, 48, first);
+        assertEquals(10, guide.gaps.cardinality());
+        assertTrue(guide.refresh(q -> q.equals(p.pos) ? p.target : Cell.AIR));
+        assertEquals(9, guide.gaps.cardinality());
+        assertFalse(guide.refresh(q -> Cell.AIR));
+        assertFalse(guide.refresh(q -> q.equals(p.pos) ? p.target : q.equals(remote.pos) ? remote.target : Cell.AIR));
+        assertFalse(guide.refresh(q -> q.equals(p.pos) ? p.target : q.equals(remote.at(2)) ? Cell.UNKNOWN : Cell.AIR));
+        assertFalse(guide.refresh(q -> q.equals(p.pos) ? Cell.PAVING : Cell.AIR));
+        assertTrue(span.bill.missing(first));
+    }
+
+    @Test
+    public void anUpperReservationClosesOnlyItsArcAndAChangedAnchorVoidsTheQuote() {
+        Pos pin = pos(57, 80, 77);
+        PlatformDraft area = PlatformDraft.decode(new int[] { 1, 0, pin.x, pin.y, pin.z, 1, 1 });
+        SiteReservations sites = SiteReservations.EMPTY.with(area, false);
+        CampusService street = CampusPassage.street(plan(4), DOOR, sites, 30, 0);
+        CampusJourney j = CampusJourney.select(street, 2, CampusJourney.NORTH);
+        assertNull(CampusSpan.design(j, 0));
+        assertTrue(CampusSpan.design(j, 1) != null);
+
+        Pos gt = pos(71, 81, 87);
+        int active = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST);
+        Survey scan = Survey.begin(pos(70, 80, 79), pos(77, 84, 88))
+            .sample(p -> p.equals(gt) ? active : 0, 400);
+        CampusSpan span = CampusSpan.design(CampusJourney.select(select(4, Entry.D6, scan), 2, CampusJourney.NORTH), 0);
+        assertSame(CampusSpan.RESCAN, span.inspect(p -> 0));
+        assertEquals(State.CLEAR, span.inspect(p -> p.equals(gt) ? active : 0).state);
+    }
+
+    @Test
+    public void spanWireBindsTheDoorSideAndPriorReviewAndRejectsPartialMasks() {
+        CampusSpan span = crossing();
+        PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+        try {
+            in.writeByte(48);
+            in.writeByte(0);
+            in.writeLong(8);
+            in.writeInt(7);
+            in.writeInt(1);
+            in.writeByte(30);
+            in.writeByte(0);
+            in.writeShort(2);
+            in.writeByte(0);
+            in.writeInt(0);
+            int quote = CampusPassageSync.SPAN, show = CampusPassageSync.SHOW_SPAN;
+            in.readerIndex(1);
+            CampusPassageSync.Request prior = CampusPassageSync.decode(quote, in);
+            assertTrue(prior.span);
+            in.readerIndex(0);
+            assertNull(CampusPassageSync.decode(show, in));
+            in.setInt(10, 8);
+            in.setInt(23, 7);
+            in.readerIndex(0);
+            assertTrue(
+                CampusPassageSync.decode(show, in)
+                    .matches(prior));
+            for (int offset : new int[] { 1, 22 }) {
+                in.setByte(offset, 1);
+                in.readerIndex(0);
+                assertFalse(
+                    CampusPassageSync.decode(show, in)
+                        .matches(prior));
+                in.setByte(offset, 0);
+            }
+            for (int offset : new int[] { 0, 1, 22 }) {
+                in.setByte(offset, 81);
+                in.readerIndex(0);
+                assertNull(CampusPassageSync.decode(show, in));
+                in.setByte(offset, 0);
+            }
+            in.clear();
+            span.bill = span.inspect(p -> 0);
+            span.bill.write(in);
+            assertTrue(
+                span.read(in)
+                    .same(span.bill));
+            in.readerIndex(0);
+            in.setByte(2, Cell.PRIVATE.ordinal());
+            assertSame(CampusSpan.RESCAN, span.read(in));
+            in.setByte(2, 0);
+            in.readerIndex(0);
+            in.writerIndex(in.writerIndex() - 1);
+            assertSame(CampusSpan.RESCAN, span.read(in));
+            in.clear();
+            span.inspect(p -> Cell.PRIVATE.ordinal())
+                .write(in);
+            assertEquals(State.GAP, span.read(in).state);
+            in.readerIndex(0);
+            in.setShort(1, span.pads.size() * 3);
+            assertSame(CampusSpan.RESCAN, span.read(in));
+        } finally {
+            in.release();
+        }
+    }
 }
