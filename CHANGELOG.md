@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Street to upper doors](docs/demo-ru.md#от-улицы-до-двери) compares both stair routes to the foundry or greenhouse. Follow the detour at eye level and check headroom or flooring in either direction. Jump to the first obstruction, missing pad or incorrect stair. Update client and server together.
 - [Street to gallery](docs/demo-ru.md#с-улицы-на-галерею) follows the stairs from a pinned workshop to the next named floor. Compare the D6 and F6 landings in profile or at eye height. Check clearance in either direction and jump to the first obstruction.
 - [Three street rooms](docs/demo-ru.md#три-зала-с-общим-входом) can share one verified storey bill. Turn two free workshops toward the street together, undo or save, then select the third room by sector for a manual guide. Both crossings are checked again before projection.
 - [Two-hall storey](docs/demo-ru.md#этаж-двух-залов) totals the shared deck and route, separate masonry, windows, lights and eligible roofs. Advance to the next unfinished stage, pick a hall and sector in a horizontal slice, then start a checked 1:1 guide. Hidden changes can invalidate the whole quote.
