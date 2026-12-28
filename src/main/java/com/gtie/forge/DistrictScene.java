@@ -1,12 +1,14 @@
 package com.gtie.forge;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusRooms.Room;
 import com.gtie.forge.GalleryScene.Box;
+import com.gtie.forge.Survey.Cell;
 
 /** One floor of one wing or the combined site. Only wing previews generate close-up detail here. */
 final class DistrictScene {
@@ -19,6 +21,55 @@ final class DistrictScene {
     int count, area, approaches, length;
     private final boolean secondary;
     private boolean detailed;
+    private Footprint footprint;
+
+    // Count one draft plane on demand. A path inside a workshop belongs to that workshop.
+    // Only retain the counters. Neither atlas coverage nor an unseen cell is evidence of air.
+    static final class Footprint {
+
+        private static final int SIDE = CampusPlan.SIDE * 16;
+        final int rooms, total;
+        int existing, air, blocked;
+
+        Footprint(DistrictScene scene) {
+            BitSet positions = new BitSet(SIDE * SIDE);
+            for (Part p : scene.parts) if (p.room() && p.bay != null) mark(positions, p);
+            rooms = positions.cardinality();
+            for (Part p : scene.parts)
+                if (p.kind == Kind.WAY || p.kind == Kind.WALK || p.kind == Kind.ACCESS) mark(positions, p);
+            total = positions.cardinality();
+            CampusPlan plan = scene.layout.plan;
+            Survey page = scene.layout.page;
+            int dy = scene.layout.floors.get(scene.level).y - page.origin.y;
+            if (page.origin.dimension != plan.dimension || dy < 0 || dy >= page.height) return;
+            int left = page.origin.x - plan.west, north = page.origin.z - plan.north;
+            for (int z = Math.max(0, -north); z < Math.min(page.depth, SIDE - north); z++)
+                for (int x = Math.max(0, -left); x < Math.min(page.width, SIDE - left); x++) {
+                    if (!positions.get((north + z) * SIDE + left + x)) continue;
+                    Cell cell = page.at(x, dy, z);
+                    if (CampusLayout.protectedCell(cell)) continue;
+                    if (cell == Cell.AIR) air++;
+                    else if (cell == Cell.EARTH || cell == Cell.PAVING) existing++;
+                    else blocked++;
+                }
+        }
+
+        private static void mark(BitSet positions, Part p) {
+            for (int z = p.z; z < p.z + p.depth; z++) {
+                int from = z * SIDE + p.x;
+                positions.set(from, from + p.width);
+            }
+        }
+
+        int unseen() {
+            return total - existing - air - blocked;
+        }
+    }
+
+    Footprint footprint() {
+        if (footprint == null) footprint = new Footprint(this);
+        return footprint;
+    }
 
     DistrictScene(CampusLayout layout, int district, int level) {
         this.layout = layout;

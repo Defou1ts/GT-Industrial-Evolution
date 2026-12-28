@@ -24,7 +24,7 @@ final class DistrictView {
     private CampusPreview site;
     private CampusFloors painted;
     private int stop, heading;
-    private boolean eyes, comparing;
+    private boolean eyes, comparing, paving;
     private final DistrictScene[] columns = new DistrictScene[3];
 
     CampusFloors selection() {
@@ -122,6 +122,7 @@ final class DistrictView {
 
     boolean compare() {
         comparing = !comparing;
+        paving = false;
         if (comparing && columns[0] == null) {
             columns[0] = candidate(CampusStyle.ATRIUM);
             columns[1] = candidate(CampusStyle.BOULEVARD);
@@ -190,6 +191,14 @@ final class DistrictView {
                 .pos(206, 19)
                 .size(96, 15)
                 .setEnabledIf(w -> campus()));
+        panel.child(
+            Scada.button(() -> label(paving ? "shapes" : "paving"), () -> open() && comparing, () -> false, () -> {
+                paving = !paving;
+                return true;
+            })
+                .pos(136, 173)
+                .size(66, 17)
+                .setEnabledIf(w -> open() && comparing));
         button(panel, 87, 2, 49, () -> label(comparing ? "single" : "compare"), () -> true, false, this::compare);
         for (int i = 0; i < 3; i++) {
             int slot = i;
@@ -270,6 +279,47 @@ final class DistrictView {
             });
     }
 
+    private static void number(int right, int y, String value, int color) {
+        Scada.text(value, right - Scada.width(value), y, color);
+    }
+
+    private void drawPaving() {
+        GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
+        Scada.text(label("paving"), 3, 4, Scada.TEXT);
+        Scada.text(label("rooms"), 3, 19, Scada.MUTED);
+        Scada.text(label("paths"), 3, 32, Scada.MUTED);
+        Scada.text(label("surface"), 3, 45, Scada.TEXT);
+        Scada.text(label("difference"), 3, 58, Scada.INCOMING);
+        GuiDraw.drawRect(3, 73, 190, 1, Scada.RULE);
+        Scada.text(label("sampling") + "   Y " + original.layout.floors.get(original.level).y, 3, 78, Scada.TEXT);
+        Scada.text(label("present"), 3, 93, Scada.ACTION);
+        Scada.text(label("air"), 3, 107, Scada.TEXT);
+        Scada.text(label("obstacles"), 3, 121, Scada.BLOCKED);
+        Scada.text(label("unseen"), 3, 135, Scada.WARN);
+        int baseline = original.footprint().total;
+        for (int i = 0; i < columns.length; i++) {
+            DistrictScene scene = columns[i];
+            DistrictScene.Footprint p = scene.footprint();
+            int right = 116 + 38 * i, change = p.total - baseline;
+            int color = preview == scene ? Scada.ACTION : Scada.TEXT;
+            GuiDraw.drawRect(right - 33, 0, 34, 2, color);
+            number(right, 4, scene.style.symbol, color);
+            number(right, 19, Integer.toString(p.rooms), Scada.MUTED);
+            number(right, 32, Integer.toString(p.total - p.rooms), Scada.MUTED);
+            number(right, 45, Integer.toString(p.total), color);
+            number(right, 58, (change > 0 ? "+" : "") + change, Scada.INCOMING);
+            boolean sampled = p.unseen() < p.total;
+            number(right, 93, sampled ? Integer.toString(p.existing) : "—", Scada.ACTION);
+            number(right, 107, sampled ? Integer.toString(p.air) : "—", Scada.TEXT);
+            number(
+                right,
+                121,
+                sampled ? Integer.toString(p.blocked) : "—",
+                p.blocked > 0 ? Scada.BLOCKED : Scada.MUTED);
+            number(right, 135, Integer.toString(p.unseen()), Scada.WARN);
+        }
+    }
+
     private void chart() {
         for (int i = 0; i < 3; i++) {
             DistrictScene scene = columns[i];
@@ -334,7 +384,8 @@ final class DistrictView {
     }
 
     void draw(CampusRenderer renderer, int x, int y) {
-        if (comparing) chart();
+        if (comparing && paving) drawPaving();
+        else if (comparing) chart();
         else if (campus()) {
             CampusPreview current = overview();
             if (!current.available(stop)) {
@@ -361,9 +412,9 @@ final class DistrictView {
         }
         Scada.text(
             "Y " + (campus() && eyes && !comparing ? site.elevation(stop) : preview.layout.floors.get(preview.level).y)
-                + "   "
+                + (comparing ? " " : "   ")
                 + label(preview.height < 3 ? "low" : "sketch")
-                + (campus() ? "   " + label("linked") + " " + (8 - Integer.bitCount(fixed)) + "/8" : ""),
+                + (campus() && !comparing ? "   " + label("linked") + " " + (8 - Integer.bitCount(fixed)) + "/8" : ""),
             1,
             159,
             Scada.WARN);

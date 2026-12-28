@@ -275,6 +275,63 @@ public final class DistrictTest {
     }
 
     @Test
+    public void pavingComparesUniqueSquaresOnOneLevelOfEachDraft() {
+        CampusLayout source = layout(D.style(0, CampusStyle.BOULEVARD));
+        byte[] original = source.floors.encode();
+        DistrictView view = new DistrictView();
+        assertTrue(view.showCampus(new CampusCamera(source, 70, 40)));
+        assertTrue(view.compare());
+        Set<Integer> sizes = new HashSet<>();
+        for (int i = 0; i < 5; i++) {
+            DistrictScene scene = view.option(0);
+            DistrictScene.Footprint bill = scene.footprint();
+            assertSame(bill, scene.footprint());
+            Set<Integer> all = new HashSet<>();
+            for (Part p : scene.parts) {
+                if (p.kind != Kind.WAY && p.kind != Kind.WALK && p.kind != Kind.ACCESS && !(p.room() && p.bay != null))
+                    continue;
+                for (int z = p.z; z < p.z + p.depth; z++)
+                    for (int x = p.x; x < p.x + p.width; x++) all.add(144 * z + x);
+            }
+            assertEquals(all.size(), bill.total);
+            assertEquals(scene.area, bill.rooms);
+            assertTrue(bill.rooms < bill.total);
+            assertEquals(bill.total, bill.unseen());
+            sizes.add(bill.total);
+            assertTrue(view.cycle(0));
+        }
+        assertTrue(sizes.size() >= 2);
+        assertArrayEquals(original, source.floors.encode());
+    }
+
+    @Test
+    public void pavingOnlySamplesTheVisibleLocalFloorAndSkipsProtectedStrips() {
+        int x = PLAN.west + 22, z = PLAN.north + 23;
+        Cell[] cells = { Cell.PAVING, Cell.EARTH, Cell.AIR, Cell.GLASS, Cell.AIR };
+        Survey page = Survey.capture(new Pos(0, x, 70, z), new Pos(0, x + 4, 70, z), p -> cells[p.x - x]);
+        CampusLayout source = new CampusLayout(PLAN, D, page, SiteReservations.EMPTY);
+        DistrictScene.Footprint ground = new DistrictScene(source, 0, 0).footprint();
+        assertEquals(2, ground.existing);
+        assertEquals(2, ground.air);
+        assertEquals(1, ground.blocked);
+        assertEquals(ground.total - 5, ground.unseen());
+        DistrictScene.Footprint above = new DistrictScene(source, 0, 1).footprint();
+        assertEquals(above.total, above.unseen());
+        DistrictScene.Footprint east = new DistrictScene(source, 1, 0).footprint();
+        assertEquals(east.total, east.unseen());
+        for (Cell hidden : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.ACTIVE }) {
+            Survey locked = Survey
+                .capture(new Pos(0, x, 70, z), new Pos(0, x + 4, 70, z), p -> p.x == x ? hidden : Cell.AIR);
+            DistrictScene.Footprint masked = new DistrictScene(
+                new CampusLayout(PLAN, D, locked, SiteReservations.EMPTY),
+                0,
+                0).footprint();
+            assertEquals(masked.total, masked.unseen());
+            assertTrue(masked.total < ground.total);
+        }
+    }
+
+    @Test
     public void fullComparisonTracksOneBandAndNeverAppliesAPreview() {
         CampusFloors mixed = D.style(0, CampusStyle.BOULEVARD)
             .style(1, CampusStyle.TERRACES);
