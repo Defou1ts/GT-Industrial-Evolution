@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Grouped workshop bills](docs/demo-ru.md#смета-нескольких-залов) combine walls and roofs for any subset of connected halls. Split materials by phase, jump to a hall's first gap and reopen the group at a saved position. Update client and server together.
 - [Workshop walls and roofs](docs/demo-ru.md#стены-и-крыша-зала) join one hall to the street and floor bill. Inspect a course or skylight, save a gap, then recheck and guide its sector at 1:1.
 - [Workshop floors](docs/demo-ru.md#полы-залов-и-путь) adds the ground floors to a checked crossing. Count thresholds once, start with either the walk or the halls, and inspect or guide one hall's remaining tiles by sector. Save a tile for a fresh check after restart. Update client and server together.
 - [Street and workshop crossing](docs/demo-ru.md#улица-и-переход) counts shared thresholds once. Pave either side first, inspect gaps at eye height and guide just the remainder by sector. Stair bookmarks retain the crossing. Update client and server together.
