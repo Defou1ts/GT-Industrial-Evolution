@@ -526,14 +526,12 @@ final class ServiceView {
                 .quoteFloor(feed, firstPair()),
             () -> !pairOpen() && crossing.getAsBoolean());
         storeyButtons(panel);
-        host.viewButton(
-            panel,
-            226,
-            174,
-            75,
-            () -> JointView.label("link") + " >",
-            this::idle,
-            () -> gallery.showPairs(feed.floorBill().pair.toGallery(feed.service, feed.shaft.east ? 1 : 0)),
+        host.viewButton(panel, 226, 174, 75, () -> JointView.label("link") + " >", this::idle, () -> {
+            CampusSpan floor = feed.floorBill().pair.toGallery(feed.service, feed.shaft.east ? 1 : 0);
+            if (floor == null) return false;
+            floor.journey.supplyHint = CampusTrace.of(feed, feed.focusEast);
+            return gallery.showPairs(floor);
+        },
             () -> combinedSummary() && feed.floorBill().pair.fourth != null
                 && !offer(2)
                 && CampusAscent.supported(feed.service.layout, CampusAscent.level(feed.service.layout)));
@@ -1065,35 +1063,32 @@ final class ServiceView {
                 Pos p = branch.point(bill.index);
                 map.fill(p.x - plan.west - r, p.z - plan.north - r, 1 + 2 * r, 1 + 2 * r, Scada.BLOCKED);
             }
-            String key;
-            switch (bill.state) {
-                case GAP:
-                    key = "airGap";
-                    break;
-                case BLOCKED:
-                    key = "airBlocked";
-                    break;
-                case RESERVED:
-                    key = "mvReserved";
-                    break;
-                case SPARE:
-                    key = "spareBusy";
-                    break;
-                case DISCONNECTED:
-                    key = "pipeGap";
-                    break;
-                case BRANCH:
-                    key = "mvTee";
-                    break;
-                default:
-                    key = "airStale";
-            }
+            String key = problem(bill.state);
             Scada.text(label(key), left + 2, 116, bill.state == CampusFeed.State.GAP ? Scada.WARN : Scada.BLOCKED);
             return;
         }
         count(left, 116, "mvInstalled", bill.installed, Scada.TEXT);
         count(left, 129, "mvMissing", branch.cells.size() - bill.installed, Scada.ACTION);
         count(left, 142, "mvRepairs", bill.repairs, bill.repairs == 0 ? Scada.TEXT : Scada.WARN);
+    }
+
+    static String problem(CampusFeed.State state) {
+        switch (state) {
+            case GAP:
+                return "airGap";
+            case BLOCKED:
+                return "airBlocked";
+            case RESERVED:
+                return "mvReserved";
+            case SPARE:
+                return "spareBusy";
+            case DISCONNECTED:
+                return "pipeGap";
+            case BRANCH:
+                return "mvTee";
+            default:
+                return "airStale";
+        }
     }
 
     private static void count(int left, int y, String key, int n, int color) {

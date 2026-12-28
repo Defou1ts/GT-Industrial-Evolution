@@ -249,8 +249,12 @@ final class CampusJoint {
         }
 
         boolean same(Report other) {
-            return other != null && !actions().isEmpty()
-                && Arrays.equals(observed, other.observed)
+            return !actions().isEmpty() && unchanged(other);
+        }
+
+        // A completed walking stage can still have missing cable.
+        boolean unchanged(Report other) {
+            return other != null && Arrays.equals(observed, other.observed)
                 && (before == null ? other.before == null
                     : other.before != null && before.bill.same(other.before.bill));
         }

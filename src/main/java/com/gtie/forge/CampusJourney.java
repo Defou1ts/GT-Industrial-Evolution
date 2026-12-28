@@ -24,6 +24,8 @@ final class CampusJourney {
     final int level, destination;
     final Path[] paths = new Path[2];
     volatile Result[] readings;
+    // Client-side handoff from a storey. Keep only the route identity, never its old quote.
+    CampusTrace supplyHint;
     boolean reverse, floor;
 
     static boolean walkable(Cell actual) {

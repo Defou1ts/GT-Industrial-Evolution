@@ -43,13 +43,17 @@ public final class CampusPavingTest {
     }
 
     private static Bill inspect(CampusSpan span, ToIntFunction<Pos> read) {
+        return inspect(span, read, FACE);
+    }
+
+    private static Bill inspect(CampusSpan span, ToIntFunction<Pos> read, int face) {
         CampusPaving.Scan scan = new CampusPaving.Scan(span);
         int pages = span.rim == null ? 2 : span.rim.group.pages() + 2;
         for (int i = 0; i < 2 * pages; i++) {
             Set<Pos> tick = new HashSet<>();
             Bill b = scan.advance(p -> {
                 assertTrue(tick.add(p));
-                return p.equals(GT) ? FACE : read.applyAsInt(p);
+                return p.equals(GT) ? face : read.applyAsInt(p);
             });
             assertTrue(tick.contains(GT) && tick.size() <= CampusJourney.LIMIT);
             if (b != null) return b;
@@ -222,10 +226,16 @@ public final class CampusPavingTest {
         boolean show = action != CampusPassageSync.PAVING && action != CampusPassageSync.RIM
             && action != CampusPassageSync.HALLS
             && action != CampusPassageSync.LINK
+            && action != CampusPassageSync.POWER
             && action != CampusPassageSync.RESUME_LINK;
         boolean link = action >= CampusPassageSync.LINK;
         boolean rim = action >= CampusPassageSync.RIM;
         try {
+            if (action >= CampusPassageSync.POWER) {
+                buf.writeShort(0);
+                buf.writeShort(0);
+                buf.writeByte(point);
+            }
             buf.writeByte(partner);
             if (show || rim) buf.writeByte(branch.ordinal());
             if (rim) buf.writeByte(layer);
@@ -510,6 +520,103 @@ public final class CampusPavingTest {
                 assertNull(packet(action, ADDRESS, hall, 0, 0, 0, 1, mask));
             assertNull(packet(action, ADDRESS, hall, 0, 0, 0, 0, 5));
         }
+    }
+
+    @Test
+    public void fourHallSupplyRechecksTheSelectedBranchAndTheSameWalkingBill() {
+        int load = MachineFaces.encode(
+            Cell.ACTIVE,
+            net.minecraftforge.common.util.ForgeDirection.NORTH,
+            net.minecraftforge.common.util.ForgeDirection.EAST) + MachineFaces.MV_OFFSET;
+        Pos buffer = new Pos(0, GT.x, GT.y, GT.z - 5);
+        ToIntFunction<Pos> ports = p -> p.equals(GT) ? load : p.equals(buffer) ? GalleryRoute.FEED + 2 : 0;
+        Survey page = Survey
+            .begin(new Pos(0, START.west + 70, 80, START.north + 79), new Pos(0, START.west + 77, 84, START.north + 88))
+            .sample(ports, 400);
+        CampusPlan plan = START.attach(page, "Mill", four(4).street.layout.floors);
+        CampusJourney j = CampusJourney
+            .select(CampusPassage.street(plan, page, SiteReservations.EMPTY, 30, 0), 1, CampusJourney.NORTH);
+        int address = CampusFork.twoPairs(j);
+        CampusSpan span = CampusRim.design(j, 0, Finish.COBBLE, address, Branch.HALL_FOUR, 1, 15);
+        CampusJoint link = CampusJoint.link(span);
+        CampusService target = CampusPassage.select(plan, page, SiteReservations.EMPTY, 30, 0, null, 0, false, null);
+        CampusFeed original = new CampusFeed(target, false).link(true)
+            .connect(0, true);
+        CampusFeed run = CampusPowerStage.reopen(link, CampusTrace.of(original, true));
+        assertNotNull(run);
+        assertTrue(run.focusEast);
+        assertEquals(original.east.cells, run.east.cells);
+        Set<Pos> paid = new HashSet<>();
+        for (int n : new int[] { 0, 4, 5, 14, 15 }) paid.add(run.east.cells.get(n));
+        Map<Pos, Cell> anchors = new HashMap<>();
+        for (CampusFlight.Point p : link.checks) {
+            if (p.conflict == CampusDeck.Issue.SUPPORT) anchors.put(p.pos, Cell.EARTH);
+            if (p.conflict == CampusDeck.Issue.ANCHOR) anchors.put(p.pos, p.target);
+        }
+        ToIntFunction<Pos> read = p -> paid.contains(p) ? GalleryCopper.BASE
+            : anchors.containsKey(p) ? anchors.get(p)
+                .ordinal() : ports.applyAsInt(p);
+        span.bill = inspect(span, read, load);
+        assertSame(State.CLEAR, span.bill.state);
+        link.report = link.inspect(read);
+        int walk = link.report.remaining();
+        assertTrue(walk > 0);
+        int quote = CampusPassageSync.POWER, show = CampusPassageSync.SHOW_POWER_B;
+        Request price = packet(quote, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
+        assertNotNull(price);
+        assertTrue(price.power.same(CampusPowerStage.of(run)));
+        for (int delta : new int[] { -1, 1 }) assertNull(packet(quote, address, Branch.HALL_FOUR, 0, 5, delta, 1, 15));
+        assertNull(packet(quote, address, Branch.HALL_FOUR, 0, 8, 0, 1, 15));
+        assertNull(packet(quote, address, Branch.HALL_FOUR, 0, 5, 0, 1, 7));
+        assertFalse(packet(show, address, Branch.HALL_FOUR, 0, 1, 0, 1, 15).matches(price));
+        assertFalse(packet(CampusPassageSync.SHOW_LINK, address, Branch.HALL_FOUR, 0, 0, 0, 1, 15).matches(price));
+        Set<Pos> visited = new HashSet<>();
+        price.reviewPower(link, null, p -> {
+            assertTrue(visited.add(p));
+            return read.applyAsInt(p);
+        });
+        assertTrue(visited.size() <= 256);
+        assertSame(CampusFeed.State.CLEAR, price.quotes[1].state);
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        try {
+            CampusPowerStage.writeBills(data, price.quotes);
+            link.report.write(data);
+            assertEquals(
+                walk,
+                CampusPowerStage.readBills(data, link, run)
+                    .remaining());
+            assertEquals(5, run.sheet().total.installed[0]);
+            assertEquals(57, run.sheet().total.needed[0]);
+            Request guide = packet(show, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
+            guide.reviewPower(link, price, read);
+            assertNotNull(guide.trace);
+            data.clear();
+            data.writeBytes(guide.approvedPower);
+            CampusProjection view = CampusProjection.read(run, true, data, run.sector());
+            assertNotNull(view);
+            assertEquals(run.sectorNeed(), view.missing(CampusProjection.Phase.ALL));
+            data.clear();
+            CampusPowerStage.writeBills(data, price.quotes);
+            link.report.write(data);
+            data.setByte(0, 73);
+            assertNull(CampusPowerStage.readBills(data, link, run));
+            assertNull(run.sheet());
+        } finally {
+            data.release();
+        }
+        for (int changed : new int[] { 0, GalleryCopper.BASE + 1, Cell.PRIVATE.ordinal(), Cell.UNKNOWN.ordinal() }) {
+            Request stale = packet(show, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
+            stale.reviewPower(link, price, p -> p.equals(run.east.cells.get(4)) ? changed : read.applyAsInt(p));
+            assertNull(stale.approvedPower);
+            assertNull(stale.trace);
+        }
+        CampusSpan.Pad wall = span.pads.get(span.rim.start);
+        span.bill = inspect(span, p -> p.equals(wall.pos) ? wall.target.ordinal() : read.applyAsInt(p), load);
+        link.report = link.inspect(read);
+        assertEquals(walk - 1, link.report.remaining());
+        Request stale = packet(show, address, Branch.HALL_FOUR, 0, 5, 0, 1, 15);
+        stale.reviewPower(link, price, read);
+        assertNull(stale.approvedPower);
     }
 
     private static CampusJourney four(int height) {

@@ -448,6 +448,18 @@ final class SurveySmoke {
         CampusPassageSync.Request stageResume = CampusPassageSync.decode(CampusPassageSync.RESUME_LINK, stagePacket);
         require(stageResume != null && stageResume.resume && stageResume.wallPoint == 517, "stage address");
         stagePacket.release();
+        PacketBuffer powered = new PacketBuffer(Unpooled.buffer());
+        powered.writeShort(0);
+        powered.writeShort(0);
+        powered.writeByte(5);
+        powered.writeByte(CampusFork.four(0, 5, 4, 1));
+        powered.writeByte(CampusFork.Branch.HALL_FOUR.ordinal());
+        powered.writeByte(1);
+        powered.writeByte(15);
+        powered.writeBytes(shellPacket, 4, shellPacket.writerIndex() - 4);
+        CampusPassageSync.Request supplyStage = CampusPassageSync.decode(CampusPassageSync.POWER, powered);
+        require(supplyStage != null && supplyStage.power != null && supplyStage.mask == 15, "MV workshop phase");
+        powered.release();
         shellPacket.release();
         two.release();
         require(fork != null && linked != null && linked.joint && linked.partner == 5, "paired walks");
@@ -496,6 +508,12 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery visitor");
+        CampusPassageSync.verify(visitor, doors, plan, sites, supplyStage, null);
+        require(
+            supplyStage.jointReport == null && supplyStage.quotes == null
+                && supplyStage.pavingScan == null
+                && supplyStage.approvedPower == null,
+            "MV workshop visitor");
         CampusPassageSync.verify(visitor, doors, plan, sites, stageResume, null);
         require(stageResume.jointReport == null && stageResume.pavingScan == null, "stage visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
@@ -600,6 +618,12 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery permission");
+        CampusPassageSync.verify(player, doors, plan, sites, supplyStage, null);
+        require(
+            supplyStage.jointReport == null && supplyStage.quotes == null
+                && supplyStage.pavingScan == null
+                && supplyStage.approvedPower == null,
+            "MV workshop permission");
         CampusPassageSync.verify(player, doors, plan, sites, stageResume, null);
         require(stageResume.jointReport == null && stageResume.pavingScan == null, "stage permission");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
@@ -675,6 +699,12 @@ final class SurveySmoke {
         require(
             gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
             "gallery revision");
+        CampusPassageSync.verify(player, doors, plan, sites, supplyStage, null);
+        require(
+            supplyStage.jointReport == null && supplyStage.quotes == null
+                && supplyStage.pavingScan == null
+                && supplyStage.approvedPower == null,
+            "MV workshop revision");
         CampusPassageSync.verify(player, doors, plan, sites, stageResume, null);
         require(stageResume.jointReport == null && stageResume.pavingScan == null, "stage revision");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);

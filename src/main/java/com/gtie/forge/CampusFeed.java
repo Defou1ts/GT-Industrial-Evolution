@@ -302,10 +302,14 @@ final class CampusFeed {
         sheets = detail;
         bills = pair;
         if (resume) {
-            focus(focusEast, true);
-            CampusRunSheet sheet = sheet();
-            if (sheet != null) step = Math.max(0, sheet.next(-1));
+            focusFirst(focusEast);
         }
+    }
+
+    void focusFirst(boolean second) {
+        focus(second, true);
+        CampusRunSheet sheet = sheet();
+        if (sheet != null) step = Math.max(0, sheet.next(-1));
     }
 
     CampusRunSheet sheet() {

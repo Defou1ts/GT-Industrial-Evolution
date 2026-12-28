@@ -26,6 +26,7 @@ final class JointView {
     private static final Issue[] FILTERS = { Issue.SUPPORT, Issue.ANCHOR, Issue.STEP };
     private CampusModelView host;
     private CampusJoint joint;
+    private final JointPowerView power = new JointPowerView();
     private CampusJointPin resumed;
     private JointBatch batch;
     private int cursor = -1;
@@ -69,7 +70,7 @@ final class JointView {
     }
 
     private boolean detail() {
-        return open() && !summary && joint.lowerStop == null;
+        return open() && !power.open() && !summary && joint.lowerStop == null;
     }
 
     void close() {
@@ -77,6 +78,7 @@ final class JointView {
         heading = CampusWalk.EAST;
         scene = null;
         renderer = null;
+        power.bind(null, null);
         joint = null;
         resumed = null;
         batch = null;
@@ -119,6 +121,7 @@ final class JointView {
         scene = null;
         renderer = null;
         joint = next;
+        power.bind(next, sync.lastRoute());
         refused = null;
         cursor = -1;
         return true;
@@ -255,6 +258,7 @@ final class JointView {
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back,
         java.util.function.Predicate<CampusJoint> continueWalk) {
         this.host = host;
+        power.attach(host, panel, () -> summary, () -> resume(joint, null));
         host.viewButton(panel, 206, 94, 96, () -> label(pinLabel()), this::canSave, this::save, this::separate);
         host.viewButton(
             panel,
@@ -267,7 +271,7 @@ final class JointView {
                 summary = !summary;
                 return true;
             },
-            this::linked,
+            () -> linked() && !power.open(),
             () -> summary);
         host.viewButton(
             panel,
@@ -289,7 +293,7 @@ final class JointView {
                 () -> label(STAGES[phase]) + "  " + joint.report.count(phase) + " >",
                 () -> idle() && joint.report.first(phase) >= 0,
                 () -> jump(phase),
-                () -> linked() && summary && joint.report != null && joint.report.faults.isEmpty());
+                () -> linked() && !power.open() && summary && joint.report != null && joint.report.faults.isEmpty());
         }
         host.viewButton(panel, 87, 2, 49, () -> model("outside"), this::idle, back, this::open);
         host.viewButton(
@@ -313,7 +317,7 @@ final class JointView {
                 host.passage()
                     .lastLink() == resumed ? resumed : null)
                 : show(joint.span, joint.whole, joint.through, joint.partner),
-            this::open);
+            () -> open() && !power.open());
         host.viewButton(
             panel,
             206,
@@ -410,7 +414,7 @@ final class JointView {
     }
 
     boolean pick(double x, double y) {
-        if (summary) return false;
+        if (summary || power.open()) return false;
         int i = focus();
         if (eye) {
             if (i < 0 || x < 0 || x >= 196 || y < 15 || y >= 97) return false;
@@ -524,7 +528,7 @@ final class JointView {
         }
         Scada.text(Scada.fit(label("landing"), 188), 4, 99, Scada.INCOMING);
         Scada.text(Scada.fit(label("excludes"), 188), 4, 110, Scada.WARN);
-        Scada.text(Scada.fit(label("scopeAll"), 188), 4, 122, Scada.MUTED);
+        Scada.text(Scada.fit(power.message() == null ? label("scopeAll") : power.message(), 188), 4, 122, Scada.MUTED);
     }
 
     private void lowerStop(CampusSpan span, CampusSpan.Bill stop) {
@@ -559,6 +563,10 @@ final class JointView {
     }
 
     void draw() {
+        if (power.open()) {
+            power.draw();
+            return;
+        }
         CampusSpan span = joint.span;
         int i = focus();
         if (!summary && eye && i >= 0) preview(i, joint.report);
