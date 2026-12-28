@@ -427,6 +427,7 @@ final class JointView {
                                     + span.journey.street.approach.room.number
                                     + "+"
                                     + joint.approach.pair.other.street.approach.room.number
+                                    + (joint.approach.pair.third == null ? "" : "+" + joint.approach.pair.thirdNumber())
                                     + (joint.separateStreet ? joint.whole ? "  2/2" : "  2/3"
                                         : joint.whole ? "" : "  1/2"))
                             + "   "

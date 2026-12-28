@@ -119,6 +119,168 @@ public final class CampusForkTest {
     }
 
     @Test
+    public void allSixOrdersPayEachColumnOnceAndStageAnyPairBeforeTheLanding() {
+        CampusJourney j = first(true);
+        CampusPlan plan = j.street.layout.plan;
+        for (int side = 0; side < 2; side++) {
+            CampusJourney[] entries = { j, CampusFork.design(j, side, Finish.BRICK, 4).pair.other,
+                CampusFork.design(j, side, Finish.BRICK, 5).pair.other };
+            Map<Pos, Cell> expected = new HashMap<>();
+            Map<Pos, Integer> uses = new HashMap<>();
+            for (CampusJourney entry : entries)
+                for (Pad pad : CampusSpan.design(entry, side, Finish.BRICK, true).pads) {
+                    Cell old = expected.put(pad.pos, pad.target);
+                    if (old != null) assertSame(old, pad.target);
+                    uses.merge(pad.pos, 1, Integer::sum);
+                }
+            for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) {
+                if (a == b) continue;
+                CampusJourney start = entries[a], next = entries[b], last = entries[3 - a - b];
+                int second = CampusFork.key(next.street.approach.room);
+                int address = CampusFork.pack(second, CampusFork.key(last.street.approach.room));
+                CampusSpan span = CampusFork.design(start, side, Finish.BRICK, address);
+                assertEquals(address, span.pair.address());
+                assertEquals(expected.size(), span.pads.size());
+                Set<Pos> seen = new HashSet<>(), read = new HashSet<>();
+                checkStage(span, Branch.FIRST_SECOND, start, next);
+                checkStage(span, Branch.FIRST_THIRD, start, last);
+                checkStage(span, Branch.SECOND_THIRD, next, last);
+                span.bill = span.inspect(p -> {
+                    assertTrue(read.add(p));
+                    return p.equals(GT) ? FACE : 0;
+                });
+                assertEquals(State.CLEAR, span.bill.state);
+                assertEquals(1 + expected.size() * 3, read.size());
+                assertTrue(read.size() <= CampusJourney.LIMIT);
+                int landing = 0;
+                for (int i = 0; i < span.pads.size(); i++) {
+                    Pad pad = span.pads.get(i);
+                    assertTrue(seen.add(pad.pos));
+                    assertSame(expected.get(pad.pos), pad.target);
+                    assertEquals(uses.get(pad.pos) > 1, span.pair.branch(i) == Branch.COMMON);
+                    assertTrue(span.journeyAt(i).paths[side].contains(pad.step, pad.pos, true));
+                    for (boolean east : new boolean[] { true, false }) assertFalse(
+                        CampusService.hatch(east, 80)
+                            .meets(pad.pos.x - START.west, pad.pos.z - START.north, 1, 1));
+                    if (pad.shared) landing++;
+                }
+                assertEquals(20, landing);
+                CampusSpan gallery = CampusSpan.design(start, side, Finish.BRICK);
+                CampusJoint joint = CampusJoint.design(gallery, true, true, address);
+                if (joint == null) joint = CampusJoint.design(gallery, false, true, address);
+                assertNotNull(joint);
+                assertEquals(24, joint.seam);
+                assertTrue(joint.separateStreet);
+                assertEquals(Branch.BEFORE, joint.approach.branch);
+                assertTrue(joint.checks.size() < CampusJourney.LIMIT);
+                joint.report = joint.inspect(p -> p.equals(GT) ? FACE : 0);
+                int at = joint.report.actions()
+                    .nextSetBit(0);
+                CampusJointPin hint = CampusJointPin.of(joint, at);
+                NBTTagCompound owner = new NBTTagCompound();
+                assertTrue(START.store(owner, plan));
+                assertTrue(hint.remember(plan, owner));
+                CampusJointPin pin = CampusJointPin.read(plan, owner);
+                assertEquals(address, pin.partner);
+                assertEquals(at, pin.index(CampusJoint.design(gallery, pin.whole, pin.through, pin.partner)));
+                assertEquals(-1, pin.index(CampusJoint.design(gallery, joint.whole, true, second)));
+            }
+        }
+    }
+
+    private static void checkStage(CampusSpan span, Branch stage, CampusJourney start, CampusJourney end) {
+        int partner = CampusFork.key(end.street.approach.room);
+        CampusSpan pair = CampusFork.design(start, span.side, span.finish, partner);
+        Set<Pos> prefix = new HashSet<>();
+        for (Pad pad : pair.pads) prefix.add(pad.pos);
+        for (int i = 0; i < span.pads.size(); i++) {
+            Pad pad = span.pads.get(i);
+            span.branch = stage;
+            assertEquals(prefix.contains(pad.pos) && !pad.shared, span.includes(i, pad.sector));
+            span.branch = stage.deferred;
+            assertEquals(!prefix.contains(pad.pos), span.includes(i, pad.sector));
+        }
+    }
+
+    @Test
+    public void hallSevenOnlyGuidesUnpaidExtensionAndStillChecksOtherHalls() {
+        CampusSpan span = CampusFork.design(first(true), 0, Finish.COBBLE, CampusFork.pack(5, 4));
+        span.branch = Branch.THIRD;
+        Pad paid = span.pads.get(span.pair.secondEnd);
+        span.bill = span.inspect(p -> p.equals(GT) ? FACE : p.equals(paid.pos) ? Cell.GLASS.ordinal() : 0);
+        int sector = 8 * 9 + 4;
+        int at = span.next(sector, -1);
+        assertTrue(at >= 0);
+        CampusSpan.Guide guide = new CampusSpan.Guide(span, sector, at);
+        assertEquals(7, guide.third);
+        assertFalse(guide.gaps.get(span.pair.secondEnd));
+        assertTrue(guide.gaps.get(at));
+        for (int i = guide.gaps.nextSetBit(0); i >= 0; i = guide.gaps.nextSetBit(i + 1)) {
+            assertEquals(sector, span.pads.get(i).sector);
+            assertEquals(Branch.THIRD, span.pair.branch(i));
+        }
+        Pad placed = span.pads.get(at);
+        assertTrue(
+            guide.refresh(p -> p.equals(paid.pos) ? Cell.GLASS : p.equals(placed.pos) ? placed.target : Cell.AIR));
+        assertFalse(guide.gaps.get(at));
+        Pos beam = span.pads.get(0)
+            .at(2);
+        assertFalse(
+            guide.refresh(
+                p -> p.equals(beam) ? Cell.BLOCK
+                    : p.equals(paid.pos) ? Cell.GLASS : p.equals(placed.pos) ? placed.target : Cell.AIR));
+        for (Cell c : new Cell[] { Cell.BLOCK, Cell.PRIVATE, Cell.UNKNOWN }) {
+            CampusSpan.Bill old = span.bill;
+            span.bill = span.inspect(p -> p.equals(GT) ? FACE : p.equals(beam) ? c.ordinal() : 0);
+            assertEquals(c == Cell.BLOCK ? State.BLOCKED : State.GAP, span.bill.state);
+            assertFalse(span.approved(old, sector));
+        }
+        assertSame(CampusSpan.RESCAN, span.inspect(p -> 0));
+    }
+
+    @Test
+    public void orderedThirdDoorCannotBorrowAQuoteOrRepeatAnEntrance() {
+        int key = CampusFork.pack(5, 4);
+        Request prior = request(false, key, 0, 0);
+        for (Branch b : Branch.values()) {
+            Request show = request(true, key, b.ordinal(), 0);
+            assertSame(b, show.branch);
+            assertTrue(show.matches(prior));
+            assertFalse(show.matches(request(false, 5, 0, 0)));
+            assertFalse(show.matches(request(false, CampusFork.pack(4, 5), 0, 0)));
+        }
+        assertNull(request(true, key, Branch.values().length, 0));
+        for (boolean on : new boolean[] { false, true }) {
+            assertNull(request(on, key, 0, 1));
+            assertNull(request(on, key, 0, -1));
+            for (int bad : new int[] { 8, 63, 64, 64 + 5 * 8 + 5, CampusFork.pack(5, 0), CampusFork.pack(0, 4), 128,
+                255 }) assertNull(request(on, bad, 0, 0));
+        }
+        assertNull(CampusFork.design(first(true), 0, Finish.BRICK, CampusFork.pack(5, 3)));
+    }
+
+    @Test
+    public void deferredHallIsExcludedFromCostButStillRequiredForProjection() {
+        CampusSpan span = CampusFork.design(first(true), 0, Finish.QUARTZ, CampusFork.pack(5, 4));
+        for (Branch stage : Branch.values()) {
+            if (stage.deferred == null) continue;
+            span.branch = stage.deferred;
+            span.bill = span.inspect(p -> p.equals(GT) ? FACE : 0);
+            Pad deferred = span.pads.get(span.next(-1, -1));
+            span.branch = stage;
+            int start = span.next(-1, -1);
+            CampusSpan.Guide guide = new CampusSpan.Guide(span, -1, start);
+            assertTrue(guide.refresh(p -> Cell.AIR));
+            for (int i = 0; i < span.pads.size(); i++)
+                assertEquals(!span.pads.get(i).shared && span.pair.branch(i) != stage.deferred, guide.gaps.get(i));
+            assertFalse(guide.refresh(p -> p.equals(deferred.at(2)) ? Cell.BLOCK : Cell.AIR));
+            CampusSpan.Bill prior = span.bill;
+            span.bill = span.inspect(p -> p.equals(GT) ? FACE : p.equals(deferred.pos) ? Cell.PAVING.ordinal() : 0);
+            assertFalse(span.approved(prior, -1));
+        }
+    }
+
+    @Test
     public void paidCommonBranchAndBothAdditionsPartitionEverySector() {
         CampusSpan span = CampusFork.design(first(true), 0, Finish.COBBLE, 5);
         Map<Pos, Cell> placed = new HashMap<>();

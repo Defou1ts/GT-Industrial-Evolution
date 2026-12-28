@@ -213,9 +213,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         if (id >= PAIR_ROUTE && id <= RESUME_PAIR_ROUTE) {
             if (in.readableBytes() != (id >= PIN_PAIR_ROUTE ? 29 : 27)) return null;
             int partner = in.readUnsignedByte();
-            if (partner >= CampusFork.DOORS) return null;
             Request r = decode(THROUGH + (id - PAIR_ROUTE), in);
-            if (r == null || partner == (r.bay - 30) * CampusRooms.CAPACITY + r.slot) return null;
+            if (r == null || !CampusFork.valid((r.bay - 30) * CampusRooms.CAPACITY + r.slot, partner)) return null;
             r.partner = partner;
             return r;
         }
@@ -224,9 +223,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             if (in.readableBytes() != (show ? 29 : 27)) return null;
             int partner = in.readUnsignedByte();
             int branch = show ? in.readUnsignedByte() : 0;
-            if (partner >= CampusFork.DOORS || branch >= CampusFork.Branch.values().length) return null;
+            if (branch >= CampusFork.Branch.values().length
+                || branch > CampusFork.Branch.BEFORE.ordinal() && !CampusFork.triple(partner)) return null;
             Request r = decode(show ? SHOW_STREET : STREET, in);
-            if (r == null || partner == (r.bay - 30) * CampusRooms.CAPACITY + r.slot) return null;
+            if (r == null || !CampusFork.valid((r.bay - 30) * CampusRooms.CAPACITY + r.slot, partner)) return null;
             r.partner = partner;
             r.branch = CampusFork.Branch.values()[branch];
             return r;
@@ -872,8 +872,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         if (measuring != null && measuring.tail) action = showSpan ? SHOW_TAIL : TAIL;
         if (measuring != null && measuring.lower) action = showSpan ? SHOW_STREET : STREET;
         int partner = checkingJoint != null ? checkingJoint.partner
-            : measuring != null && measuring.pair != null ? CampusFork.key(measuring.pair.other.street.approach.room)
-                : -1;
+            : measuring != null && measuring.pair != null ? measuring.pair.address() : -1;
         int group = measuring == null ? 0 : measuring.branch.ordinal();
         if (checkingJoint != null && checkingJoint.through) {
             action = prior > 0 ? currentView == null ? PIN_THROUGH : SHOW_THROUGH

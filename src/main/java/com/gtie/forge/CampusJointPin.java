@@ -47,14 +47,14 @@ final class CampusJointPin {
     }
 
     static CampusJointPin decode(CampusPlan plan, int[] a) {
-        if (plan == null || a == null || a.length != WORDS || a[7] < 0 || a[7] >= 4 + 2 * CampusFork.DOORS) return null;
+        if (plan == null || a == null || a.length != WORDS || a[7] < 0) return null;
         CampusJointPin p = new CampusJointPin(a);
         if (p.revision <= 0 || p.revision != plan.revision
             || p.bay < 30
             || p.bay > 31
             || p.slot < 0
             || p.slot >= CampusRooms.CAPACITY
-            || p.partner == (p.bay - 30) * CampusRooms.CAPACITY + p.slot
+            || p.partner >= 0 && !CampusFork.valid((p.bay - 30) * CampusRooms.CAPACITY + p.slot, p.partner)
             || p.level <= 0
             || p.level >= plan.floors.size()
             || p.door < CampusJourney.NORTH

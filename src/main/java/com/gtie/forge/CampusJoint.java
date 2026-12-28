@@ -47,7 +47,7 @@ final class CampusJoint {
         this.approach = approach;
         this.separateStreet = separateStreet;
         through = approach != null;
-        partner = through && approach.pair != null ? CampusFork.key(approach.pair.other.street.approach.room) : -1;
+        partner = through && approach.pair != null ? approach.pair.address() : -1;
         seam = shared.size();
     }
 
@@ -102,7 +102,7 @@ final class CampusJoint {
             street = partner < 0 ? CampusSpan.design(span.journey, span.side, span.finish, true)
                 : CampusFork.design(span.journey, span.side, span.finish, partner);
             if (street == null) return null;
-            // Prefer one page, then a split at the first upper sector. If the two streets
+            // Prefer one page, then a split at the first upper sector. If the approaches
             // alone would overflow that first page, give them their own bill up to the landing.
             if (partner >= 0 && unique.size() + 3 * (street.pads.size() - 20) >= CampusJourney.LIMIT) {
                 if (whole) {

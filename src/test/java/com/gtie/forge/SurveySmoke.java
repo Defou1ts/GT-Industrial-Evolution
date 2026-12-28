@@ -404,6 +404,12 @@ final class SurveySmoke {
         CampusPassageSync.Request fork = CampusPassageSync.decode(CampusPassageSync.PAIR, two);
         two.readerIndex(0);
         CampusPassageSync.Request linked = CampusPassageSync.decode(CampusPassageSync.PAIR_ROUTE, two);
+        two.setByte(0, CampusFork.pack(5, 4));
+        two.readerIndex(0);
+        CampusPassageSync.Request three = CampusPassageSync.decode(CampusPassageSync.PAIR, two);
+        two.readerIndex(0);
+        CampusPassageSync.Request threeRoute = CampusPassageSync.decode(CampusPassageSync.PAIR_ROUTE, two);
+        require(three != null && threeRoute != null && threeRoute.partner == three.partner, "three entrances");
         two.release();
         require(fork != null && linked != null && linked.joint && linked.partner == 5, "paired walks");
         PacketBuffer point = new PacketBuffer(Unpooled.buffer());
@@ -435,6 +441,9 @@ final class SurveySmoke {
         CampusPassageSync.verify(visitor, doors, plan, sites, fork, null);
         CampusPassageSync.verify(visitor, doors, plan, sites, linked, null);
         require(fork.spanBill == null && linked.jointReport == null, "two halls visitor");
+        CampusPassageSync.verify(visitor, doors, plan, sites, three, null);
+        CampusPassageSync.verify(visitor, doors, plan, sites, threeRoute, null);
+        require(three.spanBill == null && threeRoute.jointReport == null, "three halls visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, pin, joint);
@@ -467,6 +476,11 @@ final class SurveySmoke {
         require(
             fork.spanBill != null && fork.spanBill.state == CampusPassage.State.GAP && linked.jointReport == null,
             "two halls unwatched");
+        CampusPassageSync.verify(player, doors, plan, sites, three, null);
+        CampusPassageSync.verify(player, doors, plan, sites, threeRoute, null);
+        require(
+            three.spanBill != null && three.spanBill.state == CampusPassage.State.GAP && threeRoute.jointReport == null,
+            "three halls unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -493,6 +507,9 @@ final class SurveySmoke {
         CampusPassageSync.verify(player, doors, plan, sites, fork, null);
         CampusPassageSync.verify(player, doors, plan, sites, linked, null);
         require(fork.spanBill == null && linked.jointReport == null, "two halls permission");
+        CampusPassageSync.verify(player, doors, plan, sites, three, null);
+        CampusPassageSync.verify(player, doors, plan, sites, threeRoute, null);
+        require(three.spanBill == null && threeRoute.jointReport == null, "three halls permission");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint permission");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -550,6 +567,9 @@ final class SurveySmoke {
         CampusPassageSync.verify(player, doors, plan, sites, fork, null);
         CampusPassageSync.verify(player, doors, plan, sites, linked, null);
         require(fork.spanBill == null && linked.jointReport == null, "two halls revision");
+        CampusPassageSync.verify(player, doors, plan, sites, three, null);
+        CampusPassageSync.verify(player, doors, plan, sites, threeRoute, null);
+        require(three.spanBill == null && threeRoute.jointReport == null, "three halls revision");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint revision");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -559,6 +579,7 @@ final class SurveySmoke {
                 && !CampusTrace.record(player.getEntityData())
                     .hasKey(CampusJointPin.KEY),
             "joint pin revision");
+        System.out.println("GTIE PASS: AX-09ax three halls visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-09au paired halls visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-09ar street and through visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-09ao no joint pin or price for visitor, revoked, unwatched, stale");

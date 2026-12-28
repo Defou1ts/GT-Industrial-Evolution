@@ -40,10 +40,15 @@ final class CampusSpan {
         Pad pad = pads.get(index);
         if (!pad.in(scope)) return false;
         if (branch == Branch.ALL) return true;
+        // Any two halls need every shared pad. Only the deferred entrance's
+        // exclusive leg and the stair's landing are outside the first stage.
+        if (branch.deferred != null)
+            return pair != null && pair.third != null && !pad.shared && pair.branch(index) != branch.deferred;
         return pair != null && (branch == Branch.BEFORE ? !pad.shared : pair.branch(index) == branch);
     }
 
     CampusJourney journeyAt(int index) {
+        if (pair != null && pair.third != null && index >= pair.secondEnd) return pair.third;
         return pair != null && index >= pair.firstEnd ? pair.other : journey;
     }
 
@@ -253,7 +258,7 @@ final class CampusSpan {
         final boolean lower, tail;
         private final Bill checked;
         final Branch branch;
-        final int first, second;
+        final int first, second, third;
         private final BitSet selected = new BitSet();
         final BitSet gaps = new BitSet();
         final int start;
@@ -268,6 +273,7 @@ final class CampusSpan {
             branch = span.branch;
             first = span.journey.street.approach.room.number;
             second = span.pair == null ? -1 : span.pair.other.street.approach.room.number;
+            third = span.pair == null ? -1 : span.pair.thirdNumber();
             this.start = start;
             HashMap<Pos, Integer> index = new HashMap<>();
             for (int i = 0; i < pads.size(); i++) {
