@@ -31,6 +31,7 @@ final class ServiceScene {
     private final Route route;
     private int previous = -1;
     private CampusPassage.Result last;
+    boolean shell;
     double x, z;
     int heading, generation;
     private double lift;
@@ -51,6 +52,11 @@ final class ServiceScene {
         previous = index;
         generation++;
         boxes.clear();
+        shell = span.rim != null;
+        if (shell) {
+            workshopShell(span, index);
+            return;
+        }
         CampusPlan plan = service.layout.plan;
         Pos at = span.pads.get(index).pos;
         Part inside = null;
@@ -95,6 +101,59 @@ final class ServiceScene {
             box(DARK, u, v, 1, 1, -1, -.06);
             box(color, u + .025, v + .025, .95, .95, -.06, 0);
             if (i == index) box(LIGHT, u + .28, v + .28, .44, .44, 0, .025);
+        }
+    }
+
+    // Sight the facade straight on from outside so even a corner column is visible.
+    // For the infill, stand just under the cap and look along the longer aisle.
+    private void workshopShell(CampusSpan span, int index) {
+        CampusPlan plan = service.layout.plan;
+        Part room = span.rim.room;
+        Pos at = span.pads.get(index).pos;
+        int u = at.x - plan.west, v = at.z - plan.north;
+        boolean cap = span.rim.infill(index);
+        if (cap) {
+            heading = room.width >= room.depth ? (u - room.x < room.width / 2 ? CampusWalk.WEST : CampusWalk.EAST)
+                : (v - room.z < room.depth / 2 ? CampusWalk.NORTH : CampusWalk.SOUTH);
+        } else {
+            heading = u == room.x ? CampusWalk.EAST
+                : u == room.x + room.width - 1 ? CampusWalk.WEST : v == room.z ? CampusWalk.SOUTH : CampusWalk.NORTH;
+        }
+        double distance = cap ? Math.min(2.5, Math.max(room.width, room.depth) / 2.0 - 1) : 5;
+        x = u + .5 + (heading == CampusWalk.WEST ? distance : heading == CampusWalk.EAST ? -distance : 0);
+        z = v + .5 + (heading == CampusWalk.NORTH ? distance : heading == CampusWalk.SOUTH ? -distance : 0);
+        lift = Math.max(0, at.y - room.y - (cap ? 3 : 2));
+        int tint = CampusRenderer.color(room);
+        for (int i = 0; i < span.pads.size(); i++) {
+            CampusSpan.Pad pad = span.pads.get(i);
+            int a = pad.pos.x - plan.west, b = pad.pos.z - plan.north, h = pad.pos.y - room.y - 1;
+            if (Math.abs(a - x) > RANGE || Math.abs(b - z) > RANGE || h < lift - 1 || h > lift + 4) continue;
+            if (i < span.rim.start) {
+                box(DARK, a, b, 1, 1, -1, -.06);
+                box(
+                    pad.target == Cell.CYAN ? CYAN : pad.target == Cell.GLOW ? LIGHT : STEEL,
+                    a + .025,
+                    b + .025,
+                    .95,
+                    .95,
+                    -.06,
+                    0);
+                continue;
+            }
+            boolean glass = pad.target == Cell.GLASS;
+            int rgb = i == index ? JointScene.PLACEMENT
+                : !span.bill.missing(i) ? 0x54877d
+                    : glass ? GalleryScene.GLASS
+                        : pad.target == Cell.GLOW ? LIGHT : pad.target == Cell.QUARTZ ? IVORY : tint;
+            box(rgb, a + .012, b + .012, .976, .976, h + .012, h + .988);
+            if (span.rim.infill(i)) {
+                // The underside is the visible face. Keep it clear of the window rails.
+                if (i == index) box(JointScene.PLACEMENT, a, b, 1, 1, h - .035, h + .04);
+            } else if (i == index || glass) {
+                int rail = i == index ? LIGHT : DARK;
+                box(rail, a, b, 1, 1, h, h + .065);
+                box(rail, a, b, 1, 1, h + .935, h + 1);
+            }
         }
     }
 

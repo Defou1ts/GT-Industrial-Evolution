@@ -43,8 +43,12 @@ public final class CampusForkTest {
     }
 
     static CampusJourney first(boolean both) {
-        CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", 80, 4)
-            .edit(1, "Gallery", 84, 4);
+        return first(both, 4);
+    }
+
+    static CampusJourney first(boolean both, int height) {
+        CampusFloors levels = CampusFloors.EMPTY.edit(0, "Shop", 80, height)
+            .edit(1, "Gallery", 80 + height, 4);
         CampusRooms.Bay left = CampusRooms.layout(levels, 30)
             .window(0, 1).bay.edit(0, Action.PIN).bay;
         if (!left.room(0)

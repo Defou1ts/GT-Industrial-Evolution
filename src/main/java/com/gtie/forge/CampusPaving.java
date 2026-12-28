@@ -128,19 +128,32 @@ final class CampusPaving {
             floors = new byte[span.pads.size()];
         }
 
-        // One page per granted tick. Revisit both pages before returning any counts.
+        // One page per granted tick. Repeat the floor, wall bands and walk before returning counts.
         Bill advance(ToIntFunction<Pos> sample) {
-            if (page >= 4 || !span.anchored(sample)) return CampusSpan.RESCAN;
+            CampusRim rim = span.rim;
+            int pass = rim == null ? 2 : rim.pages + 2;
+            if (page >= 2 * pass || !span.anchored(sample)) return CampusSpan.RESCAN;
             CampusPaving paving = span.paving;
-            boolean room = page % 2 == 0;
-            int end = room ? floors.length : paving.walk;
-            for (int i = 0; i < end; i++) {
+            int part = page % pass;
+            boolean room = part == 0, walk = part == pass - 1;
+            int start = walk || room ? 0 : rim.pageStart(part - 1);
+            int end = room ? (rim == null ? floors.length : rim.start) : walk ? paving.walk : rim.pageEnd(part - 1);
+            // A newly granted band has to match its bottom seam, even on the first pass.
+            if (!room && !walk) {
+                BitSet seam = rim.seams[part - 1];
+                for (int i = seam.nextSetBit(0); i >= 0; i = seam.nextSetBit(i + 1)) {
+                    if (!seen.get(i) || floors[i] != Survey.type(sample.applyAsInt(span.pads.get(i).pos))
+                        .ordinal()) return CampusSpan.RESCAN;
+                }
+            }
+            for (int i = start; i < end; i++) {
                 if (room && !paving.rooms.get(i)) continue;
                 Pad pad = span.pads.get(i);
-                for (int dy = 0; dy <= (room ? 0 : 2); dy++) {
+                for (int dy = 0; dy <= (walk ? 2 : 0); dy++) {
                     Cell c = Survey.type(sample.applyAsInt(pad.at(dy)));
                     if (CampusLayout.protectedCell(c) || CampusPassage.gap(c)) return new Bill(State.GAP, i, dy, null);
-                    boolean ok = i < paving.walk ? CampusJourney.walkable(c) : c == Cell.PAVING || c == Cell.EARTH;
+                    boolean ok = i < paving.walk ? CampusJourney.walkable(c)
+                        : room ? c == Cell.PAVING || c == Cell.EARTH : c == pad.target;
                     if (c != Cell.AIR && (dy != 0 || !ok)) return new Bill(State.BLOCKED, i, dy, null);
                     if (dy != 0) continue;
                     if (seen.get(i) && floors[i] != c.ordinal()) return CampusSpan.RESCAN;
@@ -148,7 +161,7 @@ final class CampusPaving {
                     seen.set(i);
                 }
             }
-            if (++page < 4) return null;
+            if (++page < 2 * pass) return null;
             return seen.cardinality() == floors.length ? new Bill(State.CLEAR, -1, 0, floors, paving.walk)
                 : CampusSpan.RESCAN;
         }

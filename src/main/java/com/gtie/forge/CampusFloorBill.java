@@ -217,7 +217,7 @@ final class CampusFloorBill {
         return wall == null ? null : new CampusFloorBill(feed, second, wall, part, pair);
     }
 
-    private static CampusFacade facade(CampusLayout layout, Part room) {
+    static CampusFacade facade(CampusLayout layout, Part room) {
         return CampusFacade.select(
             layout.plan,
             layout.page,

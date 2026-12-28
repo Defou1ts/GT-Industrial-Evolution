@@ -58,7 +58,7 @@ final class GalleryRenderer {
         service = scene;
         boxes = scene.boxes;
         // Leave more room below the player's eye line for the hatch and the lower half of a port.
-        horizon = scene.stairs() ? H / 2 - 10 : H / 4;
+        horizon = scene.shell ? H / 2 : scene.stairs() ? H / 2 - 10 : H / 4;
         focal = 148;
     }
 
@@ -166,7 +166,9 @@ final class GalleryRenderer {
     // In a cardinal view the visible faces have constant depth per row or per column.
     private void draw(Box b, double left, double right, double near, double far) {
         if (far < NEAR || left * focal >= CENTER * far || right * focal <= -CENTER * far) return;
-        boolean lit = b.color == GalleryScene.CYAN || b.color == GalleryScene.LIGHT
+        boolean lit = service != null && service.shell && b.color == JointScene.PLACEMENT
+            || b.color == GalleryScene.CYAN
+            || b.color == GalleryScene.LIGHT
             || b.color == ServiceScene.OUTPUT_LED;
         int face = lit ? b.color : mix(b.color, 0x122538, 24);
         if (near >= NEAR) {

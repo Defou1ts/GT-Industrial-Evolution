@@ -315,9 +315,8 @@ public final class ArchitectOverlay {
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             boolean cycle = key && !held && mc.currentScreen == null;
             held = key;
-            int page = ticks++ % 5;
-            if (!stopped && (page == 0 || guide.paving && page == 1))
-                stopped = !guide.refresh(this::surface, page == 1);
+            int page = ticks++ % Math.max(5, guide.pages());
+            if (!stopped && page < guide.pages()) stopped = !guide.refreshPage(this::surface, page);
             if (cycle && GuiScreen.isCtrlKeyDown()) {
                 attached = !attached;
                 cycle = false;
@@ -367,11 +366,12 @@ public final class ArchitectOverlay {
             CampusSpan.Pad pad = guide.pads.get(cursor);
             String sector = CampusPlan.label(pad.sector);
             String item = I18n.format("gtie.plan." + WorkshopBay.key(pad.target));
-            String heading = guide.paving ? SpanView.pavingName(guide.branch, guide.first, guide.second, guide.third)
-                : guide.second >= 0
-                    ? SpanView.branchName(guide.branch, guide.first, guide.second, guide.third, guide.joined)
-                    : I18n
-                        .format(guide.tail ? "gtie.joint.upper" : guide.lower ? "gtie.joint.lower" : "gtie.model.span");
+            String heading = guide.rim != null ? SpanView.rimName(guide.rim, guide.layer)
+                : guide.paving ? SpanView.pavingName(guide.branch, guide.first, guide.second, guide.third)
+                    : guide.second >= 0
+                        ? SpanView.branchName(guide.branch, guide.first, guide.second, guide.third, guide.joined)
+                        : I18n.format(
+                            guide.tail ? "gtie.joint.upper" : guide.lower ? "gtie.joint.lower" : "gtie.model.span");
             routeLine(
                 heading + "   "
                     + sector
@@ -384,7 +384,7 @@ public final class ArchitectOverlay {
                 y - 28,
                 Scada.TEXT);
             routeLine(item + "   " + point(pad.pos), center, y - 14, next < 0 ? LOW : ADD);
-            routeLine(I18n.format("gtie.model.noFooting"), center, y, LOW);
+            routeLine(I18n.format(guide.rim != null ? "gtie.model.rimCheck" : "gtie.model.noFooting"), center, y, LOW);
         }
 
         @Override
@@ -398,7 +398,8 @@ public final class ArchitectOverlay {
                 CampusSpan.Pad pad = guide.pads.get(i);
                 Pos p = pad.pos;
                 if (!near(p)) continue;
-                int tint = pad.target == Cell.GLOW ? LOW : pad.target == Cell.CYAN ? Scada.INCOMING : ADD;
+                int tint = pad.target == Cell.GLOW ? LOW
+                    : pad.target == Cell.CYAN || pad.target == Cell.GLASS ? Scada.INCOMING : ADD;
                 box(mesh, p.x - origin.x, p.y - origin.y, p.z - origin.z, tint, true, i == next);
             }
         }

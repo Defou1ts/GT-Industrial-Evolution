@@ -35,11 +35,13 @@ final class CampusSpan {
     volatile Bill bill;
     CampusFork pair;
     CampusPaving paving;
+    CampusRim rim;
     Branch branch = Branch.ALL;
 
     boolean includes(int index, int scope) {
         Pad pad = pads.get(index);
         if (!pad.in(scope)) return false;
+        if (rim != null) return rim.selected(index);
         if (branch == Branch.ALL) return true;
         if (paving != null) return branch == Branch.BEFORE ? !pad.shared : paving.includes(index, branch);
         if (branch == Branch.CROSSING || branch == Branch.STREET) {
@@ -64,6 +66,14 @@ final class CampusSpan {
         final int step, sector;
         final Cell target;
         final boolean shared, previous;
+
+        Pad(CampusPlan plan, Pos p, Cell material) {
+            step = -1;
+            pos = p;
+            sector = plan.sector(p.x, p.z);
+            shared = previous = false;
+            target = material;
+        }
 
         // A crossing-only column has no street stride to visit in the walking camera.
         Pad(CampusPlan plan, Pos p, int step) {
@@ -210,7 +220,7 @@ final class CampusSpan {
                     int packed = 0;
                     for (int j = 0; j < 4 && i + j < floors.length; j++) {
                         int c = floors[i + j];
-                        packed |= (c == Cell.AIR.ordinal() ? 0 : c == Cell.PAVING.ordinal() ? 1 : 2) << (2 * j);
+                        packed |= (c == Cell.AIR.ordinal() ? 0 : c == Cell.EARTH.ordinal() ? 2 : 1) << (2 * j);
                     }
                     out.writeByte(packed);
                 }
@@ -236,8 +246,9 @@ final class CampusSpan {
                 int packed = in.readUnsignedByte();
                 for (int j = 0; j < 4 && i + j < cells.length; j++, packed >>>= 2) {
                     int code = packed & 3;
-                    if (code == 3) return RESCAN;
-                    cells[i + j] = (byte) (code == 0 ? Cell.AIR : code == 1 ? Cell.PAVING : Cell.EARTH).ordinal();
+                    if (code == 3 || code == 2 && rim != null && i + j >= rim.start) return RESCAN;
+                    cells[i + j] = (byte) (code == 0 ? Cell.AIR : code == 1 ? pads.get(i + j).target : Cell.EARTH)
+                        .ordinal();
                 }
                 if (packed != 0) return RESCAN;
             }
@@ -307,6 +318,8 @@ final class CampusSpan {
 
         final List<Pad> pads;
         final boolean lower, tail, joined, paving;
+        final CampusRim rim;
+        final int layer;
         private final Bill checked;
         final Branch branch;
         final int first, second, third;
@@ -318,6 +331,8 @@ final class CampusSpan {
 
         Guide(CampusSpan span, int scope, int start) {
             paving = span.paving != null;
+            rim = span.rim;
+            layer = rim == null ? 0 : rim.layer;
             joined = span.pair != null && span.pair.joined();
             lower = span.lower;
             tail = span.tail;
@@ -337,20 +352,24 @@ final class CampusSpan {
                     if (checked.missing(i)) gaps.set(i);
                 }
             }
-            neighbors = new int[4 * pads.size()];
+            neighbors = new int[5 * pads.size()];
             for (int i = 0; i < pads.size(); i++) {
                 Pos p = pads.get(i).pos;
-                neighbors[4 * i] = index.getOrDefault(new Pos(p.dimension, p.x - 1, p.y, p.z), -1);
-                neighbors[4 * i + 1] = index.getOrDefault(new Pos(p.dimension, p.x + 1, p.y, p.z), -1);
-                neighbors[4 * i + 2] = index.getOrDefault(new Pos(p.dimension, p.x, p.y, p.z - 1), -1);
-                neighbors[4 * i + 3] = index.getOrDefault(new Pos(p.dimension, p.x, p.y, p.z + 1), -1);
+                neighbors[5 * i] = index.getOrDefault(
+                    pads.get(i)
+                        .at(-1),
+                    -1);
+                neighbors[5 * i + 1] = index.getOrDefault(new Pos(p.dimension, p.x - 1, p.y, p.z), -1);
+                neighbors[5 * i + 2] = index.getOrDefault(new Pos(p.dimension, p.x + 1, p.y, p.z), -1);
+                neighbors[5 * i + 3] = index.getOrDefault(new Pos(p.dimension, p.x, p.y, p.z - 1), -1);
+                neighbors[5 * i + 4] = index.getOrDefault(new Pos(p.dimension, p.x, p.y, p.z + 1), -1);
             }
         }
 
         // Never infer a floor from a gap outside the selected sector. Only a reviewed
         // neighbor or a matching new pad in this guide can extend the edge.
         int contact(int i) {
-            for (int n = 4 * i; n < 4 * i + 4; n++) {
+            for (int n = 5 * i; n < 5 * i + 5; n++) {
                 int j = neighbors[n];
                 if (j >= 0 && (!checked.missing(j) || selected.get(j) && !gaps.get(j))) return j;
             }
@@ -362,10 +381,22 @@ final class CampusSpan {
         }
 
         boolean refresh(Function<Pos, Cell> read, boolean rooms) {
-            for (int i = rooms ? checked.raw : 0; i < (rooms ? pads.size() : checked.raw); i++) {
+            return refreshPage(read, rooms ? 1 : 0);
+        }
+
+        int pages() {
+            return rim != null ? 2 + rim.pages : paving ? 2 : 1;
+        }
+
+        boolean refreshPage(Function<Pos, Cell> read, int page) {
+            if (page < 0 || page >= pages()) return false;
+            int begin = page == 0 ? 0 : page == 1 ? checked.raw : rim.pageStart(page - 2);
+            int end = page == 0 ? checked.raw
+                : page == 1 ? (rim == null ? pads.size() : rim.start) : rim.pageEnd(page - 2);
+            for (int i = begin; i < end; i++) {
                 Pad pad = pads.get(i);
                 Cell floor = read.apply(pad.pos);
-                if (!rooms && (read.apply(pad.at(1)) != Cell.AIR || read.apply(pad.at(2)) != Cell.AIR)) return false;
+                if (page == 0 && (read.apply(pad.at(1)) != Cell.AIR || read.apply(pad.at(2)) != Cell.AIR)) return false;
                 if (checked.missing(i) && selected.get(i)) {
                     if (floor == pad.target) gaps.clear(i);
                     else if (floor != Cell.AIR || !gaps.get(i)) return false;

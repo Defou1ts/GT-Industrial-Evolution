@@ -14,9 +14,10 @@ final class CampusJointPin {
 
     static final String KEY = "lastJointV1";
     static final int WORDS = 11;
-    // Old stair scopes end at 515. A separate tag stores a paving filter and its door byte.
+    // Old stair scopes end at 515. A separate tag stores the course, paving filter and door byte.
     private static final int PAVING = 1 << 16;
     final CampusFork.Branch paving;
+    final int layer;
     final int revision, bay, slot, level, door, side, x, y, z, partner;
     final Finish finish;
     final boolean whole, through;
@@ -30,7 +31,8 @@ final class CampusJointPin {
         side = a[5];
         finish = Finish.byCode(a[6]);
         // 0/1 retain the old upper-only addresses. Even scopes from 2 are complete routes.
-        paving = a[7] < PAVING ? null : CampusFork.Branch.values()[(a[7] - PAVING) >>> 8];
+        layer = a[7] < PAVING ? 0 : (a[7] >>> 16) - 1;
+        paving = a[7] < PAVING ? null : CampusFork.Branch.values()[(a[7] >>> 8) & 255];
         partner = paving != null ? a[7] & 255 : a[7] < 4 ? -1 : (a[7] - 4) / 2;
         whole = paving == null && (a[7] == 1 || a[7] >= 2 && (a[7] & 1) == 0);
         through = paving == null && a[7] >= 2;
@@ -47,12 +49,13 @@ final class CampusJointPin {
 
     private int[] encode() {
         return new int[] { revision, bay, slot, level, door, side, finish.code,
-            paving == null ? scope(through, whole, partner) : pavingScope(paving, partner), x, y, z };
+            paving == null ? scope(through, whole, partner) : pavingScope(paving, partner, layer), x, y, z };
     }
 
     static CampusJointPin decode(CampusPlan plan, int[] a) {
         if (plan == null || a == null || a.length != WORDS || a[7] < 0) return null;
-        if (a[7] >= PAVING && ((a[7] - PAVING) >>> 8) >= CampusFork.Branch.values().length) return null;
+        if (a[7] >= PAVING && (((a[7] >>> 8) & 255) >= CampusFork.Branch.values().length
+            || (a[7] >>> 16) > CampusFloors.MAX_HEIGHT + 1)) return null;
         CampusJointPin p = new CampusJointPin(a);
         if (p.revision <= 0 || p.revision != plan.revision
             || p.bay < 30
@@ -76,12 +79,32 @@ final class CampusJointPin {
             int floor = plan.floors.get(i).y;
             if (floor > low && floor < high) return null;
         }
-        if (p.paving != null && (!p.paving.validPaving(p.partner) || p.y != low)) return null;
+        if (p.paving != null) {
+            if (!p.paving.validPaving(p.partner)) return null;
+            if (p.layer == 0 ? p.y != low : !p.wallAddress(plan) || p.y >= high) return null;
+        }
         return p;
     }
 
-    private static int pavingScope(CampusFork.Branch branch, int address) {
-        return PAVING | (branch.ordinal() << 8) | address;
+    private boolean wallAddress(CampusPlan plan) {
+        if (!CampusRim.hall(paving)) return false;
+        int key = paving == CampusFork.Branch.HALL_ONE ? (bay - 30) * CampusRooms.CAPACITY + slot
+            : paving == CampusFork.Branch.HALL_TWO && CampusFork.triple(partner) ? (partner >> 3) & 7 : partner & 7;
+        CampusRooms.Bay bank = CampusRooms.layout(plan.floors, 30 + key / CampusRooms.CAPACITY);
+        int index = key % CampusRooms.CAPACITY;
+        if (bank.room(index) == null || !bank.room(index)
+            .pinned()) return false;
+        Part room = bank.part(plan.floors, index, false);
+        if (room.height < 3 || layer > CampusRim.layers(room)
+            || y != room.y + Math.min(room.height - 1, layer)
+            || !room.meets(x - plan.west, z - plan.north, 1, 1)) return false;
+        int dx = x - plan.west - room.x, dz = z - plan.north - room.z;
+        boolean inside = dx > 0 && dz > 0 && dx < room.width - 1 && dz < room.depth - 1;
+        return inside == (layer == room.height);
+    }
+
+    private static int pavingScope(CampusFork.Branch branch, int address, int layer) {
+        return PAVING * (1 + layer) | (branch.ordinal() << 8) | address;
     }
 
     static CampusJointPin floor(CampusSpan span, int index) {
@@ -97,13 +120,15 @@ final class CampusJointPin {
         return decode(
             plan,
             new int[] { plan.revision, room.bay.id, room.slot, j.level, j.destination, span.side, span.finish.code,
-                pavingScope(span.branch, span.pair.address()), at.x, at.y, at.z });
+                pavingScope(span.branch, span.pair.address(), span.rim == null ? 0 : span.rim.layer), at.x, at.y,
+                at.z });
     }
 
     int pavingIndex(CampusSpan span) {
         if (paving == null || span == null
             || span.paving == null
             || span.pair.address() != partner
+            || layer != (span.rim == null ? 0 : span.rim.layer)
             || span.branch != paving
             || span.side != side
             || span.finish != finish) return -1;

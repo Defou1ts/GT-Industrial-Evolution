@@ -290,24 +290,27 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .pos(187, 194)
                 .size(compact ? 56 : 114, 18)
                 .setEnabledIf(w -> map() && sync.plan() != null && hasJoint() == compact));
+        panel
+            .child(
+                Scada
+                    .button(
+                        () -> card != null ? label("map")
+                            : (sync.lastJoint != null && sync.lastJoint.paving != null
+                                ? I18n
+                                    .format(sync.lastJoint.layer > 0 ? "gtie.model.wallShort" : "gtie.model.floorShort")
+                                : JointView.label("shortcut"))
+                                + (sync.lastJoint == null ? "" : sync.lastJoint.side == 0 ? " D6" : " F6"),
+                        this::hasJoint,
+                        () -> false,
+                        this::showPin)
+                    .pos(245, 194)
+                    .size(56, 18)
+                    .setEnabledIf(w -> hasJoint()));
         panel.child(
             Scada
                 .button(
-                    () -> card != null ? label("map")
-                        : (sync.lastJoint != null && sync.lastJoint.paving != null
-                            ? I18n.format("gtie.model.floorShort")
-                            : JointView.label("shortcut"))
-                            + (sync.lastJoint == null ? "" : sync.lastJoint.side == 0 ? " D6" : " F6"),
-                    this::hasJoint,
-                    () -> false,
-                    this::showPin)
-                .pos(245, 194)
-                .size(56, 18)
-                .setEnabledIf(w -> hasJoint()));
-        panel.child(
-            Scada
-                .button(
-                    () -> card != null && card.paving != null ? I18n.format("gtie.model.floorResume")
+                    () -> card != null && card.paving != null
+                        ? I18n.format(card.layer > 0 ? "gtie.model.wallResume" : "gtie.model.floorResume")
                         : JointView.label("resume"),
                     () -> hasJoint() && platform.saved() != null && !sync.passage.busy(),
                     () -> true,
@@ -439,9 +442,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             .text(
                 Scada
                     .fit(
-                        (p.paving
-                            != null
-                                ? I18n.format("gtie.model.pavingAll")
+                        p.layer > 0 ? I18n.format("gtie.model.wallShort") + "   Y " + p.y
+                            : (p.paving != null ? I18n.format("gtie.model.pavingAll")
                                 : p.partner >= 0
                                     ? I18n.format(
                                         CampusFork.connected(p.partner) ? "gtie.model.linkAll"
@@ -449,8 +451,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                                                 : "gtie.model.pairAll")
                                     : JointView
                                         .label(p.through ? p.whole ? "through" : "first" : p.whole ? "full" : "local"))
-                            + " · "
-                            + I18n.format("gtie.plan." + p.finish.key),
+                                + " · "
+                                + I18n.format("gtie.plan." + p.finish.key),
                         110),
                 189,
                 15,

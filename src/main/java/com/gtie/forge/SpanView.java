@@ -36,7 +36,9 @@ final class SpanView {
     private Part candidate, extraDoor;
     private String refusal;
     private int returnPartner = -1;
-    private boolean third, detail;
+    private boolean third, detail, totals;
+    private int sectionLayer;
+    private static final Cell[] PARTS = { Cell.PAVING, Cell.BRICK, Cell.QUARTZ, Cell.CYAN, Cell.GLASS, Cell.GLOW };
     private ServiceScene scene;
     private GalleryRenderer preview;
     private int scope, cursor, left, top, scale, west, north;
@@ -93,6 +95,7 @@ final class SpanView {
 
     private boolean select(CampusSpan next) {
         hidePreview();
+        totals = false;
         span = next;
         returnPartner = -1;
         third = false;
@@ -116,7 +119,47 @@ final class SpanView {
     }
 
     private boolean hall() {
-        return paving() && span.branch.ordinal() >= Branch.HALL_ONE.ordinal();
+        return paving() && CampusRim.hall(span.branch);
+    }
+
+    private boolean walls() {
+        return span != null && span.rim != null;
+    }
+
+    private static String course(CampusRim rim, int layer) {
+        return layer == rim.room.height ? label("rimRoof") : label("rimRow") + " " + layer;
+    }
+
+    static String rimName(CampusRim rim, int layer) {
+        return label("hall") + " " + rim.room.number + "  " + course(rim, layer);
+    }
+
+    private int retainSector(int sector) {
+        if (sector >= 0) for (int i = 0; i < span.pads.size(); i++) if (span.includes(i, sector)) return sector;
+        return -1;
+    }
+
+    private boolean workshop(Branch hall, int side, boolean shell) {
+        int sector = scope;
+        int layer = walls() && span.branch == hall ? span.rim.layer : 1;
+        CampusSpan next = shell ? CampusRim.design(span.journey, side, span.finish, partner(), hall, layer)
+            : CampusPaving.design(span.journey, side, span.finish, partner());
+        if (next == null) {
+            refusal = label("roomBusy");
+            return false;
+        }
+        next.branch = hall;
+        if (!quote(next)) return false;
+        scope = retainSector(sector);
+        return true;
+    }
+
+    private boolean turn(int delta) {
+        hidePreview();
+        refusal = null;
+        span.rim.layer = span.rim.step(delta);
+        frame(false);
+        return select(retainSector(scope));
     }
 
     private Branch[] rows() {
@@ -284,9 +327,10 @@ final class SpanView {
 
     private boolean atCrossing() {
         int i = focus();
-        return joined() && clear()
+        return !totals && joined()
+            && clear()
             && i >= 0
-            && (paving() ? span.paving.includes(i, Branch.ROOMS) : span.pair.branch(i) != Branch.ROAD);
+            && (walls() || (paving() ? span.paving.includes(i, Branch.ROOMS) : span.pair.branch(i) != Branch.ROAD));
     }
 
     private void hidePreview() {
@@ -381,14 +425,16 @@ final class SpanView {
             240,
             94,
             62,
-            () -> paving() ? "- " + label("floorShort") : (joined() ? "- " : "+ ") + label("linkToggle"),
+            () -> hall() ? (walls() ? "- " : "+ ") + label("wallShort")
+                : paving() ? "- " + label("floorShort") : (joined() ? "- " : "+ ") + label("linkToggle"),
             this::idle,
-            () -> quote(
-                CampusFork.design(
-                    span.journey,
-                    span.side,
-                    span.finish,
-                    paving() ? partner() : partner() ^ CampusFork.CONNECTION)),
+            () -> hall() ? workshop(span.branch, span.side, !walls())
+                : quote(
+                    CampusFork.design(
+                        span.journey,
+                        span.side,
+                        span.finish,
+                        paving() ? partner() : partner() ^ CampusFork.CONNECTION)),
             () -> controls() && span.pair != null
                 && (joined() || CampusFork
                     .valid(CampusFork.key(span.journey.street.approach.room), partner() | CampusFork.CONNECTION)));
@@ -415,18 +461,23 @@ final class SpanView {
             206,
             74,
             96,
-            () -> label("roomsFirst"),
+            () -> label(walls() ? totals ? "pathMap" : "rimBill" : "roomsFirst"),
             this::clear,
-            () -> change(Branch.ROOMS),
+            () -> {
+                if (!walls()) return change(Branch.ROOMS);
+                hidePreview();
+                totals = !totals;
+                return true;
+            },
             () -> controls() && paving());
         host.viewButton(
             panel,
             6,
             154,
             96,
-            () -> label(paving() ? "pathFirst" : "roadFirst"),
-            this::clear,
-            () -> change(paving() ? Branch.ROUTE : Branch.STREET),
+            () -> walls() ? "< " + course(span.rim, span.rim.step(-1)) : label(paving() ? "pathFirst" : "roadFirst"),
+            () -> clear() && !totals,
+            () -> walls() ? turn(-1) : change(paving() ? Branch.ROUTE : Branch.STREET),
             () -> controls() && joined());
         host.viewButton(
             panel,
@@ -445,10 +496,12 @@ final class SpanView {
             104,
             154,
             98,
-            () -> (paving() ? pavingName(span.branch, first(), second(), span.pair.thirdNumber())
-                : branchName(span.branch, first(), second(), span.pair.thirdNumber(), joined())) + " >",
-            this::clear,
-            this::cycleBranch,
+            () -> (walls() ? course(span.rim, span.rim.step(1))
+                : paving() ? pavingName(span.branch, first(), second(), span.pair.thirdNumber())
+                    : branchName(span.branch, first(), second(), span.pair.thirdNumber(), joined()))
+                + " >",
+            () -> clear() && !totals,
+            () -> walls() ? turn(1) : cycleBranch(),
             () -> controls() && span.pair != null);
         host.viewButton(
             panel,
@@ -469,9 +522,10 @@ final class SpanView {
             32,
             () -> span.side == 0 ? "F6 >" : "D6 >",
             this::idle,
-            () -> quote(
-                paving() ? CampusPaving.design(span.journey, 1 - span.side, span.finish, partner())
-                    : CampusFork.design(span.journey, 1 - span.side, span.finish, partner())),
+            () -> walls() ? workshop(span.branch, 1 - span.side, true)
+                : quote(
+                    paving() ? CampusPaving.design(span.journey, 1 - span.side, span.finish, partner())
+                        : CampusFork.design(span.journey, 1 - span.side, span.finish, partner())),
             () -> controls() && span.pair != null);
         host.viewButton(
             panel,
@@ -493,9 +547,10 @@ final class SpanView {
             96,
             () -> paving() ? pavingName(nextHall(), first(), second(), span.pair.thirdNumber()) + " >"
                 : I18n.format("gtie.plan." + span.finish.key) + " >",
-            () -> paving() ? clear() : idle(),
+            () -> paving() && !walls() ? clear() : idle(),
             () -> {
                 if (!idle()) return false;
+                if (walls()) return workshop(nextHall(), span.side, true);
                 if (paving()) return change(nextHall());
                 if (span.pair != null)
                     return quote(CampusFork.design(span.journey, span.side, span.finish.next(), partner()));
@@ -512,6 +567,7 @@ final class SpanView {
             if (!idle() || !host.passage()
                 .requestSpan(span, -1, -1, null)) return false;
             refusal = null;
+            totals = false;
             // Rechecking a blocked path must not move a selected workshop tile.
             if (!paving()) cursor = -1;
             return true;
@@ -532,8 +588,9 @@ final class SpanView {
             193,
             96,
             () -> label("sectionShow"),
-            () -> clear() && host.passage()
-                .canGuide(span, scope),
+            () -> !totals && clear()
+                && host.passage()
+                    .canGuide(span, scope),
             this::project,
             this::controls,
             () -> true);
@@ -543,10 +600,10 @@ final class SpanView {
             174,
             96,
             () -> label("firstWork"),
-            () -> clear() && span.next(-1, -1) >= 0,
+            () -> !totals && clear() && span.next(-1, -1) >= 0,
             () -> select(span.pads.get(span.next(-1, -1)).sector),
             this::controls);
-        host.viewButton(panel, 104, 174, 98, () -> label("spanNext"), () -> clear() && focus() >= 0, () -> {
+        host.viewButton(panel, 104, 174, 98, () -> label("spanNext"), () -> !totals && clear() && focus() >= 0, () -> {
             cursor = span.next(scope, focus());
             return true;
         }, this::controls);
@@ -558,7 +615,7 @@ final class SpanView {
             () -> paving() ? JointView.label(pinLabel())
                 : span.pair != null ? label("pairRoute") + " >"
                     : JointView.label(span.tail ? third ? "joint" : "first" : span.lower ? "through" : "joint") + " >",
-            () -> paving() ? clear() && scope >= 0 && focus() >= 0 && !"saved".equals(pinLabel()) : idle(),
+            () -> paving() ? !totals && clear() && scope >= 0 && focus() >= 0 && !"saved".equals(pinLabel()) : idle(),
             () -> paving() ? host.passage()
                 .requestSpan(span, scope, focus(), null)
                 : span.lower || span.tail ? joint.show(
@@ -573,7 +630,7 @@ final class SpanView {
             193,
             96,
             () -> label(preview == null ? "eyeView" : "pathMap"),
-            () -> idle() && focus() >= 0 && (span.pads.get(focus()).step >= 0 || atCrossing()),
+            () -> idle() && focus() >= 0 && (atCrossing() || !walls() && span.pads.get(focus()).step >= 0),
             () -> {
                 if (preview != null) {
                     hidePreview();
@@ -581,6 +638,7 @@ final class SpanView {
                 }
                 if (atCrossing()) {
                     scene = new ServiceScene(span.journey.street);
+                    if (walls()) scene.crossing(span, focus());
                     preview = new GalleryRenderer(scene);
                     return true;
                 }
@@ -608,7 +666,9 @@ final class SpanView {
     }
 
     private CampusPaving.Sections sections() {
-        if (sectionBill != span.bill || sectionHall != span.branch) {
+        int layer = walls() ? span.rim.layer : 0;
+        if (sectionBill != span.bill || sectionHall != span.branch || sectionLayer != layer) {
+            sectionLayer = layer;
             sectionBill = span.bill;
             sectionHall = span.branch;
             sections = new CampusPaving.Sections(span);
@@ -662,7 +722,7 @@ final class SpanView {
 
     boolean pick(double x, double y) {
         if (joint.open()) return joint.pick(x, y);
-        if (preview != null || !clear() || y < 14 || y > 95) return false;
+        if (totals || preview != null || !clear() || y < 14 || y > 95) return false;
         if (hall() && x >= 4 && x < 65) {
             if (y < 33 || y >= 93) return false;
             int sector = sections().at((int) (y - 33) / 15, scope);
@@ -699,12 +759,50 @@ final class SpanView {
     }
 
     private static int color(Cell c) {
-        return c == Cell.GLOW ? Scada.WARN : c == Cell.CYAN ? Scada.INCOMING : Scada.ACTION;
+        return c == Cell.GLOW ? Scada.WARN : c == Cell.CYAN || c == Cell.GLASS ? Scada.INCOMING : Scada.ACTION;
     }
 
     private void line(String key, int value, int y, int rgb) {
         Scada.text(Scada.fit(key, 62), 204, y, rgb);
         Scada.alignRight(Integer.toString(value), 292, y, Scada.TEXT);
+    }
+
+    // Count each position once. An accepted substitute on a path saves a purchase,
+    // but is not necessarily the finish that was originally specified.
+    private void drawTotals(String name) {
+        int[] need = new int[PARTS.length];
+        int[] group = new int[4];
+        int total = 0, missing = 0;
+        for (int i = 0; i < span.pads.size(); i++) {
+            Pad pad = span.pads.get(i);
+            if (!pad.in(scope)) continue;
+            total++;
+            if (!span.bill.missing(i)) continue;
+            missing++;
+            for (int j = 0; j < PARTS.length; j++) if (pad.target == PARTS[j]) need[j]++;
+            group[i < span.paving.walk ? 0 : i < span.rim.start ? 1 : span.rim.infill(i) ? 3 : 2]++;
+        }
+        String halls = first() + "+" + second() + (triple() ? "+" + span.pair.thirdNumber() : "");
+        String heading = label("pavingAll") + " " + halls + " · " + (span.side == 0 ? "D6" : "F6");
+        Scada.text(Scada.fit(heading, 184 - Scada.width(name)), 4, 4, Scada.TEXT);
+        Scada.alignRight(name, 192, 4, Scada.INCOMING);
+        GuiDraw.drawRect(2, 15, 192, 81, Scada.CANVAS);
+        Scada.text(label("rimBill") + "  ·  " + label("hall") + " " + span.rim.room.number, 6, 17, Scada.TEXT);
+        Scada.alignRight(label("feedCost"), 189, 17, Scada.MUTED);
+        int y = 29;
+        for (int j = 0; j < PARTS.length; j++) if (need[j] > 0) {
+            Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(PARTS[j])), 6, y, color(PARTS[j]));
+            Scada.alignRight(Integer.toString(need[j]), 189, y, Scada.TEXT);
+            y += 11;
+        }
+        line(label("spanKept"), total - missing, 1, Scada.GOOD);
+        line(label("feedCost"), missing, 12, Scada.TEXT);
+        GuiDraw.drawRect(204, 23, 88, 1, Scada.RULE);
+        line(label("walkShort"), group[0], 26, Scada.INCOMING);
+        line(label("floorShort"), group[1], 37, Scada.INCOMING);
+        String split = label("wallShort") + " " + group[2] + "    " + label("rimRoof") + " " + group[3];
+        Scada.text(Scada.fit(split, 188), 4, 99, Scada.INCOMING);
+        Scada.text(Scada.fit(label("rimCheck"), 188), 4, 114, Scada.WARN);
     }
 
     void draw() {
@@ -736,6 +834,13 @@ final class SpanView {
             + " Y "
             + span.pads.get(0).pos.y;
         String name = scope < 0 ? label("floorAll") : CampusPlan.label(scope);
+        if (walls()) {
+            if (totals && clear) {
+                drawTotals(name);
+                return;
+            }
+            title = rimName(span.rim, span.rim.layer) + " > " + side + " Y " + span.rim.y();
+        }
         if (span.pair != null) {
             Scada.text(Scada.fit(title, 184 - Scada.width(name)), 4, 4, Scada.TEXT);
             Scada.alignRight(name, 192, 4, Scada.INCOMING);
@@ -766,7 +871,8 @@ final class SpanView {
         int total = 0, missing = 0, shared = 0, kept = 0, common = 0, sillsKept = 0, extra = 0;
         materials[0] = span.finish.cell;
         boolean mixed = false;
-        int[] amounts = new int[joined() && materials[0] != Cell.PAVING ? 4 : 3];
+        Cell[] items = walls() ? PARTS : materials;
+        int[] amounts = new int[walls() ? items.length : joined() && materials[0] != Cell.PAVING ? 4 : 3];
         int[] remaining = breakdown() ? new int[Branch.values().length] : null;
         Branch later = span.branch.deferred;
         Branch extraBranch = paving() ? (span.branch == Branch.ROOMS ? Branch.PATH_ONLY : Branch.EXTRA)
@@ -775,7 +881,7 @@ final class SpanView {
         for (int i = 0; i < span.pads.size(); i++) {
             Pad pad = span.pads.get(i);
             boolean in = span.includes(i, scope);
-            if (clear && span.pair != null && pad.in(scope)) {
+            if (clear && span.pair != null && !walls() && pad.in(scope)) {
                 Branch group = paving() ? span.paving.group(i) : span.pair.branch(i);
                 if (remaining != null && bill.missing(i)
                     && (!pad.shared || later == null && span.branch != Branch.BEFORE)) remaining[group.ordinal()]++;
@@ -792,7 +898,7 @@ final class SpanView {
                 if (clear && span.mixed(i)) mixed = true;
                 if (clear && bill.missing(i)) {
                     missing++;
-                    for (int j = 0; j < amounts.length; j++) if (materials[j] == pad.target) amounts[j]++;
+                    for (int j = 0; j < amounts.length; j++) if (items[j] == pad.target) amounts[j]++;
                 }
             }
             if (!visible(i)) continue;
@@ -814,7 +920,7 @@ final class SpanView {
             if (!paired) GuiDraw.drawRect(204, 38, 88, 1, Scada.RULE);
             for (int j = 0; j < amounts.length; j++) {
                 if (paired && amounts[j] == 0) continue;
-                Cell item = materials[j];
+                Cell item = items[j];
                 line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], y, color(item));
                 y += stride;
             }
@@ -823,7 +929,9 @@ final class SpanView {
             : !idle() || bill == null ? "checkWait"
                 : bill.state == State.RESCAN ? "roomRetry"
                     : bill.state == State.GAP ? "roomLocked"
-                        : bill.state == State.BLOCKED ? bill.height == 0 ? "floorGap" : "airBlocked"
+                        : bill.state == State.BLOCKED
+                            ? walls() && bill.stop >= span.rim.start ? "rimBlocked"
+                                : bill.height == 0 ? "floorGap" : "airBlocked"
                             : missing == 0 ? "spanDone" : paving() && scope < 0 ? "chooseFloorSector" : "pickDeck";
         int i = focus();
         if (preview != null) {
@@ -832,7 +940,7 @@ final class SpanView {
             String caption = label("preview") + "   "
                 + label(GalleryView.DIRECTIONS[scene.heading])
                 + "   "
-                + label("linkTile");
+                + (walls() ? course(span.rim, span.rim.layer) : label("linkTile"));
             Scada.text(Scada.fit(caption, 188), 4, 97, Scada.TEXT);
         } else Scada.text(Scada.fit(label(detail), 188), 4, 97, clear || !idle() ? Scada.TEXT : Scada.WARN);
         if (i >= 0 && ready && bill != null) {
@@ -866,15 +974,16 @@ final class SpanView {
                 return;
             }
             if (paving()) {
-                String text = hall() ? label("floorHint")
-                    : label("sills") + " "
-                        + sillsKept
-                        + "/"
-                        + common
-                        + "   "
-                        + label(extraBranch == Branch.PATH_ONLY ? "walkShort" : "floorShort")
-                        + " +"
-                        + extra;
+                String text = walls() ? label("rimCheck")
+                    : hall() ? label("floorHint")
+                        : label("sills") + " "
+                            + sillsKept
+                            + "/"
+                            + common
+                            + "   "
+                            + label(extraBranch == Branch.PATH_ONLY ? "walkShort" : "floorShort")
+                            + " +"
+                            + extra;
                 Scada.text(Scada.fit(text, 188), 4, 124, Scada.INCOMING);
                 return;
             }
