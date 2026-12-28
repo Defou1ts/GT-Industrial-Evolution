@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Include the MV cable](docs/demo-ru.md#кабель-в-смете-четырёх-залов) in a four-workshop gallery bill. Compare A and B, change the bend at the buffer and guide one cable phase in one sector after a fresh check.
 - [Plan four workshops and the upper gallery](docs/demo-ru.md#четыре-зала-и-галерея) from the storey bill. Keep or swap the two door pairs, choose the stair and return to a gap in any of the four halls. If a new obstruction prevents projection, the planner locates it by hall and coordinates when readable. Update client and server together.
 - Compare the direct E6 gallery and the detour to the foundry across three designs, with first stops and unsurveyed steps.
 - [Compare floor coverage](docs/demo-ru.md#стиль-завода) of three designs on one level, including paths, differences from the open draft and gaps in the current survey.
