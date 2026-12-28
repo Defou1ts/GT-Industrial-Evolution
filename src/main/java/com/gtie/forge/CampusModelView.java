@@ -1048,16 +1048,17 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
                 return styles.showCampus(camera);
             },
             () -> !arranging && !editing);
+        BooleanSupplier finishVisible = () -> open() && !styles.open() && !gallery.usesActionSlot();
         panel.child(
             Scada
                 .button(
-                    () -> open() && !styles.open() ? label(changed() && sync.ready() ? "apply" : "slice") : "",
-                    () -> open() && !styles.open(),
+                    () -> finishVisible.getAsBoolean() ? label(changed() && sync.ready() ? "apply" : "slice") : "",
+                    finishVisible,
                     () -> true,
                     () -> finish(true))
                 .pos(206, 193)
                 .size(96, 17)
-                .setEnabledIf(w -> open() && !styles.open()));
+                .setEnabledIf(w -> finishVisible.getAsBoolean()));
     }
 
     private double mouseX() {

@@ -38,6 +38,11 @@ final class GalleryView {
         return walk != null || service.open();
     }
 
+    // The full-route shortcut and the return to the street share the model's bottom-right action.
+    boolean usesActionSlot() {
+        return journey.open() || walk != null && ascent != null && !editing && !service.open();
+    }
+
     boolean pick(double x, double y) {
         return journey.open() ? journey.pick(x, y) : service.pick(x, y);
     }
@@ -53,7 +58,7 @@ final class GalleryView {
     }
 
     String title() {
-        return label(service.open() ? "service" : "walk");
+        return label(journey.open() ? "journey" : service.open() ? "service" : "walk");
     }
 
     void open(CampusLayout layout, int level, Entry stair) {
@@ -160,7 +165,7 @@ final class GalleryView {
         host.viewButton(
             panel,
             206,
-            191,
+            193,
             96,
             () -> label("journey") + " >",
             () -> true,
