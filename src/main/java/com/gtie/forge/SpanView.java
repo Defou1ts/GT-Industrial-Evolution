@@ -20,6 +20,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class SpanView {
 
     private final Cell[] materials = { Cell.PAVING, Cell.CYAN, Cell.GLOW };
+    private final JointView joint = new JointView();
     private CampusModelView host;
     private CampusSpan span;
     private int scope, cursor, left, top, scale, west, north;
@@ -32,7 +33,12 @@ final class SpanView {
         return span != null;
     }
 
+    private boolean controls() {
+        return open() && !joint.open();
+    }
+
     boolean close() {
+        joint.close();
         span = null;
         return true;
     }
@@ -95,7 +101,14 @@ final class SpanView {
 
     void attach(CampusModelView host, ModularPanel panel, IntPredicate jump) {
         this.host = host;
-        host.viewButton(panel, 87, 2, 49, () -> label("outside"), () -> true, this::close, this::open);
+        joint.attach(host, panel, () -> {
+            if (!idle() || !host.passage()
+                .requestSpan(span, -1, -1, null)) return false;
+            joint.close();
+            cursor = -1;
+            return true;
+        });
+        host.viewButton(panel, 87, 2, 49, () -> label("outside"), () -> true, this::close, this::controls);
         host.viewButton(
             panel,
             206,
@@ -112,13 +125,13 @@ final class SpanView {
                 cursor = -1;
                 return true;
             },
-            this::open);
+            this::controls);
         host.viewButton(panel, 206, 134, 96, () -> label("spanRefresh"), this::idle, () -> {
             if (!idle() || !host.passage()
                 .requestSpan(span, -1, -1, null)) return false;
             cursor = -1;
             return true;
-        }, this::open);
+        }, this::controls);
         host.viewButton(
             panel,
             206,
@@ -127,11 +140,11 @@ final class SpanView {
             () -> label("floorAll"),
             () -> clear() && scope >= 0,
             () -> select(-1),
-            this::open);
+            this::controls);
         host.viewButton(panel, 206, 174, 96, () -> label("nextSector"), this::clear, () -> {
             int at = span.sectors.indexOf(scope);
             return select(span.sectors.get((at + 1) % span.sectors.size()));
-        }, this::open);
+        }, this::controls);
         host.viewButton(
             panel,
             206,
@@ -141,7 +154,7 @@ final class SpanView {
             () -> clear() && host.passage()
                 .canGuide(span, scope),
             this::project,
-            this::open,
+            this::controls,
             () -> true);
         host.viewButton(
             panel,
@@ -151,15 +164,24 @@ final class SpanView {
             () -> label("firstWork"),
             () -> clear() && span.next(-1, -1) >= 0,
             () -> select(span.pads.get(span.next(-1, -1)).sector),
-            this::open);
+            this::controls);
         host.viewButton(panel, 104, 174, 98, () -> label("spanNext"), () -> clear() && focus() >= 0, () -> {
             cursor = span.next(scope, focus());
             return true;
-        }, this::open);
-        host.viewButton(panel, 6, 193, 196, () -> label("spanInspect"), () -> idle() && focus() >= 0, () -> {
+        }, this::controls);
+        host.viewButton(
+            panel,
+            104,
+            193,
+            98,
+            () -> JointView.label("joint") + " >",
+            this::idle,
+            () -> joint.show(span, false),
+            this::controls);
+        host.viewButton(panel, 6, 193, 96, () -> label("eyeView"), () -> idle() && focus() >= 0, () -> {
             if (!jump.test(span.pads.get(focus()).step)) return false;
             return close();
-        }, this::open);
+        }, this::controls);
     }
 
     private int x(Pos pos) {
@@ -171,6 +193,7 @@ final class SpanView {
     }
 
     boolean pick(double x, double y) {
+        if (joint.open()) return joint.pick(x, y);
         if (!clear() || y < 14 || y > 95) return false;
         int hit = -1;
         double best = 25;
@@ -208,6 +231,10 @@ final class SpanView {
     }
 
     void draw() {
+        if (joint.open()) {
+            joint.draw();
+            return;
+        }
         boolean ready = idle();
         Bill bill = span.bill;
         CampusJourney journey = span.journey;
@@ -281,6 +308,10 @@ final class SpanView {
             Scada.text(Scada.fit(point, 188), 4, 115, clear ? Scada.TEXT : Scada.BLOCKED);
             if (clear) Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(pad.target)), 4, 128, color(pad.target));
         }
-        Scada.text(Scada.fit(label(mixed ? "spanMixed" : "spanOnly"), 188), 4, 142, mixed ? Scada.WARN : Scada.MUTED);
+        Scada.text(
+            Scada.fit(joint.message() != null ? joint.message() : label(mixed ? "spanMixed" : "spanOnly"), 188),
+            4,
+            142,
+            mixed || joint.message() != null ? Scada.WARN : Scada.MUTED);
     }
 }

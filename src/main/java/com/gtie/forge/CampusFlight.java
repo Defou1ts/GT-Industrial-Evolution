@@ -75,6 +75,19 @@ final class CampusFlight {
     private final CampusPlan plan;
 
     CampusFlight(CampusPlan plan, Survey page, Choice choice) {
+        this(plan, page, choice, false);
+    }
+
+    // Geometry only. The joint review has its own server-side checks for every dependency.
+    static CampusFlight template(CampusPlan plan, Choice choice) {
+        return new CampusFlight(plan, null, choice, true);
+    }
+
+    List<Point> requirements() {
+        return java.util.Collections.unmodifiableList(guards);
+    }
+
+    private CampusFlight(CampusPlan plan, Survey page, Choice choice, boolean template) {
         this.choice = choice;
         this.plan = plan;
         this.page = page;
@@ -87,8 +100,9 @@ final class CampusFlight {
         top = above;
         x = plan.west + (choice.east ? 83 : 51);
         z = plan.north + 83;
-        Pos o = page.origin;
-        frame = levels() && plan.revision > 0
+        Pos o = template ? null : page.origin;
+        frame = !template && levels()
+            && plan.revision > 0
             && plan.contains(page)
             && x > o.x
             && z > o.z
@@ -99,7 +113,7 @@ final class CampusFlight {
                 ? PlatformDraft.local(page, x - o.x, bottom.y - o.y, z - o.z, 10, 11)
                     .withFinish(choice.material)
                 : null;
-        if (frame == null) return;
+        if (template ? !levels() : frame == null) return;
         approach(bottom.y);
         for (int i = 55; i <= 56; i++) for (int j = 85; j <= 86; j++) {
             walk(i, bottom.y, j, choice.material.cell);

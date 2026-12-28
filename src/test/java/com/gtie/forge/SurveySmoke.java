@@ -375,6 +375,9 @@ final class SurveySmoke {
         trip.readerIndex(0);
         CampusPassageSync.Request span = CampusPassageSync.decode(CampusPassageSync.SPAN, trip);
         require(span != null && span.span, "span request");
+        trip.readerIndex(0);
+        CampusPassageSync.Request joint = CampusPassageSync.decode(CampusPassageSync.JOINT, trip);
+        require(joint != null && joint.joint, "joint request");
         trip.release();
         require(journey != null, "journey request");
         packet.release();
@@ -387,6 +390,8 @@ final class SurveySmoke {
         require(journey.journeys == null, "journey visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, span, null);
         require(span.spanBill == null, "span visitor");
+        CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
+        require(joint.jointReport == null, "joint visitor");
         // This test player has no client tracking any chunk, including the loaded one under its feet.
         CampusPassage.Result hidden = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
         require(hidden.state == CampusPassage.State.GAP, "street unobserved");
@@ -400,6 +405,8 @@ final class SurveySmoke {
             "journey unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, span, null);
         require(span.spanBill != null && span.spanBill.state == CampusPassage.State.GAP, "span unwatched");
+        CampusPassageSync.verify(player, interior, plan, sites, joint, null);
+        require(joint.jointReport == null, "joint unwatched");
         player.capabilities.allowEdit = false;
         require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.RESCAN, "room permission");
         refused = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
@@ -411,6 +418,8 @@ final class SurveySmoke {
         require(journey.journeys == null, "journey permission");
         CampusPassageSync.verify(player, interior, plan, sites, span, null);
         require(span.spanBill == null, "span permission");
+        CampusPassageSync.verify(player, interior, plan, sites, joint, null);
+        require(joint.jointReport == null, "joint permission");
         player.capabilities.allowEdit = true;
         require(
             world.isAirBlock(x - 6, y + 1, z + 6) && world.setBlock(x - 6, y + 1, z + 6, Blocks.chest),
@@ -453,6 +462,9 @@ final class SurveySmoke {
         require(journey.journeys == null, "journey revision");
         CampusPassageSync.verify(player, interior, plan, sites, span, null);
         require(span.spanBill == null, "span revision");
+        CampusPassageSync.verify(player, interior, plan, sites, joint, null);
+        require(joint.jointReport == null, "joint revision");
+        System.out.println("GTIE PASS: AX-07m joint visitor, revocation, unwatched, stale revision");
         System.out.println("GTIE PASS: AX-07l upper deck visitor, revocation, unwatched gap and revision");
         System.out.println("GTIE PASS: AX-07i two paths, visitor, revocation, unwatched gaps and revision");
         System.out.println("GTIE PASS: AX-07h stairs visitor, revocation, unwatched gap and revision");

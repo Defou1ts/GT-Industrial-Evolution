@@ -653,4 +653,195 @@ public final class CampusAscentTest {
             in.release();
         }
     }
+
+    private static Map<Pos, Cell> jointBase(CampusJoint joint) {
+        Map<Pos, Cell> cells = new HashMap<>();
+        for (CampusFlight.Point p : joint.flight.requirements()) {
+            if (p.target == null) cells.put(p.pos, Cell.EARTH);
+            else if (p.target != Cell.AIR) cells.put(p.pos, p.target);
+        }
+        return cells;
+    }
+
+    @Test
+    public void combinedStairAndDeckBillsCountBothRowsOfTheTurnExactlyOnce() {
+        int checked = 0;
+        for (int rise = 4; rise <= 8; rise++)
+            for (int side = 0; side < 2; side++) for (int door = 0; door < 3; door++) {
+                CampusJourney j = CampusJourney.select(select(rise, Entry.D6, DOOR), 2, door);
+                CampusSpan span = CampusSpan.design(j, side);
+                CampusJoint local = CampusJoint.design(span, false);
+                assertTrue("joint " + rise + "/" + side + "/" + door, local != null);
+                for (boolean whole : new boolean[] { false, true }) {
+                    CampusJoint joint = CampusJoint.design(span, whole);
+                    if (joint == null) {
+                        assertTrue(whole && span.pads.size() * 3 + local.flight.samples() - 12 >= 1024);
+                        continue;
+                    }
+                    checked++;
+                    Map<Pos, Cell> base = jointBase(joint);
+                    Set<Pos> seen = new HashSet<>();
+                    CampusJoint.Report bill = joint.inspect(p -> {
+                        assertTrue(seen.add(p));
+                        return base.getOrDefault(p, Cell.AIR)
+                            .ordinal();
+                    });
+                    assertTrue(seen.size() < 1024);
+                    assertEquals(4, joint.seam);
+                    assertTrue(bill.faults.isEmpty());
+                    assertEquals(2, bill.installed);
+                    assertEquals(2, bill.seamDone);
+                    assertEquals(rise + rise % 2, bill.need(Cell.STEPS_SOUTH));
+                    assertEquals(rise - rise % 2, bill.need(Cell.STEPS_NORTH));
+                    assertEquals(
+                        joint.flight.points.size() + (whole ? span.pads.size() : 10) - 2,
+                        bill.installed + bill.gaps.cardinality());
+                    int count = 0;
+                    for (Cell c : Cell.values()) count += bill.need(c);
+                    assertEquals(bill.gaps.cardinality(), count);
+                    for (CampusFlight.Point p : joint.checks) if (joint.priced(p)) {
+                        base.put(p.pos, p.target);
+                        for (int x : new int[] { 57, 58, 85, 86 })
+                            for (int z : new int[] { 85, 86 }) assertFalse(pos(x, p.pos.y, z).equals(p.pos));
+                        assertFalse(
+                            p.pos.x >= ORIGIN.west + 64 && p.pos.x < ORIGIN.west + 80 && p.pos.z >= ORIGIN.north + 80);
+                    }
+                    CampusJoint.Report done = joint.inspect(
+                        p -> base.getOrDefault(p, Cell.AIR)
+                            .ordinal());
+                    assertTrue(
+                        done.actions()
+                            .isEmpty());
+                    assertEquals(4, done.seamDone);
+                    assertEquals(count + 2, done.installed);
+                    assertFalse(done.same(done));
+                }
+            }
+        assertTrue(checked >= 45);
+        for (int rise : new int[] { 3, 9, 16 }) assertNull(
+            CampusJoint.design(CampusSpan.design(CampusJourney.select(select(rise, Entry.D6, DOOR), 2, 0), 0), false));
+    }
+
+    @Test
+    public void allJointFaultsAreSelectableButOnlyWhenEveryDependencyIsVisible() {
+        CampusJoint joint = CampusJoint.design(crossing(), true);
+        Map<Pos, Cell> base = jointBase(joint);
+        Pos support = new Pos(0, -23, 83, 3), landing = new Pos(0, -22, 84, 3), tread = new Pos(0, -25, 81, 7);
+        assertSame(Cell.EARTH, base.remove(support));
+        assertSame(Cell.PAVING, base.put(landing, Cell.QUARTZ));
+        base.put(tread, Cell.STEPS_NORTH);
+        Pos beam = new Pos(0, -23, 86, -1);
+        base.put(beam, Cell.BLOCK);
+        base.put(new Pos(0, -23, 82, 5), Cell.BLOCK);
+        CampusJoint.Report r = joint.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        assertEquals(5, r.faults.cardinality());
+        assertEquals(-1, r.need(Cell.PAVING));
+        assertSame(r.faults, r.actions());
+        Map<Pos, CampusDeck.Issue> issues = new HashMap<>();
+        for (int i = r.faults.nextSetBit(0); i >= 0; i = r.faults.nextSetBit(i + 1)) {
+            CampusFlight.Point q = joint.checks.get(i);
+            issues.put(q.pos, q.conflict);
+        }
+        assertSame(CampusDeck.Issue.SUPPORT, issues.get(support));
+        assertSame(CampusDeck.Issue.ANCHOR, issues.get(landing));
+        assertSame(CampusDeck.Issue.STEP, issues.get(tread));
+        assertSame(CampusDeck.Issue.HEIGHT, issues.get(beam));
+        joint.report = r;
+        CampusJoint.Guide marker = new CampusJoint.Guide(joint);
+        assertTrue(marker.diagnostic);
+        assertTrue(marker.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+        for (Cell hidden : new Cell[] { Cell.PRIVATE, Cell.UNSUPPORTED, Cell.UNKNOWN, Cell.ACTIVE, Cell.CABLE }) {
+            assertNull(joint.inspect(p -> (p.equals(beam) ? hidden : base.getOrDefault(p, Cell.AIR)).ordinal()));
+        }
+        base.remove(beam);
+        assertFalse(
+            r.same(
+                joint.inspect(
+                    p -> base.getOrDefault(p, Cell.AIR)
+                        .ordinal())));
+        assertFalse(marker.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+    }
+
+    @Test
+    public void aJointGuideAdvancesOnlyOnItsOwnTargetsAndRevokesOnSupportLoss() {
+        CampusJoint joint = CampusJoint.design(crossing(), false);
+        Map<Pos, Cell> base = jointBase(joint);
+        joint.report = joint.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        CampusJoint.Guide guide = new CampusJoint.Guide(joint);
+        assertFalse(guide.diagnostic);
+        int total = guide.remaining.cardinality();
+        for (int i = guide.remaining.nextSetBit(0); i >= 0; i = guide.remaining.nextSetBit(i + 1)) {
+            CampusFlight.Point cell = joint.checks.get(i);
+            base.put(cell.pos, cell.target);
+            assertTrue(guide.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+            assertEquals(--total, guide.remaining.cardinality());
+            assertTrue(joint.report.gaps.get(i));
+        }
+        assertEquals(0, total);
+        base.remove(new Pos(0, -23, 83, 3));
+        assertFalse(guide.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+    }
+
+    @Test
+    public void jointPacketsBindScopeMaterialAndPriorAndRejectDamagedResponses() {
+        CampusJoint joint = CampusJoint.design(crossing(), false);
+        PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+        try {
+            in.writeByte(0);
+            in.writeLong(4);
+            in.writeInt(2);
+            in.writeInt(1);
+            in.writeByte(30);
+            in.writeByte(0);
+            in.writeShort(2);
+            in.writeByte(0);
+            in.writeInt(0);
+            int quote = CampusPassageSync.JOINT, show = CampusPassageSync.SHOW_JOINT;
+            CampusPassageSync.Request prior = CampusPassageSync.decode(quote, in);
+            assertTrue(prior.joint && !prior.whole);
+            in.readerIndex(0);
+            assertNull(CampusPassageSync.decode(show, in));
+            in.setInt(9, 3);
+            in.setInt(22, 2);
+            in.readerIndex(0);
+            assertTrue(
+                CampusPassageSync.decode(show, in)
+                    .matches(prior));
+            for (int alternate : new int[] { 8, 16, 1, 2 }) {
+                in.setByte(0, alternate);
+                in.readerIndex(0);
+                assertFalse(
+                    CampusPassageSync.decode(show, in)
+                        .matches(prior));
+            }
+            for (int invalid : new int[] { 3, 4, 12, 48, 255 }) {
+                in.setByte(0, invalid);
+                in.readerIndex(0);
+                assertNull(CampusPassageSync.decode(show, in));
+            }
+            in.setByte(0, 0);
+            in.writeByte(1);
+            in.readerIndex(0);
+            assertNull(CampusPassageSync.decode(show, in));
+            in.clear();
+            CampusJoint.Report r = joint.inspect(p -> 0);
+            r.write(in);
+            int bytes = in.readableBytes();
+            assertTrue(bytes < 1024);
+            assertTrue(r.same(joint.read(in)));
+            in.readerIndex(0);
+            in.setByte(0, Cell.PRIVATE.ordinal());
+            assertNull(joint.read(in));
+            in.setByte(0, 0);
+            in.readerIndex(0);
+            in.writerIndex(bytes - 1);
+            assertNull(joint.read(in));
+        } finally {
+            in.release();
+        }
+    }
 }

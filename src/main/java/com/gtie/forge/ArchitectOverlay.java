@@ -136,6 +136,16 @@ public final class ArchitectOverlay {
 
     static void showSpan(SurveyUI.Display display, CampusPassageSync channel, CampusSpan.Guide guide,
         BooleanSupplier current) {
+        showLocal(display, channel, player -> new SpanGhost(player, guide), current);
+    }
+
+    static void showJoint(SurveyUI.Display display, CampusPassageSync channel, CampusJoint.Guide guide, int start,
+        BooleanSupplier current) {
+        showLocal(display, channel, player -> new JointGhost(player, guide, start), current);
+    }
+
+    private static void showLocal(SurveyUI.Display display, CampusPassageSync channel,
+        java.util.function.Function<EntityPlayer, LocalGhost> create, BooleanSupplier current) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -144,7 +154,7 @@ public final class ArchitectOverlay {
                     .getContainer()
                 || !current.getAsBoolean()) return;
             INSTANCE.active = null;
-            INSTANCE.shaft = new SpanGhost(mc.thePlayer, guide);
+            INSTANCE.shaft = create.apply(mc.thePlayer);
             mc.thePlayer.closeScreen();
         };
     }
@@ -200,6 +210,80 @@ public final class ArchitectOverlay {
             return p.x + " / " + p.y + " / " + p.z;
         }
 
+    }
+
+    private static final class JointGhost extends LocalGhost {
+
+        final CampusJoint.Guide guide;
+        int cursor;
+
+        JointGhost(EntityPlayer player, CampusJoint.Guide guide, int start) {
+            super(player, guide.joint.checks.get(start).pos);
+            this.guide = guide;
+            cursor = start;
+        }
+
+        @Override
+        boolean keep(Minecraft mc) {
+            if (expired(mc)) return false;
+            boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
+            boolean cycle = key && !held && mc.currentScreen == null;
+            held = key;
+            if (ticks++ % 5 == 0 && !stopped) stopped = !guide.refresh(this::surface);
+            next = -1;
+            if (stopped || guide.remaining.isEmpty()) return true;
+            if (cycle || !guide.remaining.get(cursor)) {
+                cursor = guide.remaining.nextSetBit(cursor + 1);
+                if (cursor < 0) cursor = guide.remaining.nextSetBit(0);
+            }
+            if (near(guide.joint.checks.get(cursor).pos)) next = cursor;
+            return true;
+        }
+
+        @Override
+        void legend(RenderGameOverlayEvent.Post event) {
+            int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
+            if (stopped || guide.remaining.isEmpty()) {
+                routeLine(
+                    I18n.format(stopped ? "gtie.model.roomRetry" : "gtie.model.rowDone"),
+                    center,
+                    y - 14,
+                    stopped ? BLOCKED : DONE);
+            } else {
+                CampusFlight.Point p = guide.joint.checks.get(cursor);
+                String status = guide.diagnostic ? JointView.problem(p) : JointView.label("place");
+                routeLine(
+                    status + "    " + guide.remaining.cardinality(),
+                    center,
+                    y - 42,
+                    guide.diagnostic ? BLOCKED : Scada.TEXT);
+                routeLine(JointView.target(p), center, y - 28, ADD);
+                CampusPlan plan = guide.joint.span.journey.street.layout.plan;
+                String sector = CampusPlan.label(plan.sector(p.pos.x, p.pos.z));
+                routeLine(sector + "   " + point(p.pos), center, y - 14, next < 0 ? LOW : Scada.TEXT);
+            }
+            routeLine(
+                (next < 0 && !stopped && !guide.remaining.isEmpty() ? JointView.label("near") + "   " : "")
+                    + "H >   Shift+H",
+                center,
+                y,
+                LOW);
+        }
+
+        @Override
+        void draw(Tessellator mesh, Pos origin) {
+            CampusFlight.Point p = guide.joint.checks.get(next);
+            int x = p.pos.x - origin.x, y = p.pos.y - origin.y, z = p.pos.z - origin.z;
+            box(mesh, x, y, z, guide.diagnostic ? BLOCKED : ADD, true, !guide.diagnostic);
+            mesh.setColorRGBA_I(guide.diagnostic ? BLOCKED : ADD, 255);
+            line(mesh, x + .5, y + 1.05, z + .5, x + .5, y + 1.65, z + .5);
+            if (p.stair()) {
+                double dz = p.target == Cell.STEPS_SOUTH ? .4 : -.4;
+                line(mesh, x + .5, y + 1.12, z + .5 - dz, x + .5, y + 1.12, z + .5 + dz);
+                for (double dx : new double[] { -.18, .18 })
+                    line(mesh, x + .5 + dx, y + 1.12, z + .5, x + .5, y + 1.12, z + .5 + dz);
+            }
+        }
     }
 
     private static final class SpanGhost extends LocalGhost {

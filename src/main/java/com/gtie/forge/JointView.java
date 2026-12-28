@@ -1,0 +1,328 @@
+package com.gtie.forge;
+
+import java.util.BitSet;
+import java.util.function.BooleanSupplier;
+
+import net.minecraft.client.resources.I18n;
+
+import com.cleanroommc.modularui.drawable.GuiDraw;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusDeck.Issue;
+import com.gtie.forge.CampusFlight.Point;
+import com.gtie.forge.CampusJoint.Report;
+import com.gtie.forge.PlatformDraft.Finish;
+import com.gtie.forge.Survey.Cell;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+/** A slice through the selected fault or placement, looking north. */
+@SideOnly(Side.CLIENT)
+final class JointView {
+
+    private static final Issue[] FILTERS = { Issue.SUPPORT, Issue.ANCHOR, Issue.STEP };
+    private CampusModelView host;
+    private CampusJoint joint;
+    private int cursor = -1;
+    private String refused;
+
+    static String label(String key) {
+        return I18n.format("gtie.joint." + key);
+    }
+
+    private static String model(String key) {
+        return I18n.format("gtie.model." + key);
+    }
+
+    static String problem(Point p) {
+        return CampusDeckView.problem(p.conflict == Issue.CLEAR ? Issue.FLOOR : p.conflict);
+    }
+
+    static String target(Point p) {
+        if (p.target == null) return label("support");
+        if (p.target == Cell.AIR) return label("open");
+        if (p.stair()) return label("step") + (p.target == Cell.STEPS_SOUTH ? " +Z" : " -Z");
+        return I18n.format("gtie.plan." + WorkshopBay.key(p.target));
+    }
+
+    boolean open() {
+        return joint != null;
+    }
+
+    void close() {
+        joint = null;
+        refused = null;
+    }
+
+    private boolean idle() {
+        return host.passage() != null && !host.passage()
+            .busy();
+    }
+
+    boolean show(CampusSpan span, boolean whole) {
+        if (!idle()) return false;
+        CampusJoint next = CampusJoint.design(span, whole);
+        if (next == null) {
+            refused = span != null && whole && CampusJoint.design(span, false) != null ? "limit" : "unavailable";
+            return false;
+        }
+        if (!host.passage()
+            .requestJoint(next, -1, null)) return false;
+        joint = next;
+        refused = null;
+        cursor = -1;
+        return true;
+    }
+
+    private boolean change(int side, Finish finish) {
+        return show(CampusSpan.design(joint.span.journey, side, finish), joint.whole);
+    }
+
+    String message() {
+        return refused == null ? null : label(refused);
+    }
+
+    private int find(int direction, Issue type) {
+        if (!idle() || joint.report == null) return -1;
+        BitSet actions = joint.report.actions();
+        int start = cursor < 0 ? actions.nextSetBit(0) : cursor;
+        if (start < 0) return -1;
+        int i = start;
+        do {
+            if (direction > 0) {
+                i = actions.nextSetBit(i + 1);
+                if (i < 0) i = actions.nextSetBit(0);
+            } else {
+                i = actions.previousSetBit(i - 1);
+                if (i < 0) i = actions.length() - 1;
+            }
+            if (type == null || joint.checks.get(i).conflict == type) return i;
+        } while (i != start);
+        return -1;
+    }
+
+    private int focus() {
+        if (!idle() || joint.report == null) return -1;
+        return cursor >= 0 ? cursor
+            : joint.report.actions()
+                .nextSetBit(0);
+    }
+
+    private boolean move(int direction, Issue type) {
+        int i = find(direction, type);
+        if (i < 0) return false;
+        refused = null;
+        cursor = i;
+        return true;
+    }
+
+    private boolean project() {
+        CampusJoint selected = joint;
+        int start = focus();
+        return refused == null && start >= 0
+            && host.passage()
+                .requestJoint(selected, start, () -> joint == selected && host.open() && focus() == start);
+    }
+
+    void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back) {
+        this.host = host;
+        host.viewButton(panel, 87, 2, 49, () -> model("outside"), this::idle, back, this::open);
+        host.viewButton(
+            panel,
+            206,
+            114,
+            96,
+            () -> I18n.format("gtie.plan." + joint.span.finish.key) + " >",
+            this::idle,
+            () -> change(joint.span.side, joint.span.finish.next()),
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            134,
+            96,
+            () -> model("spanRefresh"),
+            this::idle,
+            () -> show(joint.span, joint.whole),
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            154,
+            96,
+            () -> joint.span.side == 0 ? "F6 >" : "D6 >",
+            this::idle,
+            () -> change(1 - joint.span.side, joint.span.finish),
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            174,
+            96,
+            () -> label(joint.whole ? "local" : "full") + " >",
+            this::idle,
+            () -> show(joint.span, !joint.whole),
+            this::open);
+        host.viewButton(
+            panel,
+            206,
+            193,
+            96,
+            () -> joint.report != null && !joint.report.faults.isEmpty() ? label("locate") : model("sectionShow"),
+            () -> refused == null && host.passage() != null
+                && host.passage()
+                    .canLocate(joint),
+            this::project,
+            this::open,
+            () -> true);
+        for (int d : new int[] { -1, 1 }) host.viewButton(
+            panel,
+            d < 0 ? 6 : 104,
+            174,
+            96,
+            () -> label(d < 0 ? "prev" : "next"),
+            () -> find(d, null) >= 0 && joint.report.actions()
+                .cardinality() > 1,
+            () -> move(d, null),
+            this::open);
+        for (int n = 0; n < FILTERS.length; n++) {
+            Issue type = FILTERS[n];
+            host.viewButton(
+                panel,
+                6 + 66 * n,
+                193,
+                64,
+                () -> label(
+                    type.name()
+                        .toLowerCase(java.util.Locale.ROOT)),
+                () -> find(1, type) >= 0,
+                () -> move(1, type),
+                this::open);
+        }
+    }
+
+    private int left(int i) {
+        return joint.checks.get(i).pos.x - 8;
+    }
+
+    private int north(int i) {
+        return joint.checks.get(i).pos.z - 6;
+    }
+
+    boolean pick(double x, double y) {
+        int i = focus();
+        if (i < 0 || x < 4 || x >= 106 || y < 16 || y >= 94) return false;
+        int u = left(i) + ((int) x - 4) / 6, v = north(i) + ((int) y - 16) / 6;
+        BitSet set = joint.report.actions();
+        for (int k = set.nextSetBit(0); k >= 0; k = set.nextSetBit(k + 1)) {
+            Pos p = joint.checks.get(k).pos;
+            if (p.x == u && p.z == v && p.y == joint.checks.get(i).pos.y) {
+                cursor = k;
+                refused = null;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void slice(int i, Report report) {
+        Pos at = joint.checks.get(i).pos;
+        int west = left(i), north = north(i);
+        GuiDraw.drawRect(3, 15, 104, 80, Scada.CANVAS);
+        for (int k = 0; k < joint.checks.size(); k++) {
+            Point check = joint.checks.get(k);
+            Pos p = check.pos;
+            if (p.y != at.y || p.x < west || p.z < north || p.x >= west + 17 || p.z >= north + 13) continue;
+            if (check.target == Cell.AIR && !report.faults.get(k)) continue;
+            int x = 4 + 6 * (p.x - west), z = 16 + 6 * (p.z - north);
+            int tint = report.faults.get(k) ? Scada.BLOCKED : report.gaps.get(k) ? Scada.ACTION : Scada.GOOD;
+            if (k == i) GuiDraw.drawRect(x - 1, z - 1, 7, 7, Scada.TEXT);
+            GuiDraw.drawRect(x, z, 5, 5, tint);
+            if (check.stair())
+                GuiDraw.drawRect(x + 1, z + (check.target == Cell.STEPS_SOUTH ? 3 : 1), 3, 1, Scada.CANVAS);
+        }
+        CampusPlan plan = joint.span.journey.street.layout.plan;
+        Scada.text(CampusPlan.label(plan.sector(at.x, at.z)) + "    Y " + at.y, 112, 18, Scada.TEXT);
+        Scada.text(label("joint") + " " + report.seamDone + "/" + joint.seam, 112, 35, Scada.INCOMING);
+        boolean trouble = !report.faults.isEmpty();
+        Scada.text(label(trouble ? "faults" : "gaps"), 112, 55, trouble ? Scada.BLOCKED : Scada.ACTION);
+        Scada.text(
+            (report.actions()
+                .get(0, i)
+                .cardinality() + 1) + " / "
+                + report.actions()
+                    .cardinality(),
+            112,
+            71,
+            Scada.TEXT);
+    }
+
+    private void amount(String key, int value, int y) {
+        Scada.text(Scada.fit(key, 62), 204, y, Scada.TEXT);
+        Scada.alignRight(Integer.toString(value), 293, y, Scada.ACTION);
+    }
+
+    void draw() {
+        CampusSpan span = joint.span;
+        String side = span.side == 0 ? "D6" : "F6";
+        Scada.text(
+            Scada.fit(
+                side + "  "
+                    + label(joint.whole ? "full" : "local")
+                    + "   "
+                    + joint.flight.bottom.y
+                    + " > "
+                    + joint.flight.top.y,
+                188),
+            4,
+            4,
+            Scada.TEXT);
+        Scada.text(
+            Scada.fit(model(span.journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry"), 90),
+            204,
+            4,
+            Scada.TEXT);
+        Report r = joint.report;
+        if (!idle() || r == null) {
+            Scada.text(Scada.fit(model(idle() ? "roomRetry" : "checkWait"), 188), 4, 45, Scada.WARN);
+            return;
+        }
+        boolean faults = !r.faults.isEmpty();
+        if (!faults) {
+            amount(model("spanKept"), r.installed, 19);
+            amount(I18n.format("gtie.plan." + span.finish.key), r.need(span.finish.cell), 34);
+            amount(label("steps"), r.need(Cell.STEPS_NORTH) + r.need(Cell.STEPS_SOUTH), 46);
+            amount(I18n.format("gtie.plan.glass"), r.need(Cell.GLASS), 58);
+            amount(I18n.format("gtie.plan.cyan"), r.need(Cell.CYAN), 70);
+            amount(I18n.format("gtie.plan.glow"), r.need(Cell.GLOW), 82);
+        } else {
+            Scada.text(model("runBill") + "  —", 204, 25, Scada.WARN);
+            for (int n = 0; n < FILTERS.length; n++) {
+                int count = 0;
+                for (int k = r.faults.nextSetBit(0); k >= 0; k = r.faults.nextSetBit(k + 1))
+                    if (joint.checks.get(k).conflict == FILTERS[n]) count++;
+                amount(
+                    label(
+                        FILTERS[n].name()
+                            .toLowerCase(java.util.Locale.ROOT)),
+                    count,
+                    46 + n * 15);
+            }
+        }
+        int i = focus();
+        if (i >= 0) {
+            slice(i, r);
+            Point p = joint.checks.get(i);
+            String status = faults ? problem(p) : label("place");
+            Scada.text(Scada.fit(status, 188), 4, 101, faults ? Scada.WARN : Scada.TEXT);
+            Scada.text(Scada.fit("X " + p.pos.x + "   Y " + p.pos.y + "   Z " + p.pos.z, 188), 4, 115, Scada.TEXT);
+            Scada.text(Scada.fit(target(p), 188), 4, 128, Scada.INCOMING);
+        } else Scada.text(model("spanDone"), 4, 48, Scada.GOOD);
+        Scada.text(
+            Scada.fit(refused == null ? label("scope") : message(), 188),
+            4,
+            142,
+            refused == null ? Scada.MUTED : Scada.WARN);
+    }
+}
