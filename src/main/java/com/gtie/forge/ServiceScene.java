@@ -128,7 +128,8 @@ final class ServiceScene {
             CampusSpan.Pad pad = span.pads.get(i);
             int a = pad.pos.x - plan.west, b = pad.pos.z - plan.north, h = pad.pos.y - room.y - 1;
             if (Math.abs(a - x) > RANGE || Math.abs(b - z) > RANGE || h < lift - 1 || h > lift + 4) continue;
-            if (i < span.rim.start) {
+            if (i >= span.rim.group.start && !span.rim.contains(i)) continue;
+            if (i < span.rim.group.start) {
                 box(DARK, a, b, 1, 1, -1, -.06);
                 box(
                     pad.target == Cell.CYAN ? CYAN : pad.target == Cell.GLOW ? LIGHT : STEEL,

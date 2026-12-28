@@ -442,7 +442,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             .text(
                 Scada
                     .fit(
-                        p.layer > 0 ? I18n.format("gtie.model.wallShort") + "   Y " + p.y
+                        p.layer > 0 ? I18n.format("gtie.model.wallShort") + " " + p.halls()
                             : (p.paving != null ? I18n.format("gtie.model.pavingAll")
                                 : p.partner >= 0
                                     ? I18n.format(

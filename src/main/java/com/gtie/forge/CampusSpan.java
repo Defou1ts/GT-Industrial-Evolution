@@ -246,7 +246,7 @@ final class CampusSpan {
                 int packed = in.readUnsignedByte();
                 for (int j = 0; j < 4 && i + j < cells.length; j++, packed >>>= 2) {
                     int code = packed & 3;
-                    if (code == 3 || code == 2 && rim != null && i + j >= rim.start) return RESCAN;
+                    if (code == 3 || code == 2 && rim != null && i + j >= rim.group.start) return RESCAN;
                     cells[i + j] = (byte) (code == 0 ? Cell.AIR : code == 1 ? pads.get(i + j).target : Cell.EARTH)
                         .ordinal();
                 }
@@ -385,14 +385,14 @@ final class CampusSpan {
         }
 
         int pages() {
-            return rim != null ? 2 + rim.pages : paving ? 2 : 1;
+            return rim != null ? 2 + rim.group.pages() : paving ? 2 : 1;
         }
 
         boolean refreshPage(Function<Pos, Cell> read, int page) {
             if (page < 0 || page >= pages()) return false;
-            int begin = page == 0 ? 0 : page == 1 ? checked.raw : rim.pageStart(page - 2);
+            int begin = page == 0 ? 0 : page == 1 ? checked.raw : rim.group.pageStart(page - 2);
             int end = page == 0 ? checked.raw
-                : page == 1 ? (rim == null ? pads.size() : rim.start) : rim.pageEnd(page - 2);
+                : page == 1 ? (rim == null ? pads.size() : rim.group.start) : rim.group.pageEnd(page - 2);
             for (int i = begin; i < end; i++) {
                 Pad pad = pads.get(i);
                 Cell floor = read.apply(pad.pos);

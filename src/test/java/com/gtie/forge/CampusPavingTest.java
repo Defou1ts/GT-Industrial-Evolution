@@ -44,7 +44,7 @@ public final class CampusPavingTest {
 
     private static Bill inspect(CampusSpan span, ToIntFunction<Pos> read) {
         CampusPaving.Scan scan = new CampusPaving.Scan(span);
-        int pages = span.rim == null ? 2 : span.rim.pages + 2;
+        int pages = span.rim == null ? 2 : span.rim.group.pages() + 2;
         for (int i = 0; i < 2 * pages; i++) {
             Set<Pos> tick = new HashSet<>();
             Bill b = scan.advance(p -> {
@@ -213,16 +213,23 @@ public final class CampusPavingTest {
     }
 
     private static Request packet(int action, int partner, Branch branch, int sector, int point, int delta, int layer) {
+        return packet(action, partner, branch, sector, point, delta, layer, 0);
+    }
+
+    private static Request packet(int action, int partner, Branch branch, int sector, int point, int delta, int layer,
+        int mask) {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
-        boolean show = action != CampusPassageSync.PAVING && action != CampusPassageSync.RIM;
+        boolean show = action != CampusPassageSync.PAVING && action != CampusPassageSync.RIM
+            && action != CampusPassageSync.HALLS;
         boolean rim = action >= CampusPassageSync.RIM;
         try {
             buf.writeByte(partner);
             if (show || rim) buf.writeByte(branch.ordinal());
             if (rim) buf.writeByte(layer);
+            if (action >= CampusPassageSync.HALLS) buf.writeByte(mask);
             if (show) {
-                if (action == CampusPassageSync.PIN_PAVING || action == CampusPassageSync.PIN_RIM)
-                    buf.writeShort(point);
+                if (action == CampusPassageSync.PIN_PAVING || action == CampusPassageSync.PIN_RIM
+                    || action == CampusPassageSync.PIN_HALLS) buf.writeShort(point);
                 buf.writeByte(sector);
             }
             buf.writeByte(0);
@@ -443,6 +450,186 @@ public final class CampusPavingTest {
                 span.rim.layer = span.rim.step(1);
                 assertEquals(-1, pin.pavingIndex(span));
             }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
+    public void groupPacketsRequireTheExactQuotedSetButAllowSwitchingWithinIt() {
+        int quote = CampusPassageSync.HALLS, show = CampusPassageSync.SHOW_HALLS, pin = CampusPassageSync.PIN_HALLS;
+        Branch hall = Branch.HALL_THREE;
+        Request prior = packet(quote, ADDRESS, hall, 0, 0, 0, 1, 5);
+        assertEquals(5, prior.mask);
+        for (int action : new int[] { quote, show, pin }) {
+            for (int delta : new int[] { -1, 1 }) assertNull(packet(action, ADDRESS, hall, 67, 400, delta, 1, 5));
+            for (int bad : new int[] { 0, 1, 2, 3, 4, 8, 13, 255 })
+                assertNull(packet(action, ADDRESS, hall, 67, 400, 0, 1, bad));
+            assertNull(packet(action, CampusFork.CONNECTION | 5, Branch.HALL_ONE, 67, 400, 0, 1, 5));
+            assertNotNull(packet(action, CampusFork.CONNECTION | 5, Branch.HALL_ONE, 67, 400, 0, 1, 3));
+            assertNull(packet(action, ADDRESS, Branch.ROOMS, 67, 400, 0, 1, 7));
+            if (action == quote) continue;
+            Request switched = packet(action, ADDRESS, Branch.HALL_ONE, 67, 400, 0, 2, 5);
+            assertTrue(switched.matches(prior));
+            assertFalse(switched.matches(packet(quote, ADDRESS, hall, 0, 0, 0, 1, 7)));
+            assertFalse(switched.matches(packet(CampusPassageSync.RIM, ADDRESS, Branch.HALL_ONE, 0, 0, 0, 1)));
+        }
+        assertNull(packet(pin, ADDRESS, hall, 67, 65535, 0, 1, 7));
+    }
+
+    @Test
+    public void groupedShellsHaveOneStableUnionAndAnIndependentFirstGapForEveryHall() {
+        for (int side = 0; side < 2; side++) for (int mask : new int[] { 3, 5, 6, 7 }) {
+            Map<Pos, Cell> expected = new HashMap<>();
+            CampusSpan floor = CampusPaving.design(first(true), side, Finish.BRICK, ADDRESS);
+            for (Pad p : floor.pads) assertNull(expected.put(p.pos, p.target));
+            for (Branch b : CampusPaving.HALLS) if ((mask & CampusRim.bit(b)) != 0) {
+                CampusSpan solo = shell(b, side);
+                for (int i = solo.rim.start; i < solo.pads.size(); i++) {
+                    Pad p = solo.pads.get(i);
+                    assertNull(expected.put(p.pos, p.target));
+                }
+            }
+            CampusSpan previous = null;
+            for (Branch b : CampusPaving.HALLS) {
+                CampusSpan span = CampusRim.design(first(true), side, Finish.BRICK, ADDRESS, b, 1, mask);
+                if ((mask & CampusRim.bit(b)) == 0) {
+                    assertNull(span);
+                    continue;
+                }
+                assertEquals(expected.size(), span.pads.size());
+                Set<Pos> positions = new HashSet<>();
+                for (int i = 0; i < span.pads.size(); i++) {
+                    Pad p = span.pads.get(i);
+                    assertTrue(positions.add(p.pos));
+                    assertSame(expected.get(p.pos), p.target);
+                    if (previous != null) assertEquals(previous.pads.get(i).pos, p.pos);
+                }
+                previous = span;
+                Pad corner = span.pads.get(span.rim.start);
+                span.bill = inspect(span, p -> p.equals(corner.pos) ? corner.target.ordinal() : 0);
+                assertSame(State.CLEAR, span.bill.state);
+                CampusRim.Totals totals = new CampusRim.Totals(span, -1);
+                assertEquals(expected.size() - 1, totals.missing);
+                assertEquals(floor.pads.size(), totals.walk + totals.floor);
+                assertEquals(totals.missing, totals.walk + totals.floor + totals.wall + totals.roof);
+                assertEquals(totals.wall + totals.roof, totals.owed(0) + totals.owed(1) + totals.owed(2));
+                CampusRim.Totals walls = new CampusRim.Totals(span, -1, CampusRim.Phase.WALL);
+                CampusRim.Totals roof = new CampusRim.Totals(span, -1, CampusRim.Phase.ROOF);
+                assertEquals(totals.wall, walls.missing);
+                assertEquals(totals.roof, roof.missing);
+                assertEquals(walls.missing + 1, walls.total);
+                assertEquals(roof.missing, roof.total);
+                assertEquals(totals.total, floor.pads.size() + walls.total + roof.total);
+                for (int n = 0; n < 3; n++) {
+                    assertEquals(totals.owed(n), walls.owed(n) + roof.owed(n));
+                    if (roof.first(n) >= 0) {
+                        CampusRim member = span.rim.group.member(CampusPaving.HALLS[n]);
+                        assertEquals(member.room.height, member.courseAt(roof.first(n)));
+                        assertFalse(member.infill(roof.first(n) - 1));
+                        assertEquals(span.pads.get(roof.first(n)).pos.y, span.pads.get(roof.first(n) - 1).pos.y);
+                    }
+                }
+                int sectionTotal = 0;
+                for (int sector : span.sectors) sectionTotal += new CampusRim.Totals(span, sector).missing;
+                assertEquals(totals.missing, sectionTotal);
+                for (int n = 0; n < 3; n++) {
+                    CampusRim r = span.rim.group.member(CampusPaving.HALLS[n]);
+                    if (r == null) {
+                        assertEquals(-1, totals.first(n));
+                        assertEquals(0, totals.owed(n));
+                    } else {
+                        assertEquals(r.start + (r == span.rim ? 1 : 0), totals.first(n));
+                        assertEquals(1, r.courseAt(totals.first(n)));
+                        assertEquals(r.layers, r.courseAt(r.start + totals.owed(n) - (r == span.rim ? 0 : 1)));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void installedCoursesLeadToRoofAndUnrelatedChangesStopTheSectorGuide() {
+        CampusSpan span = CampusRim.design(first(true, 16), 0, Finish.BRICK, ADDRESS, Branch.HALL_THREE, 1, 7);
+        CampusRim first = span.rim.group.member(Branch.HALL_ONE);
+        Map<Pos, Cell> world = new HashMap<>();
+        for (int i = first.start; first.contains(i) && !first.infill(i); i++) {
+            Pad p = span.pads.get(i);
+            world.put(p.pos, p.target);
+        }
+        span.bill = inspect(
+            span,
+            p -> world.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        assertSame(State.CLEAR, span.bill.state);
+        CampusRim.Totals totals = new CampusRim.Totals(span, -1);
+        assertEquals(first.room.height, first.courseAt(totals.first(0)));
+        int cursor = span.next(-1, -1), sector = span.pads.get(cursor).sector;
+        CampusSpan.Guide guide = new CampusSpan.Guide(span, sector, cursor);
+        assertEquals(2 + span.rim.group.pages(), guide.pages());
+        for (int page = 0; page < guide.pages(); page++) {
+            Set<Pos> tick = new HashSet<>();
+            assertTrue(guide.refreshPage(p -> {
+                assertTrue(tick.add(p));
+                return world.getOrDefault(p, Cell.AIR);
+            }, page));
+            assertTrue(tick.size() <= CampusJourney.LIMIT);
+        }
+        Pad roof = span.pads.get(totals.first(0));
+        assertFalse(guide.gaps.get(totals.first(0)));
+        world.put(roof.pos, roof.target);
+        boolean running = true;
+        for (int page = 0; page < guide.pages(); page++)
+            running &= guide.refreshPage(p -> world.getOrDefault(p, Cell.AIR), page);
+        assertFalse(running);
+        Bill old = span.bill;
+        span.bill = inspect(
+            span,
+            p -> world.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        assertFalse(span.approved(old, sector));
+        assertSame(State.GAP, inspect(span, p -> p.equals(roof.pos) ? Cell.UNKNOWN.ordinal() : 0).state);
+    }
+
+    @Test
+    public void pinRestoresTheSetAndRejectsAmbiguousMasksAndEarthOnEarlierWalls() {
+        CampusSpan span = CampusRim.design(first(true), 0, Finish.BRICK, ADDRESS, Branch.HALL_THREE, 2, 5);
+        CampusPlan plan = span.journey.street.layout.plan;
+        NBTTagCompound owner = new NBTTagCompound();
+        assertTrue(START.store(owner, plan));
+        span.bill = inspect(span, p -> 0);
+        int i = span.next(-1, -1);
+        CampusJointPin pin = CampusJointPin.floor(span, i);
+        assertTrue(pin.remember(plan, owner));
+        pin = CampusJointPin.read(plan, owner);
+        assertEquals(5, pin.mask);
+        assertEquals("5+7", pin.halls());
+        assertEquals(
+            i,
+            pin.pavingIndex(
+                CampusRim.design(first(true), 0, pin.finish, pin.partner, pin.paving, pin.layer, pin.mask)));
+        assertEquals(
+            -1,
+            pin.pavingIndex(CampusRim.design(first(true), 0, pin.finish, pin.partner, pin.paving, pin.layer, 7)));
+        PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+        try {
+            pin.write(buf);
+            assertEquals(44, buf.readableBytes());
+            int[] words = CampusJointPin.readWords(buf);
+            for (int bad : new int[] { 1, 3, 4, 13, 127, 255 }) {
+                words[7] = (words[7] & 0xffffff) | (bad << 24);
+                assertNull(CampusJointPin.decode(plan, words));
+            }
+            words[7] &= 0xffffff;
+            assertEquals(4, CampusJointPin.decode(plan, words).mask);
+            buf.clear();
+            span.bill.write(buf);
+            assertTrue(buf.readableBytes() <= 2552);
+            assertTrue(span.bill.same(span.read(buf)));
+            int off = span.rim.group.start - span.paving.walk;
+            buf.readerIndex(0);
+            buf.setByte(1 + span.paving.walk + off / 4, 2 << (2 * (off % 4)));
+            assertSame(CampusSpan.RESCAN, span.read(buf));
         } finally {
             buf.release();
         }

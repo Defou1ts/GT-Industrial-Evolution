@@ -128,7 +128,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         CampusJourney journey = CampusJourney.select(street, pin.level, pin.door);
         if (pin.paving != null) {
             CampusSpan span = pin.layer > 0
-                ? CampusRim.design(journey, pin.side, pin.finish, pin.partner, pin.paving, pin.layer)
+                ? CampusRim.design(journey, pin.side, pin.finish, pin.partner, pin.paving, pin.layer, pin.mask)
                 : CampusPaving.design(journey, pin.side, pin.finish, pin.partner);
             if (span != null && gallery.resumeFloor(span, pin)) return true;
             close();

@@ -130,8 +130,8 @@ final class CampusPaving {
 
         // One page per granted tick. Repeat the floor, wall bands and walk before returning counts.
         Bill advance(ToIntFunction<Pos> sample) {
-            CampusRim rim = span.rim;
-            int pass = rim == null ? 2 : rim.pages + 2;
+            CampusRim.Group rim = span.rim == null ? null : span.rim.group;
+            int pass = rim == null ? 2 : rim.pages() + 2;
             if (page >= 2 * pass || !span.anchored(sample)) return CampusSpan.RESCAN;
             CampusPaving paving = span.paving;
             int part = page % pass;
@@ -140,7 +140,7 @@ final class CampusPaving {
             int end = room ? (rim == null ? floors.length : rim.start) : walk ? paving.walk : rim.pageEnd(part - 1);
             // A newly granted band has to match its bottom seam, even on the first pass.
             if (!room && !walk) {
-                BitSet seam = rim.seams[part - 1];
+                BitSet seam = rim.seam(part - 1);
                 for (int i = seam.nextSetBit(0); i >= 0; i = seam.nextSetBit(i + 1)) {
                     if (!seen.get(i) || floors[i] != Survey.type(sample.applyAsInt(span.pads.get(i).pos))
                         .ordinal()) return CampusSpan.RESCAN;
