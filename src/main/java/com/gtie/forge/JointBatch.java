@@ -26,9 +26,13 @@ final class JointBatch {
         Pos pos = point.pos;
         if (axis == Axis.LAYER) return pos.y;
         if (axis == Axis.SECTOR) return joint.span.journey.street.layout.plan.sector(pos.x, pos.z);
+        return phase(joint, point);
+    }
+
+    static int phase(CampusJoint joint, Point point) {
         // A horizontal walk owns its landing. The flight owns all remaining structure.
         if (point.conflict == CampusDeck.Issue.CLEAR || joint.common(point))
-            return pos.y == joint.flight.bottom.y ? 0 : 2;
+            return point.pos.y == joint.flight.bottom.y ? 0 : 2;
         return 1;
     }
 

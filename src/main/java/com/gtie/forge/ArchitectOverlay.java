@@ -234,8 +234,9 @@ public final class ArchitectOverlay {
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             boolean cycle = key && !held && mc.currentScreen == null;
             held = key;
-            if (ticks++ % 5 == 0 && !stopped) {
-                stopped = !guide.refresh(this::surface);
+            int page = ticks++ % Math.max(5, guide.pages());
+            if (page < guide.pages() && !stopped) {
+                stopped = !guide.refreshPage(this::surface, page);
                 targets.and(guide.remaining);
             }
             next = -1;

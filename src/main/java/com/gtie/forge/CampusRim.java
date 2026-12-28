@@ -98,13 +98,17 @@ final class CampusRim {
         }
 
         Totals(CampusSpan span, int scope, Phase phase) {
+            this(span, scope, phase, false);
+        }
+
+        Totals(CampusSpan span, int scope, Phase phase, boolean beforeLanding) {
             this.phase = phase;
             bill = span.bill;
             this.scope = scope;
             Group group = span.rim.group;
             for (int i = 0; i < span.pads.size(); i++) {
                 Pad pad = span.pads.get(i);
-                if (!pad.in(scope)) continue;
+                if (!pad.in(scope) || beforeLanding && pad.shared) continue;
                 CampusRim owner = group.owner(i);
                 boolean cap = owner != null && owner.infill(i);
                 if (phase != Phase.ALL && (owner == null || cap != (phase == Phase.ROOF))) continue;

@@ -46,6 +46,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     static final int PAVING = 44, SHOW_PAVING = 45, PIN_PAVING = 46;
     static final int RIM = 47, SHOW_RIM = 48, PIN_RIM = 49;
     static final int HALLS = 50, SHOW_HALLS = 51, PIN_HALLS = 52;
+    static final int LINK = 53, SHOW_LINK = 54;
     private static final int WHOLE = 8;
     private volatile CampusJoint checkingJoint;
     private CampusJoint checkedJoint;
@@ -170,6 +171,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.paving == paving
                 && previous.mask == mask
                 && previous.joint == joint
+                && (!joint || !paving || previous.branch == branch && previous.layer == layer)
                 && previous.whole == whole
                 && previous.destination == destination
                 && previous.flags == flags;
@@ -226,7 +228,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             r.partner = partner;
             return r;
         }
-        boolean grouped = id >= HALLS && id <= PIN_HALLS;
+        boolean link = id == LINK || id == SHOW_LINK;
+        boolean grouped = link || id >= HALLS && id <= PIN_HALLS;
         boolean rim = grouped || id >= RIM && id <= PIN_RIM;
         boolean paving = rim || id >= PAVING && id <= PIN_PAVING;
         if (paving || id == PAIR || id == SHOW_PAIR) {
@@ -247,8 +250,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             int point = pin ? in.readUnsignedShort() : -1;
             if (point >= CampusSpan.LIMIT + CampusPaving.MAX_FLOORS + Integer.bitCount(mask) * CampusRim.MAX)
                 return null;
-            Request r = decode(show ? SHOW_STREET : STREET, in);
-            if (r == null || !CampusFork.valid((r.bay - 30) * CampusRooms.CAPACITY + r.slot, partner)) return null;
+            Request r = decode(link ? id == LINK ? THROUGH : SHOW_THROUGH : show ? SHOW_STREET : STREET, in);
+            if (r == null || link && !r.whole
+                || !CampusFork.valid((r.bay - 30) * CampusRooms.CAPACITY + r.slot, partner)) return null;
             r.partner = partner;
             if (paving && show && r.sector < 0) return null;
             r.branch = stage;
@@ -533,9 +537,20 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             r.pavingScan = new CampusPaving.Scan(span);
         }
         CampusSpan span = r.pavingScan.span;
+        // The linked stair and gallery consume their own grant after both
+        // passes of the lower bill. Reuse neither a client price nor an old scan.
+        if (r.joint && span.bill != null) {
+            r.pavingScan = null;
+            CampusJoint joint = CampusJoint.link(span);
+            if (joint == null) return CampusPassage.RESCAN;
+            CampusJoint.Report report = joint.inspect(pos -> sample(player, pos));
+            if (report != null && (r.prior == 0 || report.same(previous.jointReport))) r.jointReport = report;
+            return CampusPassage.RESCAN;
+        }
         span.bill = r.pavingScan.advance(pos -> sample(player, pos));
-        if (span.bill == null) return null;
+        if (span.bill == null || r.joint && span.bill.state == State.CLEAR) return null;
         r.pavingScan = null;
+        if (r.joint) return CampusPassage.RESCAN;
         if (r.prior > 0 && !span.approved(previous.spanBill, r.sector)) return CampusPassage.RESCAN;
         if (r.point >= 0) {
             CampusJointPin pin = CampusJointPin.floor(span, r.point);
@@ -825,6 +840,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             || busy()
             || !campus.ready()
             || joint.span.journey.street.layout.plan != campus.plan()) return false;
+        if (joint.linked() && (resume || start >= 0 && view == null)) return false;
         boolean reviewedPoint = !resume && (start >= 0 || view != null);
         if (reviewedPoint && (!canLocate(joint) || start < 0
             || !joint.report.actions()
@@ -931,8 +947,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         else if (this.room >= 0) action = (section == CampusFloorBill.FRONT ? FLOOR_A : SECTION_A) + this.room;
         boolean showSpan = action == SHOW_SPAN;
         boolean paving = measuring != null && measuring.paving != null;
-        int layer = paving && measuring.rim != null ? measuring.rim.layer : 0;
-        int mask = layer == 0 ? 0 : measuring.rim.group.mask;
+        boolean link = checkingJoint != null && checkingJoint.linked();
+        CampusSpan ground = link ? checkingJoint.approach : measuring;
+        int layer = ground != null && ground.rim != null ? ground.rim.layer : 0;
+        int mask = layer == 0 ? 0 : ground.rim.group.mask;
         boolean grouped = Integer.bitCount(mask) > 1;
         int point = action == PIN_JOINT || action == RESUME_JOINT || paving && showSpan && currentView == null
             ? startPad
@@ -941,8 +959,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         if (measuring != null && measuring.lower) action = showSpan ? SHOW_STREET : STREET;
         int partner = checkingJoint != null ? checkingJoint.partner
             : measuring != null && measuring.pair != null ? measuring.pair.address() : -1;
-        int group = measuring == null ? 0 : measuring.branch.ordinal();
-        if (checkingJoint != null && checkingJoint.through) {
+        int group = ground == null ? 0 : ground.branch.ordinal();
+        if (link) action = prior > 0 ? SHOW_LINK : LINK;
+        else if (checkingJoint != null && checkingJoint.through) {
             action = prior > 0 ? currentView == null ? PIN_THROUGH : SHOW_THROUGH
                 : startPad >= 0 ? RESUME_THROUGH : THROUGH;
             if (partner >= 0) action += PAIR_ROUTE - THROUGH;

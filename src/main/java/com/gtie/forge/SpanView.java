@@ -366,6 +366,12 @@ final class SpanView {
     }
 
     private void billButtons(ModularPanel panel) {
+        host.viewButton(panel, 206, 54, 96, () -> JointView.label("link") + " >", this::clear, () -> {
+            if (!clear()) return false;
+            CampusJoint linked = CampusJoint.link(span);
+            refusal = linked == null ? JointView.label("unavailable") : null;
+            return linked != null && joint.resume(linked, null);
+        }, () -> billControls() && grouped());
         for (int n = 0; n < 2; n++) {
             int row = n;
             host.viewButton(panel, row == 0 ? 6 : 104, 154, row == 0 ? 96 : 98, () -> {
@@ -517,6 +523,12 @@ final class SpanView {
     void attach(CampusModelView host, ModularPanel panel, BiPredicate<CampusSpan, Integer> jump) {
         this.host = host;
         joint.attach(host, panel, () -> {
+            if (joint.linked()) {
+                if (!idle() || !host.passage()
+                    .requestSpan(span, -1, -1, null)) return false;
+                joint.close();
+                return true;
+            }
             CampusSpan paired = joint.pairedApproach();
             if (paired != null) {
                 if (!quote(paired)) return false;
@@ -907,8 +919,7 @@ final class SpanView {
 
     // Count each position once. An accepted substitute on a path saves a purchase,
     // but is not necessarily the finish that was originally specified.
-    private void drawTotals(String name) {
-        CampusRim.Totals bill = counts();
+    static String halls(CampusSpan span) {
         StringBuilder selected = new StringBuilder();
         for (Branch hall : CampusPaving.HALLS) {
             CampusRim r = span.rim.group.member(hall);
@@ -916,6 +927,12 @@ final class SpanView {
             if (selected.length() > 0) selected.append('+');
             selected.append(r.room.number);
         }
+        return selected.toString();
+    }
+
+    private void drawTotals(String name) {
+        CampusRim.Totals bill = counts();
+        String selected = halls(span);
         String halls = first() + "+" + second() + (triple() ? "+" + span.pair.thirdNumber() : "");
         String heading = label("pavingAll") + " " + halls + " · " + (span.side == 0 ? "D6" : "F6");
         Scada.text(Scada.fit(heading, 184 - Scada.width(name)), 4, 4, Scada.TEXT);

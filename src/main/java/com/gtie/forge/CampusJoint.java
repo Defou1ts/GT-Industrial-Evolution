@@ -25,6 +25,7 @@ import com.gtie.forge.Survey.Cell;
 /** One switchback with optional street and either the first gallery sector or the full upper walk. */
 final class CampusJoint {
 
+    private static final int LANDING = 20;
     private static final Cell[] TYPES = Cell.values();
     final CampusSpan span;
     final boolean whole;
@@ -60,6 +61,21 @@ final class CampusJoint {
     }
 
     static CampusJoint design(CampusSpan span, boolean whole, boolean through, int partner) {
+        return design(span, whole, through, partner, null);
+    }
+
+    static CampusJoint link(CampusSpan workshops) {
+        if (workshops == null || workshops.rim == null || Integer.bitCount(workshops.rim.group.mask) < 2) return null;
+        CampusSpan upper = CampusSpan.design(workshops.journey, workshops.side, workshops.finish);
+        return design(upper, true, true, workshops.pair.address(), workshops);
+    }
+
+    boolean linked() {
+        return approach != null && approach.rim != null;
+    }
+
+    private static CampusJoint design(CampusSpan span, boolean whole, boolean through, int partner,
+        CampusSpan workshops) {
         if (span == null || span.lower || span.tail || partner < -1 || !through && partner >= 0) return null;
         CampusLayout layout = span.journey.street.layout;
         CampusPlan plan = layout.plan;
@@ -99,14 +115,16 @@ final class CampusJoint {
         CampusSpan street = null;
         boolean separate = false;
         if (through) {
-            street = partner < 0 ? CampusSpan.design(span.journey, span.side, span.finish, true)
-                : CampusFork.design(span.journey, span.side, span.finish, partner);
+            street = workshops != null ? workshops
+                : partner < 0 ? CampusSpan.design(span.journey, span.side, span.finish, true)
+                    : CampusFork.design(span.journey, span.side, span.finish, partner);
             if (street == null) return null;
             // Prefer one page, then a split at the first upper sector. If the approaches
             // alone would overflow that first page, give them their own bill up to the landing.
-            if (partner >= 0 && unique.size() + 3 * (street.pads.size() - 20) >= CampusJourney.LIMIT) {
+            if (workshops != null) separate = true;
+            else if (partner >= 0 && unique.size() + 3 * (street.pads.size() - LANDING) >= CampusJourney.LIMIT) {
                 if (whole) {
-                    int first = unique.size() + 3 * (street.pads.size() - 20);
+                    int first = unique.size() + 3 * (street.pads.size() - LANDING);
                     for (Pad pad : span.pads) if (pad.sector != span.pads.get(0).sector) first -= 3;
                     if (first < CampusJourney.LIMIT) return null;
                 }
@@ -115,8 +133,15 @@ final class CampusJoint {
             }
             // Keep the door first. Shared landing tiles retain the stricter flight and ring rules.
             Map<Pos, Point> route = new LinkedHashMap<>();
-            for (Pad pad : street.pads) {
+            for (int i = 0; i < street.pads.size(); i++) {
+                Pad pad = street.pads.get(i);
                 Point existing = unique.get(pad.pos);
+                if (workshops != null && i >= workshops.paving.walk) {
+                    // Floors, walls and roof have no headroom rule, but may not
+                    // occupy a flight, clearance, support or gallery position.
+                    if (existing != null) return null;
+                    continue;
+                }
                 if (pad.shared) {
                     if (existing == null || existing.target != pad.target
                         || existing.conflict != Issue.ANCHOR && existing.conflict != Issue.FLOOR) return null;
@@ -140,7 +165,7 @@ final class CampusJoint {
             for (Point p : unique.values()) {
                 if (!add(route, p) || route.size() >= CampusJourney.LIMIT) return null;
             }
-            if (shared.size() != 24) return null;
+            if (shared.size() != 4 + LANDING) return null;
             unique = route;
         }
         return new CampusJoint(span, whole, flight, new ArrayList<>(unique.values()), shared, street, separate);
@@ -172,9 +197,12 @@ final class CampusJoint {
         final BitSet faults = new BitSet(), gaps = new BitSet();
         private final int[] quantities = new int[TYPES.length];
         final int installed, seamDone;
+        final CampusRim.Totals before;
+        private final int[] first = { -1, -1, -1 }, counts = new int[3];
 
         private Report(CampusJoint joint, byte[] observed) {
             this.observed = observed;
+            before = joint.linked() ? new CampusRim.Totals(joint.approach, -1, CampusRim.Phase.ALL, true) : null;
             int paid = 0, shared = 0;
             for (int i = 0; i < observed.length; i++) {
                 Point p = joint.checks.get(i);
@@ -184,6 +212,8 @@ final class CampusJoint {
                     if (joint.common(p)) shared++;
                 } else if (c == Cell.AIR && joint.priced(p) && p.conflict != Issue.ANCHOR) {
                     gaps.set(i);
+                    int phase = JointBatch.phase(joint, p);
+                    if (counts[phase]++ == 0) first[phase] = i;
                     quantities[p.target.ordinal()]++;
                 } else faults.set(i);
             }
@@ -195,25 +225,66 @@ final class CampusJoint {
             return faults.isEmpty() ? quantities[c.ordinal()] : -1;
         }
 
+        int first(int phase) {
+            return faults.isEmpty() ? first[phase] : -1;
+        }
+
+        int count(int phase) {
+            return faults.isEmpty() ? counts[phase] : -1;
+        }
+
+        int combined(Cell c) {
+            return before == null || !faults.isEmpty() ? -1 : before.need[c.ordinal()] + need(c);
+        }
+
+        int remaining() {
+            return before == null || !faults.isEmpty() ? -1 : before.missing + gaps.cardinality();
+        }
+
         BitSet actions() {
             return faults.isEmpty() ? gaps : faults;
         }
 
         boolean same(Report other) {
-            return other != null && !actions().isEmpty() && Arrays.equals(observed, other.observed);
+            return other != null && !actions().isEmpty()
+                && Arrays.equals(observed, other.observed)
+                && (before == null ? other.before == null
+                    : other.before != null && before.bill.same(other.before.bill));
         }
 
         void write(PacketBuffer out) {
             out.writeBytes(observed);
+            if (before != null) before.bill.write(out);
         }
     }
 
     Report read(PacketBuffer in) {
-        if (in.readableBytes() != checks.size()) return null;
+        if (in.readableBytes() < checks.size()) return null;
         byte[] observations = new byte[checks.size()];
         in.readBytes(observations);
         for (byte code : observations)
             if (code < 0 || code >= TYPES.length || CampusLayout.protectedCell(TYPES[code])) return null;
+        if (linked()) approach.bill = approach.read(in);
+        if (in.isReadable()) return null;
+        return checked(observations);
+    }
+
+    private Report checked(byte[] observations) {
+        if (linked()) {
+            if (approach.bill == null || approach.bill.state != CampusPassage.State.CLEAR) return null;
+            // The first twenty triples are in street order. Require the same
+            // surface and both clear heights across the two granted pages.
+            int at = 0;
+            for (int i = 0; i < approach.paving.walk; i++) {
+                Pad pad = approach.pads.get(i);
+                if (!pad.shared) continue;
+                if (!checks.get(at).pos.equals(pad.pos) || !approach.bill.observed(i, TYPES[observations[at]])
+                    || TYPES[observations[at + 1]] != Cell.AIR
+                    || TYPES[observations[at + 2]] != Cell.AIR) return null;
+                at += 3;
+            }
+            if (at != 3 * LANDING) return null;
+        }
         return new Report(this, observations);
     }
 
@@ -230,7 +301,7 @@ final class CampusJoint {
             if (CampusLayout.protectedCell(c)) return null;
             observations[i] = (byte) c.ordinal();
         }
-        return new Report(this, observations);
+        return checked(observations);
     }
 
     /** A local diagnostic marker never turns into a placement instruction. */
@@ -247,6 +318,15 @@ final class CampusJoint {
             diagnostic = !approved.faults.isEmpty();
             remaining = (BitSet) approved.actions()
                 .clone();
+        }
+
+        int pages() {
+            return joint.linked() ? 3 + joint.approach.rim.group.pages() : 1;
+        }
+
+        boolean refreshPage(Function<Pos, Cell> read, int page) {
+            if (page == 0) return refresh(read);
+            return joint.linked() && approved.before.bill.fixedPage(joint.approach, page - 1, read);
         }
 
         boolean refresh(Function<Pos, Cell> read) {

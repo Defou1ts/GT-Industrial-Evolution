@@ -436,6 +436,10 @@ final class SurveySmoke {
         shellPacket.writeBytes(two, 1, two.writerIndex() - 1);
         CampusPassageSync.Request shells = CampusPassageSync.decode(CampusPassageSync.HALLS, shellPacket);
         require(shells != null && shells.mask == 5, "selected halls");
+        shellPacket.setByte(4, CampusJourney.NORTH | 8);
+        shellPacket.readerIndex(0);
+        CampusPassageSync.Request gallery = CampusPassageSync.decode(CampusPassageSync.LINK, shellPacket);
+        require(gallery != null && gallery.mask == 5 && gallery.joint && gallery.paving, "linked halls");
         shellPacket.release();
         two.release();
         require(fork != null && linked != null && linked.joint && linked.partner == 5, "paired walks");
@@ -480,6 +484,8 @@ final class SurveySmoke {
         require(rim.spanBill == null && rim.pavingScan == null, "wall visitor");
         CampusPassageSync.verify(visitor, doors, plan, sites, shells, null);
         require(shells.spanBill == null && shells.pavingScan == null, "group visitor");
+        CampusPassageSync.verify(visitor, doors, plan, sites, gallery, null);
+        require(gallery.jointReport == null && gallery.pavingScan == null, "gallery visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, pin, joint);
@@ -532,6 +538,11 @@ final class SurveySmoke {
         for (int step = 0; step < 28; step++)
             if (CampusPassageSync.verify(player, doors, plan, sites, shells, null) != null) break;
         require(shells.spanBill != null && shells.spanBill.state == CampusPassage.State.GAP, "group unwatched");
+        for (int step = 0; step < 28; step++)
+            if (CampusPassageSync.verify(player, doors, plan, sites, gallery, null) != null) break;
+        require(
+            gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
+            "linked halls unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -570,6 +581,8 @@ final class SurveySmoke {
         require(rim.spanBill == null && rim.pavingScan == null, "wall permission");
         CampusPassageSync.verify(player, doors, plan, sites, shells, null);
         require(shells.spanBill == null && shells.pavingScan == null, "group permission");
+        CampusPassageSync.verify(player, doors, plan, sites, gallery, null);
+        require(gallery.jointReport == null && gallery.pavingScan == null, "gallery permission");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint permission");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
@@ -639,6 +652,8 @@ final class SurveySmoke {
         require(rim.spanBill == null && rim.pavingScan == null, "wall revision");
         CampusPassageSync.verify(player, doors, plan, sites, shells, null);
         require(shells.spanBill == null && shells.pavingScan == null, "group revision");
+        CampusPassageSync.verify(player, doors, plan, sites, gallery, null);
+        require(gallery.jointReport == null && gallery.pavingScan == null, "gallery revision");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint revision");
         CampusPassageSync.verify(player, interior, plan, sites, pin, joint);

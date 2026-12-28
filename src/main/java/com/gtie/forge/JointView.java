@@ -22,6 +22,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class JointView {
 
+    private static final String[] STAGES = { "joint", "flight", "upper" };
     private static final Issue[] FILTERS = { Issue.SUPPORT, Issue.ANCHOR, Issue.STEP };
     private CampusModelView host;
     private CampusJoint joint;
@@ -29,7 +30,9 @@ final class JointView {
     private JointBatch batch;
     private int cursor = -1;
     private String refused;
-    private boolean eye;
+    private static final Cell[] PARTS = { Cell.PAVING, Cell.BRICK, Cell.QUARTZ, Cell.CYAN, Cell.GLASS, Cell.GLOW,
+        Cell.STEPS_NORTH };
+    private boolean eye, summary;
     private int heading;
     private JointScene scene;
     private GalleryRenderer renderer;
@@ -55,6 +58,18 @@ final class JointView {
 
     boolean open() {
         return joint != null;
+    }
+
+    boolean linked() {
+        return open() && joint.linked();
+    }
+
+    private boolean separate() {
+        return open() && !linked();
+    }
+
+    private boolean detail() {
+        return open() && !summary;
     }
 
     void close() {
@@ -96,6 +111,7 @@ final class JointView {
         if (!idle()) return false;
         CampusPassageSync sync = host.passage();
         if (!(pin == null ? sync.requestJoint(next, -1, null) : sync.resumeJoint(next, pin))) return false;
+        summary = next.linked();
         resumed = pin;
         batch = null;
         if (joint == null) heading = next.span.side == 0 ? CampusWalk.EAST : CampusWalk.WEST;
@@ -120,7 +136,7 @@ final class JointView {
     }
 
     private boolean canGroup() {
-        return open() && joint.report != null && joint.report.faults.isEmpty() && !joint.report.gaps.isEmpty();
+        return detail() && joint.report != null && joint.report.faults.isEmpty() && !joint.report.gaps.isEmpty();
     }
 
     static String batchName(JointBatch batch) {
@@ -135,6 +151,16 @@ final class JointView {
         batch = next;
         cursor = batch.gaps.get(at) ? at : batch.gaps.nextSetBit(0);
         refused = null;
+        return true;
+    }
+
+    private boolean jump(int phase) {
+        int at = joint.report.first(phase);
+        JointBatch next = JointBatch.select(joint, at, Axis.PHASE, null);
+        if (next == null) return false;
+        batch = next;
+        cursor = at;
+        summary = eye = false;
         return true;
     }
 
@@ -216,7 +242,33 @@ final class JointView {
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back,
         java.util.function.Predicate<CampusJoint> continueWalk) {
         this.host = host;
-        host.viewButton(panel, 206, 94, 96, () -> label(pinLabel()), this::canSave, this::save, this::open);
+        host.viewButton(panel, 206, 94, 96, () -> label(pinLabel()), this::canSave, this::save, this::separate);
+        host.viewButton(
+            panel,
+            206,
+            94,
+            96,
+            () -> summary ? label("details") + " >" : label("total"),
+            () -> idle() && joint.report != null,
+            () -> {
+                summary = !summary;
+                return true;
+            },
+            this::linked,
+            () -> summary);
+        host.viewButton(panel, 206, 174, 96, () -> label("back"), this::idle, back, this::linked);
+        for (int n = 0; n < STAGES.length; n++) {
+            int phase = n;
+            host.viewButton(
+                panel,
+                n == 0 ? 6 : n == 1 ? 104 : 206,
+                154,
+                n == 1 ? 98 : 96,
+                () -> label(STAGES[phase]) + "  " + joint.report.count(phase) + " >",
+                () -> idle() && joint.report.first(phase) >= 0,
+                () -> jump(phase),
+                () -> linked() && summary && joint.report != null && joint.report.faults.isEmpty());
+        }
         host.viewButton(panel, 87, 2, 49, () -> model("outside"), this::idle, back, this::open);
         host.viewButton(
             panel,
@@ -226,7 +278,7 @@ final class JointView {
             () -> I18n.format("gtie.plan." + joint.span.finish.key) + " >",
             this::idle,
             () -> change(joint.span.side, joint.span.finish.next()),
-            this::open);
+            this::separate);
         host.viewButton(
             panel,
             206,
@@ -234,7 +286,7 @@ final class JointView {
             96,
             () -> model("spanRefresh"),
             this::idle,
-            () -> show(joint.span, joint.whole, joint.through, joint.partner),
+            () -> linked() ? resume(joint, null) : show(joint.span, joint.whole, joint.through, joint.partner),
             this::open);
         host.viewButton(
             panel,
@@ -244,7 +296,7 @@ final class JointView {
             () -> joint.span.side == 0 ? "F6 >" : "D6 >",
             this::idle,
             () -> change(1 - joint.span.side, joint.span.finish),
-            this::open);
+            this::separate);
         host.viewButton(
             panel,
             206,
@@ -257,7 +309,7 @@ final class JointView {
             this::idle,
             () -> joint.through && !joint.whole ? continueWalk.test(joint)
                 : show(joint.span, joint.through || !joint.whole),
-            this::open);
+            this::separate);
         host.viewButton(
             panel,
             206,
@@ -268,13 +320,13 @@ final class JointView {
                 && host.passage()
                     .canLocate(joint),
             this::project,
-            this::open,
+            this::detail,
             () -> true);
         host.viewButton(panel, 72, 174, 64, () -> model(eye ? "slice" : "eyeView"), () -> focus() >= 0, () -> {
             if (focus() < 0) return false;
             eye = !eye;
             return true;
-        }, this::open);
+        }, this::detail);
         for (int d : new int[] { -1, 1 }) host.viewButton(
             panel,
             d < 0 ? 6 : 138,
@@ -283,7 +335,7 @@ final class JointView {
             () -> label(d < 0 ? "prev" : "next"),
             () -> find(d, null) >= 0 && actions().cardinality() > 1,
             () -> move(d, null),
-            this::open);
+            this::detail);
         host.viewButton(panel, 6, 193, 34, () -> label("all"), () -> idle() && batch != null, () -> {
             batch = null;
             return true;
@@ -319,7 +371,7 @@ final class JointView {
                         .toLowerCase(java.util.Locale.ROOT)),
                 () -> find(1, type) >= 0,
                 () -> move(1, type),
-                () -> open() && (type == Issue.STEP || !canGroup()));
+                () -> detail() && (type == Issue.STEP || !canGroup()));
         }
     }
 
@@ -332,6 +384,7 @@ final class JointView {
     }
 
     boolean pick(double x, double y) {
+        if (summary) return false;
         int i = focus();
         if (eye) {
             if (i < 0 || x < 0 || x >= 196 || y < 15 || y >= 97) return false;
@@ -410,17 +463,55 @@ final class JointView {
         Scada.alignRight(Integer.toString(value), 293, y, Scada.ACTION);
     }
 
+    private void summary(Report r, int i) {
+        CampusRim.Totals before = r.before;
+        boolean blocked = !r.faults.isEmpty();
+        amount(label("before"), before.missing, 16);
+        if (blocked) {
+            amount(label("faults"), r.faults.cardinality(), 29);
+            Scada.text(model("feedCost") + "   —", 204, 45, Scada.WARN);
+        } else {
+            amount(label("link"), r.gaps.cardinality(), 28);
+            GuiDraw.drawRect(204, 39, 88, 1, Scada.RULE);
+            amount(model("feedCost"), r.remaining(), 43);
+            amount(model("spanKept"), before.total - before.missing + r.installed, 55);
+        }
+        GuiDraw.drawRect(2, 15, 192, 81, Scada.CANVAS);
+        if (blocked) {
+            Point p = joint.checks.get(i);
+            Scada.text(Scada.fit(label("hold"), 182), 6, 20, Scada.WARN);
+            Scada.text(Scada.fit(problem(p), 182), 6, 39, Scada.BLOCKED);
+            Scada.text(Scada.fit("X " + p.pos.x + "   Y " + p.pos.y + "   Z " + p.pos.z, 182), 6, 54, Scada.TEXT);
+            Scada.text(Scada.fit(target(p), 182), 6, 70, Scada.INCOMING);
+        } else {
+            int y = 18;
+            if (r.remaining() == 0) Scada.text(Scada.fit(model("spanDone"), 180), 6, y, Scada.GOOD);
+            for (Cell part : PARTS) {
+                boolean step = part == Cell.STEPS_NORTH;
+                int needed = r.combined(part) + (step ? r.combined(Cell.STEPS_SOUTH) : 0);
+                if (needed == 0) continue;
+                String name = step ? label("steps") : I18n.format("gtie.plan." + WorkshopBay.key(part));
+                Scada.text(Scada.fit(name, 145), 6, y, Scada.INCOMING);
+                Scada.alignRight(Integer.toString(needed), 189, y, Scada.TEXT);
+                y += 11;
+            }
+        }
+        Scada.text(Scada.fit(label("landing"), 188), 4, 99, Scada.INCOMING);
+        Scada.text(Scada.fit(label("excludes"), 188), 4, 110, Scada.WARN);
+        Scada.text(Scada.fit(label("scopeAll"), 188), 4, 122, Scada.MUTED);
+    }
+
     void draw() {
         CampusSpan span = joint.span;
         int i = focus();
-        if (eye && i >= 0) preview(i, joint.report);
+        if (!summary && eye && i >= 0) preview(i, joint.report);
         String side = span.side == 0 ? "D6" : "F6";
         Scada
             .text(
-                Scada
-                    .fit(
-                        side + "  "
-                            + (joint.partner < 0
+                Scada.fit(
+                    side + "  "
+                        + (linked() ? model("wallShort") + " " + SpanView.halls(joint.approach)
+                            : joint.partner < 0
                                 ? label(
                                     joint.through ? joint.whole ? "through" : "first" : joint.whole ? "full" : "local")
                                 : model(CampusFork.connected(joint.partner) ? "linkShort" : "hall") + " "
@@ -430,26 +521,34 @@ final class JointView {
                                     + (joint.approach.pair.third == null ? "" : "+" + joint.approach.pair.thirdNumber())
                                     + (joint.separateStreet ? joint.whole ? "  2/2" : "  2/3"
                                         : joint.whole ? "" : "  1/2"))
-                            + "   "
-                            + joint.flight.bottom.y
-                            + " > "
-                            + joint.flight.top.y,
-                        188),
+                        + "   "
+                        + joint.flight.bottom.y
+                        + " > "
+                        + joint.flight.top.y,
+                    188),
                 4,
                 4,
                 Scada.TEXT);
-        Scada.text(
-            Scada.fit(
-                batch != null && joint.report != null
-                    ? batch.axis == Axis.PHASE ? batchName(batch) : label("batch") + " " + batchName(batch)
-                    : model(span.journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry"),
-                90),
-            204,
-            4,
-            Scada.TEXT);
+        Scada
+            .text(
+                Scada
+                    .fit(
+                        summary ? label("total")
+                            : batch != null && joint.report != null
+                                ? batch.axis == Axis.PHASE ? batchName(batch) : label("batch") + " " + batchName(batch)
+                                : model(
+                                    span.journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry"),
+                        90),
+                204,
+                4,
+                Scada.TEXT);
         Report r = joint.report;
         if (!idle() || r == null) {
             Scada.text(Scada.fit(model(idle() ? "roomRetry" : "checkWait"), 188), 4, 45, Scada.WARN);
+            return;
+        }
+        if (summary) {
+            summary(r, i);
             return;
         }
         boolean faults = !r.faults.isEmpty();
@@ -482,16 +581,21 @@ final class JointView {
             Scada.text(Scada.fit("X " + p.pos.x + "   Y " + p.pos.y + "   Z " + p.pos.z, 188), 4, 106, Scada.TEXT);
             Scada.text(Scada.fit(target(p), 188), 4, 115, Scada.INCOMING);
         } else Scada.text(model("spanDone"), 4, 48, Scada.GOOD);
-        Scada.text(
-            Scada.fit(
-                refused != null ? message()
-                    : batch != null ? label("subset")
-                        : resumed != null && cursor < 0 && i >= 0 && i != resumed.index(joint) ? label("advanced")
-                            : joint.separateStreet ? model("pairLanding")
-                                : label(joint.through ? joint.whole ? "routeScope" : "firstScope" : "scope"),
-                188),
-            4,
-            124,
-            refused == null ? Scada.MUTED : Scada.WARN);
+        Scada
+            .text(
+                Scada
+                    .fit(
+                        refused != null ? message()
+                            : batch != null ? label("subset")
+                                : resumed != null && cursor < 0 && i >= 0 && i != resumed.index(joint)
+                                    ? label("advanced")
+                                    : linked() ? label("scope")
+                                        : joint.separateStreet ? model("pairLanding")
+                                            : label(
+                                                joint.through ? joint.whole ? "routeScope" : "firstScope" : "scope"),
+                        188),
+                4,
+                124,
+                refused == null ? Scada.MUTED : Scada.WARN);
     }
 }

@@ -204,6 +204,26 @@ final class CampusSpan {
             return state == State.CLEAR && floors[i] == Cell.AIR.ordinal();
         }
 
+        boolean observed(int i, Cell c) {
+            return state == State.CLEAR && floors[i] == c.ordinal();
+        }
+
+        // While guiding the stair, freeze every companion except the landing.
+        // Its tiles and clearance belong to the flight and may advance there.
+        boolean fixedPage(CampusSpan span, int page, Function<Pos, Cell> read) {
+            CampusRim.Group group = span.rim.group;
+            if (page < 0 || page >= 2 + group.pages()) return false;
+            int begin = page == 0 ? 0 : page == 1 ? raw : group.pageStart(page - 2);
+            int end = page == 0 ? raw : page == 1 ? group.start : group.pageEnd(page - 2);
+            for (int i = begin; i < end; i++) {
+                Pad pad = span.pads.get(i);
+                if (pad.shared) continue;
+                if (!observed(i, read.apply(pad.pos))) return false;
+                if (page == 0 && (read.apply(pad.at(1)) != Cell.AIR || read.apply(pad.at(2)) != Cell.AIR)) return false;
+            }
+            return true;
+        }
+
         boolean same(Bill other) {
             return state == State.CLEAR && other != null
                 && other.state == State.CLEAR
