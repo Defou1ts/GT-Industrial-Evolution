@@ -117,8 +117,13 @@ final class JourneyView {
 
     void attach(CampusModelView host, ModularPanel panel) {
         this.host = host;
-        span.attach(host, panel, i -> {
-            if (!go(i)) return false;
+        span.attach(host, panel, (walk, tile) -> {
+            CampusJourney route = walk.journeyAt(tile);
+            if (journey != route || selected != walk.side) {
+                journey = route;
+                if (!choose(walk.side)) return false;
+            }
+            if (!go(walk.pads.get(tile).step)) return false;
             eye = true;
             return true;
         });

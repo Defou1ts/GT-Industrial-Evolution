@@ -1,12 +1,14 @@
 package com.gtie.forge;
 
-import java.util.function.IntPredicate;
+import java.util.function.BiPredicate;
 
 import net.minecraft.client.resources.I18n;
 
 import com.cleanroommc.modularui.drawable.GuiDraw;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusFork.Branch;
+import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusPassage.State;
 import com.gtie.forge.CampusSpan.Bill;
 import com.gtie.forge.CampusSpan.Pad;
@@ -19,10 +21,15 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class SpanView {
 
+    private static final Branch[] ROWS = { Branch.FIRST, Branch.COMMON, Branch.SECOND };
     private final Cell[] materials = { Cell.PAVING, Cell.CYAN, Cell.GLOW };
     private final JointView joint = new JointView();
     private CampusModelView host;
     private CampusSpan span;
+    private Part candidate;
+    private String refusal;
+    private int returnPartner = -1;
+    private boolean third;
     private int scope, cursor, left, top, scale, west, north;
 
     private static String label(String key) {
@@ -62,6 +69,11 @@ final class SpanView {
 
     private boolean select(CampusSpan next) {
         span = next;
+        returnPartner = -1;
+        third = false;
+        refusal = null;
+        candidate = null;
+        if (span.lower) findDoor(partner());
         scope = cursor = -1;
         int east = Integer.MIN_VALUE, south = Integer.MIN_VALUE;
         west = north = Integer.MAX_VALUE;
@@ -76,6 +88,72 @@ final class SpanView {
         left = (196 - w * scale) / 2;
         top = 55 - h * scale / 2;
         return true;
+    }
+
+    private int partner() {
+        return span.pair == null ? -1 : CampusFork.key(span.pair.other.street.approach.room);
+    }
+
+    private void findDoor(int after) {
+        candidate = null;
+        for (int i = after + 1; i < CampusFork.DOORS; i++) {
+            Part door = CampusFork.door(span.journey, i);
+            if (door != null) {
+                candidate = door;
+                break;
+            }
+        }
+    }
+
+    private boolean quote(CampusSpan next) {
+        if (next == null) {
+            refusal = label("pairBlocked");
+            return false;
+        }
+        return idle() && host.passage()
+            .requestSpan(next, -1, -1, null) && select(next);
+    }
+
+    private boolean combine() {
+        if (candidate == null) return quote(CampusSpan.design(span.journey, span.side, span.finish, true));
+        int key = CampusFork.key(candidate);
+        CampusSpan next = CampusFork.design(span.journey, span.side, span.finish, key);
+        if (next == null) {
+            findDoor(key);
+            if (candidate == null && span.pair == null) findDoor(-1);
+        }
+        return quote(next);
+    }
+
+    static String branchName(Branch branch, int first, int second) {
+        if (branch == Branch.BEFORE) return label("pairBefore");
+        if (branch == Branch.ALL) return label("pairAll");
+        if (branch == Branch.COMMON) return label("pairCommon");
+        return label("pairOnly") + " " + (branch == Branch.FIRST ? first : second);
+    }
+
+    private int first() {
+        return span.journey.street.approach.room.number;
+    }
+
+    private int second() {
+        return span.pair.other.street.approach.room.number;
+    }
+
+    private boolean cycleBranch() {
+        Branch[] all = Branch.values();
+        span.branch = all[(span.branch.ordinal() + 1) % all.length];
+        refusal = null;
+        return select(-1);
+    }
+
+    private boolean nextSector() {
+        int at = span.sectors.indexOf(scope);
+        for (int n = 0; n < span.sectors.size(); n++) {
+            int sector = span.sectors.get((++at) % span.sectors.size());
+            for (int i = 0; i < span.pads.size(); i++) if (span.includes(i, sector)) return select(sector);
+        }
+        return false;
     }
 
     private boolean idle() {
@@ -103,43 +181,82 @@ final class SpanView {
     private boolean project() {
         CampusSpan selected = span;
         int sector = scope, start = focus();
+        Branch branch = span.branch;
         return clear() && host.passage()
             .requestSpan(
                 selected,
                 sector,
                 start,
-                () -> span == selected && scope == sector && focus() == start && host.open() && host.passage() != null);
+                () -> span == selected && span.branch == branch
+                    && scope == sector
+                    && focus() == start
+                    && host.open()
+                    && host.passage() != null);
     }
 
-    void attach(CampusModelView host, ModularPanel panel, IntPredicate jump) {
+    void attach(CampusModelView host, ModularPanel panel, BiPredicate<CampusSpan, Integer> jump) {
         this.host = host;
         joint.attach(host, panel, () -> {
+            CampusSpan paired = joint.pairedApproach();
+            if (paired != null) {
+                if (!quote(paired)) return false;
+                joint.close();
+                return true;
+            }
             if (!idle() || !host.passage()
                 .requestSpan(span, -1, -1, null)) return false;
             joint.close();
             cursor = -1;
             return true;
-        }, source -> {
+        }, route -> {
+            CampusSpan source = route.span;
             CampusSpan tail = CampusSpan.design(source.journey, source.side, source.finish, false, true);
             if (tail == null || !idle()
                 || !host.passage()
                     .requestSpan(tail, -1, -1, null))
                 return false;
             joint.close();
-            return select(tail);
+            select(tail);
+            returnPartner = route.partner;
+            third = route.separateStreet;
+            return true;
         });
+        host.viewButton(
+            panel,
+            6,
+            154,
+            96,
+            () -> candidate != null
+                ? (span.pair == null ? "+ " + label("hall") + " " + candidate.number + " >"
+                    : label("hall") + " " + second() + " > " + candidate.number)
+                : span.pair == null ? label("pairPin") : "- " + label("hall") + " " + second(),
+            () -> idle() && (candidate != null || span.pair != null),
+            this::combine,
+            () -> controls() && span.lower);
+        host.viewButton(
+            panel,
+            104,
+            154,
+            98,
+            () -> branchName(span.branch, first(), second()) + " >",
+            this::clear,
+            this::cycleBranch,
+            () -> controls() && span.pair != null);
         host.viewButton(panel, 87, 2, 49, () -> label("outside"), () -> true, this::close, this::controls);
         host.viewButton(
             panel,
             206,
             94,
             96,
-            () -> JointView.label(span.lower ? "upper" : "lower") + " >",
+            () -> span.pair != null ? (span.side == 0 ? "F6 >" : "D6 >")
+                : JointView.label(span.lower ? "upper" : "lower") + " >",
             this::idle,
             () -> {
-                CampusSpan next = CampusSpan.design(span.journey, span.side, span.finish, !span.lower);
-                return next != null && host.passage()
-                    .requestSpan(next, -1, -1, null) && select(next);
+                if (span.pair != null)
+                    return quote(CampusFork.design(span.journey, 1 - span.side, span.finish, partner()));
+                if (returnPartner >= 0)
+                    return quote(CampusFork.design(span.journey, span.side, span.finish, returnPartner));
+                return quote(CampusSpan.design(span.journey, span.side, span.finish, !span.lower));
             },
             this::controls);
         host.viewButton(
@@ -151,6 +268,8 @@ final class SpanView {
             this::idle,
             () -> {
                 if (!idle()) return false;
+                if (span.pair != null)
+                    return quote(CampusFork.design(span.journey, span.side, span.finish.next(), partner()));
                 CampusSpan changed = CampusSpan
                     .design(span.journey, span.side, span.finish.next(), span.lower, span.tail);
                 if (changed == null || !host.passage()
@@ -163,6 +282,7 @@ final class SpanView {
         host.viewButton(panel, 206, 134, 96, () -> label("spanRefresh"), this::idle, () -> {
             if (!idle() || !host.passage()
                 .requestSpan(span, -1, -1, null)) return false;
+            refusal = null;
             cursor = -1;
             return true;
         }, this::controls);
@@ -175,10 +295,7 @@ final class SpanView {
             () -> clear() && scope >= 0,
             () -> select(-1),
             this::controls);
-        host.viewButton(panel, 206, 174, 96, () -> label("nextSector"), this::clear, () -> {
-            int at = span.sectors.indexOf(scope);
-            return select(span.sectors.get((at + 1) % span.sectors.size()));
-        }, this::controls);
+        host.viewButton(panel, 206, 174, 96, () -> label("nextSector"), this::clear, this::nextSector, this::controls);
         host.viewButton(
             panel,
             206,
@@ -208,14 +325,17 @@ final class SpanView {
             104,
             193,
             98,
-            () -> JointView.label(span.tail ? "first" : span.lower ? "through" : "joint") + " >",
+            () -> span.pair != null ? label("pairRoute") + " >"
+                : JointView.label(span.tail ? "first" : span.lower ? "through" : "joint") + " >",
             this::idle,
-            () -> span.lower || span.tail
-                ? joint.show(CampusSpan.design(span.journey, span.side, span.finish), span.lower, true)
-                : joint.show(span, false),
+            () -> span.lower || span.tail ? joint.show(
+                CampusSpan.design(span.journey, span.side, span.finish),
+                span.lower,
+                true,
+                span.tail ? returnPartner : partner()) : joint.show(span, false),
             this::controls);
         host.viewButton(panel, 6, 193, 96, () -> label("eyeView"), () -> idle() && focus() >= 0, () -> {
-            if (!jump.test(span.pads.get(focus()).step)) return false;
+            if (!jump.test(span, focus())) return false;
             return close();
         }, this::controls);
     }
@@ -228,16 +348,41 @@ final class SpanView {
         return top + (pos.z - north) * scale;
     }
 
+    private boolean breakdown() {
+        return span.pair != null && left >= 70;
+    }
+
+    private void summary(int[] remaining) {
+        GuiDraw.drawRect(3, 20, 63, 68, Scada.CANVAS);
+        Scada.text(Scada.fit(label("feedCost"), 59), 6, 22, Scada.MUTED);
+        for (int i = 0; i < ROWS.length; i++) {
+            Branch group = ROWS[i];
+            int y = 34 + i * 17;
+            int rgb = span.branch == group ? Scada.ACTION : Scada.TEXT;
+            String key = group == Branch.COMMON ? label("pairLink")
+                : label("hall") + " " + (group == Branch.FIRST ? first() : second());
+            GuiDraw.drawRect(4, y, 61, 16, span.branch == group ? Scada.RULE : Scada.SURFACE);
+            Scada.text(Scada.fit(key, 37), 6, y + 4, rgb);
+            Scada.alignRight(Integer.toString(remaining[group.ordinal()]), 63, y + 4, rgb);
+        }
+    }
+
     boolean pick(double x, double y) {
         if (joint.open()) return joint.pick(x, y);
         if (!clear() || y < 14 || y > 95) return false;
+        if (breakdown() && x >= 4 && x < 65 && y >= 34 && y < 85) {
+            Branch clicked = ROWS[(int) (y - 34) / 17];
+            span.branch = span.branch == clicked ? Branch.ALL : clicked;
+            refusal = null;
+            return select(-1);
+        }
         int hit = -1;
         double best = 25;
         for (int i = 0; i < span.pads.size(); i++) {
             Pos p = span.pads.get(i).pos;
             double dx = x - x(p) - scale * .5, dz = y - z(p) - scale * .5;
             double dist = dx * dx + dz * dz;
-            if (dist < best && !span.pads.get(i).previous) {
+            if (dist < best && span.includes(i, -1)) {
                 hit = i;
                 best = dist;
             }
@@ -276,8 +421,8 @@ final class SpanView {
         CampusJourney journey = span.journey;
         String to = label(journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry");
         String side = span.side == 0 ? "D6" : "F6";
-        String title = (span.tail ? "2/2 " : "")
-            + (span.lower ? label("street") + " " + journey.street.approach.room.number + " > " + side
+        String title = (span.tail ? third ? "3/3 " : "2/2 " : "")
+            + (span.lower ? label("street") + " " + first() + (span.pair == null ? "" : " + " + second()) + " > " + side
                 : side + " > " + to)
             + "   Y "
             + span.pads.get(0).pos.y;
@@ -297,20 +442,28 @@ final class SpanView {
                 for (int k = 0; k < 4; k++) {
                     int u = k % 2 == 0 ? x + 2 : x + w - 15;
                     int v = k < 2 ? z + 1 : z + h - 11;
-                    if (!free(u, v, sector)) continue;
+                    if (breakdown() && u < 66 || !free(u, v, sector)) continue;
                     Scada.text(CampusPlan.label(sector), u, v, Scada.MUTED);
                     break;
                 }
             }
         }
-        int total = 0, missing = 0, shared = 0, kept = 0;
+        int total = 0, missing = 0, shared = 0, kept = 0, common = 0, extra = 0;
         materials[0] = span.finish.cell;
         boolean mixed = false;
         int[] amounts = new int[materials.length];
+        int[] remaining = breakdown() ? new int[Branch.values().length] : null;
         boolean clear = ready && bill != null && bill.state == State.CLEAR;
         for (int i = 0; i < span.pads.size(); i++) {
             Pad pad = span.pads.get(i);
-            boolean in = pad.in(scope);
+            boolean in = span.includes(i, scope);
+            if (clear && span.pair != null && pad.in(scope)) {
+                Branch group = span.pair.branch(i);
+                if (remaining != null && bill.missing(i) && (span.branch != Branch.BEFORE || !pad.shared))
+                    remaining[group.ordinal()]++;
+                if (group == Branch.COMMON) common++;
+                if (group == Branch.SECOND && bill.missing(i)) extra++;
+            }
             if (in) {
                 total++;
                 if (clear && span.lower && pad.shared) {
@@ -327,6 +480,7 @@ final class SpanView {
             GuiDraw.drawRect(x(pad.pos), z(pad.pos), scale, scale, rgb);
         }
         if (clear) {
+            if (remaining != null) summary(remaining);
             line(label("spanKept"), total - missing, 16, Scada.GOOD);
             line(label("feedCost"), missing, 27, Scada.TEXT);
             GuiDraw.drawRect(204, 38, 88, 1, Scada.RULE);
@@ -341,7 +495,7 @@ final class SpanView {
                     : bill.state == State.GAP ? "roomLocked"
                         : bill.state == State.BLOCKED ? bill.height == 0 ? "floorGap" : "airBlocked"
                             : missing == 0 ? "spanDone" : "pickDeck";
-        Scada.text(Scada.fit(label(detail), 188), 4, 101, clear || !idle() ? Scada.TEXT : Scada.WARN);
+        Scada.text(Scada.fit(label(detail), 188), 4, 97, clear || !idle() ? Scada.TEXT : Scada.WARN);
         int i = focus();
         if (i >= 0 && ready && bill != null) {
             Pad pad = span.pads.get(i);
@@ -350,11 +504,24 @@ final class SpanView {
             GuiDraw.drawRect(px - 3, pz - 3, 7, 7, clear ? Scada.TEXT : Scada.BLOCKED);
             GuiDraw.drawRect(px - 1, pz - 1, 3, 3, Scada.CANVAS);
             String point = CampusPlan.label(pad.sector) + "   X " + p.x + "  Y " + p.y + "  Z " + p.z;
-            Scada.text(Scada.fit(point, 188), 4, 111, clear ? Scada.TEXT : Scada.BLOCKED);
-            if (clear) Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(pad.target)), 4, 121, color(pad.target));
+            Scada.text(Scada.fit(point, 188), 4, 106, clear ? Scada.TEXT : Scada.BLOCKED);
+            if (clear) Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(pad.target)), 4, 115, color(pad.target));
         }
         if (shared > 0)
-            Scada.text(Scada.fit(JointView.label("credited") + " " + kept + "/" + shared, 188), 4, 143, Scada.INCOMING);
+            Scada.alignRight(JointView.label("joint") + " " + kept + "/" + shared, 192, 115, Scada.INCOMING);
+        if (refusal != null) {
+            Scada.text(Scada.fit(refusal, 188), 4, 124, Scada.WARN);
+            return;
+        }
+        if (span.pair != null && clear && joint.message() == null && !mixed) {
+            if (span.branch == Branch.BEFORE) {
+                Scada.text(Scada.fit(label("pairStop"), 188), 4, 124, Scada.INCOMING);
+                return;
+            }
+            String delta = label("pairShared") + " " + common + "    " + label("hall") + " " + second() + " +" + extra;
+            Scada.text(Scada.fit(delta, 188), 4, 124, Scada.INCOMING);
+            return;
+        }
         Scada.text(
             Scada.fit(
                 joint.message() != null ? joint.message()
@@ -363,7 +530,7 @@ final class SpanView {
                             : span.lower ? JointView.label("lowerOnly") : label("spanOnly"),
                 188),
             4,
-            132,
+            124,
             mixed || joint.message() != null ? Scada.WARN : Scada.MUTED);
     }
 }

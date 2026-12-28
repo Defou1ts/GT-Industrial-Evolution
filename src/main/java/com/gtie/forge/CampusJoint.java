@@ -31,18 +31,23 @@ final class CampusJoint {
     final CampusFlight flight;
     final List<Point> checks;
     final int seam;
-    final boolean through;
+    final boolean through, separateStreet;
+    final CampusSpan approach;
+    final int partner;
     private final Set<Pos> shared;
     volatile Report report;
 
     private CampusJoint(CampusSpan span, boolean whole, CampusFlight flight, List<Point> checks, Set<Pos> shared,
-        boolean through) {
+        CampusSpan approach, boolean separateStreet) {
         this.span = span;
         this.whole = whole;
         this.flight = flight;
         this.checks = checks;
         this.shared = shared;
-        this.through = through;
+        this.approach = approach;
+        this.separateStreet = separateStreet;
+        through = approach != null;
+        partner = through && approach.pair != null ? CampusFork.key(approach.pair.other.street.approach.room) : -1;
         seam = shared.size();
     }
 
@@ -51,7 +56,11 @@ final class CampusJoint {
     }
 
     static CampusJoint design(CampusSpan span, boolean whole, boolean through) {
-        if (span == null || span.lower || span.tail) return null;
+        return design(span, whole, through, -1);
+    }
+
+    static CampusJoint design(CampusSpan span, boolean whole, boolean through, int partner) {
+        if (span == null || span.lower || span.tail || partner < -1 || !through && partner >= 0) return null;
         CampusLayout layout = span.journey.street.layout;
         CampusPlan plan = layout.plan;
         CampusFlight flight = CampusFlight.template(plan, new CampusFlight.Choice(span.side == 1, span.finish));
@@ -87,12 +96,27 @@ final class CampusJoint {
             if (unique.size() >= CampusJourney.LIMIT) return null;
         }
         if (shared.size() != 4) return null;
+        CampusSpan street = null;
+        boolean separate = false;
         if (through) {
-            CampusSpan street = CampusSpan.design(span.journey, span.side, span.finish, true);
+            street = partner < 0 ? CampusSpan.design(span.journey, span.side, span.finish, true)
+                : CampusFork.design(span.journey, span.side, span.finish, partner);
             if (street == null) return null;
+            // Prefer one page, then a split at the first upper sector. If the two streets
+            // alone would overflow that first page, give them their own bill up to the landing.
+            if (partner >= 0 && unique.size() + 3 * (street.pads.size() - 20) >= CampusJourney.LIMIT) {
+                if (whole) {
+                    int first = unique.size() + 3 * (street.pads.size() - 20);
+                    for (Pad pad : span.pads) if (pad.sector != span.pads.get(0).sector) first -= 3;
+                    if (first < CampusJourney.LIMIT) return null;
+                }
+                separate = true;
+                street.branch = CampusFork.Branch.BEFORE;
+            }
             // Keep the door first. Shared landing tiles retain the stricter flight and ring rules.
             Map<Pos, Point> route = new LinkedHashMap<>();
             for (Pad pad : street.pads) {
+                if (separate && !pad.shared) continue;
                 Point existing = unique.get(pad.pos);
                 if (pad.shared) {
                     if (existing == null || existing.target != pad.target
@@ -111,7 +135,7 @@ final class CampusJoint {
             if (shared.size() != 24) return null;
             unique = route;
         }
-        return new CampusJoint(span, whole, flight, new ArrayList<>(unique.values()), shared, through);
+        return new CampusJoint(span, whole, flight, new ArrayList<>(unique.values()), shared, street, separate);
     }
 
     private static boolean add(Map<Pos, Point> unique, Point p) {

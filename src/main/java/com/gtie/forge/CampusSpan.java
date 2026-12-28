@@ -13,6 +13,7 @@ import java.util.function.ToIntFunction;
 import net.minecraft.network.PacketBuffer;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusFork.Branch;
 import com.gtie.forge.CampusJourney.Path;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusPassage.State;
@@ -32,6 +33,19 @@ final class CampusSpan {
     final Finish finish;
     final CampusJourney journey;
     volatile Bill bill;
+    CampusFork pair;
+    Branch branch = Branch.ALL;
+
+    boolean includes(int index, int scope) {
+        Pad pad = pads.get(index);
+        if (!pad.in(scope)) return false;
+        if (branch == Branch.ALL) return true;
+        return pair != null && (branch == Branch.BEFORE ? !pad.shared : pair.branch(index) == branch);
+    }
+
+    CampusJourney journeyAt(int index) {
+        return pair != null && index >= pair.firstEnd ? pair.other : journey;
+    }
 
     static final class Pad {
 
@@ -128,7 +142,7 @@ final class CampusSpan {
         return span.sectors.isEmpty() ? null : span;
     }
 
-    private CampusSpan(CampusJourney journey, int side, Finish finish, boolean lower, boolean tail) {
+    CampusSpan(CampusJourney journey, int side, Finish finish, boolean lower, boolean tail) {
         this.lower = lower;
         this.tail = tail;
         this.finish = finish;
@@ -186,7 +200,7 @@ final class CampusSpan {
         return RESCAN;
     }
 
-    // One granted tick, at most 340 * 3 cells plus the optional live machine anchor.
+    // One granted tick, at most 341 * 3 cells plus the optional live machine anchor.
     Bill inspect(ToIntFunction<Pos> sample) {
         CampusService rise = journey.paths[side].rise;
         Machine gt = CampusAscent.anchor(rise);
@@ -223,8 +237,7 @@ final class CampusSpan {
         if (checked == null || checked.state != State.CLEAR) return -1;
         for (int n = 1; n <= pads.size(); n++) {
             int i = (after + n) % pads.size();
-            if (pads.get(i)
-                .in(scope) && checked.missing(i)) return i;
+            if (includes(i, scope) && checked.missing(i)) return i;
         }
         return -1;
     }
@@ -239,7 +252,9 @@ final class CampusSpan {
         final List<Pad> pads;
         final boolean lower, tail;
         private final Bill checked;
-        final int scope;
+        final Branch branch;
+        final int first, second;
+        private final BitSet selected = new BitSet();
         final BitSet gaps = new BitSet();
         final int start;
         final BitSet edges = new BitSet();
@@ -250,13 +265,18 @@ final class CampusSpan {
             tail = span.tail;
             pads = span.pads;
             checked = span.bill;
-            this.scope = scope;
+            branch = span.branch;
+            first = span.journey.street.approach.room.number;
+            second = span.pair == null ? -1 : span.pair.other.street.approach.room.number;
             this.start = start;
             HashMap<Pos, Integer> index = new HashMap<>();
             for (int i = 0; i < pads.size(); i++) {
                 Pad pad = pads.get(i);
                 index.put(pad.pos, i);
-                if (pad.in(scope) && checked.missing(i)) gaps.set(i);
+                if (span.includes(i, scope)) {
+                    selected.set(i);
+                    if (checked.missing(i)) gaps.set(i);
+                }
             }
             neighbors = new int[4 * pads.size()];
             for (int i = 0; i < pads.size(); i++) {
@@ -273,8 +293,7 @@ final class CampusSpan {
         int contact(int i) {
             for (int n = 4 * i; n < 4 * i + 4; n++) {
                 int j = neighbors[n];
-                if (j >= 0 && (!checked.missing(j) || pads.get(j)
-                    .in(scope) && !gaps.get(j))) return j;
+                if (j >= 0 && (!checked.missing(j) || selected.get(j) && !gaps.get(j))) return j;
             }
             return -1;
         }
@@ -284,7 +303,7 @@ final class CampusSpan {
                 Pad pad = pads.get(i);
                 Cell floor = read.apply(pad.pos);
                 if (read.apply(pad.at(1)) != Cell.AIR || read.apply(pad.at(2)) != Cell.AIR) return false;
-                if (checked.missing(i) && pad.in(scope)) {
+                if (checked.missing(i) && selected.get(i)) {
                     if (floor == pad.target) gaps.clear(i);
                     else if (floor != Cell.AIR || !gaps.get(i)) return false;
                 } else if (floor.ordinal() != checked.floors[i]) return false;

@@ -14,7 +14,7 @@ final class CampusJointPin {
 
     static final String KEY = "lastJointV1";
     static final int WORDS = 11;
-    final int revision, bay, slot, level, door, side, x, y, z;
+    final int revision, bay, slot, level, door, side, x, y, z, partner;
     final Finish finish;
     final boolean whole, through;
 
@@ -26,30 +26,35 @@ final class CampusJointPin {
         door = a[4];
         side = a[5];
         finish = Finish.byCode(a[6]);
-        whole = a[7] == 1 || a[7] == 2;
+        // 0/1 retain the old upper-only addresses. Even scopes from 2 are complete routes.
+        partner = a[7] < 4 ? -1 : (a[7] - 4) / 2;
+        whole = a[7] == 1 || a[7] >= 2 && (a[7] & 1) == 0;
         through = a[7] >= 2;
         x = a[8];
         y = a[9];
         z = a[10];
     }
 
-    // Existing saves use 0 for the stair joint and 1 for the entire upper walk.
-    private static int scope(boolean through, boolean whole) {
-        return through ? whole ? 2 : 3 : whole ? 1 : 0;
+    // Scopes 2/3 name one door. Each additional door key has a full and a first-part address.
+    private static int scope(boolean through, boolean whole, int partner) {
+        if (!through) return whole ? 1 : 0;
+        return 4 + 2 * partner + (whole ? 0 : 1);
     }
 
     private int[] encode() {
-        return new int[] { revision, bay, slot, level, door, side, finish.code, scope(through, whole), x, y, z };
+        return new int[] { revision, bay, slot, level, door, side, finish.code, scope(through, whole, partner), x, y,
+            z };
     }
 
     static CampusJointPin decode(CampusPlan plan, int[] a) {
-        if (plan == null || a == null || a.length != WORDS || a[7] < 0 || a[7] > 3) return null;
+        if (plan == null || a == null || a.length != WORDS || a[7] < 0 || a[7] >= 4 + 2 * CampusFork.DOORS) return null;
         CampusJointPin p = new CampusJointPin(a);
         if (p.revision <= 0 || p.revision != plan.revision
             || p.bay < 30
             || p.bay > 31
             || p.slot < 0
             || p.slot >= CampusRooms.CAPACITY
+            || p.partner == (p.bay - 30) * CampusRooms.CAPACITY + p.slot
             || p.level <= 0
             || p.level >= plan.floors.size()
             || p.door < CampusJourney.NORTH
@@ -83,11 +88,12 @@ final class CampusJointPin {
         return decode(
             plan,
             new int[] { plan.revision, room.bay.id, room.slot, journey.level, journey.destination, joint.span.side,
-                joint.span.finish.code, scope(joint.through, joint.whole), at.x, at.y, at.z });
+                joint.span.finish.code, scope(joint.through, joint.whole, joint.partner), at.x, at.y, at.z });
     }
 
     int index(CampusJoint joint) {
         if (joint == null || joint.whole != whole
+            || joint.partner != partner
             || joint.through != through
             || joint.span.side != side
             || joint.span.finish != finish) return -1;

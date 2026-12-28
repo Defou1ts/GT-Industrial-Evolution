@@ -41,6 +41,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         RESUME_THROUGH = 35, TAIL = 36, SHOW_TAIL = 37;
     private static final int[] STREET_ACTIONS = { SPAN, SHOW_SPAN, JOINT, SHOW_JOINT, PIN_JOINT, RESUME_JOINT, SPAN,
         SHOW_SPAN };
+    static final int PAIR = 38, SHOW_PAIR = 39;
+    static final int PAIR_ROUTE = 40, SHOW_PAIR_ROUTE = 41, PIN_PAIR_ROUTE = 42, RESUME_PAIR_ROUTE = 43;
     private static final int WHOLE = 8;
     private volatile CampusJoint checkingJoint;
     private CampusJoint checkedJoint;
@@ -90,6 +92,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int zone = -1, sector = -1;
         int room = -1, part;
         int upper, destination = -1;
+        int partner = -1;
+        CampusFork.Branch branch = CampusFork.Branch.ALL;
         boolean footing, span, joint, whole, resume, street, tail;
         int point = -1;
         CampusJoint.Report jointReport;
@@ -155,6 +159,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.finish == finish
                 && previous.tail == tail
                 && previous.street == street
+                && previous.partner == partner
                 && previous.span == span
                 && previous.joint == joint
                 && previous.whole == whole
@@ -205,6 +210,27 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
+        if (id >= PAIR_ROUTE && id <= RESUME_PAIR_ROUTE) {
+            if (in.readableBytes() != (id >= PIN_PAIR_ROUTE ? 29 : 27)) return null;
+            int partner = in.readUnsignedByte();
+            if (partner >= CampusFork.DOORS) return null;
+            Request r = decode(THROUGH + (id - PAIR_ROUTE), in);
+            if (r == null || partner == (r.bay - 30) * CampusRooms.CAPACITY + r.slot) return null;
+            r.partner = partner;
+            return r;
+        }
+        if (id == PAIR || id == SHOW_PAIR) {
+            boolean show = id == SHOW_PAIR;
+            if (in.readableBytes() != (show ? 29 : 27)) return null;
+            int partner = in.readUnsignedByte();
+            int branch = show ? in.readUnsignedByte() : 0;
+            if (partner >= CampusFork.DOORS || branch >= CampusFork.Branch.values().length) return null;
+            Request r = decode(show ? SHOW_STREET : STREET, in);
+            if (r == null || partner == (r.bay - 30) * CampusRooms.CAPACITY + r.slot) return null;
+            r.partner = partner;
+            r.branch = CampusFork.Branch.values()[branch];
+            return r;
+        }
         if (id >= STREET && id <= SHOW_TAIL) {
             Request r = decode(STREET_ACTIONS[id - STREET], in);
             if (r == null) return null;
@@ -403,12 +429,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             CampusJourney journey = CampusJourney
                 .select(CampusPassage.street(plan, display.page, sites, r.bay, r.slot), r.upper, r.destination);
             if (r.span) {
-                CampusSpan span = CampusSpan.design(journey, r.flags, r.finish, r.street && !r.joint, r.tail);
+                CampusSpan span = r.partner >= 0 && !r.joint ? CampusFork.design(journey, r.flags, r.finish, r.partner)
+                    : CampusSpan.design(journey, r.flags, r.finish, r.street && !r.joint, r.tail);
                 if (span == null) return CampusPassage.RESCAN;
                 if (r.prior > 0 && (!r.matches(previous) || previous.reservations == null
                     || !previous.reservations.current(player.getEntityData()))) return CampusPassage.RESCAN;
                 if (r.joint) {
-                    CampusJoint joint = CampusJoint.design(span, r.whole, r.street);
+                    CampusJoint joint = CampusJoint.design(span, r.whole, r.street, r.partner);
                     if (joint == null) return CampusPassage.RESCAN;
                     if (r.resume) {
                         CampusJointPin saved = CampusJointPin.read(plan, player.getEntityData());
@@ -423,6 +450,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                     }
                     r.jointReport = joint.report;
                 } else {
+                    span.branch = r.branch;
                     span.bill = span.inspect(pos -> sample(player, pos));
                     if (r.prior == 0 || span.approved(previous.spanBill, r.sector)) r.spanBill = span.bill;
                 }
@@ -778,8 +806,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             return false;
         if (guide && (!canGuide(span, scope) || start < 0
             || start >= span.pads.size()
-            || !span.pads.get(start)
-                .in(scope)
+            || !span.includes(start, scope)
             || !span.bill.missing(start))) return false;
         int prior = guide ? serial : 0;
         if (!guide) span.bill = null;
@@ -844,10 +871,20 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int point = action == PIN_JOINT || action == RESUME_JOINT ? startPad : -1;
         if (measuring != null && measuring.tail) action = showSpan ? SHOW_TAIL : TAIL;
         if (measuring != null && measuring.lower) action = showSpan ? SHOW_STREET : STREET;
-        if (checkingJoint != null && checkingJoint.through)
+        int partner = checkingJoint != null ? checkingJoint.partner
+            : measuring != null && measuring.pair != null ? CampusFork.key(measuring.pair.other.street.approach.room)
+                : -1;
+        int group = measuring == null ? 0 : measuring.branch.ordinal();
+        if (checkingJoint != null && checkingJoint.through) {
             action = prior > 0 ? currentView == null ? PIN_THROUGH : SHOW_THROUGH
                 : startPad >= 0 ? RESUME_THROUGH : THROUGH;
+            if (partner >= 0) action += PAIR_ROUTE - THROUGH;
+        } else if (partner >= 0) action = showSpan ? SHOW_PAIR : PAIR;
         syncToServer(action, out -> {
+            if (partner >= 0) {
+                out.writeByte(partner);
+                if (showSpan) out.writeByte(group);
+            }
             if (point >= 0) out.writeShort(point);
             if (showSpan) out.writeByte(sector);
             if (destination >= 0) out.writeByte(destination);

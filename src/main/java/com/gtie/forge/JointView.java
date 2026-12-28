@@ -74,13 +74,17 @@ final class JointView {
     }
 
     boolean show(CampusSpan span, boolean whole) {
-        return show(span, whole, false);
+        return show(span, whole, false, -1);
     }
 
-    boolean show(CampusSpan span, boolean whole, boolean through) {
+    CampusSpan pairedApproach() {
+        return joint.partner >= 0 ? joint.approach : null;
+    }
+
+    boolean show(CampusSpan span, boolean whole, boolean through, int partner) {
         if (!idle()) return false;
-        CampusJoint next = CampusJoint.design(span, whole, through);
-        if (next == null && whole && through) next = CampusJoint.design(span, false, true);
+        CampusJoint next = CampusJoint.design(span, whole, through, partner);
+        if (next == null && whole && through) next = CampusJoint.design(span, false, true, partner);
         if (next == null) {
             refused = span != null && whole && CampusJoint.design(span, false) != null ? "limit" : "unavailable";
             return false;
@@ -104,7 +108,7 @@ final class JointView {
     }
 
     private boolean change(int side, Finish finish) {
-        return show(CampusSpan.design(joint.span.journey, side, finish), joint.whole, joint.through);
+        return show(CampusSpan.design(joint.span.journey, side, finish), joint.whole, joint.through, joint.partner);
     }
 
     String message() {
@@ -210,7 +214,7 @@ final class JointView {
     }
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back,
-        java.util.function.Predicate<CampusSpan> continueWalk) {
+        java.util.function.Predicate<CampusJoint> continueWalk) {
         this.host = host;
         host.viewButton(panel, 206, 94, 96, () -> label(pinLabel()), this::canSave, this::save, this::open);
         host.viewButton(panel, 87, 2, 49, () -> model("outside"), this::idle, back, this::open);
@@ -230,7 +234,7 @@ final class JointView {
             96,
             () -> model("spanRefresh"),
             this::idle,
-            () -> show(joint.span, joint.whole, joint.through),
+            () -> show(joint.span, joint.whole, joint.through, joint.partner),
             this::open);
         host.viewButton(
             panel,
@@ -248,7 +252,7 @@ final class JointView {
             96,
             () -> label(joint.through ? joint.whole ? "full" : "second" : joint.whole ? "local" : "full") + " >",
             this::idle,
-            () -> joint.through && !joint.whole ? continueWalk.test(joint.span)
+            () -> joint.through && !joint.whole ? continueWalk.test(joint)
                 : show(joint.span, joint.through || !joint.whole),
             this::open);
         host.viewButton(
@@ -408,18 +412,28 @@ final class JointView {
         int i = focus();
         if (eye && i >= 0) preview(i, joint.report);
         String side = span.side == 0 ? "D6" : "F6";
-        Scada.text(
-            Scada.fit(
-                side + "  "
-                    + label(joint.through ? joint.whole ? "through" : "first" : joint.whole ? "full" : "local")
-                    + "   "
-                    + joint.flight.bottom.y
-                    + " > "
-                    + joint.flight.top.y,
-                188),
-            4,
-            4,
-            Scada.TEXT);
+        Scada
+            .text(
+                Scada
+                    .fit(
+                        side + "  "
+                            + (joint.partner < 0
+                                ? label(
+                                    joint.through ? joint.whole ? "through" : "first" : joint.whole ? "full" : "local")
+                                : model("hall") + " "
+                                    + span.journey.street.approach.room.number
+                                    + "+"
+                                    + joint.approach.pair.other.street.approach.room.number
+                                    + (joint.separateStreet ? joint.whole ? "  2/2" : "  2/3"
+                                        : joint.whole ? "" : "  1/2"))
+                            + "   "
+                            + joint.flight.bottom.y
+                            + " > "
+                            + joint.flight.top.y,
+                        188),
+                4,
+                4,
+                Scada.TEXT);
         Scada.text(
             Scada.fit(
                 batch != null && joint.report != null
@@ -469,7 +483,8 @@ final class JointView {
                 refused != null ? message()
                     : batch != null ? label("subset")
                         : resumed != null && cursor < 0 && i >= 0 && i != resumed.index(joint) ? label("advanced")
-                            : label(joint.through ? joint.whole ? "routeScope" : "firstScope" : "scope"),
+                            : joint.separateStreet ? model("pairLanding")
+                                : label(joint.through ? joint.whole ? "routeScope" : "firstScope" : "scope"),
                 188),
             4,
             124,

@@ -127,7 +127,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         if (street == null) return false;
         CampusJourney journey = CampusJourney.select(street, pin.level, pin.door);
         CampusJoint joint = CampusJoint
-            .design(CampusSpan.design(journey, pin.side, pin.finish), pin.whole, pin.through);
+            .design(CampusSpan.design(journey, pin.side, pin.finish), pin.whole, pin.through, pin.partner);
         if (joint != null && gallery.resume(joint, pin)) return true;
         close();
         return false;
