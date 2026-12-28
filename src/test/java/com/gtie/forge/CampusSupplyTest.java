@@ -284,7 +284,14 @@ public final class CampusSupplyTest {
                 continue;
             }
             assertNotNull(guide);
-            assertEquals(run.sheet().missing[sector], guide.missing);
+            CampusRunSheet sheet = run.sheet();
+            CampusRunSheet.Tally local = sheet.sectors[sector];
+            assertEquals(59, sheet.total.needed[0]);
+            assertEquals(3, sheet.total.installed[0]);
+            assertEquals(24, sheet.total.needed[Phase.SUPPLY.ordinal()]);
+            assertEquals(sector == start ? 2 : 1, local.installed[Phase.SUPPLY.ordinal()]);
+            for (Phase phase : Phase.values()) assertEquals(local.needed[phase.ordinal()], guide.missing(phase));
+            assertEquals(local.needed[0], guide.missing);
             total += guide.missing;
             for (int i = 0; i < guide.path.size(); i++) {
                 Pos pos = guide.path.get(i);

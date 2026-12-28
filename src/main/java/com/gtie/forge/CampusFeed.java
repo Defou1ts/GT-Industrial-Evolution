@@ -14,6 +14,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.CampusProjection.Phase;
 import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.Survey.Cell;
 
@@ -265,7 +266,7 @@ final class CampusFeed {
         for (int i = 0; i < 2; i++) {
             if (pair[i].state == State.RESCAN) return;
             if (pair[i].state != State.CLEAR) continue;
-            detail[i] = CampusRunSheet.read(in, pair[i], service.layout.plan, (i == 0 ? west : east).cells);
+            detail[i] = CampusRunSheet.read(in, pair[i], service.layout.plan, i == 0 ? west : east);
             if (detail[i] == null) return;
         }
         if (in.isReadable()) return;
@@ -290,7 +291,7 @@ final class CampusFeed {
 
     int sectorNeed() {
         CampusRunSheet sheet = sheet();
-        return sheet == null ? -1 : sheet.missing[sector()];
+        return sheet == null ? -1 : sheet.sectors[sector()].needed[Phase.ALL.ordinal()];
     }
 
     boolean nextSector() {
@@ -434,6 +435,16 @@ final class CampusFeed {
             }
             cells.add(new Pos(plan.dimension, plan.west + m.x, service.floor, plan.north + m.z));
             collision = shaft == null ? -1 : overlap();
+        }
+
+        // The lower elbow belongs to the riser. The shelf ends at the last horizontal block.
+        // The hatch ends just before the local branch. The bill and the ghost share these cuts.
+        Phase phase(int i) {
+            if (i < riserStart) return Phase.SUPPLY;
+            if (i >= branchStart) return Phase.BRANCH;
+            Pos p = cells.get(i), top = cells.get(riserStart);
+            if (p.x == top.x && p.z == top.z) return Phase.RISER;
+            return p.y == shaft.shelf ? Phase.SHELF : Phase.HATCH;
         }
 
         private int overlap() {

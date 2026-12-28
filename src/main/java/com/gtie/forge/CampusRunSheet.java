@@ -1,25 +1,37 @@
 package com.gtie.forge;
 
 import java.util.Arrays;
-import java.util.List;
 
 import net.minecraft.network.PacketBuffer;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusFeed.Bill;
 import com.gtie.forge.CampusFeed.State;
+import com.gtie.forge.CampusProjection.Phase;
 
 /** Per-sector totals for one checked shaft alternative. Never combines alternatives or charges the empty reserve. */
 final class CampusRunSheet {
 
     final Bill bill;
-    final int[] missing = new int[CampusPlan.COUNT];
+    final Tally[] sectors = new Tally[CampusPlan.COUNT];
+    final Tally total = new Tally();
     private final int[] first = new int[CampusPlan.COUNT];
-    private final byte[] gaps;
 
-    private CampusRunSheet(Bill bill, byte[] gaps) {
+    // Only allocate rows for sectors crossed by the checked branch.
+    static final class Tally {
+
+        final int[] needed = new int[Phase.values().length];
+        final int[] installed = new int[needed.length];
+
+        void add(Phase phase, boolean gap) {
+            int[] count = gap ? needed : installed;
+            count[Phase.ALL.ordinal()]++;
+            count[phase.ordinal()]++;
+        }
+    }
+
+    private CampusRunSheet(Bill bill) {
         this.bill = bill;
-        this.gaps = gaps;
         Arrays.fill(first, -1);
     }
 
@@ -34,27 +46,25 @@ final class CampusRunSheet {
         }
     }
 
-    static CampusRunSheet read(PacketBuffer in, Bill bill, CampusPlan plan, List<Pos> path) {
-        int size = path.size(), n = (size + 7) / 8;
+    static CampusRunSheet read(PacketBuffer in, Bill bill, CampusPlan plan, CampusFeed.Branch branch) {
+        int size = branch.cells.size(), n = (size + 7) / 8;
         if (bill.state != State.CLEAR || size == 0 || size > 255 || in.readableBytes() < n) return null;
-        byte[] gaps = new byte[n];
-        in.readBytes(gaps);
-        CampusRunSheet sheet = new CampusRunSheet(bill, gaps);
-        int total = 0;
-        for (int i = 0; i < n * 8; i++) {
-            if (!sheet.gap(i)) continue;
-            if (i >= size) return null;
-            Pos p = path.get(i);
+        CampusRunSheet sheet = new CampusRunSheet(bill);
+        int bits = 0;
+        for (int i = 0; i < size; i++) {
+            if (i % 8 == 0) bits = in.readUnsignedByte();
+            boolean gap = (bits & 1) != 0;
+            bits >>>= 1;
+            Pos p = branch.cells.get(i);
             int sector = plan.sector(p.x, p.z);
             if (sector < 0) return null;
-            if (sheet.missing[sector]++ == 0) sheet.first[sector] = i;
-            total++;
+            if (sheet.sectors[sector] == null) sheet.sectors[sector] = new Tally();
+            if (gap && sheet.first[sector] < 0) sheet.first[sector] = i;
+            Phase phase = branch.phase(i);
+            sheet.sectors[sector].add(phase, gap);
+            sheet.total.add(phase, gap);
         }
-        return total + bill.installed == size ? sheet : null;
-    }
-
-    boolean gap(int i) {
-        return (gaps[i / 8] & (1 << (i % 8))) != 0;
+        return bits == 0 && sheet.total.installed[Phase.ALL.ordinal()] == bill.installed ? sheet : null;
     }
 
     // Order sectors by their first gap. A route may revisit a sector at another height.

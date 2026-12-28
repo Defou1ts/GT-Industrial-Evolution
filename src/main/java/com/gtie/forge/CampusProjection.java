@@ -101,18 +101,11 @@ final class CampusProjection {
         this.pieces = pieces;
         sections = new Phase[path.size()];
         int count = 0;
-        Pos top = path.get(branch.riserStart);
-        // The bottom elbow belongs to the riser, the last horizontal block to the shelf.
-        // The hatch ends one block before the first cell of the local branch.
         for (int i = 0; i < sections.length; i++) {
             Pos p = path.get(i);
             // Only the visible gaps change. The full mask array and reserve still invalidate stale guides.
             if (sector >= 0 && plan.sector(p.x, p.z) != sector) continue;
-            Phase phase;
-            if (i < branch.riserStart) phase = Phase.SUPPLY;
-            else if (i >= branch.branchStart) phase = Phase.BRANCH;
-            else if (p.x == top.x && p.z == top.z) phase = Phase.RISER;
-            else phase = p.y == feed.shaft.shelf ? Phase.SHELF : Phase.HATCH;
+            Phase phase = branch.phase(i);
             sections[i] = phase;
             if (pieces[i] == 0) {
                 needed[phase.ordinal()]++;

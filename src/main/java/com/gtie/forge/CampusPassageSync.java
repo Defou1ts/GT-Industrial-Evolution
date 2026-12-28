@@ -11,6 +11,7 @@ import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusPassage.Result;
 import com.gtie.forge.CampusPassage.State;
+import com.gtie.forge.CampusProjection.Phase;
 import com.gtie.forge.CampusService.Route;
 import com.gtie.forge.CampusWalk.Entry;
 
@@ -39,6 +40,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private volatile CampusFeed priced;
     private int projecting = -1, sector = -1;
     private boolean resuming;
+    private Phase startPhase;
     private BooleanSupplier currentView;
 
     CampusPassageSync(SurveyUI.Display display, CampusSync campus, PlatformSync platform) {
@@ -323,8 +325,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     boolean project(CampusFeed feed, boolean local, BooleanSupplier view) {
+        return project(feed, local, Phase.ALL, view);
+    }
+
+    boolean project(CampusFeed feed, boolean local, Phase phase, BooleanSupplier view) {
         if (!canProject(feed) || !isValid() || !feed.valid() || local && feed.sectorNeed() <= 0) return false;
         sector = local ? feed.sector() : -1;
+        if (phase != Phase.ALL && (!local || feed.sheet().sectors[sector].needed[phase.ordinal()] == 0)) return false;
+        startPhase = phase;
         projecting = feed.focusEast ? 1 : 0;
         currentView = view;
         submit(feed, serial);
@@ -411,17 +419,19 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 BooleanSupplier visible = currentView;
                 int selectedSector = sector;
                 CampusProjection guide = CampusProjection.read(feed, choice == 1, in, selectedSector);
-                if (guide != null) ArchitectOverlay.showShaft(
-                    display,
-                    this,
-                    guide,
-                    feed.step(),
-                    () -> serial == expected && visible.getAsBoolean()
-                        && feed.focusEast == (choice == 1)
-                        && (selectedSector < 0 || feed.sector() == selectedSector)
-                        && !feed.spareLane()
-                        && campus.ready()
-                        && campus.plan() == feed.service.layout.plan);
+                if (guide != null && (startPhase == Phase.ALL || guide.missing(startPhase) > 0))
+                    ArchitectOverlay.showShaft(
+                        display,
+                        this,
+                        guide,
+                        feed.step(),
+                        startPhase,
+                        () -> serial == expected && visible.getAsBoolean()
+                            && feed.focusEast == (choice == 1)
+                            && (selectedSector < 0 || feed.sector() == selectedSector)
+                            && !feed.spareLane()
+                            && campus.ready()
+                            && campus.plan() == feed.service.layout.plan);
                 feed.bills = new CampusFeed.Bill[] { CampusFeed.RESCAN, CampusFeed.RESCAN };
                 currentView = null;
                 projecting = -1;

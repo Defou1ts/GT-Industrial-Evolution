@@ -564,6 +564,8 @@ public final class ControllerRegistrationTest {
             "gtie.model.feedCost",
             "gtie.model.checkBoth",
             "gtie.model.sourceMV",
+            "gtie.model.runBill",
+            "gtie.model.runMaps",
             "gtie.model.turnRun",
             "gtie.campus.resume",
             "gtie.campus.scanEnds",

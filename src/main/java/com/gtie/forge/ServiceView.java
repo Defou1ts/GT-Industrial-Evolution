@@ -16,6 +16,8 @@ import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusPassage.Result;
 import com.gtie.forge.CampusPassage.State;
+import com.gtie.forge.CampusProjection.Phase;
+import com.gtie.forge.CampusRunSheet.Tally;
 import com.gtie.forge.CampusService.Machine;
 import com.gtie.forge.CampusService.Route;
 import com.gtie.forge.CampusStair.Step;
@@ -35,6 +37,7 @@ final class ServiceView {
     private CampusModelView host;
     private CampusFeed feed;
     private boolean follow, comparing;
+    private CampusRunSheet ledger;
     private List<Patch> patches;
     private int patch;
     private ServiceScene scene;
@@ -81,6 +84,7 @@ final class ServiceView {
     }
 
     private void overhead() {
+        ledger = null;
         patches = null;
         feed = null;
         scene = null;
@@ -494,17 +498,17 @@ final class ServiceView {
                 () -> canLink(east),
                 () -> link(east),
                 local);
-            host.viewButton(panel, east ? 178 : 152, 174, 24, () -> east ? "B >" : "A >", () -> true, () -> {
+            host.viewButton(panel, east ? 184 : 164, 174, 18, () -> east ? "B" : "A", () -> true, () -> {
                 feed.focus(east, true);
                 return true;
             }, trunk);
         }
-        host.viewButton(panel, 6, 174, 22, () -> "<", () -> feed.step() > 0, () -> feed.advance(-1), trunk);
+        host.viewButton(panel, 6, 174, 18, () -> "<", () -> feed.step() > 0, () -> feed.advance(-1), trunk);
         host.viewButton(
             panel,
-            30,
+            26,
             174,
-            22,
+            18,
             () -> ">",
             () -> feed.step() + 1 < feed.lane()
                 .size(),
@@ -512,24 +516,64 @@ final class ServiceView {
             trunk);
         host.viewButton(
             panel,
-            54,
+            46,
             174,
-            44,
+            32,
             () -> label("turnRun"),
             () -> feed.step() + 1 < feed.lane()
                 .size(),
             () -> feed.junction(),
             trunk);
-        host.viewButton(panel, 100, 174, 50, () -> {
+        host.viewButton(panel, 80, 174, 46, () -> {
             int need = feed.sectorNeed();
-            return CampusPlan.label(feed.sector()) + (need < 0 ? " ?" : " +" + need + " >");
-        },
-            () -> feed.sheet() != null && feed.sheet()
-                .next(feed.sector()) >= 0
-                && feed.sheet()
-                    .next(feed.sector()) != feed.step(),
-            () -> feed.nextSector(),
+            return CampusPlan.label(feed.sector()) + (need < 0 ? " ?" : " +" + need + ">");
+        }, this::hasNextSector, () -> feed.nextSector(), trunk);
+        host.viewButton(
+            panel,
+            128,
+            174,
+            34,
+            () -> label(showingLedger() ? "runMaps" : "runBill"),
+            () -> feed.sheet() != null,
+            () -> {
+                ledger = showingLedger() ? null : feed.sheet();
+                return true;
+            },
             trunk);
+        for (Phase phase : Phase.values()) {
+            if (phase == Phase.ALL) continue;
+            host.viewButton(
+                panel,
+                6,
+                49 + (phase.ordinal() - 1) * 19,
+                86,
+                () -> I18n.format(phase.key),
+                () -> ledger.sectors[feed.sector()].needed[phase.ordinal()] > 0 && host.passage() != null
+                    && host.passage()
+                        .canProject(feed),
+                () -> {
+                    CampusFeed selected = feed;
+                    CampusRunSheet quoted = ledger;
+                    return host.passage()
+                        .project(
+                            selected,
+                            true,
+                            phase,
+                            () -> feed == selected && comparing && open() && ledger == quoted);
+                },
+                this::showingLedger);
+        }
+    }
+
+    private boolean hasNextSector() {
+        CampusRunSheet sheet = feed.sheet();
+        if (sheet == null) return false;
+        int next = sheet.next(feed.sector());
+        return next >= 0 && next != feed.step();
+    }
+
+    private boolean showingLedger() {
+        return ledger != null && open() && comparing && feed != null && ledger == feed.sheet();
     }
 
     private boolean canLink(boolean east) {
@@ -814,10 +858,48 @@ final class ServiceView {
         Scada.text(number, left + 92 - Scada.width(number), y, color);
     }
 
+    private void drawLedger() {
+        String sector = CampusPlan.label(feed.sector());
+        String branch = feed.focusEast ? "B" : "A";
+        Tally local = ledger.sectors[feed.sector()];
+        GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
+        Scada.text(sector + "   " + feed.material.symbol + "   Y " + service.floor, 2, 3, Scada.TEXT);
+        Scada.alignRight(
+            (feed.shaft.east ? "F6 " : "D6 ") + branch + "   " + label("mvRepairs") + " " + ledger.bill.repairs,
+            194,
+            3,
+            Scada.WARN);
+        Scada.text(I18n.format("gtie.cable.show") + "   " + sector, 2, 18, Scada.ACTION);
+        Scada.alignRight(label("mvInstalled"), 132, 18, Scada.MUTED);
+        Scada.alignRight(label("mvMissing"), 168, 18, Scada.ACTION);
+        Scada.alignRight("Σ " + branch, 194, 18, Scada.INCOMING);
+        GuiDraw.drawRect(0, 126, 196, 1, Scada.RULE);
+        Scada.text(sector + "   " + label("runBill"), 2, 132, Scada.TEXT);
+        for (int i = 0; i < local.needed.length; i++) {
+            int y = i == 0 ? 132 : 34 + (i - 1) * 19;
+            Scada.alignRight(Integer.toString(local.installed[i]), 132, y, Scada.TEXT);
+            Scada.alignRight(
+                Integer.toString(local.needed[i]),
+                168,
+                y,
+                local.needed[i] > 0 ? Scada.ACTION : Scada.MUTED);
+            Scada.alignRight(Integer.toString(ledger.total.needed[i]), 194, y, Scada.INCOMING);
+        }
+        Scada.text(
+            I18n.format(
+                "gtie.cable.fullRun") + "   " + branch + "   " + label("mvMissing") + " " + ledger.total.needed[0],
+            2,
+            144,
+            Scada.INCOMING);
+    }
+
     private void drawFeed() {
         CampusFeed.Bill[] pair = feed.bills;
-        feedBranch(feed.west, 0, "D6", pair == null ? null : pair[0]);
-        feedBranch(feed.east, 100, "F6", pair == null ? null : pair[1]);
+        if (showingLedger()) drawLedger();
+        else {
+            feedBranch(feed.west, 0, "D6", pair == null ? null : pair[0]);
+            feedBranch(feed.east, 100, "F6", pair == null ? null : pair[1]);
+        }
         Material material = feed.material;
         String type = material == Material.MV ? "Cu 1×" : material.symbol;
         center(type + "  ·  Y " + (feed.shaft == null ? service.floor - 1 : feed.shaft.shelf), -2, Scada.TEXT);
@@ -834,10 +916,10 @@ final class ServiceView {
             center(label(status), 101, feed.exhausted() ? Scada.BLOCKED : Scada.WARN);
         }
         String risk = material == Material.ME ? "meNoGrid" : "mvNoSource";
-        center(label(material.pipe() ? "pipeFlow" : risk), 137, Scada.WARN);
+        center(label(material.pipe() ? "pipeFlow" : risk), 135, Scada.WARN);
         Integer diff = feed.difference();
         if (feed.supply != null) {
-            center(label("lossMV") + " " + feed.loss() + " EU", 148, feed.exhausted() ? Scada.BLOCKED : Scada.INCOMING);
+            center(label("lossMV") + " " + feed.loss() + " EU", 146, feed.exhausted() ? Scada.BLOCKED : Scada.INCOMING);
             if (pair == null) {
                 coordinate(
                     I18n.format("gtie.cable.source") + (feed.supply.up ? " ^" : " v"),

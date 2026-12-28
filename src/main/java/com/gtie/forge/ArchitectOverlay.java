@@ -118,7 +118,7 @@ public final class ArchitectOverlay {
     }
 
     static void showShaft(SurveyUI.Display display, CampusPassageSync channel, CampusProjection plan, int start,
-        BooleanSupplier current) {
+        Phase initial, BooleanSupplier current) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -127,7 +127,7 @@ public final class ArchitectOverlay {
                     .getContainer()
                 || !current.getAsBoolean()) return;
             INSTANCE.active = null;
-            INSTANCE.shaft = new ShaftGhost(mc.thePlayer, plan, start);
+            INSTANCE.shaft = new ShaftGhost(mc.thePlayer, plan, start, initial);
             mc.thePlayer.closeScreen();
         };
     }
@@ -141,11 +141,12 @@ public final class ArchitectOverlay {
         final int start;
         final Object receiver, source;
         int ticks, next = -1, joint = -1;
-        Phase phase = Phase.ALL;
+        Phase phase;
         boolean held;
         boolean stopped;
 
-        ShaftGhost(EntityPlayer player, CampusProjection plan, int start) {
+        ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial) {
+            phase = initial;
             this.player = player;
             this.world = player.worldObj;
             this.plan = plan;
