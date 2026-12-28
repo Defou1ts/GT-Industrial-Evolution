@@ -623,6 +623,7 @@ gtie.model.climb=Go up
 gtie.model.checkUp=Check ascent
 gtie.model.checkDown=Check descent
 gtie.model.tread=Tread
+gtie.model.sideExit=Bypass E6
 gtie.model.walkProfile=Path profile
 gtie.model.landing=Landing
 gtie.model.step=Step

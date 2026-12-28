@@ -30,6 +30,7 @@ final class CampusWalk {
     }
 
     final Entry entry;
+    final boolean bridge;
     final CampusLayout layout;
     final int level, y, clearance;
     final Part foundry, garden;
@@ -48,10 +49,26 @@ final class CampusWalk {
         Route(boolean around) {
             boolean right = terrace != around;
             int x = right ? 85 : 57, exit = terrace ? 85 : 57;
-            add(entry.x, 85, true);
-            // Leave a side core on its own landing. The north arc can then bypass a closed E6.
-            if (entry != Entry.E6) line(entry == Entry.F6 ? 85 : 57, 85);
-            line(x, 85);
+            if (bridge) {
+                // Continue at the exact last pad of the ascent. Only the opposite arc goes
+                // back to the southern deck. Reach it around both service openings.
+                boolean east = entry == Entry.F6;
+                int start = east ? 85 : 57;
+                add(start, 83, true);
+                if (x != start) {
+                    int a = CampusAscent.foot(east), b = CampusAscent.foot(!east);
+                    line(a, 83);
+                    line(a, 85);
+                    line(b, 85);
+                    line(b, 83);
+                    line(x, 83);
+                }
+            } else {
+                add(entry.x, 85, true);
+                // Leave a side core on its own landing. The north arc can then bypass a closed E6.
+                if (entry != Entry.E6) line(entry == Entry.F6 ? 85 : 57, 85);
+                line(x, 85);
+            }
             if (around) {
                 line(x, 57);
                 line(exit, 57);
@@ -118,6 +135,11 @@ final class CampusWalk {
     }
 
     CampusWalk(CampusLayout layout, int level, boolean terrace, boolean side, Entry entry) {
+        this(layout, level, terrace, side, entry, false);
+    }
+
+    CampusWalk(CampusLayout layout, int level, boolean terrace, boolean side, Entry entry, boolean bridge) {
+        this.bridge = bridge && entry != Entry.E6;
         this.entry = entry;
         this.layout = layout;
         this.level = level;
@@ -174,7 +196,7 @@ final class CampusWalk {
 
     CampusWalk switchDoor() {
         if (terrace || alternative == null) return this;
-        CampusWalk next = new CampusWalk(layout, level, false, !sideDoor(), entry);
+        CampusWalk next = new CampusWalk(layout, level, false, !sideDoor(), entry, bridge);
         next.select(route == direct ? next.direct : next.detour);
         // Only the final approach changes. Stay on the shared stem or compare the new threshold.
         next.go(arrived() ? next.route.end() : Math.min(index, route.junction));

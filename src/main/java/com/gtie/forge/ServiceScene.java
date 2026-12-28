@@ -69,7 +69,7 @@ final class ServiceScene {
             } else
                 heading = route.index == 0 ? direction(-service.approach.dx, -service.approach.dz) : CampusWalk.NORTH;
             if (route.arrived() && route.index == route.path.size() - 1) {
-                boxes.addAll(new GalleryScene(new CampusWalk(service.layout, service.level, false)).boxes);
+                boxes.addAll(new GalleryScene(route.gallery()).boxes);
             } else {
                 stairway();
                 avenue();

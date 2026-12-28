@@ -14,7 +14,7 @@ import com.gtie.forge.CampusService.Route;
 import com.gtie.forge.CampusStair.Step;
 import com.gtie.forge.CampusWalk.Entry;
 
-/** Street to E6. Walk the two outer skirts of the service opening, never across the open hatch. */
+/** Street to the upper gallery. Walk the two outer skirts of the service opening, never across the open hatch. */
 final class CampusAscent {
 
     private CampusAscent() {}
@@ -62,6 +62,21 @@ final class CampusAscent {
         add.add(start, 84, 2, 2, top, false);
         for (int x = start; x != 72; x -= sign) add.add(x, 85, 2, 2, top, false);
         add.add(72, 85, 2, 2, top, true);
+        // Do not route over a guarded line below E6. The last safe side exit on the bridge
+        // joins the northbound gallery before the opening, without crossing either hatch.
+        int turn = -1;
+        for (int i = 0; i < path.size(); i++) {
+            Step step = path.get(i);
+            Part p = step.part;
+            if (step.blocked) {
+                if (turn < 0) break;
+                path.subList(turn + 1, path.size())
+                    .clear();
+                path.set(turn, new Step(layout, path.get(turn).part, true));
+                break;
+            }
+            if (p.y == top && p.x == start + 2 * sign && p.z == 83) turn = i;
+        }
         return path;
     }
 

@@ -623,6 +623,7 @@ gtie.model.climb=Подъём
 gtie.model.checkUp=Проверить вверх
 gtie.model.checkDown=Проверить вниз
 gtie.model.tread=Ступень
+gtie.model.sideExit=Обход E6
 gtie.model.walkProfile=Профиль пути
 gtie.model.landing=Площадка
 gtie.model.step=Шаг

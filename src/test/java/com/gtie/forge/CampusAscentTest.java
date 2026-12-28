@@ -143,6 +143,45 @@ public final class CampusAscentTest {
     }
 
     @Test
+    public void protectedLineKeepsBothSideExitsConnectedWithoutCrossingEitherHatch() {
+        Pos gt = pos(71, 81, 87);
+        int active = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST);
+        Survey scan = Survey.begin(pos(70, 80, 79), pos(77, 84, 88))
+            .sample(p -> p.equals(gt) ? active : 0, 400);
+        for (Entry side : new Entry[] { Entry.D6, Entry.F6 }) {
+            CampusService service = select(4, side, scan);
+            Route r = service.route;
+            assertTrue(r.arrived());
+            assertSame(side, r.exit());
+            CampusWalk walk = r.gallery();
+            assertTrue(walk.bridge);
+            assertSame(side, walk.entry);
+            Part end = r.path.get(r.path.size() - 1).part;
+            assertEquals(83, end.z);
+            assertEquals(end.x, walk.current().x);
+            assertEquals(end.z, walk.current().z);
+            assertEquals(end.y, walk.current().y);
+            assertEquals(84, end.y);
+            assertFalse(walk.direct.path.get(1).blocked);
+            assertEquals(82, walk.direct.path.get(1).part.z);
+            assertTrue(walk.detour.obstruction >= 0);
+            for (CampusWalk.Route gallery : new CampusWalk.Route[] { walk.direct, walk.detour }) {
+                for (Step step : gallery.path) {
+                    assertFalse(step.part.meets(57, 85, 2, 2));
+                    assertFalse(step.part.meets(85, 85, 2, 2));
+                }
+            }
+            assertEquals(State.CLEAR, CampusPassage.inspect(service, p -> p.equals(gt) ? active : 0).state);
+            r.inspectDown = true;
+            assertEquals(
+                State.BLOCKED,
+                CampusPassage.inspect(
+                    service,
+                    p -> p.equals(gt) ? active : p.equals(pos(end.x, 86, end.z)) ? Cell.BLOCK.ordinal() : 0).state);
+        }
+    }
+
+    @Test
     public void staleMachineAndUnrelatedSurveyCannotAuthoriseTheWalk() {
         Pos gt = pos(76, 81, 88);
         int active = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST);

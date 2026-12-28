@@ -236,6 +236,15 @@ final class CampusService {
             return climbing() && cover >= 0 && issue == null;
         }
 
+        Entry exit() {
+            return arrived() && path.get(path.size() - 1).part.z == 83 ? entry : Entry.E6;
+        }
+
+        CampusWalk gallery() {
+            Entry door = exit();
+            return new CampusWalk(layout, level, door == Entry.F6, false, door, door != Entry.E6);
+        }
+
         int landing(int delta) {
             if (delta != 1 && delta != -1) return -1;
             for (int i = index + delta; i >= 0 && i < path.size(); i += delta) {

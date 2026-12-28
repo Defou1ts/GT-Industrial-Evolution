@@ -55,13 +55,17 @@ final class GalleryView {
     }
 
     void open(CampusLayout layout, int level, Entry stair) {
-        fromStair = stair != null;
+        open(new CampusWalk(layout, level, false, false, stair == null ? Entry.E6 : stair), stair != null);
+    }
+
+    void open(CampusWalk next, boolean stairs) {
+        fromStair = stairs;
         plan = false;
         side = false;
         undoPin = false;
         editing = false;
         finishes = 0;
-        show(new CampusWalk(layout, level, false, false, fromStair ? stair : Entry.E6));
+        show(next);
     }
 
     void show(CampusWalk next) {
@@ -169,7 +173,7 @@ final class GalleryView {
             () -> label(walk.terrace ? "greenhouse" : "foundry") + " >",
             () -> true,
             () -> {
-                show(new CampusWalk(walk.layout, walk.level, !walk.terrace, side, walk.entry));
+                show(new CampusWalk(walk.layout, walk.level, !walk.terrace, side, walk.entry, walk.bridge));
                 return true;
             },
             visible);

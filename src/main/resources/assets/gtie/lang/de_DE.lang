@@ -623,6 +623,7 @@ gtie.model.climb=Aufstieg
 gtie.model.checkUp=Aufstieg prüfen
 gtie.model.checkDown=Abstieg prüfen
 gtie.model.tread=Stufe
+gtie.model.sideExit=Umweg um E6
 gtie.model.walkProfile=Höhenprofil
 gtie.model.landing=Podest
 gtie.model.step=Schritt

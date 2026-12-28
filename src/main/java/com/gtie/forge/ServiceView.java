@@ -254,7 +254,7 @@ final class ServiceView {
             () -> {
                 CampusService rise = service;
                 close();
-                gallery.open(rise.layout, rise.level, null);
+                gallery.open(rise.route.gallery(), false);
                 return true;
             },
             this::climbing);
@@ -331,7 +331,8 @@ final class ServiceView {
             206,
             114,
             96,
-            () -> climbing() ? "E6  " + label("walk") : label("toMachine"),
+            () -> climbing() ? service.route.exit()
+                .name() + "  " + label("walk") : label("toMachine"),
             () -> (climbing() ? service.route.arrived() : service.route.reached)
                 && service.route.index < service.route.path.size() - 1,
             () -> go(service.route.path.size() - 1),
@@ -1777,6 +1778,7 @@ final class ServiceView {
         Part p = r.current();
         int last = r.path.size() - 1;
         CampusFloors.Floor upper = service.layout.floors.get(service.level);
+        boolean bypass = r.exit() != Entry.E6;
         String floor = upper.name + "  Y " + upper.y;
         center(floor, 4, Scada.TEXT);
         if (scene == null) {
@@ -1788,7 +1790,11 @@ final class ServiceView {
                 2,
                 3,
                 Scada.TEXT);
-            Scada.text(Scada.fit(label("walkProfile"), 92), 104, 3, Scada.INCOMING);
+            Scada.text(
+                Scada.fit(label(bypass ? "sideExit" : "walkProfile"), 92),
+                104,
+                3,
+                bypass ? Scada.WARN : Scada.INCOMING);
             for (int y : new int[] { service.floor, upper.y }) {
                 int row = y == service.floor ? 99 : 38;
                 GuiDraw.drawRect(103, row, 93, 1, Scada.RULE);
@@ -1811,7 +1817,11 @@ final class ServiceView {
             GuiDraw.drawRect(0, 0, 196, 14, Scada.CANVAS);
             GuiDraw.drawRect(0, 116, 196, 38, Scada.CANVAS);
             Scada.text(label(GalleryView.DIRECTIONS[scene.heading]), 2, 3, Scada.TEXT);
-            Scada.alignRight(r.entry.name() + " > E6", 194, 3, Scada.INCOMING);
+            Scada.alignRight(
+                bypass ? label("sideExit") : r.entry.name() + " > E6",
+                194,
+                3,
+                bypass ? Scada.WARN : Scada.INCOMING);
         }
         if (p != null) {
             String step = label(r.path.get(r.index).landing ? "landing" : p.depth == 1 ? "tread" : "step");

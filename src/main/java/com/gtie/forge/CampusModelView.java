@@ -597,7 +597,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             avenue.stairs = new CampusStair(camera.layout, stairs.east);
             avenue.stairs.index = Math.max(0, Math.min(stairs.index, avenue.stairs.end()));
         }
-        CampusWalk updated = new CampusWalk(camera.layout, walk.level, false, walk.sideDoor(), walk.entry);
+        CampusWalk updated = new CampusWalk(camera.layout, walk.level, false, walk.sideDoor(), walk.entry, walk.bridge);
         updated.select(walk.route == walk.direct ? updated.direct : updated.detour);
         updated.go(walk.index);
         updated.heading = walk.heading;
