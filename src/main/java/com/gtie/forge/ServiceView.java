@@ -1012,17 +1012,28 @@ final class ServiceView {
     }
 
     private boolean storey(int page, boolean summary) {
-        int part = feed.floorBill().part;
-        if (!host.passage()
-            .quoteFloor(feed, CampusStorey.code(part, page))) return false;
+        CampusFloorBill bill = feed.floorBill();
+        if (page < 0 || page >= CampusStorey.pages(bill.pair)
+            || !host.passage()
+                .quoteFloor(feed, CampusStorey.code(bill.part, page)))
+            return false;
         totals = summary;
-        storeyBand = page > 0 ? page - 1 : 0;
+        // A failed roof check also shows the stage picker. Never offer the roof as another wall band.
+        if (page > 0 && page <= bill.bands) storeyBand = page - 1;
+        else if (storeyBand >= bill.bands) storeyBand = 0;
         return true;
     }
 
     private int firstWork() {
         if (!readyFloor() || table.storey == null) return -1;
         return table.storey.next(-1, CampusStorey.pages(table.pair));
+    }
+
+    private int nextStage() {
+        if (!storeyOpen() || overview() || !readyFloor()) return -1;
+        int current = CampusStorey.page(table.part);
+        int next = table.storey.next(current, CampusStorey.pages(table.pair));
+        return next == current ? -1 : next;
     }
 
     private void storeyButtons(ModularPanel panel) {
@@ -1097,6 +1108,15 @@ final class ServiceView {
             () -> idle() && firstWork() >= 0,
             () -> storey(firstWork(), false),
             this::overview);
+        host.viewButton(
+            panel,
+            206,
+            154,
+            96,
+            () -> "> " + stageName(table, nextStage()),
+            this::idle,
+            () -> storey(nextStage(), false),
+            () -> nextStage() >= 0);
     }
 
     private int firstPair() {
@@ -1273,6 +1293,9 @@ final class ServiceView {
             boolean sameRun = tableFeed == feed && table != null && table.second == feed.focusEast;
             int sector = sameRun ? scopes.get(scope) : -1;
             boolean retain = sameRun && table.part == feed.floorBill().part;
+            boolean following = sameRun && !totals
+                && table.storey != null
+                && CampusStorey.crossing(table.part) == CampusStorey.crossing(feed.floorBill().part);
             tableFeed = feed;
             table = feed.floorBill();
             deckMap = null;
@@ -1280,8 +1303,11 @@ final class ServiceView {
             if (table.resume != null) {
                 totals = false;
                 selectZone(table.resume.zone, table.resume.sector);
-            } else if (table.storey != null) selectZone(CampusCrossing.ALL, -1);
-            else selectZone(retain ? zone : CampusCrossing.ALL, sector);
+            } else if (table.storey != null) {
+                // Keep an unfinished work area when moving up the same build. A low room can have no roof.
+                if (following && table.containsWork(zone, sector, true)) selectZone(zone, sector);
+                else selectZone(CampusCrossing.ALL, -1);
+            } else selectZone(retain ? zone : CampusCrossing.ALL, sector);
         }
         return true;
     }
