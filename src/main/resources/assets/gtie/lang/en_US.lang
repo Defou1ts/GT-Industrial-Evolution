@@ -797,6 +797,7 @@ gtie.joint.layer=Layer
 gtie.joint.batch=Bill
 gtie.joint.subset=Subset only · Full safety check
 gtie.joint.near=Move closer
+gtie.model.linkToggle=Link
 gtie.model.linkTile=Green target
 gtie.model.linkAll=Street + link
 gtie.model.linkRoad=Street only

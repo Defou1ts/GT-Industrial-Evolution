@@ -797,6 +797,7 @@ gtie.joint.layer=Lage
 gtie.joint.batch=Bedarf
 gtie.joint.subset=Teilmenge · Ganze Strecke prüfen
 gtie.joint.near=Näher kommen
+gtie.model.linkToggle=Weg
 gtie.model.linkTile=Ziel in Grün
 gtie.model.linkAll=Straße + Weg
 gtie.model.linkRoad=Nur Straße

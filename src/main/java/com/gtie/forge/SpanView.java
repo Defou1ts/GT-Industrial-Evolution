@@ -301,10 +301,10 @@ final class SpanView {
         });
         host.viewButton(
             panel,
-            6,
-            134,
-            96,
-            () -> (joined() ? "- " : "+ ") + label("pairWalk"),
+            240,
+            94,
+            62,
+            () -> (joined() ? "- " : "+ ") + label("linkToggle"),
             this::idle,
             () -> quote(CampusFork.design(span.journey, span.side, span.finish, partner() ^ CampusFork.CONNECTION)),
             () -> controls() && span.pair != null
@@ -312,9 +312,9 @@ final class SpanView {
                     .valid(CampusFork.key(span.journey.street.approach.room), partner() | CampusFork.CONNECTION)));
         host.viewButton(
             panel,
-            104,
-            134,
-            98,
+            206,
+            74,
+            96,
             () -> label("linkFirst"),
             this::clear,
             () -> change(Branch.CROSSING),
@@ -365,18 +365,24 @@ final class SpanView {
             panel,
             206,
             94,
+            32,
+            () -> span.side == 0 ? "F6 >" : "D6 >",
+            this::idle,
+            () -> quote(CampusFork.design(span.journey, 1 - span.side, span.finish, partner())),
+            () -> controls() && span.pair != null);
+        host.viewButton(
+            panel,
+            206,
+            94,
             96,
-            () -> span.pair != null ? (span.side == 0 ? "F6 >" : "D6 >")
-                : JointView.label(span.lower ? "upper" : "lower") + " >",
+            () -> JointView.label(span.lower ? "upper" : "lower") + " >",
             this::idle,
             () -> {
-                if (span.pair != null)
-                    return quote(CampusFork.design(span.journey, 1 - span.side, span.finish, partner()));
                 if (returnPartner >= 0)
                     return quote(CampusFork.design(span.journey, span.side, span.finish, returnPartner));
                 return quote(CampusSpan.design(span.journey, span.side, span.finish, !span.lower));
             },
-            this::controls);
+            () -> controls() && span.pair == null);
         host.viewButton(
             panel,
             206,
@@ -580,11 +586,16 @@ final class SpanView {
                     + " > "
                     + side
                 : side + " > " + to)
-            + "   Y "
+            + " Y "
             + span.pads.get(0).pos.y;
-        Scada.text(Scada.fit(title, 188), 4, 4, Scada.TEXT);
         String name = scope < 0 ? label("floorAll") : CampusPlan.label(scope);
-        Scada.text(name, 248 - Scada.width(name) / 2, 4, Scada.TEXT);
+        if (span.pair != null) {
+            Scada.text(Scada.fit(title, 184 - Scada.width(name)), 4, 4, Scada.TEXT);
+            Scada.alignRight(name, 192, 4, Scada.INCOMING);
+        } else {
+            Scada.text(Scada.fit(title, 188), 4, 4, Scada.TEXT);
+            Scada.text(name, 248 - Scada.width(name) / 2, 4, Scada.TEXT);
+        }
         GuiDraw.drawRect(2, 15, 192, 81, Scada.CANVAS);
         int size = scale * 16;
         for (int sector : span.sectors) {
@@ -641,12 +652,22 @@ final class SpanView {
         }
         if (clear) {
             if (remaining != null) summary(remaining);
-            line(label("spanKept"), total - missing, 16, Scada.GOOD);
-            line(label("feedCost"), missing, 27, Scada.TEXT);
-            GuiDraw.drawRect(204, 38, 88, 1, Scada.RULE);
+            // Paired controls start at panel Y 74, only 54 pixels below this widget's origin.
+            // Omit empty material rows on those bills. Keep room for four different materials.
+            boolean paired = span.pair != null;
+            int rows = 0;
+            for (int amount : amounts) if (amount > 0) rows++;
+            int stride = paired && rows == 4 ? 9 : 11;
+            int start = paired ? stride == 9 ? 0 : 1 : 16;
+            line(label("spanKept"), total - missing, start, Scada.GOOD);
+            line(label("feedCost"), missing, start + stride, Scada.TEXT);
+            int y = paired ? start + 2 * stride : 42;
+            if (!paired) GuiDraw.drawRect(204, 38, 88, 1, Scada.RULE);
             for (int j = 0; j < amounts.length; j++) {
+                if (paired && amounts[j] == 0) continue;
                 Cell item = materials[j];
-                line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], 42 + 11 * j, color(item));
+                line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], y, color(item));
+                y += stride;
             }
         } else Scada.text(label("runBill") + "   —", 204, 23, Scada.MUTED);
         String detail = host.passage() == null ? "savePath"
