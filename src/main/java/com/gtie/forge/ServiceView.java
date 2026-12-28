@@ -39,6 +39,7 @@ final class ServiceView {
     private boolean follow, comparing;
     private CampusRunSheet ledger;
     private CampusFloorBill table;
+    private CampusDeckMap deckMap;
     private CampusFeed tableFeed;
     private List<Integer> scopes;
     private int scope, zone;
@@ -93,6 +94,8 @@ final class ServiceView {
     private void overhead() {
         ledger = null;
         table = null;
+        deckMap = null;
+        crossingFeed = null;
         tableFeed = null;
         patches = null;
         feed = null;
@@ -112,6 +115,14 @@ final class ServiceView {
     }
 
     boolean pick(double x, double y) {
+        if (pairOpen() && readyFloor() && deckMap != null && idle()) {
+            int hit = deckMap.pick(x, y);
+            if (hit < 0) return false;
+            Pos p = table.points.get(hit);
+            selectZone(table.pair.zone(table.plan, p), table.plan.sector(p.x, p.z));
+            deckMap.mark = hit;
+            return true;
+        }
         if (!street() || feed != null || scene != null || y < 16 || y >= 112) return false;
         int left = comparing && x >= 100 ? 100 : 0;
         if (x < left || x >= left + 96) return false;
@@ -1011,7 +1022,7 @@ final class ServiceView {
             panel,
             6,
             193,
-            196,
+            132,
             () -> Scada.fit(
                 label("firstGap") + "  >  "
                     + CampusPlan.label(amounts.nextSector)
@@ -1019,13 +1030,17 @@ final class ServiceView {
                     + amounts.nextGap.x
                     + "    Z "
                     + amounts.nextGap.z,
-                190),
+                126),
             this::idle,
             () -> {
                 selectScope(scopes.indexOf(amounts.nextSector));
                 return true;
             },
             this::hasNextDeck);
+        host.viewButton(panel, 140, 193, 62, () -> label(deckMap == null ? "deckMap" : "deckList"), this::idle, () -> {
+            deckMap = deckMap == null ? new CampusDeckMap(table) : null;
+            return true;
+        }, () -> pairOpen() && readyFloor());
         for (int i = CampusCrossing.ALL; i <= CampusCrossing.EAST; i++) {
             int choice = i;
             host.viewButton(
@@ -1106,6 +1121,7 @@ final class ServiceView {
             boolean retain = sameRun && table.part == feed.floorBill().part;
             tableFeed = feed;
             table = feed.floorBill();
+            deckMap = null;
             selectZone(retain ? zone : CampusCrossing.ALL, sector);
         }
         return true;
@@ -1118,6 +1134,7 @@ final class ServiceView {
     }
 
     private void selectScope(int index) {
+        if (deckMap != null) deckMap.mark = -1;
         scope = index;
         amounts = table.count(feed.sheet(), scopes.get(index), zone);
     }
@@ -1162,6 +1179,10 @@ final class ServiceView {
                 2,
                 112,
                 Scada.WARN);
+            return;
+        }
+        if (deckMap != null) {
+            deckMap.draw(amounts, zone, scopes.get(scope));
             return;
         }
         Scada.text(scopeLabel(), 2, 19, Scada.INCOMING);
@@ -1320,7 +1341,8 @@ final class ServiceView {
                     Scada.INCOMING);
             }
             if (floorOpen()) {
-                if (!hasNextDeck()) Scada.text(label("roomSector"), 2, 179, Scada.MUTED);
+                if (!hasNextDeck())
+                    Scada.text(Scada.fit(label("roomSector"), pairOpen() ? 128 : 192), 2, 179, Scada.MUTED);
                 return;
             }
             String lane = feed.spareLane() ? label("spareTag") : feed.material.symbol;
