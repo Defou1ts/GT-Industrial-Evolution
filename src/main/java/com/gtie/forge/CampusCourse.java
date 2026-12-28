@@ -13,7 +13,7 @@ final class CampusCourse {
 
     static final int VISIBLE = 128;
     final CampusFloorBill floor;
-    final int sector;
+    final int sector, zone;
     final BitSet visible = new BitSet();
     private final BitSet nearby = new BitSet();
     int page, pages;
@@ -32,6 +32,11 @@ final class CampusCourse {
     int y, first = -1, next = -1, remaining;
 
     CampusCourse(CampusFloorBill floor, int sector) {
+        this(floor, sector, CampusCrossing.ALL);
+    }
+
+    CampusCourse(CampusFloorBill floor, int sector, int zone) {
+        this.zone = zone;
         this.floor = floor;
         this.sector = sector;
         y = floor.floor;
@@ -69,7 +74,7 @@ final class CampusCourse {
                 filled.set(i);
                 continue;
             }
-            if (!floor.missing(i, sector)) continue;
+            if (!floor.missing(i, sector, zone)) continue;
             int row = floor.points.get(i).y;
             lowest = Math.min(lowest, row);
             if (row > y || !cycle && row == y) selected = Math.min(selected, row);
@@ -88,7 +93,7 @@ final class CampusCourse {
             page = 0;
         }
         for (int i = 0; i < floor.points.size(); i++) {
-            if (floor.points.get(i).y != y || filled.get(i) || !floor.missing(i, sector)) continue;
+            if (floor.points.get(i).y != y || filled.get(i) || !floor.missing(i, sector, zone)) continue;
             remaining++;
             material[floor.targets.get(i)
                 .ordinal()]++;
@@ -99,7 +104,7 @@ final class CampusCourse {
             page = 0;
         }
         for (int i = 0; i < floor.points.size(); i++) {
-            if (floor.points.get(i).y != y || filled.get(i) || !floor.missing(i, sector)) continue;
+            if (floor.points.get(i).y != y || filled.get(i) || !floor.missing(i, sector, zone)) continue;
             if (focus != null && floor.targets.get(i) != focus) nearby.clear(i);
             else if (first < 0) first = i;
         }

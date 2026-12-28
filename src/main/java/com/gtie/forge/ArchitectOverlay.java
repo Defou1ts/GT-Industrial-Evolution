@@ -119,7 +119,7 @@ public final class ArchitectOverlay {
     }
 
     static void showShaft(SurveyUI.Display display, CampusPassageSync channel, CampusProjection plan, int start,
-        Phase initial, CampusFloorBill floor, int sector, BooleanSupplier current) {
+        Phase initial, CampusCourse course, int sector, BooleanSupplier current) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -128,7 +128,7 @@ public final class ArchitectOverlay {
                     .getContainer()
                 || !current.getAsBoolean()) return;
             INSTANCE.active = null;
-            INSTANCE.shaft = new ShaftGhost(mc.thePlayer, plan, start, initial, floor, sector);
+            INSTANCE.shaft = new ShaftGhost(mc.thePlayer, plan, start, initial, course, sector);
             mc.thePlayer.closeScreen();
         };
     }
@@ -151,11 +151,11 @@ public final class ArchitectOverlay {
         final CampusCourse course;
         int aimed = -1;
 
-        ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial, CampusFloorBill floor,
+        ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial, CampusCourse course,
             int sector) {
-            this.floor = floor;
+            this.course = course;
             this.sector = sector;
-            course = floor == null ? null : new CampusCourse(floor, sector);
+            floor = course == null ? null : course.floor;
             phase = initial;
             this.player = player;
             this.world = player.worldObj;
@@ -289,6 +289,7 @@ public final class ArchitectOverlay {
                 Cell target = floor.targets.get(i);
                 String item = I18n.format("gtie.plan." + WorkshopBay.key(target)) + " × " + course.needed(target);
                 String scope = sector < 0 ? I18n.format("gtie.model.floorAll") : CampusPlan.label(sector);
+                if (floor.pair != null) scope = ServiceView.zoneName(floor.pair, course.zone) + "  " + scope;
                 routeLine(
                     scope + "   Y " + course.y + "   " + I18n.format("gtie.model.liveRow") + " " + course.remaining,
                     center,

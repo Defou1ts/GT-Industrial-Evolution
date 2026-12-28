@@ -40,13 +40,21 @@ public final class CampusSupplyTest {
     }
 
     private static CampusFeed route(Pos buffer, int code, int height) {
+        return route(buffer, code, height, null, 30);
+    }
+
+    private static CampusFeed route(Pos buffer, int code, int height, CampusRooms.Bay opposite, int origin) {
         Survey page = Survey.begin(pos(68, 80, 78), pos(80, 84, 89))
             .sample(p -> p.equals(INPUT) ? LOAD : p.equals(buffer) ? code : 0, 780);
         CampusFloors floors = CampusFloors.EMPTY.edit(0, "Shop", 80, height);
         CampusRooms.Bay bay = CampusRooms.layout(floors, 30)
             .edit(0, CampusRooms.Action.PIN).bay;
+        if (opposite != null) {
+            floors = floors.patch(31, opposite);
+            bay = new CampusRooms.Bay(30, false, new CampusRooms.Room(1, 0, 18, 18, 0, 9));
+        }
         CampusPlan plan = ROOT.attach(page, "Mill", floors.patch(30, bay));
-        CampusService s = CampusPassage.select(plan, page, SiteReservations.EMPTY, 30, 0, null, 0, false, null);
+        CampusService s = CampusPassage.select(plan, page, SiteReservations.EMPTY, origin, 0, null, 0, false, null);
         return new CampusFeed(s, false).link(true);
     }
 
@@ -521,6 +529,131 @@ public final class CampusSupplyTest {
         assertFalse(wire.isReadable());
         wire.release();
         return bill;
+    }
+
+    private static CampusFeed pair(int door, int origin) {
+        CampusRooms.Bay other = new CampusRooms.Bay(
+            31,
+            false,
+            new CampusRooms.Room(0, 0, 8, 18, 0, door),
+            new CampusRooms.Room(10, 0, 8, 18, 0, 0));
+        return route(BUFFER, OUT, 4, other, origin).connect(0, false);
+    }
+
+    @Test
+    public void bothDecksShareTheSameTwoWidePassageAndOneRun() {
+        CampusFeed run = pair(9, 30);
+        int part = CampusCrossing.FIRST;
+        assertEquals(part, CampusCrossing.next(run, -1));
+        assertNull(CampusFloorBill.design(run, false, part + 1));
+        assertNull(CampusFloorBill.design(pair(0, 30), false, part));
+        assertNull(CampusFloorBill.design(pair(24, 30), false, part));
+        CampusFloorBill bill = checkedSection(run, part);
+        assertEquals(532, bill.points.size());
+        assertEquals(48, java.util.Collections.frequency(bill.targets, Cell.AIR));
+        CampusFloorBill.Count all = bill.count(run.sheet(), -1);
+        assertEquals(484, all.installed[CampusFloorBill.KEEP]);
+        assertEquals(62, all.needed[CampusFloorBill.RUN]);
+        int[] expect = { 484, 324, 16, 144 };
+        for (int zone = 0; zone <= 3; zone++) {
+            int subtotal = 0;
+            for (int id : bill.sectors(run.sheet(), zone)) {
+                if (id == -1) continue;
+                CampusFloorBill.Count row = bill.count(run.sheet(), id, zone);
+                if (zone != 0) assertEquals(0, row.needed[CampusFloorBill.RUN]);
+                subtotal += row.installed[CampusFloorBill.KEEP];
+            }
+            assertEquals(expect[zone], subtotal);
+            if (zone != 0) assertEquals(expect[zone], all.present[zone]);
+        }
+        assertNull(bill.count(run.sheet(), -1, 4));
+        CampusFloorBill reverse = CampusFloorBill.design(pair(9, 31), false, part);
+        assertEquals(bill.points, reverse.points);
+        assertEquals(bill.targets, reverse.targets);
+        CampusFloorBill bend = checkedSection(pair(14, 30), part);
+        assertEquals(26, bend.count(run.sheet(), -1, CampusCrossing.LINK).installed[CampusFloorBill.KEEP]);
+        for (int x = 71; x <= 72; x++) for (int z = 132; z <= 138; z++) for (int y = 80; y <= 82; y++)
+            assertEquals(y == 80 ? Cell.PAVING : Cell.AIR, bend.targets.get(bend.points.indexOf(pos(x, y, z))));
+    }
+
+    @Test
+    public void nextOpenDeckSkipsExistingWorkAndCableSectorsEvenAcrossNegativeCoordinates() {
+        CampusFeed run = pair(9, 30);
+        CampusFloorBill bill = checkedSection(run, CampusCrossing.FIRST);
+        assertNull(bill.count(run.sheet(), -1).nextGap);
+        Pos a = pos(76, 80, 124), b = pos(83, 80, 141);
+        int first = bill.plan.sector(a.x, a.z), last = bill.plan.sector(b.x, b.z);
+        bill.check(SiteReservations.EMPTY, p -> p.y != 80 || p.equals(a) || p.equals(b) ? 0 : Cell.EARTH.ordinal());
+        assertTrue(a.x < 0 && b.x >= 0);
+        assertEquals(a, bill.count(run.sheet(), -1).nextGap);
+        assertNull(bill.count(run.sheet(), -1, CampusCrossing.LINK).nextGap);
+        CampusFloorBill.Count section = bill.count(run.sheet(), first, CampusCrossing.EAST);
+        assertEquals(last, section.nextSector);
+        assertEquals(b, section.nextGap);
+        assertEquals(a.x, section.minX);
+        assertEquals(-1, section.maxX);
+        assertEquals(a.z, section.minZ);
+        assertEquals(a.z + 3, section.maxZ);
+        assertEquals(a, bill.count(run.sheet(), last).nextGap);
+        bill.check(SiteReservations.EMPTY, p -> p.y != 80 || p.equals(b) ? 0 : Cell.PAVING.ordinal());
+        assertEquals(b, bill.count(run.sheet(), -1).nextGap);
+        assertNull(bill.count(run.sheet(), last).nextGap);
+    }
+
+    @Test
+    public void zoneFilterDoesNotRelaxTheOtherRoomOrCreditUnshownWork() {
+        CampusFeed run = pair(9, 30);
+        int part = CampusCrossing.FIRST;
+        CampusFloorBill bill = checkedSection(run, part);
+        bill.check(SiteReservations.EMPTY, p -> 0);
+        CampusCourse guide = new CampusCourse(bill, -1, CampusCrossing.LINK);
+        assertTrue(guide.refresh(bill::expected, i -> true, false));
+        assertEquals(16, guide.remaining);
+        assertEquals(16, guide.visible.cardinality());
+        Pos first = pos(71, 80, 132), second = pos(72, 80, 132);
+        int index = bill.points.indexOf(first);
+        assertTrue(guide.visible.get(index));
+        assertTrue(guide.visible.get(bill.points.indexOf(second)));
+        assertTrue(guide.refresh(i -> i == index ? Cell.PAVING : bill.expected(i), i -> true, false));
+        assertEquals(15, guide.remaining);
+        Pos far = pos(83, 80, 141);
+        int other = bill.points.indexOf(far);
+        assertTrue(other >= 0);
+        assertFalse(guide.refresh(i -> i == index || i == other ? Cell.PAVING : bill.expected(i), i -> true, false));
+        CampusFloorBill updated = CampusFloorBill.design(run, false, part);
+        updated.check(SiteReservations.EMPTY, p -> p.equals(first) ? Cell.PAVING.ordinal() : 0);
+        assertFalse(bill.same(updated));
+        assertEquals(15, updated.count(run.sheet(), -1, CampusCrossing.LINK).pending[CampusCrossing.LINK]);
+        for (Pos target : new Pos[] { far, pos(76, 82, 133), pos(68, 81, 132) }) {
+            for (Cell cell : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.ACTIVE, Cell.UNSUPPORTED }) {
+                CampusFloorBill denied = CampusFloorBill.design(run, false, part);
+                denied.check(SiteReservations.EMPTY, p -> p.equals(target) ? cell.ordinal() : 0);
+                assertEquals(CampusFloorBill.Status.UNKNOWN, denied.status);
+                assertNull(denied.count(run.sheet(), -1));
+                assertNull(denied.conflict);
+            }
+            CampusFloorBill blocked = CampusFloorBill.design(run, false, part);
+            blocked.check(SiteReservations.EMPTY, p -> p.equals(target) ? Cell.BRICK.ordinal() : 0);
+            assertEquals(target, blocked.conflict);
+            assertFalse(bill.same(blocked));
+        }
+        SiteReservations sites = SiteReservations.EMPTY.with(
+            PlatformDraft.local(
+                Survey.begin(far, far)
+                    .sample(p -> 0, 1),
+                0,
+                0,
+                0,
+                1,
+                1),
+            false);
+        CampusFloorBill reserved = CampusFloorBill.design(run, false, part);
+        reserved.check(sites, p -> {
+            assertFalse(p.equals(far));
+            return 0;
+        });
+        assertEquals(CampusFloorBill.Status.UNKNOWN, reserved.status);
+        assertNull(reserved.count(run.sheet(), -1, CampusCrossing.WEST));
     }
 
     @Test

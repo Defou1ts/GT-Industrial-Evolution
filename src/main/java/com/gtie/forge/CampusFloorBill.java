@@ -14,7 +14,7 @@ import com.gtie.forge.CampusFeed.Branch;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.Survey.Cell;
 
-/** One main-floor street room plus its selected service run. The foundations are not part of this takeoff. */
+/** Main-floor street rooms plus its selected service run. The foundations are not part of this takeoff. */
 final class CampusFloorBill {
 
     // Four shared slices, including both alternatives, endpoints and spare lanes.
@@ -34,6 +34,31 @@ final class CampusFloorBill {
 
         final int[] installed = new int[TOTAL + 1], needed = new int[TOTAL + 1];
 
+        final int[] present = new int[4], pending = new int[4];
+        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        int nextSector = -1;
+        Pos nextGap;
+
+        // Advance in atlas order, skipping completed and cable-only sectors. Wrap once, never to ourselves.
+        private void offer(int sector, int candidate, Pos p) {
+            if (sector == candidate) return;
+            if (nextSector < 0 || distance(sector, candidate) < distance(sector, nextSector)) {
+                nextSector = candidate;
+                nextGap = p;
+            }
+        }
+
+        private static int distance(int sector, int candidate) {
+            return sector < 0 ? candidate : Math.floorMod(candidate - sector, CampusPlan.COUNT);
+        }
+
+        private void include(Pos p) {
+            minX = Math.min(minX, p.x);
+            maxX = Math.max(maxX, p.x);
+            minZ = Math.min(minZ, p.z);
+            maxZ = Math.max(maxZ, p.z);
+        }
+
         void add(int row, int done, int missing) {
             installed[row] += done;
             needed[row] += missing;
@@ -42,6 +67,7 @@ final class CampusFloorBill {
         }
     }
 
+    final CampusCrossing pair;
     final CampusPlan plan;
     final int floor, part, bands, low, high;
     private final int roomBudget;
@@ -54,7 +80,8 @@ final class CampusFloorBill {
     Status status = Status.CLEAR;
     Pos conflict;
 
-    private CampusFloorBill(CampusFeed feed, boolean second, CampusFacade wall, int part) {
+    private CampusFloorBill(CampusFeed feed, boolean second, CampusFacade wall, int part, CampusCrossing pair) {
+        this.pair = pair;
         this.part = part;
         roomBudget = LIMIT - feed.shaftSamples();
         this.second = second;
@@ -62,15 +89,36 @@ final class CampusFloorBill {
         floor = wall.room.y;
         masonry = wall.choice.material.cell;
         Part room = wall.room;
-        CampusApproach approach = feed.service.approach;
         bands = bands(room);
         int top = floor + room.height - 1;
-        low = part == ROOF ? top : part >= WALLS ? floor + 1 + (part - WALLS) * CampusShell.BAND : floor;
-        high = part == BASE ? floor : part >= WALLS ? Math.min(top, low + CampusShell.BAND - 1) : top;
-        if (includesBase()) {
-            for (int z = 0; z < room.depth; z++) for (int x = 0; x < room.width; x++)
-                require(new Pos(plan.dimension, plan.west + room.x + x, floor, wall.z + z), Cell.PAVING);
+        low = pair != null ? floor
+            : part == ROOF ? top : part >= WALLS ? floor + 1 + (part - WALLS) * CampusShell.BAND : floor;
+        high = pair != null || part == BASE ? floor : part >= WALLS ? Math.min(top, low + CampusShell.BAND - 1) : top;
+        if (pair == null) {
+            if (includesBase()) deck(room);
+            single(wall, feed.service.approach, top);
+        } else {
+            Status result = pair.generate(feed.service.layout, this::require);
+            if (result != Status.CLEAR) status = result;
+            deck(pair.west);
+            deck(pair.east);
         }
+        // The route has already been checked for self-intersections, including its own reserve.
+        Branch branch = second ? feed.east : feed.west;
+        for (Pos p : branch.cells) if (roles.containsKey(p)) clash(p);
+        for (Pos p : branch.spare) if (roles.containsKey(p) && roles.get(p) != Cell.AIR) clash(p);
+        points.addAll(roles.keySet());
+        targets.addAll(roles.values());
+        installed = new byte[(points.size() + 3) / 4];
+    }
+
+    private void deck(Part room) {
+        for (int z = 0; z < room.depth && status == Status.CLEAR; z++) for (int x = 0; x < room.width; x++)
+            require(new Pos(plan.dimension, plan.west + room.x + x, floor, plan.north + room.z + z), Cell.PAVING);
+    }
+
+    private void single(CampusFacade wall, CampusApproach approach, int top) {
+        Part room = wall.room;
         // Keep the two-wide approach clear in every request, including a separate roof.
         for (int offset = 0; offset < 3; offset++) {
             Part pad = approach.threshold(offset);
@@ -91,17 +139,14 @@ final class CampusFloorBill {
             }
             if (status == Status.CLEAR && (part == WHOLE || part == ROOF)) shell.roof(this::require);
         }
-        // The route has already been checked for self-intersections, including its own reserve.
-        Branch branch = second ? feed.east : feed.west;
-        for (Pos p : branch.cells) if (roles.containsKey(p)) clash(p);
-        for (Pos p : branch.spare) if (roles.containsKey(p) && roles.get(p) != Cell.AIR) clash(p);
-        points.addAll(roles.keySet());
-        targets.addAll(roles.values());
-        installed = new byte[(points.size() + 3) / 4];
+    }
+
+    static boolean validPart(int part) {
+        return part >= FRONT && part <= LAST || CampusCrossing.valid(part);
     }
 
     boolean includesBase() {
-        return part == FRONT || part == WHOLE || part == BASE;
+        return pair != null || part == FRONT || part == WHOLE || part == BASE;
     }
 
     private static int bands(Part room) {
@@ -118,12 +163,15 @@ final class CampusFloorBill {
         Part room = feed.service.approach.room;
         CampusLayout layout = feed.service.layout;
         if (room.height < 3 || room.level != 0 || room.bay == null || !room.bay.frontage()) return null;
-        if (part < FRONT || part > LAST || part >= WALLS + bands(room) || part != FRONT && room.height < 4) return null;
+        CampusCrossing pair = CampusCrossing.select(feed, part);
+        if (pair == null
+            && (part < FRONT || part > LAST || part >= WALLS + bands(room) || part != FRONT && room.height < 4))
+            return null;
         CampusFacade wall = CampusFacade.select(
             layout.plan,
             layout.page,
             new CampusFacade.Choice(room.bay.id, room.slot, 0, CampusFacade.finish(room.bay, room.slot)));
-        return wall == null ? null : new CampusFloorBill(feed, second, wall, part);
+        return wall == null ? null : new CampusFloorBill(feed, second, wall, part, pair);
     }
 
     private void require(Pos p, Cell cell) {
@@ -192,8 +240,18 @@ final class CampusFloorBill {
     }
 
     boolean missing(int i, int sector) {
+        return missing(i, sector, CampusCrossing.ALL);
+    }
+
+    boolean missing(int i, int sector, int zone) {
         Pos p = points.get(i);
-        return targets.get(i) != Cell.AIR && !done(i) && (sector < 0 || plan.sector(p.x, p.z) == sector);
+        return targets.get(i) != Cell.AIR && !done(i)
+            && matches(zone, p)
+            && (sector < 0 || plan.sector(p.x, p.z) == sector);
+    }
+
+    private boolean matches(int zone, Pos p) {
+        return zone == CampusCrossing.ALL || pair != null && pair.zone(plan, p) == zone;
     }
 
     private int row(Cell target) {
@@ -202,28 +260,47 @@ final class CampusFloorBill {
 
     // Keep the existing verified shaft breakdown. Never add the alternative or the spare to the purchase list.
     Count count(CampusRunSheet run, int sector) {
+        return count(run, sector, CampusCrossing.ALL);
+    }
+
+    Count count(CampusRunSheet run, int sector, int zone) {
+        if (zone < 0 || zone > CampusCrossing.EAST || zone != CampusCrossing.ALL && pair == null) return null;
         if (status != Status.CLEAR || run == null || sector < -1 || sector >= CampusPlan.COUNT) return null;
         Count c = new Count();
         CampusRunSheet.Tally line = sector < 0 ? run.total : run.sectors[sector];
-        if (includesBase() && line != null) c.add(RUN, line.installed[0], line.needed[0]);
+        if (zone == CampusCrossing.ALL && includesBase() && line != null) c.add(RUN, line.installed[0], line.needed[0]);
         for (int i = 0; i < points.size(); i++) {
             Pos p = points.get(i);
             Cell cell = targets.get(i);
-            if (cell == Cell.AIR || sector >= 0 && plan.sector(p.x, p.z) != sector) continue;
+            if (!matches(zone, p) || cell == Cell.AIR) continue;
+            int id = plan.sector(p.x, p.z);
+            if (pair != null && !done(i)) c.offer(sector, id, p);
+            if (sector >= 0 && id != sector) continue;
+            if (pair != null) {
+                c.include(p);
+                int section = pair.zone(plan, p);
+                if (done(i)) c.present[section]++;
+                else c.pending[section]++;
+            }
             c.add(credit(i) == 2 ? KEEP : row(cell), done(i) ? 1 : 0, done(i) ? 0 : 1);
         }
         return c;
     }
 
     List<Integer> sectors(CampusRunSheet run) {
+        return sectors(run, CampusCrossing.ALL);
+    }
+
+    List<Integer> sectors(CampusRunSheet run, int zone) {
         boolean[] used = new boolean[CampusPlan.COUNT];
         for (int i = 0; i < points.size(); i++) {
             Pos p = points.get(i);
-            if (targets.get(i) != Cell.AIR) used[plan.sector(p.x, p.z)] = true;
+            if (matches(zone, p) && targets.get(i) != Cell.AIR) used[plan.sector(p.x, p.z)] = true;
         }
         List<Integer> choices = new ArrayList<>();
         choices.add(-1);
-        for (int i = 0; i < used.length; i++) if (used[i] || includesBase() && run.sectors[i] != null) choices.add(i);
+        for (int i = 0; i < used.length; i++)
+            if (used[i] || zone == CampusCrossing.ALL && includesBase() && run.sectors[i] != null) choices.add(i);
         return choices;
     }
 

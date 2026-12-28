@@ -45,7 +45,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private int projecting = -1, sector = -1;
     private boolean resuming;
     private int room = -1, part;
-    private CampusFloorBill building;
+    private CampusCourse building;
     private Phase startPhase;
     private BooleanSupplier currentView;
 
@@ -146,7 +146,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         if (section) {
             if (!in.isReadable()) return null;
             part = in.readUnsignedByte();
-            if (part < CampusFloorBill.WHOLE || part > CampusFloorBill.LAST) return null;
+            if (part == CampusFloorBill.FRONT || !CampusFloorBill.validPart(part)) return null;
             id = FLOOR_A + (id - SECTION_A);
         }
         boolean floor = id == FLOOR_A || id == FLOOR_B;
@@ -381,7 +381,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     boolean quoteFloor(CampusFeed feed, int selectedPart) {
-        if (selectedPart < CampusFloorBill.FRONT || selectedPart > CampusFloorBill.LAST) return false;
+        if (!CampusFloorBill.validPart(selectedPart)) return false;
         if (!isValid() || busy()
             || priced != feed
             || feed.sheet() == null
@@ -410,14 +410,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && campus.plan() == floor.plan;
     }
 
-    boolean build(CampusFeed feed, int selected, BooleanSupplier view) {
+    boolean build(CampusFeed feed, int selected, int zone, BooleanSupplier view) {
         if (!canBuild(feed) || selected < -1 || selected >= CampusPlan.COUNT) return false;
         CampusFloorBill floor = feed.floorBill();
-        CampusFloorBill.Count count = floor.count(feed.sheet(), selected);
-        if (count.needed[CampusFloorBill.TOTAL] == count.needed[CampusFloorBill.RUN]) return false;
+        CampusFloorBill.Count count = floor.count(feed.sheet(), selected, zone);
+        if (count == null || count.needed[CampusFloorBill.TOTAL] == count.needed[CampusFloorBill.RUN]) return false;
         room = projecting = feed.focusEast ? 1 : 0;
         part = floor.part;
-        building = floor;
+        building = new CampusCourse(floor, selected, zone);
         startPhase = Phase.ALL;
         sector = selected;
         currentView = view;
@@ -515,7 +515,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 int expected = serial, choice = projecting;
                 BooleanSupplier visible = currentView;
                 int selectedSector = sector;
-                CampusFloorBill accepted = building;
+                CampusCourse accepted = building;
                 CampusProjection guide = CampusProjection
                     .read(feed, choice == 1, in, accepted == null ? selectedSector : -1, accepted != null);
                 if (guide != null && (startPhase == Phase.ALL || guide.missing(startPhase) > 0))

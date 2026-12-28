@@ -446,8 +446,11 @@ public final class CampusPassageTest {
         Survey page = Survey.begin(pos(76, 81, 88), pos(76, 81, 88))
             .sample(p -> GalleryItems.INLET, 1);
         CampusPlan saved = PLAN.attach(page, "Mill");
-        for (int invalid : new int[] { 0, CampusFloorBill.LAST + 1, 255 })
+        for (int invalid : new int[] { 0, CampusFloorBill.LAST + 1, 31, 36, 255 })
             assertNull(section(CampusPassageSync.SECTION_A, invalid, 0));
+        Request decks = section(CampusPassageSync.SECTION_A, CampusCrossing.FIRST, 0);
+        assertNotNull(decks);
+        assertFalse(section(CampusPassageSync.SHOW_SECTION_A, CampusCrossing.FIRST + 1, 12).matches(decks));
         Request quote = section(CampusPassageSync.SECTION_A, CampusFloorBill.WHOLE, 0);
         CampusFeed run = quote.feed(saved, page, SiteReservations.EMPTY);
         quote.quotes = run.verifyAll(p -> p.equals(run.service.position(run.target)) ? GalleryItems.INLET : 0);
