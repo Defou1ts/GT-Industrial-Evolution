@@ -147,11 +147,15 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         return card == sync.lastLink ? sync.lastJoint : sync.lastLink;
     }
 
-    private static String pinTitle(CampusJointPin p) {
+    private String pinTitle(CampusJointPin p) {
         if (p == null) return "";
         String title = p.wall != null ? JointView.label("stage")
             : p.paving != null ? I18n.format(p.layer > 0 ? "gtie.model.wallShort" : "gtie.model.floorShort")
                 : JointView.label("shortcut");
+        if (card != null && sync.plan() != null) return title + " "
+            + CampusPlan.label(
+                sync.plan()
+                    .sector(p.x, p.z));
         return title + (p.side == 0 ? " D6" : " F6");
     }
 
@@ -461,7 +465,9 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         String door = p.door == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry";
         String direction = p.door == CampusJourney.GREENHOUSE ? ""
             : " " + I18n.format("gtie.model." + (p.door == CampusJourney.WEST ? "west" : "northView"));
-        Scada.text(Scada.fit(side + "   " + I18n.format("gtie.model." + door) + direction, 110), 189, 3, Scada.ACTION);
+        // Leave the last line above the alternate bookmark button at panel Y 86.
+        int pitch = otherCard() == null ? 12 : 9;
+        Scada.text(Scada.fit(side + "   " + I18n.format("gtie.model." + door) + direction, 110), 189, 2, Scada.ACTION);
         Scada
             .text(
                 Scada.fit(
@@ -481,16 +487,16 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                                 + I18n.format("gtie.plan." + p.finish.key),
                     110),
                 189,
-                15,
+                2 + pitch,
                 Scada.TEXT);
-        Scada.alignRight(CampusPlan.label(selected), 299, 29, Scada.ACTION);
-        Scada.alignRight(label("you") + " " + CampusPlan.label(here), 299, 40, Scada.TEXT);
-        Scada.text("X " + p.x, 189, 29, Scada.TEXT);
-        Scada.text("Y " + p.y, 189, 40, Scada.TEXT);
-        Scada.text("Z " + p.z, 189, 51, Scada.TEXT);
+        Scada.alignRight(CampusPlan.label(selected), 299, 2 + 2 * pitch, Scada.ACTION);
+        Scada.alignRight(label("you") + " " + CampusPlan.label(here), 299, 2 + 3 * pitch, Scada.TEXT);
+        Scada.text("X " + p.x, 189, 2 + 2 * pitch, Scada.TEXT);
+        Scada.text("Y " + p.y, 189, 2 + 3 * pitch, Scada.TEXT);
+        Scada.text("Z " + p.z, 189, 2 + 4 * pitch, Scada.TEXT);
         Mark mark = detail[(p.x & 15) + 16 * (p.z & 15)];
-        Scada.text(Scada.fit(label(key(mark)), 110), 189, 63, Scada.INCOMING);
-        Scada.text(Scada.fit(JointView.label(retry ? "retry" : "hint"), 110), 189, 75, Scada.WARN);
+        Scada.text(Scada.fit(label(key(mark)), 110), 189, 2 + 5 * pitch, Scada.INCOMING);
+        Scada.text(Scada.fit(JointView.label(retry ? "retry" : "hint"), 110), 189, 2 + 6 * pitch, Scada.WARN);
     }
 
     private static String key(Mark mark) {
