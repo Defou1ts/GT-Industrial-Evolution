@@ -29,7 +29,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     static final int SECTION_A = 12, SECTION_B = 13, SHOW_SECTION_A = 14, SHOW_SECTION_B = 15;
     private static final int SECTION_REPLY = 16;
     static final int SCOPED_A = 17, SCOPED_B = 18;
-    static final int ASCENT = 19;
+    static final int ASCENT = 19, JOURNEY = 20;
+    private static final int JOURNEY_REPLY = 21;
+    private volatile CampusJourney following;
     private final SurveyUI.Display display;
     private final CampusSync campus;
     private final PlatformSync platform;
@@ -69,7 +71,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         CampusBuild build;
         int zone = -1, sector = -1;
         int room = -1, part;
-        int upper;
+        int upper, destination = -1;
+        boolean footing;
+        Result[] journeys;
         CampusFloorBill floor;
         CampusStorey scan;
         private CampusFeed.Bill firstRun;
@@ -190,6 +194,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 || CampusStorey.valid(part) && id >= SHOW_SECTION_A) return null;
             id = FLOOR_A + (id - SECTION_A);
         }
+        int destination = -1;
+        if (id == JOURNEY) {
+            if (in.readableBytes() != 26) return null;
+            destination = in.readUnsignedByte();
+            if ((destination & ~CampusJourney.FLOOR) > CampusJourney.GREENHOUSE) return null;
+            id = ASCENT;
+        }
         boolean ascent = id == ASCENT;
         if (ascent) id = CHECK;
         boolean floor = id == FLOOR_A || id == FLOOR_B;
@@ -202,6 +213,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             if (r.machine <= 0 || r.machine >= CampusFloors.LIMIT || r.flags > 3 || r.source != -1 || r.prior != 0)
                 return null;
             r.upper = r.machine;
+            if (destination >= 0) {
+                r.destination = destination & ~CampusJourney.FLOOR;
+                r.footing = (destination & CampusJourney.FLOOR) != 0;
+            }
         }
         if (floor || build) {
             if (r.flags < 16) return null;
@@ -306,8 +321,18 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
     static Result verify(EntityPlayerMP player, SurveyUI.Display display, CampusPlan plan, SiteReservations sites,
         Request r, Request previous) {
+        r.journeys = null;
         Pos excluded = r.obstacle(previous);
         if (!current(player, display, plan, sites, r)) return CampusPassage.RESCAN;
+        if (r.destination >= 0) {
+            CampusJourney journey = CampusJourney
+                .select(CampusPassage.street(plan, display.page, sites, r.bay, r.slot), r.upper, r.destination);
+            if (journey != null) {
+                journey.floor = r.footing;
+                r.journeys = journey.inspect(r.flags, pos -> sample(player, pos));
+            }
+            return CampusPassage.RESCAN;
+        }
         if (r.upper != 0) {
             CampusService rise = CampusAscent
                 .select(plan, display.page, sites, r.bay, r.slot, r.upper, (r.flags & 1) == 0 ? Entry.D6 : Entry.F6);
@@ -358,6 +383,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             reviewed = request;
         }
         sites = null;
+        if (request.destination >= 0) {
+            pending.set(null);
+            syncToClient(JOURNEY_REPLY, out -> {
+                out.writeInt(request.serial);
+                CampusJourney.write(out, request.journeys);
+            });
+            return;
+        }
         if (request.choice >= 0) {
             byte[] pieces = request.project(previous, bills);
             if (pieces != null && request.trace != null) {
@@ -416,7 +449,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     boolean busy() {
-        return waiting != null || quoting != null;
+        return waiting != null || quoting != null || following != null;
     }
 
     boolean canProject(CampusFeed feed) {
@@ -551,14 +584,44 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         return true;
     }
 
+    boolean request(CampusJourney journey, int priority, boolean reverse) {
+        if (!isValid() || busy()
+            || !campus.ready()
+            || journey.street.layout.plan != campus.plan()
+            || priority < 0
+            || priority > 1
+            || journey.paths[priority] == null
+            || !journey.paths[priority].anchored()) return false;
+        priced = null;
+        journey.readings = null;
+        journey.reverse = reverse;
+        following = journey;
+        room = -1;
+        send(
+            journey.street,
+            ++serial,
+            priority | (reverse ? 2 : 0),
+            0,
+            journey.level,
+            -1,
+            journey.destination | (journey.floor ? CampusJourney.FLOOR : 0));
+        return true;
+    }
+
     private void send(CampusService service, int id, int flags, int prior, int target, int source) {
+        send(service, id, flags, prior, target, source, -1);
+    }
+
+    private void send(CampusService service, int id, int flags, int prior, int target, int source, int destination) {
         Part room = service.approach.room;
-        int action = service.climbing() ? ASCENT : flags >= 16 && prior != 0 ? SHOW_A + projecting : CHECK;
+        int action = destination >= 0 ? JOURNEY
+            : service.climbing() ? ASCENT : flags >= 16 && prior != 0 ? SHOW_A + projecting : CHECK;
         int section = this.room < 0 ? CampusFloorBill.FRONT : part;
         CampusCourse scope = this.room >= 0 && prior != 0 ? building : null;
         if (scope != null) action = SCOPED_A + this.room;
         else if (this.room >= 0) action = (section == CampusFloorBill.FRONT ? FLOOR_A : SECTION_A) + this.room;
         syncToServer(action, out -> {
+            if (destination >= 0) out.writeByte(destination);
             if (scope != null) {
                 out.writeByte(section);
                 out.writeByte(scope.zone);
@@ -579,6 +642,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     @Override
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer in) {
+        if (id == JOURNEY_REPLY) {
+            CampusJourney journey = following;
+            if (journey != null && in.readableBytes() >= 4 && in.readInt() == serial) {
+                journey.receive(in);
+                following = null;
+            }
+            return;
+        }
         CampusFeed feed = quoting;
         int expectedId = projecting >= 0 ? GUIDE : reply(room, part);
         if (feed != null && id == expectedId && in.readableBytes() >= 4 && in.readInt() == serial) {

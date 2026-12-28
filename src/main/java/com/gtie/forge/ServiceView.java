@@ -254,7 +254,7 @@ final class ServiceView {
             () -> {
                 CampusService rise = service;
                 close();
-                gallery.open(rise.route.gallery(), false);
+                gallery.fromAscent(rise);
                 return true;
             },
             this::climbing);

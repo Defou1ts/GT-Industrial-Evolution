@@ -368,18 +368,31 @@ final class SurveySmoke {
         packet.setShort(18, 1);
         CampusPassageSync.Request rise = CampusPassageSync.decode(CampusPassageSync.ASCENT, packet);
         require(rise != null, "stair request");
+        PacketBuffer trip = new PacketBuffer(Unpooled.buffer());
+        trip.writeByte(CampusJourney.NORTH);
+        trip.writeBytes(packet, 0, 25);
+        CampusPassageSync.Request journey = CampusPassageSync.decode(CampusPassageSync.JOURNEY, trip);
+        trip.release();
+        require(journey != null, "journey request");
         packet.release();
         CampusPassage.Result refused = CampusPassageSync.verify(visitor, interior, plan, sites, walk, null);
         require(refused == CampusPassage.RESCAN, "street visitor");
         require(
             CampusPassageSync.verify(visitor, interior, plan, sites, rise, null) == CampusPassage.RESCAN,
             "stair visitor");
+        CampusPassageSync.verify(visitor, interior, plan, sites, journey, null);
+        require(journey.journeys == null, "journey visitor");
         // This test player has no client tracking any chunk, including the loaded one under its feet.
         CampusPassage.Result hidden = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
         require(hidden.state == CampusPassage.State.GAP, "street unobserved");
         require(
             CampusPassageSync.verify(player, interior, plan, sites, rise, null).state == CampusPassage.State.GAP,
             "stair unwatched");
+        CampusPassageSync.verify(player, interior, plan, sites, journey, null);
+        require(
+            journey.journeys != null && journey.journeys[0].state == CampusPassage.State.GAP
+                && journey.journeys[1].state == CampusPassage.State.GAP,
+            "journey unwatched");
         player.capabilities.allowEdit = false;
         require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.RESCAN, "room permission");
         refused = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
@@ -387,6 +400,8 @@ final class SurveySmoke {
         require(
             CampusPassageSync.verify(player, interior, plan, sites, rise, null) == CampusPassage.RESCAN,
             "stair permission");
+        CampusPassageSync.verify(player, interior, plan, sites, journey, null);
+        require(journey.journeys == null, "journey permission");
         player.capabilities.allowEdit = true;
         require(
             world.isAirBlock(x - 6, y + 1, z + 6) && world.setBlock(x - 6, y + 1, z + 6, Blocks.chest),
@@ -425,6 +440,9 @@ final class SurveySmoke {
         require(
             CampusPassageSync.verify(player, interior, plan, sites, rise, null) == CampusPassage.RESCAN,
             "stair revision");
+        CampusPassageSync.verify(player, interior, plan, sites, journey, null);
+        require(journey.journeys == null, "journey revision");
+        System.out.println("GTIE PASS: AX-07i two paths, visitor, revocation, unwatched gaps and revision");
         System.out.println("GTIE PASS: AX-07h stairs visitor, revocation, unwatched gap and revision");
         System.out.println("GTIE PASS: AX-07e street visitor, revocation, unwatched gap and revision");
         System.out.println("GTIE PASS: AX-09c two sectors, 1/50, visitor, revocation, changed entry, stale revision");

@@ -21,6 +21,8 @@ final class GalleryView {
     static final String[] DIRECTIONS = { "northView", "east", "south", "west" };
     CampusWalk walk;
     private GalleryRenderer renderer;
+    private final JourneyView journey = new JourneyView();
+    private CampusService ascent;
     private boolean plan, fromStair, side;
     private final ServiceView service = new ServiceView();
     private boolean editing;
@@ -37,7 +39,7 @@ final class GalleryView {
     }
 
     boolean pick(double x, double y) {
-        return service.pick(x, y);
+        return journey.open() ? journey.pick(x, y) : service.pick(x, y);
     }
 
     void resume(CampusFeed run) {
@@ -58,7 +60,14 @@ final class GalleryView {
         open(new CampusWalk(layout, level, false, false, stair == null ? Entry.E6 : stair), stair != null);
     }
 
+    void fromAscent(CampusService rise) {
+        open(rise.route.gallery(), false);
+        ascent = rise;
+    }
+
     void open(CampusWalk next, boolean stairs) {
+        ascent = null;
+        journey.close();
         fromStair = stairs;
         plan = false;
         side = false;
@@ -69,6 +78,7 @@ final class GalleryView {
     }
 
     void show(CampusWalk next) {
+        if (ascent != null && ascent.layout != next.layout) ascent = null;
         walk = next;
         if (!walk.terrace) side = walk.sideDoor();
         error = null;
@@ -77,6 +87,8 @@ final class GalleryView {
 
     boolean close() {
         service.close();
+        journey.close();
+        ascent = null;
         walk = null;
         renderer = null;
         return true;
@@ -143,7 +155,17 @@ final class GalleryView {
     }
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier ready) {
-        BooleanSupplier visible = () -> walk != null && !editing && !service.open();
+        BooleanSupplier visible = () -> walk != null && !editing && !service.open() && !journey.open();
+        journey.attach(host, panel);
+        host.viewButton(
+            panel,
+            206,
+            191,
+            96,
+            () -> label("journey") + " >",
+            () -> true,
+            () -> journey.show(ascent, walk),
+            () -> visible.getAsBoolean() && ascent != null);
         service.attach(host, panel, this);
         for (Entry entry : Entry.values()) {
             host.viewButton(panel, 6 + entry.ordinal() * 32, 174, 30, entry::name, () -> walk.entry != entry, () -> {
@@ -163,7 +185,7 @@ final class GalleryView {
             () -> fromStair ? label("stairs") : "3D",
             () -> true,
             this::close,
-            () -> walk != null && !service.open());
+            () -> walk != null && !service.open() && !journey.open());
         finishControls(host, panel, ready);
         host.viewButton(
             panel,
@@ -275,7 +297,7 @@ final class GalleryView {
                     walk.heading = Math.floorMod(walk.heading + d, 4);
                     return true;
                 },
-                () -> walk != null && !service.open());
+                () -> walk != null && !service.open() && !journey.open());
         }
     }
 
@@ -324,6 +346,10 @@ final class GalleryView {
     }
 
     void draw() {
+        if (journey.open()) {
+            journey.draw();
+            return;
+        }
         if (service.open()) {
             service.draw();
             return;

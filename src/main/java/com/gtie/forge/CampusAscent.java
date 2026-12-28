@@ -89,7 +89,7 @@ final class CampusAscent {
         return false;
     }
 
-    private static Machine anchor(CampusService service) {
+    static Machine anchor(CampusService service) {
         for (Machine machine : service.machines) {
             if (machine.x >> 4 == 4 && machine.z >> 4 == 5) return machine;
         }

@@ -8,7 +8,9 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -223,6 +225,194 @@ public final class CampusAscentTest {
             assertSame(CampusPassage.RESCAN, CampusPassageSync.read(in, r, 0));
         } finally {
             in.release();
+        }
+    }
+
+    @Test
+    public void serviceAndUpperDoorsShareOneTurnAndOneBoundedRead() {
+        for (int height : new int[] { 3, 4, 16 }) for (int destination = 0; destination <= 2; destination++) {
+            CampusJourney j = CampusJourney.select(select(height, Entry.D6, DOOR), 2, destination);
+            for (int side = 0; side < 2; side++) {
+                CampusJourney.Path path = j.paths[side];
+                assertTrue("missing path " + destination + " via " + side, path != null);
+                Part turn = path.step(path.joint).part;
+                assertEquals(side == 0 ? 57 : 85, turn.x);
+                assertEquals(83, turn.z);
+                assertEquals(path.walk.route.door, path.end - path.joint);
+                Set<Pos> cells = new HashSet<>();
+                for (int i = 0; i <= path.end; i++) {
+                    Part p = path.step(i).part;
+                    if (i >= path.joint) {
+                        assertFalse(p.meets(57, 85, 2, 2));
+                        assertFalse(p.meets(85, 85, 2, 2));
+                        if (i > 0) {
+                            Part before = path.step(i - 1).part;
+                            assertEquals(1, Math.abs(before.x - p.x) + Math.abs(before.z - p.z));
+                            assertEquals(before.y, p.y);
+                        }
+                    }
+                    for (int x = p.x; x < p.x + p.width; x++) for (int z = p.z; z < p.z + p.depth; z++)
+                        for (int dy = 1; dy <= 2; dy++) cells.add(pos(x, p.y + dy, z));
+                }
+                int k = 0;
+                while (k < path.end) k = path.landmark(k, 1);
+                assertEquals(path.end, k);
+                while (k > 0) k = path.landmark(k, -1);
+                assertEquals(0, k);
+                for (int flags : new int[] { side, side | 2 }) {
+                    Set<Pos> reads = new HashSet<>();
+                    Result[] actual = j.inspect(flags, p -> {
+                        assertTrue(reads.add(p));
+                        return 0;
+                    });
+                    assertTrue(reads.size() <= 1024);
+                    assertTrue(reads.containsAll(cells));
+                    assertEquals(State.CLEAR, actual[side].state);
+                    assertEquals(flags >= 2 ? 0 : path.end, actual[side].step);
+                    if (actual[1 - side] == null) assertEquals(1024, reads.size());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void eachDirectionFindsItsOwnFirstStopWithoutBorrowingAnEarlierAnswer() {
+        Pos gt = pos(71, 81, 87);
+        int active = MachineFaces.encode(Cell.ACTIVE, SOUTH, WEST);
+        Survey scan = Survey.begin(pos(70, 80, 79), pos(77, 84, 88))
+            .sample(p -> p.equals(gt) ? active : 0, 400);
+        CampusJourney j = CampusJourney.select(select(4, Entry.D6, scan), 2, CampusJourney.NORTH);
+        assertNull(j.inspect(0, p -> 0));
+        Pos beam = pos(57, 86, 77), door = pos(42, 85, 71);
+        for (int flags : new int[] { 0, 2 }) {
+            Result[] pair = j.inspect(
+                flags,
+                p -> p.equals(gt) ? active : p.equals(beam) || p.equals(door) ? Cell.BLOCK.ordinal() : 0);
+            assertEquals(flags == 0 ? beam : door, pair[0].point);
+            assertEquals(door, pair[1].point);
+            for (Cell c : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED }) {
+                Result[] closed = j.inspect(flags, p -> p.equals(gt) ? active : p.equals(beam) ? c.ordinal() : 0);
+                assertEquals(State.GAP, closed[0].state);
+                assertEquals(beam, closed[0].point);
+                assertEquals(State.CLEAR, closed[1].state);
+            }
+            assertEquals(State.CLEAR, j.inspect(flags, p -> p.equals(gt) ? active : 0)[0].state);
+        }
+        assertNull(CampusJourney.select(j.street, 1, 0));
+        assertNull(CampusJourney.select(j.street, 2, 3));
+    }
+
+    @Test
+    public void journeyWireRejectsExtraFieldsForgedStopsAndPartialSuccess() {
+        CampusJourney j = CampusJourney.select(select(4, Entry.D6, DOOR), 2, CampusJourney.NORTH);
+        PacketBuffer in = new PacketBuffer(Unpooled.buffer());
+        try {
+            in.writeByte(0);
+            in.writeLong(8);
+            in.writeInt(7);
+            in.writeInt(1);
+            in.writeByte(30);
+            in.writeByte(0);
+            in.writeShort(2);
+            in.writeByte(3);
+            in.writeInt(0);
+            assertEquals(26, in.readableBytes());
+            assertEquals(0, CampusPassageSync.decode(CampusPassageSync.JOURNEY, in).destination);
+            in.setByte(0, CampusJourney.FLOOR | CampusJourney.WEST);
+            in.readerIndex(0);
+            CampusPassageSync.Request floor = CampusPassageSync.decode(CampusPassageSync.JOURNEY, in);
+            assertTrue(floor.footing);
+            assertEquals(CampusJourney.WEST, floor.destination);
+            in.setByte(0, 0);
+            for (int offset : new int[] { 0, 19, 21, 25 }) {
+                int before = in.getUnsignedByte(offset);
+                in.setByte(offset, 255);
+                in.readerIndex(0);
+                assertNull(CampusPassageSync.decode(CampusPassageSync.JOURNEY, in));
+                in.setByte(offset, before);
+            }
+            in.readerIndex(0);
+            in.writeByte(0);
+            assertNull(CampusPassageSync.decode(CampusPassageSync.JOURNEY, in));
+            in.clear();
+            Result[] pair = j.inspect(0, p -> p.equals(pos(42, 85, 71)) ? Cell.BLOCK.ordinal() : 0);
+            CampusJourney.write(in, pair);
+            assertEquals(24, in.readableBytes());
+            j.receive(in);
+            assertEquals(pair[0].point, j.readings[0].point);
+            assertEquals(pair[1].point, j.readings[1].point);
+            in.readerIndex(0);
+            in.setByte(19, 82);
+            j.receive(in);
+            assertSame(CampusPassage.RESCAN, j.readings[0]);
+            in.clear();
+            CampusJourney.write(in, j.inspect(0, p -> 0));
+            in.writerIndex(in.writerIndex() - 1);
+            j.receive(in);
+            assertSame(CampusPassage.RESCAN, j.readings[0]);
+            in.clear();
+            CampusJourney.write(in, j.inspect(0, p -> 0));
+            j.reverse = true;
+            j.receive(in);
+            assertSame(CampusPassage.RESCAN, j.readings[0]);
+        } finally {
+            in.release();
+        }
+    }
+
+    @Test
+    public void floorPassAgreesWithTheManualGuideInBothDirectionsAndRejectsMissingPads() {
+        for (int rise = 4; rise <= 8; rise++) {
+            CampusJourney j = CampusJourney.select(select(rise, Entry.D6, DOOR), 2, CampusJourney.GREENHOUSE);
+            j.floor = true;
+            Map<Pos, Cell> installed = new HashMap<>();
+            for (int side = 0; side < 2; side++) {
+                int x = side == 0 ? 50 : 82;
+                Survey page = Survey.capture(pos(x, 79, 82), pos(x + 11, 82 + rise, 94), p -> Cell.AIR);
+                CampusFlight flight = new CampusFlight(
+                    plan(rise),
+                    page,
+                    new CampusFlight.Choice(side == 1, PlatformDraft.Finish.COBBLE));
+                int stairs = 0;
+                for (CampusFlight.Point point : flight.points) {
+                    installed.put(point.pos, point.target);
+                    if (point.stair()) stairs++;
+                }
+                assertEquals(2 * rise, stairs);
+            }
+            for (int flags = 0; flags < 4; flags++) {
+                int side = flags & 1;
+                CampusJourney.Path path = j.paths[side];
+                Result[] all = j.inspect(
+                    flags,
+                    p -> installed.getOrDefault(p, Cell.BRICK)
+                        .ordinal());
+                assertEquals(State.CLEAR, all[0].state);
+                assertEquals(State.CLEAR, all[1].state);
+                Part p = path.step(path.rise.route.bottom + 1).part;
+                Pos first = pos(p.x + 1, p.y, p.z);
+                assertEquals(Cell.STEPS_SOUTH, installed.get(first));
+                Result wrong = j.inspect(
+                    flags,
+                    v -> v.equals(first) ? Cell.STEPS_NORTH.ordinal()
+                        : installed.getOrDefault(v, Cell.BRICK)
+                            .ordinal())[side];
+                assertEquals(State.BLOCKED, wrong.state);
+                assertEquals(first, wrong.point);
+                Part at = path.step(path.end).part;
+                Pos hole = pos(at.x, at.y, at.z);
+                for (Cell bad : new Cell[] { Cell.AIR, Cell.PRIVATE, Cell.UNKNOWN, Cell.UNSUPPORTED, Cell.HEDGE }) {
+                    Result stop = j.inspect(
+                        flags,
+                        v -> v.equals(hole) ? bad.ordinal()
+                            : installed.getOrDefault(v, Cell.BRICK)
+                                .ordinal())[side];
+                    assertEquals(CampusPassage.gap(bad) ? State.GAP : State.BLOCKED, stop.state);
+                    assertEquals(hole, stop.point);
+                    assertTrue(path.contains(stop.step, hole, true));
+                    assertFalse(path.contains(stop.step, hole, false));
+                }
+            }
         }
     }
 }
