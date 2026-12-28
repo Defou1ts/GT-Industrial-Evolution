@@ -1,7 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
-- [Plan four workshops and the upper gallery](docs/demo-ru.md#четыре-зала-и-галерея) from the storey bill. Keep or swap the two door pairs, choose the stair and return to a gap in any of the four halls.
+- [Plan four workshops and the upper gallery](docs/demo-ru.md#четыре-зала-и-галерея) from the storey bill. Keep or swap the two door pairs, choose the stair and return to a gap in any of the four halls. If a new obstruction prevents projection, the planner locates it by hall and coordinates when readable. Update client and server together.
 - Compare the direct E6 gallery and the detour to the foundry across three designs, with first stops and unsurveyed steps.
 - [Compare floor coverage](docs/demo-ru.md#стиль-завода) of three designs on one level, including paths, differences from the open draft and gaps in the current survey.
 - [Two pairs across the street](docs/demo-ru.md#две-пары-залов) can share one storey bill. Split a free hall into two with doors, swap the pairings, check the extra materials and guide one workshop by sector and height.
