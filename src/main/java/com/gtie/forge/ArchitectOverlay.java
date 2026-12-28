@@ -12,6 +12,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.ChunkPosition;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
@@ -148,6 +149,7 @@ public final class ArchitectOverlay {
         final CampusFloorBill floor;
         final int sector;
         final CampusCourse course;
+        int aimed = -1;
 
         ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial, CampusFloorBill floor,
             int sector) {
@@ -250,7 +252,19 @@ public final class ArchitectOverlay {
                 if (floor == null) next = plan.next(start, phase, this::near);
                 else if (!stopped) refreshFloor(cycle);
             }
+            if (course != null && !stopped) {
+                aimed = mc.currentScreen == null ? aim(mc.objectMouseOver) : -1;
+                next = aimed < 0 ? course.next : aimed;
+            }
             return true;
+        }
+
+        private int aim(MovingObjectPosition hit) {
+            if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK
+                || hit.sideHit < 0
+                || hit.sideHit >= 6) return -1;
+            ForgeDirection face = ForgeDirection.getOrientation(hit.sideHit);
+            return course.at(hit.blockX + face.offsetX, hit.blockY + face.offsetY, hit.blockZ + face.offsetZ);
         }
 
         void legend(RenderGameOverlayEvent.Post event) {
@@ -267,14 +281,15 @@ public final class ArchitectOverlay {
                 }
                 int i = next < 0 ? course.first : next;
                 Pos p = floor.points.get(i);
-                String item = I18n.format("gtie.plan." + WorkshopBay.key(floor.targets.get(i)));
+                Cell target = floor.targets.get(i);
+                String item = I18n.format("gtie.plan." + WorkshopBay.key(target)) + " × " + course.needed(target);
                 String scope = sector < 0 ? I18n.format("gtie.model.floorAll") : CampusPlan.label(sector);
                 routeLine(
                     scope + "   Y " + course.y + "   " + I18n.format("gtie.model.liveRow") + " " + course.remaining,
                     center,
                     y - 28,
                     Scada.TEXT);
-                routeLine(item + "   " + point(p), center, y - 14, next < 0 ? LOW : ADD);
+                routeLine((aimed >= 0 ? "[+] " : "") + item + "   " + point(p), center, y - 14, next < 0 ? LOW : ADD);
                 routeLine(I18n.format("gtie.model.noFooting"), center, y, LOW);
                 routeLine(
                     "Ctrl+H   " + I18n.format("gtie.model.course") + "    Shift+H",

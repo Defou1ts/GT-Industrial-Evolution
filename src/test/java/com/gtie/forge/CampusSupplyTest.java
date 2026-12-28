@@ -470,4 +470,29 @@ public final class CampusSupplyTest {
                     false));
         }
     }
+
+    @Test
+    public void pointAtAnyVisibleGapAndReadItsRemainingMaterialInThisRow() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill floor = CampusFloorBill.design(run, false);
+        floor.check(SiteReservations.EMPTY, p -> 0);
+        CampusCourse guide = new CampusCourse(floor, -1);
+        int window = floor.targets.indexOf(Cell.GLASS);
+        Pos pane = floor.points.get(window);
+        assertTrue(guide.refresh(floor::expected, i -> true, false));
+        assertEquals(-1, guide.at(pane.x, pane.y, pane.z));
+        for (int y = floor.floor; y < pane.y; y++) assertTrue(guide.refresh(floor::expected, i -> true, true));
+        int panes = guide.needed(Cell.GLASS);
+        assertTrue(panes > 0 && panes < guide.remaining);
+        assertEquals(window, guide.at(pane.x, pane.y, pane.z));
+        assertEquals(-1, guide.at(pane.x, pane.y + 1, pane.z));
+        assertTrue(guide.refresh(floor::expected, i -> i != window, false));
+        assertEquals(-1, guide.at(pane.x, pane.y, pane.z));
+        assertEquals(panes, guide.needed(Cell.GLASS));
+        assertTrue(guide.refresh(floor::expected, i -> true, false));
+        assertTrue(guide.refresh(i -> i == window ? Cell.GLASS : floor.expected(i), i -> true, false));
+        assertEquals(panes - 1, guide.needed(Cell.GLASS));
+        assertEquals(-1, guide.at(pane.x, pane.y, pane.z));
+        assertTrue(floor.missing(window, -1));
+    }
 }

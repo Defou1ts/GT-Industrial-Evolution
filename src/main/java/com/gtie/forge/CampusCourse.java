@@ -1,9 +1,11 @@
 package com.gtie.forge;
 
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 
+import com.gtie.domain.IndustrialNetwork.Pos;
 import com.gtie.forge.Survey.Cell;
 
 /** Client-only progress inside one checked guide. Never edits the approved snapshot or an inventory. */
@@ -14,12 +16,27 @@ final class CampusCourse {
     final int sector;
     final BitSet visible = new BitSet();
     private final BitSet filled = new BitSet();
+    private final int[] material = new int[Cell.values().length];
     int y, first = -1, next = -1, remaining;
 
     CampusCourse(CampusFloorBill floor, int sector) {
         this.floor = floor;
         this.sector = sector;
         y = floor.floor;
+    }
+
+    // Only a rendered gap on the active row can take focus from the automatic guide.
+    int at(int x, int y, int z) {
+        if (this.y != y) return -1;
+        for (int i = visible.nextSetBit(0); i >= 0; i = visible.nextSetBit(i + 1)) {
+            Pos p = floor.points.get(i);
+            if (p.x == x && p.z == z) return i;
+        }
+        return -1;
+    }
+
+    int needed(Cell target) {
+        return material[target.ordinal()];
     }
 
     // Accept only the exact block at a currently shown gap. Old credit, guards and hidden cells must stay intact.
@@ -42,6 +59,7 @@ final class CampusCourse {
             if (row > y || !cycle && row == y) selected = Math.min(selected, row);
         }
         visible.clear();
+        Arrays.fill(material, 0);
         remaining = 0;
         next = first = -1;
         if (lowest == Integer.MAX_VALUE) return true;
@@ -50,6 +68,8 @@ final class CampusCourse {
         for (int i = 0; i < floor.points.size(); i++) {
             if (floor.points.get(i).y != y || filled.get(i) || !floor.missing(i, sector)) continue;
             remaining++;
+            material[floor.targets.get(i)
+                .ordinal()]++;
             if (first < 0) first = i;
             if (drawn < VISIBLE && near.test(i)) {
                 if (next < 0) next = i;
