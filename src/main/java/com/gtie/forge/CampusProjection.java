@@ -45,10 +45,15 @@ final class CampusProjection {
 
     // Encoded as 0 for verified air, 1..64 for a compatible segment and its connection mask.
     static byte[] confirm(Bill before, Bill after) {
+        return confirm(before, after, false);
+    }
+
+    static byte[] confirm(Bill before, Bill after, boolean building) {
         if (before == null || after == null
             || after.state != State.CLEAR
             || before.pieces == null
-            || !before.needsGuide(before.pieces.length)
+            || before.state != State.CLEAR
+            || !building && !before.needsGuide(before.pieces.length)
             || !Arrays.equals(before.pieces, after.pieces)) return null;
         return after.pieces;
     }
@@ -58,13 +63,17 @@ final class CampusProjection {
     }
 
     static CampusProjection read(CampusFeed feed, boolean second, PacketBuffer in, int sector) {
+        return read(feed, second, in, sector, false);
+    }
+
+    static CampusProjection read(CampusFeed feed, boolean second, PacketBuffer in, int sector, boolean building) {
         if (sector < -1 || sector >= CampusPlan.COUNT) return null;
         Bill[] pair = feed.bills;
         if (feed.shaft == null || feed.exhausted() || pair == null || pair.length != 2) return null;
         Branch branch = second ? feed.east : feed.west;
         Bill bill = pair[second ? 1 : 0];
         int size = branch.cells.size();
-        if (!bill.needsGuide(size) || in.readableBytes() != size) return null;
+        if (bill.state != State.CLEAR || !building && !bill.needsGuide(size) || in.readableBytes() != size) return null;
         byte[] pieces = new byte[size];
         in.readBytes(pieces);
         for (byte item : pieces) if (item < 0 || item > 64) return null;
@@ -78,7 +87,7 @@ final class CampusProjection {
         if (decoded.state != State.CLEAR || decoded.installed != bill.installed || decoded.repairs != bill.repairs)
             return null;
         CampusProjection result = new CampusProjection(feed, second, branch, pieces, joints, sector);
-        return result.missing == 0 && result.repairs == 0 ? null : result;
+        return !building && result.missing == 0 && result.repairs == 0 ? null : result;
     }
 
     private CampusProjection(CampusFeed feed, boolean second, Branch branch, byte[] pieces, List<Integer> joints,

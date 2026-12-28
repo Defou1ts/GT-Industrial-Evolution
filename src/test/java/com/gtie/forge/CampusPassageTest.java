@@ -398,4 +398,35 @@ public final class CampusPassageTest {
         data.release();
         next.release();
     }
+
+    @Test
+    public void buildingRequiresMatchingRoomAndShaftOnTheSameRevision() {
+        Survey page = Survey.begin(pos(76, 81, 88), pos(76, 81, 88))
+            .sample(p -> GalleryItems.INLET, 1);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        PacketBuffer data = request(12, 0, 40, 0);
+        Request quote = CampusPassageSync.decode(CampusPassageSync.FLOOR_A, data);
+        data.release();
+        CampusFeed run = quote.feed(saved, page, SiteReservations.EMPTY);
+        quote.quotes = run.verifyAll(p -> p.equals(run.service.position(run.target)) ? GalleryItems.INLET : 0);
+        quote.floor = CampusFloorBill.design(run, false);
+        quote.floor.check(SiteReservations.EMPTY, p -> 0);
+        PacketBuffer in = request(13, 0, 40, 12);
+        Request project = CampusPassageSync.decode(CampusPassageSync.BUILD_A, in);
+        assertNull(project.project(quote, quote.quotes));
+        project.floor = CampusFloorBill.design(run, false);
+        project.floor.check(SiteReservations.EMPTY, p -> 0);
+        assertNotNull(project.project(quote, quote.quotes));
+        project.floor
+            .check(SiteReservations.EMPTY, p -> p.equals(project.floor.points.get(0)) ? Cell.PAVING.ordinal() : 0);
+        assertNull(project.project(quote, quote.quotes));
+        project.floor = CampusFloorBill.design(run, true);
+        assertNull(project.project(quote, quote.quotes));
+        in.release();
+        for (int id : new int[] { CampusPassageSync.FLOOR_A, CampusPassageSync.BUILD_A, CampusPassageSync.BUILD_B }) {
+            PacketBuffer local = request(13, 0, 8, 0);
+            assertNull(CampusPassageSync.decode(id, local));
+            local.release();
+        }
+    }
 }

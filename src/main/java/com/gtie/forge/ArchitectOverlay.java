@@ -118,7 +118,7 @@ public final class ArchitectOverlay {
     }
 
     static void showShaft(SurveyUI.Display display, CampusPassageSync channel, CampusProjection plan, int start,
-        Phase initial, BooleanSupplier current) {
+        Phase initial, CampusFloorBill floor, int sector, BooleanSupplier current) {
         INSTANCE.pending = () -> {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer == null || display.getPlayer() != mc.thePlayer
@@ -127,7 +127,7 @@ public final class ArchitectOverlay {
                     .getContainer()
                 || !current.getAsBoolean()) return;
             INSTANCE.active = null;
-            INSTANCE.shaft = new ShaftGhost(mc.thePlayer, plan, start, initial);
+            INSTANCE.shaft = new ShaftGhost(mc.thePlayer, plan, start, initial, floor, sector);
             mc.thePlayer.closeScreen();
         };
     }
@@ -145,13 +145,21 @@ public final class ArchitectOverlay {
         boolean held;
         boolean stopped;
 
-        ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial) {
+        final CampusFloorBill floor;
+        final int sector;
+        int course, first, remaining;
+
+        ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial, CampusFloorBill floor,
+            int sector) {
+            this.floor = floor;
+            this.sector = sector;
+            if (floor != null) course = floor.floor;
             phase = initial;
             this.player = player;
             this.world = player.worldObj;
             this.plan = plan;
             this.start = start;
-            if (plan.missing == 0) joint = 0;
+            if (floor == null && plan.missing == 0) joint = 0;
             receiver = host(plan.input);
             source = plan.supply == null ? null : host(plan.supply.output);
         }
@@ -191,6 +199,40 @@ public final class ArchitectOverlay {
             return !pipe.isInvalid() && pipe.getMetaTileID() == id && (pipe.getConnections() & 63) == mask;
         }
 
+        // Recheck the complete footprint, including the opening. Draw just one horizontal course.
+        private void refreshFloor(boolean cycle) {
+            int selected = Integer.MAX_VALUE, lowest = Integer.MAX_VALUE;
+            for (int i = 0; i < floor.points.size(); i++) {
+                Pos p = floor.points.get(i);
+                Chunk chunk = loaded(p);
+                if (chunk == null) {
+                    stopped = true;
+                    return;
+                }
+                int x = p.x & 15, z = p.z & 15;
+                Block block = chunk.getBlock(x, p.y, z);
+                Cell expected = floor.expected(i);
+                if (Survey.surface(block, chunk.getBlockMetadata(x, p.y, z)) != expected) {
+                    stopped = true;
+                    return;
+                }
+                if (!floor.missing(i, sector)) continue;
+                lowest = Math.min(lowest, p.y);
+                if (p.y > course || !cycle && p.y == course) selected = Math.min(selected, p.y);
+            }
+            course = selected == Integer.MAX_VALUE ? lowest : selected;
+            next = first = -1;
+            remaining = 0;
+            for (int i = 0; i < floor.points.size(); i++) {
+                Pos p = floor.points.get(i);
+                if (p.y != course || !floor.missing(i, sector)) continue;
+                remaining++;
+                if (first < 0) first = i;
+                if (next < 0 && near(p)) next = i;
+            }
+            if (first < 0) stopped = true;
+        }
+
         boolean near(int i) {
             return near(plan.path.get(i));
         }
@@ -208,7 +250,7 @@ public final class ArchitectOverlay {
             boolean h = Keyboard.isKeyDown(Keyboard.KEY_H);
             boolean cycle = !stopped && !held && h && mc.currentScreen == null && GuiScreen.isCtrlKeyDown();
             held = h;
-            if (cycle) {
+            if (cycle && floor == null) {
                 if (joint >= 0) joint = plan.nextJoint(joint);
                 else {
                     phase = plan.advance(phase);
@@ -224,7 +266,8 @@ public final class ArchitectOverlay {
                     stopped = true;
                     break;
                 }
-                next = plan.next(start, phase, this::near);
+                if (floor == null) next = plan.next(start, phase, this::near);
+                else if (!stopped) refreshFloor(cycle);
             }
             return true;
         }
@@ -233,6 +276,25 @@ public final class ArchitectOverlay {
             int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
             if (stopped) {
                 routeLine(I18n.format("gtie.plan.resurvey") + "   Shift+H", center, y, BLOCKED);
+                return;
+            }
+            if (floor != null) {
+                int i = next < 0 ? first : next;
+                Pos p = floor.points.get(i);
+                String item = I18n.format("gtie.plan." + WorkshopBay.key(floor.targets.get(i)));
+                String scope = sector < 0 ? I18n.format("gtie.model.floorAll") : CampusPlan.label(sector);
+                routeLine(
+                    scope + "   Y " + course + "   " + I18n.format("gtie.model.mvMissing") + " " + remaining,
+                    center,
+                    y - 28,
+                    Scada.TEXT);
+                routeLine(item + "   " + point(p), center, y - 14, next < 0 ? LOW : ADD);
+                routeLine(I18n.format("gtie.model.noFooting"), center, y, LOW);
+                routeLine(
+                    "Ctrl+H   " + I18n.format("gtie.model.course") + "    Shift+H",
+                    center,
+                    y + 14,
+                    Scada.INCOMING);
                 return;
             }
             if (joint >= 0) {
@@ -270,6 +332,18 @@ public final class ArchitectOverlay {
         }
 
         void draw(Tessellator mesh, Pos origin) {
+            if (floor != null) {
+                int drawn = 0;
+                for (int i = 0; i < floor.points.size() && drawn < 128; i++) {
+                    Pos p = floor.points.get(i);
+                    if (p.y != course || !floor.missing(i, sector) || !near(p)) continue;
+                    Cell c = floor.targets.get(i);
+                    int tint = c == Cell.GLASS ? Scada.INCOMING : c == Cell.GLOW ? LOW : ADD;
+                    box(mesh, p.x - origin.x, p.y - origin.y, p.z - origin.z, tint, true, i == next);
+                    drawn++;
+                }
+                return;
+            }
             if (joint >= 0) {
                 mark(mesh, origin, plan.endpoint(joint, false), Scada.TEXT);
                 mark(mesh, origin, plan.endpoint(joint, true), Scada.INCOMING);

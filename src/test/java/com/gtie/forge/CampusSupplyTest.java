@@ -316,4 +316,100 @@ public final class CampusSupplyTest {
         assertNull(run.sheet());
         data.release();
     }
+
+    @Test
+    public void floorPaysForTheSillAndApproachOnceAndKeepsStoneDistinctAcrossSectors() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill floor = CampusFloorBill.design(run, false);
+        assertNotNull(floor);
+        assertEquals(CampusFloorBill.Status.CLEAR, floor.status);
+        CampusLayout.Part room = run.service.approach.room;
+        Set<Pos> visited = new HashSet<>();
+        Bill[] pair = run.verifyAll(p -> {
+            assertTrue(visited.add(p));
+            return p.equals(pos(79, 83, 83)) || p.equals(pos(80, 83, 83)) ? GalleryCopper.BASE + EAST.flag + WEST.flag
+                : sample(p);
+        });
+        Pos kept = floor.points.get(0), placed = floor.points.get(1);
+        int lamp = floor.targets.indexOf(Cell.GLOW);
+        assertTrue(lamp > 0);
+        floor.check(SiteReservations.EMPTY, p -> {
+            assertTrue(visited.add(p));
+            return p.equals(kept) ? Cell.EARTH.ordinal()
+                : p.equals(placed) ? Cell.PAVING.ordinal() : p.equals(floor.points.get(lamp)) ? Cell.GLOW.ordinal() : 0;
+        });
+        assertTrue(visited.size() <= 1024);
+        assertEquals(CampusFloorBill.Status.CLEAR, floor.status);
+        assertEquals(floor.points.size(), new HashSet<>(floor.points).size());
+        assertEquals(Cell.EARTH, floor.expected(0));
+        PacketBuffer wire = new PacketBuffer(Unpooled.buffer());
+        floor.write(wire);
+        for (Bill b : pair) b.write(wire);
+        for (Bill b : pair) CampusRunSheet.write(wire, b);
+        assertTrue(wire.readableBytes() <= 265);
+        run.receiveFloor(wire, false);
+        assertTrue(floor.same(run.floorBill()));
+        assertFalse(wire.isReadable());
+        wire.release();
+        CampusFloorBill.Count all = floor.count(run.sheet(), -1);
+        assertEquals(1, all.installed[CampusFloorBill.KEEP]);
+        assertEquals(1, all.installed[CampusFloorBill.LAMPS]);
+        assertEquals(1, all.installed[CampusFloorBill.DECK]);
+        assertEquals(2, all.installed[CampusFloorBill.RUN]);
+        assertEquals(60, all.needed[CampusFloorBill.RUN]);
+        // The entrance overlaps two rows inside the room and adds two outside.
+        assertEquals(room.width * room.depth + 4 - 2, all.needed[CampusFloorBill.DECK]);
+        int installed = 0, missing = 0;
+        for (int sector : floor.sectors(run.sheet())) if (sector != -1) {
+            CampusFloorBill.Count c = floor.count(run.sheet(), sector);
+            installed += c.installed[CampusFloorBill.TOTAL];
+            missing += c.needed[CampusFloorBill.TOTAL];
+        }
+        assertEquals(5, installed);
+        assertEquals(all.needed[CampusFloorBill.TOTAL], missing);
+        assertEquals(
+            floor.points.size() - java.util.Collections.frequency(floor.targets, Cell.AIR) + 62,
+            installed + missing);
+        run.focus(true, true);
+        assertNull(run.floorBill());
+    }
+
+    @Test
+    public void unknownFloorOccupiedDoorAndConflictingConduitWithholdTheWholeRoom() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill floor = CampusFloorBill.design(run, false);
+        Pos door = floor.points.get(floor.targets.indexOf(Cell.AIR));
+        for (Cell cell : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED, Cell.ACTIVE, Cell.CABLE }) {
+            CampusFloorBill closed = CampusFloorBill.design(run, false);
+            closed.check(SiteReservations.EMPTY, p -> p.equals(door) ? cell.ordinal() : 0);
+            assertEquals(CampusFloorBill.Status.UNKNOWN, closed.status);
+            assertNull(closed.conflict);
+            assertFalse(closed.same(floor));
+        }
+        floor.check(SiteReservations.EMPTY, p -> p.equals(door) ? Cell.EARTH.ordinal() : 0);
+        assertEquals(CampusFloorBill.Status.CLASH, floor.status);
+        assertEquals(door, floor.conflict);
+        run.west.cells.add(floor.points.get(0));
+        assertEquals(CampusFloorBill.Status.CLASH, CampusFloorBill.design(run, false).status);
+    }
+
+    @Test
+    public void floorDecoderRejectsTruncationReservedCodesAndBogusCreditForOpenDoor() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill floor = CampusFloorBill.design(run, false);
+        floor.check(SiteReservations.EMPTY, p -> 0);
+        PacketBuffer wire = new PacketBuffer(Unpooled.buffer());
+        floor.write(wire);
+        for (int i = 0; i < wire.readableBytes(); i++)
+            assertNull(CampusFloorBill.read(run, false, new PacketBuffer(wire.slice(0, i))));
+        for (int i : new int[] { 0, floor.targets.indexOf(Cell.AIR), floor.targets.indexOf(Cell.GLASS) }) {
+            int offset = 1 + i / 4;
+            int credit = i == 0 ? 3 : floor.targets.get(i) == Cell.AIR ? 1 : 2;
+            wire.setByte(offset, credit << (2 * (i % 4)));
+            wire.readerIndex(0);
+            assertNull(CampusFloorBill.read(run, false, wire));
+            wire.setByte(offset, 0);
+        }
+        wire.release();
+    }
 }

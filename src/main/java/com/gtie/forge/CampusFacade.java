@@ -97,6 +97,15 @@ final class CampusFacade {
     final CampusShell shell;
     final List<Point> points = new ArrayList<>();
 
+    static Finish finish(Bay bay, int slot) {
+        Finish finish = Finish.byCode(
+            bay.room(slot)
+                .wall());
+        // Match the warm west and pale east default walls. Graphite uses the labelled cobble substitute.
+        if (finish == Finish.COBBLE) finish = bay.id == 30 ? Finish.BRICK : Finish.QUARTZ;
+        return finish == null ? Finish.COBBLE : finish;
+    }
+
     static CampusFacade select(CampusPlan plan, Survey page, Choice choice) {
         if (choice == null || !choice.valid()
             || plan == null

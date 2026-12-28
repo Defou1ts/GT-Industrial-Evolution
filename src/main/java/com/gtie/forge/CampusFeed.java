@@ -110,6 +110,23 @@ final class CampusFeed {
     final Material material;
     final int shared;
     int cursor = -1;
+    CampusFloorBill floorBill;
+
+    CampusFloorBill floorBill() {
+        return floorBill != null && floorBill.second == focusEast && sheet() != null ? floorBill : null;
+    }
+
+    void receiveFloor(PacketBuffer in, boolean second) {
+        floorBill = null;
+        CampusFloorBill result = CampusFloorBill.read(this, second, in);
+        if (result == null) {
+            bills = new Bill[] { RESCAN, RESCAN };
+            return;
+        }
+        receiveShaft(in, false);
+        if (sheet() != null && second == focusEast) floorBill = result;
+    }
+
     final Branch west, east;
     volatile Bill[] bills;
     private CampusRunSheet[] sheets;
@@ -370,6 +387,7 @@ final class CampusFeed {
     }
 
     void focus(boolean second, boolean obstruction) {
+        floorBill = null;
         focusEast = second;
         Bill[] pair = bills;
         int hit = obstruction && pair != null ? pair[second ? 1 : 0].index : -1;
@@ -379,6 +397,7 @@ final class CampusFeed {
 
     boolean switchLane() {
         if (shaft == null) return false;
+        floorBill = null;
         reserve = !reserve;
         step = 0;
         return true;

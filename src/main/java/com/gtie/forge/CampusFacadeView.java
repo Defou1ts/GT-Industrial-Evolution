@@ -72,12 +72,7 @@ final class CampusFacadeView {
     }
 
     private CampusFacade room(CampusPlan plan, Bay bay, int slot) {
-        Finish finish = Finish.byCode(
-            bay.room(slot)
-                .wall());
-        // Match the warm west and pale east default walls. Graphite uses the labelled cobble substitute.
-        if (finish == Finish.COBBLE) finish = bay.id == 30 ? Finish.BRICK : Finish.QUARTZ;
-        return CampusFacade.select(plan, page, new Choice(bay.id, slot, 0, finish == null ? Finish.COBBLE : finish));
+        return CampusFacade.select(plan, page, new Choice(bay.id, slot, 0, CampusFacade.finish(bay, slot)));
     }
 
     private boolean choose(CampusFacade next) {
