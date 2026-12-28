@@ -400,7 +400,7 @@ final class ServiceView {
                     .project(selected, true, () -> feed == selected && comparing && open());
             },
             () -> feed != null && feed.shaft != null && !floorOpen());
-        feedButtons(host, panel);
+        feedButtons(host, panel, gallery);
         for (Entry entry : new Entry[] { Entry.D6, Entry.F6 }) {
             host.viewButton(
                 panel,
@@ -508,7 +508,7 @@ final class ServiceView {
         return label(CampusFeed.portType(first.code).label);
     }
 
-    private void feedButtons(CampusModelView host, ModularPanel panel) {
+    private void feedButtons(CampusModelView host, ModularPanel panel, GalleryView gallery) {
         BooleanSupplier trunk = () -> feed != null && feed.shaft != null;
         BooleanSupplier local = () -> feed != null && feed.shaft == null;
         BooleanSupplier power = () -> trunk.getAsBoolean() && feed.material == Material.MV;
@@ -526,6 +526,17 @@ final class ServiceView {
                 .quoteFloor(feed, firstPair()),
             () -> !pairOpen() && crossing.getAsBoolean());
         storeyButtons(panel);
+        host.viewButton(
+            panel,
+            226,
+            174,
+            75,
+            () -> JointView.label("link") + " >",
+            this::idle,
+            () -> gallery.showPairs(feed.floorBill().pair.toGallery(feed.service, feed.shaft.east ? 1 : 0)),
+            () -> combinedSummary() && feed.floorBill().pair.fourth != null
+                && !offer(2)
+                && CampusAscent.supported(feed.service.layout, CampusAscent.level(feed.service.layout)));
         host.viewButton(
             panel,
             206,

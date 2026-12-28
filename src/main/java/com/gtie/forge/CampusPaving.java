@@ -19,10 +19,10 @@ final class CampusPaving {
 
     static final int MAX_FLOORS = 2 * 20 * 20;
     static final Branch[] ROWS = { Branch.PATH_ONLY, Branch.SILLS, Branch.EXTRA };
-    static final Branch[] HALLS = { Branch.HALL_ONE, Branch.HALL_TWO, Branch.HALL_THREE };
+    static final Branch[] HALLS = { Branch.HALL_ONE, Branch.HALL_TWO, Branch.HALL_THREE, Branch.HALL_FOUR };
     final int walk;
     private final BitSet rooms = new BitSet();
-    private final int[] ends = new int[3];
+    private final int[] ends = new int[HALLS.length];
 
     private CampusPaving(int walk) {
         this.walk = walk;
@@ -35,7 +35,7 @@ final class CampusPaving {
         CampusPaving paving = new CampusPaving(span.pads.size());
         Map<Pos, Integer> index = new HashMap<>();
         for (int i = 0; i < paving.walk; i++) index.put(span.pads.get(i).pos, i);
-        CampusJourney[] doors = { journey, span.pair.other, span.pair.third };
+        CampusJourney[] doors = { journey, span.pair.other, span.pair.third, span.pair.fourth };
         for (int i = 0; i < doors.length; i++) {
             if (doors[i] == null) break;
             if (!paving.add(span, index, doors[i].street.approach.room)) return null;
@@ -84,6 +84,7 @@ final class CampusPaving {
         if (branch == Branch.HALL_ONE) return i >= walk && i < ends[0];
         if (branch == Branch.HALL_TWO) return i >= ends[0] && i < ends[1];
         if (branch == Branch.HALL_THREE) return i >= ends[1] && i < ends[2];
+        if (branch == Branch.HALL_FOUR) return i >= ends[2] && i < ends[3];
         return group(i) == branch;
     }
 

@@ -565,24 +565,21 @@ final class JointView {
         String side = span.side == 0 ? "D6" : "F6";
         Scada
             .text(
-                Scada.fit(
-                    side + "  "
-                        + (linked() ? model("wallShort") + " " + SpanView.halls(joint.approach)
-                            : joint.partner < 0
-                                ? label(
+                Scada
+                    .fit(
+                        side + "  "
+                            + (linked() ? model("wallShort") + " " + SpanView.halls(joint.approach)
+                                : joint.partner < 0 ? label(
                                     joint.through ? joint.whole ? "through" : "first" : joint.whole ? "full" : "local")
-                                : model(CampusFork.connected(joint.partner) ? "linkShort" : "hall") + " "
-                                    + span.journey.street.approach.room.number
-                                    + "+"
-                                    + joint.approach.pair.other.street.approach.room.number
-                                    + (joint.approach.pair.third == null ? "" : "+" + joint.approach.pair.thirdNumber())
-                                    + (joint.separateStreet ? joint.whole ? "  2/2" : "  2/3"
-                                        : joint.whole ? "" : "  1/2"))
-                        + "   "
-                        + joint.flight.bottom.y
-                        + " > "
-                        + joint.flight.top.y,
-                    188),
+                                    : model(CampusFork.connected(joint.partner) ? "linkShort" : "hall") + " "
+                                        + joint.approach.pair.numbers(joint.approach)
+                                        + (joint.separateStreet ? joint.whole ? "  2/2" : "  2/3"
+                                            : joint.whole ? "" : "  1/2"))
+                            + "   "
+                            + joint.flight.bottom.y
+                            + " > "
+                            + joint.flight.top.y,
+                        188),
                 4,
                 4,
                 Scada.TEXT);

@@ -56,6 +56,7 @@ final class CampusSpan {
     }
 
     CampusJourney journeyAt(int index) {
+        if (pair != null && pair.fourth != null && index >= pair.thirdEnd) return pair.fourth;
         if (pair != null && pair.third != null && index >= pair.secondEnd) return pair.third;
         return pair != null && index >= pair.firstEnd ? pair.other : journey;
     }
@@ -342,7 +343,7 @@ final class CampusSpan {
         final int layer;
         private final Bill checked;
         final Branch branch;
-        final int first, second, third;
+        final int first, second, third, fourth;
         private final BitSet selected = new BitSet();
         final BitSet gaps = new BitSet();
         final int start;
@@ -362,6 +363,7 @@ final class CampusSpan {
             first = span.journey.street.approach.room.number;
             second = span.pair == null ? -1 : span.pair.other.street.approach.room.number;
             third = span.pair == null ? -1 : span.pair.thirdNumber();
+            fourth = span.pair == null ? -1 : span.pair.fourthNumber();
             this.start = start;
             HashMap<Pos, Integer> index = new HashMap<>();
             for (int i = 0; i < pads.size(); i++) {

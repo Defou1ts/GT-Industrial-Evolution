@@ -23,7 +23,7 @@ final class CampusJointPin {
     // Old stair scopes end at 515. A separate tag stores the course, paving filter and door byte.
     private static final int PAVING = 1 << 16;
     final CampusFork.Branch paving;
-    // Bits 24..26 are nonzero only for a group. Retain every old single-hall address.
+    // Bits 24..27 are nonzero only for a group. Retain every old single-hall address.
     final int layer, mask;
     private String halls;
     final int revision, bay, slot, level, door, side, x, y, z, partner;
@@ -127,17 +127,21 @@ final class CampusJointPin {
         if (!CampusRim.validMask(paving, partner, mask)) return false;
         StringBuilder selected = new StringBuilder();
         Part room = null;
-        for (CampusFork.Branch b : CampusPaving.HALLS) {
+        boolean pairs = mask == 15;
+        int[] order = pairs ? (bay == 30 ? new int[] { 0, 1, 3, 2 } : new int[] { 1, 0, 2, 3 }) : null;
+        for (int i = 0; i < CampusPaving.HALLS.length; i++) {
+            // Read each pair west to east, as in the storey bill.
+            int door = pairs ? order[i] : i;
+            CampusFork.Branch b = CampusPaving.HALLS[door];
             if ((mask & CampusRim.bit(b)) == 0) continue;
-            int key = b == CampusFork.Branch.HALL_ONE ? (bay - 30) * CampusRooms.CAPACITY + slot
-                : b == CampusFork.Branch.HALL_TWO && CampusFork.triple(partner) ? (partner >> 3) & 7 : partner & 7;
+            int key = CampusFork.doorKey((bay - 30) * CampusRooms.CAPACITY + slot, partner, door);
             CampusRooms.Bay bank = CampusRooms.layout(plan.floors, 30 + key / CampusRooms.CAPACITY);
             int index = key % CampusRooms.CAPACITY;
             if (bank.room(index) == null || !bank.room(index)
                 .pinned()) return false;
             Part part = bank.part(plan.floors, index, false);
             if (part.height < 3) return false;
-            if (selected.length() > 0) selected.append('+');
+            if (selected.length() > 0) selected.append(pairs && i == 2 ? '/' : '+');
             selected.append(part.number);
             if (b == paving) room = part;
         }

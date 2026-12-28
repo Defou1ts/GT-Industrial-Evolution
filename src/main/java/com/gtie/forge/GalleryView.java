@@ -51,6 +51,17 @@ final class GalleryView {
         service.resume(run);
     }
 
+    boolean showPairs(CampusSpan floor) {
+        if (floor == null || !journey.showPairs(floor)) return false;
+        service.close();
+        CampusJourney.Path path = floor.journey.paths[floor.side];
+        fromStair = plan = editing = undoPin = false;
+        finishes = 0;
+        ascent = path.rise;
+        show(path.walk);
+        return true;
+    }
+
     boolean resumeFloor(CampusSpan floor, CampusJointPin pin) {
         CampusJourney.Path path = floor.journey.paths[floor.side];
         open(path.walk, false);

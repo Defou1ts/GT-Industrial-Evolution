@@ -40,6 +40,15 @@ final class CampusCrossing {
         Part a = span.journey.street.approach.room, b = span.pair.other.street.approach.room;
         Part c = span.pair.third == null ? null : span.pair.third.street.approach.room;
         if (!front(a, a.y) || !front(b, a.y) || c != null && !front(c, a.y)) return null;
+        if (span.pair.fourth != null) {
+            Part d = span.pair.fourth.street.approach.room;
+            if (c == null || !front(d, a.y)
+                || CampusAvenue.door(a) < 0
+                || CampusAvenue.door(b) < 0
+                || CampusAvenue.door(c) < 0
+                || CampusAvenue.door(d) < 0) return null;
+            return new CampusCrossing(a, b, c, d);
+        }
         if (c == null) return a.bay.id == b.bay.id ? null : new CampusCrossing(a, b, null);
         if (a.bay.id == b.bay.id) return a.bay.id == c.bay.id ? null : split(c, a, b);
         return a.bay.id == c.bay.id ? split(b, a, c) : split(a, b, c);
@@ -83,6 +92,19 @@ final class CampusCrossing {
         if (slot < 0 || slot >= opposite.size()) return null;
         Part other = opposite.part(floors, slot, false);
         return other.y == origin.y && other.height >= 3 && CampusAvenue.opening(other) >= 0 ? other : null;
+    }
+
+    // Rebuild a walking bill for the exact storey selection. Utility prices and
+    // checked cells belong to the shaft bill and never stand in for a street check.
+    CampusSpan toGallery(CampusService street, int side) {
+        if (fourth == null || street == null || street.approach == null) return null;
+        Part origin = street.approach.room;
+        Part facing = origin.bay.id == 30 ? east : west;
+        int address = CampusFork
+            .four(CampusFork.key(origin), CampusFork.key(facing), CampusFork.key(extra), CampusFork.key(fourth));
+        CampusJourney route = CampusJourney.select(street, CampusAscent.level(street.layout), CampusJourney.NORTH);
+        if (route == null || side < 0 || side > 1 || route.paths[side] == null) return null;
+        return CampusRim.design(route, side, PlatformDraft.Finish.COBBLE, address, CampusFork.Branch.HALL_ONE, 1, 15);
     }
 
     boolean split(int side) {

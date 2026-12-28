@@ -12,7 +12,7 @@ import com.gtie.forge.CampusSpan.Pad;
 import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
-/** Two or three pinned street approaches on the same storey, ending on a single landing. */
+/** Up to four pinned street approaches on the same storey, ending on a single landing. */
 final class CampusFork {
 
     enum Branch {
@@ -38,11 +38,12 @@ final class CampusFork {
         ROUTE,
         HALL_ONE,
         HALL_TWO,
-        HALL_THREE;
+        HALL_THREE,
+        HALL_FOUR;
 
         boolean validPaving(int address) {
             return connected(address) && (this == ALL || this == BEFORE
-                || ordinal() >= PATH_ONLY.ordinal() && (this != HALL_THREE || triple(address)));
+                || ordinal() >= PATH_ONLY.ordinal() && ordinal() < HALL_ONE.ordinal() + count(address));
         }
 
         boolean validFor(int address) {
@@ -68,24 +69,94 @@ final class CampusFork {
     private static final int TRIPLE = 64;
     // Bit 7 includes the floor crossing. Old street and return addresses retain their meaning.
     static final int CONNECTION = 128;
-    final CampusJourney other, third;
-    final int firstEnd, secondEnd;
+    // The unused 144..179 interval holds 4 x 3 ordered opposite slots and
+    // three choices on the starting bank. No legacy address changes meaning.
+    private static final int FOUR = 144;
+    private final int firstKey;
+    final CampusJourney other, third, fourth;
+    final int firstEnd, secondEnd, thirdEnd;
     private final BitSet common;
     private final BitSet crossing = new BitSet();
     private int streetEnd = -1;
+    private String pairs;
 
     private CampusFork(CampusSpan base, CampusJourney addition, BitSet common) {
         CampusFork previous = base.pair;
         other = previous == null ? addition : previous.other;
-        third = previous == null ? null : addition;
+        firstKey = key(base.journey.street.approach.room);
+        fourth = previous != null && previous.third != null ? addition : null;
+        third = previous == null ? null : fourth == null ? addition : previous.third;
         firstEnd = previous == null ? base.pads.size() : previous.firstEnd;
-        secondEnd = base.pads.size();
+        secondEnd = fourth == null ? base.pads.size() : previous.secondEnd;
+        thirdEnd = base.pads.size();
         this.common = common;
     }
 
     static int pack(int second, int third) {
         if (second < 0 || second >= DOORS || third < 0 || third >= DOORS || second == third) return -1;
         return TRIPLE | second << 3 | third;
+    }
+
+    static int four(int first, int second, int third, int fourth) {
+        if (first < 0 || second < 0
+            || third < 0
+            || fourth < 0
+            || first >= DOORS
+            || second >= DOORS
+            || third >= DOORS
+            || fourth >= DOORS
+            || first / 4 == second / 4
+            || second / 4 != third / 4
+            || first / 4 != fourth / 4
+            || second == third
+            || first == fourth) return -1;
+        int opposite = third % 4 - (third > second ? 1 : 0);
+        int same = fourth % 4 - (fourth > first ? 1 : 0);
+        return FOUR + (second % 4 * 3 + opposite) * 3 + same;
+    }
+
+    static int twoPairs(CampusJourney journey) {
+        Part room = journey.street.approach.room;
+        if (CampusAvenue.door(room) < 0) return -1;
+        int a = key(room), b = -1, c = -1, d = -1;
+        for (int i = 0; i < DOORS; i++) {
+            Part p = door(journey, i);
+            if (p == null || CampusAvenue.door(p) < 0) continue;
+            if (p.bay.id == room.bay.id) {
+                if (d < 0) d = i;
+            } else if (b < 0) b = i;
+            else if (c < 0) c = i;
+        }
+        return four(a, b, c, d);
+    }
+
+    int swapped() {
+        return fourth == null ? -1
+            : four(
+                firstKey,
+                key(third.street.approach.room),
+                key(other.street.approach.room),
+                key(fourth.street.approach.room));
+    }
+
+    static boolean quad(int address) {
+        return address >= FOUR && address < FOUR + 36;
+    }
+
+    static int count(int address) {
+        return quad(address) ? 4 : triple(address) ? 3 : 2;
+    }
+
+    static int doorKey(int first, int address, int index) {
+        if (index == 0) return first;
+        if (!quad(address)) return index == 1 && triple(address) ? (address >> 3) & 7 : address & 7;
+        int code = address - FOUR;
+        int bank = first < 4 ? 4 : 0;
+        int second = code / 9;
+        if (index == 1) return bank + second;
+        int slot = index == 2 ? code / 3 % 3 : code % 3;
+        int skipped = index == 2 ? second : first % 4;
+        return (index == 2 ? bank : 4 - bank) + slot + (slot >= skipped ? 1 : 0);
     }
 
     static boolean triple(int address) {
@@ -98,6 +169,7 @@ final class CampusFork {
 
     static boolean valid(int first, int address) {
         if (first < 0 || first >= DOORS || address < 0 || address > 255) return false;
+        if (quad(address)) return true;
         if (connected(address)) {
             int bank = first / CampusRooms.CAPACITY;
             if ((address & 7) / CampusRooms.CAPACITY == bank
@@ -111,11 +183,24 @@ final class CampusFork {
 
     int address() {
         int second = key(other.street.approach.room);
+        if (fourth != null)
+            return four(firstKey, second, key(third.street.approach.room), key(fourth.street.approach.room));
         return (joined() ? CONNECTION : 0) | (third == null ? second : pack(second, key(third.street.approach.room)));
     }
 
     int thirdNumber() {
         return third == null ? -1 : third.street.approach.room.number;
+    }
+
+    String numbers(CampusSpan span) {
+        if (pairs != null) return pairs;
+        return span.journey.street.approach.room.number + "+"
+            + other.street.approach.room.number
+            + (third == null ? "" : "+" + thirdNumber());
+    }
+
+    int fourthNumber() {
+        return fourth == null ? -1 : fourth.street.approach.room.number;
     }
 
     static int key(Part room) {
@@ -138,9 +223,9 @@ final class CampusFork {
     // Use one authorized layout, including the same E6 anchor, for every walk.
     static CampusSpan design(CampusJourney journey, int side, Finish finish, int address) {
         if (journey == null || !valid(key(journey.street.approach.room), address)) return null;
-        CampusSpan base = CampusSpan.design(journey, side, finish, true);
-        if (triple(address)) base = extend(base, (address >> 3) & 7);
-        CampusSpan street = extend(base, address & 7);
+        int first = key(journey.street.approach.room);
+        CampusSpan street = CampusSpan.design(journey, side, finish, true);
+        for (int i = 1; i < count(address); i++) street = extend(street, doorKey(first, address, i));
         if (street != null && connected(address) && !street.pair.connect(street)) return null;
         return street;
     }
@@ -159,7 +244,12 @@ final class CampusFork {
         if (base == null || addition == null
             || !base.lower
             || !addition.lower
-            || base.pair != null && (base.pair.joined() || base.pair.third != null
+            || base.pair != null && (base.pair.joined() || base.pair.fourth != null
+                || base.pair.third != null && four(
+                    base.pair.firstKey,
+                    key(base.pair.other.street.approach.room),
+                    key(base.pair.third.street.approach.room),
+                    key(addition.journey.street.approach.room)) < 0
                 || key(base.pair.other.street.approach.room) == key(addition.journey.street.approach.room))
             || base.finish != addition.finish
             || base.journey.destination != addition.journey.destination
@@ -207,6 +297,7 @@ final class CampusFork {
         Set<Pos> deck = new LinkedHashSet<>();
         CampusFloorBill.Status status = link.generate(layout, (p, cell) -> { if (cell == Cell.PAVING) deck.add(p); });
         if (status != CampusFloorBill.Status.CLEAR) return false;
+        if (fourth != null) pairs = link.numbers();
         streetEnd = street.pads.size();
         for (int i = 0; i < streetEnd; i++) {
             Pad pad = street.pads.get(i);

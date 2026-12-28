@@ -998,6 +998,7 @@ gtie.model.pickLayer=Block anklicken für Sektorwahl
 gtie.model.startLayer=1:1 beginnt in dieser Schicht
 gtie.model.layerDone=Keine Lücke in dieser Schicht
 gtie.model.fourRooms=Vier Räume
+gtie.model.switchPairs=Tauschen
 gtie.model.swapDoors=Tauschen
 gtie.model.extraCost=Mehrbedarf
 gtie.model.addedCost=Davon

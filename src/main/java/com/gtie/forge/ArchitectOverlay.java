@@ -368,7 +368,7 @@ public final class ArchitectOverlay {
             String sector = CampusPlan.label(pad.sector);
             String item = I18n.format("gtie.plan." + WorkshopBay.key(pad.target));
             String heading = guide.rim != null ? SpanView.rimName(guide.rim, guide.layer)
-                : guide.paving ? SpanView.pavingName(guide.branch, guide.first, guide.second, guide.third)
+                : guide.paving ? SpanView.pavingName(guide.branch, guide.first, guide.second, guide.third, guide.fourth)
                     : guide.second >= 0
                         ? SpanView.branchName(guide.branch, guide.first, guide.second, guide.third, guide.joined)
                         : I18n.format(

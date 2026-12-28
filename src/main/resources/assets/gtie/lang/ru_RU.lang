@@ -998,6 +998,7 @@ gtie.model.pickLayer=ЛКМ по блоку — выбрать секцию
 gtie.model.startLayer=Показ 1:1 начнётся с этого ряда
 gtie.model.layerDone=В этом ряду нет пробелов
 gtie.model.fourRooms=Четыре зала
+gtie.model.switchPairs=Пары
 gtie.model.swapDoors=Сменить пары
 gtie.model.extraCost=Прибавка
 gtie.model.addedCost=Из них

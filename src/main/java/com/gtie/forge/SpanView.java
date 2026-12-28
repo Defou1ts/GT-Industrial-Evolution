@@ -36,7 +36,7 @@ final class SpanView {
     private CampusSpan span;
     private Part candidate, extraDoor;
     private String refusal;
-    private int returnPartner = -1;
+    private int returnPartner = -1, twoPairs = -1;
     private boolean third, detail, totals;
     private int sectionLayer;
     private static final Cell[] PARTS = { Cell.PAVING, Cell.BRICK, Cell.QUARTZ, Cell.CYAN, Cell.GLASS, Cell.GLOW };
@@ -115,6 +115,7 @@ final class SpanView {
         refusal = null;
         candidate = null;
         extraDoor = null;
+        twoPairs = span.lower && span.pair == null ? CampusFork.twoPairs(span.journey) : -1;
         if (span.lower && !triple() && !joined()) candidate = nextDoor(partner(), -1);
         if (span.pair != null && !joined())
             extraDoor = nextDoor(triple() ? CampusFork.key(span.pair.third.street.approach.room) : -1, secondKey());
@@ -229,6 +230,32 @@ final class SpanView {
         return span.pair != null && span.pair.third != null;
     }
 
+    private boolean quad() {
+        return span.pair != null && span.pair.fourth != null;
+    }
+
+    boolean showPairs(CampusSpan next) {
+        if (!quote(next)) return false;
+        totals = true;
+        return true;
+    }
+
+    private boolean swapPairs() {
+        // The two opposite doors trade indexes. Keep the physical rooms and course selected.
+        int mask = span.rim.group.mask;
+        int swapped = (mask & 9) | ((mask & 2) << 1) | ((mask & 4) >> 1);
+        Branch hall = span.branch == Branch.HALL_TWO ? Branch.HALL_THREE
+            : span.branch == Branch.HALL_THREE ? Branch.HALL_TWO : span.branch;
+        int sector = scope;
+        Phase previous = phase;
+        if (!showPairs(
+            CampusRim.design(span.journey, span.side, span.finish, span.pair.swapped(), hall, span.rim.layer, swapped)))
+            return false;
+        scope = retainSector(sector);
+        phase = previous;
+        return true;
+    }
+
     private int secondKey() {
         return CampusFork.key(span.pair.other.street.approach.room);
     }
@@ -301,13 +328,15 @@ final class SpanView {
         return span.pair.other.street.approach.room.number;
     }
 
-    static String pavingName(Branch branch, int first, int second, int third) {
+    static String pavingName(Branch branch, int first, int second, int third, int fourth) {
         switch (branch) {
             case HALL_ONE:
             case HALL_TWO:
             case HALL_THREE:
+            case HALL_FOUR:
                 return label("hall") + " "
-                    + (branch == Branch.HALL_ONE ? first : branch == Branch.HALL_TWO ? second : third);
+                    + (branch == Branch.HALL_ONE ? first
+                        : branch == Branch.HALL_TWO ? second : branch == Branch.HALL_THREE ? third : fourth);
             case PATH_ONLY:
                 return label("walkOnly");
             case SILLS:
@@ -332,8 +361,8 @@ final class SpanView {
     private Branch nextHall() {
         Branch next = span.branch;
         do {
-            next = next == Branch.HALL_THREE ? Branch.HALL_TWO
-                : next == Branch.HALL_TWO ? Branch.HALL_ONE : triple() ? Branch.HALL_THREE : Branch.HALL_TWO;
+            int index = CampusRim.hall(next) ? Integer.numberOfTrailingZeros(CampusRim.bit(next)) : 0;
+            next = CampusPaving.HALLS[index > 0 ? index - 1 : CampusFork.count(partner()) - 1];
         } while (grouped() && span.rim.group.member(next) == null);
         return next;
     }
@@ -372,6 +401,10 @@ final class SpanView {
         return idle() && workshop(span.branch, span.side, true, mask);
     }
 
+    private int allHalls() {
+        return (1 << CampusFork.count(partner())) - 1;
+    }
+
     private void billButtons(ModularPanel panel) {
         host.viewButton(panel, 206, 54, 96, () -> JointView.label("link") + " >", this::clear, () -> {
             if (!clear()) return false;
@@ -389,41 +422,16 @@ final class SpanView {
             }
             return joint.resume(linked, null);
         }, () -> billControls() && grouped());
-        for (int n = 0; n < 2; n++) {
-            int row = n;
-            host.viewButton(panel, row == 0 ? 6 : 104, 154, row == 0 ? 96 : 98, () -> {
-                Branch b = otherHall(row);
-                return (span.rim.group.member(b) == null ? "+ " : "- ")
-                    + pavingName(b, first(), second(), span.pair.thirdNumber());
-            },
-                this::idle,
-                () -> requote(span.rim.group.mask ^ CampusRim.bit(otherHall(row))),
-                () -> billControls() && (row == 0 || triple()));
-        }
-        for (int n = 0; n < 3; n++) {
-            int row = n;
-            Branch b = CampusPaving.HALLS[n];
-            host.viewButton(
-                panel,
-                row == 0 ? 6 : row == 1 ? 104 : 206,
-                174,
-                row == 1 ? 98 : 96,
-                () -> label("hall") + " "
-                    + span.rim.group.member(b).room.number
-                    + "  ·  "
-                    + (clear() ? counts().owed(row) + " >" : "—"),
-                () -> clear() && counts().first(row) >= 0,
-                () -> clear() && focusHall(b, counts().first(row)),
-                () -> billControls() && span.rim.group.member(b) != null);
-        }
+        hallButtons(panel, false);
+        hallButtons(panel, true);
         host.viewButton(
             panel,
             6,
             193,
             96,
             () -> label("rimAll"),
-            () -> idle() && span.rim.group.mask != (triple() ? 7 : 3),
-            () -> requote(triple() ? 7 : 3),
+            () -> idle() && span.rim.group.mask != allHalls(),
+            () -> requote(allHalls()),
             this::billControls);
         host.viewButton(
             panel,
@@ -443,6 +451,41 @@ final class SpanView {
             this::clear,
             this::nextSector,
             this::billControls);
+    }
+
+    private void hallButtons(ModularPanel panel, boolean four) {
+        int size = four ? 4 : 3;
+        for (int n = 0; n < size - 1; n++) {
+            int row = n;
+            host.viewButton(
+                panel,
+                four ? 6 + 66 * row : row == 0 ? 6 : 104,
+                154,
+                four ? 64 : row == 0 ? 96 : 98,
+                () -> {
+                    Branch b = otherHall(row);
+                    return (span.rim.group.member(b) == null ? "+ " : "- ")
+                        + pavingName(b, first(), second(), span.pair.thirdNumber(), span.pair.fourthNumber());
+                },
+                this::idle,
+                () -> requote(span.rim.group.mask ^ CampusRim.bit(otherHall(row))),
+                () -> billControls() && quad() == four && (row == 0 || triple()));
+        }
+        for (int n = 0; n < size; n++) {
+            int row = n;
+            Branch b = CampusPaving.HALLS[n];
+            host.viewButton(
+                panel,
+                four ? 6 + row * 74 : row == 0 ? 6 : row == 1 ? 104 : 206,
+                174,
+                four ? 72 : row == 1 ? 98 : 96,
+                () -> (four ? "" : label("hall") + " ") + span.rim.group.member(b).room.number
+                    + "  ·  "
+                    + (clear() ? counts().owed(row) + " >" : "—"),
+                () -> clear() && counts().first(row) >= 0,
+                () -> clear() && focusHall(b, counts().first(row)),
+                () -> billControls() && quad() == four && span.rim.group.member(b) != null);
+        }
     }
 
     private String pinLabel() {
@@ -573,20 +616,40 @@ final class SpanView {
         billButtons(panel);
         host.viewButton(
             panel,
+            206,
+            74,
+            96,
+            () -> label("fourRooms") + " >",
+            this::idle,
+            () -> showPairs(CampusRim.design(span.journey, span.side, span.finish, twoPairs, Branch.HALL_ONE, 1, 15)),
+            () -> controls() && twoPairs >= 0);
+        host.viewButton(
+            panel,
+            240,
+            94,
+            62,
+            () -> label("switchPairs") + " >",
+            this::idle,
+            this::swapPairs,
+            () -> billControls() && quad());
+        host.viewButton(
+            panel,
             240,
             94,
             62,
             () -> hall() ? (walls() ? "- " : "+ ") + label("wallShort")
                 : paving() ? "- " + label("floorShort") : (joined() ? "- " : "+ ") + label("linkToggle"),
             this::idle,
-            () -> hall() ? workshop(span.branch, span.side, !walls())
-                : quote(
-                    CampusFork.design(
-                        span.journey,
-                        span.side,
-                        span.finish,
-                        paving() ? partner() : partner() ^ CampusFork.CONNECTION)),
+            () -> quad() && !paving() ? quote(CampusSpan.design(span.journey, span.side, span.finish, true))
+                : hall() ? workshop(span.branch, span.side, !walls())
+                    : quote(
+                        CampusFork.design(
+                            span.journey,
+                            span.side,
+                            span.finish,
+                            paving() ? partner() : partner() ^ CampusFork.CONNECTION)),
             () -> controls() && span.pair != null
+                && !(totals && quad())
                 && (joined() || CampusFork
                     .valid(CampusFork.key(span.journey.street.approach.room), partner() | CampusFork.CONNECTION)));
         host.viewButton(
@@ -651,7 +714,8 @@ final class SpanView {
             98,
             () -> twoRows() ? course(span.rim, 2)
                 : (walls() ? course(span.rim, span.rim.step(1))
-                    : paving() ? pavingName(span.branch, first(), second(), span.pair.thirdNumber())
+                    : paving()
+                        ? pavingName(span.branch, first(), second(), span.pair.thirdNumber(), span.pair.fourthNumber())
                         : branchName(span.branch, first(), second(), span.pair.thirdNumber(), joined()))
                     + " >",
             () -> canTurn(2),
@@ -700,7 +764,9 @@ final class SpanView {
             114,
             96,
             () -> totals ? label(phase.next().key) + " >"
-                : paving() ? pavingName(nextHall(), first(), second(), span.pair.thirdNumber()) + " >"
+                : paving()
+                    ? pavingName(nextHall(), first(), second(), span.pair.thirdNumber(), span.pair.fourthNumber())
+                        + " >"
                     : I18n.format("gtie.plan." + span.finish.key) + " >",
             () -> paving() && (!walls() || grouped()) ? clear() : idle(),
             () -> {
@@ -937,6 +1003,7 @@ final class SpanView {
     // Count each position once. An accepted substitute on a path saves a purchase,
     // but is not necessarily the finish that was originally specified.
     static String halls(CampusSpan span) {
+        if (span.rim.group.mask == 15) return span.pair.numbers(span);
         StringBuilder selected = new StringBuilder();
         for (Branch hall : CampusPaving.HALLS) {
             CampusRim r = span.rim.group.member(hall);
@@ -950,7 +1017,7 @@ final class SpanView {
     private void drawTotals(String name) {
         CampusRim.Totals bill = counts();
         String selected = halls(span);
-        String halls = first() + "+" + second() + (triple() ? "+" + span.pair.thirdNumber() : "");
+        String halls = span.pair.numbers(span);
         String heading = label("pavingAll") + " " + halls + " · " + (span.side == 0 ? "D6" : "F6");
         Scada.text(Scada.fit(heading, 184 - Scada.width(name)), 4, 4, Scada.TEXT);
         Scada.alignRight(name, 192, 4, Scada.INCOMING);
@@ -1008,9 +1075,7 @@ final class SpanView {
         String title = (span.tail ? third ? "3/3 " : "2/2 " : "")
             + (span.lower
                 ? label(paving() ? "floorShort" : "street") + " "
-                    + first()
-                    + (span.pair == null ? ""
-                        : triple() ? "+" + second() + "+" + span.pair.thirdNumber() : " + " + second())
+                    + (span.pair == null ? Integer.toString(first()) : span.pair.numbers(span))
                     + " > "
                     + side
                 : side + " > " + to)

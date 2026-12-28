@@ -25,7 +25,7 @@ final class CampusRim {
     static final class Group {
 
         final int mask, start;
-        private final CampusRim[] members = new CampusRim[3];
+        private final CampusRim[] members = new CampusRim[CampusPaving.HALLS.length];
         private final List<CampusRim> bands = new ArrayList<>();
 
         Group(int mask, int start) {
@@ -89,8 +89,8 @@ final class CampusRim {
         final int scope;
         final Phase phase;
         final int[] need = new int[Cell.values().length];
-        private final int[] owed = new int[3];
-        private final int[] first = { -1, -1, -1 };
+        private final int[] owed = new int[CampusPaving.HALLS.length];
+        private final int[] first = { -1, -1, -1, -1 };
         int total, missing, walk, floor, wall, roof;
 
         Totals(CampusSpan span, int scope) {
@@ -121,7 +121,7 @@ final class CampusRim {
                 else {
                     if (cap) roof++;
                     else wall++;
-                    for (int n = 0; n < 3; n++) if (group.members[n] == owner) {
+                    for (int n = 0; n < group.members.length; n++) if (group.members[n] == owner) {
                         if (owed[n]++ == 0) first[n] = i;
                         break;
                     }
@@ -165,7 +165,7 @@ final class CampusRim {
     }
 
     static boolean hall(Branch branch) {
-        return branch == Branch.HALL_ONE || branch == Branch.HALL_TWO || branch == Branch.HALL_THREE;
+        return bit(branch) != 0;
     }
 
     static CampusSpan design(CampusJourney journey, int side, Finish finish, int address, Branch hall, int layer) {
@@ -173,12 +173,12 @@ final class CampusRim {
     }
 
     static int bit(Branch hall) {
-        return hall == Branch.HALL_ONE ? 1 : hall == Branch.HALL_TWO ? 2 : hall == Branch.HALL_THREE ? 4 : 0;
+        for (int i = 0; i < CampusPaving.HALLS.length; i++) if (hall == CampusPaving.HALLS[i]) return 1 << i;
+        return 0;
     }
 
     static boolean validMask(Branch hall, int address, int mask) {
-        return (mask & bit(hall)) != 0 && hall.validPaving(address)
-            && (mask & ~(CampusFork.triple(address) ? 7 : 3)) == 0;
+        return (mask & bit(hall)) != 0 && hall.validPaving(address) && (mask >>> CampusFork.count(address)) == 0;
     }
 
     static CampusSpan design(CampusJourney journey, int side, Finish finish, int address, Branch hall, int layer,
@@ -189,7 +189,7 @@ final class CampusRim {
         Group group = new Group(mask, span.pads.size());
         Map<Pos, Integer> index = new HashMap<>();
         for (int i = 0; i < group.start; i++) index.put(span.pads.get(i).pos, i);
-        CampusJourney[] doors = { journey, span.pair.other, span.pair.third };
+        CampusJourney[] doors = { journey, span.pair.other, span.pair.third, span.pair.fourth };
         for (int n = 0; n < doors.length; n++) {
             if ((mask & (1 << n)) == 0) continue;
             CampusRim r = append(

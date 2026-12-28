@@ -998,6 +998,7 @@ gtie.model.pickLayer=Click a block to select its sector
 gtie.model.startLayer=1:1 starts on this layer
 gtie.model.layerDone=Nothing missing on this layer
 gtie.model.fourRooms=Four rooms
+gtie.model.switchPairs=Swap pairs
 gtie.model.swapDoors=Swap doors
 gtie.model.extraCost=Extra cost
 gtie.model.addedCost=Extra
