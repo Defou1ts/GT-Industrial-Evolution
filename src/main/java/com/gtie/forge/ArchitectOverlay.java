@@ -147,13 +147,13 @@ public final class ArchitectOverlay {
 
         final CampusFloorBill floor;
         final int sector;
-        int course, first, remaining;
+        final CampusCourse course;
 
         ShaftGhost(EntityPlayer player, CampusProjection plan, int start, Phase initial, CampusFloorBill floor,
             int sector) {
             this.floor = floor;
             this.sector = sector;
-            if (floor != null) course = floor.floor;
+            course = floor == null ? null : new CampusCourse(floor, sector);
             phase = initial;
             this.player = player;
             this.world = player.worldObj;
@@ -201,36 +201,17 @@ public final class ArchitectOverlay {
 
         // Recheck the complete footprint, including the opening. Draw just one horizontal course.
         private void refreshFloor(boolean cycle) {
-            int selected = Integer.MAX_VALUE, lowest = Integer.MAX_VALUE;
-            for (int i = 0; i < floor.points.size(); i++) {
-                Pos p = floor.points.get(i);
-                Chunk chunk = loaded(p);
-                if (chunk == null) {
-                    stopped = true;
-                    return;
-                }
-                int x = p.x & 15, z = p.z & 15;
-                Block block = chunk.getBlock(x, p.y, z);
-                Cell expected = floor.expected(i);
-                if (Survey.surface(block, chunk.getBlockMetadata(x, p.y, z)) != expected) {
-                    stopped = true;
-                    return;
-                }
-                if (!floor.missing(i, sector)) continue;
-                lowest = Math.min(lowest, p.y);
-                if (p.y > course || !cycle && p.y == course) selected = Math.min(selected, p.y);
-            }
-            course = selected == Integer.MAX_VALUE ? lowest : selected;
-            next = first = -1;
-            remaining = 0;
-            for (int i = 0; i < floor.points.size(); i++) {
-                Pos p = floor.points.get(i);
-                if (p.y != course || !floor.missing(i, sector)) continue;
-                remaining++;
-                if (first < 0) first = i;
-                if (next < 0 && near(p)) next = i;
-            }
-            if (first < 0) stopped = true;
+            stopped = !course.refresh(this::surface, i -> near(floor.points.get(i)), cycle);
+            next = course.next;
+        }
+
+        private Cell surface(int index) {
+            Pos p = floor.points.get(index);
+            Chunk chunk = loaded(p);
+            if (chunk == null) return Cell.UNKNOWN;
+            int x = p.x & 15, z = p.z & 15;
+            if (chunk.chunkTileEntityMap.containsKey(new ChunkPosition(x, p.y, z))) return Cell.UNSUPPORTED;
+            return Survey.surface(chunk.getBlock(x, p.y, z), chunk.getBlockMetadata(x, p.y, z));
         }
 
         boolean near(int i) {
@@ -279,12 +260,17 @@ public final class ArchitectOverlay {
                 return;
             }
             if (floor != null) {
-                int i = next < 0 ? first : next;
+                if (course.first < 0) {
+                    routeLine(I18n.format("gtie.model.rowDone"), center, y - 14, Scada.GOOD);
+                    routeLine(I18n.format("gtie.model.verifyRow") + "   Shift+H", center, y, LOW);
+                    return;
+                }
+                int i = next < 0 ? course.first : next;
                 Pos p = floor.points.get(i);
                 String item = I18n.format("gtie.plan." + WorkshopBay.key(floor.targets.get(i)));
                 String scope = sector < 0 ? I18n.format("gtie.model.floorAll") : CampusPlan.label(sector);
                 routeLine(
-                    scope + "   Y " + course + "   " + I18n.format("gtie.model.mvMissing") + " " + remaining,
+                    scope + "   Y " + course.y + "   " + I18n.format("gtie.model.liveRow") + " " + course.remaining,
                     center,
                     y - 28,
                     Scada.TEXT);
@@ -333,14 +319,12 @@ public final class ArchitectOverlay {
 
         void draw(Tessellator mesh, Pos origin) {
             if (floor != null) {
-                int drawn = 0;
-                for (int i = 0; i < floor.points.size() && drawn < 128; i++) {
+                for (int i = course.visible.nextSetBit(0); i >= 0; i = course.visible.nextSetBit(i + 1)) {
                     Pos p = floor.points.get(i);
-                    if (p.y != course || !floor.missing(i, sector) || !near(p)) continue;
+                    if (!near(p)) continue;
                     Cell c = floor.targets.get(i);
                     int tint = c == Cell.GLASS ? Scada.INCOMING : c == Cell.GLOW ? LOW : ADD;
                     box(mesh, p.x - origin.x, p.y - origin.y, p.z - origin.z, tint, true, i == next);
-                    drawn++;
                 }
                 return;
             }

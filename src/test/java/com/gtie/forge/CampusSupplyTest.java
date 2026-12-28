@@ -412,4 +412,62 @@ public final class CampusSupplyTest {
         }
         wire.release();
     }
+
+    @Test
+    public void localCourseAdvancesOnlyOnMatchingVisibleBlocksWithoutChangingTheBill() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill floor = CampusFloorBill.design(run, false);
+        floor.check(SiteReservations.EMPTY, p -> 0);
+        CampusFloorBill snapshot = CampusFloorBill.design(run, false);
+        snapshot.check(SiteReservations.EMPTY, p -> 0);
+        CampusCourse guide = new CampusCourse(floor, -1);
+        java.util.BitSet placed = new java.util.BitSet();
+        java.util.function.IntFunction<Cell> live = i -> placed.get(i) ? floor.targets.get(i) : Cell.AIR;
+        assertTrue(guide.refresh(live, i -> true, false));
+        int row = guide.y, initial = guide.remaining, first = guide.first;
+        assertTrue(guide.visible.cardinality() <= 128);
+        assertEquals(guide.next, first);
+        placed.set(first);
+        assertTrue(guide.refresh(live, i -> true, false));
+        assertFalse(guide.visible.get(first));
+        assertEquals(initial - 1, guide.remaining);
+        assertEquals(row, guide.y);
+        while (guide.first >= 0 && guide.y == row) {
+            placed.or(guide.visible);
+            assertTrue(guide.refresh(live, i -> true, false));
+        }
+        assertEquals(row + 1, guide.y);
+        assertTrue(guide.refresh(live, i -> true, true));
+        assertEquals(row + 2, guide.y);
+        while (guide.first >= 0) {
+            placed.or(guide.visible);
+            assertTrue(guide.refresh(live, i -> true, false));
+        }
+        assertEquals(0, guide.remaining);
+        assertTrue(guide.visible.isEmpty());
+        assertTrue(floor.same(snapshot));
+        placed.clear(first);
+        assertFalse(guide.refresh(live, i -> true, false));
+    }
+
+    @Test
+    public void localWorkCannotHideChangesToUnshownRowsOrWrongMaterialOrOldCredit() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill floor = CampusFloorBill.design(run, false);
+        floor.check(SiteReservations.EMPTY, p -> p.equals(floor.points.get(0)) ? Cell.EARTH.ordinal() : 0);
+        for (int variant = 0; variant < 6; variant++) {
+            int mode = variant;
+            CampusCourse guide = new CampusCourse(floor, -1);
+            assertTrue(guide.refresh(floor::expected, i -> i != 1, false));
+            int target = variant == 0 ? 1
+                : variant == 1 ? floor.targets.indexOf(Cell.GLASS) : variant == 2 ? 0 : guide.first;
+            assertFalse(
+                guide.refresh(
+                    i -> i != target ? floor.expected(i)
+                        : mode == 2 ? Cell.AIR
+                            : mode == 3 ? Cell.BRICK : mode == 4 ? Cell.UNKNOWN : floor.targets.get(i),
+                    i -> mode != 5,
+                    false));
+        }
+    }
 }
