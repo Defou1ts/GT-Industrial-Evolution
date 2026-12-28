@@ -260,7 +260,7 @@ final class SpanView {
             GuiDraw.drawRect(204, 51, 88, 1, Scada.RULE);
             for (int j = 0; j < materials.length; j++) {
                 Cell item = materials[j];
-                line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], 60 + 15 * j, color(item));
+                line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], 56 + 12 * j, color(item));
             }
         } else Scada.text(label("runBill") + "   —", 204, 23, Scada.MUTED);
         String detail = host.passage() == null ? "savePath"
