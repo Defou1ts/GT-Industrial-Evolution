@@ -512,7 +512,8 @@ final class SpanView {
             if (!idle() || !host.passage()
                 .requestSpan(span, -1, -1, null)) return false;
             refusal = null;
-            cursor = -1;
+            // Rechecking a blocked path must not move a selected workshop tile.
+            if (!paving()) cursor = -1;
             return true;
         }, this::controls);
         host.viewButton(
@@ -762,7 +763,7 @@ final class SpanView {
                 }
             }
         }
-        int total = 0, missing = 0, shared = 0, kept = 0, common = 0, extra = 0;
+        int total = 0, missing = 0, shared = 0, kept = 0, common = 0, sillsKept = 0, extra = 0;
         materials[0] = span.finish.cell;
         boolean mixed = false;
         int[] amounts = new int[joined() && materials[0] != Cell.PAVING ? 4 : 3];
@@ -779,6 +780,7 @@ final class SpanView {
                 if (remaining != null && bill.missing(i)
                     && (!pad.shared || later == null && span.branch != Branch.BEFORE)) remaining[group.ordinal()]++;
                 if (group == Branch.COMMON || group == Branch.OVERLAP || group == Branch.SILLS) common++;
+                if (group == Branch.SILLS && !bill.missing(i)) sillsKept++;
                 if (group == extraBranch && bill.missing(i)) extra++;
             }
             if (in) {
@@ -866,6 +868,8 @@ final class SpanView {
             if (paving()) {
                 String text = hall() ? label("floorHint")
                     : label("sills") + " "
+                        + sillsKept
+                        + "/"
                         + common
                         + "   "
                         + label(extraBranch == Branch.PATH_ONLY ? "walkShort" : "floorShort")
