@@ -515,6 +515,32 @@ public final class CampusAscentTest {
     }
 
     @Test
+    public void theEdgeFollowsOnlyTouchingPadsIncludingAcrossTheZeroSeam() {
+        CampusSpan span = crossing();
+        Pos laid = new Pos(0, -23, 84, 0);
+        int start = 39;
+        span.bill = span.inspect(p -> 0);
+        CampusSpan.Guide empty = new CampusSpan.Guide(span, start, span.next(start, -1));
+        assertTrue(empty.refresh(p -> Cell.AIR));
+        assertTrue(empty.edges.isEmpty());
+        span.bill = span.inspect(p -> p.equals(laid) ? Cell.BRICK.ordinal() : 0);
+        CampusSpan.Guide guide = new CampusSpan.Guide(span, start, span.next(start, -1));
+        assertTrue(guide.refresh(p -> p.equals(laid) ? Cell.BRICK : Cell.AIR));
+        assertEquals(1, guide.edges.cardinality());
+        int i = guide.edges.nextSetBit(0);
+        CampusSpan.Pad gap = span.pads.get(i);
+        assertEquals(new Pos(0, -23, 84, -1), gap.pos);
+        assertEquals(laid, span.pads.get(guide.contact(i)).pos);
+        assertTrue(guide.refresh(p -> p.equals(laid) ? Cell.BRICK : p.equals(gap.pos) ? gap.target : Cell.AIR));
+        assertEquals(2, guide.edges.cardinality());
+        assertEquals(35, guide.gaps.cardinality());
+        assertFalse(guide.edges.get(i));
+        for (int j = guide.edges.nextSetBit(0); j >= 0; j = guide.edges.nextSetBit(j + 1))
+            assertEquals(i, guide.contact(j));
+        assertFalse(guide.refresh(p -> p.equals(gap.pos) ? gap.target : Cell.AIR));
+    }
+
+    @Test
     public void anUpperReservationClosesOnlyItsArcAndAChangedAnchorVoidsTheQuote() {
         Pos pin = pos(57, 80, 77);
         PlatformDraft area = PlatformDraft.decode(new int[] { 1, 0, pin.x, pin.y, pin.z, 1, 1 });

@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import java.util.BitSet;
 import java.util.function.BooleanSupplier;
 
 import net.minecraft.block.Block;
@@ -205,6 +206,11 @@ public final class ArchitectOverlay {
 
         final CampusSpan.Guide guide;
         int cursor;
+        boolean attached;
+
+        private BitSet visible() {
+            return attached ? guide.edges : guide.gaps;
+        }
 
         SpanGhost(EntityPlayer player, CampusSpan.Guide guide) {
             super(player, guide.pads.get(guide.start).pos);
@@ -219,7 +225,11 @@ public final class ArchitectOverlay {
             boolean cycle = key && !held && mc.currentScreen == null;
             held = key;
             if (ticks++ % 5 == 0 && !stopped) stopped = !guide.refresh(this::surface);
-            if (stopped || guide.gaps.isEmpty()) {
+            if (cycle && GuiScreen.isCtrlKeyDown()) {
+                attached = !attached;
+                cycle = false;
+            }
+            if (stopped || visible().isEmpty()) {
                 next = -1;
                 return true;
             }
@@ -228,7 +238,7 @@ public final class ArchitectOverlay {
             int first = -1;
             for (int n = 0; n < guide.pads.size(); n++) {
                 int i = (cursor + n) % guide.pads.size();
-                if (!guide.gaps.get(i)) continue;
+                if (!visible().get(i)) continue;
                 if (first < 0) first = i;
                 if (near(guide.pads.get(i).pos)) {
                     next = i;
@@ -251,6 +261,16 @@ public final class ArchitectOverlay {
                 routeLine(I18n.format("gtie.model.verifyRow") + "   Shift+H", center, y, LOW);
                 return;
             }
+            String toggle = "Ctrl+H " + I18n.format(attached ? "gtie.model.spanAll" : "gtie.model.spanEdge");
+            routeLine(toggle + "   H >   Shift+H", center, y + 14, LOW);
+            if (visible().isEmpty()) {
+                routeLine(I18n.format("gtie.model.spanNone"), center, y, LOW);
+                return;
+            }
+            if (attached) {
+                CampusSpan.Pad from = guide.pads.get(guide.contact(cursor));
+                routeLine(CampusPlan.label(from.sector) + "   " + point(from.pos) + "   >", center, y - 42, DONE);
+            }
             CampusSpan.Pad pad = guide.pads.get(cursor);
             String sector = CampusPlan.label(pad.sector);
             String item = I18n.format("gtie.plan." + WorkshopBay.key(pad.target));
@@ -260,17 +280,23 @@ public final class ArchitectOverlay {
                     + "   "
                     + I18n.format("gtie.model.feedCost")
                     + " "
+                    + (attached ? guide.edges.cardinality() + " / " : "")
                     + guide.gaps.cardinality(),
                 center,
                 y - 28,
                 Scada.TEXT);
             routeLine(item + "   " + point(pad.pos), center, y - 14, next < 0 ? LOW : ADD);
-            routeLine(I18n.format("gtie.model.noFooting") + "   H >   Shift+H", center, y, LOW);
+            routeLine(I18n.format("gtie.model.noFooting"), center, y, LOW);
         }
 
         @Override
         void draw(Tessellator mesh, Pos origin) {
-            for (int i = guide.gaps.nextSetBit(0); i >= 0; i = guide.gaps.nextSetBit(i + 1)) {
+            if (attached && next >= 0) {
+                Pos from = guide.pads.get(guide.contact(next)).pos;
+                if (near(from)) box(mesh, from.x - origin.x, from.y - origin.y, from.z - origin.z, DONE, true, false);
+            }
+            BitSet shown = visible();
+            for (int i = shown.nextSetBit(0); i >= 0; i = shown.nextSetBit(i + 1)) {
                 CampusSpan.Pad pad = guide.pads.get(i);
                 Pos p = pad.pos;
                 if (!near(p)) continue;

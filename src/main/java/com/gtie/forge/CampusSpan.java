@@ -3,6 +3,7 @@ package com.gtie.forge;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -183,14 +184,39 @@ final class CampusSpan {
         final int scope;
         final BitSet gaps = new BitSet();
         final int start;
+        final BitSet edges = new BitSet();
+        private final int[] neighbors;
 
         Guide(CampusSpan span, int scope, int start) {
             pads = span.pads;
             checked = span.bill;
             this.scope = scope;
             this.start = start;
-            for (int i = 0; i < pads.size(); i++) if (pads.get(i)
-                .in(scope) && checked.missing(i)) gaps.set(i);
+            HashMap<Pos, Integer> index = new HashMap<>();
+            for (int i = 0; i < pads.size(); i++) {
+                Pad pad = pads.get(i);
+                index.put(pad.pos, i);
+                if (pad.in(scope) && checked.missing(i)) gaps.set(i);
+            }
+            neighbors = new int[4 * pads.size()];
+            for (int i = 0; i < pads.size(); i++) {
+                Pos p = pads.get(i).pos;
+                neighbors[4 * i] = index.getOrDefault(new Pos(p.dimension, p.x - 1, p.y, p.z), -1);
+                neighbors[4 * i + 1] = index.getOrDefault(new Pos(p.dimension, p.x + 1, p.y, p.z), -1);
+                neighbors[4 * i + 2] = index.getOrDefault(new Pos(p.dimension, p.x, p.y, p.z - 1), -1);
+                neighbors[4 * i + 3] = index.getOrDefault(new Pos(p.dimension, p.x, p.y, p.z + 1), -1);
+            }
+        }
+
+        // Never infer a floor from a gap outside the selected sector. Only a reviewed
+        // neighbor or a matching new pad in this guide can extend the edge.
+        int contact(int i) {
+            for (int n = 4 * i; n < 4 * i + 4; n++) {
+                int j = neighbors[n];
+                if (j >= 0 && (!checked.missing(j) || pads.get(j)
+                    .in(scope) && !gaps.get(j))) return j;
+            }
+            return -1;
         }
 
         boolean refresh(Function<Pos, Cell> read) {
@@ -202,6 +228,10 @@ final class CampusSpan {
                     if (floor == pad.target) gaps.clear(i);
                     else if (floor != Cell.AIR || !gaps.get(i)) return false;
                 } else if (floor.ordinal() != checked.floors[i]) return false;
+            }
+            edges.clear();
+            for (int i = gaps.nextSetBit(0); i >= 0; i = gaps.nextSetBit(i + 1)) {
+                if (contact(i) >= 0) edges.set(i);
             }
             return true;
         }
