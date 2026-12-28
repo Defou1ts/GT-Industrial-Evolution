@@ -952,8 +952,16 @@ final class SpanView {
         line(label("feedCost"), bill.missing, 12, Scada.TEXT);
         GuiDraw.drawRect(204, 23, 88, 1, Scada.RULE);
         line(label("walkShort"), bill.walk, 26, Scada.INCOMING);
-        line(label("floorShort"), bill.floor, 37, Scada.INCOMING);
-        String split = label("wallShort") + " " + bill.wall + "    " + label("rimRoof") + " " + bill.roof;
+        String split = label("floorShort") + " "
+            + bill.floor
+            + "   "
+            + label("wallShort")
+            + " "
+            + bill.wall
+            + "   "
+            + label("rimRoof")
+            + " "
+            + bill.roof;
         Scada.text(Scada.fit(split, 188), 4, 99, Scada.INCOMING);
         Scada.text(Scada.fit(label("rimCheck"), 188), 4, 110, Scada.WARN);
         Scada.text(
