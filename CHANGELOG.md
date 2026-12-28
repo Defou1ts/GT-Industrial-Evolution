@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Resume construction](docs/demo-ru.md#возврат-к-стройке) from a fresh port survey after restart. Reopen the last approved stage and sector, skip finished rooms and jump to the next gap. Inspect one room by height and material and choose where the 1:1 guide starts.
 - [Two street rooms](docs/demo-ru.md#два-зала-и-переход) share a floor bill, a two-wide passage and one service run. Pick a floor cell on the map or select a room or the passage, jump to the next sector missing floor blocks and build it by hand at 1:1. The opposite entrance stays under review. [Survival checks](docs/qa.md#d06-paired-decks).
 - [Whole room or construction stage](docs/demo-ru.md#зал-со-всех-сторон) checks the deck, entrance, all four walls, skylight and one shaft route. Keep the same sector across stages, page a wide row with Alt+H or isolate the indicated material with H. [Survival evidence](docs/qa.md#d06-whole-room).
 - [Room and shaft](docs/demo-ru.md#общая-смета-зала) now share a bill for the main deck, entrance, street facade and one utility route. Inspect a sector, follow a course at 1:1 and aim at a support to see the material still needed. Manual progress stays local until the server checks again.
