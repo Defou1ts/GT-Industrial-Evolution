@@ -24,6 +24,7 @@ final class JointView {
     private static final Issue[] FILTERS = { Issue.SUPPORT, Issue.ANCHOR, Issue.STEP };
     private CampusModelView host;
     private CampusJoint joint;
+    private CampusJointPin resumed;
     private int cursor = -1;
     private String refused;
     private boolean eye;
@@ -60,6 +61,7 @@ final class JointView {
         scene = null;
         renderer = null;
         joint = null;
+        resumed = null;
         refused = null;
     }
 
@@ -75,9 +77,15 @@ final class JointView {
             refused = span != null && whole && CampusJoint.design(span, false) != null ? "limit" : "unavailable";
             return false;
         }
-        if (!host.passage()
-            .requestJoint(next, -1, null)) return false;
-        if (joint == null) heading = span.side == 0 ? CampusWalk.EAST : CampusWalk.WEST;
+        return resume(next, null);
+    }
+
+    boolean resume(CampusJoint next, CampusJointPin pin) {
+        if (!idle()) return false;
+        CampusPassageSync sync = host.passage();
+        if (!(pin == null ? sync.requestJoint(next, -1, null) : sync.resumeJoint(next, pin))) return false;
+        resumed = pin;
+        if (joint == null) heading = next.span.side == 0 ? CampusWalk.EAST : CampusWalk.WEST;
         scene = null;
         renderer = null;
         joint = next;
@@ -97,7 +105,7 @@ final class JointView {
     private int find(int direction, Issue type) {
         if (!idle() || joint.report == null) return -1;
         BitSet actions = joint.report.actions();
-        int start = cursor < 0 ? actions.nextSetBit(0) : cursor;
+        int start = focus();
         if (start < 0) return -1;
         int i = start;
         do {
@@ -115,9 +123,10 @@ final class JointView {
 
     private int focus() {
         if (!idle() || joint.report == null) return -1;
-        return cursor >= 0 ? cursor
-            : joint.report.actions()
-                .nextSetBit(0);
+        if (cursor >= 0) return cursor;
+        if (resumed != null) return resumed.next(joint);
+        return joint.report.actions()
+            .nextSetBit(0);
     }
 
     private boolean move(int direction, Issue type) {
@@ -126,6 +135,30 @@ final class JointView {
         refused = null;
         cursor = i;
         return true;
+    }
+
+    private String pinLabel() {
+        CampusJointPin saved = host.passage() == null ? null
+            : host.passage()
+                .lastJoint();
+        if (saved == null) return "pin";
+        int i = focus();
+        return i >= 0 && saved.index(joint) == i ? "saved" : "replace";
+    }
+
+    private boolean canSave() {
+        return refused == null && host.passage() != null
+            && host.passage()
+                .canLocate(joint)
+            && focus() >= 0
+            && !"saved".equals(pinLabel());
+    }
+
+    private boolean save() {
+        if (!canSave()) return false;
+        cursor = focus();
+        return host.passage()
+            .requestJoint(joint, cursor, null);
     }
 
     private boolean project() {
@@ -138,6 +171,7 @@ final class JointView {
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back) {
         this.host = host;
+        host.viewButton(panel, 206, 94, 96, () -> label(pinLabel()), this::canSave, this::save, this::open);
         host.viewButton(panel, 87, 2, 49, () -> model("outside"), this::idle, back, this::open);
         host.viewButton(
             panel,
@@ -338,14 +372,14 @@ final class JointView {
         }
         boolean faults = !r.faults.isEmpty();
         if (!faults) {
-            amount(model("spanKept"), r.installed, 19);
-            amount(I18n.format("gtie.plan." + span.finish.key), r.need(span.finish.cell), 34);
-            amount(label("steps"), r.need(Cell.STEPS_NORTH) + r.need(Cell.STEPS_SOUTH), 46);
-            amount(I18n.format("gtie.plan.glass"), r.need(Cell.GLASS), 58);
-            amount(I18n.format("gtie.plan.cyan"), r.need(Cell.CYAN), 70);
-            amount(I18n.format("gtie.plan.glow"), r.need(Cell.GLOW), 82);
+            amount(model("spanKept"), r.installed, 14);
+            amount(I18n.format("gtie.plan." + span.finish.key), r.need(span.finish.cell), 24);
+            amount(label("steps"), r.need(Cell.STEPS_NORTH) + r.need(Cell.STEPS_SOUTH), 34);
+            amount(I18n.format("gtie.plan.glass"), r.need(Cell.GLASS), 44);
+            amount(I18n.format("gtie.plan.cyan"), r.need(Cell.CYAN), 54);
+            amount(I18n.format("gtie.plan.glow"), r.need(Cell.GLOW), 64);
         } else {
-            Scada.text(model("runBill") + "  —", 204, 25, Scada.WARN);
+            Scada.text(model("runBill") + "  —", 204, 19, Scada.WARN);
             for (int n = 0; n < FILTERS.length; n++) {
                 int count = 0;
                 for (int k = r.faults.nextSetBit(0); k >= 0; k = r.faults.nextSetBit(k + 1))
@@ -355,7 +389,7 @@ final class JointView {
                         FILTERS[n].name()
                             .toLowerCase(java.util.Locale.ROOT)),
                     count,
-                    46 + n * 15);
+                    34 + n * 12);
             }
         }
         if (i >= 0) {
@@ -367,7 +401,11 @@ final class JointView {
             Scada.text(Scada.fit(target(p), 188), 4, 128, Scada.INCOMING);
         } else Scada.text(model("spanDone"), 4, 48, Scada.GOOD);
         Scada.text(
-            Scada.fit(refused == null ? label("scope") : message(), 188),
+            Scada.fit(
+                refused != null ? message()
+                    : resumed != null && cursor < 0 && i >= 0 && i != resumed.index(joint) ? label("advanced")
+                        : label("scope"),
+                188),
             4,
             142,
             refused == null ? Scada.MUTED : Scada.WARN);

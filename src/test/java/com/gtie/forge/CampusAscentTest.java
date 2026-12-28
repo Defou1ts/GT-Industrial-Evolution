@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
 
 import org.junit.Test;
@@ -787,6 +788,105 @@ public final class CampusAscentTest {
     }
 
     @Test
+    public void savedJointReturnsToAWorldCellWithFreshWorkEvenAfterRepair() {
+        CampusJoint joint = CampusJoint.design(crossing(), true);
+        CampusPlan plan = joint.span.journey.street.layout.plan;
+        NBTTagCompound owner = new NBTTagCompound();
+        CampusPlan zero = CampusPlan.start(new Pos(0, -1, 80, -1));
+        assertTrue(zero.store(owner, plan));
+        assertNull(CampusJointPin.read(plan, owner));
+        CampusTrace.record(owner)
+            .setIntArray(CampusBuild.KEY, new int[] { 54 });
+        CampusTrace.record(owner)
+            .setIntArray(CampusTrace.KEY, new int[] { 76 });
+        Map<Pos, Cell> base = jointBase(joint);
+        Pos tread = new Pos(0, -25, 81, 7);
+        base.put(tread, Cell.STEPS_NORTH);
+        joint.report = joint.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        int index = joint.report.faults.nextSetBit(0);
+        assertEquals(tread, joint.checks.get(index).pos);
+        assertNull(CampusJointPin.of(joint, joint.checks.size()));
+        assertNull(CampusJointPin.of(joint, joint.report.gaps.nextSetBit(0)));
+        CampusJointPin pin = CampusJointPin.of(joint, index);
+        assertTrue(pin.remember(plan, owner));
+        assertEquals(
+            54,
+            CampusTrace.record(owner)
+                .getIntArray(CampusBuild.KEY)[0]);
+        assertEquals(
+            76,
+            CampusTrace.record(owner)
+                .getIntArray(CampusTrace.KEY)[0]);
+        assertNull(CampusJointPin.read(plan, new NBTTagCompound()));
+        CampusJointPin saved = CampusJointPin.read(plan, (NBTTagCompound) owner.copy());
+        assertEquals(index, saved.index(joint));
+        assertEquals(-1, saved.index(CampusJoint.design(crossing(), false)));
+        assertEquals(-1, saved.index(CampusJoint.design(CampusSpan.design(joint.span.journey, 1), true)));
+        assertEquals(
+            -1,
+            saved
+                .index(CampusJoint.design(CampusSpan.design(joint.span.journey, 0, PlatformDraft.Finish.BRICK), true)));
+        CampusJoint reopened = CampusJoint.design(crossing(), true);
+        assertEquals(-1, saved.next(reopened));
+        reopened.report = reopened.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        assertEquals(index, saved.next(reopened));
+        base.put(tread, joint.checks.get(index).target);
+        reopened.report = reopened.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        assertTrue(reopened.report.faults.isEmpty());
+        assertFalse(reopened.report.same(joint.report));
+        assertEquals(reopened.report.gaps.nextSetBit(index + 1), saved.next(reopened));
+        assertTrue(saved.next(reopened) > index);
+        CampusJointPin last = CampusJointPin.of(reopened, reopened.report.gaps.length() - 1);
+        base.put(new Pos(0, -23, 83, 3), Cell.AIR);
+        reopened.report = reopened.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        assertEquals(reopened.report.faults.nextSetBit(0), last.next(reopened));
+        reopened.report = reopened.inspect(p -> Cell.UNKNOWN.ordinal());
+        assertEquals(-1, saved.next(reopened));
+        PacketBuffer buffer = new PacketBuffer(Unpooled.buffer());
+        try {
+            saved.write(buffer);
+            assertEquals(44, buffer.readableBytes());
+            int[] data = CampusJointPin.readWords(buffer);
+            assertEquals(
+                index,
+                CampusJointPin.decode(plan, data)
+                    .index(joint));
+            assertNull(CampusJointPin.readWords(buffer));
+            for (int k = 0; k < data.length; k++) {
+                int[] bad = data.clone();
+                bad[k] = Integer.MAX_VALUE;
+                assertNull(CampusJointPin.decode(plan, bad));
+            }
+            data[8] = plan.west;
+            assertEquals(
+                -1,
+                CampusJointPin.decode(plan, data)
+                    .index(joint));
+        } finally {
+            buffer.release();
+        }
+        CampusPlan newer = plan.attach(Survey.capture(tread, tread, p -> Cell.AIR), "Mill", plan.floors);
+        assertNull(CampusJointPin.read(newer, owner));
+        assertTrue(plan.store(owner, newer));
+        assertFalse(pin.remember(plan, owner));
+        assertFalse(
+            CampusTrace.record(owner)
+                .hasKey(CampusJointPin.KEY));
+        CampusTrace.record(owner)
+            .setString(CampusJointPin.KEY, "invalid");
+        assertNull(CampusJointPin.read(newer, owner));
+        assertTrue(newer.current(owner));
+    }
+
+    @Test
     public void jointPacketsBindScopeMaterialAndPriorAndRejectDamagedResponses() {
         CampusJoint joint = CampusJoint.design(crossing(), false);
         PacketBuffer in = new PacketBuffer(Unpooled.buffer());
@@ -803,6 +903,34 @@ public final class CampusAscentTest {
             int quote = CampusPassageSync.JOINT, show = CampusPassageSync.SHOW_JOINT;
             CampusPassageSync.Request prior = CampusPassageSync.decode(quote, in);
             assertTrue(prior.joint && !prior.whole);
+            PacketBuffer mark = new PacketBuffer(Unpooled.buffer());
+            try {
+                mark.writeShort(55);
+                mark.writeBytes(in, 0, 26);
+                int save = CampusPassageSync.PIN_JOINT, resume = CampusPassageSync.RESUME_JOINT;
+                CampusPassageSync.Request restore = CampusPassageSync.decode(resume, mark);
+                assertTrue(restore.resume && restore.point == 55);
+                mark.readerIndex(0);
+                assertNull(CampusPassageSync.decode(save, mark));
+                mark.setInt(11, 3);
+                mark.setInt(24, 2);
+                mark.readerIndex(0);
+                CampusPassageSync.Request pin = CampusPassageSync.decode(save, mark);
+                assertTrue(!pin.resume && pin.point == 55 && pin.matches(prior));
+                mark.readerIndex(0);
+                assertNull(CampusPassageSync.decode(resume, mark));
+                mark.readerIndex(0);
+                mark.setShort(0, 1023);
+                assertNull(CampusPassageSync.decode(save, mark));
+                mark.setShort(0, 55);
+                mark.setIndex(0, 27);
+                assertNull(CampusPassageSync.decode(save, mark));
+                mark.setIndex(0, 28);
+                mark.writeByte(0);
+                assertNull(CampusPassageSync.decode(save, mark));
+            } finally {
+                mark.release();
+            }
             in.readerIndex(0);
             assertNull(CampusPassageSync.decode(show, in));
             in.setInt(9, 3);

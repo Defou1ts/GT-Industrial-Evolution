@@ -111,24 +111,45 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
     }
 
     boolean resume(CampusTrace trace, CampusBuild build) {
-        if (!sync.ready() || floors.changed() || !show(CampusPlan.CENTER, trace.floor)) return false;
-        avenue = new CampusAvenue(camera.layout);
-        for (int i = 0; i < avenue.fronts.size(); i++) {
-            Part room = avenue.fronts.get(i);
-            if (room.bay.id != trace.bay || room.slot != trace.slot) continue;
-            int panel = 0;
-            while (panel < 4 && !avenue.available(room, panel)) panel++;
-            if (panel == 4) break;
-            CampusFeed run = trace.reopen(CampusService.street(camera.layout, room));
-            if (run == null || passage() == null || !passage().quote(run, true, build)) break;
-            avenue.selected = i;
-            avenue.section = panel;
-            camera.select(room);
+        CampusService street = reopen(trace.bay, trace.slot, trace.floor);
+        if (street == null) return false;
+        CampusFeed run = trace.reopen(street);
+        if (run != null && passage() != null && passage().quote(run, true, build)) {
             gallery.resume(run);
             return true;
         }
         close();
         return false;
+    }
+
+    boolean resume(CampusJointPin pin) {
+        CampusService street = reopen(pin.bay, pin.slot, sync.plan().floors.get(0).y);
+        if (street == null) return false;
+        CampusJourney journey = CampusJourney.select(street, pin.level, pin.door);
+        CampusJoint joint = CampusJoint.design(CampusSpan.design(journey, pin.side, pin.finish), pin.whole);
+        if (joint != null && gallery.resume(joint, pin)) return true;
+        close();
+        return false;
+    }
+
+    private CampusService reopen(int bay, int slot, int floor) {
+        if (!sync.ready() || floors.changed() || !show(CampusPlan.CENTER, floor)) return null;
+        avenue = new CampusAvenue(camera.layout);
+        for (int i = 0; i < avenue.fronts.size(); i++) {
+            Part room = avenue.fronts.get(i);
+            if (room.bay.id != bay || room.slot != slot) continue;
+            int panel = 0;
+            while (panel < 4 && !avenue.available(room, panel)) panel++;
+            if (panel == 4) break;
+            CampusService street = CampusService.street(camera.layout, room);
+            if (street == null) break;
+            avenue.selected = i;
+            avenue.section = panel;
+            camera.select(room);
+            return street;
+        }
+        close();
+        return null;
     }
 
     void close() {

@@ -43,6 +43,8 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private final Mark[] detail = new Mark[256];
     private boolean open, zoom;
     private CampusTrace traceHelp;
+    private CampusJointPin card;
+    private boolean retry;
 
     CampusView(Survey page, CampusSync sync, PlatformSync platform, CapacityView capacity, CampusDeckSync guide,
         BooleanSupplier canLeave) {
@@ -71,6 +73,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         open = true;
         zoom = false;
         traceHelp = null;
+        card = null;
         y = elevation;
         slice = null;
         sync.open();
@@ -78,6 +81,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean level(int delta) {
+        card = null;
         y += delta;
         slice = null;
         return true;
@@ -127,12 +131,42 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .size() > 0;
     }
 
+    private boolean hasJoint() {
+        return hasDeck() && sync.lastJoint != null && sync.passage != null;
+    }
+
+    private boolean showPin() {
+        if (!hasJoint()) return false;
+        if (card == sync.lastJoint) {
+            card = null;
+            return true;
+        }
+        traceHelp = null;
+        CampusJointPin saved = sync.lastJoint;
+        locate(
+            sync.plan()
+                .sector(saved.x, saved.z),
+            saved.y);
+        zoom = true;
+        retry = false;
+        card = saved;
+        return true;
+    }
+
+    private boolean resumePin() {
+        if (!hasJoint() || card != sync.lastJoint) return false;
+        retry = !model.resume(card);
+        if (!retry) card = null;
+        return true;
+    }
+
     private boolean hasTrace() {
         return hasDeck() && sync.lastRoute != null && sync.passage != null;
     }
 
     private boolean toggleZoom() {
         traceHelp = null;
+        card = null;
         zoom = !zoom;
         return true;
     }
@@ -147,6 +181,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean resume(CampusBuild build) {
+        card = null;
         CampusTrace trace = build == null ? sync.lastRoute : build.trace;
         if (traceHelp != null) traceHelp = null;
         else if (!model.resume(trace, build)) traceHelp = trace;
@@ -246,16 +281,38 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             name.pos(187, 173)
                 .size(114, 18)
                 .setEnabledIf(w -> map() && sync.ready() && sync.plan().revision == 0));
-        panel.child(
+        for (boolean compact : new boolean[] { false, true }) panel.child(
             Scada
                 .button(
-                    this::saveLabel,
+                    () -> compact ? JointView.label("scan") : saveLabel(),
                     () -> sync.ready() && PlatformBook.valid(project()),
                     () -> true,
                     () -> sync.attach(project(), floors.levels()))
                 .pos(187, 194)
+                .size(compact ? 56 : 114, 18)
+                .setEnabledIf(w -> map() && sync.plan() != null && hasJoint() == compact));
+        panel.child(
+            Scada
+                .button(
+                    () -> card != null ? label("map")
+                        : JointView.label("shortcut")
+                            + (sync.lastJoint == null ? "" : sync.lastJoint.side == 0 ? " D6" : " F6"),
+                    this::hasJoint,
+                    () -> false,
+                    this::showPin)
+                .pos(245, 194)
+                .size(56, 18)
+                .setEnabledIf(w -> hasJoint()));
+        panel.child(
+            Scada
+                .button(
+                    () -> JointView.label("resume"),
+                    () -> hasJoint() && platform.saved() != null && !sync.passage.busy(),
+                    () -> true,
+                    this::resumePin)
+                .pos(187, 106)
                 .size(114, 18)
-                .setEnabledIf(w -> map() && sync.plan() != null));
+                .setEnabledIf(w -> hasJoint() && card == sync.lastJoint));
         panel.child(
             Scada.button(() -> I18n.format("gtie.flight.back"), () -> true, () -> false, () -> deck.show(y))
                 .pos(187, 173)
@@ -291,6 +348,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         int cell = hovered();
         if (cell < 0) return Result.IGNORE;
         traceHelp = null;
+        card = null;
         selected = cell;
         slice = null;
         return Result.SUCCESS;
@@ -359,6 +417,33 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 2,
                 COLORS[detail[hover].ordinal()] == COLORS[0] ? Scada.MUTED : COLORS[detail[hover].ordinal()]);
         }
+    }
+
+    private void drawPin(CampusJointPin p) {
+        int x = GRID_X + (p.x & 15) * INSET, z = GRID_Y + (p.z & 15) * INSET;
+        for (int offset : new int[] { -1, 9 }) {
+            GuiDraw.drawRect(x - 1, z + offset, 11, 1, Scada.ACTION);
+            GuiDraw.drawRect(x + offset, z - 1, 1, 11, Scada.ACTION);
+        }
+        GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
+        String side = p.side == 0 ? "D6" : "F6";
+        String door = p.door == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry";
+        String direction = p.door == CampusJourney.GREENHOUSE ? ""
+            : " " + I18n.format("gtie.model." + (p.door == CampusJourney.WEST ? "west" : "northView"));
+        Scada.text(Scada.fit(side + "   " + I18n.format("gtie.model." + door) + direction, 110), 189, 3, Scada.ACTION);
+        Scada.text(
+            Scada.fit(
+                JointView.label(p.whole ? "full" : "local") + " · " + I18n.format("gtie.plan." + p.finish.key),
+                110),
+            189,
+            15,
+            Scada.TEXT);
+        Scada.text("X " + p.x, 189, 29, Scada.TEXT);
+        Scada.text("Y " + p.y, 189, 40, Scada.TEXT);
+        Scada.text("Z " + p.z, 189, 51, Scada.TEXT);
+        Mark mark = detail[(p.x & 15) + 16 * (p.z & 15)];
+        Scada.text(Scada.fit(label(key(mark)), 110), 189, 63, Scada.INCOMING);
+        Scada.text(Scada.fit(JointView.label(retry ? "retry" : "hint"), 110), 189, 75, Scada.WARN);
     }
 
     private static String key(Mark mark) {
@@ -443,6 +528,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             endpoint("routeIn", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 18);
             if (trace.face != 0) endpoint("routeOut", plan.west + trace.sx, trace.sourceY(), plan.north + trace.sz, 64);
         }
+        if (hasJoint() && card == sync.lastJoint && zoom) drawPin(card);
         center("Y " + y, hasBuild() ? 220 : 244, 138, Scada.TEXT);
         if (!hasDeck() && (plan.revision != 0 || !sync.ready()))
             center(Scada.fit(project(), 112), 244, 159, Scada.TEXT);

@@ -378,6 +378,17 @@ final class SurveySmoke {
         trip.readerIndex(0);
         CampusPassageSync.Request joint = CampusPassageSync.decode(CampusPassageSync.JOINT, trip);
         require(joint != null && joint.joint, "joint request");
+        PacketBuffer point = new PacketBuffer(Unpooled.buffer());
+        point.writeShort(33);
+        point.writeBytes(trip, 0, 26);
+        CampusPassageSync.Request reopen = CampusPassageSync.decode(CampusPassageSync.RESUME_JOINT, point);
+        point.readerIndex(0);
+        point.setInt(11, 2);
+        point.setInt(24, 1);
+        CampusPassageSync.Request pin = CampusPassageSync.decode(CampusPassageSync.PIN_JOINT, point);
+        point.release();
+        require(reopen != null && pin != null && pin.matches(joint), "joint pin request");
+        joint.reservations = sites;
         trip.release();
         require(journey != null, "journey request");
         packet.release();
@@ -392,6 +403,13 @@ final class SurveySmoke {
         require(span.spanBill == null, "span visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint visitor");
+        CampusPassageSync.verify(visitor, interior, plan, sites, pin, joint);
+        CampusPassageSync.verify(visitor, interior, plan, sites, reopen, null);
+        require(
+            pin.jointReport == null && reopen.jointReport == null
+                && !CampusTrace.record(visitor.getEntityData())
+                    .hasKey(CampusJointPin.KEY),
+            "joint pin visitor");
         // This test player has no client tracking any chunk, including the loaded one under its feet.
         CampusPassage.Result hidden = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
         require(hidden.state == CampusPassage.State.GAP, "street unobserved");
@@ -407,6 +425,13 @@ final class SurveySmoke {
         require(span.spanBill != null && span.spanBill.state == CampusPassage.State.GAP, "span unwatched");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint unwatched");
+        CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
+        CampusPassageSync.verify(player, interior, plan, sites, reopen, null);
+        require(
+            pin.jointReport == null && reopen.jointReport == null
+                && !CampusTrace.record(player.getEntityData())
+                    .hasKey(CampusJointPin.KEY),
+            "joint pin unwatched");
         player.capabilities.allowEdit = false;
         require(CampusDeckSync.verifyWall(player, interior, plan, sites, guide) == Issue.RESCAN, "room permission");
         refused = CampusPassageSync.verify(player, interior, plan, sites, walk, null);
@@ -420,6 +445,13 @@ final class SurveySmoke {
         require(span.spanBill == null, "span permission");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint permission");
+        CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
+        CampusPassageSync.verify(player, interior, plan, sites, reopen, null);
+        require(
+            pin.jointReport == null && reopen.jointReport == null
+                && !CampusTrace.record(player.getEntityData())
+                    .hasKey(CampusJointPin.KEY),
+            "joint pin permission");
         player.capabilities.allowEdit = true;
         require(
             world.isAirBlock(x - 6, y + 1, z + 6) && world.setBlock(x - 6, y + 1, z + 6, Blocks.chest),
@@ -464,6 +496,14 @@ final class SurveySmoke {
         require(span.spanBill == null, "span revision");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
         require(joint.jointReport == null, "joint revision");
+        CampusPassageSync.verify(player, interior, plan, sites, pin, joint);
+        CampusPassageSync.verify(player, interior, plan, sites, reopen, null);
+        require(
+            pin.jointReport == null && reopen.jointReport == null
+                && !CampusTrace.record(player.getEntityData())
+                    .hasKey(CampusJointPin.KEY),
+            "joint pin revision");
+        System.out.println("GTIE PASS: AX-09ao no joint pin or price for visitor, revoked, unwatched, stale");
         System.out.println("GTIE PASS: AX-07m joint visitor, revocation, unwatched, stale revision");
         System.out.println("GTIE PASS: AX-07l upper deck visitor, revocation, unwatched gap and revision");
         System.out.println("GTIE PASS: AX-07i two paths, visitor, revocation, unwatched gaps and revision");

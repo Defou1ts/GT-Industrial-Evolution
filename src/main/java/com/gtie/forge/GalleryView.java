@@ -51,6 +51,13 @@ final class GalleryView {
         service.resume(run);
     }
 
+    boolean resume(CampusJoint joint, CampusJointPin pin) {
+        CampusJourney.Path path = joint.span.journey.paths[joint.span.side];
+        open(path.walk, false);
+        ascent = path.rise;
+        return journey.resume(joint, pin);
+    }
+
     boolean fromStreet(CampusAvenue avenue) {
         if (avenue.current() == null) return false;
         service.show(avenue);

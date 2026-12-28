@@ -55,6 +55,13 @@ final class JourneyView {
         return start(ascent, walk.terrace ? CampusJourney.GREENHOUSE : foundry, ascent.route.entry == Entry.F6 ? 1 : 0);
     }
 
+    boolean resume(CampusJoint joint, CampusJointPin pin) {
+        journey = joint.span.journey;
+        foundry = journey.destination == CampusJourney.WEST ? CampusJourney.WEST : CampusJourney.NORTH;
+        eye = false;
+        return choose(joint.span.side) && span.resume(joint, pin);
+    }
+
     private boolean start(CampusService rise, int destination, int preferred) {
         CampusJourney next = CampusJourney.select(rise, rise.level, destination);
         if (next == null) return false;

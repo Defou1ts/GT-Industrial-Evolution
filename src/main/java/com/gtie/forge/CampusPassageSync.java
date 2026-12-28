@@ -35,6 +35,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private static final int SPAN_REPLY = 24;
     static final int JOINT = 25, SHOW_JOINT = 26;
     private static final int JOINT_REPLY = 27;
+    static final int PIN_JOINT = 28, RESUME_JOINT = 29;
     private static final int WHOLE = 8;
     private volatile CampusJoint checkingJoint;
     private CampusJoint checkedJoint;
@@ -82,7 +83,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int zone = -1, sector = -1;
         int room = -1, part;
         int upper, destination = -1;
-        boolean footing, span, joint, whole;
+        boolean footing, span, joint, whole, resume;
+        int point = -1;
         CampusJoint.Report jointReport;
         PlatformDraft.Finish finish;
         CampusSpan.Bill spanBill;
@@ -194,6 +196,16 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
+        if (id == PIN_JOINT || id == RESUME_JOINT) {
+            if (in.readableBytes() != 28) return null;
+            int point = in.readUnsignedShort();
+            if (point >= CampusJourney.LIMIT - 1) return null;
+            Request r = decode(id == PIN_JOINT ? SHOW_JOINT : JOINT, in);
+            if (r == null) return null;
+            r.resume = id == RESUME_JOINT;
+            r.point = point;
+            return r;
+        }
         // Existing front-only requests retain their original length. Extra requests name a stage, never a box.
         boolean section = id >= SECTION_A && id <= SHOW_SECTION_B;
         int part = CampusFloorBill.FRONT;
@@ -382,8 +394,18 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 if (r.joint) {
                     CampusJoint joint = CampusJoint.design(span, r.whole);
                     if (joint == null) return CampusPassage.RESCAN;
-                    CampusJoint.Report report = joint.inspect(pos -> sample(player, pos));
-                    if (r.prior == 0 || report != null && report.same(previous.jointReport)) r.jointReport = report;
+                    if (r.resume) {
+                        CampusJointPin saved = CampusJointPin.read(plan, player.getEntityData());
+                        if (saved == null || saved.index(joint) != r.point) return CampusPassage.RESCAN;
+                    }
+                    joint.report = joint.inspect(pos -> sample(player, pos));
+                    if (joint.report == null || r.prior > 0 && !joint.report.same(previous.jointReport))
+                        return CampusPassage.RESCAN;
+                    if (r.point >= 0 && !r.resume) {
+                        CampusJointPin pin = CampusJointPin.of(joint, r.point);
+                        if (pin == null || !pin.remember(plan, player.getEntityData())) return CampusPassage.RESCAN;
+                    }
+                    r.jointReport = joint.report;
                 } else {
                     span.bill = span.inspect(pos -> sample(player, pos));
                     if (r.prior == 0 || span.approved(previous.spanBill, r.sector)) r.spanBill = span.bill;
@@ -443,7 +465,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             request.reservations = sites;
             reviewed = request;
         }
-        if (request.span && request.prior == 0
+        if (request.span && (request.prior == 0 || request.point >= 0)
             && (request.jointReport != null || request.spanBill != null && request.spanBill.state == State.CLEAR)) {
             request.reservations = sites;
             reviewed = request;
@@ -670,16 +692,31 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 .isEmpty();
     }
 
+    CampusJointPin lastJoint() {
+        return campus.lastJoint;
+    }
+
+    boolean resumeJoint(CampusJoint joint, CampusJointPin pin) {
+        if (pin == null || pin != campus.lastJoint) return false;
+        int index = pin.index(joint);
+        return index >= 0 && requestJoint(joint, index, null, true);
+    }
+
     boolean requestJoint(CampusJoint joint, int start, BooleanSupplier view) {
+        return requestJoint(joint, start, view, false);
+    }
+
+    private boolean requestJoint(CampusJoint joint, int start, BooleanSupplier view, boolean resume) {
         if (joint == null || !isValid()
             || busy()
             || !campus.ready()
             || joint.span.journey.street.layout.plan != campus.plan()) return false;
-        if (view != null && (!canLocate(joint) || start < 0
+        boolean reviewedPoint = !resume && (start >= 0 || view != null);
+        if (reviewedPoint && (!canLocate(joint) || start < 0
             || !joint.report.actions()
                 .get(start)))
             return false;
-        int prior = view == null ? 0 : serial;
+        int prior = reviewedPoint ? serial : 0;
         if (prior == 0) joint.report = null;
         checkedJoint = null;
         measured = null;
@@ -768,7 +805,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
     private void send(CampusService service, int id, int flags, int prior, int target, int source, int destination) {
         Part room = service.approach.room;
-        int action = checkingJoint != null ? prior > 0 ? SHOW_JOINT : JOINT
+        int action = checkingJoint != null
+            ? prior > 0 ? currentView == null ? PIN_JOINT : SHOW_JOINT : startPad >= 0 ? RESUME_JOINT : JOINT
             : measuring != null ? prior > 0 ? SHOW_SPAN : SPAN
                 : destination >= 0 ? JOURNEY
                     : service.climbing() ? ASCENT : flags >= 16 && prior != 0 ? SHOW_A + projecting : CHECK;
@@ -777,7 +815,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         if (scope != null) action = SCOPED_A + this.room;
         else if (this.room >= 0) action = (section == CampusFloorBill.FRONT ? FLOOR_A : SECTION_A) + this.room;
         boolean showSpan = action == SHOW_SPAN;
+        int point = action == PIN_JOINT || action == RESUME_JOINT ? startPad : -1;
         syncToServer(action, out -> {
+            if (point >= 0) out.writeShort(point);
             if (showSpan) out.writeByte(sector);
             if (destination >= 0) out.writeByte(destination);
             if (scope != null) {
@@ -808,8 +848,15 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             BooleanSupplier visible = currentView;
             int expected = serial;
             if (visible == null && joint.report != null) {
-                checkedJoint = joint;
-                measuredId = expected;
+                if (prior != null && startPad >= 0) {
+                    CampusJointPin pin = joint.report.same(prior) ? CampusJointPin.of(joint, startPad) : null;
+                    if (pin == null) joint.report = null;
+                    else campus.lastJoint = pin;
+                }
+                if (joint.report != null) {
+                    checkedJoint = joint;
+                    measuredId = expected;
+                }
             } else if (joint.report != null && joint.report.same(prior)) {
                 ArchitectOverlay.showJoint(
                     display,

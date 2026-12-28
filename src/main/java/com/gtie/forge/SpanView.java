@@ -49,6 +49,14 @@ final class SpanView {
             || !host.passage()
                 .requestSpan(next, -1, -1, null))
             return false;
+        return select(next);
+    }
+
+    boolean resume(CampusJoint next, CampusJointPin pin) {
+        return joint.resume(next, pin) && select(next.span);
+    }
+
+    private boolean select(CampusSpan next) {
         span = next;
         scope = cursor = -1;
         int east = Integer.MIN_VALUE, south = Integer.MIN_VALUE;
