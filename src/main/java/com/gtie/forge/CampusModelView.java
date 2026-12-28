@@ -799,10 +799,12 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             6,
             174,
             55,
-            () -> label("twinDoors"),
+            () -> label(avenue.canDivide() ? "divideHall" : "twinDoors"),
             sync::ready,
-            () -> streetEdit(avenue.faceBoth()),
-            () -> avenue != null && avenue.stairs == null && avenue.interior == null && avenue.canFaceBoth());
+            () -> streetEdit(avenue.canDivide() ? avenue.divide() : avenue.faceBoth()),
+            () -> avenue != null && avenue.stairs == null
+                && avenue.interior == null
+                && (avenue.canFaceBoth() || avenue.canDivide()));
         BooleanSupplier present = () -> avenue.current() != null;
         BooleanSupplier edit = () -> present.getAsBoolean() && sync.ready();
         for (int step : new int[] { -1, 1 }) {
@@ -919,10 +921,11 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             center((avenue.section + 1) + " / 4", 20, Scada.ACTION);
         } else center(label("locked"), 4, Scada.BLOCKED);
         String hint = warning != null ? label(warning)
-            : avenue.canFaceBoth() ? label("faceBoth")
-                : avenue.closeUp ? label("concept") + "   " + p.depth + " × " + p.height
-                    : avenue.stop != -1 ? label("obstacle") + " Z " + (camera.layout.plan.north + avenue.stop)
-                        : !avenue.arch ? label("noArch") : label("approach");
+            : avenue.canDivide() ? label("divideHint")
+                : avenue.canFaceBoth() ? label("faceBoth")
+                    : avenue.closeUp ? label("concept") + "   " + p.depth + " × " + p.height
+                        : avenue.stop != -1 ? label("obstacle") + " Z " + (camera.layout.plan.north + avenue.stop)
+                            : !avenue.arch ? label("noArch") : label("approach");
         hint = Scada.fit(hint, avenue.closeUp ? 188 : 183 - Scada.width("Z " + (camera.layout.plan.north + avenue.z)));
         GuiDraw.drawRect(1, 1, Scada.width(hint) + 6, 11, Scada.CANVAS);
         Scada.text(hint, 4, 3, warning != null || !avenue.closeUp && avenue.stop != -1 ? Scada.BLOCKED : Scada.TEXT);
@@ -940,7 +943,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             Scada.text(count, 4, 133, avenue.missing > 0 ? Scada.WARN : Scada.TEXT);
             return;
         }
-        if (avenue.closeUp && (door() || avenue.canFaceBoth())) return;
+        if (avenue.closeUp && (door() || avenue.canFaceBoth() || avenue.canDivide())) return;
         String report = avenue.closeUp
             ? (door() ? "" : label("preview") + "   ") + CampusPlan.label(p.centerX() / 16 + 9 * (p.centerZ() / 16))
             : (door() ? "?" : label("unseen")) + " " + avenue.missing + "/60";

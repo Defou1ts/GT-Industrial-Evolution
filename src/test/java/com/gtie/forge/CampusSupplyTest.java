@@ -46,6 +46,11 @@ public final class CampusSupplyTest {
     }
 
     private static CampusFeed route(Pos buffer, int code, int height, CampusRooms.Bay opposite, int origin) {
+        return route(buffer, code, height, opposite, origin, null, 0);
+    }
+
+    private static CampusFeed route(Pos buffer, int code, int height, CampusRooms.Bay opposite, int origin,
+        CampusRooms.Bay west, int slot) {
         Survey page = Survey.begin(pos(68, 80, 78), pos(80, 84, 89))
             .sample(p -> p.equals(INPUT) ? LOAD : p.equals(buffer) ? code : 0, 780);
         CampusFloors floors = CampusFloors.EMPTY.edit(0, "Shop", 80, height);
@@ -55,8 +60,8 @@ public final class CampusSupplyTest {
             floors = floors.patch(31, opposite);
             bay = new CampusRooms.Bay(30, false, new CampusRooms.Room(1, 0, 18, 18, 0, 9));
         }
-        CampusPlan plan = ROOT.attach(page, "Mill", floors.patch(30, bay));
-        CampusService s = CampusPassage.select(plan, page, SiteReservations.EMPTY, origin, 0, null, 0, false, null);
+        CampusPlan plan = ROOT.attach(page, "Mill", floors.patch(30, west == null ? bay : west));
+        CampusService s = CampusPassage.select(plan, page, SiteReservations.EMPTY, origin, slot, null, 0, false, null);
         return new CampusFeed(s, false).link(true);
     }
 
@@ -1065,6 +1070,14 @@ public final class CampusSupplyTest {
             assertNull(CampusFloorBill.read(feed, false, part, out));
             out.readerIndex(0);
             out.setShort(summary, flags);
+            if (bill.pair.extra != null) {
+                int added = summary - 2 * CampusStorey.KEEP;
+                int cost = out.getUnsignedShort(added);
+                out.setShort(added, 65535);
+                assertNull(CampusFloorBill.read(feed, false, part, out));
+                out.readerIndex(0);
+                out.setShort(added, cost);
+            }
             for (Bill line : lines) line.write(out);
             for (Bill line : lines) CampusRunSheet.write(out, line);
             assertTrue(out.readableBytes() <= 329);
@@ -1075,6 +1088,7 @@ public final class CampusSupplyTest {
             assertNotNull(client);
             org.junit.Assert.assertArrayEquals(bill.storey.installed, client.storey.installed);
             org.junit.Assert.assertArrayEquals(bill.storey.needed, client.storey.needed);
+            org.junit.Assert.assertArrayEquals(bill.storey.additional, client.storey.additional);
             assertFalse(bill.same(client));
             return bill;
         }
@@ -1176,6 +1190,136 @@ public final class CampusSupplyTest {
             new CampusRooms.Room(0, 0, 18, 8, 0, 4),
             new CampusRooms.Room(setback, 10, 18 - setback, 8, 0, 14));
         return route(BUFFER, OUT, height, other, 30).connect(0, false);
+    }
+
+    private static CampusFeed four(int height, int origin, int slot) {
+        CampusRooms.Bay west = new CampusRooms.Bay(
+            30,
+            false,
+            new CampusRooms.Room(1, 0, 18, 8, 0, 4),
+            new CampusRooms.Room(1, 10, 18, 8, 0, 14));
+        CampusRooms.Bay east = new CampusRooms.Bay(
+            31,
+            false,
+            new CampusRooms.Room(0, 0, 18, 8, 0, 4),
+            new CampusRooms.Room(0, 10, 18, 8, 0, 14));
+        return route(BUFFER, OUT, height, east, origin, west, slot).connect(0, false);
+    }
+
+    @Test
+    public void twoIndependentCrossingsChargeTheirUnionAndOnlyTheIncreaseFromTheFirst() {
+        for (int height : new int[] { 4, 32 }) for (int first : new int[] { 32, 33 }) {
+            CampusFeed feed = four(height, 30, 0), other = four(height, 30, 1);
+            int second = 65 - first, both = CampusStorey.combine(first, second, 1);
+            CampusCrossing pair = CampusCrossing.select(feed, both);
+            assertEquals(first == 32 ? "5+7/6+8" : "5+8/6+7", pair.numbers());
+            Map<Pos, Cell> expected = new HashMap<>(), actual = new HashMap<>();
+            Pos paid = pos(67, 80, 137), shared = pos(71, 80, 132);
+            java.util.function.ToIntFunction<Pos> read = p -> p.equals(paid) ? Cell.PAVING.ordinal()
+                : first == 33 && p.equals(shared) ? Cell.EARTH.ordinal() : 0;
+            CampusFloorBill original = storey(feed, first, 0, read);
+            CampusFloorBill deck = storey(feed, both, 0, read);
+            assertEquals(CampusFloorBill.Status.CLEAR, deck.status);
+            assertTrue(deck.points.contains(paid));
+            assertEquals(first == 32 ? 1 : 2, deck.storey.total(true));
+            assertEquals(1, deck.storey.installed[CampusStorey.STONE]);
+            int duplicate = 0;
+            for (int page = 0; page < CampusStorey.pages(pair); page++) {
+                for (int i = 0; i < 2; i++) {
+                    CampusFloorBill single = CampusFloorBill
+                        .design(i == 0 ? feed : other, false, CampusStorey.code(i == 0 ? first : second, page));
+                    assertEquals(CampusFloorBill.Status.CLEAR, single.status);
+                    for (int k = 0; k < single.points.size(); k++) {
+                        Cell target = single.targets.get(k);
+                        if (target == Cell.AIR) continue;
+                        Cell old = expected.putIfAbsent(single.points.get(k), target);
+                        if (old != null) {
+                            assertEquals(target, old);
+                            duplicate++;
+                        }
+                    }
+                }
+                CampusFloorBill bill = CampusFloorBill.design(feed, false, CampusStorey.code(both, page));
+                for (int k = 0; k < bill.points.size(); k++) if (bill.targets.get(k) != Cell.AIR)
+                    assertNull(actual.put(bill.points.get(k), bill.targets.get(k)));
+            }
+            assertEquals(first == 32 ? 0 : 24, duplicate);
+            assertEquals(expected, actual);
+            assertEquals(actual.size(), deck.storey.total(false) + deck.storey.total(true));
+            for (int i = 0; i < CampusStorey.KEEP; i++)
+                assertEquals(deck.storey.needed[i] - original.storey.needed[i], deck.storey.additional[i]);
+            assertEquals(62, deck.count(feed.sheet(), -1).needed[CampusFloorBill.RUN]);
+        }
+    }
+
+    @Test
+    public void secondPairRejectsMissingDoorsPrivateAndChangedWorkBeforeProjection() {
+        CampusFeed feed = four(4, 30, 0);
+        int code = CampusStorey.combine(33, 32, 1);
+        assertNull(CampusCrossing.select(three(4, 0), code));
+        assertNull(CampusCrossing.select(feed, CampusStorey.combine(32, 33, 0)));
+        assertNull(CampusCrossing.select(feed, CampusStorey.combine(32, 34, 1)));
+        CampusFloorBill before = storey(feed, code, 1, p -> 0);
+        assertEquals(CampusFloorBill.Status.CLEAR, before.status);
+        Pos common = pos(71, 81, 132);
+        CampusFloorBill blocked = storey(feed, code, 1, p -> p.equals(common) ? Cell.BRICK.ordinal() : 0);
+        assertEquals(CampusFloorBill.Status.CLASH, blocked.status);
+        assertEquals(common, blocked.conflict);
+        Pos changed = pos(56, 80, 138);
+        CampusFloorBill hidden = storey(feed, code, 1, p -> p.equals(changed) ? Cell.PRIVATE.ordinal() : 0);
+        assertEquals(CampusFloorBill.Status.UNKNOWN, hidden.status);
+        assertNull(hidden.conflict);
+        CampusFloorBill after = storey(feed, code, 1, p -> p.equals(changed) ? Cell.PAVING.ordinal() : 0);
+        assertEquals(CampusFloorBill.Status.CLEAR, after.status);
+        assertFalse(before.same(after));
+        assertEquals(before.storey.additional[0] - 1, after.storey.additional[0]);
+        assertTrue(before.same(storey(feed, code, 1, p -> 0)));
+        int[] visits = { 0 };
+        assertEquals(
+            CampusFloorBill.Status.UNKNOWN,
+            storey(feed, code, 1, p -> p.equals(changed) && ++visits[0] == 2 ? Cell.PAVING.ordinal() : 0).status);
+    }
+
+    @Test
+    public void fourthRoomGuideRestoresOnlyItsOwnSectorFromEitherSide() {
+        for (int origin : new int[] { 30, 31 }) {
+            CampusFeed feed = four(4, origin, 0);
+            int code = CampusStorey.combine(32, 33, 1), zone = CampusCrossing.FOURTH;
+            CampusFloorBill bill = storey(feed, code, 1, p -> 0);
+            assertEquals(CampusFloorBill.Status.CLEAR, bill.status);
+            assertEquals(zone, bill.pair.splitZone(origin == 30 ? CampusCrossing.WEST : CampusCrossing.EAST));
+            assertEquals(
+                CampusCrossing.EXTRA,
+                bill.pair.splitZone(origin == 31 ? CampusCrossing.WEST : CampusCrossing.EAST));
+            int sector = bill.sectors(feed.sheet(), zone)
+                .get(1);
+            CampusCourse guide = new CampusCourse(bill, sector, zone);
+            assertTrue(guide.refresh(bill::expected, i -> true, false));
+            assertTrue(guide.remaining > 0);
+            guide.visible.stream()
+                .forEach(i -> {
+                    Pos p = bill.points.get(i);
+                    assertTrue(bill.pair.fourth.meets(p.x - bill.plan.west, p.z - bill.plan.north, 1, 1));
+                    assertEquals(sector, bill.plan.sector(p.x, p.z));
+                });
+            CampusBuild build = CampusBuild.accepted(CampusTrace.of(feed, false), bill, zone, sector);
+            assertNotNull(build);
+            NBTTagCompound owner = new NBTTagCompound();
+            assertTrue(ROOT.store(owner, bill.plan));
+            assertTrue(build.remember(bill.plan, owner));
+            CampusPlan saved = CampusPlan.read(owner, null);
+            CampusBuild restored = CampusBuild.read(saved, owner);
+            PacketBuffer out = new PacketBuffer(Unpooled.buffer());
+            restored.write(out);
+            assertEquals(CampusBuild.BYTES + 2, out.readableBytes());
+            for (int n = 0; n < out.readableBytes(); n++)
+                assertNull(CampusBuild.readWords(new PacketBuffer(out.slice(0, n))));
+            CampusBuild decoded = CampusBuild.decode(saved, CampusBuild.readWords(out));
+            out.release();
+            assertEquals(bill.part, decoded.part);
+            assertEquals(zone, decoded.zone);
+            assertEquals(sector, decoded.sector);
+        }
     }
 
     @Test

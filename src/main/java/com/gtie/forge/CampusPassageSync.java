@@ -291,14 +291,15 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int zone = -1, sector = -1;
         if (id == SCOPED_A || id == SCOPED_B) {
             if (in.readableBytes() < 3) return null;
-            part = in.readUnsignedByte();
+            part = CampusStorey.readPart(in);
+            if (in.readableBytes() < 2) return null;
             zone = in.readUnsignedByte();
             sector = in.readByte();
             if (!CampusBuild.valid(part, zone, sector)) return null;
             id = BUILD_A + (id - SCOPED_A);
         } else if (section) {
             if (!in.isReadable()) return null;
-            part = in.readUnsignedByte();
+            part = CampusStorey.readPart(in);
             if (part == CampusFloorBill.FRONT || !CampusFloorBill.validPart(part)
                 || CampusStorey.valid(part) && id >= SHOW_SECTION_A) return null;
             id = FLOOR_A + (id - SECTION_A);
@@ -1012,10 +1013,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             if (showSpan) out.writeByte(sector);
             if (destination >= 0) out.writeByte(destination);
             if (scope != null) {
-                out.writeByte(section);
+                CampusStorey.writePart(out, section);
                 out.writeByte(scope.zone);
                 out.writeByte(scope.sector);
-            } else if (section != CampusFloorBill.FRONT) out.writeByte(section);
+            } else if (section != CampusFloorBill.FRONT) CampusStorey.writePart(out, section);
             out.writeLong(campus.ticket());
             out.writeInt(id);
             out.writeInt(service.layout.plan.revision);

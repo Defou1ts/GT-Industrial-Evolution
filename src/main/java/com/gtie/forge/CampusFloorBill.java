@@ -35,7 +35,7 @@ final class CampusFloorBill {
         final int[] installed = new int[TOTAL + 1], needed = new int[TOTAL + 1];
 
         final int[] stock = new int[CampusStorey.SIZE], missing = new int[CampusStorey.SIZE];
-        final int[] present = new int[CampusCrossing.EXTRA + 1], pending = new int[CampusCrossing.EXTRA + 1];
+        final int[] present = new int[CampusCrossing.FOURTH + 1], pending = new int[CampusCrossing.FOURTH + 1];
         int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
         int nextSector = -1;
         Pos nextGap;
@@ -70,7 +70,7 @@ final class CampusFloorBill {
 
     final CampusCrossing pair;
     final CampusPlan plan;
-    final int floor, part, bands, low, high;
+    final int floor, part, bands, low, high, firstSize;
     private final int roomBudget;
     final boolean second;
     final Cell masonry;
@@ -117,20 +117,11 @@ final class CampusFloorBill {
             if (includesBase()) deck(room);
             single(wall, feed.service.approach, top);
         } else {
-            Status result = pair.generate(
-                feed.service.layout,
-                (p, cell) -> { if (cell == Cell.AIR || includesBase()) require(p, cell); });
-            if (result != Status.CLEAR) status = result;
-            if (includesBase()) {
-                deck(pair.west);
-                deck(pair.east);
-                if (pair.extra != null) deck(pair.extra);
-            } else if (status == Status.CLEAR) {
-                envelope(feed.service.layout, pair.west);
-                envelope(feed.service.layout, pair.east);
-                if (pair.extra != null) envelope(feed.service.layout, pair.extra);
-            }
+            crossing(feed.service.layout, false);
         }
+        // LinkedHashMap preserves the primary pair's prefix even where the second approach overlaps.
+        firstSize = roles.size();
+        if (status == Status.CLEAR && pair != null && pair.extra != null) crossing(feed.service.layout, true);
         // The route has already been checked for self-intersections, including its own reserve.
         Branch branch = second ? feed.east : feed.west;
         for (Pos p : branch.cells) if (roles.containsKey(p)) clash(p);
@@ -138,6 +129,21 @@ final class CampusFloorBill {
         points.addAll(roles.keySet());
         targets.addAll(roles.values());
         installed = new byte[(points.size() + 3) / 4];
+    }
+
+    private void crossing(CampusLayout layout, boolean added) {
+        Status result = pair
+            .generate(layout, (p, cell) -> { if (cell == Cell.AIR || includesBase()) require(p, cell); }, added);
+        if (result != Status.CLEAR) status = result;
+        if (status != Status.CLEAR) return;
+        Part a = added ? pair.extra : pair.west, b = added ? pair.fourth : pair.east;
+        if (includesBase()) {
+            deck(a);
+            if (b != null) deck(b);
+        } else {
+            envelope(layout, a);
+            if (b != null) envelope(layout, b);
+        }
     }
 
     private void envelope(CampusLayout layout, Part room) {
@@ -393,7 +399,7 @@ final class CampusFloorBill {
     // specified finish.
     void write(PacketBuffer out) {
         // A refused page may be outside the requested band. Never transmit an unverified total.
-        if (CampusStorey.valid(part)) out.writeByte(part);
+        if (CampusStorey.valid(part)) CampusStorey.writePart(out, part);
         out.writeByte(status.ordinal());
         if (status == Status.CLEAR) {
             out.writeBytes(installed);
@@ -405,7 +411,7 @@ final class CampusFloorBill {
         int requested = part;
         if (CampusStorey.valid(part)) {
             if (in.readableBytes() < 2) return null;
-            part = in.readUnsignedByte();
+            part = CampusStorey.readPart(in);
             if (!CampusStorey.valid(part) || CampusStorey.crossing(part) != CampusStorey.crossing(requested))
                 return null;
         }

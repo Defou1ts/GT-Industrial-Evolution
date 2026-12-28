@@ -24,7 +24,8 @@ final class CampusBuild {
         return CampusFloorBill.validPart(part) && sector >= -1
             && sector < CampusPlan.COUNT
             && zone >= CampusCrossing.ALL
-            && zone <= (CampusStorey.grouped(part) ? CampusCrossing.EXTRA : CampusCrossing.EAST)
+            && zone <= (CampusStorey.dual(part) ? CampusCrossing.FOURTH
+                : CampusStorey.grouped(part) ? CampusCrossing.EXTRA : CampusCrossing.EAST)
             && (zone == CampusCrossing.ALL || CampusCrossing.valid(part)
                 || CampusStorey.valid(part) && (zone != CampusCrossing.LINK || CampusStorey.page(part) == 0));
     }
@@ -64,7 +65,7 @@ final class CampusBuild {
 
     void write(PacketBuffer out) {
         trace.write(out);
-        out.writeByte(part);
+        CampusStorey.writePart(out, part);
         out.writeByte(zone);
         out.writeByte(sector);
     }
@@ -73,7 +74,8 @@ final class CampusBuild {
         if (in.readableBytes() < BYTES) return null;
         int n = CampusTrace.WORDS;
         int[] data = Arrays.copyOf(CampusTrace.readWords(in), n + 3);
-        data[n] = in.readUnsignedByte();
+        data[n] = CampusStorey.readPart(in);
+        if (in.readableBytes() < 2) return null;
         data[n + 1] = in.readUnsignedByte();
         data[n + 2] = in.readByte();
         return data;

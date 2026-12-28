@@ -314,6 +314,40 @@ public final class CampusAvenueTest {
     }
 
     @Test
+    public void splitOneUnpinnedHallKeepsBothFinishesAndClearsBothApproachesOrNeither() {
+        Survey page = at(3, 81, 4, Cell.AIR);
+        Bay west = CampusRooms.layout(LEVELS, 30)
+            .edit(0, Action.LIGHT).bay.window(0, 1).bay;
+        CampusFloors levels = LEVELS.patch(30, west);
+        CampusAvenue road = avenue(page, levels);
+        assertTrue(road.choose(30));
+        assertTrue(road.canDivide());
+        Bay split = road.divide().bay;
+        assertNotNull(split);
+        assertEquals(2, split.size());
+        assertEquals(2, split.room(1).z - split.room(0).z - split.room(0).d);
+        for (int i = 0; i < 2; i++) {
+            assertEquals(18, split.room(i).w);
+            assertEquals(8, split.room(i).d);
+            assertEquals(4 + 10 * i, split.room(i).access);
+            assertEquals(west.room(0).finish, split.room(i).finish);
+            assertEquals(2, split.room(i).panes);
+            CampusAvenue obstructed = avenue(at(70, 81, 127 + 10 * i, Cell.BLOCK), levels);
+            assertEquals("blockedDoor", obstructed.divide().error);
+        }
+        CampusFloors next = levels.patch(30, split);
+        assertTrue(road.layout.canEdit(next));
+        assertTrue(avenue(page, next).layout.canEdit(levels));
+        NBTTagCompound owner = new NBTTagCompound();
+        assertTrue(PLAN.store(owner, PLAN.attach(page, "Mill", next)));
+        assertTrue(split.same(CampusPlan.read(owner, null).floors.rooms.find(30)));
+        assertFalse(avenue(page, next).canDivide());
+        CampusAvenue pinned = avenue(page, levels.patch(30, road.pin().bay));
+        assertFalse(pinned.canDivide());
+        assertEquals("pinned", pinned.divide().error);
+    }
+
+    @Test
     public void bothShopsTurnTogetherIntoTheStreetWithoutLosingFinishesOrTouchingAPin() {
         Survey page = at(3, 81, 4, Cell.AIR);
         Bay west = CampusRooms.layout(LEVELS, 30)

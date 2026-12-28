@@ -556,6 +556,50 @@ public final class CampusPassageTest {
     }
 
     @Test
+    public void independentDoorPairsRequireTheExactAddressPageAndFourthRoom() {
+        assertEquals(-1, CampusStorey.combine(32, 32, 1));
+        assertEquals(-1, CampusStorey.combine(31, 33, 1));
+        assertEquals(-1, CampusStorey.combine(33, 32, 4));
+        for (int a = 32; a <= 35; a++) for (int b = 32; b <= 35; b++) {
+            if (a == b) continue;
+            for (int slot = 0; slot < 4; slot++) {
+                int part = CampusStorey.combine(a, b, slot);
+                assertFalse(CampusStorey.valid(CampusStorey.code(part, 13)));
+                for (int page = 0; page <= 12; page++) {
+                    int stage = CampusStorey.code(part, page);
+                    assertTrue(CampusStorey.dual(stage));
+                    assertEquals(part, CampusStorey.crossing(stage));
+                    assertEquals(page, CampusStorey.page(stage));
+                    assertEquals(a, CampusStorey.primary(stage));
+                    assertEquals(b, CampusStorey.added(stage));
+                    assertEquals(slot, CampusStorey.fourth(stage));
+                    assertEquals(page == 0, CampusBuild.valid(stage, CampusCrossing.LINK, -1));
+                    assertFalse(CampusBuild.valid(stage, 6, 77));
+                }
+            }
+        }
+        int stage = CampusStorey.code(CampusStorey.combine(32, 33, 1), 12);
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        CampusStorey.writePart(data, stage);
+        data.writeByte(CampusCrossing.FOURTH);
+        data.writeByte(77);
+        PacketBuffer payload = request(13, 0, 40, 12);
+        data.writeBytes(payload);
+        payload.release();
+        assertEquals(30, data.readableBytes());
+        for (int n = 0; n < 30; n++)
+            assertNull(CampusPassageSync.decode(CampusPassageSync.SCOPED_A, new PacketBuffer(data.slice(0, n))));
+        Request show = CampusPassageSync.decode(CampusPassageSync.SCOPED_A, data);
+        assertEquals(stage, show.part);
+        assertEquals(CampusCrossing.FOURTH, show.zone);
+        assertEquals(77, show.sector);
+        data.readerIndex(0);
+        data.setShort(1, CampusStorey.group(32, 33));
+        assertNull(CampusPassageSync.decode(CampusPassageSync.SCOPED_A, data));
+        data.release();
+    }
+
+    @Test
     public void groupedStageIsCanonicalAndCannotLeakAThirdZoneIntoARegularPair() {
         assertEquals(-1, CampusStorey.group(32, 32));
         assertEquals(-1, CampusStorey.group(31, 33));

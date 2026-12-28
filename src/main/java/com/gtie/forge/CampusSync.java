@@ -217,6 +217,10 @@ final class CampusSync extends SyncHandler<CampusSync> {
             int[] pin = pinned ? CampusJointPin.readWords(in) : null;
             int[] route = routePresent ? CampusTrace.readWords(in) : null;
             int[] build = id == WITH_BUILD ? CampusBuild.readWords(in) : null;
+            if (in.readableBytes() < 9 || id == WITH_BUILD && build == null) {
+                state = REFUSED;
+                return;
+            }
             ticket = in.readLong();
             plan = read(in);
             lastJoint = CampusJointPin.decode(plan, pin);

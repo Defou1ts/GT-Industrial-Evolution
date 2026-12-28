@@ -11,8 +11,8 @@ import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.Survey.Cell;
 
 /**
- * One or two main-storey crossings from a common entrance. Deck owns the passage, walls own the rim, roofs own only
- * their infill.
+ * One or two main-storey crossings, with shared or independent entrances. Deck owns the passage, walls own the rim,
+ * roofs own only their infill.
  */
 final class CampusStorey {
 
@@ -21,6 +21,10 @@ final class CampusStorey {
     private static final int GROUP = 128;
     private static final int[][] SLOTS = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 1, 2 }, { 1, 3 }, { 2, 3 } };
     private static final int PAGES = 3 + (CampusFloors.MAX_HEIGHT - 2) / CampusShell.BAND;
+    // 256+ addresses name the two opposite slots in travel order, a second origin and a page.
+    // Older selections retain their one-byte encoding, including saved three-hall stages.
+    private static final int EXTENDED = 254, DUAL = 256, SLOTS_PER_SIDE = CampusRooms.CAPACITY;
+    private static final int COMBINATIONS = SLOTS_PER_SIDE * SLOTS_PER_SIDE * SLOTS_PER_SIDE;
     static final int STONE = 0, BRICK = 1, QUARTZ = 2, GLASS = 3, GLOW = 4, KEEP = 5, SIZE = 6;
 
     static boolean valid(int part) {
@@ -28,7 +32,42 @@ final class CampusStorey {
     }
 
     static boolean grouped(int part) {
-        return part >= GROUP && part < GROUP + PAGES * SLOTS.length;
+        return part >= GROUP && part < GROUP + PAGES * SLOTS.length || dual(part);
+    }
+
+    static boolean dual(int part) {
+        if (part < DUAL || part >= DUAL + COMBINATIONS * PAGES) return false;
+        int doors = (part - DUAL) % COMBINATIONS / SLOTS_PER_SIDE;
+        return doors / SLOTS_PER_SIDE != doors % SLOTS_PER_SIDE;
+    }
+
+    static int combine(int first, int second, int fourthSlot) {
+        if (!CampusCrossing.valid(first) || !CampusCrossing.valid(second)
+            || first == second
+            || fourthSlot < 0
+            || fourthSlot >= SLOTS_PER_SIDE) return -1;
+        int doors = (first - CampusCrossing.FIRST) * SLOTS_PER_SIDE + second - CampusCrossing.FIRST;
+        return DUAL + doors * SLOTS_PER_SIDE + fourthSlot;
+    }
+
+    static int fourth(int part) {
+        return dual(part) ? (part - DUAL) % SLOTS_PER_SIDE : -1;
+    }
+
+    static void writePart(PacketBuffer out, int part) {
+        if (dual(part)) {
+            out.writeByte(EXTENDED);
+            out.writeShort(part);
+        } else out.writeByte(part);
+    }
+
+    static int readPart(PacketBuffer in) {
+        if (!in.isReadable()) return -1;
+        int part = in.readUnsignedByte();
+        if (part != EXTENDED) return part;
+        if (in.readableBytes() < 2) return -1;
+        int extended = in.readUnsignedShort();
+        return dual(extended) ? extended : -1;
     }
 
     static int group(int a, int b) {
@@ -41,24 +80,29 @@ final class CampusStorey {
     }
 
     static int primary(int part) {
+        if (dual(part)) return CampusCrossing.FIRST + (part - DUAL) % COMBINATIONS / (SLOTS_PER_SIDE * SLOTS_PER_SIDE);
         return grouped(part) ? CampusCrossing.FIRST + SLOTS[(part - GROUP) % SLOTS.length][0] : crossing(part);
     }
 
     static int added(int part) {
+        if (dual(part)) return CampusCrossing.FIRST + (part - DUAL) / SLOTS_PER_SIDE % SLOTS_PER_SIDE;
         return grouped(part) ? CampusCrossing.FIRST + SLOTS[(part - GROUP) % SLOTS.length][1] : -1;
     }
 
     static int crossing(int part) {
+        if (dual(part)) return DUAL + (part - DUAL) % COMBINATIONS;
         if (grouped(part)) return GROUP + (part - GROUP) % SLOTS.length;
         return valid(part) ? CampusCrossing.FIRST + (part - FIRST) % CampusRooms.CAPACITY : part;
     }
 
     static int code(int part, int page) {
+        if (dual(part)) return crossing(part) + page * COMBINATIONS;
         if (grouped(part)) return crossing(part) + page * SLOTS.length;
         return FIRST + page * CampusRooms.CAPACITY + crossing(part) - CampusCrossing.FIRST;
     }
 
     static int page(int part) {
+        if (dual(part)) return (part - DUAL) / COMBINATIONS;
         if (grouped(part)) return (part - GROUP) / SLOTS.length;
         return (part - FIRST) / CampusRooms.CAPACITY;
     }
@@ -98,18 +142,23 @@ final class CampusStorey {
     }
 
     final int[] installed = new int[SIZE], needed = new int[SIZE];
+    // Missing blocks introduced by the second crossing. No earth or second shaft charge.
+    final int[] additional = new int[KEEP];
+    private final boolean combined;
     private int gaps;
     // Server only. The first pass retains two bits per position, never another room model.
     private final byte[][] snapshots;
     private final int selected;
     private int step;
 
-    private CampusStorey() {
+    private CampusStorey(boolean combined) {
+        this.combined = combined;
         snapshots = null;
         selected = -1;
     }
 
     CampusStorey(CampusCrossing pair, int part) {
+        combined = pair.extra != null;
         snapshots = new byte[pages(pair)][];
         selected = page(part);
     }
@@ -135,6 +184,7 @@ final class CampusStorey {
             if (bill.done(i)) installed[bill.expected(i) == Cell.EARTH ? KEEP : material(cell)]++;
             else {
                 needed[material(cell)]++;
+                if (combined && i >= bill.firstSize) additional[material(cell)]++;
                 gaps |= 1 << page;
             }
         }
@@ -178,6 +228,7 @@ final class CampusStorey {
     }
 
     void write(PacketBuffer out) {
+        if (combined) for (int n : additional) out.writeShort(n);
         out.writeShort(gaps);
         for (int i = 0; i < SIZE; i++) {
             out.writeShort(installed[i]);
@@ -186,17 +237,23 @@ final class CampusStorey {
     }
 
     static CampusStorey read(CampusFloorBill bill, PacketBuffer in) {
-        if (in.readableBytes() < 2 + 4 * SIZE) return null;
-        CampusStorey result = new CampusStorey();
+        boolean combined = grouped(bill.part);
+        if (in.readableBytes() < 2 + 4 * SIZE + (combined ? 2 * KEEP : 0)) return null;
+        CampusStorey result = new CampusStorey(combined);
+        if (combined) for (int i = 0; i < KEEP; i++) result.additional[i] = in.readUnsignedShort();
         result.gaps = in.readUnsignedShort();
         int count = pages(bill.pair);
         if (result.gaps >>> count != 0) return null;
-        CampusStorey active = new CampusStorey();
+        CampusStorey active = new CampusStorey(combined);
         active.add(bill, page(bill.part));
         if ((result.gaps & 1 << page(bill.part)) != active.gaps) return null;
         for (int i = 0; i < SIZE; i++) {
             result.installed[i] = in.readUnsignedShort();
             result.needed[i] = in.readUnsignedShort();
+            if (combined && i < KEEP
+                && (result.additional[i] < active.additional[i]
+                    || result.needed[i] - result.additional[i] < active.needed[i] - active.additional[i]))
+                return null;
             if (active.installed[i] > result.installed[i] || active.needed[i] > result.needed[i]) return null;
         }
         if (result.needed[KEEP] != 0 || result.installed[KEEP] > CampusFloorBill.LIMIT

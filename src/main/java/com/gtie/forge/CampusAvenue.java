@@ -131,6 +131,30 @@ final class CampusAvenue {
         return p != null && p.bay.size() == 2 && !p.bay.pinned() && p.bay.template == CampusStyle.HYBRID;
     }
 
+    boolean canDivide() {
+        Part p = current();
+        return p != null && p.bay.size() == 1
+            && p.bay.hall()
+            && !p.bay.pinned()
+            && p.bay.template == CampusStyle.HYBRID
+            && p.depth >= 10;
+    }
+
+    // Leave two rows between the workshops, with one street door in the middle of each facade.
+    CampusRooms.Change divide() {
+        if (!canDivide()) return new CampusRooms.Change("pinned");
+        Bay bay = current().bay;
+        Room old = bay.room(0);
+        int depth = (old.d - 2) / 2;
+        Room[] rooms = new Room[2];
+        for (int i = 0; i < rooms.length; i++) {
+            int z = old.z + i * (depth + 2);
+            int d = i == 0 ? depth : old.d - depth - 2;
+            rooms[i] = new Room(old.x, z, old.w, d, old.pose, z + d / 2, old.finish).windows(old.panes);
+        }
+        return frontages(bay, rooms);
+    }
+
     // If one shop hides the other, turn the two together, preserving their areas, gap and finishes.
     // No intermediate move through a neighbour and no implicit unlocking of an existing entrance.
     CampusRooms.Change faceBoth() {
@@ -151,6 +175,10 @@ final class CampusAvenue {
             }
             rooms[i] = r.withAccess(r.z + r.d / 2);
         }
+        return frontages(bay, rooms);
+    }
+
+    private CampusRooms.Change frontages(Bay bay, Room[] rooms) {
         Bay result = new Bay(bay.id, bay.alternate, rooms);
         if (!result.valid(layout.floors)) return new CampusRooms.Change("path");
         for (int i = 0; i < rooms.length; i++) {

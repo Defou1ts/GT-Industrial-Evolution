@@ -8,16 +8,24 @@ import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.Survey.Cell;
 
-/** One entrance facing one or two workshops. The slot is relative to the originating bay, never a client rectangle. */
+/**
+ * Two to four workshops with at most two crossings. The slot is relative to the originating bay, never a client
+ * rectangle.
+ */
 final class CampusCrossing {
 
     static final int FIRST = 32;
-    static final int ALL = 0, WEST = 1, LINK = 2, EAST = 3, EXTRA = 4;
+    static final int ALL = 0, WEST = 1, LINK = 2, EAST = 3, EXTRA = 4, FOURTH = 5;
     private static final int TURN = 71; // The two middle columns of the avenue.
-    final Part west, east, extra;
+    final Part west, east, extra, fourth;
 
     private CampusCrossing(Part origin, Part other, Part extra) {
+        this(origin, other, extra, null);
+    }
+
+    private CampusCrossing(Part origin, Part other, Part extra, Part fourth) {
         this.extra = extra;
+        this.fourth = fourth;
         west = origin.bay.id == 30 ? origin : other;
         east = origin.bay.id == 31 ? origin : other;
     }
@@ -60,7 +68,14 @@ final class CampusCrossing {
             extra = facing(floors, origin, opposite, CampusStorey.added(part));
             if (extra == null) return null;
         }
-        return new CampusCrossing(origin, other, extra);
+        Part fourth = null;
+        if (CampusStorey.dual(part)) {
+            int slot = CampusStorey.fourth(part);
+            if (slot == origin.slot) return null;
+            fourth = facing(floors, origin, origin.bay, FIRST + slot);
+            if (fourth == null) return null;
+        }
+        return new CampusCrossing(origin, other, extra, fourth);
     }
 
     private static Part facing(CampusFloors floors, Part origin, CampusRooms.Bay opposite, int part) {
@@ -71,15 +86,38 @@ final class CampusCrossing {
     }
 
     boolean split(int side) {
-        return extra != null && side == (extra.bay.id == 30 ? WEST : EAST);
+        return side == WEST && secondWest() != west || side == EAST && secondEast() != east;
+    }
+
+    private Part secondWest() {
+        if (extra == null) return west;
+        return extra.bay.id == 30 ? extra : fourth == null ? west : fourth;
+    }
+
+    private Part secondEast() {
+        if (extra == null) return east;
+        return extra.bay.id == 31 ? extra : fourth == null ? east : fourth;
+    }
+
+    int splitZone(int side) {
+        return (side == WEST ? secondWest() : secondEast()) == fourth ? FOURTH : EXTRA;
+    }
+
+    String firstNumbers() {
+        return west.number + "+" + east.number;
+    }
+
+    String secondNumbers() {
+        return secondWest().number + "+" + secondEast().number;
     }
 
     String numbers() {
+        if (fourth != null) return firstNumbers() + "/" + secondNumbers();
         return west.number + " + " + east.number + (extra == null ? "" : " + " + extra.number);
     }
 
     Part room(int zone) {
-        return zone == WEST ? west : zone == EAST ? east : extra;
+        return zone == WEST ? west : zone == EAST ? east : zone == FOURTH ? fourth : extra;
     }
 
     static int next(CampusFeed feed, int after) {
@@ -96,6 +134,7 @@ final class CampusCrossing {
         if (extra != null) {
             // A recessed second doorway can share an X column with the first workshop's floor.
             int z = p.z - plan.north;
+            if (fourth != null && fourth.meets(x, z, 1, 1)) return FOURTH;
             if (extra.meets(x, z, 1, 1)) return EXTRA;
             if (west.meets(x, z, 1, 1)) return WEST;
             if (east.meets(x, z, 1, 1)) return EAST;
@@ -112,12 +151,15 @@ final class CampusCrossing {
     // Walk overlapping 2x2 pads, including two columns inside both rooms. Always traverse west to east
     // so reversing the starting entrance preserves turns, material credits and the order of the guide.
     Status generate(CampusLayout layout, BiConsumer<Pos, Cell> require) {
-        if (hidden(layout, west) || hidden(layout, east) || extra != null && hidden(layout, extra))
-            return Status.UNKNOWN;
-        Status first = link(layout, west, east, require);
-        if (extra == null) return first;
-        Status second = split(WEST) ? link(layout, extra, east, require) : link(layout, west, extra, require);
-        return second == Status.UNKNOWN || first == Status.CLEAR ? second : first;
+        Status first = generate(layout, require, false);
+        return first == Status.CLEAR && extra != null ? generate(layout, require, true) : first;
+    }
+
+    Status generate(CampusLayout layout, BiConsumer<Pos, Cell> require, boolean added) {
+        if (hidden(layout, west) || hidden(layout, east)
+            || extra != null && hidden(layout, extra)
+            || fourth != null && hidden(layout, fourth)) return Status.UNKNOWN;
+        return added ? link(layout, secondWest(), secondEast(), require) : link(layout, west, east, require);
     }
 
     private static Status link(CampusLayout layout, Part west, Part east, BiConsumer<Pos, Cell> require) {
