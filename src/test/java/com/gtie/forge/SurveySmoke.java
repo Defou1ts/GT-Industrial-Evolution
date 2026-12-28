@@ -493,7 +493,9 @@ final class SurveySmoke {
         CampusPassageSync.verify(visitor, doors, plan, sites, shells, null);
         require(shells.spanBill == null && shells.pavingScan == null, "group visitor");
         CampusPassageSync.verify(visitor, doors, plan, sites, gallery, null);
-        require(gallery.jointReport == null && gallery.pavingScan == null, "gallery visitor");
+        require(
+            gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
+            "gallery visitor");
         CampusPassageSync.verify(visitor, doors, plan, sites, stageResume, null);
         require(stageResume.jointReport == null && stageResume.pavingScan == null, "stage visitor");
         CampusPassageSync.verify(visitor, interior, plan, sites, joint, null);
@@ -595,7 +597,9 @@ final class SurveySmoke {
         CampusPassageSync.verify(player, doors, plan, sites, shells, null);
         require(shells.spanBill == null && shells.pavingScan == null, "group permission");
         CampusPassageSync.verify(player, doors, plan, sites, gallery, null);
-        require(gallery.jointReport == null && gallery.pavingScan == null, "gallery permission");
+        require(
+            gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
+            "gallery permission");
         CampusPassageSync.verify(player, doors, plan, sites, stageResume, null);
         require(stageResume.jointReport == null && stageResume.pavingScan == null, "stage permission");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);
@@ -668,7 +672,9 @@ final class SurveySmoke {
         CampusPassageSync.verify(player, doors, plan, sites, shells, null);
         require(shells.spanBill == null && shells.pavingScan == null, "group revision");
         CampusPassageSync.verify(player, doors, plan, sites, gallery, null);
-        require(gallery.jointReport == null && gallery.pavingScan == null, "gallery revision");
+        require(
+            gallery.jointReport == null && gallery.spanBill == null && gallery.pavingScan == null,
+            "gallery revision");
         CampusPassageSync.verify(player, doors, plan, sites, stageResume, null);
         require(stageResume.jointReport == null && stageResume.pavingScan == null, "stage revision");
         CampusPassageSync.verify(player, interior, plan, sites, joint, null);

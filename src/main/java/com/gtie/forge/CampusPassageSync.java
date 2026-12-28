@@ -575,7 +575,12 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             || r.joint && (span.bill.state == State.CLEAR || r.prior == 0 && span.bill.state == State.BLOCKED))
             return null;
         r.pavingScan = null;
-        if (r.joint) return CampusPassage.RESCAN;
+        if (r.joint) {
+            // A matching projection or pin can hit a new obstruction. Return only
+            // its address on this authorized tick. Unknowns never identify a cell.
+            if (r.prior > 0 && span.bill.state == State.BLOCKED) r.spanBill = span.bill;
+            return CampusPassage.RESCAN;
+        }
         if (r.prior > 0 && !span.approved(previous.spanBill, r.sector)) return CampusPassage.RESCAN;
         if (r.point >= 0) {
             CampusJointPin pin = CampusJointPin.floor(span, r.point);
@@ -1037,7 +1042,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             if (joint == null || in.readableBytes() < 4 || in.readInt() != serial) return;
             CampusJoint.Report prior = joint.report;
             joint.report = id == LOWER_STOP ? null : joint.read(in);
-            if (id == LOWER_STOP && prior == null) joint.readLowerStop(in);
+            if (id == LOWER_STOP) joint.readLowerStop(in);
             BooleanSupplier visible = currentView;
             int expected = serial;
             if (visible == null && joint.report != null) {

@@ -557,6 +557,34 @@ public final class CampusPavingTest {
     }
 
     @Test
+    public void fourthHallObstructionGivesALocationOnlyForAnAccessibleBlock() {
+        CampusJourney route = four(4);
+        CampusSpan span = CampusRim
+            .design(route, 0, Finish.COBBLE, CampusFork.twoPairs(route), Branch.HALL_FOUR, 1, 15);
+        CampusJoint joint = CampusJoint.link(span);
+        Pad wall = span.pads.get(span.rim.start);
+        Bill original = inspect(span, p -> 0);
+        PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+        try {
+            for (Cell cell : new Cell[] { Cell.BLOCK, Cell.PRIVATE, Cell.UNKNOWN, Cell.ACTIVE }) {
+                span.bill = inspect(span, p -> p.equals(wall.pos) ? cell.ordinal() : 0);
+                assertFalse(span.approved(original, wall.sector));
+                assertSame(cell == Cell.BLOCK ? State.BLOCKED : State.GAP, span.bill.state);
+                packet.clear();
+                span.bill.write(packet);
+                joint.readLowerStop(packet);
+                assertNull(joint.report);
+                if (cell == Cell.BLOCK) {
+                    assertEquals(span.rim.start, joint.lowerStop.stop);
+                    assertEquals(6, span.rim.group.owner(joint.lowerStop.stop).room.number);
+                } else assertNull(joint.lowerStop);
+            }
+        } finally {
+            packet.release();
+        }
+    }
+
+    @Test
     public void tallestTwoPairsCreditTheSharedThresholdAndCanStartOnEitherBank() {
         CampusJourney j = four(16);
         CampusLayout layout = j.street.layout;
