@@ -78,6 +78,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int room = -1, part;
         int upper, destination = -1;
         boolean footing, span;
+        PlatformDraft.Finish finish;
         CampusSpan.Bill spanBill;
         Result[] journeys;
         CampusFloorBill floor;
@@ -136,6 +137,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.source == source
                 && previous.part == part
                 && previous.upper == upper
+                && previous.finish == finish
                 && previous.span == span
                 && previous.destination == destination
                 && previous.flags == flags;
@@ -203,6 +205,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             id = FLOOR_A + (id - SECTION_A);
         }
         int destination = -1;
+        PlatformDraft.Finish finish = null;
         boolean span = id == SPAN || id == SHOW_SPAN;
         boolean showSpan = id == SHOW_SPAN;
         if (id == JOURNEY || span) {
@@ -212,7 +215,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 if (sector < -1 || sector >= CampusPlan.COUNT) return null;
             }
             destination = in.readUnsignedByte();
-            if (span && destination > CampusJourney.GREENHOUSE) return null;
+            if (span) {
+                finish = PlatformDraft.Finish.byCode(destination >>> 4);
+                destination &= 15;
+                if (finish == null || destination > CampusJourney.GREENHOUSE) return null;
+            }
             if ((destination & ~CampusJourney.FLOOR) > CampusJourney.GREENHOUSE) return null;
             id = ASCENT;
         }
@@ -231,6 +238,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 || showSpan != (r.prior != 0)
                 || span && r.flags > 1) return null;
             r.span = span;
+            r.finish = finish;
             r.sector = sector;
             r.upper = r.machine;
             if (destination >= 0) {
@@ -349,7 +357,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             CampusJourney journey = CampusJourney
                 .select(CampusPassage.street(plan, display.page, sites, r.bay, r.slot), r.upper, r.destination);
             if (r.span) {
-                CampusSpan span = CampusSpan.design(journey, r.flags);
+                CampusSpan span = CampusSpan.design(journey, r.flags, r.finish);
                 if (span == null) return CampusPassage.RESCAN;
                 if (r.prior > 0 && (!r.matches(previous) || previous.spanBill == null
                     || previous.reservations == null
@@ -652,7 +660,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         sector = guide ? scope : -1;
         room = -1;
         measuring = span;
-        send(span.journey.street, ++serial, span.side, prior, span.journey.level, -1, span.journey.destination);
+        send(
+            span.journey.street,
+            ++serial,
+            span.side,
+            prior,
+            span.journey.level,
+            -1,
+            span.journey.destination | (span.finish.code << 4));
         return true;
     }
 

@@ -756,6 +756,7 @@ gtie.model.spanRefresh=Neu berechnen
 gtie.model.spanNext=Nächste Lücke
 gtie.model.spanInspect=Auf Augenhöhe ansehen
 gtie.model.spanKept=Vorhanden
+gtie.model.spanMixed=Anschluss mit anderem Belag
 gtie.model.spanOnly=Nur oberer Steg ohne Stützen
 gtie.model.spanDone=Keine Lücke in der Auswahl
 gtie.model.journey=Gesamtweg

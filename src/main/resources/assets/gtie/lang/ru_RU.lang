@@ -756,6 +756,7 @@ gtie.model.spanRefresh=Пересчитать
 gtie.model.spanNext=След. пробел
 gtie.model.spanInspect=Осмотреть от первого лица
 gtie.model.spanKept=Есть
+gtie.model.spanMixed=На стыке другой материал
 gtie.model.spanOnly=Верхний настил без опор
 gtie.model.spanDone=В секции нет пробелов
 gtie.model.journey=Весь путь

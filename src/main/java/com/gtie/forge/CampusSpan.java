@@ -17,6 +17,7 @@ import com.gtie.forge.CampusJourney.Path;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusPassage.State;
 import com.gtie.forge.CampusService.Machine;
+import com.gtie.forge.PlatformDraft.Finish;
 import com.gtie.forge.Survey.Cell;
 
 /** One upper walk, from the stair turn to the threshold. Each column belongs to its first stride. */
@@ -27,6 +28,7 @@ final class CampusSpan {
     final List<Pad> pads = new ArrayList<>();
     final List<Integer> sectors = new ArrayList<>();
     final int side;
+    final Finish finish;
     final CampusJourney journey;
     volatile Bill bill;
 
@@ -35,17 +37,22 @@ final class CampusSpan {
         final Pos pos;
         final int step, sector;
         final Cell target;
+        final boolean shared;
 
-        Pad(CampusPlan plan, int x, int y, int z, int step) {
+        Pad(CampusPlan plan, int x, int y, int z, int step, Finish finish) {
             this.step = step;
             pos = new Pos(plan.dimension, plan.west + x, y, plan.north + z);
             sector = plan.sector(pos.x, pos.z);
+            // Keep the CampusDeck bands and both CampusFlight approaches free of inlays.
+            shared = ((x >= 57 && x <= 58 || x >= 85 && x <= 86) && z >= 60 && z <= 84)
+                || x >= 57 && x <= 86 && z >= 57 && z <= 58;
             // A continuous inlay along one edge. Fixed at campus coordinates so a shared
             // section gets the same lights and markings from either side.
             boolean vertical = x == 57 || x == 85 || x == 132 || x == 23;
             boolean horizontal = z == 57 || z == 71 || z == 83;
-            target = vertical && z % 8 == 0 || horizontal && x % 8 == 0 ? Cell.GLOW
-                : vertical || horizontal ? Cell.CYAN : Cell.BRICK;
+            target = shared ? finish.cell
+                : vertical && z % 8 == 0 || horizontal && x % 8 == 0 ? Cell.GLOW
+                    : vertical || horizontal ? Cell.CYAN : finish.cell;
         }
 
         Pos at(int height) {
@@ -58,10 +65,14 @@ final class CampusSpan {
     }
 
     static CampusSpan design(CampusJourney journey, int side) {
-        if (journey == null || side < 0 || side > 1) return null;
+        return design(journey, side, Finish.COBBLE);
+    }
+
+    static CampusSpan design(CampusJourney journey, int side, Finish finish) {
+        if (journey == null || finish == null || side < 0 || side > 1) return null;
         Path path = journey.paths[side];
         if (path == null || !path.anchored()) return null;
-        CampusSpan span = new CampusSpan(journey, side);
+        CampusSpan span = new CampusSpan(journey, side, finish);
         CampusLayout layout = journey.street.layout;
         Set<Pos> used = new HashSet<>();
         for (int i = path.joint; i <= path.end; i++) {
@@ -74,7 +85,7 @@ final class CampusSpan {
                 || p.meets(57, 85, 2, 2)
                 || p.meets(85, 85, 2, 2)) return null;
             for (int z = p.z; z <= p.z + 1; z++) for (int x = p.x; x <= p.x + 1; x++) {
-                Pad pad = new Pad(layout.plan, x, p.y, z, i);
+                Pad pad = new Pad(layout.plan, x, p.y, z, i, finish);
                 if (!used.add(pad.pos)) continue;
                 if (pad.sector < 0 || span.pads.size() >= LIMIT) return null;
                 span.pads.add(pad);
@@ -84,7 +95,8 @@ final class CampusSpan {
         return span.pads.isEmpty() ? null : span;
     }
 
-    private CampusSpan(CampusJourney journey, int side) {
+    private CampusSpan(CampusJourney journey, int side, Finish finish) {
+        this.finish = finish;
         this.journey = journey;
         this.side = side;
     }
@@ -159,6 +171,16 @@ final class CampusSpan {
             }
         }
         return new Bill(State.CLEAR, -1, 0, floors);
+    }
+
+    // Walkable flooring still counts toward this route, even if it would not match the
+    // separate ring or stair finish. Never advise replacing a credited world block.
+    boolean mixed(int i) {
+        Pad pad = pads.get(i);
+        return bill != null && bill.state == State.CLEAR
+            && pad.shared
+            && !bill.missing(i)
+            && bill.floors[i] != finish.cell.ordinal();
     }
 
     int next(int scope, int after) {

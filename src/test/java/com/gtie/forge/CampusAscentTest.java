@@ -510,7 +510,7 @@ public final class CampusAscentTest {
         assertFalse(guide.refresh(q -> Cell.AIR));
         assertFalse(guide.refresh(q -> q.equals(p.pos) ? p.target : q.equals(remote.pos) ? remote.target : Cell.AIR));
         assertFalse(guide.refresh(q -> q.equals(p.pos) ? p.target : q.equals(remote.at(2)) ? Cell.UNKNOWN : Cell.AIR));
-        assertFalse(guide.refresh(q -> q.equals(p.pos) ? Cell.PAVING : Cell.AIR));
+        assertFalse(guide.refresh(q -> q.equals(p.pos) ? Cell.QUARTZ : Cell.AIR));
         assertTrue(span.bill.missing(first));
     }
 
@@ -560,6 +560,26 @@ public final class CampusAscentTest {
     }
 
     @Test
+    public void stairAndRingJointsUseTheChosenFinishOnBothSides() {
+        CampusJourney j = crossing().journey;
+        for (int side = 0; side < 2; side++) for (PlatformDraft.Finish f : PlatformDraft.Finish.values()) {
+            CampusSpan span = CampusSpan.design(j, side, f);
+            int x = (side == 0 ? 57 : 85) - 80;
+            int shared = 0;
+            span.bill = span.inspect(p -> p.x == x && p.y == 84 && p.z == 3 ? Cell.PAVING.ordinal() : 0);
+            for (int i = 0; i < span.pads.size(); i++) {
+                CampusSpan.Pad pad = span.pads.get(i);
+                if (pad.pos.x >= x && pad.pos.x <= x + 1 && pad.pos.z >= -20 && pad.pos.z <= 4) {
+                    assertSame(f.cell, pad.target);
+                    shared++;
+                }
+                if (!span.bill.missing(i)) assertEquals(f != PlatformDraft.Finish.COBBLE, span.mixed(i));
+            }
+            assertTrue(shared >= 10);
+        }
+    }
+
+    @Test
     public void spanWireBindsTheDoorSideAndPriorReviewAndRejectsPartialMasks() {
         CampusSpan span = crossing();
         PacketBuffer in = new PacketBuffer(Unpooled.buffer());
@@ -586,6 +606,15 @@ public final class CampusAscentTest {
             assertTrue(
                 CampusPassageSync.decode(show, in)
                     .matches(prior));
+            in.setByte(1, 32);
+            in.readerIndex(0);
+            CampusPassageSync.Request quartz = CampusPassageSync.decode(show, in);
+            assertSame(PlatformDraft.Finish.QUARTZ, quartz.finish);
+            assertFalse(quartz.matches(prior));
+            in.setByte(1, 48);
+            in.readerIndex(0);
+            assertNull(CampusPassageSync.decode(show, in));
+            in.setByte(1, 0);
             for (int offset : new int[] { 1, 22 }) {
                 in.setByte(offset, 1);
                 in.readerIndex(0);

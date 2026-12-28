@@ -19,7 +19,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class SpanView {
 
-    private static final Cell[] MATERIALS = { Cell.BRICK, Cell.CYAN, Cell.GLOW };
+    private final Cell[] materials = { Cell.PAVING, Cell.CYAN, Cell.GLOW };
     private CampusModelView host;
     private CampusSpan span;
     private int scope, cursor, left, top, scale, west, north;
@@ -96,6 +96,23 @@ final class SpanView {
     void attach(CampusModelView host, ModularPanel panel, IntPredicate jump) {
         this.host = host;
         host.viewButton(panel, 87, 2, 49, () -> label("outside"), () -> true, this::close, this::open);
+        host.viewButton(
+            panel,
+            206,
+            114,
+            96,
+            () -> I18n.format("gtie.plan." + span.finish.key) + " >",
+            this::idle,
+            () -> {
+                if (!idle()) return false;
+                CampusSpan changed = CampusSpan.design(span.journey, span.side, span.finish.next());
+                if (changed == null || !host.passage()
+                    .requestSpan(changed, -1, -1, null)) return false;
+                span = changed;
+                cursor = -1;
+                return true;
+            },
+            this::open);
         host.viewButton(panel, 206, 134, 96, () -> label("spanRefresh"), this::idle, () -> {
             if (!idle() || !host.passage()
                 .requestSpan(span, -1, -1, null)) return false;
@@ -172,6 +189,15 @@ final class SpanView {
         return true;
     }
 
+    private boolean free(int u, int v, int sector) {
+        for (Pad pad : span.pads) {
+            if (pad.sector != sector) continue;
+            int a = x(pad.pos), b = z(pad.pos);
+            if (a < u + 15 && b < v + 12 && a + scale > u - 2 && b + scale > v - 2) return false;
+        }
+        return true;
+    }
+
     private static int color(Cell c) {
         return c == Cell.GLOW ? Scada.WARN : c == Cell.CYAN ? Scada.INCOMING : Scada.ACTION;
     }
@@ -198,19 +224,31 @@ final class SpanView {
             int x = Math.max(2, a), z = Math.max(15, b);
             int w = Math.min(194, a + size) - x, h = Math.min(96, b + size) - z;
             GuiDraw.drawRect(x, z, w - 1, h - 1, sector == scope ? Scada.RULE : Scada.SURFACE);
-            if (w > 15 && h > 10) Scada.text(CampusPlan.label(sector), x + 2, z + 1, Scada.MUTED);
+            if (w > 15 && h > 10) {
+                // Put the sector name inside a free corner of the band, never on top of tiles.
+                for (int k = 0; k < 4; k++) {
+                    int u = k % 2 == 0 ? x + 2 : x + w - 15;
+                    int v = k < 2 ? z + 1 : z + h - 11;
+                    if (!free(u, v, sector)) continue;
+                    Scada.text(CampusPlan.label(sector), u, v, Scada.MUTED);
+                    break;
+                }
+            }
         }
         int total = 0, missing = 0;
-        int[] amounts = new int[MATERIALS.length];
+        materials[0] = span.finish.cell;
+        boolean mixed = false;
+        int[] amounts = new int[materials.length];
         boolean clear = ready && bill != null && bill.state == State.CLEAR;
         for (int i = 0; i < span.pads.size(); i++) {
             Pad pad = span.pads.get(i);
             boolean in = pad.in(scope);
             if (in) {
                 total++;
+                if (clear && span.mixed(i)) mixed = true;
                 if (clear && bill.missing(i)) {
                     missing++;
-                    for (int j = 0; j < MATERIALS.length; j++) if (MATERIALS[j] == pad.target) amounts[j]++;
+                    for (int j = 0; j < materials.length; j++) if (materials[j] == pad.target) amounts[j]++;
                 }
             }
             int rgb = !clear || !in ? Scada.MUTED : bill.missing(i) ? color(pad.target) : Scada.GOOD;
@@ -220,8 +258,8 @@ final class SpanView {
             line(label("spanKept"), total - missing, 22, Scada.GOOD);
             line(label("feedCost"), missing, 37, Scada.TEXT);
             GuiDraw.drawRect(204, 51, 88, 1, Scada.RULE);
-            for (int j = 0; j < MATERIALS.length; j++) {
-                Cell item = MATERIALS[j];
+            for (int j = 0; j < materials.length; j++) {
+                Cell item = materials[j];
                 line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], 60 + 15 * j, color(item));
             }
         } else Scada.text(label("runBill") + "   —", 204, 23, Scada.MUTED);
@@ -243,6 +281,6 @@ final class SpanView {
             Scada.text(Scada.fit(point, 188), 4, 115, clear ? Scada.TEXT : Scada.BLOCKED);
             if (clear) Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(pad.target)), 4, 128, color(pad.target));
         }
-        Scada.text(Scada.fit(label("spanOnly"), 188), 4, 142, Scada.MUTED);
+        Scada.text(Scada.fit(label(mixed ? "spanMixed" : "spanOnly"), 188), 4, 142, mixed ? Scada.WARN : Scada.MUTED);
     }
 }

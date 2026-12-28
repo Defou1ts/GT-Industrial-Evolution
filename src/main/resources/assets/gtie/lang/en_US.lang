@@ -756,6 +756,7 @@ gtie.model.spanRefresh=Recalculate
 gtie.model.spanNext=Next gap
 gtie.model.spanInspect=Inspect at eye level
 gtie.model.spanKept=Kept
+gtie.model.spanMixed=Different finish at joint
 gtie.model.spanOnly=Upper floor only · No supports
 gtie.model.spanDone=No gaps in this selection
 gtie.model.journey=Full route
