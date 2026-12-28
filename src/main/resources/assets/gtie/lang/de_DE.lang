@@ -768,6 +768,7 @@ gtie.joint.next=Weiter >
 gtie.joint.faults=Konflikte
 gtie.joint.gaps=Lücken
 gtie.joint.place=Von Hand setzen
+gtie.joint.turn=Klick zum Drehen
 gtie.joint.scope=Treppe und Steg ohne Außenstützen
 gtie.joint.near=Näher kommen
 gtie.model.spanRefresh=Neu berechnen

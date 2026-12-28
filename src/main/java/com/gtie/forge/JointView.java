@@ -26,6 +26,10 @@ final class JointView {
     private CampusJoint joint;
     private int cursor = -1;
     private String refused;
+    private boolean eye;
+    private int heading;
+    private JointScene scene;
+    private GalleryRenderer renderer;
 
     static String label(String key) {
         return I18n.format("gtie.joint." + key);
@@ -51,6 +55,10 @@ final class JointView {
     }
 
     void close() {
+        eye = false;
+        heading = CampusWalk.EAST;
+        scene = null;
+        renderer = null;
         joint = null;
         refused = null;
     }
@@ -69,6 +77,9 @@ final class JointView {
         }
         if (!host.passage()
             .requestJoint(next, -1, null)) return false;
+        if (joint == null) heading = span.side == 0 ? CampusWalk.EAST : CampusWalk.WEST;
+        scene = null;
+        renderer = null;
         joint = next;
         refused = null;
         cursor = -1;
@@ -176,11 +187,16 @@ final class JointView {
             this::project,
             this::open,
             () -> true);
+        host.viewButton(panel, 72, 174, 64, () -> model(eye ? "slice" : "eyeView"), () -> focus() >= 0, () -> {
+            if (focus() < 0) return false;
+            eye = !eye;
+            return true;
+        }, this::open);
         for (int d : new int[] { -1, 1 }) host.viewButton(
             panel,
-            d < 0 ? 6 : 104,
+            d < 0 ? 6 : 138,
             174,
-            96,
+            64,
             () -> label(d < 0 ? "prev" : "next"),
             () -> find(d, null) >= 0 && joint.report.actions()
                 .cardinality() > 1,
@@ -212,6 +228,11 @@ final class JointView {
 
     boolean pick(double x, double y) {
         int i = focus();
+        if (eye) {
+            if (i < 0 || x < 0 || x >= 196 || y < 15 || y >= 97) return false;
+            heading = (heading + 1) % 4;
+            return true;
+        }
         if (i < 0 || x < 4 || x >= 106 || y < 16 || y >= 94) return false;
         int u = left(i) + ((int) x - 4) / 6, v = north(i) + ((int) y - 16) / 6;
         BitSet set = joint.report.actions();
@@ -224,6 +245,31 @@ final class JointView {
             }
         }
         return false;
+    }
+
+    private void preview(int i, Report report) {
+        if (scene == null || scene.index != i || scene.heading != heading) {
+            scene = new JointScene(joint, i, heading);
+            renderer = new GalleryRenderer(scene);
+        }
+        renderer.render(scene.x, scene.z, heading);
+        GuiDraw.drawRect(0, 0, 196, 15, Scada.CANVAS);
+        GuiDraw.drawRect(0, 97, 196, 57, Scada.CANVAS);
+        String compass = model(GalleryView.DIRECTIONS[heading]);
+        String caption = model("preview") + "   " + compass + "   " + label("turn");
+        GuiDraw.drawRect(0, 15, 196, 12, Scada.CANVAS);
+        Scada.text(Scada.fit(caption, 188), 4, 17, Scada.TEXT);
+        Pos at = joint.checks.get(i).pos;
+        String sector = CampusPlan.label(joint.span.journey.street.layout.plan.sector(at.x, at.z));
+        String count = sector + "   "
+            + (report.actions()
+                .get(0, i)
+                .cardinality() + 1)
+            + "/"
+            + report.actions()
+                .cardinality();
+        GuiDraw.drawRect(0, 85, Scada.width(count) + 8, 12, Scada.CANVAS);
+        Scada.text(count, 4, 87, report.faults.isEmpty() ? Scada.ACTION : Scada.BLOCKED);
     }
 
     private void slice(int i, Report report) {
@@ -265,6 +311,8 @@ final class JointView {
 
     void draw() {
         CampusSpan span = joint.span;
+        int i = focus();
+        if (eye && i >= 0) preview(i, joint.report);
         String side = span.side == 0 ? "D6" : "F6";
         Scada.text(
             Scada.fit(
@@ -310,9 +358,8 @@ final class JointView {
                     46 + n * 15);
             }
         }
-        int i = focus();
         if (i >= 0) {
-            slice(i, r);
+            if (!eye) slice(i, r);
             Point p = joint.checks.get(i);
             String status = faults ? problem(p) : label("place");
             Scada.text(Scada.fit(status, 188), 4, 101, faults ? Scada.WARN : Scada.TEXT);

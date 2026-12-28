@@ -768,6 +768,7 @@ gtie.joint.next=Next >
 gtie.joint.faults=Conflicts
 gtie.joint.gaps=Gaps
 gtie.joint.place=Place by hand
+gtie.joint.turn=Click to turn
 gtie.joint.scope=Stairs + deck · No outer supports
 gtie.joint.near=Move closer
 gtie.model.spanRefresh=Recalculate

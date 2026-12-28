@@ -768,6 +768,7 @@ gtie.joint.next=Далее >
 gtie.joint.faults=Помехи
 gtie.joint.gaps=Пробелы
 gtie.joint.place=Поставьте вручную
+gtie.joint.turn=ЛКМ — поворот
 gtie.joint.scope=Марш и настил без внешних опор
 gtie.joint.near=Подойдите ближе
 gtie.model.spanRefresh=Пересчитать

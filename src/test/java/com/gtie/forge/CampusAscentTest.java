@@ -844,4 +844,60 @@ public final class CampusAscentTest {
             in.release();
         }
     }
+
+    @Test
+    public void turnAroundTheSelectedTreadWithoutLosingTheReport() {
+        CampusJoint joint = CampusJoint.design(crossing(), true);
+        Map<Pos, Cell> base = jointBase(joint);
+        Pos selected = new Pos(0, -25, 81, 7);
+        for (boolean blocked : new boolean[] { false, true }) {
+            if (blocked) base.put(selected, Cell.STEPS_NORTH);
+            CampusJoint.Report report = joint.inspect(
+                p -> base.getOrDefault(p, Cell.AIR)
+                    .ordinal());
+            joint.report = report;
+            int cursor = -1;
+            for (int k = 0; k < joint.checks.size(); k++) if (joint.checks.get(k).pos.equals(selected)) cursor = k;
+            assertTrue(
+                cursor >= 0 && report.actions()
+                    .get(cursor));
+            int color = blocked ? JointScene.FAULT : JointScene.PLACEMENT;
+            Set<Integer> views = new HashSet<>();
+            for (int dir = 0; dir < 4; dir++) {
+                JointScene scene = new JointScene(joint, cursor, dir);
+                assertTrue(scene.boxes.size() < 1024);
+                assertEquals(
+                    2,
+                    scene.boxes.stream()
+                        .filter(box -> box.color == color)
+                        .count());
+                int[] pixels = new int[GalleryRenderer.W * GalleryRenderer.H];
+                new GalleryRenderer(scene).paint(pixels, scene.x, scene.z, dir);
+                views.add(java.util.Arrays.hashCode(pixels));
+                // The silhouette of the selected stair must survive the view's top and bottom captions.
+                int hits = 0;
+                for (int y = 54; y < 194; y++) for (int x = 160; x < 232; x++) {
+                    int c = pixels[y * GalleryRenderer.W + x];
+                    int red = (c >> 16) & 255, green = (c >> 8) & 255;
+                    if (blocked ? red - green > 95 : green - red > 105) hits++;
+                }
+                assertTrue("visible tread " + dir + " " + hits, hits > 80);
+                assertTrue(
+                    joint.report == report && report.actions()
+                        .get(cursor));
+            }
+            assertEquals(4, views.size());
+        }
+        base.remove(new Pos(0, -23, 83, 3));
+        joint.report = joint.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        int missing = joint.report.faults.nextSetBit(0);
+        assertTrue(joint.checks.get(missing).target == null);
+        JointScene missingBase = new JointScene(joint, missing, CampusWalk.SOUTH);
+        assertTrue(
+            missingBase.boxes.stream()
+                .filter(box -> box.color == JointScene.FAULT)
+                .allMatch(box -> box.x1 - box.x0 < .2 || box.z1 - box.z0 < .2));
+    }
 }

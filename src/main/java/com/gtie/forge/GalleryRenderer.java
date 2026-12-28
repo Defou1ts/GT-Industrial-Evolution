@@ -48,6 +48,12 @@ final class GalleryRenderer {
         focal = 173;
     }
 
+    GalleryRenderer(JointScene scene) {
+        boxes = scene.boxes;
+        horizon = 82;
+        focal = 166;
+    }
+
     GalleryRenderer(ServiceScene scene) {
         service = scene;
         boxes = scene.boxes;

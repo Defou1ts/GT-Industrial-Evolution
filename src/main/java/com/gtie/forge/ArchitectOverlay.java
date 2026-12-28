@@ -242,7 +242,7 @@ public final class ArchitectOverlay {
 
         @Override
         void legend(RenderGameOverlayEvent.Post event) {
-            int center = event.resolution.getScaledWidth() / 2, y = event.resolution.getScaledHeight() - 74;
+            int center = event.resolution.getScaledWidth() / 2, y = 55;
             if (stopped || guide.remaining.isEmpty()) {
                 routeLine(
                     I18n.format(stopped ? "gtie.model.roomRetry" : "gtie.model.rowDone"),
