@@ -22,6 +22,30 @@ final class DistrictScene {
     private final boolean secondary;
     private boolean detailed;
     private Footprint footprint;
+    private WalkSummary[] walks;
+
+    // Same two-wide E6 gallery as the editor. Keep only the readings once the player leaves this tab.
+    static final class WalkSummary {
+
+        final int distance, unseen, stop, sector;
+
+        WalkSummary(CampusWalk.Route route, CampusPlan plan) {
+            stop = route.obstruction;
+            distance = stop < 0 ? route.door : -1;
+            unseen = route.missing;
+            Part at = stop < 0 ? null : route.path.get(stop).part;
+            sector = at == null ? -1 : plan.sector(plan.west + at.x, plan.north + at.z);
+        }
+    }
+
+    WalkSummary walk(boolean detour) {
+        if (walks == null) {
+            CampusWalk foundry = new CampusWalk(layout, level, false);
+            walks = new WalkSummary[] { new WalkSummary(foundry.direct, layout.plan),
+                new WalkSummary(foundry.detour, layout.plan) };
+        }
+        return walks[detour ? 1 : 0];
+    }
 
     // Count one draft plane on demand. A path inside a workshop belongs to that workshop.
     // Only retain the counters. Neither atlas coverage nor an unseen cell is evidence of air.

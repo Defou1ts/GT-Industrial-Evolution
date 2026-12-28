@@ -275,6 +275,42 @@ public final class DistrictTest {
     }
 
     @Test
+    public void threeE6WalksMatchFullGalleryAndDoNotHideBlockedOrLowPaths() {
+        CampusFloors floors = CampusFloors.EMPTY.edit(0, "Ground", 70, 5)
+            .edit(1, "Upper", 75, 5);
+        Pos away = new Pos(0, PLAN.west + 2, 71, PLAN.north + 2);
+        Survey page = Survey.capture(away, away, p -> Cell.AIR);
+        CampusLayout source = new CampusLayout(PLAN, floors, page, SiteReservations.EMPTY);
+        Set<Integer> lengths = new HashSet<>();
+        for (CampusStyle style : CampusStyle.values()) {
+            CampusLayout draft = new CampusLayout(source, 4, 0, style);
+            DistrictScene scene = new DistrictScene(draft, 4, 0);
+            CampusWalk full = new CampusWalk(source.expand(draft.floors), 0, false);
+            assertSame(scene.walk(false), scene.walk(false));
+            assertEquals(full.direct.end(), scene.walk(false).distance);
+            assertEquals(full.detour.end(), scene.walk(true).distance);
+            assertEquals(full.direct.path.size(), scene.walk(false).unseen);
+            assertEquals(-1, scene.walk(true).sector);
+            lengths.add(scene.walk(false).distance);
+        }
+        assertTrue(lengths.size() >= 2);
+        Pos stop = new Pos(0, PLAN.west + 65, 71, PLAN.north + 85);
+        CampusLayout blocked = new CampusLayout(
+            PLAN,
+            floors,
+            Survey.capture(stop, stop, p -> Cell.GLASS),
+            SiteReservations.EMPTY);
+        DistrictScene seen = new DistrictScene(blocked, 4, 0);
+        assertEquals(-1, seen.walk(false).distance);
+        assertEquals("E6", CampusPlan.label(seen.walk(false).sector));
+        assertTrue(seen.walk(true).distance > 0);
+        CampusLayout low = new CampusLayout(PLAN, floors.edit(0, "Ground", 70, 2), page, SiteReservations.EMPTY);
+        DistrictScene narrow = new DistrictScene(new CampusLayout(low, 4, 0, CampusStyle.BOULEVARD), 4, 0);
+        assertEquals(0, narrow.walk(false).stop);
+        assertEquals(-1, narrow.walk(true).distance);
+    }
+
+    @Test
     public void pavingComparesUniqueSquaresOnOneLevelOfEachDraft() {
         CampusLayout source = layout(D.style(0, CampusStyle.BOULEVARD));
         byte[] original = source.floors.encode();

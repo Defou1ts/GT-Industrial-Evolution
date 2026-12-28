@@ -24,7 +24,15 @@ final class DistrictView {
     private CampusPreview site;
     private CampusFloors painted;
     private int stop, heading;
-    private boolean eyes, comparing, paving;
+    private boolean eyes, comparing;
+
+    private enum Sheet {
+        PLANS,
+        PAVING,
+        GALLERY
+    }
+
+    private Sheet sheet = Sheet.PLANS;
     private final DistrictScene[] columns = new DistrictScene[3];
 
     CampusFloors selection() {
@@ -122,7 +130,7 @@ final class DistrictView {
 
     boolean compare() {
         comparing = !comparing;
-        paving = false;
+        sheet = Sheet.PLANS;
         if (comparing && columns[0] == null) {
             columns[0] = candidate(CampusStyle.ATRIUM);
             columns[1] = candidate(CampusStyle.BOULEVARD);
@@ -191,14 +199,14 @@ final class DistrictView {
                 .pos(206, 19)
                 .size(96, 15)
                 .setEnabledIf(w -> campus()));
-        panel.child(
-            Scada.button(() -> label(paving ? "shapes" : "paving"), () -> open() && comparing, () -> false, () -> {
-                paving = !paving;
-                return true;
-            })
-                .pos(136, 173)
-                .size(66, 17)
-                .setEnabledIf(w -> open() && comparing));
+        panel.child(Scada.button(this::nextSheet, () -> open() && comparing, () -> false, () -> {
+            sheet = sheet == Sheet.PLANS ? Sheet.PAVING
+                : sheet == Sheet.PAVING && campus() ? Sheet.GALLERY : Sheet.PLANS;
+            return true;
+        })
+            .pos(136, 173)
+            .size(66, 17)
+            .setEnabledIf(w -> open() && comparing));
         button(panel, 87, 2, 49, () -> label(comparing ? "single" : "compare"), () -> true, false, this::compare);
         for (int i = 0; i < 3; i++) {
             int slot = i;
@@ -281,6 +289,34 @@ final class DistrictView {
 
     private static void number(int right, int y, String value, int color) {
         Scada.text(value, right - Scada.width(value), y, color);
+    }
+
+    private String nextSheet() {
+        if (sheet == Sheet.PLANS) return label("paving");
+        if (sheet == Sheet.PAVING && campus()) return I18n.format("gtie.model.walk");
+        return label("shapes");
+    }
+
+    private void drawGallery() {
+        GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
+        Scada.text("E6 > " + I18n.format("gtie.model.foundry"), 3, 5, Scada.TEXT);
+        for (int row = 0; row < 2; row++) {
+            int y = 22 + row * 66;
+            GuiDraw.drawRect(3, y - 4, 190, 1, Scada.RULE);
+            Scada.text(I18n.format(row == 0 ? "gtie.model.shortWay" : "gtie.model.roundWay"), 3, y, Scada.TEXT);
+            Scada.text(label("toEntry"), 3, y + 15, Scada.MUTED);
+            Scada.text(label("unseen"), 3, y + 30, Scada.WARN);
+            Scada.text(label("firstStop"), 3, y + 45, Scada.BLOCKED);
+            for (int i = 0; i < columns.length; i++) {
+                DistrictScene scene = columns[i];
+                int right = 116 + 38 * i, color = scene == preview ? Scada.ACTION : Scada.TEXT;
+                DistrictScene.WalkSummary walk = scene.walk(row != 0);
+                number(right, y, scene.style.symbol, color);
+                number(right, y + 15, walk.distance < 0 ? "—" : walk.distance + " m", color);
+                number(right, y + 30, Integer.toString(walk.unseen), walk.unseen == 0 ? Scada.MUTED : Scada.WARN);
+                number(right, y + 45, CampusPlan.label(walk.sector), walk.stop < 0 ? Scada.MUTED : Scada.BLOCKED);
+            }
+        }
     }
 
     private void drawPaving() {
@@ -384,7 +420,8 @@ final class DistrictView {
     }
 
     void draw(CampusRenderer renderer, int x, int y) {
-        if (comparing && paving) drawPaving();
+        if (comparing && sheet == Sheet.GALLERY) drawGallery();
+        else if (comparing && sheet == Sheet.PAVING) drawPaving();
         else if (comparing) chart();
         else if (campus()) {
             CampusPreview current = overview();
