@@ -205,6 +205,39 @@ public final class CampusPassageTest {
     }
 
     @Test
+    public void ascentNamesOnlyAnUpperFloorAndTravelDirection() {
+        int action = CampusPassageSync.ASCENT;
+        for (int flags = 0; flags <= 3; flags++) {
+            PacketBuffer in = request(2, 1, flags, 0);
+            try {
+                assertEquals(25, in.readableBytes());
+                for (int n = 0; n < 25; n++)
+                    assertNull(CampusPassageSync.decode(action, new PacketBuffer(in.slice(0, n))));
+                Request stair = CampusPassageSync.decode(action, in);
+                assertNotNull(stair);
+                assertEquals(1, stair.upper);
+                assertFalse(stair.cable());
+                in.readerIndex(0);
+                assertFalse(stair.matches(CampusPassageSync.decode(in)));
+                in.readerIndex(0);
+                in.writeByte(0);
+                assertNull(CampusPassageSync.decode(action, in));
+            } finally {
+                in.release();
+            }
+        }
+        for (int[] bad : new int[][] { { 0, 0, 0 }, { 8, 0, 0 }, { -1, 0, 0 }, { 1, 4, 0 }, { 1, 64, 0 },
+            { 1, 0, 1 } }) {
+            PacketBuffer in = request(2, bad[0], bad[1], bad[2]);
+            try {
+                assertNull(CampusPassageSync.decode(action, in));
+            } finally {
+                in.release();
+            }
+        }
+    }
+
+    @Test
     public void onePageCanSelectTheSecondDriveWithoutChangingTheMachineIndex() {
         Survey page = Survey.begin(pos(74, 81, 88), pos(78, 81, 88))
             .sample(p -> {

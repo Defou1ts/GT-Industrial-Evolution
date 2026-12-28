@@ -30,7 +30,12 @@ final class ServiceScene {
     private int previous = -1;
     private CampusPassage.Result last;
     double x, z;
-    int heading;
+    int heading, generation;
+    private double lift;
+
+    boolean stairs() {
+        return service.climbing();
+    }
 
     ServiceScene(CampusService service) {
         this.service = service;
@@ -49,11 +54,30 @@ final class ServiceScene {
         if (previous == route.index && last == route.inspection) return;
         last = route.inspection;
         previous = route.index;
+        generation++;
         boxes.clear();
         if (!onFloor(route)) return;
         Part here = route.current();
         x = here.x + 1;
-        z = here.z + 1;
+        z = here.z + here.depth * .5;
+        if (stairs()) {
+            lift = here.y - service.floor;
+            int next = route.index + (route.returning ? -1 : 1);
+            if (next >= 0 && next < route.path.size()) {
+                Part to = route.path.get(next).part;
+                heading = direction(to.x - here.x, to.z - here.z);
+            } else
+                heading = route.index == 0 ? direction(-service.approach.dx, -service.approach.dz) : CampusWalk.NORTH;
+            if (route.arrived() && route.index == route.path.size() - 1) {
+                boxes.addAll(new GalleryScene(new CampusWalk(service.layout, service.level, false)).boxes);
+            } else {
+                stairway();
+                avenue();
+                survey();
+            }
+            obstacle(last);
+            return;
+        }
         if (route.index < route.path.size() - 1) {
             Part next = route.path.get(route.index + 1).part;
             heading = direction(next.x - here.x, next.z - here.z);
@@ -81,7 +105,59 @@ final class ServiceScene {
     }
 
     private void box(int rgb, double left, double north, double w, double d, double low, double high) {
-        boxes.add(new Box(rgb, left, low, north, left + w, high, north + d));
+        boxes.add(new Box(rgb, left, low - lift, north, left + w, high - lift, north + d));
+    }
+
+    private void stairway() {
+        for (int i = 0; i < route.path.size(); i++) {
+            Step step = route.path.get(i);
+            Part p = step.part;
+            if (Math.abs(p.x + 1 - x) > RANGE || Math.abs(p.z + 1 - z) > RANGE) continue;
+            double high = p.y - service.floor;
+            int stripe = step.unknown ? GOLD : CYAN;
+            if (p.depth == 1) {
+                // Each rising block is two half-treads. Flat rows keep a single top.
+                Part previous = route.path.get(i - 1).part;
+                boolean south = previous.z < p.z;
+                boolean rise = previous.y < p.y;
+                for (int j = 0; j < 2; j++) {
+                    double at = p.z + j * .5;
+                    double h = high - (rise && (j == 0) == south ? .5 : 0);
+                    box(STEEL, p.x, at, 2, .5, high - 1, h);
+                    box(IVORY, p.x + .04, at + .01, 1.92, .48, h - .09, h + .01);
+                    box(stripe, p.x + .09, at + (south ? .01 : .43), 1.82, .06, h + .01, h + .02);
+                }
+                for (double rail : new double[] { p.x - .08, p.x + 2 }) {
+                    box(DARK, rail, p.z + .42, .08, .13, high - .6, high + .93);
+                    box(CYAN, rail, p.z, .08, 1, high + .9, high + .99);
+                }
+            } else {
+                box(STEEL, p.x, p.z, p.width, p.depth, high - .38, high - .04);
+                box(0x6c8691, p.x + .02, p.z + .02, p.width - .04, p.depth - .04, high - .04, high);
+                box(stripe, p.x + .87, p.z + .87, .26, .26, high, high + .025);
+                if (p.z == 91) {
+                    box(GalleryScene.GLASS, p.x, 92.92, 2, .08, high + .05, high + .95);
+                    box(LIGHT, p.x, 92.92, 2, .08, high + .95, high + 1.04);
+                }
+            }
+        }
+        Part h = route.hatch;
+        if (Math.abs(h.x - x) > RANGE || Math.abs(h.z - z) > RANGE) return;
+        int rise = service.layout.floors.get(service.level).y - service.floor;
+        // Mark the two open shafts without drawing a floor across either aperture.
+        for (int height : new int[] { 0, rise }) {
+            for (int i = 0; i <= 1; i++) {
+                box(GOLD, h.x, h.z + 1.9 * i, 2, .1, height - .1, height + .05);
+                box(GOLD, h.x + 1.9 * i, h.z, .1, 2, height - .1, height + .05);
+            }
+        }
+        int left = h.x == 57 ? 51 : 87;
+        for (int dx : new int[] { 0, 3, 6 }) {
+            double a = left + dx - .1;
+            box(STEEL, a, 93, .20, .25, -1, rise + 2.8);
+            box(LIGHT, a + .04, 92.98, .12, .04, .5, rise + 2.55);
+        }
+        box(IVORY, left - .1, 92.95, 6.2, .35, rise + 2.6, rise + 2.92);
     }
 
     private void passage() {

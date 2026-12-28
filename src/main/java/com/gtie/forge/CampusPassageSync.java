@@ -29,6 +29,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     static final int SECTION_A = 12, SECTION_B = 13, SHOW_SECTION_A = 14, SHOW_SECTION_B = 15;
     private static final int SECTION_REPLY = 16;
     static final int SCOPED_A = 17, SCOPED_B = 18;
+    static final int ASCENT = 19;
     private final SurveyUI.Display display;
     private final CampusSync campus;
     private final PlatformSync platform;
@@ -68,6 +69,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         CampusBuild build;
         int zone = -1, sector = -1;
         int room = -1, part;
+        int upper;
         CampusFloorBill floor;
         CampusStorey scan;
         private CampusFeed.Bill firstRun;
@@ -123,6 +125,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.machine == machine
                 && previous.source == source
                 && previous.part == part
+                && previous.upper == upper
                 && previous.flags == flags;
         }
 
@@ -187,11 +190,19 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 || CampusStorey.valid(part) && id >= SHOW_SECTION_A) return null;
             id = FLOOR_A + (id - SECTION_A);
         }
+        boolean ascent = id == ASCENT;
+        if (ascent) id = CHECK;
         boolean floor = id == FLOOR_A || id == FLOOR_B;
         boolean build = id == BUILD_A || id == BUILD_B;
         if (!floor && !build && id != CHECK && id != SHOW_A && id != SHOW_B
             || in.readableBytes() != 25 && in.readableBytes() != 27) return null;
         Request r = new Request(in, floor || id == CHECK ? -1 : build ? id - BUILD_A : id - SHOW_A);
+        if (ascent) {
+            // The short normally naming a machine names the adjacent floor. No source or detour.
+            if (r.machine <= 0 || r.machine >= CampusFloors.LIMIT || r.flags > 3 || r.source != -1 || r.prior != 0)
+                return null;
+            r.upper = r.machine;
+        }
         if (floor || build) {
             if (r.flags < 16) return null;
             r.part = part;
@@ -297,6 +308,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         Request r, Request previous) {
         Pos excluded = r.obstacle(previous);
         if (!current(player, display, plan, sites, r)) return CampusPassage.RESCAN;
+        if (r.upper != 0) {
+            CampusService rise = CampusAscent
+                .select(plan, display.page, sites, r.bay, r.slot, r.upper, (r.flags & 1) == 0 ? Entry.D6 : Entry.F6);
+            if (rise == null) return CampusPassage.RESCAN;
+            rise.route.inspectDown = (r.flags & 2) != 0;
+            return CampusPassage.inspect(rise, pos -> sample(player, pos));
+        }
         if (r.prior != 0) {
             Survey.Cell cell = excluded == null ? Survey.Cell.UNKNOWN : Survey.type(sample(player, excluded));
             if (cell == Survey.Cell.AIR || CampusPassage.gap(cell)) {
@@ -376,7 +394,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             });
             return;
         }
-        if (request.prior == 0) {
+        if (request.upper == 0 && request.prior == 0) {
             request.obstruction = result.state == State.BLOCKED ? result.point : null;
             blocked[request.flags & 1] = request.obstruction == null ? null : request;
         }
@@ -518,6 +536,11 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         route.inspectionId = id;
         room = -1;
         waiting = route;
+        if (service.climbing()) {
+            int flags = (route.entry == Entry.F6 ? 1 : 0) | (route.inspectDown ? 2 : 0);
+            send(service, id, flags, 0, service.level, -1);
+            return true;
+        }
         send(
             service,
             id,
@@ -530,7 +553,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
 
     private void send(CampusService service, int id, int flags, int prior, int target, int source) {
         Part room = service.approach.room;
-        int action = flags >= 16 && prior != 0 ? SHOW_A + projecting : CHECK;
+        int action = service.climbing() ? ASCENT : flags >= 16 && prior != 0 ? SHOW_A + projecting : CHECK;
         int section = this.room < 0 ? CampusFloorBill.FRONT : part;
         CampusCourse scope = this.room >= 0 && prior != 0 ? building : null;
         if (scope != null) action = SCOPED_A + this.room;
@@ -606,7 +629,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int code = in.readUnsignedByte(), step = in.readUnsignedByte();
         if (step >= route.path.size() || code >= State.values().length) return CampusPassage.RESCAN;
         State state = State.values()[code];
-        if (state == State.CLEAR && step == route.path.size() - 1 && !in.isReadable())
+        if (state == State.CLEAR && step == (route.inspectDown ? 0 : route.path.size() - 1) && !in.isReadable())
             return new Result(state, step, null);
         if ((state != State.BLOCKED && state != State.GAP) || in.readableBytes() != 9) return CampusPassage.RESCAN;
         Pos point = new Pos(dimension, in.readInt(), in.readUnsignedByte(), in.readInt());

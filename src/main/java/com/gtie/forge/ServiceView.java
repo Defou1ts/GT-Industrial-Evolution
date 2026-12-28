@@ -34,6 +34,7 @@ final class ServiceView {
     private static final Map STREET = new Map(24, 48, 1, 96, 0);
     private final List<Part> markers = new ArrayList<>();
     CampusService service;
+    private CampusService downstairs;
     private CampusModelView host;
     private CampusFeed feed;
     private boolean follow, comparing;
@@ -93,7 +94,7 @@ final class ServiceView {
         overhead();
         comparing = false;
         markers.clear();
-        service = null;
+        service = downstairs = null;
         return true;
     }
 
@@ -144,12 +145,16 @@ final class ServiceView {
             return true;
         }
         if (!street() || feed != null || scene != null || y < 16 || y >= 112) return false;
+        if (climbing() && x >= 103 && x < 196) {
+            int last = service.route.path.size() - 1;
+            return last >= 0 && go((int) Math.round((x - 103) * last / 92.0));
+        }
         int left = comparing && x >= 100 ? 100 : 0;
         if (x < left || x >= left + 96) return false;
         Route r = comparing ? service.option(left == 0 ? Entry.D6 : Entry.F6) : service.route;
         int hit = r.nearest(STREET.x + x - left, STREET.z + y - 16);
         if (hit < 0) return false;
-        service.choose(r.entry);
+        if (!climbing()) service.choose(r.entry);
         comparing = false;
         go(hit);
         return true;
@@ -170,17 +175,103 @@ final class ServiceView {
         return true;
     }
 
-    void attach(CampusModelView host, ModularPanel panel) {
+    private boolean climbing() {
+        return downstairs != null;
+    }
+
+    private boolean canClimb() {
+        return street() && !climbing()
+            && service.approach.pinned()
+            && CampusAscent.supported(service.layout, CampusAscent.level(service.layout));
+    }
+
+    private boolean climb(Entry entry) {
+        CampusService next = service.climb(CampusAscent.level(service.layout), entry);
+        if (next == null) return false;
+        boolean eye = scene != null;
+        overhead();
+        if (!climbing()) downstairs = service;
+        service = next;
+        follow = true;
+        if (eye && service.route.cover >= 0) toggleEye();
+        return true;
+    }
+
+    private boolean back() {
+        if (!climbing()) return close();
+        overhead();
+        service = downstairs;
+        downstairs = null;
+        follow = true;
+        return true;
+    }
+
+    private boolean checkStairs(boolean down) {
+        CampusPassageSync sync = host.passage();
+        if (sync == null || sync.busy()) return false;
+        service.route.inspectDown = down;
+        return sync.request(service, service.route);
+    }
+
+    private void stairButtons(ModularPanel panel, GalleryView gallery) {
+        for (int d : new int[] { -1, 1 }) {
+            host.viewButton(
+                panel,
+                d < 0 ? 80 : 142,
+                193,
+                60,
+                () -> d < 0 ? "< " + label("landing") : label("landing") + " >",
+                () -> service.route.landing(d) >= 0,
+                () -> go(service.route.landing(d)),
+                this::climbing);
+            host.viewButton(
+                panel,
+                206,
+                d > 0 ? 54 : 74,
+                96,
+                () -> label(d > 0 ? "checkUp" : "checkDown"),
+                () -> idle() && CampusPassage.anchored(service, service.route),
+                () -> checkStairs(d < 0),
+                this::climbing);
+        }
+        host.viewButton(
+            panel,
+            206,
+            154,
+            96,
+            () -> label("toStop"),
+            () -> service.route.inspection != null && service.route.inspection.point != null,
+            () -> go(service.route.inspection.step),
+            this::climbing);
+        host.viewButton(
+            panel,
+            206,
+            174,
+            96,
+            () -> label("walk") + " >",
+            () -> service.route.arrived() && service.route.index == service.route.path.size() - 1
+                && (service.route.inspection == null || service.route.inspection.state != State.BLOCKED),
+            () -> {
+                CampusService rise = service;
+                close();
+                gallery.open(rise.layout, rise.level, null);
+                return true;
+            },
+            this::climbing);
+    }
+
+    void attach(CampusModelView host, ModularPanel panel, GalleryView gallery) {
         this.host = host;
+        stairButtons(panel, gallery);
         BooleanSupplier machine = () -> service.target() != null;
         host.viewButton(
             panel,
             87,
             2,
             49,
-            () -> label(street() ? "street" : "walk"),
+            () -> label(climbing() ? "service" : street() ? "street" : "walk"),
             () -> true,
-            this::close,
+            this::back,
             this::open);
         host.viewButton(
             panel,
@@ -190,8 +281,10 @@ final class ServiceView {
             () -> service.route.entry == Entry.D6 ? "D6  >  F6" : "F6  >  D6",
             () -> true,
             () -> {
+                Entry next = service.route.entry == Entry.D6 ? Entry.F6 : Entry.D6;
+                if (climbing()) return climb(next);
                 overhead();
-                service.choose(service.route.entry == Entry.D6 ? Entry.F6 : Entry.D6);
+                service.choose(next);
                 return true;
             },
             () -> open() && !comparing);
@@ -208,7 +301,7 @@ final class ServiceView {
                 follow = false;
                 return true;
             },
-            () -> open() && (feed == null || feed.shaft == null && feed.port < 0));
+            () -> open() && !climbing() && (feed == null || feed.shaft == null && feed.port < 0));
         host.viewButton(
             panel,
             206,
@@ -222,23 +315,25 @@ final class ServiceView {
                 follow = false;
                 return true;
             },
-            () -> open() && feed == null);
+            () -> open() && !climbing() && feed == null);
         host.viewButton(
             panel,
             206,
             94,
             96,
-            () -> label("hatch"),
-            () -> service.route.cover >= 0 && service.route.index != service.route.cover,
-            () -> go(service.route.cover),
+            () -> label(climbing() ? "toStart" : "hatch"),
+            () -> climbing() ? service.route.bottom >= 0 && service.route.index != service.route.bottom
+                : service.route.cover >= 0 && service.route.index != service.route.cover,
+            () -> go(climbing() ? service.route.bottom : service.route.cover),
             () -> open() && !comparing);
         host.viewButton(
             panel,
             206,
             114,
             96,
-            () -> label("toMachine"),
-            () -> service.route.reached && service.route.index < service.route.path.size() - 1,
+            () -> climbing() ? "E6  " + label("walk") : label("toMachine"),
+            () -> (climbing() ? service.route.arrived() : service.route.reached)
+                && service.route.index < service.route.path.size() - 1,
             () -> go(service.route.path.size() - 1),
             () -> open() && !comparing);
         host.viewButton(
@@ -260,7 +355,7 @@ final class ServiceView {
                 .available(),
             () -> host.capacity()
                 .inspect(service),
-            () -> open() && feed == null);
+            () -> open() && !climbing() && feed == null);
         host.viewButton(
             panel,
             6,
@@ -274,7 +369,7 @@ final class ServiceView {
             overhead();
             comparing = !comparing;
             return true;
-        }, () -> street() && (feed == null || feed.shaft == null));
+        }, () -> street() && !climbing() && (feed == null || feed.shaft == null));
         host.viewButton(
             panel,
             206,
@@ -338,7 +433,7 @@ final class ServiceView {
                 return true;
             }, () -> comparing && feed == null);
         }
-        BooleanSupplier navigation = () -> street() && scene == null && !comparing;
+        BooleanSupplier navigation = () -> street() && scene == null && !comparing && !climbing();
         host.viewButton(
             panel,
             104,
@@ -372,19 +467,25 @@ final class ServiceView {
                 () -> go(service.route.index + d),
                 () -> open() && !comparing);
         }
+        BooleanSupplier focus = () -> machine.getAsBoolean() && service.route.current() != null;
         host.viewButton(
             panel,
             80,
             193,
             122,
             () -> label(follow ? "focusGT" : "followStep"),
-            () -> machine.getAsBoolean() && service.route.current() != null,
-            () -> {
-                overhead();
-                follow = !follow;
-                return true;
-            },
-            () -> open() && !comparing);
+            focus,
+            this::toggleFocus,
+            () -> open() && !comparing && !climbing() && !canClimb());
+        BooleanSupplier offer = () -> !comparing && canClimb();
+        host.viewButton(panel, 80, 193, 54, () -> follow ? "GT" : label("step"), focus, this::toggleFocus, offer);
+        host.viewButton(panel, 136, 193, 66, () -> label("climb"), () -> true, () -> climb(service.route.entry), offer);
+    }
+
+    private boolean toggleFocus() {
+        overhead();
+        follow = !follow;
+        return true;
     }
 
     private String winner() {
@@ -1671,7 +1772,83 @@ final class ServiceView {
         coordinate((feed.focusEast ? "F6" : "D6") + (hit ? " !" : " >"), at, 179, hit ? Scada.BLOCKED : Scada.INCOMING);
     }
 
+    private void drawStairs() {
+        Route r = service.route;
+        Part p = r.current();
+        int last = r.path.size() - 1;
+        CampusFloors.Floor upper = service.layout.floors.get(service.level);
+        String floor = upper.name + "  Y " + upper.y;
+        center(floor, 4, Scada.TEXT);
+        if (scene == null) {
+            drawMap(STREET, false, r);
+            Scada.text(
+                Scada.fit(
+                    I18n.format("gtie.facade.room") + " " + service.approach.room.number + " > " + r.entry.name(),
+                    94),
+                2,
+                3,
+                Scada.TEXT);
+            Scada.text(Scada.fit(label("walkProfile"), 92), 104, 3, Scada.INCOMING);
+            for (int y : new int[] { service.floor, upper.y }) {
+                int row = y == service.floor ? 99 : 38;
+                GuiDraw.drawRect(103, row, 93, 1, Scada.RULE);
+                Scada.text("Y " + y, 104, row - 12, Scada.MUTED);
+            }
+            for (int i = 0; i <= last; i++) {
+                Step step = r.path.get(i);
+                int left = 103 + i * 92 / Math.max(1, last);
+                int at = 99 - 61 * (step.part.y - service.floor) / (upper.y - service.floor);
+                GuiDraw
+                    .drawRect(left, at, Math.max(1, 92 / (last + 1) + 1), 3, step.unknown ? Scada.WARN : Scada.ACTION);
+                if (step.landing) GuiDraw.drawRect(left, at - 4, 2, 4, Scada.INCOMING);
+                if (r.inspection != null && r.inspection.point != null && r.inspection.step == i)
+                    GuiDraw.drawRect(left, at - 8, 2, 8, resultColor(r.inspection));
+            }
+            if (p != null) GuiDraw.drawRect(103 + r.index * 92 / Math.max(1, last), 18, 1, 91, Scada.TEXT);
+        } else {
+            scene.update();
+            renderer.render(scene.x, scene.z, scene.heading);
+            GuiDraw.drawRect(0, 0, 196, 14, Scada.CANVAS);
+            GuiDraw.drawRect(0, 116, 196, 38, Scada.CANVAS);
+            Scada.text(label(GalleryView.DIRECTIONS[scene.heading]), 2, 3, Scada.TEXT);
+            Scada.alignRight(r.entry.name() + " > E6", 194, 3, Scada.INCOMING);
+        }
+        if (p != null) {
+            String step = label(r.path.get(r.index).landing ? "landing" : p.depth == 1 ? "tread" : "step");
+            Scada.text(step + " " + (r.index + 1) + "/" + (last + 1), 2, 116, Scada.TEXT);
+            Scada.alignRight(CampusPlan.label(r.sector(r.index)) + "  Y " + p.y, 194, 116, Scada.INCOMING);
+        }
+        CampusPassageSync sync = host.passage();
+        Result result = r.inspection;
+        if (r.issue != null) {
+            Scada.text(Scada.fit(label(r.issue), 192), 2, 129, Scada.BLOCKED);
+            if (r.stop != null)
+                Scada.text(Scada.fit(position(r.stop.x, r.stop.y + 1, r.stop.z), 192), 2, 142, Scada.BLOCKED);
+        } else if (result != null) {
+            Scada.text(
+                label(r.inspectDown ? "checkDown" : "checkUp") + "   " + resultText(result),
+                2,
+                129,
+                resultColor(result));
+            if (result.point != null) coordinate("!", result.point, 142, resultColor(result));
+            else Scada.text(label(result.state == State.CLEAR ? "airOnly" : "scanAgain"), 2, 142, Scada.INCOMING);
+        } else {
+            String status = sync == null ? "savePath"
+                : sync.busy() ? "checkWait" : !CampusPassage.anchored(service, r) ? "airStale" : "airCheck";
+            Scada.text(Scada.fit(label(status), 192), 2, 129, Scada.WARN);
+            Scada.text(
+                Scada.fit(label("preview") + "   " + label("unseen") + " " + r.missing + "/" + r.path.size(), 192),
+                2,
+                142,
+                Scada.MUTED);
+        }
+    }
+
     void draw() {
+        if (climbing()) {
+            drawStairs();
+            return;
+        }
         if (feed != null) {
             drawFeed();
             return;

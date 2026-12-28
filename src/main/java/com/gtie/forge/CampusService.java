@@ -94,6 +94,17 @@ final class CampusService {
         return new CampusService(layout, 0, null, new CampusApproach(layout, room));
     }
 
+    boolean climbing() {
+        return approach != null && level > 0;
+    }
+
+    CampusService climb(int upper, Entry entry) {
+        if (approach == null || !CampusAscent.supported(layout, upper)) return null;
+        CampusService stairs = new CampusService(layout, upper, null, approach);
+        stairs.route = stairs.new Route(entry == Entry.F6);
+        return stairs;
+    }
+
     // Reproduce just the requested alternative from the operator's saved room and current page.
     boolean passage(Entry hatch, int machine, boolean output, Pos obstacle) {
         if (machines.isEmpty() ? machine != -1 || output : machine < 0 || machine >= machines.size()) return false;
@@ -191,7 +202,7 @@ final class CampusService {
     }
 
     private boolean occupied(Part p) {
-        if (excluded(p)) return true;
+        if (excluded(p) || climbing() && CampusAscent.core(p)) return true;
         if (approach != null && approach.occupied(p, false)) return true;
         if (p.meets(60, 60, 24, 24)) return true;
         for (int x = 51; x <= 87; x += 36) for (int z = 51; z <= 87; z += 36) if (p.meets(x, z, 6, 6)) return true;
@@ -218,6 +229,21 @@ final class CampusService {
         final List<Step> path = new ArrayList<>();
         final Part hatch;
         int index, missing, cover = -1;
+        int bottom = -1, top = -1;
+        boolean returning, inspectDown;
+
+        boolean arrived() {
+            return climbing() && cover >= 0 && issue == null;
+        }
+
+        int landing(int delta) {
+            if (delta != 1 && delta != -1) return -1;
+            for (int i = index + delta; i >= 0 && i < path.size(); i += delta) {
+                if (i == 0 || path.get(i).landing) return i;
+            }
+            return -1;
+        }
+
         boolean reached, faceMissing, faceBlocked;
         Part stop;
         String issue;
@@ -251,6 +277,18 @@ final class CampusService {
                 if (!append(at(start))) return;
             }
             cover = path.size() - 1;
+            if (climbing()) {
+                for (Step step : CampusAscent.steps(layout, level, east)) {
+                    if (path.size() >= MAX_STEPS) {
+                        issue = "noAisle";
+                        return;
+                    }
+                    if (!append(step)) return;
+                    if (step.landing && bottom < 0) bottom = path.size() - 1;
+                    if (step.landing && step.part.y == layout.floors.get(level).y && top < 0) top = path.size() - 1;
+                }
+                return;
+            }
             Machine m = target();
             if (m == null) {
                 issue = "scanShop";
@@ -307,16 +345,18 @@ final class CampusService {
                 }
             }
             Part exit = approach.threshold(2);
-            if (connect(id(exit.x, exit.z), hatch.x, hatch.z, true)) return true;
+            int goal = climbing() ? CampusAscent.foot(entry == Entry.F6) : hatch.x;
+            if (connect(id(exit.x, exit.z), goal, hatch.z, true)) return true;
             issue = "blockedHatch";
-            if (at(id(hatch.x, hatch.z)).blocked) stop = hatch;
+            if (at(id(goal, hatch.z)).blocked) stop = climbing() ? at(id(goal, hatch.z)).part : hatch;
             return false;
         }
 
         boolean headroom(int step, Pos point) {
             CampusPlan plan = layout.plan;
-            if (point.dimension != plan.dimension || point.y < floor + 1 || point.y > floor + 2) return false;
             if (step < 0 || step >= path.size()) return false;
+            int y = path.get(step).part.y;
+            if (point.dimension != plan.dimension || point.y < y + 1 || point.y > y + 2) return false;
             int x = point.x - plan.west, z = point.z - plan.north;
             if (path.get(step).part.meets(x, z, 1, 1)) return true;
             if (!reached || step != path.size() - 1) return false;
@@ -450,6 +490,7 @@ final class CampusService {
 
         boolean jump(int i) {
             if (i < 0 || i >= path.size() || i == index) return false;
+            returning = i < index;
             index = i;
             return true;
         }

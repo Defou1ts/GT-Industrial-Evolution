@@ -66,6 +66,7 @@ final class CampusPassage {
 
     // Require a live local anchor. An unrelated scan elsewhere on the campus is insufficient.
     static boolean anchored(CampusService service, Route route) {
+        if (service.climbing()) return CampusAscent.anchored(service, route);
         if (route.cover < 0 || service.approach == null || !service.approach.pinned()) return false;
         if (service.target() != null) return route.reached;
         Survey s = service.layout.page;
@@ -82,6 +83,7 @@ final class CampusPassage {
     // 8 + 191 * 4 + 2 at the face + 1 GT identity check = at most 775 samples.
     static Result inspect(CampusService service, ToIntFunction<Pos> sample) {
         if (service == null || !anchored(service, service.route)) return RESCAN;
+        if (service.climbing()) return CampusAscent.inspect(service, sample);
         Route route = service.route;
         CampusPlan plan = service.layout.plan;
         int count = route.path.size();
@@ -115,7 +117,7 @@ final class CampusPassage {
         return cell == Cell.PRIVATE || cell == Cell.UNKNOWN || cell == Cell.UNSUPPORTED;
     }
 
-    private static Result column(CampusPlan plan, int x, int floor, int z, int step, ToIntFunction<Pos> sample) {
+    static Result column(CampusPlan plan, int x, int floor, int z, int step, ToIntFunction<Pos> sample) {
         for (int dy = 1; dy <= 2; dy++) {
             Pos pos = new Pos(plan.dimension, plan.west + x, floor + dy, plan.north + z);
             Cell cell = Survey.type(sample.applyAsInt(pos));

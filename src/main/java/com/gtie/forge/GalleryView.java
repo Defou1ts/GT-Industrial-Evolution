@@ -140,7 +140,7 @@ final class GalleryView {
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier ready) {
         BooleanSupplier visible = () -> walk != null && !editing && !service.open();
-        service.attach(host, panel);
+        service.attach(host, panel, this);
         for (Entry entry : Entry.values()) {
             host.viewButton(panel, 6 + entry.ordinal() * 32, 174, 30, entry::name, () -> walk.entry != entry, () -> {
                 show(new CampusWalk(walk.layout, walk.level, walk.terrace, side, entry));

@@ -32,6 +32,8 @@ final class GalleryRenderer {
     private double x, z;
     private int dir = -1;
     private int[] pixels;
+    private ServiceScene service;
+    private int generation = -1;
 
     GalleryRenderer(CampusWalk walk) {
         boxes = new GalleryScene(walk).boxes;
@@ -47,9 +49,10 @@ final class GalleryRenderer {
     }
 
     GalleryRenderer(ServiceScene scene) {
+        service = scene;
         boxes = scene.boxes;
         // Leave more room below the player's eye line for the hatch and the lower half of a port.
-        horizon = H / 4;
+        horizon = scene.stairs() ? H / 2 - 10 : H / 4;
         focal = 148;
     }
 
@@ -61,7 +64,9 @@ final class GalleryRenderer {
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
         try {
             if (texture == null) texture = new DynamicTexture(W, H);
-            if (uploaded != key || x != cx || z != cz || dir != facing) {
+            int revision = service == null ? 0 : service.generation;
+            if (uploaded != key || x != cx || z != cz || dir != facing || generation != revision) {
+                generation = revision;
                 paint(texture.getTextureData(), cx, cz, facing);
                 texture.updateDynamicTexture();
                 uploaded = key;
