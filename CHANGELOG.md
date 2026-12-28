@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Street and workshop crossing](docs/demo-ru.md#улица-и-переход) counts shared thresholds once. Pave either side first, inspect gaps at eye height and guide just the remainder by sector. Stair bookmarks retain the crossing. Update client and server together.
 - [Three halls on one street](docs/demo-ru.md#улица-на-три-зала) lets you quote a third pinned entrance, choose which two to pave first and guide just the remaining branch. Stair bookmarks retain all three doors. Update client and server together.
 - [Two halls and one stair](docs/demo-ru.md#два-зала-и-одна-лестница) combines two pinned entrances on one street plan. Check the extra cost by sector, guide either branch or their shared path and reopen the stair review with both halls selected. Update client and server together.
 - [Street to gallery](docs/demo-ru.md#стройка-от-двери-до-двери) prices the two-wide approach, joins both landings once and guides a selected phase. Long walks have two separate bills. Reopen a saved obstruction and recheck before building.
