@@ -221,14 +221,19 @@ public final class CampusPavingTest {
         PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
         boolean show = action != CampusPassageSync.PAVING && action != CampusPassageSync.RIM
             && action != CampusPassageSync.HALLS
-            && action != CampusPassageSync.LINK;
-        boolean link = action == CampusPassageSync.LINK || action == CampusPassageSync.SHOW_LINK;
+            && action != CampusPassageSync.LINK
+            && action != CampusPassageSync.RESUME_LINK;
+        boolean link = action >= CampusPassageSync.LINK;
         boolean rim = action >= CampusPassageSync.RIM;
         try {
             buf.writeByte(partner);
             if (show || rim) buf.writeByte(branch.ordinal());
             if (rim) buf.writeByte(layer);
             if (action >= CampusPassageSync.HALLS) buf.writeByte(mask);
+            if (action == CampusPassageSync.PIN_LINK || action == CampusPassageSync.RESUME_LINK) {
+                buf.writeShort(point);
+                buf.writeShort(sector);
+            }
             if (show && !link) {
                 if (action == CampusPassageSync.PIN_PAVING || action == CampusPassageSync.PIN_RIM
                     || action == CampusPassageSync.PIN_HALLS) buf.writeShort(point);
@@ -491,11 +496,124 @@ public final class CampusPavingTest {
         assertFalse(guide.matches(packet(link, ADDRESS, hall, 0, 0, 0, 2, 5)));
         assertFalse(guide.matches(packet(link, ADDRESS, Branch.HALL_ONE, 0, 0, 0, 1, 5)));
         assertFalse(guide.matches(packet(CampusPassageSync.HALLS, ADDRESS, hall, 0, 0, 0, 1, 5)));
-        for (int action : new int[] { link, show }) {
+        int pin = CampusPassageSync.PIN_LINK, resume = CampusPassageSync.RESUME_LINK;
+        Request save = packet(pin, ADDRESS, hall, 517, 101, 0, 1, 5);
+        assertTrue(save.matches(prior) && !save.resume);
+        Request saved = packet(resume, ADDRESS, hall, 517, 101, 0, 1, 5);
+        assertTrue(saved.resume && saved.point == 101 && saved.wallPoint == 517 && saved.prior == 0);
+        assertNull(packet(pin, ADDRESS, hall, 65535, 101, 0, 1, 5));
+        assertNull(packet(resume, ADDRESS, hall, 517, 65535, 0, 1, 5));
+        for (int action : new int[] { link, show, pin, resume }) {
             for (int delta : new int[] { -1, 1 }) assertNull(packet(action, ADDRESS, hall, 0, 0, delta, 1, 5));
             for (int mask : new int[] { 0, 1, 3, 4, 8, 255 })
                 assertNull(packet(action, ADDRESS, hall, 0, 0, 0, 1, mask));
             assertNull(packet(action, ADDRESS, hall, 0, 0, 0, 0, 5));
+        }
+    }
+
+    @Test
+    public void stageKeepsBothAddressesAndChoosesOnlyRemainingWorkInThatPhase() {
+        for (int side = 0; side < 2; side++) {
+            CampusSpan span = CampusRim.design(first(true), side, Finish.BRICK, ADDRESS, Branch.HALL_THREE, 2, 5);
+            CampusPlan plan = span.journey.street.layout.plan;
+            NBTTagCompound owner = new NBTTagCompound();
+            assertTrue(START.store(owner, plan));
+            CampusJoint joint = CampusJoint.link(span);
+            Map<Pos, Cell> world = new HashMap<>();
+            for (CampusFlight.Point p : joint.checks) {
+                if (p.conflict == CampusDeck.Issue.SUPPORT) world.put(p.pos, Cell.EARTH);
+                if (p.conflict == CampusDeck.Issue.ANCHOR) world.put(p.pos, p.target);
+            }
+            ToIntFunction<Pos> read = p -> p.equals(GT) ? FACE
+                : world.getOrDefault(p, Cell.AIR)
+                    .ordinal();
+            span.bill = inspect(span, read);
+            joint.report = joint.inspect(read);
+            int wall = span.next(-1, -1), start = joint.report.first(2);
+            assertTrue(start >= 0 && wall >= 0);
+            assertTrue(
+                CampusJointPin.floor(span, wall)
+                    .remember(plan, owner));
+            assertNull(CampusJointPin.readLink(plan, owner));
+            assertNull(CampusJointPin.of(joint, start));
+            joint.returnPad = span.next(-1, wall);
+            assertTrue(
+                CampusJointPin.of(joint, start)
+                    .remember(plan, owner));
+            CampusJointPin saved = CampusJointPin.readLink(plan, owner);
+            assertEquals(
+                wall,
+                CampusJointPin.read(plan, owner)
+                    .pavingIndex(span));
+            assertEquals(joint.returnPad, saved.wall.pavingIndex(span));
+            assertEquals("5+7", saved.wall.halls());
+            assertEquals(2, saved.phase);
+            assertEquals(start, saved.next(joint));
+            PacketBuffer stop = new PacketBuffer(Unpooled.buffer());
+            try {
+                new Bill(State.BLOCKED, wall, 0, null).write(stop);
+                joint.readLowerStop(stop);
+                assertEquals(wall, joint.lowerStop.stop);
+                stop.clear();
+                new Bill(State.GAP, wall, 0, null).write(stop);
+                joint.readLowerStop(stop);
+                assertNull(joint.lowerStop);
+                stop.clear();
+                new Bill(State.BLOCKED, wall, 1, null).write(stop);
+                joint.readLowerStop(stop);
+                assertNull(joint.lowerStop);
+                stop.clear();
+                new Bill(State.BLOCKED, wall, 0, null).write(stop);
+                stop.writeByte(0);
+                joint.readLowerStop(stop);
+                assertNull(joint.lowerStop);
+            } finally {
+                stop.release();
+            }
+            PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+            try {
+                saved.write(buf);
+                assertEquals(60, buf.readableBytes());
+                int[] words = CampusJointPin.readWords(buf, CampusJointPin.LINK_WORDS);
+                assertEquals(
+                    start,
+                    CampusJointPin.decodeLink(plan, words)
+                        .index(joint));
+                assertNull(CampusJointPin.decode(plan, words));
+                assertNull(CampusJointPin.decodeLink(plan, java.util.Arrays.copyOf(words, 14)));
+                words[11] = 1;
+                assertEquals(
+                    -1,
+                    CampusJointPin.decodeLink(plan, words)
+                        .index(joint));
+                words[11] = 3;
+                assertNull(CampusJointPin.decodeLink(plan, words));
+                words[11] = 2;
+                words[0]++;
+                assertNull(CampusJointPin.decodeLink(plan, words));
+            } finally {
+                buf.release();
+            }
+            JointBatch upper = JointBatch.select(joint, start, JointBatch.Axis.PHASE, null);
+            int step = joint.report.first(1);
+            CampusFlight.Point at = joint.checks.get(start);
+            world.put(at.pos, at.target);
+            joint.report = joint.inspect(read);
+            assertEquals(upper.gaps.nextSetBit(start + 1), saved.next(joint));
+            Pos obstacle = joint.checks.get(step).pos;
+            world.put(obstacle, Cell.BLOCK);
+            joint.report = joint.inspect(read);
+            assertEquals(step, saved.next(joint));
+            world.remove(obstacle);
+            for (int i = upper.gaps.nextSetBit(0); i >= 0; i = upper.gaps.nextSetBit(i + 1)) {
+                CampusFlight.Point p = joint.checks.get(i);
+                world.put(p.pos, p.target);
+            }
+            joint.report = joint.inspect(read);
+            assertTrue(joint.report.count(1) > 0);
+            assertEquals(-1, saved.next(joint));
+            span.rim.layer++;
+            assertEquals(-1, saved.index(joint));
         }
     }
 

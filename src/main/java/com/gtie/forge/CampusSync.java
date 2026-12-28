@@ -17,7 +17,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class CampusSync extends SyncHandler<CampusSync> {
 
     private static final int OPEN = 1, ATTACH = 2, READY = 3, SAVED = 4, REFUSED = 5, FULL = 6, WITH_ROUTE = 7;
-    private static final int WITH_BUILD = 8, WITH_JOINT = 16;
+    private static final int WITH_BUILD = 8, WITH_JOINT = 16, WITH_LINK = 32;
     private final SurveyUI.Display display;
     CampusPassageSync passage;
     private final AtomicReference<Request> pending = new AtomicReference<>();
@@ -30,7 +30,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
     private volatile CampusPlan plan;
     volatile CampusTrace lastRoute;
     volatile CampusBuild lastBuild;
-    volatile CampusJointPin lastJoint;
+    volatile CampusJointPin lastJoint, lastLink;
     private volatile int state;
 
     static final class Request {
@@ -138,7 +138,9 @@ final class CampusSync extends SyncHandler<CampusSync> {
                 CampusBuild build = trace == null ? null : CampusBuild.read(plan, player.getEntityData());
                 CampusJointPin pin = CampusJointPin.read(plan, player.getEntityData());
                 int reply = trace == null ? READY : build == null ? WITH_ROUTE : WITH_BUILD;
-                syncToClient(pin == null ? reply : reply | WITH_JOINT, out -> {
+                CampusJointPin link = CampusJointPin.readLink(plan, player.getEntityData());
+                syncToClient(reply | (pin == null ? 0 : WITH_JOINT) | (link == null ? 0 : WITH_LINK), out -> {
+                    if (link != null) link.write(out);
                     if (pin != null) pin.write(out);
                     if (trace != null) trace.write(out);
                     if (build != null) build.write(out);
@@ -201,19 +203,24 @@ final class CampusSync extends SyncHandler<CampusSync> {
     @Override
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer in) {
-        boolean pinned = id == (READY | WITH_JOINT) || id == (WITH_ROUTE | WITH_JOINT)
-            || id == (WITH_BUILD | WITH_JOINT);
-        if (pinned) id &= ~WITH_JOINT;
+        boolean linked = (id & WITH_LINK) != 0, pinned = (id & WITH_JOINT) != 0;
+        if (linked || pinned) {
+            id &= ~(WITH_JOINT | WITH_LINK);
+            if (id != READY && id != WITH_ROUTE && id != WITH_BUILD) return;
+        }
         boolean routePresent = id == WITH_ROUTE || id == WITH_BUILD;
-        int prefix = (pinned ? CampusJointPin.WORDS * 4 : 0) + (routePresent ? CampusTrace.WORDS * 4 : 0)
+        int prefix = (linked ? CampusJointPin.LINK_WORDS * 4 : 0) + (pinned ? CampusJointPin.WORDS * 4 : 0)
+            + (routePresent ? CampusTrace.WORDS * 4 : 0)
             + (id == WITH_BUILD ? CampusBuild.BYTES : 0);
         if (state == OPEN && (id == READY || routePresent) && in.readableBytes() >= 9 + prefix) {
+            int[] link = linked ? CampusJointPin.readWords(in, CampusJointPin.LINK_WORDS) : null;
             int[] pin = pinned ? CampusJointPin.readWords(in) : null;
             int[] route = routePresent ? CampusTrace.readWords(in) : null;
             int[] build = id == WITH_BUILD ? CampusBuild.readWords(in) : null;
             ticket = in.readLong();
             plan = read(in);
             lastJoint = CampusJointPin.decode(plan, pin);
+            lastLink = CampusJointPin.decodeLink(plan, link);
             lastRoute = CampusTrace.decode(plan, route);
             lastBuild = lastRoute == null ? null : CampusBuild.decode(plan, build);
             state = plan != null && plan.dimension == display.page.origin.dimension ? READY : REFUSED;

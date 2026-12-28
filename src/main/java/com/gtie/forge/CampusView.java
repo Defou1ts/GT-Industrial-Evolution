@@ -131,18 +131,42 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .size() > 0;
     }
 
+    private CampusJointPin primary() {
+        return sync.lastLink != null ? sync.lastLink : sync.lastJoint;
+    }
+
     private boolean hasJoint() {
-        return hasDeck() && sync.lastJoint != null && sync.passage != null;
+        return hasDeck() && primary() != null && sync.passage != null;
+    }
+
+    private boolean activeCard() {
+        return hasJoint() && card != null && (card == sync.lastJoint || card == sync.lastLink);
+    }
+
+    private CampusJointPin otherCard() {
+        return card == sync.lastLink ? sync.lastJoint : sync.lastLink;
+    }
+
+    private static String pinTitle(CampusJointPin p) {
+        if (p == null) return "";
+        String title = p.wall != null ? JointView.label("stage")
+            : p.paving != null ? I18n.format(p.layer > 0 ? "gtie.model.wallShort" : "gtie.model.floorShort")
+                : JointView.label("shortcut");
+        return title + (p.side == 0 ? " D6" : " F6");
     }
 
     private boolean showPin() {
         if (!hasJoint()) return false;
-        if (card == sync.lastJoint) {
+        if (card != null) {
             card = null;
             return true;
         }
+        return showCard(primary());
+    }
+
+    private boolean showCard(CampusJointPin saved) {
+        if (saved == null) return false;
         traceHelp = null;
-        CampusJointPin saved = sync.lastJoint;
         locate(
             sync.plan()
                 .sector(saved.x, saved.z),
@@ -154,7 +178,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     }
 
     private boolean resumePin() {
-        if (!hasJoint() || card != sync.lastJoint) return false;
+        if (!activeCard()) return false;
         retry = !model.resume(card);
         if (!retry) card = null;
         return true;
@@ -290,34 +314,34 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .pos(187, 194)
                 .size(compact ? 56 : 114, 18)
                 .setEnabledIf(w -> map() && sync.plan() != null && hasJoint() == compact));
-        panel
-            .child(
-                Scada
-                    .button(
-                        () -> card != null ? label("map")
-                            : (sync.lastJoint != null && sync.lastJoint.paving != null
-                                ? I18n
-                                    .format(sync.lastJoint.layer > 0 ? "gtie.model.wallShort" : "gtie.model.floorShort")
-                                : JointView.label("shortcut"))
-                                + (sync.lastJoint == null ? "" : sync.lastJoint.side == 0 ? " D6" : " F6"),
-                        this::hasJoint,
-                        () -> false,
-                        this::showPin)
-                    .pos(245, 194)
-                    .size(56, 18)
-                    .setEnabledIf(w -> hasJoint()));
         panel.child(
             Scada
                 .button(
-                    () -> card != null && card.paving != null
-                        ? I18n.format(card.layer > 0 ? "gtie.model.wallResume" : "gtie.model.floorResume")
-                        : JointView.label("resume"),
+                    () -> card != null ? label("map") : pinTitle(primary()),
+                    this::hasJoint,
+                    () -> false,
+                    this::showPin)
+                .pos(245, 194)
+                .size(56, 18)
+                .setEnabledIf(w -> hasJoint()));
+        panel.child(
+            Scada.button(() -> pinTitle(otherCard()) + " >", this::activeCard, () -> false, () -> showCard(otherCard()))
+                .pos(187, 86)
+                .size(114, 18)
+                .setEnabledIf(w -> activeCard() && otherCard() != null));
+        panel.child(
+            Scada
+                .button(
+                    () -> card != null && card.wall != null ? JointView.label("resumeStage")
+                        : card != null && card.paving != null
+                            ? I18n.format(card.layer > 0 ? "gtie.model.wallResume" : "gtie.model.floorResume")
+                            : JointView.label("resume"),
                     () -> hasJoint() && platform.saved() != null && !sync.passage.busy(),
                     () -> true,
                     this::resumePin)
                 .pos(187, 106)
                 .size(114, 18)
-                .setEnabledIf(w -> hasJoint() && card == sync.lastJoint));
+                .setEnabledIf(w -> activeCard()));
         panel.child(
             Scada.button(() -> I18n.format("gtie.flight.back"), () -> true, () -> false, () -> deck.show(y))
                 .pos(187, 173)
@@ -440,9 +464,11 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         Scada.text(Scada.fit(side + "   " + I18n.format("gtie.model." + door) + direction, 110), 189, 3, Scada.ACTION);
         Scada
             .text(
-                Scada
-                    .fit(
-                        p.layer > 0 ? I18n.format("gtie.model.wallShort") + " " + p.halls()
+                Scada.fit(
+                    p.wall != null
+                        ? JointView.label(p.phase == 0 ? "joint" : p.phase == 1 ? "flight" : "upper") + " "
+                            + p.wall.halls()
+                        : p.layer > 0 ? I18n.format("gtie.model.wallShort") + " " + p.halls()
                             : (p.paving != null ? I18n.format("gtie.model.pavingAll")
                                 : p.partner >= 0
                                     ? I18n.format(
@@ -453,7 +479,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                                         .label(p.through ? p.whole ? "through" : "first" : p.whole ? "full" : "local"))
                                 + " · "
                                 + I18n.format("gtie.plan." + p.finish.key),
-                        110),
+                    110),
                 189,
                 15,
                 Scada.TEXT);
@@ -549,7 +575,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             endpoint("routeIn", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 18);
             if (trace.face != 0) endpoint("routeOut", plan.west + trace.sx, trace.sourceY(), plan.north + trace.sz, 64);
         }
-        if (hasJoint() && card == sync.lastJoint) drawPin(card, here);
+        if (activeCard()) drawPin(card, here);
         center("Y " + y, hasBuild() ? 220 : 244, 138, Scada.TEXT);
         if (!hasDeck() && (plan.revision != 0 || !sync.ready()))
             center(Scada.fit(project(), 112), 244, 159, Scada.TEXT);

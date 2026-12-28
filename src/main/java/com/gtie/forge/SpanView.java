@@ -85,7 +85,14 @@ final class SpanView {
     }
 
     boolean resume(CampusJoint next, CampusJointPin pin) {
-        return joint.resume(next, pin) && select(next.span);
+        if (!next.linked()) return joint.resume(next, pin) && select(next.span);
+        next.returnPad = pin.wall.pavingIndex(next.approach);
+        if (next.returnPad < 0 || !joint.resume(next, pin)) return false;
+        select(next.approach);
+        cursor = next.returnPad;
+        scope = span.pads.get(cursor).sector;
+        totals = true;
+        return true;
     }
 
     boolean resumeFloor(CampusSpan next, CampusJointPin pin) {
@@ -370,7 +377,17 @@ final class SpanView {
             if (!clear()) return false;
             CampusJoint linked = CampusJoint.link(span);
             refusal = linked == null ? JointView.label("unavailable") : null;
-            return linked != null && joint.resume(linked, null);
+            if (linked == null) return false;
+            linked.returnPad = focus();
+            if (linked.returnPad < 0) {
+                for (int i = 0; i < span.pads.size(); i++) {
+                    if (span.includes(i, -1)) {
+                        linked.returnPad = i;
+                        break;
+                    }
+                }
+            }
+            return joint.resume(linked, null);
         }, () -> billControls() && grouped());
         for (int n = 0; n < 2; n++) {
             int row = n;

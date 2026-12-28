@@ -1,5 +1,6 @@
 package com.gtie.forge;
 
+import java.util.Arrays;
 import java.util.BitSet;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -14,6 +15,11 @@ final class CampusJointPin {
 
     static final String KEY = "lastJointV1";
     static final int WORDS = 11;
+    static final String LINK_KEY = "lastLinkV1";
+    // One complete group address followed by stage and upper XYZ. No second copy of the entrance order.
+    static final int LINK_WORDS = WORDS + 4;
+    final CampusJointPin wall;
+    final int phase;
     // Old stair scopes end at 515. A separate tag stores the course, paving filter and door byte.
     private static final int PAVING = 1 << 16;
     final CampusFork.Branch paving;
@@ -25,6 +31,12 @@ final class CampusJointPin {
     final boolean whole, through;
 
     private CampusJointPin(int[] a) {
+        this(a, null, -1);
+    }
+
+    private CampusJointPin(int[] a, CampusJointPin wall, int phase) {
+        this.wall = wall;
+        this.phase = phase;
         revision = a[0];
         bay = a[1];
         slot = a[2];
@@ -52,6 +64,14 @@ final class CampusJointPin {
     }
 
     private int[] encode() {
+        if (wall != null) {
+            int[] words = Arrays.copyOf(wall.encode(), LINK_WORDS);
+            words[WORDS] = phase;
+            words[WORDS + 1] = x;
+            words[WORDS + 2] = y;
+            words[WORDS + 3] = z;
+            return words;
+        }
         return new int[] { revision, bay, slot, level, door, side, finish.code,
             paving == null ? scope(through, whole, partner) : pavingScope(paving, partner, layer, mask), x, y, z };
     }
@@ -92,6 +112,17 @@ final class CampusJointPin {
         return p;
     }
 
+    static CampusJointPin decodeLink(CampusPlan plan, int[] words) {
+        if (words == null || words.length != LINK_WORDS) return null;
+        int[] route = Arrays.copyOf(words, WORDS);
+        CampusJointPin wall = decode(plan, route);
+        int phase = words[WORDS];
+        if (wall == null || Integer.bitCount(wall.mask) < 2 || phase < 0 || phase > 2) return null;
+        route[7] = scope(true, true, wall.partner);
+        System.arraycopy(words, WORDS + 1, route, 8, 3);
+        return decode(plan, route) == null ? null : new CampusJointPin(route, wall, phase);
+    }
+
     private boolean wallAddress(CampusPlan plan) {
         if (!CampusRim.validMask(paving, partner, mask)) return false;
         StringBuilder selected = new StringBuilder();
@@ -129,10 +160,15 @@ final class CampusJointPin {
     }
 
     static CampusJointPin floor(CampusSpan span, int index) {
+        CampusJointPin p = pad(span, index);
+        return p != null && span.bill.missing(index) ? p : null;
+    }
+
+    // The return address remains meaningful even after the last block of its course is installed.
+    private static CampusJointPin pad(CampusSpan span, int index) {
         if (span.paving == null || index < 0
             || index >= span.pads.size()
             || span.bill == null
-            || !span.bill.missing(index)
             || !span.includes(index, -1)) return null;
         CampusJourney j = span.journey;
         CampusPlan plan = j.street.layout.plan;
@@ -182,14 +218,18 @@ final class CampusJointPin {
         Part room = journey.street.approach.room;
         CampusPlan plan = journey.street.layout.plan;
         Pos at = joint.checks.get(index).pos;
-        return decode(
-            plan,
-            new int[] { plan.revision, room.bay.id, room.slot, journey.level, journey.destination, joint.span.side,
-                joint.span.finish.code, scope(joint.through, joint.whole, joint.partner), at.x, at.y, at.z });
+        int[] words = { plan.revision, room.bay.id, room.slot, journey.level, journey.destination, joint.span.side,
+            joint.span.finish.code, scope(joint.through, joint.whole, joint.partner), at.x, at.y, at.z };
+        if (!joint.linked()) return decode(plan, words);
+        CampusJointPin wall = pad(joint.approach, joint.returnPad);
+        if (wall == null || decode(plan, words) == null) return null;
+        return new CampusJointPin(words, wall, JointBatch.phase(joint, joint.checks.get(index)));
     }
 
     int index(CampusJoint joint) {
         if (paving != null || joint == null
+            || joint.linked() != (wall != null)
+            || wall != null && wall.pavingIndex(joint.approach) < 0
             || joint.whole != whole
             || joint.partner != partner
             || joint.through != through
@@ -203,7 +243,8 @@ final class CampusJointPin {
             || room.bay.id != bay
             || room.slot != slot) return -1;
         Pos target = new Pos(plan.dimension, x, y, z);
-        for (int i = 0; i < joint.checks.size(); i++) if (target.equals(joint.checks.get(i).pos)) return i;
+        for (int i = 0; i < joint.checks.size(); i++) if (target.equals(joint.checks.get(i).pos))
+            return wall == null || phase == JointBatch.phase(joint, joint.checks.get(i)) ? i : -1;
         return -1;
     }
 
@@ -211,6 +252,12 @@ final class CampusJointPin {
         int start = index(joint);
         if (start < 0 || joint.report == null) return -1;
         BitSet actions = joint.report.actions();
+        if (wall != null && joint.report.faults.isEmpty()) {
+            for (int i = actions.nextSetBit(start); i >= 0; i = actions.nextSetBit(i + 1)) {
+                if (JointBatch.phase(joint, joint.checks.get(i)) == phase) return i;
+            }
+            return joint.report.first(phase);
+        }
         int next = actions.nextSetBit(start);
         return next < 0 ? actions.nextSetBit(0) : next;
     }
@@ -218,7 +265,7 @@ final class CampusJointPin {
     boolean remember(CampusPlan plan, NBTTagCompound owner) {
         if (plan == null || revision != plan.revision || !plan.current(owner)) return false;
         CampusTrace.record(owner)
-            .setIntArray(KEY, encode());
+            .setIntArray(wall == null ? KEY : LINK_KEY, encode());
         return true;
     }
 
@@ -227,14 +274,23 @@ final class CampusJointPin {
         return record.hasKey(KEY, 11) ? decode(plan, record.getIntArray(KEY)) : null;
     }
 
+    static CampusJointPin readLink(CampusPlan plan, NBTTagCompound owner) {
+        NBTTagCompound record = CampusTrace.record(owner);
+        return record.hasKey(LINK_KEY, 11) ? decodeLink(plan, record.getIntArray(LINK_KEY)) : null;
+    }
+
     void write(PacketBuffer out) {
         for (int word : encode()) out.writeInt(word);
     }
 
     static int[] readWords(PacketBuffer in) {
-        if (in.readableBytes() < WORDS * 4) return null;
-        int[] words = new int[WORDS];
-        for (int i = 0; i < WORDS; i++) words[i] = in.readInt();
+        return readWords(in, WORDS);
+    }
+
+    static int[] readWords(PacketBuffer in, int count) {
+        if (in.readableBytes() < count * 4) return null;
+        int[] words = new int[count];
+        for (int i = 0; i < count; i++) words[i] = in.readInt();
         return words;
     }
 }

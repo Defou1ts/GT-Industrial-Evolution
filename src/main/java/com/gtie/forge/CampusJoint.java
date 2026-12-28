@@ -37,6 +37,9 @@ final class CampusJoint {
     final int partner;
     private final Set<Pos> shared;
     volatile Report report;
+    CampusSpan.Bill lowerStop;
+    // Local cursor only. The server checks the requested pad against its own reconstruction.
+    int returnPad = -1;
 
     private CampusJoint(CampusSpan span, boolean whole, CampusFlight flight, List<Point> checks, Set<Pos> shared,
         CampusSpan approach, boolean separateStreet) {
@@ -256,6 +259,14 @@ final class CampusJoint {
             out.writeBytes(observed);
             if (before != null) before.bill.write(out);
         }
+    }
+
+    // A location-only refusal cannot be used as a review for a price, save or projection.
+    void readLowerStop(PacketBuffer in) {
+        lowerStop = null;
+        if (!linked() || in.readableBytes() != 3) return;
+        CampusSpan.Bill stop = approach.read(in);
+        if (stop.state == CampusPassage.State.BLOCKED) lowerStop = stop;
     }
 
     Report read(PacketBuffer in) {

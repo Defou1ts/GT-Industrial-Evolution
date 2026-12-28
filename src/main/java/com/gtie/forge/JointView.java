@@ -32,7 +32,7 @@ final class JointView {
     private String refused;
     private static final Cell[] PARTS = { Cell.PAVING, Cell.BRICK, Cell.QUARTZ, Cell.CYAN, Cell.GLASS, Cell.GLOW,
         Cell.STEPS_NORTH };
-    private boolean eye, summary;
+    private boolean eye, summary, restoring;
     private int heading;
     private JointScene scene;
     private GalleryRenderer renderer;
@@ -69,7 +69,7 @@ final class JointView {
     }
 
     private boolean detail() {
-        return open() && !summary;
+        return open() && !summary && joint.lowerStop == null;
     }
 
     void close() {
@@ -111,7 +111,8 @@ final class JointView {
         if (!idle()) return false;
         CampusPassageSync sync = host.passage();
         if (!(pin == null ? sync.requestJoint(next, -1, null) : sync.resumeJoint(next, pin))) return false;
-        summary = next.linked();
+        restoring = next.linked() && pin != null;
+        summary = next.linked() && !restoring;
         resumed = pin;
         batch = null;
         if (joint == null) heading = next.span.side == 0 ? CampusWalk.EAST : CampusWalk.WEST;
@@ -189,8 +190,17 @@ final class JointView {
 
     private int focus() {
         if (!idle() || joint.report == null) return -1;
+        if (restoring) {
+            restoring = false;
+            cursor = resumed.next(joint);
+            if (joint.report.faults.isEmpty()) {
+                batch = JointBatch.select(joint, cursor, Axis.PHASE, null);
+                // A finished stage has no successor in another stage. Let the player choose.
+                if (batch == null) summary = true;
+            }
+        }
         if (cursor >= 0) return cursor;
-        if (resumed != null) return resumed.next(joint);
+        if (resumed != null && !linked()) return resumed.next(joint);
         return actions().nextSetBit(0);
     }
 
@@ -204,11 +214,14 @@ final class JointView {
 
     private String pinLabel() {
         CampusJointPin saved = host.passage() == null ? null
-            : host.passage()
-                .lastJoint();
+            : linked() ? host.passage()
+                .lastLink()
+                : host.passage()
+                    .lastJoint();
         if (saved == null) return "pin";
         int i = focus();
-        return i >= 0 && saved.index(joint) == i ? "saved" : "replace";
+        return i >= 0 && saved.index(joint) == i
+            && (!linked() || saved.wall.pavingIndex(joint.approach) == joint.returnPad) ? "saved" : "replace";
     }
 
     private boolean canSave() {
@@ -256,6 +269,15 @@ final class JointView {
             },
             this::linked,
             () -> summary);
+        host.viewButton(
+            panel,
+            206,
+            114,
+            96,
+            () -> label(pinLabel()),
+            this::canSave,
+            this::save,
+            () -> linked() && detail());
         host.viewButton(panel, 206, 174, 96, () -> label("back"), this::idle, back, this::linked);
         for (int n = 0; n < STAGES.length; n++) {
             int phase = n;
@@ -286,7 +308,11 @@ final class JointView {
             96,
             () -> model("spanRefresh"),
             this::idle,
-            () -> linked() ? resume(joint, null) : show(joint.span, joint.whole, joint.through, joint.partner),
+            () -> linked() ? resume(
+                joint,
+                host.passage()
+                    .lastLink() == resumed ? resumed : null)
+                : show(joint.span, joint.whole, joint.through, joint.partner),
             this::open);
         host.viewButton(
             panel,
@@ -501,6 +527,37 @@ final class JointView {
         Scada.text(Scada.fit(label("scopeAll"), 188), 4, 122, Scada.MUTED);
     }
 
+    private void lowerStop(CampusSpan span, CampusSpan.Bill stop) {
+        CampusSpan.Pad pad = span.pads.get(stop.stop);
+        CampusRim owner = span.rim.group.owner(stop.stop);
+        Pos at = pad.at(stop.height);
+        String issue = owner != null ? "rimBlocked" : stop.height == 0 ? "floorGap" : "airBlocked";
+        Scada.text(model("runBill") + "  —", 204, 19, Scada.MUTED);
+        // North up. Only design positions on this slice are drawn. Empty pixels give no world information.
+        GuiDraw.drawRect(4, 18, 97, 97, Scada.CANVAS);
+        for (int i = 0; i <= 16; i += 4) {
+            GuiDraw.drawRect(4 + 6 * i, 18, 1, 97, Scada.RULE);
+            GuiDraw.drawRect(4, 18 + 6 * i, 97, 1, Scada.RULE);
+        }
+        for (CampusSpan.Pad p : span.pads) {
+            if (p.sector == pad.sector && p.pos.y == pad.pos.y)
+                GuiDraw.drawRect(5 + 6 * (p.pos.x & 15), 19 + 6 * (p.pos.z & 15), 5, 5, Scada.MUTED);
+        }
+        int x = 4 + 6 * (at.x & 15), z = 18 + 6 * (at.z & 15);
+        GuiDraw.drawRect(x - 1, z - 1, 9, 9, Scada.CANVAS);
+        GuiDraw.drawRect(x, z, 7, 7, Scada.BLOCKED);
+        Scada.text(Scada.fit(model(issue), 88), 107, 21, Scada.BLOCKED);
+        Scada.text(
+            CampusPlan.label(pad.sector) + (owner == null ? "" : "  " + model("hall") + " " + owner.room.number),
+            107,
+            36,
+            Scada.INCOMING);
+        Scada.text("X " + at.x, 107, 55, Scada.TEXT);
+        Scada.text("Y " + at.y, 107, 68, Scada.TEXT);
+        Scada.text("Z " + at.z, 107, 81, Scada.TEXT);
+        Scada.text(Scada.fit(model("roomRetry"), 188), 4, 122, Scada.WARN);
+    }
+
     void draw() {
         CampusSpan span = joint.span;
         int i = focus();
@@ -543,6 +600,10 @@ final class JointView {
                 4,
                 Scada.TEXT);
         Report r = joint.report;
+        if (idle() && joint.lowerStop != null) {
+            lowerStop(joint.approach, joint.lowerStop);
+            return;
+        }
         if (!idle() || r == null) {
             Scada.text(Scada.fit(model(idle() ? "roomRetry" : "checkWait"), 188), 4, 45, Scada.WARN);
             return;
