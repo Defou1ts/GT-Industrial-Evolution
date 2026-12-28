@@ -601,6 +601,7 @@ public final class ControllerRegistrationTest {
             "gtie.model.roomSector",
             "gtie.model.turnRun",
             "gtie.campus.resume",
+            "gtie.campus.build",
             "gtie.campus.scanEnds",
             "gtie.campus.routeIn",
             "gtie.campus.routeOut",

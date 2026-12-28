@@ -93,7 +93,7 @@ final class CampusTrace {
         return r;
     }
 
-    private static NBTTagCompound record(NBTTagCompound owner) {
+    static NBTTagCompound record(NBTTagCompound owner) {
         return owner.getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG)
             .getCompoundTag(CampusPlan.KEY);
     }

@@ -838,6 +838,7 @@ gtie.campus.unknown=Ungeprüft
 gtie.campus.unseen=Unbekannt
 gtie.campus.all=Alle Sektoren
 gtie.campus.resume=Weiter
+gtie.campus.build=Bau
 gtie.campus.scanEnds=Anschlüsse scannen
 gtie.campus.routeIn=Eingang im Plan
 gtie.campus.routeOut=Ausgang im Plan

@@ -467,4 +467,58 @@ public final class CampusPassageTest {
         show.floor.check(SiteReservations.EMPTY, p -> p.equals(pane) ? Cell.GLASS.ordinal() : 0);
         assertNull(show.project(quote, quote.quotes));
     }
+
+    private static Request scoped(int part, int zone, int sector, int prior) {
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        data.writeByte(part);
+        data.writeByte(zone);
+        data.writeByte(sector);
+        PacketBuffer payload = request(13, 0, 40, prior);
+        data.writeBytes(payload);
+        payload.release();
+        assertEquals(28, data.readableBytes());
+        for (int n = 0; n < 28; n++)
+            assertNull(CampusPassageSync.decode(CampusPassageSync.SCOPED_A, new PacketBuffer(data.slice(0, n))));
+        Request result = CampusPassageSync.decode(CampusPassageSync.SCOPED_A, data);
+        data.readerIndex(0);
+        data.writeByte(0);
+        assertNull(CampusPassageSync.decode(CampusPassageSync.SCOPED_A, data));
+        data.release();
+        return result;
+    }
+
+    @Test
+    public void scopedGuideRequiresAnActualGapInTheFreshlyConfirmedStage() {
+        int stage = CampusFloorBill.ROOF;
+        assertNull(scoped(stage, 0, -2, 12));
+        assertNull(scoped(stage, 0, 81, 12));
+        assertNull(scoped(stage, 0, 0, 0));
+        assertNull(scoped(stage, 1, -1, 12));
+        assertNull(scoped(CampusCrossing.FIRST, 4, -1, 12));
+        assertNull(scoped(31, 0, -1, 12));
+        assertNotNull(scoped(CampusCrossing.FIRST, 3, 77, 12));
+        Survey page = Survey.begin(pos(76, 81, 88), pos(76, 81, 88))
+            .sample(p -> GalleryItems.INLET, 1);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        Request quote = section(CampusPassageSync.SECTION_A, stage, 0);
+        CampusFeed run = quote.feed(saved, page, SiteReservations.EMPTY);
+        quote.quotes = run.verifyAll(p -> p.equals(run.service.position(run.target)) ? GalleryItems.INLET : 0);
+        quote.floor = CampusFloorBill.design(run, false, stage);
+        quote.floor.check(SiteReservations.EMPTY, p -> 0);
+        for (int sector : new int[] { -1, 0 }) {
+            Request show = scoped(stage, 0, sector, 12);
+            show.trace = CampusTrace.of(run, false);
+            show.floor = CampusFloorBill.design(run, false, stage);
+            show.floor.check(SiteReservations.EMPTY, p -> 0);
+            assertTrue(show.matches(quote));
+            if (sector < 0) {
+                assertNotNull(show.project(quote, quote.quotes));
+                assertEquals(stage, show.build.part);
+                assertEquals(-1, show.build.sector);
+            } else {
+                assertNull(show.project(quote, quote.quotes));
+                assertNull(show.build);
+            }
+        }
+    }
 }

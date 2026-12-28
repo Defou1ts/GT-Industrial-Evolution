@@ -117,13 +117,20 @@ final class CampusFeed {
     }
 
     void receiveFloor(PacketBuffer in, boolean second, int part) {
+        receiveFloor(in, second, part, null);
+    }
+
+    void receiveFloor(PacketBuffer in, boolean second, int part, CampusBuild resume) {
         floorBill = null;
         CampusFloorBill result = CampusFloorBill.read(this, second, part, in);
-        if (result == null) {
+        if (result == null || resume != null && (resume.part != part || resume.trace.revision != result.plan.revision
+            || result.status == CampusFloorBill.Status.CLEAR
+                && !result.containsWork(resume.zone, resume.sector, false))) {
             bills = new Bill[] { RESCAN, RESCAN };
             return;
         }
-        receiveShaft(in, false);
+        result.resume = resume;
+        receiveShaft(in, resume != null);
         if (sheet() != null && second == focusEast) floorBill = result;
     }
 

@@ -46,6 +46,7 @@ final class ServiceView {
     private CampusFeed crossingFeed;
     private int firstPair, followingPair, fromPart;
     private CampusFloorBill.Count amounts;
+    private Pos onward;
     private List<Patch> patches;
     private int patch;
     private ServiceScene scene;
@@ -1013,30 +1014,28 @@ final class ServiceView {
     }
 
     // Each stage is checked independently from the same saved room. The route is billed with the base only.
-    private boolean hasNextDeck() {
-        return pairOpen() && readyFloor() && amounts.nextGap != null;
+    private boolean hasNextWork() {
+        return readyFloor() && onward != null;
+    }
+
+    private int nextZone() {
+        return zone == CampusCrossing.ALL ? zone : table.pair.zone(table.plan, onward);
+    }
+
+    private String nextWorkLabel() {
+        String title = zone == nextZone() ? label("firstGap") : zoneName(table.pair, nextZone());
+        String sector = CampusPlan.label(table.plan.sector(onward.x, onward.z));
+        String pos = "X " + onward.x + (table.pair == null ? "  Y " + onward.y : "") + "  Z " + onward.z;
+        return Scada.fit(title + "  >  " + sector + "    " + pos, table.pair == null ? 190 : 126);
     }
 
     private void sectionButtons(ModularPanel panel) {
-        host.viewButton(
-            panel,
-            6,
-            193,
-            132,
-            () -> Scada.fit(
-                label("firstGap") + "  >  "
-                    + CampusPlan.label(amounts.nextSector)
-                    + "    X "
-                    + amounts.nextGap.x
-                    + "    Z "
-                    + amounts.nextGap.z,
-                126),
-            this::idle,
-            () -> {
-                selectScope(scopes.indexOf(amounts.nextSector));
+        for (boolean pair : new boolean[] { false, true }) {
+            host.viewButton(panel, 6, 193, pair ? 132 : 196, this::nextWorkLabel, this::idle, () -> {
+                selectZone(nextZone(), table.plan.sector(onward.x, onward.z));
                 return true;
-            },
-            this::hasNextDeck);
+            }, () -> hasNextWork() && pairOpen() == pair);
+        }
         host.viewButton(panel, 140, 193, 62, () -> label(deckMap == null ? "deckMap" : "deckList"), this::idle, () -> {
             deckMap = deckMap == null ? new CampusDeckMap(table) : null;
             return true;
@@ -1122,7 +1121,8 @@ final class ServiceView {
             tableFeed = feed;
             table = feed.floorBill();
             deckMap = null;
-            selectZone(retain ? zone : CampusCrossing.ALL, sector);
+            if (table.resume != null) selectZone(table.resume.zone, table.resume.sector);
+            else selectZone(retain ? zone : CampusCrossing.ALL, sector);
         }
         return true;
     }
@@ -1137,6 +1137,7 @@ final class ServiceView {
         if (deckMap != null) deckMap.mark = -1;
         scope = index;
         amounts = table.count(feed.sheet(), scopes.get(index), zone);
+        onward = table.onward(amounts, zone);
     }
 
     private String scopeLabel() {
@@ -1341,7 +1342,7 @@ final class ServiceView {
                     Scada.INCOMING);
             }
             if (floorOpen()) {
-                if (!hasNextDeck())
+                if (!hasNextWork())
                     Scada.text(Scada.fit(label("roomSector"), pairOpen() ? 128 : 192), 2, 179, Scada.MUTED);
                 return;
             }

@@ -110,7 +110,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return true;
     }
 
-    boolean resume(CampusTrace trace) {
+    boolean resume(CampusTrace trace, CampusBuild build) {
         if (!sync.ready() || floors.changed() || !show(CampusPlan.CENTER, trace.floor)) return false;
         avenue = new CampusAvenue(camera.layout);
         for (int i = 0; i < avenue.fronts.size(); i++) {
@@ -120,7 +120,7 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
             while (panel < 4 && !avenue.available(room, panel)) panel++;
             if (panel == 4) break;
             CampusFeed run = trace.reopen(CampusService.street(camera.layout, room));
-            if (run == null || passage() == null || !passage().quote(run, true)) break;
+            if (run == null || passage() == null || !passage().quote(run, true, build)) break;
             avenue.selected = i;
             avenue.section = panel;
             camera.select(room);

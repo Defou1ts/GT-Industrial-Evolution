@@ -77,6 +77,8 @@ final class CampusFloorBill {
     final List<Cell> targets = new ArrayList<>();
     private final Map<Pos, Cell> roles = new LinkedHashMap<>();
     private final byte[] installed;
+    // Client starting filter only, never part of the quote or its validation.
+    CampusBuild resume;
     Status status = Status.CLEAR;
     Pos conflict;
 
@@ -254,6 +256,18 @@ final class CampusFloorBill {
         return zone == CampusCrossing.ALL || pair != null && pair.zone(plan, p) == zone;
     }
 
+    // A completed sector remains inspectable on return. A new projection needs at least one gap.
+    boolean containsWork(int zone, int sector, boolean unfinished) {
+        if (status != Status.CLEAR) return false;
+        for (int i = 0; i < points.size(); i++) {
+            Pos p = points.get(i);
+            if (targets.get(i) != Cell.AIR && (!unfinished || !done(i))
+                && matches(zone, p)
+                && (sector == -1 || plan.sector(p.x, p.z) == sector)) return true;
+        }
+        return false;
+    }
+
     private int row(Cell target) {
         return target == Cell.PAVING ? DECK : target == Cell.GLASS ? GLASS : target == Cell.GLOW ? LAMPS : WALL;
     }
@@ -274,7 +288,7 @@ final class CampusFloorBill {
             Cell cell = targets.get(i);
             if (!matches(zone, p) || cell == Cell.AIR) continue;
             int id = plan.sector(p.x, p.z);
-            if (pair != null && !done(i)) c.offer(sector, id, p);
+            if (!done(i)) c.offer(sector, id, p);
             if (sector >= 0 && id != sector) continue;
             if (pair != null) {
                 c.include(p);
@@ -285,6 +299,19 @@ final class CampusFloorBill {
             c.add(credit(i) == 2 ? KEEP : row(cell), done(i) ? 1 : 0, done(i) ? 0 : 1);
         }
         return c;
+    }
+
+    // Only leave a zone when its entire deck is complete. Another zone can share this same sector.
+    Pos onward(Count current, int zone) {
+        if (current == null || status != Status.CLEAR) return null;
+        if (current.nextGap != null || pair == null || zone == CampusCrossing.ALL || current.needed[DECK] != 0)
+            return current.nextGap;
+        Count other = new Count();
+        for (int i = 0; i < points.size(); i++) {
+            Pos p = points.get(i);
+            if (targets.get(i) == Cell.PAVING && !done(i)) other.offer(-1, plan.sector(p.x, p.z), p);
+        }
+        return other.nextGap;
     }
 
     List<Integer> sectors(CampusRunSheet run) {

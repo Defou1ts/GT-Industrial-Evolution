@@ -838,6 +838,7 @@ gtie.campus.unknown=Неизвестно
 gtie.campus.unseen=Не снято
 gtie.campus.all=Все секторы
 gtie.campus.resume=Трасса
+gtie.campus.build=Этап
 gtie.campus.scanEnds=Переснимите порты
 gtie.campus.routeIn=Вход по плану
 gtie.campus.routeOut=Выход по плану

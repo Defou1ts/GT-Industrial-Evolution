@@ -838,6 +838,7 @@ gtie.campus.unknown=Unverified
 gtie.campus.unseen=Unseen
 gtie.campus.all=All sectors
 gtie.campus.resume=Resume
+gtie.campus.build=Build
 gtie.campus.scanEnds=Survey ports again
 gtie.campus.routeIn=Saved input
 gtie.campus.routeOut=Saved output
