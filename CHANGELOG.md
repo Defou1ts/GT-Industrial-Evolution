@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Add an ME glass run](docs/demo-ru.md#стекло-мэ-для-зала) to the four-workshop MV bill. Choose a hall, Drive, face, shelf and bend. Review installed glass and the first obstruction, then project the checked route or one sector. Update client and server together.
 - [Save a workshop cable phase](docs/demo-ru.md#закладка-выхода-mv) and reopen its checked bill from the 9×9 atlas. Follow the same phase through sectors with gaps. Alt+H in the route guide shows both blocks at a chunk crossing. Update client and server together.
 - [Include the MV cable](docs/demo-ru.md#кабель-в-смете-четырёх-залов) in a four-workshop gallery bill. Compare A and B, change the bend at the buffer and guide one cable phase in one sector after a fresh check.
 - [Plan four workshops and the upper gallery](docs/demo-ru.md#четыре-зала-и-галерея) from the storey bill. Keep or swap the two door pairs, choose the stair and return to a gap in any of the four halls. If a new obstruction prevents projection, the planner locates it by hall and coordinates when readable. Update client and server together.
