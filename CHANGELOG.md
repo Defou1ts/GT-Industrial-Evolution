@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Street to gallery](docs/demo-ru.md#с-улицы-на-галерею) follows the stairs from a pinned workshop to the next named floor. Compare the D6 and F6 landings in profile or at eye height. Check clearance in either direction and jump to the first obstruction.
 - [Three street rooms](docs/demo-ru.md#три-зала-с-общим-входом) can share one verified storey bill. Turn two free workshops toward the street together, undo or save, then select the third room by sector for a manual guide. Both crossings are checked again before projection.
 - [Two-hall storey](docs/demo-ru.md#этаж-двух-залов) totals the shared deck and route, separate masonry, windows, lights and eligible roofs. Advance to the next unfinished stage, pick a hall and sector in a horizontal slice, then start a checked 1:1 guide. Hidden changes can invalidate the whole quote.
 - [Resume construction](docs/demo-ru.md#возврат-к-стройке) from a fresh port survey after restart. Reopen the last approved stage and sector, skip finished rooms and jump to the next gap. Inspect one room by height and material and choose where the 1:1 guide starts.
