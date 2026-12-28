@@ -44,7 +44,7 @@ final class CampusCourse {
 
     // A local starting height never narrows the server check or grants credit for hidden rows.
     boolean startAt(int row) {
-        if (floor.pair != null || row < floor.low || row > floor.high) return false;
+        if (floor.pair != null && floor.includesBase() || row < floor.low || row > floor.high) return false;
         for (int i = 0; i < floor.points.size(); i++) {
             if (floor.points.get(i).y == row && floor.missing(i, sector, zone)) {
                 y = row;

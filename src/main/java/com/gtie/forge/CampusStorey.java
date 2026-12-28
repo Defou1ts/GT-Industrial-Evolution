@@ -1,0 +1,177 @@
+package com.gtie.forge;
+
+import java.util.Arrays;
+import java.util.function.ToIntFunction;
+
+import net.minecraft.network.PacketBuffer;
+
+import com.gtie.domain.IndustrialNetwork.Pos;
+import com.gtie.forge.CampusFloorBill.Status;
+import com.gtie.forge.CampusLayout.Part;
+import com.gtie.forge.Survey.Cell;
+
+/** One main-storey street pair. Deck owns the passage, walls own the rim, roofs own only their infill. */
+final class CampusStorey {
+
+    private static final int FIRST = 64;
+    private static final int PAGES = 3 + (CampusFloors.MAX_HEIGHT - 2) / CampusShell.BAND;
+    static final int STONE = 0, BRICK = 1, QUARTZ = 2, GLASS = 3, GLOW = 4, KEEP = 5, SIZE = 6;
+
+    static boolean valid(int part) {
+        return part >= FIRST && part < FIRST + PAGES * CampusRooms.CAPACITY;
+    }
+
+    static int crossing(int part) {
+        return valid(part) ? CampusCrossing.FIRST + (part - FIRST) % CampusRooms.CAPACITY : part;
+    }
+
+    static int code(int part, int page) {
+        return FIRST + page * CampusRooms.CAPACITY + crossing(part) - CampusCrossing.FIRST;
+    }
+
+    static int page(int part) {
+        return (part - FIRST) / CampusRooms.CAPACITY;
+    }
+
+    static int bands(CampusCrossing pair) {
+        return 1 + (Math.max(pair.west.height, pair.east.height) - 2) / CampusShell.BAND;
+    }
+
+    static int pages(CampusCrossing pair) {
+        return bands(pair) + 1 + (Math.max(pair.west.height, pair.east.height) >= 4 ? 1 : 0);
+    }
+
+    static boolean roof(CampusFloorBill bill) {
+        return page(bill.part) > bill.bands;
+    }
+
+    static boolean covers(Part room) {
+        // A floor plus two walkable blocks must not become a one-block-high tunnel.
+        return room.height >= 4;
+    }
+
+    static int material(Cell cell) {
+        switch (cell) {
+            case PAVING:
+                return STONE;
+            case BRICK:
+                return BRICK;
+            case QUARTZ:
+                return QUARTZ;
+            case GLASS:
+                return GLASS;
+            case GLOW:
+                return GLOW;
+            default:
+                throw new IllegalArgumentException();
+        }
+    }
+
+    final int[] installed = new int[SIZE], needed = new int[SIZE];
+    private int gaps;
+    // Server only. The first pass retains two bits per position, never another room model.
+    private final byte[][] snapshots;
+    private final int selected;
+    private int step;
+
+    private CampusStorey() {
+        snapshots = null;
+        selected = -1;
+    }
+
+    CampusStorey(CampusCrossing pair, int part) {
+        snapshots = new byte[pages(pair)][];
+        selected = page(part);
+    }
+
+    int next(int current, int count) {
+        for (int offset = 1; offset <= count; offset++) {
+            int page = (current + offset) % count;
+            if ((gaps & 1 << page) != 0) return page;
+        }
+        return -1;
+    }
+
+    int total(boolean present) {
+        int sum = 0;
+        for (int n : present ? installed : needed) sum += n;
+        return sum;
+    }
+
+    private void add(CampusFloorBill bill, int page) {
+        for (int i = 0; i < bill.points.size(); i++) {
+            Cell cell = bill.targets.get(i);
+            if (cell == Cell.AIR) continue;
+            if (bill.done(i)) installed[bill.expected(i) == Cell.EARTH ? KEEP : material(cell)]++;
+            else {
+                needed[material(cell)]++;
+                gaps |= 1 << page;
+            }
+        }
+    }
+
+    boolean invalid() {
+        return step < 0;
+    }
+
+    // One page per check tick. Verify all pages a second time, ending on the requested one.
+    // A missing layout invalidates the request. A refused page never carries any partial totals.
+    CampusFloorBill advance(CampusFeed feed, boolean second, int part, SiteReservations sites,
+        ToIntFunction<Pos> read) {
+        int size = snapshots.length;
+        int page = (selected + 1 + step) % size;
+        CampusFloorBill bill = CampusFloorBill.design(feed, second, code(part, page));
+        if (bill == null) {
+            step = -1;
+            return null;
+        }
+        bill.check(sites, read);
+        if (bill.status != Status.CLEAR) return bill;
+        if (step < size) {
+            snapshots[page] = bill.credits();
+            add(bill, page);
+        } else if (!Arrays.equals(snapshots[page], bill.credits())) {
+            bill.status = Status.UNKNOWN;
+            return bill;
+        }
+        if (++step != 2 * size) return null;
+        bill.storey = this;
+        return bill;
+    }
+
+    boolean matches(CampusStorey other) {
+        return other != null && snapshots != null
+            && step == 2 * snapshots.length
+            && step == other.step
+            && selected == other.selected
+            && Arrays.deepEquals(snapshots, other.snapshots);
+    }
+
+    void write(PacketBuffer out) {
+        out.writeShort(gaps);
+        for (int i = 0; i < SIZE; i++) {
+            out.writeShort(installed[i]);
+            out.writeShort(needed[i]);
+        }
+    }
+
+    static CampusStorey read(CampusFloorBill bill, PacketBuffer in) {
+        if (in.readableBytes() < 2 + 4 * SIZE) return null;
+        CampusStorey result = new CampusStorey();
+        result.gaps = in.readUnsignedShort();
+        int count = pages(bill.pair);
+        if (result.gaps >>> count != 0) return null;
+        CampusStorey active = new CampusStorey();
+        active.add(bill, page(bill.part));
+        if ((result.gaps & 1 << page(bill.part)) != active.gaps) return null;
+        for (int i = 0; i < SIZE; i++) {
+            result.installed[i] = in.readUnsignedShort();
+            result.needed[i] = in.readUnsignedShort();
+            if (active.installed[i] > result.installed[i] || active.needed[i] > result.needed[i]) return null;
+        }
+        if (result.needed[KEEP] != 0 || result.installed[KEEP] > CampusFloorBill.LIMIT
+            || (result.total(false) == 0) != (result.gaps == 0)
+            || result.total(true) + result.total(false) > count * CampusFloorBill.LIMIT) return null;
+        return result;
+    }
+}

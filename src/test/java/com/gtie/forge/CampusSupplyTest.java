@@ -532,12 +532,16 @@ public final class CampusSupplyTest {
     }
 
     private static CampusFeed pair(int door, int origin) {
+        return pair(door, origin, 4);
+    }
+
+    private static CampusFeed pair(int door, int origin, int height) {
         CampusRooms.Bay other = new CampusRooms.Bay(
             31,
             false,
             new CampusRooms.Room(0, 0, 8, 18, 0, door),
             new CampusRooms.Room(10, 0, 8, 18, 0, 0));
-        return route(BUFFER, OUT, 4, other, origin).connect(0, false);
+        return route(BUFFER, OUT, height, other, origin).connect(0, false);
     }
 
     @Test
@@ -1019,6 +1023,142 @@ public final class CampusSupplyTest {
             assertTrue(bill.missing(bill.points.indexOf(remaining.nextGap), remaining.nextSector));
             assertEquals(remaining.nextGap, bill.onward(remaining, CampusCrossing.ALL));
             assertNull(CampusBuild.accepted(trace, bill, CampusCrossing.ALL, sector));
+        }
+    }
+
+    private static CampusFloorBill storey(CampusFeed feed, int page, java.util.function.ToIntFunction<Pos> sampleRoom) {
+        CampusCrossing pair = CampusCrossing.select(feed, CampusCrossing.FIRST);
+        int part = CampusStorey.code(CampusCrossing.FIRST, page);
+        CampusStorey scan = new CampusStorey(pair, part);
+        int ticks = 2 * CampusStorey.pages(pair);
+        for (int tick = 1; tick <= ticks; tick++) {
+            Set<Pos> seen = new HashSet<>();
+            Bill[] lines = feed.verifyAll(p -> {
+                assertTrue(seen.add(p));
+                return sample(p);
+            });
+            assertNotNull(lines);
+            CampusFloorBill bill = scan.advance(feed, false, part, SiteReservations.EMPTY, p -> {
+                assertTrue(seen.add(p));
+                return sampleRoom.applyAsInt(p);
+            });
+            assertTrue(seen.size() <= 1024);
+            if (bill == null) continue;
+            if (bill.status != CampusFloorBill.Status.CLEAR) {
+                assertNull(bill.storey);
+                return bill;
+            }
+            assertEquals(ticks, tick);
+            assertEquals(part, bill.part);
+            PacketBuffer out = new PacketBuffer(Unpooled.buffer());
+            bill.write(out);
+            int summary = out.writerIndex() - 26;
+            int flags = out.getUnsignedShort(summary);
+            out.setShort(summary, flags | 0x8000);
+            assertNull(CampusFloorBill.read(feed, false, part, out));
+            out.readerIndex(0);
+            out.setShort(summary, flags);
+            for (Bill line : lines) line.write(out);
+            for (Bill line : lines) CampusRunSheet.write(out, line);
+            assertTrue(out.readableBytes() <= 329);
+            feed.receiveFloor(out, false, part);
+            assertFalse(out.isReadable());
+            out.release();
+            CampusFloorBill client = feed.floorBill();
+            assertNotNull(client);
+            org.junit.Assert.assertArrayEquals(bill.storey.installed, client.storey.installed);
+            org.junit.Assert.assertArrayEquals(bill.storey.needed, client.storey.needed);
+            assertFalse(bill.same(client));
+            return bill;
+        }
+        throw new AssertionError("No complete storey");
+    }
+
+    @Test
+    public void combinedStoreyCountsTheLinkRimsAndRoofsOnceAndSkipsTheFinishedDeck() {
+        for (int height : new int[] { 4, 5, 32 }) {
+            CampusFeed feed = pair(9, 30, height);
+            CampusCrossing pair = CampusCrossing.select(feed, CampusCrossing.FIRST);
+            Set<Pos> union = new HashSet<>();
+            int count = CampusStorey.pages(pair);
+            int missing = 0;
+            for (int page = 0; page < count; page++) {
+                CampusFloorBill bill = storey(feed, page, p -> p.y == 80 ? Cell.EARTH.ordinal() : 0);
+                assertEquals(CampusFloorBill.Status.CLEAR, bill.status);
+                assertEquals(1, bill.storey.next(-1, count));
+                assertEquals(484, bill.storey.installed[CampusStorey.KEEP]);
+                missing = bill.storey.total(false);
+                CampusFloorBill.Count section = bill.count(feed.sheet(), -1);
+                assertEquals(page == 0 ? 62 : 0, section.needed[CampusFloorBill.RUN]);
+                for (int i = 0; i < bill.points.size(); i++) if (bill.targets.get(i) != Cell.AIR) {
+                    Pos p = bill.points.get(i);
+                    assertTrue(p.y >= bill.low && p.y <= bill.high);
+                    assertTrue(union.add(p));
+                }
+            }
+            int walls = 68 * (pair.west.height - 1) + 48 * (pair.east.height - 1) - 8;
+            int roofs = (pair.west.height >= 4 ? 256 : 0) + (pair.east.height >= 4 ? 96 : 0);
+            assertEquals(walls + roofs, missing);
+            assertEquals(484 + missing, union.size());
+            assertNull(CampusFloorBill.design(feed, false, CampusStorey.code(CampusCrossing.FIRST, count)));
+        }
+    }
+
+    @Test
+    public void pairedSlicePicksTheOtherHallWithoutShowingItsNeighboursOrSkippingDoorClearance() {
+        CampusFeed feed = pair(9, 30);
+        CampusFloorBill walls = storey(feed, 1, p -> 0);
+        CampusRoomMap map = new CampusRoomMap(walls, -1);
+        assertTrue(map.show(82));
+        int marked = 0;
+        for (int i = 0; i < walls.points.size(); i++) {
+            Pos p = walls.points.get(i);
+            if (p.y != 82 || walls.targets.get(i) == Cell.AIR) continue;
+            assertEquals(i, map.pick(map.left + 4 * (p.x - map.west) + 2, map.top + 4 * (p.z - map.north) + 2));
+            if (walls.pair.zone(walls.plan, p) != CampusCrossing.EAST) continue;
+            int sector = walls.plan.sector(p.x, p.z);
+            map.select(sector, CampusCrossing.EAST);
+            CampusCourse course = new CampusCourse(walls, sector, CampusCrossing.EAST);
+            assertTrue(course.startAt(82));
+            assertTrue(course.refresh(walls::expected, j -> true, false));
+            assertEquals(map.needed, course.visible.cardinality());
+            assertEquals(i, course.at(p.x, p.y, p.z));
+            assertTrue(course.visible.cardinality() <= 128);
+            marked++;
+        }
+        assertEquals(46, marked);
+        assertFalse(map.show(80));
+        assertEquals(-1, map.pick(map.left - 1, map.top));
+        assertEquals(
+            CampusFloorBill.Status.CLASH,
+            storey(feed, 1, p -> p.equals(pos(71, 82, 132)) ? Cell.BRICK.ordinal() : 0).status);
+    }
+
+    @Test
+    public void unshownRoofRefusesPrivateOrMovingCreditEvenAtIdenticalTotals() {
+        CampusFeed feed = pair(9, 30);
+        CampusFloorBill roof = storey(feed, 2, p -> 0);
+        int a = roof.targets.indexOf(Cell.GLASS), b = roof.targets.lastIndexOf(Cell.GLASS);
+        assertTrue(a >= 0 && b > a);
+        Pos first = roof.points.get(a), last = roof.points.get(b);
+        CampusFloorBill before = storey(feed, 1, p -> p.equals(first) ? Cell.GLASS.ordinal() : 0);
+        CampusFloorBill same = storey(feed, 1, p -> p.equals(first) ? Cell.GLASS.ordinal() : 0);
+        CampusFloorBill moved = storey(feed, 1, p -> p.equals(last) ? Cell.GLASS.ordinal() : 0);
+        assertTrue(before.same(same));
+        assertEquals(before.storey.total(true), moved.storey.total(true));
+        assertFalse(before.same(moved));
+        int[] visit = { 0 };
+        CampusFloorBill unstable = storey(feed, 1, p -> p.equals(first) && ++visit[0] == 2 ? Cell.GLASS.ordinal() : 0);
+        assertEquals(CampusFloorBill.Status.UNKNOWN, unstable.status);
+        for (Cell cell : new Cell[] { Cell.PRIVATE, Cell.UNKNOWN, Cell.ACTIVE, Cell.UNSUPPORTED }) {
+            CampusFloorBill denied = storey(feed, 1, p -> p.equals(first) ? cell.ordinal() : 0);
+            assertEquals(CampusFloorBill.Status.UNKNOWN, denied.status);
+            assertNull(denied.conflict);
+            PacketBuffer out = new PacketBuffer(Unpooled.buffer());
+            denied.write(out);
+            assertEquals(2, out.readableBytes());
+            assertEquals(roof.part, CampusFloorBill.read(feed, false, before.part, out).part);
+            out.release();
         }
     }
 }

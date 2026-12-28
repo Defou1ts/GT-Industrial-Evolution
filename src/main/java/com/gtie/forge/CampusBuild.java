@@ -25,7 +25,8 @@ final class CampusBuild {
             && sector < CampusPlan.COUNT
             && zone >= CampusCrossing.ALL
             && zone <= CampusCrossing.EAST
-            && (zone == CampusCrossing.ALL || CampusCrossing.valid(part));
+            && (zone == CampusCrossing.ALL || CampusCrossing.valid(part)
+                || CampusStorey.valid(part) && (zone != CampusCrossing.LINK || CampusStorey.page(part) == 0));
     }
 
     // The projection has already matched the reviewed bill. Only save a filter with real work in that bill.

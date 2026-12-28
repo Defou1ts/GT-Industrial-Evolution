@@ -69,6 +69,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         int zone = -1, sector = -1;
         int room = -1, part;
         CampusFloorBill floor;
+        CampusStorey scan;
+        private CampusFeed.Bill firstRun;
         CampusFeed.Bill[] quotes;
         SiteReservations reservations;
 
@@ -124,6 +126,24 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.flags == flags;
         }
 
+        // The server derives the entire sequence. Clients only name a pair and the page to open.
+        boolean review(CampusFeed feed, CampusFeed.Bill line, SiteReservations sites,
+            java.util.function.ToIntFunction<Pos> sample) {
+            if (!CampusStorey.valid(part)) {
+                floor = CampusFloorBill.design(feed, room == 1, part);
+                if (floor != null) floor.check(sites, sample);
+                return true;
+            }
+            if (scan == null) {
+                CampusCrossing pair = CampusCrossing.select(feed, CampusStorey.crossing(part));
+                if (pair == null || CampusStorey.page(part) >= CampusStorey.pages(pair)) return true;
+                scan = new CampusStorey(pair, part);
+                firstRun = line;
+            } else if (CampusProjection.confirm(firstRun, line, true) == null) return true;
+            floor = scan.advance(feed, room == 1, part, sites, sample);
+            return floor != null || scan.invalid();
+        }
+
         byte[] project(Request previous, CampusFeed.Bill[] fresh) {
             if (choice < 0 || !matches(previous)
                 || previous.quotes == null
@@ -163,7 +183,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         } else if (section) {
             if (!in.isReadable()) return null;
             part = in.readUnsignedByte();
-            if (part == CampusFloorBill.FRONT || !CampusFloorBill.validPart(part)) return null;
+            if (part == CampusFloorBill.FRONT || !CampusFloorBill.validPart(part)
+                || CampusStorey.valid(part) && id >= SHOW_SECTION_A) return null;
             id = FLOOR_A + (id - SECTION_A);
         }
         boolean floor = id == FLOOR_A || id == FLOOR_B;
@@ -265,8 +286,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             CampusFeed feed = r.feed(plan, display.page, sites);
             CampusFeed.Bill[] bills = feed == null ? null : feed.verifyAll(pos -> sample(player, pos, true));
             if (r.room >= 0 && bills != null && bills[r.room].state == CampusFeed.State.CLEAR) {
-                r.floor = CampusFloorBill.design(feed, r.room == 1, r.part);
-                if (r.floor != null) r.floor.check(sites, pos -> sample(player, pos));
+                if (!r.review(feed, bills[r.room], sites, pos -> sample(player, pos))) return;
             }
             if (r.choice >= 0 && bills != null) r.trace = CampusTrace.of(feed, r.choice == 1);
             finish(r, CampusPassage.RESCAN, bills);

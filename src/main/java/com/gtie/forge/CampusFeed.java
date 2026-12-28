@@ -129,7 +129,7 @@ final class CampusFeed {
             bills = new Bill[] { RESCAN, RESCAN };
             return;
         }
-        result.resume = resume;
+        if (result.status == CampusFloorBill.Status.CLEAR) result.resume = resume;
         receiveShaft(in, resume != null);
         if (sheet() != null && second == focusEast) floorBill = result;
     }

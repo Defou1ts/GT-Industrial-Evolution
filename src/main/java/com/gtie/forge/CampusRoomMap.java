@@ -22,12 +22,17 @@ final class CampusRoomMap {
     private final CampusFloorBill bill;
     private final List<List<Integer>> rows = new ArrayList<>();
     private final Map<Cell, Integer> materials = new EnumMap<>(Cell.class);
-    private int sector;
+    private int sector, zone;
     final int west, north, left, top;
     int y, next, done, needed, mark;
 
     CampusRoomMap(CampusFloorBill bill, int sector) {
+        this(bill, sector, CampusCrossing.ALL);
+    }
+
+    CampusRoomMap(CampusFloorBill bill, int sector, int zone) {
         this.bill = bill;
+        this.zone = zone;
         int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
         for (int i = bill.low; i <= bill.high; i++) rows.add(new ArrayList<>());
         for (int i = 0; i < bill.points.size(); i++) {
@@ -42,8 +47,8 @@ final class CampusRoomMap {
         }
         west = minX;
         north = minZ;
-        left = 51 - (maxX - minX + 1) * SCALE / 2;
-        top = 71 - (maxZ - minZ + 1) * SCALE / 2;
+        left = (bill.pair == null ? 51 : 98) - (maxX - minX + 1) * SCALE / 2;
+        top = (bill.pair == null ? 71 : 60) - (maxZ - minZ + 1) * SCALE / 2;
         this.sector = sector;
         y = bill.low;
         select(sector);
@@ -52,7 +57,8 @@ final class CampusRoomMap {
 
     private boolean matches(int index) {
         Pos p = bill.points.get(index);
-        return sector < 0 || bill.plan.sector(p.x, p.z) == sector;
+        return (zone == CampusCrossing.ALL || zone == bill.pair.zone(bill.plan, p))
+            && (sector < 0 || bill.plan.sector(p.x, p.z) == sector);
     }
 
     private List<Integer> row() {
@@ -60,6 +66,11 @@ final class CampusRoomMap {
     }
 
     void select(int sector) {
+        select(sector, zone);
+    }
+
+    void select(int sector, int zone) {
+        this.zone = zone;
         this.sector = sector;
         show(y);
     }
@@ -89,7 +100,8 @@ final class CampusRoomMap {
     }
 
     int pick(double x, double z) {
-        if (!(x >= left && z >= top && x < 101 && z < 120)) return -1;
+        if (!(x >= left && z >= top && x < (bill.pair == null ? 101 : 195) && z < (bill.pair == null ? 120 : 102)))
+            return -1;
         int dx = ((int) x - left) / SCALE, dz = ((int) z - top) / SCALE;
         for (int i : row()) {
             Pos p = bill.points.get(i);
@@ -107,7 +119,7 @@ final class CampusRoomMap {
     }
 
     void draw(String scope) {
-        GuiDraw.drawRect(1, 21, 100, 100, Scada.CANVAS);
+        GuiDraw.drawRect(1, 20, bill.pair == null ? 100 : 194, bill.pair == null ? 101 : 81, Scada.CANVAS);
         for (int i : row()) {
             Pos p = bill.points.get(i);
             int x = left + (p.x - west) * SCALE, z = top + (p.z - north) * SCALE;
@@ -115,19 +127,26 @@ final class CampusRoomMap {
             int dx = (p.x & 15) == 0 ? 1 : 0, dz = (p.z & 15) == 0 ? 1 : 0;
             GuiDraw.drawRect(x + dx, z + dz, SCALE - dx, SCALE - dz, i == mark ? Scada.WARN : fill);
         }
-        Scada.text("Y " + y, 105, 22, Scada.INCOMING);
-        Scada.text(Scada.fit(scope, 89), 105, 34, Scada.TEXT);
-        Scada.text(I18n.format("gtie.model.mvMissing"), 105, 50, Scada.MUTED);
-        Scada.alignRight(Integer.toString(needed), 194, 50, Scada.ACTION);
-        int line = 63;
-        for (Map.Entry<Cell, Integer> e : materials.entrySet()) {
-            String quantity = Integer.toString(e.getValue());
-            Scada.text(Scada.fit(material(e.getKey()), 86 - Scada.width(quantity)), 105, line, color(e.getKey()));
-            Scada.alignRight(quantity, 194, line, Scada.TEXT);
-            line += 12;
+        if (bill.pair == null) {
+            Scada.text("Y " + y, 105, 22, Scada.INCOMING);
+            Scada.text(Scada.fit(scope, 89), 105, 34, Scada.TEXT);
+            Scada.text(I18n.format("gtie.model.mvMissing"), 105, 50, Scada.MUTED);
+            Scada.alignRight(Integer.toString(needed), 194, 50, Scada.ACTION);
+            int line = 63;
+            for (Map.Entry<Cell, Integer> e : materials.entrySet()) {
+                String quantity = Integer.toString(e.getValue());
+                Scada.text(Scada.fit(material(e.getKey()), 86 - Scada.width(quantity)), 105, line, color(e.getKey()));
+                Scada.alignRight(quantity, 194, line, Scada.TEXT);
+                line += 12;
+            }
+            Scada.text(I18n.format("gtie.model.mvInstalled"), 105, 110, Scada.MUTED);
+            Scada.alignRight(Integer.toString(done), 194, 110, Scada.TEXT);
+        } else {
+            String side = zone == CampusCrossing.ALL ? scope : ServiceView.zoneName(bill.pair, zone) + "  " + scope;
+            Scada.text("Y " + y + "   " + Scada.fit(side, 145), 2, 103, Scada.INCOMING);
+            Scada.text(I18n.format("gtie.model.mvInstalled") + "  " + done, 2, 114, Scada.MUTED);
+            Scada.alignRight(I18n.format("gtie.model.mvMissing") + "  " + needed, 194, 114, Scada.ACTION);
         }
-        Scada.text(I18n.format("gtie.model.mvInstalled"), 105, 110, Scada.MUTED);
-        Scada.alignRight(Integer.toString(done), 194, 110, Scada.TEXT);
         if (mark < 0) Scada.text(I18n.format("gtie.model.pickLayer"), 2, 126, Scada.TEXT);
         else {
             Pos p = bill.points.get(mark);
@@ -135,6 +154,7 @@ final class CampusRoomMap {
             Scada.text(coords, 2, 126, Scada.WARN);
             String name = bill.expected(mark) == Cell.EARTH ? I18n.format("gtie.model.keepDeck")
                 : material(bill.targets.get(mark));
+            if (bill.pair != null && !bill.done(mark)) name += " × " + materials.get(bill.targets.get(mark));
             Scada.alignRight(
                 (bill.done(mark) ? "= " : "+ ") + Scada.fit(name, 176 - Scada.width(coords)),
                 194,
