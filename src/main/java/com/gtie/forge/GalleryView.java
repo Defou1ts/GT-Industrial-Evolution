@@ -72,7 +72,7 @@ final class GalleryView {
     }
 
     String title() {
-        return label(journey.showingSpan() ? "span" : journey.open() ? "journey" : service.open() ? "service" : "walk");
+        return label(journey.open() ? journey.titleKey() : service.open() ? "service" : "walk");
     }
 
     void open(CampusLayout layout, int level, Entry stair) {

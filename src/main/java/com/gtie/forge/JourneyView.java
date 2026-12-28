@@ -34,8 +34,8 @@ final class JourneyView {
         return journey != null;
     }
 
-    boolean showingSpan() {
-        return span.open();
+    String titleKey() {
+        return span.walls() ? "wallShort" : span.open() ? "span" : "journey";
     }
 
     private boolean controls() {

@@ -122,7 +122,7 @@ final class SpanView {
         return paving() && CampusRim.hall(span.branch);
     }
 
-    private boolean walls() {
+    boolean walls() {
         return span != null && span.rim != null;
     }
 
@@ -152,6 +152,16 @@ final class SpanView {
         if (!quote(next)) return false;
         scope = retainSector(sector);
         return true;
+    }
+
+    // A low room has just two courses. Give each its own tab instead of
+    // pointing both directions at the same destination.
+    private boolean twoRows() {
+        return walls() && span.rim.layers == 2;
+    }
+
+    private boolean canTurn(int row) {
+        return clear() && !totals && (!twoRows() || span.rim.layer != row);
     }
 
     private boolean turn(int delta) {
@@ -475,8 +485,9 @@ final class SpanView {
             6,
             154,
             96,
-            () -> walls() ? "< " + course(span.rim, span.rim.step(-1)) : label(paving() ? "pathFirst" : "roadFirst"),
-            () -> clear() && !totals,
+            () -> twoRows() ? course(span.rim, 1)
+                : walls() ? "< " + course(span.rim, span.rim.step(-1)) : label(paving() ? "pathFirst" : "roadFirst"),
+            () -> canTurn(1),
             () -> walls() ? turn(-1) : change(paving() ? Branch.ROUTE : Branch.STREET),
             () -> controls() && joined());
         host.viewButton(
@@ -496,11 +507,12 @@ final class SpanView {
             104,
             154,
             98,
-            () -> (walls() ? course(span.rim, span.rim.step(1))
-                : paving() ? pavingName(span.branch, first(), second(), span.pair.thirdNumber())
-                    : branchName(span.branch, first(), second(), span.pair.thirdNumber(), joined()))
-                + " >",
-            () -> clear() && !totals,
+            () -> twoRows() ? course(span.rim, 2)
+                : (walls() ? course(span.rim, span.rim.step(1))
+                    : paving() ? pavingName(span.branch, first(), second(), span.pair.thirdNumber())
+                        : branchName(span.branch, first(), second(), span.pair.thirdNumber(), joined()))
+                    + " >",
+            () -> canTurn(2),
             () -> walls() ? turn(1) : cycleBranch(),
             () -> controls() && span.pair != null);
         host.viewButton(
@@ -932,7 +944,8 @@ final class SpanView {
                         : bill.state == State.BLOCKED
                             ? walls() && bill.stop >= span.rim.start ? "rimBlocked"
                                 : bill.height == 0 ? "floorGap" : "airBlocked"
-                            : missing == 0 ? "spanDone" : paving() && scope < 0 ? "chooseFloorSector" : "pickDeck";
+                            : missing == 0 ? "spanDone"
+                                : paving() && scope < 0 ? "chooseFloorSector" : walls() ? "pickLayer" : "pickDeck";
         int i = focus();
         if (preview != null) {
             scene.crossing(span, i);
@@ -961,6 +974,10 @@ final class SpanView {
             Scada.text(Scada.fit(refusal, 188), 4, 124, Scada.WARN);
             return;
         }
+        if (walls()) {
+            Scada.text(Scada.fit(label("rimCheck"), 188), 4, 124, Scada.WARN);
+            return;
+        }
         if (span.pair != null && clear && joint.message() == null && !mixed) {
             if (later != null) {
                 int number = later == Branch.FIRST ? first()
@@ -974,16 +991,15 @@ final class SpanView {
                 return;
             }
             if (paving()) {
-                String text = walls() ? label("rimCheck")
-                    : hall() ? label("floorHint")
-                        : label("sills") + " "
-                            + sillsKept
-                            + "/"
-                            + common
-                            + "   "
-                            + label(extraBranch == Branch.PATH_ONLY ? "walkShort" : "floorShort")
-                            + " +"
-                            + extra;
+                String text = hall() ? label("floorHint")
+                    : label("sills") + " "
+                        + sillsKept
+                        + "/"
+                        + common
+                        + "   "
+                        + label(extraBranch == Branch.PATH_ONLY ? "walkShort" : "floorShort")
+                        + " +"
+                        + extra;
                 Scada.text(Scada.fit(text, 188), 4, 124, Scada.INCOMING);
                 return;
             }
