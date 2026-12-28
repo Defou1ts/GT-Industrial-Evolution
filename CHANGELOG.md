@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Stair and gallery joint](docs/demo-ru.md#стык-лестницы-и-галереи) locates missing supports, mismatched ring tiles and reversed stairs on either route. Turn the eye-level preview around a selected block. Price the flight with the first sector or the whole upper deck, credit the four shared tiles once and follow a rechecked 1:1 marker.
 - [Upper gallery deck](docs/demo-ru.md#настил-верхней-галереи) counts existing flooring once on the route to the foundry or greenhouse. Match new tiles to the stair finish and spot existing mismatches. Select a sector or the whole walk for a rechecked 1:1 guide. Ctrl+H isolates gaps beside the laid edge, including across chunk boundaries.
 - [Street to upper doors](docs/demo-ru.md#от-улицы-до-двери) compares both stair routes to the foundry or greenhouse. Follow the detour at eye level and check headroom or flooring in either direction. Jump to the first obstruction, missing pad or incorrect stair. Update client and server together.
 - [Street to gallery](docs/demo-ru.md#с-улицы-на-галерею) follows the stairs from a pinned workshop to the next named floor. Compare the D6 and F6 landings in profile or at eye height. Check clearance in either direction and jump to the first obstruction.
