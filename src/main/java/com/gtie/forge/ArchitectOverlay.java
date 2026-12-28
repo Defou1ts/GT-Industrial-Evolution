@@ -139,9 +139,9 @@ public final class ArchitectOverlay {
         showLocal(display, channel, player -> new SpanGhost(player, guide), current);
     }
 
-    static void showJoint(SurveyUI.Display display, CampusPassageSync channel, CampusJoint.Guide guide, int start,
-        BooleanSupplier current) {
-        showLocal(display, channel, player -> new JointGhost(player, guide, start), current);
+    static void showJoint(SurveyUI.Display display, CampusPassageSync channel, CampusJoint.Guide guide,
+        JointBatch batch, int start, BooleanSupplier current) {
+        showLocal(display, channel, player -> new JointGhost(player, guide, batch, start), current);
     }
 
     private static void showLocal(SurveyUI.Display display, CampusPassageSync channel,
@@ -215,11 +215,16 @@ public final class ArchitectOverlay {
     private static final class JointGhost extends LocalGhost {
 
         final CampusJoint.Guide guide;
+        final BitSet targets;
+        final String scope;
         int cursor;
 
-        JointGhost(EntityPlayer player, CampusJoint.Guide guide, int start) {
+        JointGhost(EntityPlayer player, CampusJoint.Guide guide, JointBatch batch, int start) {
             super(player, guide.joint.checks.get(start).pos);
             this.guide = guide;
+            targets = (BitSet) guide.remaining.clone();
+            if (batch != null) targets.and(batch.gaps);
+            scope = batch == null ? "" : batch.name() + "   ";
             cursor = start;
         }
 
@@ -229,12 +234,15 @@ public final class ArchitectOverlay {
             boolean key = Keyboard.isKeyDown(Keyboard.KEY_H);
             boolean cycle = key && !held && mc.currentScreen == null;
             held = key;
-            if (ticks++ % 5 == 0 && !stopped) stopped = !guide.refresh(this::surface);
+            if (ticks++ % 5 == 0 && !stopped) {
+                stopped = !guide.refresh(this::surface);
+                targets.and(guide.remaining);
+            }
             next = -1;
-            if (stopped || guide.remaining.isEmpty()) return true;
-            if (cycle || !guide.remaining.get(cursor)) {
-                cursor = guide.remaining.nextSetBit(cursor + 1);
-                if (cursor < 0) cursor = guide.remaining.nextSetBit(0);
+            if (stopped || targets.isEmpty()) return true;
+            if (cycle || !targets.get(cursor)) {
+                cursor = targets.nextSetBit(cursor + 1);
+                if (cursor < 0) cursor = targets.nextSetBit(0);
             }
             if (near(guide.joint.checks.get(cursor).pos)) next = cursor;
             return true;
@@ -243,9 +251,9 @@ public final class ArchitectOverlay {
         @Override
         void legend(RenderGameOverlayEvent.Post event) {
             int center = event.resolution.getScaledWidth() / 2, y = 55;
-            if (stopped || guide.remaining.isEmpty()) {
+            if (stopped || targets.isEmpty()) {
                 routeLine(
-                    I18n.format(stopped ? "gtie.model.roomRetry" : "gtie.model.rowDone"),
+                    scope + I18n.format(stopped ? "gtie.model.roomRetry" : "gtie.model.rowDone"),
                     center,
                     y - 14,
                     stopped ? BLOCKED : DONE);
@@ -253,7 +261,7 @@ public final class ArchitectOverlay {
                 CampusFlight.Point p = guide.joint.checks.get(cursor);
                 String status = guide.diagnostic ? JointView.problem(p) : JointView.label("place");
                 routeLine(
-                    status + "    " + guide.remaining.cardinality(),
+                    scope + status + "    " + targets.cardinality(),
                     center,
                     y - 42,
                     guide.diagnostic ? BLOCKED : Scada.TEXT);
@@ -263,8 +271,7 @@ public final class ArchitectOverlay {
                 routeLine(sector + "   " + point(p.pos), center, y - 14, next < 0 ? LOW : Scada.TEXT);
             }
             routeLine(
-                (next < 0 && !stopped && !guide.remaining.isEmpty() ? JointView.label("near") + "   " : "")
-                    + "H >   Shift+H",
+                (next < 0 && !stopped && !targets.isEmpty() ? JointView.label("near") + "   " : "") + "H >   Shift+H",
                 center,
                 y,
                 LOW);

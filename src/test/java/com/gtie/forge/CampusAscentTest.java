@@ -8,6 +8,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -785,6 +786,55 @@ public final class CampusAscentTest {
         assertEquals(0, total);
         base.remove(new Pos(0, -23, 83, 3));
         assertFalse(guide.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+    }
+
+    @Test
+    public void groupsPartitionTheReviewedWalkWithoutRemovingAnyGuards() {
+        CampusJoint joint = CampusJoint.design(crossing(), true);
+        Map<Pos, Cell> base = jointBase(joint);
+        joint.report = joint.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        int first = joint.report.gaps.nextSetBit(0);
+        CampusPlan plan = joint.span.journey.street.layout.plan;
+        for (boolean layer : new boolean[] { false, true }) {
+            JointBatch batch = JointBatch.select(joint, first, layer, null);
+            int initial = batch.key;
+            Set<Integer> keys = new HashSet<>();
+            BitSet union = new BitSet();
+            int[] counts = new int[Cell.values().length];
+            do {
+                assertTrue(keys.add(batch.key));
+                assertFalse(batch.gaps.isEmpty());
+                assertFalse(union.intersects(batch.gaps));
+                union.or(batch.gaps);
+                for (Cell c : Cell.values()) counts[c.ordinal()] += batch.need(c);
+                int installed = 0;
+                for (int i = 0; i < joint.checks.size(); i++) {
+                    CampusFlight.Point point = joint.checks.get(i);
+                    Pos p = point.pos;
+                    boolean matches = (layer ? p.y : plan.sector(p.x, p.z)) == batch.key;
+                    assertEquals(matches && joint.report.gaps.get(i), batch.gaps.get(i));
+                    if (matches && joint.priced(point) && !joint.report.gaps.get(i)) installed++;
+                }
+                assertEquals(installed, batch.installed);
+                int at = batch.gaps.nextSetBit(0);
+                assertTrue(JointBatch.select(joint, at, !layer, batch).gaps.get(at));
+                batch = JointBatch.select(joint, at, layer, batch);
+            } while (batch.key != initial);
+            assertTrue(keys.size() > 1);
+            assertEquals(joint.report.gaps, union);
+            for (Cell c : Cell.values()) assertEquals(joint.report.need(c), counts[c.ordinal()]);
+        }
+        CampusJoint.Guide guide = new CampusJoint.Guide(joint);
+        Pos support = new Pos(0, -23, 83, 3);
+        base.remove(support);
+        assertFalse(guide.refresh(p -> base.getOrDefault(p, Cell.AIR)));
+        joint.report = joint.inspect(
+            p -> base.getOrDefault(p, Cell.AIR)
+                .ordinal());
+        assertFalse(joint.report.faults.isEmpty());
+        assertNull(JointBatch.select(joint, first, true, null));
     }
 
     @Test

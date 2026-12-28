@@ -39,6 +39,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private static final int WHOLE = 8;
     private volatile CampusJoint checkingJoint;
     private CampusJoint checkedJoint;
+    @SideOnly(Side.CLIENT)
+    private JointBatch jointBatch;
     private volatile CampusSpan measuring;
     private CampusSpan measured;
     private int measuredId, startPad;
@@ -702,6 +704,16 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         return index >= 0 && requestJoint(joint, index, null, true);
     }
 
+    @SideOnly(Side.CLIENT)
+    boolean projectJoint(CampusJoint joint, int start, JointBatch batch, BooleanSupplier view) {
+        if (view == null || start < 0 || batch != null && !batch.gaps.get(start)) return false;
+        if (busy()) return false;
+        jointBatch = batch;
+        if (requestJoint(joint, start, view)) return true;
+        jointBatch = null;
+        return false;
+    }
+
     boolean requestJoint(CampusJoint joint, int start, BooleanSupplier view) {
         return requestJoint(joint, start, view, false);
     }
@@ -862,12 +874,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                     display,
                     this,
                     new CampusJoint.Guide(joint),
+                    jointBatch,
                     startPad,
                     () -> expected == serial && visible.getAsBoolean()
                         && campus.ready()
                         && campus.plan() == joint.span.journey.street.layout.plan);
             } else joint.report = null;
             currentView = null;
+            jointBatch = null;
             checkingJoint = null;
             return;
         }

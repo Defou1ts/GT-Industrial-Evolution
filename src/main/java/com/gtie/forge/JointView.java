@@ -25,6 +25,7 @@ final class JointView {
     private CampusModelView host;
     private CampusJoint joint;
     private CampusJointPin resumed;
+    private JointBatch batch;
     private int cursor = -1;
     private String refused;
     private boolean eye;
@@ -62,6 +63,7 @@ final class JointView {
         renderer = null;
         joint = null;
         resumed = null;
+        batch = null;
         refused = null;
     }
 
@@ -85,6 +87,7 @@ final class JointView {
         CampusPassageSync sync = host.passage();
         if (!(pin == null ? sync.requestJoint(next, -1, null) : sync.resumeJoint(next, pin))) return false;
         resumed = pin;
+        batch = null;
         if (joint == null) heading = next.span.side == 0 ? CampusWalk.EAST : CampusWalk.WEST;
         scene = null;
         renderer = null;
@@ -102,9 +105,31 @@ final class JointView {
         return refused == null ? null : label(refused);
     }
 
+    private BitSet actions() {
+        return batch == null ? joint.report.actions() : batch.gaps;
+    }
+
+    private boolean canGroup() {
+        return open() && joint.report != null && joint.report.faults.isEmpty() && !joint.report.gaps.isEmpty();
+    }
+
+    private boolean group(boolean layer) {
+        int at = focus();
+        JointBatch next = JointBatch.select(joint, at, layer, batch);
+        if (next == null) return false;
+        batch = next;
+        cursor = batch.gaps.get(at) ? at : batch.gaps.nextSetBit(0);
+        refused = null;
+        return true;
+    }
+
+    private int need(Cell type) {
+        return batch == null ? joint.report.need(type) : batch.need(type);
+    }
+
     private int find(int direction, Issue type) {
         if (!idle() || joint.report == null) return -1;
-        BitSet actions = joint.report.actions();
+        BitSet actions = actions();
         int start = focus();
         if (start < 0) return -1;
         int i = start;
@@ -125,8 +150,7 @@ final class JointView {
         if (!idle() || joint.report == null) return -1;
         if (cursor >= 0) return cursor;
         if (resumed != null) return resumed.next(joint);
-        return joint.report.actions()
-            .nextSetBit(0);
+        return actions().nextSetBit(0);
     }
 
     private boolean move(int direction, Issue type) {
@@ -164,9 +188,14 @@ final class JointView {
     private boolean project() {
         CampusJoint selected = joint;
         int start = focus();
+        JointBatch selection = batch;
         return refused == null && start >= 0
             && host.passage()
-                .requestJoint(selected, start, () -> joint == selected && host.open() && focus() == start);
+                .projectJoint(
+                    selected,
+                    start,
+                    selection,
+                    () -> joint == selected && batch == selection && host.open() && focus() == start);
     }
 
     void attach(CampusModelView host, ModularPanel panel, BooleanSupplier back) {
@@ -232,10 +261,22 @@ final class JointView {
             174,
             64,
             () -> label(d < 0 ? "prev" : "next"),
-            () -> find(d, null) >= 0 && joint.report.actions()
-                .cardinality() > 1,
+            () -> find(d, null) >= 0 && actions().cardinality() > 1,
             () -> move(d, null),
             this::open);
+        host.viewButton(panel, 6, 193, 34, () -> label("all"), () -> idle() && batch != null, () -> {
+            batch = null;
+            return true;
+        }, this::canGroup);
+        for (boolean layer : new boolean[] { true, false }) host.viewButton(
+            panel,
+            layer ? 42 : 93,
+            193,
+            layer ? 49 : 43,
+            () -> (batch != null && batch.layer == layer ? batch.name() : label(layer ? "layer" : "sector")) + " >",
+            this::idle,
+            () -> group(layer),
+            this::canGroup);
         for (int n = 0; n < FILTERS.length; n++) {
             Issue type = FILTERS[n];
             host.viewButton(
@@ -248,7 +289,7 @@ final class JointView {
                         .toLowerCase(java.util.Locale.ROOT)),
                 () -> find(1, type) >= 0,
                 () -> move(1, type),
-                this::open);
+                () -> open() && (type == Issue.STEP || !canGroup()));
         }
     }
 
@@ -269,7 +310,7 @@ final class JointView {
         }
         if (i < 0 || x < 4 || x >= 106 || y < 16 || y >= 94) return false;
         int u = left(i) + ((int) x - 4) / 6, v = north(i) + ((int) y - 16) / 6;
-        BitSet set = joint.report.actions();
+        BitSet set = actions();
         for (int k = set.nextSetBit(0); k >= 0; k = set.nextSetBit(k + 1)) {
             Pos p = joint.checks.get(k).pos;
             if (p.x == u && p.z == v && p.y == joint.checks.get(i).pos.y) {
@@ -296,12 +337,10 @@ final class JointView {
         Pos at = joint.checks.get(i).pos;
         String sector = CampusPlan.label(joint.span.journey.street.layout.plan.sector(at.x, at.z));
         String count = sector + "   "
-            + (report.actions()
-                .get(0, i)
+            + (actions().get(0, i)
                 .cardinality() + 1)
             + "/"
-            + report.actions()
-                .cardinality();
+            + actions().cardinality();
         GuiDraw.drawRect(0, 85, Scada.width(count) + 8, 12, Scada.CANVAS);
         Scada.text(count, 4, 87, report.faults.isEmpty() ? Scada.ACTION : Scada.BLOCKED);
     }
@@ -314,6 +353,7 @@ final class JointView {
             Point check = joint.checks.get(k);
             Pos p = check.pos;
             if (p.y != at.y || p.x < west || p.z < north || p.x >= west + 17 || p.z >= north + 13) continue;
+            if (batch != null && report.gaps.get(k) && !batch.gaps.get(k)) continue;
             if (check.target == Cell.AIR && !report.faults.get(k)) continue;
             int x = 4 + 6 * (p.x - west), z = 16 + 6 * (p.z - north);
             int tint = report.faults.get(k) ? Scada.BLOCKED : report.gaps.get(k) ? Scada.ACTION : Scada.GOOD;
@@ -328,11 +368,8 @@ final class JointView {
         boolean trouble = !report.faults.isEmpty();
         Scada.text(label(trouble ? "faults" : "gaps"), 112, 55, trouble ? Scada.BLOCKED : Scada.ACTION);
         Scada.text(
-            (report.actions()
-                .get(0, i)
-                .cardinality() + 1) + " / "
-                + report.actions()
-                    .cardinality(),
+            (actions().get(0, i)
+                .cardinality() + 1) + " / " + actions().cardinality(),
             112,
             71,
             Scada.TEXT);
@@ -361,7 +398,10 @@ final class JointView {
             4,
             Scada.TEXT);
         Scada.text(
-            Scada.fit(model(span.journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry"), 90),
+            Scada.fit(
+                batch != null && joint.report != null ? label("batch") + " " + batch.name()
+                    : model(span.journey.destination == CampusJourney.GREENHOUSE ? "greenhouse" : "foundry"),
+                90),
             204,
             4,
             Scada.TEXT);
@@ -372,12 +412,12 @@ final class JointView {
         }
         boolean faults = !r.faults.isEmpty();
         if (!faults) {
-            amount(model("spanKept"), r.installed, 14);
-            amount(I18n.format("gtie.plan." + span.finish.key), r.need(span.finish.cell), 24);
-            amount(label("steps"), r.need(Cell.STEPS_NORTH) + r.need(Cell.STEPS_SOUTH), 34);
-            amount(I18n.format("gtie.plan.glass"), r.need(Cell.GLASS), 44);
-            amount(I18n.format("gtie.plan.cyan"), r.need(Cell.CYAN), 54);
-            amount(I18n.format("gtie.plan.glow"), r.need(Cell.GLOW), 64);
+            amount(model("spanKept"), batch == null ? r.installed : batch.installed, 14);
+            amount(I18n.format("gtie.plan." + span.finish.key), need(span.finish.cell), 24);
+            amount(label("steps"), need(Cell.STEPS_NORTH) + need(Cell.STEPS_SOUTH), 34);
+            amount(I18n.format("gtie.plan.glass"), need(Cell.GLASS), 44);
+            amount(I18n.format("gtie.plan.cyan"), need(Cell.CYAN), 54);
+            amount(I18n.format("gtie.plan.glow"), need(Cell.GLOW), 64);
         } else {
             Scada.text(model("runBill") + "  —", 204, 19, Scada.WARN);
             for (int n = 0; n < FILTERS.length; n++) {
@@ -403,8 +443,9 @@ final class JointView {
         Scada.text(
             Scada.fit(
                 refused != null ? message()
-                    : resumed != null && cursor < 0 && i >= 0 && i != resumed.index(joint) ? label("advanced")
-                        : label("scope"),
+                    : batch != null ? label("subset")
+                        : resumed != null && cursor < 0 && i >= 0 && i != resumed.index(joint) ? label("advanced")
+                            : label("scope"),
                 188),
             4,
             142,
