@@ -202,8 +202,8 @@ public final class ArchitectOverlay {
         }
 
         // Recheck the complete footprint, including the opening. Draw just one horizontal course.
-        private void refreshFloor(boolean cycle) {
-            stopped = !course.refresh(this::surface, i -> near(floor.points.get(i)), cycle);
+        private void refreshFloor(boolean cycle, boolean turn) {
+            stopped = !course.refresh(this::surface, i -> near(floor.points.get(i)), cycle, turn);
             next = course.next;
         }
 
@@ -231,7 +231,12 @@ public final class ArchitectOverlay {
                 || ticks >= 1200
                 || mc.currentScreen == null && player.isSneaking() && Keyboard.isKeyDown(Keyboard.KEY_H)) return false;
             boolean h = Keyboard.isKeyDown(Keyboard.KEY_H);
-            boolean cycle = !stopped && !held && h && mc.currentScreen == null && GuiScreen.isCtrlKeyDown();
+            boolean pressed = !stopped && !held && h && mc.currentScreen == null;
+            boolean cycle = pressed && GuiScreen.isCtrlKeyDown();
+            boolean alt = Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
+            boolean turn = pressed && !cycle && alt && course != null && course.pages > 1;
+            boolean isolate = pressed && !cycle && !alt && course != null;
+            if (isolate) course.isolate(next);
             held = h;
             if (cycle && floor == null) {
                 if (joint >= 0) joint = plan.nextJoint(joint);
@@ -241,7 +246,7 @@ public final class ArchitectOverlay {
                 }
             }
             // Filtering never narrows the safety check or extends the projection lifetime.
-            if ((ticks++ % 5 == 0 || cycle) && !stopped) {
+            if ((ticks++ % 5 == 0 || cycle || turn || isolate) && !stopped) {
                 stopped = receiver == null || receiver != host(plan.input) || sourceChanged();
                 for (int i = 0; !stopped && i < plan.path.size(); i++)
                     stopped = !stable(plan.path.get(i), plan.mask(i));
@@ -250,7 +255,7 @@ public final class ArchitectOverlay {
                     break;
                 }
                 if (floor == null) next = plan.next(start, phase, this::near);
-                else if (!stopped) refreshFloor(cycle);
+                else if (!stopped) refreshFloor(cycle, turn);
             }
             if (course != null && !stopped) {
                 aimed = mc.currentScreen == null ? aim(mc.objectMouseOver) : -1;
@@ -290,9 +295,13 @@ public final class ArchitectOverlay {
                     y - 28,
                     Scada.TEXT);
                 routeLine((aimed >= 0 ? "[+] " : "") + item + "   " + point(p), center, y - 14, next < 0 ? LOW : ADD);
-                routeLine(I18n.format("gtie.model.noFooting"), center, y, LOW);
+                String page = course.pages > 1 ? "   Alt+H  " + (course.page + 1) + "/" + course.pages : "";
+                routeLine(I18n.format("gtie.model.noFooting") + page, center, y, LOW);
                 routeLine(
-                    "Ctrl+H   " + I18n.format("gtie.model.course") + "    Shift+H",
+                    "H  " + I18n.format(course.focus == null ? "gtie.model.oneType" : "gtie.model.allTypes")
+                        + "   Ctrl+H  "
+                        + I18n.format("gtie.model.course")
+                        + "   Shift+H",
                     center,
                     y + 14,
                     Scada.INCOMING);

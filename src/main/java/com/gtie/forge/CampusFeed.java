@@ -116,9 +116,9 @@ final class CampusFeed {
         return floorBill != null && floorBill.second == focusEast && sheet() != null ? floorBill : null;
     }
 
-    void receiveFloor(PacketBuffer in, boolean second) {
+    void receiveFloor(PacketBuffer in, boolean second, int part) {
         floorBill = null;
-        CampusFloorBill result = CampusFloorBill.read(this, second, in);
+        CampusFloorBill result = CampusFloorBill.read(this, second, part, in);
         if (result == null) {
             bills = new Bill[] { RESCAN, RESCAN };
             return;
@@ -235,17 +235,22 @@ final class CampusFeed {
         return new Bill[] { west.review(sample), east.review(sample) };
     }
 
+    // Reserve the maximum live reads for both bends, shared clearance and the endpoints.
+    int shaftSamples() {
+        Set<Pos> points = new HashSet<>();
+        for (Branch b : new Branch[] { west, east }) {
+            points.addAll(b.cells);
+            points.addAll(b.spare);
+        }
+        return points.size() + (supply == null ? 1 : 2);
+    }
+
     // Across the central 48 x 48 district the two X distances sum to at most 48.
     // Two Z distances <= 74, plus four end cells. Both bend orders and one port cost <= 253 reads.
     Bill[] verifyAll(ToIntFunction<Pos> sample) {
         if (shaft != null) {
             // Both bays share the same downstream run. Sample once, including the spare clearance.
-            Set<Pos> points = new HashSet<>();
-            for (Branch b : new Branch[] { west, east }) {
-                points.addAll(b.cells);
-                points.addAll(b.spare);
-            }
-            if (points.size() + (supply == null ? 1 : 2) > 256) return null;
+            if (shaftSamples() > 256) return null;
             Map<Pos, Integer> observed = new HashMap<>();
             return verify(p -> observed.computeIfAbsent(p, sample::applyAsInt));
         }

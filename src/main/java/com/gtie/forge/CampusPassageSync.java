@@ -26,6 +26,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private static final int GUIDE = 6;
     static final int FLOOR_A = 7, FLOOR_B = 8, BUILD_A = 9, BUILD_B = 10;
     private static final int FLOOR_REPLY = 11;
+    static final int SECTION_A = 12, SECTION_B = 13, SHOW_SECTION_A = 14, SHOW_SECTION_B = 15;
+    private static final int SECTION_REPLY = 16;
     private final SurveyUI.Display display;
     private final CampusSync campus;
     private final PlatformSync platform;
@@ -42,7 +44,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private volatile CampusFeed priced;
     private int projecting = -1, sector = -1;
     private boolean resuming;
-    private int room = -1;
+    private int room = -1, part;
     private CampusFloorBill building;
     private Phase startPhase;
     private BooleanSupplier currentView;
@@ -61,7 +63,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         Pos obstruction;
         final int choice, source;
         CampusTrace trace;
-        int room = -1;
+        int room = -1, part;
         CampusFloorBill floor;
         CampusFeed.Bill[] quotes;
         SiteReservations reservations;
@@ -114,6 +116,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 && previous.slot == slot
                 && previous.machine == machine
                 && previous.source == source
+                && previous.part == part
                 && previous.flags == flags;
         }
 
@@ -137,6 +140,15 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     static Request decode(int id, PacketBuffer in) {
+        // Existing front-only requests retain their original length. Extra requests name a stage, never a box.
+        boolean section = id >= SECTION_A && id <= SHOW_SECTION_B;
+        int part = CampusFloorBill.FRONT;
+        if (section) {
+            if (!in.isReadable()) return null;
+            part = in.readUnsignedByte();
+            if (part < CampusFloorBill.WHOLE || part > CampusFloorBill.LAST) return null;
+            id = FLOOR_A + (id - SECTION_A);
+        }
         boolean floor = id == FLOOR_A || id == FLOOR_B;
         boolean build = id == BUILD_A || id == BUILD_B;
         if (!floor && !build && id != CHECK && id != SHOW_A && id != SHOW_B
@@ -144,6 +156,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         Request r = new Request(in, floor || id == CHECK ? -1 : build ? id - BUILD_A : id - SHOW_A);
         if (floor || build) {
             if (r.flags < 16) return null;
+            r.part = part;
             r.room = floor ? id - FLOOR_A : r.choice;
         }
         // Two source planes of at most 32 x 32 cells. Low bit exchanges the two incoming bends.
@@ -233,7 +246,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             CampusFeed feed = r.feed(plan, display.page, sites);
             CampusFeed.Bill[] bills = feed == null ? null : feed.verifyAll(pos -> sample(player, pos, true));
             if (r.room >= 0 && bills != null && bills[r.room].state == CampusFeed.State.CLEAR) {
-                r.floor = CampusFloorBill.design(feed, r.room == 1);
+                r.floor = CampusFloorBill.design(feed, r.room == 1, r.part);
                 if (r.floor != null) r.floor.check(sites, pos -> sample(player, pos));
             }
             if (r.choice >= 0 && bills != null) r.trace = CampusTrace.of(feed, r.choice == 1);
@@ -306,7 +319,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         }
         if (request.cable()) {
             pending.set(null);
-            syncToClient(request.room < 0 ? CABLE : FLOOR_REPLY, out -> {
+            syncToClient(reply(request.room, request.part), out -> {
                 out.writeInt(request.serial);
                 if (bills == null) return;
                 if (request.room >= 0) {
@@ -333,6 +346,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                 out.writeInt(result.point.z);
             }
         });
+    }
+
+    private static int reply(int room, int part) {
+        return room < 0 ? CABLE : part == CampusFloorBill.FRONT ? FLOOR_REPLY : SECTION_REPLY;
     }
 
     boolean busy() {
@@ -363,13 +380,15 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         return true;
     }
 
-    boolean quoteFloor(CampusFeed feed) {
+    boolean quoteFloor(CampusFeed feed, int selectedPart) {
+        if (selectedPart < CampusFloorBill.FRONT || selectedPart > CampusFloorBill.LAST) return false;
         if (!isValid() || busy()
             || priced != feed
             || feed.sheet() == null
             || !feed.valid()
             || !campus.ready()
             || feed.service.layout.plan != campus.plan()) return false;
+        part = selectedPart;
         room = feed.focusEast ? 1 : 0;
         building = null;
         resuming = false;
@@ -397,6 +416,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         CampusFloorBill.Count count = floor.count(feed.sheet(), selected);
         if (count.needed[CampusFloorBill.TOTAL] == count.needed[CampusFloorBill.RUN]) return false;
         room = projecting = feed.focusEast ? 1 : 0;
+        part = floor.part;
         building = floor;
         startPhase = Phase.ALL;
         sector = selected;
@@ -461,8 +481,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private void send(CampusService service, int id, int flags, int prior, int target, int source) {
         Part room = service.approach.room;
         int action = flags >= 16 && prior != 0 ? SHOW_A + projecting : CHECK;
-        if (this.room >= 0) action = (prior == 0 ? FLOOR_A : BUILD_A) + this.room;
+        int section = this.room < 0 ? CampusFloorBill.FRONT : part;
+        if (this.room >= 0) {
+            if (section == CampusFloorBill.FRONT) action = (prior == 0 ? FLOOR_A : BUILD_A) + this.room;
+            else action = (prior == 0 ? SECTION_A : SHOW_SECTION_A) + this.room;
+        }
         syncToServer(action, out -> {
+            if (section != CampusFloorBill.FRONT) out.writeByte(section);
             out.writeLong(campus.ticket());
             out.writeInt(id);
             out.writeInt(service.layout.plan.revision);
@@ -479,10 +504,10 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer in) {
         CampusFeed feed = quoting;
-        int expectedId = projecting >= 0 ? GUIDE : room >= 0 ? FLOOR_REPLY : CABLE;
+        int expectedId = projecting >= 0 ? GUIDE : reply(room, part);
         if (feed != null && id == expectedId && in.readableBytes() >= 4 && in.readInt() == serial) {
             if (projecting < 0) {
-                if (room >= 0) feed.receiveFloor(in, room == 1);
+                if (room >= 0) feed.receiveFloor(in, room == 1, part);
                 else if (feed.shaft == null) feed.receive(in);
                 else feed.receiveShaft(in, resuming);
                 if (feed.shaft != null && feed.best() >= 0) priced = feed;

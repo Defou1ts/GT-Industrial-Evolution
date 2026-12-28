@@ -2,6 +2,7 @@ package com.gtie.forge;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.ToIntFunction;
 
 import com.gtie.domain.IndustrialNetwork.Pos;
@@ -107,29 +108,42 @@ final class CampusShell {
                 if (threshold(i, j) && k <= wall.room.y + 2) guard(pos(i, k, j), Cell.AIR, Issue.HEIGHT);
                 else if (!onWall) guard(pos(i, k, j), null, Issue.LOCK);
                 else if (roofOnly) guard(pos(i, k, j), masonry(i, k, j), Issue.ANCHOR);
-                else if (k != wall.room.y + 3 || !threshold(i, j)) add(pos(i, k, j), masonry(i, k, j));
             }
-            if (!roofOnly && k == wall.room.y + 3) lintel(k);
-            // Extend each row from an existing face. Corners never occur in this loop.
-            if (infill) for (int distance = 1; distance < width - 1; distance++) {
-                int i = front == 0 ? distance : front - distance;
-                for (int j = 1; j < depth - 1; j++) add(pos(i, k, j), skylight(i, j));
-            }
+            if (!roofOnly) walls(k, this::add);
+            if (infill) roof(this::add);
         }
     }
 
-    private void lintel(int k) {
+    // Shared by the local facade survey and the room + shaft takeoff. The rim owns all four corners.
+    void walls(int k, BiConsumer<Pos, Cell> emit) {
+        int rise = k - wall.room.y;
+        for (int i = 0; i < width; i++) for (int j = 0; j < depth; j++) {
+            if (!rim(i, j) || rise <= 3 && threshold(i, j)) continue;
+            emit.accept(pos(i, k, j), masonry(i, k, j));
+        }
+        if (rise == 3) lintel(k, emit);
+    }
+
+    void roof(BiConsumer<Pos, Cell> emit) {
+        // Extend each row from an existing face. Corners never occur in this loop.
+        for (int distance = 1; distance < width - 1; distance++) {
+            int i = front == 0 ? distance : front - distance;
+            for (int j = 1; j < depth - 1; j++) emit.accept(pos(i, top, j), skylight(i, j));
+        }
+    }
+
+    private void lintel(int k, BiConsumer<Pos, Cell> emit) {
         // Begin at the jamb away from a corner. Finish the return only after the span.
         for (int n = 0; n < 2; n++) {
             int along = edge == 1 ? 1 - n : edge - 1 + n;
             int i = entrance.alongX() ? front : along;
             int j = entrance.alongX() ? along : 0;
-            add(pos(i, k, j), masonry(i, k, j));
+            emit.accept(pos(i, k, j), masonry(i, k, j));
         }
         if (edge == 1 || edge == (entrance.alongX() ? depth : width) - 1) {
             int i = entrance.alongX() ? (front == 0 ? 1 : front - 1) : edge == 1 ? 0 : width - 1;
             int j = entrance.alongX() ? (edge == 1 ? 0 : depth - 1) : 1;
-            add(pos(i, k, j), masonry(i, k, j));
+            emit.accept(pos(i, k, j), masonry(i, k, j));
         }
     }
 

@@ -429,4 +429,39 @@ public final class CampusPassageTest {
             local.release();
         }
     }
+
+    private static Request section(int id, int part, int prior) {
+        PacketBuffer payload = request(prior == 0 ? 12 : 13, 0, 40, prior);
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        data.writeByte(part);
+        data.writeBytes(payload);
+        payload.release();
+        Request result = CampusPassageSync.decode(id, data);
+        data.release();
+        return result;
+    }
+
+    @Test
+    public void aSectionTicketCannotProjectAnotherBandOrReuseAnOldWindowCount() {
+        Survey page = Survey.begin(pos(76, 81, 88), pos(76, 81, 88))
+            .sample(p -> GalleryItems.INLET, 1);
+        CampusPlan saved = PLAN.attach(page, "Mill");
+        for (int invalid : new int[] { 0, CampusFloorBill.LAST + 1, 255 })
+            assertNull(section(CampusPassageSync.SECTION_A, invalid, 0));
+        Request quote = section(CampusPassageSync.SECTION_A, CampusFloorBill.WHOLE, 0);
+        CampusFeed run = quote.feed(saved, page, SiteReservations.EMPTY);
+        quote.quotes = run.verifyAll(p -> p.equals(run.service.position(run.target)) ? GalleryItems.INLET : 0);
+        quote.floor = CampusFloorBill.design(run, false, quote.part);
+        quote.floor.check(SiteReservations.EMPTY, p -> 0);
+        Request show = section(CampusPassageSync.SHOW_SECTION_A, CampusFloorBill.WHOLE, 12);
+        assertTrue(show.matches(quote));
+        assertFalse(section(CampusPassageSync.SHOW_SECTION_A, CampusFloorBill.ROOF, 12).matches(quote));
+        assertNull(section(CampusPassageSync.SHOW_SECTION_A, CampusFloorBill.BASE, 0));
+        show.floor = CampusFloorBill.design(run, false, show.part);
+        show.floor.check(SiteReservations.EMPTY, p -> 0);
+        assertNotNull(show.project(quote, quote.quotes));
+        Pos pane = show.floor.points.get(show.floor.targets.indexOf(Cell.GLASS));
+        show.floor.check(SiteReservations.EMPTY, p -> p.equals(pane) ? Cell.GLASS.ordinal() : 0);
+        assertNull(show.project(quote, quote.quotes));
+    }
 }

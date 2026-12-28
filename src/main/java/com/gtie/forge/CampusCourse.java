@@ -15,6 +15,18 @@ final class CampusCourse {
     final CampusFloorBill floor;
     final int sector;
     final BitSet visible = new BitSet();
+    private final BitSet nearby = new BitSet();
+    int page, pages;
+    Cell focus;
+
+    // Lock onto the material under the crosshair (or the suggested gap). Keep the full row subtotal.
+    void isolate(int index) {
+        if (focus != null) focus = null;
+        else if (index >= 0 && visible.get(index)) focus = floor.targets.get(index);
+        else return;
+        page = 0;
+    }
+
     private final BitSet filled = new BitSet();
     private final int[] material = new int[Cell.values().length];
     int y, first = -1, next = -1, remaining;
@@ -41,6 +53,10 @@ final class CampusCourse {
 
     // Accept only the exact block at a currently shown gap. Old credit, guards and hidden cells must stay intact.
     boolean refresh(IntFunction<Cell> read, IntPredicate near, boolean cycle) {
+        return refresh(read, near, cycle, false);
+    }
+
+    boolean refresh(IntFunction<Cell> read, IntPredicate near, boolean cycle, boolean turn) {
         int selected = Integer.MAX_VALUE, lowest = Integer.MAX_VALUE;
         for (int i = 0; i < floor.points.size(); i++) {
             Cell now = read.apply(i);
@@ -58,24 +74,43 @@ final class CampusCourse {
             lowest = Math.min(lowest, row);
             if (row > y || !cycle && row == y) selected = Math.min(selected, row);
         }
+        nearby.clear();
         visible.clear();
         Arrays.fill(material, 0);
         remaining = 0;
         next = first = -1;
+        pages = 0;
         if (lowest == Integer.MAX_VALUE) return true;
+        int previous = y;
         y = selected == Integer.MAX_VALUE ? lowest : selected;
-        int drawn = 0;
+        if (previous != y || cycle) {
+            focus = null;
+            page = 0;
+        }
         for (int i = 0; i < floor.points.size(); i++) {
             if (floor.points.get(i).y != y || filled.get(i) || !floor.missing(i, sector)) continue;
             remaining++;
             material[floor.targets.get(i)
                 .ordinal()]++;
-            if (first < 0) first = i;
-            if (drawn < VISIBLE && near.test(i)) {
-                if (next < 0) next = i;
-                visible.set(i);
-                drawn++;
-            }
+            if (near.test(i)) nearby.set(i);
+        }
+        if (focus != null && needed(focus) == 0) {
+            focus = null;
+            page = 0;
+        }
+        for (int i = 0; i < floor.points.size(); i++) {
+            if (floor.points.get(i).y != y || filled.get(i) || !floor.missing(i, sector)) continue;
+            if (focus != null && floor.targets.get(i) != focus) nearby.clear(i);
+            else if (first < 0) first = i;
+        }
+        // Avoid starving the far half of a broad skylight. Page only the nearby gaps, never the checks.
+        pages = (nearby.cardinality() + VISIBLE - 1) / VISIBLE;
+        page = pages == 0 ? 0 : (page + (turn ? 1 : 0)) % pages;
+        int index = 0;
+        for (int i = nearby.nextSetBit(0); i >= 0; i = nearby.nextSetBit(i + 1)) {
+            if (index++ / VISIBLE != page) continue;
+            if (next < 0) next = i;
+            visible.set(i);
         }
         return true;
     }

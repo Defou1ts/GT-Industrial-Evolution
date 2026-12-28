@@ -347,7 +347,7 @@ public final class CampusSupplyTest {
         for (Bill b : pair) b.write(wire);
         for (Bill b : pair) CampusRunSheet.write(wire, b);
         assertTrue(wire.readableBytes() <= 265);
-        run.receiveFloor(wire, false);
+        run.receiveFloor(wire, false, CampusFloorBill.FRONT);
         assertTrue(floor.same(run.floorBill()));
         assertFalse(wire.isReadable());
         wire.release();
@@ -401,13 +401,13 @@ public final class CampusSupplyTest {
         PacketBuffer wire = new PacketBuffer(Unpooled.buffer());
         floor.write(wire);
         for (int i = 0; i < wire.readableBytes(); i++)
-            assertNull(CampusFloorBill.read(run, false, new PacketBuffer(wire.slice(0, i))));
+            assertNull(CampusFloorBill.read(run, false, CampusFloorBill.FRONT, new PacketBuffer(wire.slice(0, i))));
         for (int i : new int[] { 0, floor.targets.indexOf(Cell.AIR), floor.targets.indexOf(Cell.GLASS) }) {
             int offset = 1 + i / 4;
             int credit = i == 0 ? 3 : floor.targets.get(i) == Cell.AIR ? 1 : 2;
             wire.setByte(offset, credit << (2 * (i % 4)));
             wire.readerIndex(0);
-            assertNull(CampusFloorBill.read(run, false, wire));
+            assertNull(CampusFloorBill.read(run, false, CampusFloorBill.FRONT, wire));
             wire.setByte(offset, 0);
         }
         wire.release();
@@ -494,5 +494,192 @@ public final class CampusSupplyTest {
         assertEquals(panes - 1, guide.needed(Cell.GLASS));
         assertEquals(-1, guide.at(pane.x, pane.y, pane.z));
         assertTrue(floor.missing(window, -1));
+    }
+
+    private static CampusFloorBill checkedSection(CampusFeed run, int part) {
+        CampusFloorBill bill = CampusFloorBill.design(run, false, part);
+        assertNotNull(bill);
+        assertEquals(CampusFloorBill.Status.CLEAR, bill.status);
+        Set<Pos> samples = new HashSet<>();
+        Bill[] pair = run.verifyAll(p -> {
+            samples.add(p);
+            return sample(p);
+        });
+        assertTrue(samples.size() <= run.shaftSamples());
+        bill.check(SiteReservations.EMPTY, p -> {
+            assertTrue(samples.add(p));
+            return p.y == bill.floor ? Cell.EARTH.ordinal() : 0;
+        });
+        assertTrue(samples.size() <= 1024);
+        PacketBuffer wire = new PacketBuffer(Unpooled.buffer());
+        bill.write(wire);
+        for (Bill line : pair) line.write(wire);
+        for (Bill line : pair) CampusRunSheet.write(wire, line);
+        assertTrue(wire.readableBytes() <= 329);
+        run.receiveFloor(wire, false, part);
+        assertTrue(bill.same(run.floorBill()));
+        assertFalse(wire.isReadable());
+        wire.release();
+        return bill;
+    }
+
+    @Test
+    public void allRoomSectionsPartitionTheSameBillAndMatchTheSavedShell() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill all = checkedSection(run, CampusFloorBill.WHOLE);
+        CampusFloorBill.Count total = all.count(run.sheet(), -1);
+        CampusLayout.Part room = run.service.approach.room;
+        CampusFacade shell = CampusFacade.select(
+            all.plan,
+            run.service.layout.page,
+            new CampusFacade.Choice(30, 0, 0, CampusFacade.finish(room.bay, 0), CampusFacade.Section.ROOM));
+        java.util.Map<Pos, Cell> geometry = new java.util.HashMap<>();
+        for (CampusFlight.Point point : shell.points) assertNull(geometry.put(point.pos, point.target));
+        for (int i = 0; i < all.points.size(); i++) {
+            Pos p = all.points.get(i);
+            if (p.y > all.floor && all.targets.get(i) != Cell.AIR) assertEquals(all.targets.get(i), geometry.remove(p));
+        }
+        assertTrue(geometry.isEmpty());
+        assertEquals(62 + shell.points.size(), total.needed[CampusFloorBill.TOTAL]);
+        assertEquals(room.width * room.depth + 4, total.installed[CampusFloorBill.TOTAL]);
+        int[] required = new int[total.needed.length], here = new int[total.needed.length];
+        Set<Pos> sections = new HashSet<>();
+        for (int part = CampusFloorBill.BASE; part <= CampusFloorBill.WALLS; part++) {
+            CampusFloorBill bill = checkedSection(run, part);
+            assertFalse(bill.same(all));
+            for (int i = 0; i < bill.points.size(); i++)
+                if (bill.targets.get(i) != Cell.AIR) assertTrue(sections.add(bill.points.get(i)));
+            if (part == CampusFloorBill.ROOF) assertEquals(
+                (room.width - 2) * (room.depth - 2),
+                bill.count(run.sheet(), -1).needed[CampusFloorBill.TOTAL]);
+            for (int sector : bill.sectors(run.sheet())) if (sector >= 0) {
+                CampusFloorBill.Count slice = bill.count(run.sheet(), sector);
+                for (int i = 0; i < required.length; i++) {
+                    required[i] += slice.needed[i];
+                    here[i] += slice.installed[i];
+                }
+            }
+        }
+        org.junit.Assert.assertArrayEquals(total.needed, required);
+        org.junit.Assert.assertArrayEquals(total.installed, here);
+        assertEquals(shell.points.size() + room.width * room.depth + 4, sections.size());
+    }
+
+    @Test
+    public void tallRoomRequiresBoundedBandsWithNoPartialTotalAndOneTopEdge() {
+        CampusFeed run = route(BUFFER, OUT, 32).connect(0, false);
+        CampusFloorBill all = CampusFloorBill.design(run, false, CampusFloorBill.WHOLE);
+        assertEquals(CampusFloorBill.Status.LARGE, all.status);
+        assertTrue(all.points.size() + run.shaftSamples() <= 1024);
+        all.check(SiteReservations.EMPTY, p -> { throw new AssertionError(); });
+        assertNull(all.count(run.sheet(), -1));
+        CampusLayout.Part room = run.service.approach.room;
+        assertEquals(11, all.bands);
+        Set<Pos> top = new HashSet<>();
+        for (int part = CampusFloorBill.BASE; part < CampusFloorBill.WALLS + all.bands; part++) {
+            CampusFloorBill bill = checkedSection(run, part);
+            if (part >= CampusFloorBill.WALLS) {
+                assertEquals(all.floor + 1 + (part - CampusFloorBill.WALLS) * 3, bill.low);
+                assertTrue(bill.high >= bill.low && bill.high - bill.low < 3);
+            }
+            for (Pos pos : bill.points) if (pos.y == all.high) assertTrue(top.add(pos));
+        }
+        assertEquals(room.width * room.depth, top.size());
+        assertNull(CampusFloorBill.design(run, false, CampusFloorBill.WALLS + all.bands));
+        assertNull(CampusFloorBill.design(run, false, -1));
+    }
+
+    @Test
+    public void hiddenRoofAndWindowChangesInvalidCreditAndProtectedSitesAbortTheQuote() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill before = checkedSection(run, CampusFloorBill.WHOLE);
+        CampusFloorBill cap = checkedSection(run, CampusFloorBill.ROOF);
+        Pos skylight = cap.points.get(cap.targets.indexOf(Cell.GLASS));
+        CampusFloorBill walls = checkedSection(run, CampusFloorBill.WALLS);
+        Pos window = walls.points.get(walls.targets.indexOf(Cell.GLASS));
+        for (Pos target : new Pos[] { skylight, window }) {
+            CampusFloorBill other = CampusFloorBill.design(run, false, CampusFloorBill.WHOLE);
+            other.check(
+                SiteReservations.EMPTY,
+                p -> p.equals(target) ? Cell.GLASS.ordinal() : p.y == other.floor ? Cell.EARTH.ordinal() : 0);
+            assertEquals(CampusFloorBill.Status.CLEAR, other.status);
+            assertFalse(before.same(other));
+            assertEquals(
+                before.count(run.sheet(), -1).needed[CampusFloorBill.GLASS] - 1,
+                other.count(run.sheet(), -1).needed[CampusFloorBill.GLASS]);
+            for (Cell denied : new Cell[] { Cell.UNKNOWN, Cell.PRIVATE, Cell.UNSUPPORTED }) {
+                CampusFloorBill hidden = CampusFloorBill.design(run, false, CampusFloorBill.WHOLE);
+                hidden.check(SiteReservations.EMPTY, p -> p.equals(target) ? denied.ordinal() : 0);
+                assertEquals(CampusFloorBill.Status.UNKNOWN, hidden.status);
+                assertNull(hidden.count(run.sheet(), -1));
+                assertNull(hidden.conflict);
+            }
+        }
+    }
+
+    @Test
+    public void isolateGlassWithoutHidingChangesToTheRibsOrCreditingHiddenGlass() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill cap = checkedSection(run, CampusFloorBill.ROOF);
+        CampusCourse guide = new CampusCourse(cap, -1);
+        assertTrue(guide.refresh(cap::expected, i -> true, false));
+        int glass = guide.visible.stream()
+            .filter(i -> cap.targets.get(i) == Cell.GLASS)
+            .findFirst()
+            .getAsInt();
+        int rib = guide.visible.stream()
+            .filter(i -> cap.targets.get(i) != Cell.GLASS)
+            .findFirst()
+            .getAsInt();
+        int total = guide.remaining;
+        guide.isolate(glass);
+        assertTrue(guide.refresh(cap::expected, i -> true, false));
+        assertEquals(Cell.GLASS, guide.focus);
+        assertEquals(total, guide.remaining);
+        assertTrue(
+            guide.visible.stream()
+                .allMatch(i -> cap.targets.get(i) == Cell.GLASS));
+        assertFalse(guide.visible.get(rib));
+        assertFalse(guide.refresh(i -> i == rib ? cap.targets.get(i) : cap.expected(i), i -> true, false));
+        guide.isolate(-1);
+        assertTrue(guide.refresh(cap::expected, i -> true, false));
+        assertTrue(guide.visible.get(rib));
+        guide.isolate(glass);
+        assertTrue(guide.refresh(cap::expected, i -> true, false));
+        java.util.BitSet built = new java.util.BitSet();
+        while (guide.focus != null) {
+            assertFalse(guide.visible.isEmpty());
+            built.or(guide.visible);
+            assertTrue(guide.refresh(i -> built.get(i) ? cap.targets.get(i) : cap.expected(i), i -> true, false));
+        }
+        assertEquals(total - built.cardinality(), guide.remaining);
+        assertEquals(0, guide.needed(Cell.GLASS));
+        assertTrue(guide.visible.get(rib));
+    }
+
+    @Test
+    public void aWideSkylightCanBePagedWithoutIgnoringTheFirstHalf() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        CampusFloorBill cap = checkedSection(run, CampusFloorBill.ROOF);
+        CampusCourse guide = new CampusCourse(cap, -1);
+        assertTrue(guide.refresh(cap::expected, i -> true, false));
+        assertTrue(guide.pages > 1);
+        int hidden = guide.next;
+        java.util.BitSet shown = (java.util.BitSet) guide.visible.clone();
+        assertEquals(128, shown.cardinality());
+        int count = guide.remaining;
+        for (int i = 1; i < guide.pages; i++) {
+            assertTrue(guide.refresh(cap::expected, j -> true, false, true));
+            assertEquals(i, guide.page);
+            assertFalse(shown.intersects(guide.visible));
+            shown.or(guide.visible);
+            assertTrue(guide.visible.cardinality() <= 128);
+            assertEquals(count, guide.remaining);
+        }
+        assertEquals(count, shown.cardinality());
+        assertFalse(guide.refresh(i -> i == hidden ? cap.targets.get(i) : cap.expected(i), j -> true, false));
+        assertTrue(guide.refresh(cap::expected, j -> true, false, true));
+        assertEquals(0, guide.page);
+        assertEquals(hidden, guide.next);
     }
 }

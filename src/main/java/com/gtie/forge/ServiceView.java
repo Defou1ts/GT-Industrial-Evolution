@@ -375,6 +375,7 @@ final class ServiceView {
         BooleanSupplier trunk = () -> feed != null && feed.shaft != null;
         BooleanSupplier local = () -> feed != null && feed.shaft == null;
         BooleanSupplier power = () -> trunk.getAsBoolean() && feed.material == Material.MV;
+        BooleanSupplier roomOffer = () -> (showingLedger() || floorOpen()) && feed.service.approach.room.height >= 4;
         host.viewButton(
             panel,
             206,
@@ -416,7 +417,7 @@ final class ServiceView {
             () -> feed.shaft.east ? "F6  >  D6" : "D6  >  F6",
             () -> canLink(!feed.shaft.east),
             () -> link(!feed.shaft.east),
-            () -> trunk.getAsBoolean() && !power.getAsBoolean());
+            () -> trunk.getAsBoolean() && !power.getAsBoolean() && !shellOpen());
         host.viewButton(panel, 206, 54, 60, () -> {
             if (feed.supply == null) return service.supplies()
                 .isEmpty() ? label("scanMV") : label("sourceMV");
@@ -432,7 +433,7 @@ final class ServiceView {
                     false);
                 return true;
             },
-            power);
+            () -> power.getAsBoolean() && !shellOpen());
         host.viewButton(
             panel,
             268,
@@ -441,7 +442,7 @@ final class ServiceView {
             () -> feed.shaft.east ? "> D6" : "> F6",
             () -> canLink(!feed.shaft.east),
             () -> link(!feed.shaft.east),
-            power);
+            () -> power.getAsBoolean() && !shellOpen());
         host.viewButton(
             panel,
             206,
@@ -450,7 +451,18 @@ final class ServiceView {
             () -> label(feed.spareLane() ? "mainLane" : "spareLane"),
             () -> true,
             () -> feed.switchLane(),
-            trunk);
+            () -> trunk.getAsBoolean() && !roomOffer.getAsBoolean());
+        host.viewButton(
+            panel,
+            206,
+            134,
+            96,
+            () -> label(shellOpen() ? "frontBill" : "wholeBill"),
+            this::idle,
+            () -> host.passage()
+                .quoteFloor(feed, shellOpen() ? CampusFloorBill.FRONT : CampusFloorBill.WHOLE),
+            roomOffer);
+        sectionButtons(panel);
         host.viewButton(
             panel,
             206,
@@ -477,14 +489,25 @@ final class ServiceView {
             () -> host.passage() != null && !host.passage()
                 .busy(),
             () -> host.passage()
-                .quoteFloor(feed),
-            () -> showingLedger() || floorOpen());
-        host.viewButton(panel, 206, 174, 96, () -> label("roomShow"), this::canBuild, () -> {
-            CampusFeed selected = feed;
-            int index = scope;
-            return host.passage()
-                .build(selected, scopes.get(index), () -> feed == selected && scope == index && open() && comparing);
-        }, this::floorOpen);
+                .quoteFloor(feed, CampusFloorBill.FRONT),
+            () -> showingLedger() || floorOpen() && !shellOpen());
+        host.viewButton(
+            panel,
+            206,
+            174,
+            96,
+            () -> label(shellOpen() ? "sectionShow" : "roomShow"),
+            this::canBuild,
+            () -> {
+                CampusFeed selected = feed;
+                int index = scope;
+                return host.passage()
+                    .build(
+                        selected,
+                        scopes.get(index),
+                        () -> feed == selected && scope == index && open() && comparing);
+            },
+            this::floorOpen);
         host.viewButton(panel, 6, 174, 64, () -> label("runBill"), this::idle, () -> {
             ledger = feed.sheet();
             feed.floorBill = null;
@@ -514,7 +537,7 @@ final class ServiceView {
         }, () -> true, () -> {
             feed = feed.supply == null ? feed.turn() : feed.connect(feed.sourceIndex, !feed.swap);
             return true;
-        }, () -> feed != null);
+        }, () -> feed != null && !shellOpen());
         host.viewButton(
             panel,
             206,
@@ -526,7 +549,7 @@ final class ServiceView {
                     .busy(),
             () -> host.passage() != null && host.passage()
                 .quote(feed),
-            () -> feed != null);
+            () -> feed != null && !shellOpen());
         BooleanSupplier path = () -> trunk.getAsBoolean() && !floorOpen();
         for (boolean east : new boolean[] { false, true }) {
             int left = east ? 106 : 6;
@@ -913,6 +936,76 @@ final class ServiceView {
         return feed != null && feed.floorBill() != null;
     }
 
+    private boolean shellOpen() {
+        return floorOpen() && feed.floorBill().part != CampusFloorBill.FRONT;
+    }
+
+    private int band() {
+        return Math.max(0, feed.floorBill().part - CampusFloorBill.WALLS);
+    }
+
+    private String wallLabel() {
+        return I18n.format("gtie.facade.walls") + " " + (band() + 1) + "/" + feed.floorBill().bands;
+    }
+
+    // Each stage is checked independently from the same saved room. The route is billed with the base only.
+    private void sectionButtons(ModularPanel panel) {
+        host.viewButton(
+            panel,
+            206,
+            54,
+            96,
+            () -> label("wholeBill"),
+            this::idle,
+            () -> host.passage()
+                .quoteFloor(feed, CampusFloorBill.WHOLE),
+            this::shellOpen);
+        host.viewButton(
+            panel,
+            206,
+            74,
+            96,
+            () -> label("baseBill"),
+            this::idle,
+            () -> host.passage()
+                .quoteFloor(feed, CampusFloorBill.BASE),
+            this::shellOpen);
+        for (int direction : new int[] { -1, 1 }) {
+            host.viewButton(
+                panel,
+                direction < 0 ? 206 : 284,
+                94,
+                18,
+                () -> direction < 0 ? "<" : ">",
+                () -> idle() && feed.floorBill().bands > 1,
+                () -> host.passage()
+                    .quoteFloor(
+                        feed,
+                        CampusFloorBill.WALLS + Math.floorMod(band() + direction, feed.floorBill().bands)),
+                this::shellOpen);
+        }
+        host.viewButton(
+            panel,
+            226,
+            94,
+            56,
+            this::wallLabel,
+            this::idle,
+            () -> host.passage()
+                .quoteFloor(feed, CampusFloorBill.WALLS + band()),
+            this::shellOpen);
+        host.viewButton(
+            panel,
+            206,
+            114,
+            96,
+            () -> I18n.format("gtie.facade.roof"),
+            this::idle,
+            () -> host.passage()
+                .quoteFloor(feed, CampusFloorBill.ROOF),
+            this::shellOpen);
+    }
+
     private boolean readyFloor() {
         if (!floorOpen() || feed.floorBill().status != CampusFloorBill.Status.CLEAR) return false;
         if (table != feed.floorBill()) {
@@ -944,8 +1037,13 @@ final class ServiceView {
         GuiDraw.drawRect(0, 0, 196, 154, Scada.SURFACE);
         String room = I18n.format("gtie.facade.room") + " " + service.approach.room.number;
         String route = (feed.shaft.east ? "F6 " : "D6 ") + (bill.second ? "B" : "A");
-        Scada.text(room + "   Y " + service.floor, 2, 3, Scada.TEXT);
-        Scada.alignRight(route, 194, 3, Scada.INCOMING);
+        String height = bill.low == bill.high ? Integer.toString(bill.low) : bill.low + "-" + bill.high;
+        String stage = bill.part == CampusFloorBill.ROOF ? I18n.format("gtie.facade.roof")
+            : bill.part >= CampusFloorBill.WALLS ? wallLabel()
+                : bill.part == CampusFloorBill.WHOLE ? label("wholeBill")
+                    : bill.part == CampusFloorBill.BASE ? label("baseBill") : route;
+        Scada.text(room + "   Y " + height, 2, 3, Scada.TEXT);
+        Scada.alignRight(stage, 194, 3, Scada.INCOMING);
         if (!readyFloor()) {
             String reason = bill.status == CampusFloorBill.Status.UNKNOWN ? "roomLocked"
                 : bill.status == CampusFloorBill.Status.LARGE ? "roomLarge" : "roomBusy";
@@ -955,7 +1053,11 @@ final class ServiceView {
                 Scada.text(CampusPlan.label(bill.plan.sector(at.x, at.z)) + "   Y " + at.y, 2, 60, Scada.TEXT);
                 Scada.text("X " + at.x + "    Z " + at.z, 2, 75, Scada.TEXT);
             }
-            Scada.text(label("roomRetry"), 2, 112, Scada.WARN);
+            Scada.text(
+                label(bill.status == CampusFloorBill.Status.LARGE && shellOpen() ? "splitBill" : "roomRetry"),
+                2,
+                112,
+                Scada.WARN);
             return;
         }
         Scada.text(scopeLabel(), 2, 19, Scada.INCOMING);
@@ -965,6 +1067,8 @@ final class ServiceView {
             I18n.format("gtie.plan.glass"), I18n.format("gtie.plan.glow"), feed.material.symbol + "   " + route,
             label("keepDeck"), label("runBill") };
         for (int i = 0; i < rows.length; i++) {
+            if (!bill.includesBase()
+                && (i == CampusFloorBill.RUN || i == CampusFloorBill.KEEP || i == CampusFloorBill.DECK)) continue;
             int y = 32 + 12 * i + (i == CampusFloorBill.TOTAL ? 4 : 0);
             if (i == CampusFloorBill.TOTAL) GuiDraw.drawRect(0, y - 5, 196, 1, Scada.RULE);
             Scada.text(rows[i], 2, y, Scada.TEXT);
@@ -975,11 +1079,12 @@ final class ServiceView {
                 y,
                 amounts.needed[i] == 0 ? Scada.MUTED : Scada.ACTION);
         }
+        if (!bill.includesBase()) Scada.text(label("baseExcluded"), 2, 88, Scada.MUTED);
         Scada.text(label("noFooting"), 2, 124, Scada.WARN);
         Scada.text(
             label(
                 amounts.needed[CampusFloorBill.TOTAL] == amounts.needed[CampusFloorBill.RUN] ? "roomEmpty"
-                    : "roomHint"),
+                    : shellOpen() ? "sectionHint" : "roomHint"),
             2,
             139,
             Scada.INCOMING);
