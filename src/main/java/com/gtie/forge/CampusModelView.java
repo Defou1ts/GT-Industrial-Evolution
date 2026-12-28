@@ -110,6 +110,27 @@ final class CampusModelView extends Widget<CampusModelView> implements Interacta
         return true;
     }
 
+    boolean resume(CampusTrace trace) {
+        if (!sync.ready() || floors.changed() || !show(CampusPlan.CENTER, trace.floor)) return false;
+        avenue = new CampusAvenue(camera.layout);
+        for (int i = 0; i < avenue.fronts.size(); i++) {
+            Part room = avenue.fronts.get(i);
+            if (room.bay.id != trace.bay || room.slot != trace.slot) continue;
+            int panel = 0;
+            while (panel < 4 && !avenue.available(room, panel)) panel++;
+            if (panel == 4) break;
+            CampusFeed run = trace.reopen(CampusService.street(camera.layout, room));
+            if (run == null || passage() == null || !passage().quote(run, true)) break;
+            avenue.selected = i;
+            avenue.section = panel;
+            camera.select(room);
+            gallery.resume(run);
+            return true;
+        }
+        close();
+        return false;
+    }
+
     void close() {
         styles.close();
         gallery.close();

@@ -16,7 +16,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 /** The client may name a project and define storeys, never choose the anchor, bounds, observations or owner. */
 final class CampusSync extends SyncHandler<CampusSync> {
 
-    private static final int OPEN = 1, ATTACH = 2, READY = 3, SAVED = 4, REFUSED = 5, FULL = 6;
+    private static final int OPEN = 1, ATTACH = 2, READY = 3, SAVED = 4, REFUSED = 5, FULL = 6, WITH_ROUTE = 7;
     private final SurveyUI.Display display;
     CampusPassageSync passage;
     private final AtomicReference<Request> pending = new AtomicReference<>();
@@ -27,6 +27,7 @@ final class CampusSync extends SyncHandler<CampusSync> {
     private CampusFloors levels;
     private SiteReservations sites;
     private volatile CampusPlan plan;
+    volatile CampusTrace lastRoute;
     private volatile int state;
 
     static final class Request {
@@ -130,7 +131,11 @@ final class CampusSync extends SyncHandler<CampusSync> {
                 }
                 ticket = UUID.randomUUID()
                     .getLeastSignificantBits();
-                syncToClient(READY, out -> write(out, plan, ticket));
+                CampusTrace trace = CampusTrace.read(plan, player.getEntityData());
+                syncToClient(trace == null ? READY : WITH_ROUTE, out -> {
+                    if (trace != null) trace.write(out);
+                    write(out, plan, ticket);
+                });
                 return;
             }
             if (!served || plan == null
@@ -188,9 +193,12 @@ final class CampusSync extends SyncHandler<CampusSync> {
     @Override
     @SideOnly(Side.CLIENT)
     public void readOnClient(int id, PacketBuffer in) {
-        if (state == OPEN && id == READY && in.readableBytes() >= 9) {
+        if (state == OPEN && (id == READY || id == WITH_ROUTE)
+            && in.readableBytes() >= 9 + (id == WITH_ROUTE ? CampusTrace.WORDS * 4 : 0)) {
+            int[] route = id == WITH_ROUTE ? CampusTrace.readWords(in) : null;
             ticket = in.readLong();
             plan = read(in);
+            lastRoute = CampusTrace.decode(plan, route);
             state = plan != null && plan.dimension == display.page.origin.dimension ? READY : REFUSED;
         } else if (state == OPEN && id == REFUSED || state == ATTACH && (id == REFUSED || id == SAVED || id == FULL)) {
             state = in.isReadable() ? REFUSED : id;

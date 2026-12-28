@@ -14,6 +14,7 @@ import static org.junit.Assert.assertTrue;
 import java.util.HashSet;
 import java.util.Set;
 
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.PacketBuffer;
 
 import org.junit.Test;
@@ -201,5 +202,111 @@ public final class CampusSupplyTest {
         assertTrue(longRun.exhausted());
         assertNull(longRun.verifyAll(p -> { throw new AssertionError(); }));
         assertFalse(longRun.projectable());
+    }
+
+    @Test
+    public void reopenByBothFacesAfterReorderingWithoutReusingAPriceOrCrossingARevision() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, true);
+        CampusPlan plan = run.service.layout.plan;
+        NBTTagCompound owner = new NBTTagCompound();
+        assertTrue(ROOT.store(owner, plan));
+        assertNull(CampusTrace.read(plan, owner));
+        CampusTrace trace = CampusTrace.of(run, true);
+        assertNotNull(trace);
+        assertTrue(trace.remember(plan, owner));
+        NBTTagCompound copy = (NBTTagCompound) owner.copy();
+        CampusPlan saved = CampusPlan.read(copy, null);
+        CampusTrace restored = CampusTrace.read(saved, copy);
+        assertEquals("F6 B", restored.name());
+        assertNull(CampusTrace.read(saved, new NBTTagCompound()));
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        restored.write(data);
+        assertEquals(48, data.readableBytes());
+        assertNotNull(CampusTrace.decode(saved, CampusTrace.readWords(data)));
+        assertNull(CampusTrace.readWords(data));
+        data.release();
+        assertNull(CampusTrace.decode(saved, new int[11]));
+        for (int field : new int[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }) {
+            int[] broken = restored.encode();
+            broken[field] = Integer.MAX_VALUE;
+            assertNull(CampusTrace.decode(saved, broken));
+        }
+        Survey page = Survey.begin(pos(68, 80, 78), pos(80, 84, 89))
+            .sample(p -> p.equals(pos(69, 81, 79)) ? LOAD : p.equals(pos(70, 81, 79)) ? OUT : sample(p), 780);
+        CampusFeed again = restored.reopen(CampusPassage.street(saved, page, SiteReservations.EMPTY, 30, 0));
+        assertNotNull(again);
+        assertTrue(again.swap && again.focusEast);
+        assertEquals(1, again.sourceIndex);
+        assertEquals(run.east.cells, again.east.cells);
+        assertNull(again.bills);
+        for (int code : new int[] { 0, GalleryRoute.FEED, Cell.UNKNOWN.ordinal(), Cell.PRIVATE.ordinal() }) {
+            Survey changed = Survey.begin(pos(68, 80, 78), pos(80, 84, 89))
+                .sample(p -> p.equals(BUFFER) ? code : sample(p), 780);
+            assertNull(restored.reopen(CampusPassage.street(saved, changed, SiteReservations.EMPTY, 30, 0)));
+        }
+        CampusPlan updated = saved.attach(page, saved.name);
+        assertTrue(saved.store(copy, updated));
+        assertNull(CampusTrace.read(updated, copy));
+        assertFalse(restored.remember(saved, copy));
+        assertNull(restored.reopen(CampusPassage.street(updated, page, SiteReservations.EMPTY, 30, 0)));
+    }
+
+    @Test
+    public void sectorGuideCountsReentriesWithoutChargingTheSeamTwiceOrTrustingCorruptGaps() {
+        CampusFeed run = route(BUFFER, OUT, 4).connect(0, false);
+        Pos first = run.here();
+        Bill[] pair = run.verifyAll(
+            p -> p.equals(first) ? GalleryCopper.BASE + DOWN.flag + UP.flag
+                : p.equals(pos(79, 83, 83)) || p.equals(pos(80, 83, 83)) ? GalleryCopper.BASE + WEST.flag + EAST.flag
+                    : sample(p));
+        assertEquals(3, pair[0].installed);
+        PacketBuffer data = new PacketBuffer(Unpooled.buffer());
+        for (Bill bill : pair) bill.write(data);
+        for (Bill bill : pair) CampusRunSheet.write(data, bill);
+        assertEquals(16, data.readableBytes());
+        run.receiveShaft(data, true);
+        assertEquals(1, run.step());
+        assertEquals("E6", CampusPlan.label(run.sector()));
+        int start = run.sector(), gaps = run.sectorNeed();
+        assertTrue(run.nextSector());
+        assertEquals("F6", CampusPlan.label(run.sector()));
+        int far = run.sector();
+        assertEquals(59, gaps + run.sectorNeed());
+        assertTrue(run.nextSector());
+        assertEquals(1, run.step());
+        int total = 0;
+        for (int sector : new int[] { start, far, 0, -2, 81 }) {
+            PacketBuffer masks = new PacketBuffer(Unpooled.wrappedBuffer(pair[0].pieces));
+            CampusProjection guide = CampusProjection.read(run, false, masks, sector);
+            masks.release();
+            if (sector != start && sector != far) {
+                assertNull(guide);
+                continue;
+            }
+            assertNotNull(guide);
+            assertEquals(run.sheet().missing[sector], guide.missing);
+            total += guide.missing;
+            for (int i = 0; i < guide.path.size(); i++) {
+                Pos pos = guide.path.get(i);
+                boolean inside = run.service.layout.plan.sector(pos.x, pos.z) == sector;
+                assertEquals(inside && pair[0].pieces[i] == 0, guide.gap(i, Phase.ALL));
+            }
+        }
+        assertEquals(59, total);
+        for (int n = 0; n < 16; n++) {
+            run.receiveShaft(new PacketBuffer(data.slice(0, n)), true);
+            assertNull(run.sheet());
+            assertEquals(State.RESCAN, run.bills[0].state);
+        }
+        data.readerIndex(0);
+        data.setByte(15, 255);
+        run.receiveShaft(data, false);
+        assertNull(run.sheet());
+        data.readerIndex(0);
+        data.setByte(15, 63);
+        data.setByte(8, 255);
+        run.receiveShaft(data, false);
+        assertNull(run.sheet());
+        data.release();
     }
 }

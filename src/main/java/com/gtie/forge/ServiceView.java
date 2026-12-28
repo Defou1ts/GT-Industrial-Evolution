@@ -54,6 +54,14 @@ final class ServiceView {
         walk.layout.markers(markers, 0);
     }
 
+    void resume(CampusFeed run) {
+        follow = true;
+        comparing = true;
+        service = run.service;
+        feed = run;
+        service.layout.markers(markers, 0);
+    }
+
     void show(CampusAvenue source) {
         follow = true;
         service = new CampusService(source.layout, source.current());
@@ -227,14 +235,29 @@ final class ServiceView {
             panel,
             206,
             174,
-            96,
+            64,
             () -> I18n.format("gtie.cable.show") + " " + (feed.focusEast ? "B" : "A"),
             () -> host.passage() != null && host.passage()
                 .canProject(feed),
             () -> {
                 CampusFeed selected = feed;
                 return host.passage()
-                    .project(selected, () -> feed == selected && comparing && open());
+                    .project(selected, false, () -> feed == selected && comparing && open());
+            },
+            () -> feed != null && feed.shaft != null);
+        host.viewButton(
+            panel,
+            272,
+            174,
+            30,
+            () -> CampusPlan.label(feed.sector()),
+            () -> feed.sectorNeed() > 0 && host.passage() != null
+                && host.passage()
+                    .canProject(feed),
+            () -> {
+                CampusFeed selected = feed;
+                return host.passage()
+                    .project(selected, true, () -> feed == selected && comparing && open());
             },
             () -> feed != null && feed.shaft != null);
         feedButtons(host, panel);
@@ -471,17 +494,17 @@ final class ServiceView {
                 () -> canLink(east),
                 () -> link(east),
                 local);
-            host.viewButton(panel, east ? 170 : 136, 174, 32, () -> east ? "B >" : "A >", () -> true, () -> {
+            host.viewButton(panel, east ? 178 : 152, 174, 24, () -> east ? "B >" : "A >", () -> true, () -> {
                 feed.focus(east, true);
                 return true;
             }, trunk);
         }
-        host.viewButton(panel, 6, 174, 31, () -> "<", () -> feed.step() > 0, () -> feed.advance(-1), trunk);
+        host.viewButton(panel, 6, 174, 22, () -> "<", () -> feed.step() > 0, () -> feed.advance(-1), trunk);
         host.viewButton(
             panel,
-            39,
+            30,
             174,
-            31,
+            22,
             () -> ">",
             () -> feed.step() + 1 < feed.lane()
                 .size(),
@@ -489,13 +512,23 @@ final class ServiceView {
             trunk);
         host.viewButton(
             panel,
-            72,
+            54,
             174,
-            62,
-            () -> label("junction"),
+            44,
+            () -> label("turnRun"),
             () -> feed.step() + 1 < feed.lane()
                 .size(),
             () -> feed.junction(),
+            trunk);
+        host.viewButton(panel, 100, 174, 50, () -> {
+            int need = feed.sectorNeed();
+            return CampusPlan.label(feed.sector()) + (need < 0 ? " ?" : " +" + need + " >");
+        },
+            () -> feed.sheet() != null && feed.sheet()
+                .next(feed.sector()) >= 0
+                && feed.sheet()
+                    .next(feed.sector()) != feed.step(),
+            () -> feed.nextSector(),
             trunk);
     }
 

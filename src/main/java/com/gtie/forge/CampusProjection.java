@@ -54,6 +54,11 @@ final class CampusProjection {
     }
 
     static CampusProjection read(CampusFeed feed, boolean second, PacketBuffer in) {
+        return read(feed, second, in, -1);
+    }
+
+    static CampusProjection read(CampusFeed feed, boolean second, PacketBuffer in, int sector) {
+        if (sector < -1 || sector >= CampusPlan.COUNT) return null;
         Bill[] pair = feed.bills;
         if (feed.shaft == null || feed.exhausted() || pair == null || pair.length != 2) return null;
         Branch branch = second ? feed.east : feed.west;
@@ -72,35 +77,49 @@ final class CampusProjection {
         }, joints);
         if (decoded.state != State.CLEAR || decoded.installed != bill.installed || decoded.repairs != bill.repairs)
             return null;
-        return new CampusProjection(feed, second, branch, bill, pieces, joints);
+        CampusProjection result = new CampusProjection(feed, second, branch, pieces, joints, sector);
+        return result.missing == 0 && result.repairs == 0 ? null : result;
     }
 
-    private CampusProjection(CampusFeed feed, boolean second, Branch branch, Bill bill, byte[] pieces,
-        List<Integer> joints) {
+    private CampusProjection(CampusFeed feed, boolean second, Branch branch, byte[] pieces, List<Integer> joints,
+        int sector) {
         path = new ArrayList<>(branch.cells);
         spare = new ArrayList<>(branch.spare);
         input = feed.service.position(feed.target);
         supply = feed.supply;
         material = feed.material;
-        name = (feed.shaft.east ? "F6" : "D6") + (second ? " B" : " A");
-        missing = path.size() - bill.installed;
+        name = (feed.shaft.east ? "F6" : "D6") + (second ? " B" : " A")
+            + (sector < 0 ? "" : " / " + CampusPlan.label(sector));
+        CampusPlan plan = feed.service.layout.plan;
+        // Assign a seam to its downstream segment. The receiver contact belongs to the final segment.
+        if (sector >= 0) joints.removeIf(i -> {
+            Pos p = path.get(Math.min(i, path.size() - 1));
+            return plan.sector(p.x, p.z) != sector;
+        });
         this.joints = joints;
         repairs = joints.size();
         this.pieces = pieces;
         sections = new Phase[path.size()];
+        int count = 0;
         Pos top = path.get(branch.riserStart);
         // The bottom elbow belongs to the riser, the last horizontal block to the shelf.
         // The hatch ends one block before the first cell of the local branch.
         for (int i = 0; i < sections.length; i++) {
             Pos p = path.get(i);
+            // Only the visible gaps change. The full mask array and reserve still invalidate stale guides.
+            if (sector >= 0 && plan.sector(p.x, p.z) != sector) continue;
             Phase phase;
             if (i < branch.riserStart) phase = Phase.SUPPLY;
             else if (i >= branch.branchStart) phase = Phase.BRANCH;
             else if (p.x == top.x && p.z == top.z) phase = Phase.RISER;
             else phase = p.y == feed.shaft.shelf ? Phase.SHELF : Phase.HATCH;
             sections[i] = phase;
-            if (pieces[i] == 0) needed[phase.ordinal()]++;
+            if (pieces[i] == 0) {
+                needed[phase.ordinal()]++;
+                count++;
+            }
         }
+        missing = count;
     }
 
     // A complete run with open contacts has no missing-piece view to return to.
@@ -126,7 +145,7 @@ final class CampusProjection {
     }
 
     boolean gap(int index, Phase phase) {
-        return pieces[index] == 0 && (phase == Phase.ALL || sections[index] == phase);
+        return sections[index] != null && pieces[index] == 0 && (phase == Phase.ALL || sections[index] == phase);
     }
 
     int mask(int i) {

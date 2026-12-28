@@ -363,6 +363,31 @@ public final class CampusFeedTest {
     }
 
     @Test
+    public void savedShaftReopensOnTheSameSideAndBendForEverySupportedPort() {
+        for (int code : new int[] { CODE, GalleryRoute.DRIVE + 1, GalleryItems.INLET, MachineFaces.encodeBath(CODE) }) {
+            Survey page = Survey.begin(GT, GT)
+                .sample(p -> code, 1);
+            CampusPlan plan = saved(page);
+            CampusService s = CampusPassage.street(plan, page, SiteReservations.EMPTY, 30, 0);
+            CampusFeed base = code == CODE ? new CampusFeed(s, false) : CampusFeed.toPort(s, false, 0);
+            for (boolean east : new boolean[] { true, false }) for (boolean turn : new boolean[] { true, false }) {
+                CampusFeed run = (turn ? base.turn() : base).link(east);
+                CampusTrace trace = CampusTrace.of(run, !east);
+                assertNotNull(trace);
+                CampusFeed again = trace.reopen(CampusPassage.street(plan, page, SiteReservations.EMPTY, 30, 0));
+                assertNotNull(again);
+                assertEquals(east, again.shaft.east);
+                assertEquals(!east, again.focusEast);
+                assertEquals(turn, again.zFirst);
+                assertEquals(run.material, again.material);
+                assertEquals(run.west.cells, again.west.cells);
+                assertEquals(run.east.cells, again.east.cells);
+                assertNull(again.bills);
+            }
+        }
+    }
+
+    @Test
     public void bothShaftsStayBoundedIncludingWetLevelAndKeepTheirOwnContinuousSpare() {
         for (int code : new int[] { CODE, GalleryRoute.DRIVE + 1, GalleryItems.INLET, MachineFaces.encodeBath(CODE) }) {
             Pos corner = pos(48, 81, 48);

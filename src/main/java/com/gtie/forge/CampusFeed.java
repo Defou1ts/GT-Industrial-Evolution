@@ -111,6 +111,7 @@ final class CampusFeed {
     int cursor = -1;
     final Branch west, east;
     volatile Bill[] bills;
+    private CampusRunSheet[] sheets;
     boolean focusEast;
 
     private static boolean pinned(CampusService s) {
@@ -253,6 +254,52 @@ final class CampusFeed {
             }
         }
         bills = all;
+    }
+
+    void receiveShaft(PacketBuffer in, boolean resume) {
+        sheets = null;
+        bills = new Bill[] { RESCAN, RESCAN };
+        if (shaft == null || in.readableBytes() < 8 || in.readableBytes() > 72) return;
+        Bill[] pair = { west.read(in), east.read(in) };
+        CampusRunSheet[] detail = new CampusRunSheet[2];
+        for (int i = 0; i < 2; i++) {
+            if (pair[i].state == State.RESCAN) return;
+            if (pair[i].state != State.CLEAR) continue;
+            detail[i] = CampusRunSheet.read(in, pair[i], service.layout.plan, (i == 0 ? west : east).cells);
+            if (detail[i] == null) return;
+        }
+        if (in.isReadable()) return;
+        sheets = detail;
+        bills = pair;
+        if (resume) {
+            focus(focusEast, true);
+            CampusRunSheet sheet = sheet();
+            if (sheet != null) step = Math.max(0, sheet.next(-1));
+        }
+    }
+
+    CampusRunSheet sheet() {
+        int i = focusEast ? 1 : 0;
+        CampusRunSheet value = sheets == null ? null : sheets[i];
+        return !reserve && bills != null && value != null && value.bill == bills[i] ? value : null;
+    }
+
+    int sector() {
+        return service.layout.plan.sector(here().x, here().z);
+    }
+
+    int sectorNeed() {
+        CampusRunSheet sheet = sheet();
+        return sheet == null ? -1 : sheet.missing[sector()];
+    }
+
+    boolean nextSector() {
+        CampusRunSheet sheet = sheet();
+        if (sheet == null) return false;
+        int index = sheet.next(sector());
+        if (index < 0 || index == step) return false;
+        step = index;
+        return true;
     }
 
     // Compare only accepted runs. Break ties by open contacts, then X first and D6.

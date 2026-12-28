@@ -40,6 +40,10 @@ final class GalleryView {
         return service.pick(x, y);
     }
 
+    void resume(CampusFeed run) {
+        service.resume(run);
+    }
+
     boolean fromStreet(CampusAvenue avenue) {
         if (avenue.current() == null) return false;
         service.show(avenue);

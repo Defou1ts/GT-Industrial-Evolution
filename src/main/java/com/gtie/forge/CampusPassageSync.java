@@ -37,7 +37,8 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     private volatile CampusFeed quoting;
     private Request reviewed;
     private volatile CampusFeed priced;
-    private int projecting = -1;
+    private int projecting = -1, sector = -1;
+    private boolean resuming;
     private BooleanSupplier currentView;
 
     CampusPassageSync(SurveyUI.Display display, CampusSync campus, PlatformSync platform) {
@@ -53,6 +54,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         final int serial, revision, bay, slot, machine, flags, prior;
         Pos obstruction;
         final int choice, source;
+        CampusTrace trace;
         CampusFeed.Bill[] quotes;
         SiteReservations reservations;
 
@@ -214,6 +216,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             }
             CampusFeed feed = r.feed(plan, display.page, sites);
             CampusFeed.Bill[] bills = feed == null ? null : feed.verifyAll(pos -> sample(player, pos, true));
+            if (r.choice >= 0 && bills != null) r.trace = CampusTrace.of(feed, r.choice == 1);
             finish(r, CampusPassage.RESCAN, bills);
         } else finish(r, verify(player, display, plan, sites, r, blocked[r.flags & 1]));
     }
@@ -267,6 +270,13 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
         sites = null;
         if (request.choice >= 0) {
             byte[] pieces = request.project(previous, bills);
+            if (pieces != null && request.trace != null) {
+                CampusPlan plan = campus.deckPlan(request.ticket);
+                if (plan != null) request.trace.remember(
+                    plan,
+                    display.getPlayer()
+                        .getEntityData());
+            }
             pending.set(null);
             syncToClient(GUIDE, out -> {
                 out.writeInt(request.serial);
@@ -278,7 +288,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             pending.set(null);
             syncToClient(CABLE, out -> {
                 out.writeInt(request.serial);
-                if (bills != null) for (CampusFeed.Bill bill : bills) bill.write(out);
+                if (bills == null) return;
+                for (CampusFeed.Bill bill : bills) bill.write(out);
+                if (request.flags >= 16) for (CampusFeed.Bill bill : bills) CampusRunSheet.write(out, bill);
             });
             return;
         }
@@ -310,8 +322,9 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && feed.service.layout.plan == campus.plan();
     }
 
-    boolean project(CampusFeed feed, BooleanSupplier view) {
-        if (!canProject(feed) || !isValid() || !feed.valid()) return false;
+    boolean project(CampusFeed feed, boolean local, BooleanSupplier view) {
+        if (!canProject(feed) || !isValid() || !feed.valid() || local && feed.sectorNeed() <= 0) return false;
+        sector = local ? feed.sector() : -1;
         projecting = feed.focusEast ? 1 : 0;
         currentView = view;
         submit(feed, serial);
@@ -319,12 +332,17 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
     }
 
     boolean quote(CampusFeed feed) {
+        return quote(feed, false);
+    }
+
+    boolean quote(CampusFeed feed, boolean resume) {
         CampusService service = feed.service;
         if (!isValid() || busy()
             || !campus.ready()
             || service.layout.plan != campus.plan()
             || !feed.valid()
             || feed.exhausted()) return false;
+        resuming = resume;
         feed.bills = null;
         projecting = -1;
         submit(feed, 0);
@@ -385,12 +403,14 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
             && in.readableBytes() >= 4
             && in.readInt() == serial) {
             if (projecting < 0) {
-                feed.receive(in);
+                if (feed.shaft == null) feed.receive(in);
+                else feed.receiveShaft(in, resuming);
                 if (feed.shaft != null && feed.best() >= 0) priced = feed;
             } else {
                 int expected = serial, choice = projecting;
                 BooleanSupplier visible = currentView;
-                CampusProjection guide = CampusProjection.read(feed, choice == 1, in);
+                int selectedSector = sector;
+                CampusProjection guide = CampusProjection.read(feed, choice == 1, in, selectedSector);
                 if (guide != null) ArchitectOverlay.showShaft(
                     display,
                     this,
@@ -398,6 +418,7 @@ final class CampusPassageSync extends SyncHandler<CampusPassageSync> {
                     feed.step(),
                     () -> serial == expected && visible.getAsBoolean()
                         && feed.focusEast == (choice == 1)
+                        && (selectedSector < 0 || feed.sector() == selectedSector)
                         && !feed.spareLane()
                         && campus.ready()
                         && campus.plan() == feed.service.layout.plan);

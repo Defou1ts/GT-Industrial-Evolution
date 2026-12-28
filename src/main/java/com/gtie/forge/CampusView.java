@@ -41,7 +41,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     private int selected = CampusPlan.CENTER, y = -1;
     private Slice slice;
     private final Mark[] detail = new Mark[256];
-    private boolean open, zoom;
+    private boolean open, zoom, traceHelp;
 
     CampusView(Survey page, CampusSync sync, PlatformSync platform, CapacityView capacity, CampusDeckSync guide,
         BooleanSupplier canLeave) {
@@ -69,6 +69,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
     boolean show(int elevation) {
         open = true;
         zoom = false;
+        traceHelp = false;
         y = elevation;
         slice = null;
         sync.open();
@@ -125,6 +126,22 @@ final class CampusView extends Widget<CampusView> implements Interactable {
                 .size() > 0;
     }
 
+    private boolean hasTrace() {
+        return hasDeck() && sync.lastRoute != null && sync.passage != null;
+    }
+
+    private boolean toggleZoom() {
+        traceHelp = false;
+        zoom = !zoom;
+        return true;
+    }
+
+    private boolean resume() {
+        if (traceHelp) traceHelp = false;
+        else traceHelp = !model.resume(sync.lastRoute);
+        return true;
+    }
+
     private String saveLabel() {
         if (!sync.ready()) return label(sync.status());
         if (!PlatformBook.valid(project())) return label("invalid");
@@ -169,13 +186,26 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         panel.child(
             pos(0, 19).size(308, 199)
                 .setEnabledIf(w -> visible()));
-        panel.child(Scada.button(() -> label(zoom ? "all" : "detail"), () -> true, () -> false, () -> {
-            zoom = !zoom;
-            return true;
-        })
-            .pos(187, 131)
-            .size(114, 18)
-            .setEnabledIf(w -> map() && sync.plan() != null));
+        panel.child(
+            Scada.button(() -> label(zoom ? "all" : "detail"), () -> true, () -> false, this::toggleZoom)
+                .pos(187, 131)
+                .size(114, 18)
+                .setEnabledIf(w -> map() && sync.plan() != null && !hasTrace()));
+        panel.child(
+            Scada.button(() -> zoom ? "9×9" : "16×16", () -> true, () -> false, this::toggleZoom)
+                .pos(187, 131)
+                .size(39, 18)
+                .setEnabledIf(w -> hasTrace()));
+        panel.child(
+            Scada
+                .button(
+                    () -> !hasTrace() || traceHelp ? label("map") : label("resume") + " " + sync.lastRoute.name(),
+                    () -> hasTrace() && platform.saved() != null && !sync.passage.busy(),
+                    () -> false,
+                    this::resume)
+                .pos(228, 131)
+                .size(73, 18)
+                .setEnabledIf(w -> hasTrace()));
         for (int dy : new int[] { -1, 1 }) {
             panel.child(
                 Scada.button(() -> dy < 0 ? "-" : "+", () -> y + dy >= 0 && y + dy <= 255, () -> false, () -> level(dy))
@@ -231,6 +261,7 @@ final class CampusView extends Widget<CampusView> implements Interactable {
         if (!map() || button != 0 || sync.plan() == null || zoom) return Result.IGNORE;
         int cell = hovered();
         if (cell < 0) return Result.IGNORE;
+        traceHelp = false;
         selected = cell;
         slice = null;
         return Result.SUCCESS;
@@ -306,6 +337,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             .toLowerCase(java.util.Locale.ROOT);
     }
 
+    private static void endpoint(String key, int x, int y, int z, int top) {
+        Scada.text(label(key), 189, top, Scada.INCOMING);
+        Scada.text("X " + x, 189, top + 11, Scada.TEXT);
+        Scada.text("Y " + y, 189, top + 21, Scada.TEXT);
+        Scada.text("Z " + z, 189, top + 31, Scada.TEXT);
+    }
+
     private static void count(Mark mark, int z, int value) {
         int color = COLORS[mark.ordinal()];
         GuiDraw.drawRect(189, z + 1, 6, 6, color);
@@ -369,6 +407,13 @@ final class CampusView extends Widget<CampusView> implements Interactable {
             Mark.UNSEEN,
             99,
             256 - slice.current[selected] - slice.old[selected] - slice.restricted[selected] - slice.unknown[selected]);
+        if (traceHelp && hasTrace()) {
+            CampusTrace trace = sync.lastRoute;
+            GuiDraw.drawRect(184, 0, 120, 110, Scada.SURFACE);
+            Scada.text(label("scanEnds"), 189, 3, Scada.WARN);
+            endpoint("routeIn", plan.west + trace.x, trace.floor + 1, plan.north + trace.z, 18);
+            if (trace.face != 0) endpoint("routeOut", plan.west + trace.sx, trace.sourceY(), plan.north + trace.sz, 64);
+        }
         center("Y " + y, 244, 138, Scada.TEXT);
         if (!hasDeck() && (plan.revision != 0 || !sync.ready()))
             center(Scada.fit(project(), 112), 244, 159, Scada.TEXT);
