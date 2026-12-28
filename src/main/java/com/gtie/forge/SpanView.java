@@ -15,7 +15,7 @@ import com.gtie.forge.Survey.Cell;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 
-/** Select a sector or a single gap on the upper walk. Returning keeps the same journey and view. */
+/** Select a sector or a single gap on the street or gallery. Returning keeps the same journey and view. */
 @SideOnly(Side.CLIENT)
 final class SpanView {
 
@@ -327,12 +327,12 @@ final class SpanView {
             GuiDraw.drawRect(x(pad.pos), z(pad.pos), scale, scale, rgb);
         }
         if (clear) {
-            line(label("spanKept"), total - missing, 22, Scada.GOOD);
-            line(label("feedCost"), missing, 37, Scada.TEXT);
-            GuiDraw.drawRect(204, 51, 88, 1, Scada.RULE);
+            line(label("spanKept"), total - missing, 16, Scada.GOOD);
+            line(label("feedCost"), missing, 27, Scada.TEXT);
+            GuiDraw.drawRect(204, 38, 88, 1, Scada.RULE);
             for (int j = 0; j < materials.length; j++) {
                 Cell item = materials[j];
-                line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], 56 + 12 * j, color(item));
+                line(I18n.format("gtie.plan." + WorkshopBay.key(item)), amounts[j], 42 + 11 * j, color(item));
             }
         } else Scada.text(label("runBill") + "   —", 204, 23, Scada.MUTED);
         String detail = host.passage() == null ? "savePath"
@@ -350,11 +350,11 @@ final class SpanView {
             GuiDraw.drawRect(px - 3, pz - 3, 7, 7, clear ? Scada.TEXT : Scada.BLOCKED);
             GuiDraw.drawRect(px - 1, pz - 1, 3, 3, Scada.CANVAS);
             String point = CampusPlan.label(pad.sector) + "   X " + p.x + "  Y " + p.y + "  Z " + p.z;
-            Scada.text(Scada.fit(point, 188), 4, 115, clear ? Scada.TEXT : Scada.BLOCKED);
-            if (clear) Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(pad.target)), 4, 128, color(pad.target));
+            Scada.text(Scada.fit(point, 188), 4, 111, clear ? Scada.TEXT : Scada.BLOCKED);
+            if (clear) Scada.text(I18n.format("gtie.plan." + WorkshopBay.key(pad.target)), 4, 121, color(pad.target));
         }
         if (shared > 0)
-            Scada.text(Scada.fit(JointView.label("credited") + " " + kept + "/" + shared, 188), 4, 155, Scada.INCOMING);
+            Scada.text(Scada.fit(JointView.label("credited") + " " + kept + "/" + shared, 188), 4, 143, Scada.INCOMING);
         Scada.text(
             Scada.fit(
                 joint.message() != null ? joint.message()
@@ -363,7 +363,7 @@ final class SpanView {
                             : span.lower ? JointView.label("lowerOnly") : label("spanOnly"),
                 188),
             4,
-            142,
+            132,
             mixed || joint.message() != null ? Scada.WARN : Scada.MUTED);
     }
 }

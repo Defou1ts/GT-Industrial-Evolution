@@ -460,9 +460,9 @@ final class JointView {
             if (!eye) slice(i, r);
             Point p = joint.checks.get(i);
             String status = faults ? problem(p) : label("place");
-            Scada.text(Scada.fit(status, 188), 4, 101, faults ? Scada.WARN : Scada.TEXT);
-            Scada.text(Scada.fit("X " + p.pos.x + "   Y " + p.pos.y + "   Z " + p.pos.z, 188), 4, 115, Scada.TEXT);
-            Scada.text(Scada.fit(target(p), 188), 4, 128, Scada.INCOMING);
+            Scada.text(Scada.fit(status, 188), 4, 97, faults ? Scada.WARN : Scada.TEXT);
+            Scada.text(Scada.fit("X " + p.pos.x + "   Y " + p.pos.y + "   Z " + p.pos.z, 188), 4, 106, Scada.TEXT);
+            Scada.text(Scada.fit(target(p), 188), 4, 115, Scada.INCOMING);
         } else Scada.text(model("spanDone"), 4, 48, Scada.GOOD);
         Scada.text(
             Scada.fit(
@@ -472,7 +472,7 @@ final class JointView {
                             : label(joint.through ? joint.whole ? "routeScope" : "firstScope" : "scope"),
                 188),
             4,
-            142,
+            124,
             refused == null ? Scada.MUTED : Scada.WARN);
     }
 }
