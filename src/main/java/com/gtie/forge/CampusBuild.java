@@ -24,7 +24,7 @@ final class CampusBuild {
         return CampusFloorBill.validPart(part) && sector >= -1
             && sector < CampusPlan.COUNT
             && zone >= CampusCrossing.ALL
-            && zone <= CampusCrossing.EAST
+            && zone <= (CampusStorey.grouped(part) ? CampusCrossing.EXTRA : CampusCrossing.EAST)
             && (zone == CampusCrossing.ALL || CampusCrossing.valid(part)
                 || CampusStorey.valid(part) && (zone != CampusCrossing.LINK || CampusStorey.page(part) == 0));
     }

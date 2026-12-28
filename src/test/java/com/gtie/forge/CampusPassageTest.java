@@ -521,4 +521,24 @@ public final class CampusPassageTest {
             }
         }
     }
+
+    @Test
+    public void groupedStageIsCanonicalAndCannotLeakAThirdZoneIntoARegularPair() {
+        assertEquals(-1, CampusStorey.group(32, 32));
+        assertEquals(-1, CampusStorey.group(31, 33));
+        assertEquals(-1, CampusStorey.group(32, 36));
+        for (int a = 32; a < 35; a++) for (int b = a + 1; b <= 35; b++) {
+            int code = CampusStorey.group(a, b);
+            int roof = CampusStorey.code(code, 12);
+            assertTrue(roof > 127 && roof < 256);
+            assertEquals(a, CampusStorey.primary(roof));
+            assertEquals(b, CampusStorey.added(roof));
+            assertEquals(code, CampusStorey.crossing(roof));
+            assertEquals(roof, scoped(roof, 4, 77, 12).part);
+            assertNull(scoped(roof, 2, 77, 12));
+            assertNull(scoped(roof, 5, 77, 12));
+            assertNull(scoped(CampusStorey.code(a, 1), 4, 77, 12));
+            assertNull(scoped(CampusStorey.code(code, 13), 4, 77, 12));
+        }
+    }
 }

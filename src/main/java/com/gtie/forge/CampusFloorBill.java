@@ -35,7 +35,7 @@ final class CampusFloorBill {
         final int[] installed = new int[TOTAL + 1], needed = new int[TOTAL + 1];
 
         final int[] stock = new int[CampusStorey.SIZE], missing = new int[CampusStorey.SIZE];
-        final int[] present = new int[4], pending = new int[4];
+        final int[] present = new int[CampusCrossing.EXTRA + 1], pending = new int[CampusCrossing.EXTRA + 1];
         int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
         int nextSector = -1;
         Pos nextGap;
@@ -124,9 +124,11 @@ final class CampusFloorBill {
             if (includesBase()) {
                 deck(pair.west);
                 deck(pair.east);
+                if (pair.extra != null) deck(pair.extra);
             } else if (status == Status.CLEAR) {
                 envelope(feed.service.layout, pair.west);
                 envelope(feed.service.layout, pair.east);
+                if (pair.extra != null) envelope(feed.service.layout, pair.extra);
             }
         }
         // The route has already been checked for self-intersections, including its own reserve.
@@ -329,8 +331,8 @@ final class CampusFloorBill {
     }
 
     Count count(CampusRunSheet run, int sector, int zone) {
-        if (zone < 0 || zone > CampusCrossing.EAST || zone != CampusCrossing.ALL && pair == null) return null;
-        if (status != Status.CLEAR || run == null || sector < -1 || sector >= CampusPlan.COUNT) return null;
+        if (!CampusBuild.valid(part, zone, sector)) return null;
+        if (status != Status.CLEAR || run == null) return null;
         Count c = new Count();
         CampusRunSheet.Tally line = sector < 0 ? run.total : run.sectors[sector];
         if (zone == CampusCrossing.ALL && includesBase() && line != null) c.add(RUN, line.installed[0], line.needed[0]);

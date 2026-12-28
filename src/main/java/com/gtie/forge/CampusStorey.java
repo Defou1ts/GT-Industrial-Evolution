@@ -10,26 +10,56 @@ import com.gtie.forge.CampusFloorBill.Status;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.Survey.Cell;
 
-/** One main-storey street pair. Deck owns the passage, walls own the rim, roofs own only their infill. */
+/**
+ * One or two main-storey crossings from a common entrance. Deck owns the passage, walls own the rim, roofs own only
+ * their infill.
+ */
 final class CampusStorey {
 
     private static final int FIRST = 64;
+    // One unsigned byte on the existing wire. Each group has one canonical slot order, even on resume.
+    private static final int GROUP = 128;
+    private static final int[][] SLOTS = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 1, 2 }, { 1, 3 }, { 2, 3 } };
     private static final int PAGES = 3 + (CampusFloors.MAX_HEIGHT - 2) / CampusShell.BAND;
     static final int STONE = 0, BRICK = 1, QUARTZ = 2, GLASS = 3, GLOW = 4, KEEP = 5, SIZE = 6;
 
     static boolean valid(int part) {
-        return part >= FIRST && part < FIRST + PAGES * CampusRooms.CAPACITY;
+        return part >= FIRST && part < FIRST + PAGES * CampusRooms.CAPACITY || grouped(part);
+    }
+
+    static boolean grouped(int part) {
+        return part >= GROUP && part < GROUP + PAGES * SLOTS.length;
+    }
+
+    static int group(int a, int b) {
+        if (!CampusCrossing.valid(a) || !CampusCrossing.valid(b)) return -1;
+        for (int i = 0; i < SLOTS.length; i++) {
+            if (SLOTS[i][0] == Math.min(a, b) - CampusCrossing.FIRST
+                && SLOTS[i][1] == Math.max(a, b) - CampusCrossing.FIRST) return GROUP + i;
+        }
+        return -1;
+    }
+
+    static int primary(int part) {
+        return grouped(part) ? CampusCrossing.FIRST + SLOTS[(part - GROUP) % SLOTS.length][0] : crossing(part);
+    }
+
+    static int added(int part) {
+        return grouped(part) ? CampusCrossing.FIRST + SLOTS[(part - GROUP) % SLOTS.length][1] : -1;
     }
 
     static int crossing(int part) {
+        if (grouped(part)) return GROUP + (part - GROUP) % SLOTS.length;
         return valid(part) ? CampusCrossing.FIRST + (part - FIRST) % CampusRooms.CAPACITY : part;
     }
 
     static int code(int part, int page) {
+        if (grouped(part)) return crossing(part) + page * SLOTS.length;
         return FIRST + page * CampusRooms.CAPACITY + crossing(part) - CampusCrossing.FIRST;
     }
 
     static int page(int part) {
+        if (grouped(part)) return (part - GROUP) / SLOTS.length;
         return (part - FIRST) / CampusRooms.CAPACITY;
     }
 

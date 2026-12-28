@@ -312,4 +312,46 @@ public final class CampusAvenueTest {
         for (int n = 0; n < data.length; n++) assertNull(CampusFloors.decode(Arrays.copyOf(data, n)));
         assertNotNull(CampusFloors.decode(data));
     }
+
+    @Test
+    public void bothShopsTurnTogetherIntoTheStreetWithoutLosingFinishesOrTouchingAPin() {
+        Survey page = at(3, 81, 4, Cell.AIR);
+        Bay west = CampusRooms.layout(LEVELS, 30)
+            .edit(0, Action.PIN).bay;
+        Bay east = CampusRooms.layout(LEVELS, 31)
+            .window(1, 2).bay.edit(0, Action.LIGHT).bay;
+        CampusFloors before = LEVELS.patch(30, west)
+            .patch(31, east);
+        CampusAvenue road = avenue(page, before);
+        assertTrue(road.choose(31));
+        assertTrue(road.canFaceBoth());
+        Bay both = road.faceBoth().bay;
+        assertNotNull(both);
+        assertEquals(4, both.room(0).access);
+        assertEquals(14, both.room(1).access);
+        assertEquals(east.room(0).finish, both.room(0).finish);
+        assertEquals(4, both.room(1).panes);
+        for (int slot = 0; slot < 2; slot++) {
+            assertEquals(18, both.room(slot).w);
+            assertEquals(8, both.room(slot).d);
+            assertEquals(1, both.room(slot).pose);
+        }
+        CampusFloors next = before.patch(31, both);
+        assertTrue(road.layout.canEdit(next));
+        assertTrue(avenue(page, next).layout.canEdit(before));
+        NBTTagCompound data = new NBTTagCompound();
+        assertTrue(PLAN.store(data, PLAN.attach(page, "Mill", next)));
+        CampusFloors loaded = CampusPlan.read(data, null).floors;
+        assertTrue(west.same(loaded.rooms.find(30)));
+        assertTrue(both.same(loaded.rooms.find(31)));
+        CampusAvenue saved = avenue(page, loaded);
+        assertTrue(saved.choose(31));
+        assertFalse(saved.canFaceBoth());
+        assertEquals("pinned", saved.faceBoth().error);
+        for (int z : new int[] { 127, 137 }) {
+            CampusAvenue blocked = avenue(at(73, 81, z, Cell.BLOCK), before);
+            assertTrue(blocked.choose(31));
+            assertEquals("blockedDoor", blocked.faceBoth().error);
+        }
+    }
 }

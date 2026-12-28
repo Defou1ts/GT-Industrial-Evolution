@@ -7,6 +7,7 @@ import java.util.List;
 import com.gtie.forge.CampusLayout.Kind;
 import com.gtie.forge.CampusLayout.Part;
 import com.gtie.forge.CampusLayout.Review;
+import com.gtie.forge.CampusRooms.Bay;
 import com.gtie.forge.CampusRooms.Room;
 
 /** The main south approach in project coordinates. Only reads the current layout and its existing snapshot. */
@@ -123,6 +124,41 @@ final class CampusAvenue {
             .pinned()) return layout.editRoom(p, CampusRooms.Action.PIN);
         return p.bay
             .edit(p.slot, CampusRooms.Action.PIN, bay -> !p.low && clear(bay.part(layout.floors, p.slot, false)));
+    }
+
+    boolean canFaceBoth() {
+        Part p = current();
+        return p != null && p.bay.size() == 2 && !p.bay.pinned() && p.bay.template == CampusStyle.HYBRID;
+    }
+
+    // If one shop hides the other, turn the two together, preserving their areas, gap and finishes.
+    // No intermediate move through a neighbour and no implicit unlocking of an existing entrance.
+    CampusRooms.Change faceBoth() {
+        if (!canFaceBoth()) return new CampusRooms.Change("pinned");
+        Bay bay = current().bay;
+        Room a = bay.room(0), b = bay.room(1);
+        boolean turn = a.z < b.z + b.d && b.z < a.z + a.d;
+        int left = Math.min(a.x, b.x), north = Math.min(a.z, b.z);
+        int width = Math.max(a.x + a.w, b.x + b.w) - left;
+        int depth = Math.max(a.z + a.d, b.z + b.d) - north;
+        Room[] rooms = { a, b };
+        for (int i = 0; i < rooms.length; i++) {
+            Room r = rooms[i];
+            if (turn) {
+                int x = Math.min(left, 20 - depth) + north + depth - r.z - r.d;
+                int z = Math.min(north, 20 - width) + r.x - left;
+                r = new Room(x, z, r.d, r.w, r.transform(CampusRooms.Action.TURN).pose, 0, r.finish).windows(r.panes);
+            }
+            rooms[i] = r.withAccess(r.z + r.d / 2);
+        }
+        Bay result = new Bay(bay.id, bay.alternate, rooms);
+        if (!result.valid(layout.floors)) return new CampusRooms.Change("path");
+        for (int i = 0; i < rooms.length; i++) {
+            Part part = result.part(layout.floors, i, false);
+            if (!clear(part)) return new CampusRooms.Change("blockedDoor");
+            if (layout.protectedArea(part)) return new CampusRooms.Change("guard");
+        }
+        return new CampusRooms.Change(result, current().slot);
     }
 
     boolean enter() {
