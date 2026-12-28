@@ -1,6 +1,7 @@
 # Changelog
 
 ## D00 experiments outside the 0.1 release
+- [Three street rooms](docs/demo-ru.md#три-зала-с-общим-входом) can share one verified storey bill. Turn two free workshops toward the street together, undo or save, then select the third room by sector for a manual guide. Both crossings are checked again before projection.
 - [Two-hall storey](docs/demo-ru.md#этаж-двух-залов) totals the shared deck and route, separate masonry, windows, lights and eligible roofs. Advance to the next unfinished stage, pick a hall and sector in a horizontal slice, then start a checked 1:1 guide. Hidden changes can invalidate the whole quote.
 - [Resume construction](docs/demo-ru.md#возврат-к-стройке) from a fresh port survey after restart. Reopen the last approved stage and sector, skip finished rooms and jump to the next gap. Inspect one room by height and material and choose where the 1:1 guide starts.
 - [Two street rooms](docs/demo-ru.md#два-зала-и-переход) share a floor bill, a two-wide passage and one service run. Pick a floor cell on the map or select a room or the passage, jump to the next sector missing floor blocks and build it by hand at 1:1. The opposite entrance stays under review. [Survival checks](docs/qa.md#d06-paired-decks).
